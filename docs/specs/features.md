@@ -23,8 +23,7 @@ second or two.
 
 **What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
 agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Second look** in a feature's
-Rules tab has its code read once more and compares the rules: [second-look.md](second-look.md).
-agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Compare with another system** finds the
+Rules tab has its code read once more and compares the rules: [second-look.md](second-look.md). **Compare with another system** finds the
 same capability in other projects, and where its rules differ: [compare-systems.md](compare-systems.md).
 
 **New feature** asks for a title and a name. The name follows the title (lower-case letters, digits and dashes) until
@@ -216,6 +215,8 @@ work item's brief lists the rules its spec changes. Asked for today's limit, an 
 
 The kill switch `specs.rule_states` turns all of this off; the links are kept.
 
+A whole feature can be retired too, with everything in it: [Retiring a feature](#retiring-a-feature).
+
 ## In a repository
 
 The repository export ([repository.md](repository.md)) writes each feature to `.nexgile/features/<name>.md`, the
@@ -257,6 +258,8 @@ someone moves it.
   under. The built-in skill **Organise features** ([skills.md](skills.md#organise-features)) uses it to propose a
   clearer tree: merges, nesting, splits and renames.
 - **Copy project** keeps the tree of the features it copies.
+- A feature that [will be retired](#retiring-a-feature) says its day on its row. Those that are retired stand below the tree, in
+  the group **Retired**.
 
 The features a project had before the tree came were put in the order of their titles.
 
@@ -294,6 +297,64 @@ The Features tab and the left side of a feature's or a spec's page show the same
 asks first. The specs that changed the feature are kept, the feature drops out of their lists, and its name stays
 reserved for 30 days.
 
+A feature that the product had and no longer has is better [retired](#retiring-a-feature) than deleted: its text, its rules and
+the reason stay to be read.
+
+## Retiring a feature
+
+**Retire this feature** on a feature's page makes a plan: the reason, the day, the feature that takes its place (or nothing), who is
+touched and how they are told, and who approves it. Nothing is deleted at any step, and nothing is switched off by it: the plan says
+what becomes of the feature, and people do the work.
+
+1. **Asking.** The plan goes to the approver, somebody else who may approve in the project (Admins and Owners). Whoever asks can
+   approve it only when nobody else may. The approver is told in the app and by email, and so is whoever stands in for them while they
+   are away ([deputies.md](deputies.md)). The plan makes a Quick spec, "Retire Till", which holds the work, and asks for its
+   [impact report](impact.md): **What still uses it** opens that report.
+2. **The answer.** A refusal needs a reason, and the plan is kept under **Earlier plans**. After an approval the feature says **Will
+   be retired on** its day, on its page and in the feature tree. Until then it holds as before, and its text can be edited. Another
+   reason, day, replacement or approver asks again; who is touched and how they are told can be changed at any time. **Withdraw the
+   plan** ends it.
+3. **The day.** Days are counted in UTC, and an hourly job retires the feature on its day. A plan for today, or one
+   whose day passed while it waited, is carried out as soon as it is approved. Whoever asked and whoever approved are told.
+
+### What a retired feature is
+
+- It stands in the group **Retired** below the feature tree, and does not count towards the 200 features of the project. Its
+  sub-features move up to where it was, as when a feature is deleted.
+- Its page opens as before and says since when it is retired, why, and what took its place. Its text can be read and not changed;
+  comments stay.
+- It is no part of what the product does today. Its rules are left out of the project's lists and counts of rules, demands that only
+  its rules answered are open again, and no new spec, test case or demand can be linked to it. The repository export no longer writes
+  its file, and an import does not make it anew from a file of its name.
+- The agent does not count it to the product. The chat's list of features leaves it out, and a chat that was opened on its page is told
+  since when it is retired. `read_spec_document` and `search_specs` still find it and say **retired** with the day (`retirement`), and
+  for a feature whose end is approved, the day until which it holds.
+
+### What is left of it
+
+The panel on the feature's page lists, before the day and after it:
+
+- **Open work on this feature**: the open specs that change it, with their open work items. Editors say for each whether it **goes on** or
+  **stops**, with a note. A work item without an answer of its own follows its spec. This records the decision and closes nothing.
+- **What it leaves behind**: code, switches, data, documentation, tests and API contracts. Tick what the feature has, and **Make work
+  items** makes one for each, under the plan's spec.
+- **Test cases that check only this feature**. Once it is retired they no longer count as missing a rule, and **Set to Deprecated**
+  takes the proposal for all that are listed. A test case that also checks a rule of another live feature is not among them.
+- **Leftover code**: the places that the feature's text links to or that its rules were read in
+  ([rule-evidence.md](rule-evidence.md)), as long as they are there. Each push to the default branch is looked at after the day too, and a
+  place that is gone leaves the list. Code that nobody linked or named is not known here.
+
+### Bringing it back
+
+**Bring it back** asks for a reason and makes the feature part of the product again at once, with its text, rules, comments and
+versions. It goes back to its place in the tree when its parent is still there and has room below it, and to the top otherwise;
+sub-features that moved up stay where they are. It needs room:
+with 200 features in the project it is refused until there is one less. The plan stays under **Earlier plans**, with who brought the
+feature back, when and why. Work items that were made, and test cases that were set to Deprecated, stay as they are.
+
+The kill switch `specs.feature_retirement` stops new plans, answers and the day itself. Features that are retired stay retired, and can
+still be brought back.
+
 ## Who can do what
 
 | | Owner, Admin | Editor | Commenter | Viewer |
@@ -305,6 +366,9 @@ reserved for 30 days.
 | Link a criterion to a rule, change or remove a link, accept or dismiss a proposed one | yes | yes | | |
 | Rename a feature; move it in the feature tree | yes | yes | | |
 | Delete a feature | yes | | | |
+| Read a feature's plan to be retired, and what is left of it | yes | yes | yes | yes |
+| Plan it, change or withdraw the plan, decide about open work, make its work items, bring the feature back | yes | yes | | |
+| Approve or refuse the plan | who is named as its approver, or stands in for them | | | |
 
 The server checks each of these; the page only hides what a person may not do. Another organisation's people never see
 the project's features.
@@ -313,7 +377,7 @@ the project's features.
 
 | What | Limit |
 |---|---|
-| Features in a project | 200 |
+| Features in a project | 200, without the retired ones |
 | Features a spec changes | 20 |
 | A feature's text | 256 KB |
 | A name | 64 characters: lower-case letters, digits and dashes, starting with a letter or digit |
@@ -324,5 +388,8 @@ the project's features.
 | Rules read from a feature | 2,000 lines, 4,000 characters of each |
 | Criteria of one spec linked to rules | 200 |
 | Retired rules listed in the Rules tab | 500, newest first |
+| Retired features listed below the tree | 500, newest first |
+| A plan to retire a feature | a day at most 10 years away; a reason of 1,000 characters; who is touched and how they are told, 2,000 each |
+| What the panel of a plan lists | 100 open specs with 200 work items, 200 places in the code, 100 test cases (each with the whole number), 20 earlier plans |
 | Rows of each group of the Connected tab | 100 specs, designs and system design documents; 500 work items; 200 code links and test cases; 100 themes (each with the whole number) |
 | Items of each group in the Connected graph | 12 (then how many more) |

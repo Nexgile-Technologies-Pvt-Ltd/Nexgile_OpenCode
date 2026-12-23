@@ -141,7 +141,7 @@ export async function exportConfirmations(tx: OrgTx, projectId: string, key: Uin
   const rows = await tx.named('specs.rule_confirmations.export')<{ feature: string; ref: string | null; text: string | null; at: Date | null; by: string | null }>`
     select d.name as feature, r.ref, r.confirmed_text as text, r.confirmed_at as at, r.confirmed_by as by
     from feature_rules r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id
-    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.name is not null
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null and d.name is not null
       and r.gone_at is null and (r.confirmed_at is not null or r.unconfirmed_at is not null)
     order by d.name, r.position, r.id`
   const out = new Map<string, SealedConfirmation[]>()

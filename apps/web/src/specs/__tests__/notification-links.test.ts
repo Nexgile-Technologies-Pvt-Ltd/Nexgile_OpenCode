@@ -168,6 +168,11 @@ describe('specsNotificationLink', () => {
     for (const planId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link('specs.parity.asked', { ...payload, planId })).toBe('/o/acme-dev/specs/NEX/parity')
     expect(link('specs.parity.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
+  test('IMP-11: a plan to retire a feature opens the feature', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', documentId: 'd', name: 'fax-orders', title: 'Orders by fax', what: 'asked', day: '2027-03-31' }
+    expect(link('specs.feature_retirement.changed', payload)).toBe('/o/acme-dev/specs/NEX/features/fax-orders')
+    for (const name of ['../x', 'https://evil.test', 12, undefined]) expect(link('specs.feature_retirement.changed', { ...payload, name })).toBe('/o/acme-dev/specs/NEX')
+  })
   test('a later date of a system that was switched off opens the list of its plan', () => {
     const payload = { projectId: '01a2273d-97a2-7000-9e62-918f72541cb1', projectKey: 'NEX', planId: '01A2273D-97a2-7000-9e62-918f72541cb0', kind: 'delete', dueOn: '2036-12-20', system: 'Old shop' }
     expect(link('specs.closing.due', payload)).toBe('/o/acme-dev/specs/NEX/parity?plan=01a2273d-97a2-7000-9e62-918f72541cb0&view=closing')

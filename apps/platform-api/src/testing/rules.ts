@@ -127,7 +127,7 @@ export async function findRules(tx: OrgTx, projectId: string, q: string, at: Dat
   }
   const rows = await tx.named('tests.rules_found')<Omit<LinkRow, 'id' | 'status' | 'reason' | 'createdAt' | 'limit' | 'side' | 'changed'>>`
     select f.id as "ruleId", f.document_id as "documentId", d.title as feature, d.name as "featureName", f.ref, f.text, false as gone
-    from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature'
+    from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null ${has}
     order by lower(d.title), d.id, f.position, f.id limit ${L.found + 1}`
   return { items: rows.slice(0, L.found).map(ruleJson), isMore: rows.length > L.found }
@@ -253,7 +253,7 @@ export type RuleToLink = LinkTestRuleBody & { ruleId: string; key?: string }
 async function linkToCase(tx: OrgTx, env: TestsEnv, actor: TestsActor, of: CaseOf, named: readonly RuleToLink[], at: Date): Promise<void> {
   if (named.some((n) => typeof n.limit === 'string')) requireRuleTests(env, tx.orgId, actor.userId)
   const rows = await tx.named('tests.rules_read')<{ id: string; documentId: string; ref: string | null; text: string; textKey: string }>`
-    select f.id, f.document_id as "documentId", f.ref, f.text, f.text_key as "textKey" from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature'
+    select f.id, f.document_id as "documentId", f.ref, f.text, f.text_key as "textKey" from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
     where f.org_id = ${tx.orgId} and f.id = any(${uuidArray(named.map((n) => n.ruleId))}::uuid[]) and f.project_id = ${of.projectId} and f.gone_at is null`
   const rules = new Map(rows.map((r) => [r.id, r]))
   const links = [...(await linksOf(tx, [of.id]))]
@@ -398,7 +398,7 @@ export async function proposeRuleLinks(tx: OrgTx, env: TestsEnv, actor: TestsAct
 export async function hasCasesToLink(tx: OrgTx, projectId: string): Promise<boolean> {
   const [row] = await tx.named('tests.cases_to_link')<{ yes: boolean }>`
     select exists (select 1 from test_cases c where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null and ${WITHOUT_RULE(tx)})
-      and exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null) as yes`
+      and exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null) as yes`
   return row!.yes
 }
 

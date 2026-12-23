@@ -158,6 +158,12 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into parity_closings (id, org_id, project_id, plan_id) values (${closing}, ${orgId}, ${projectId}, ${plan})`
   await sql`insert into parity_closing_points (id, org_id, project_id, closing_id, kind, made_by, name, owner_id) values (${archive}, ${orgId}, ${projectId}, ${closing}, 'data_keep', 'person', 'The invoices', ${me})`
   add('closing_point', archive)
+  const ending = id()
+  const fax = id()
+  await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${fax}, ${orgId}, ${projectId}, 'feature', ${`fax-${++n}`}, 'Orders by fax', '', ${SHA}, 0)`
+  await sql`insert into feature_retirements (id, org_id, project_id, document_id, state, reason, retire_on, touched, told, approver_id, asked_by, asked_at, updated_at)
+    values (${ending}, ${orgId}, ${projectId}, ${fax}, 'waiting', 'Nobody orders by fax', '2027-03-31', 'Three customers', 'By letter', ${me}, ${other.userId}, now(), now())`
+  add('feature_retirement', ending)
   const merger = id()
   const till = id()
   await sql`insert into product_merges (id, org_id, project_id, name) values (${merger}, ${orgId}, ${projectId}, 'One shop')`

@@ -31,6 +31,7 @@ import { isOrderKey, keyBetween, spreadKeys } from '@nexgile/spec-model/order-ke
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { retiringFeatures } from './retirement/store.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 /** A key longer than this spreads the siblings' keys again (the column holds 64). */
@@ -114,7 +115,7 @@ export async function liveFeatures(tx: OrgTx, projectId: string): Promise<TreeFe
   return tx.named('specs.feature_tree.features')<TreeFeatureRow>`
     select id, name, title, parent_id as "parentId", position, updated_at as "updatedAt"
     from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null`
 }
 
 interface UnreadRow {
@@ -190,7 +191,9 @@ export async function featureTree(tx: OrgTx, projectId: string, userId: string):
     if (ta !== tb) return ta < tb ? -1 : 1
     return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0
   }
+  const ending = await retiringFeatures(tx, projectId)
   return arranged.map((f) => {
+    const retireOn = ending.get(f.id)
     const specs = [...(specsOf.get(f.id) ?? [])].sort(specOrder)
     return {
       id: f.id,
@@ -203,6 +206,7 @@ export async function featureTree(tx: OrgTx, projectId: string, userId: string):
       unreadThreads: unreadOfDoc.get(f.id) ?? 0,
       specs: specs.slice(0, FEATURE_TREE_SPECS_MAX),
       specCount: specs.length,
+      ...(retireOn ? { retireOn } : {}),
     }
   })
 }
@@ -332,7 +336,7 @@ export async function moveFeature(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
 export async function firstPlace(tx: OrgTx, projectId: string): Promise<string> {
   const [last] = await tx.named('specs.feature_tree.last')<{ position: string | null }>`
     select max(position) as position from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and parent_id is null`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null and parent_id is null`
   const after = last?.position && isOrderKey(last.position) ? last.position : null
   const key = keyBetween(after, null)
   return key.length <= SPREAD_AFTER_CHARS ? key : keyBetween(null, null)
@@ -378,7 +382,7 @@ export async function liftChildren(tx: OrgTx, documentId: string): Promise<numbe
     select id, name, title, parent_id as "parentId", position, project_id as "projectId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
   if (!doc) return 0
   const children = await tx.named('specs.feature_tree.children')<Pick<TreeFeatureRow, 'id' | 'name' | 'title' | 'position'> & { live: boolean }>`
-    select id, name, title, position, deleted_at is null as live from spec_documents where org_id = ${tx.orgId} and parent_id = ${documentId}`
+    select id, name, title, position, (deleted_at is null and retired_at is null) as live from spec_documents where org_id = ${tx.orgId} and parent_id = ${documentId}`
   if (children.length === 0) return 0
   await tx.named('specs.feature_tree.lift')`update spec_documents set parent_id = ${doc.parentId} where org_id = ${tx.orgId} and parent_id = ${documentId}`
   const live = children.filter((c) => c.live).sort(compareSiblings)

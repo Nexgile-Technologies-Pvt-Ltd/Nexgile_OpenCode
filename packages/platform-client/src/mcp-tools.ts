@@ -2906,6 +2906,10 @@ export type NotNowNote = z.infer<typeof NotNowNote>
 const FramesNote = z.strictObject({ places: z.number().int().min(1), frames: z.number().int().min(1), changed: z.number().int().min(0) })
 export type FramesNote = z.infer<typeof FramesNote>
 
+/** IMP-11: a feature that is retired, or whose end is approved, and the day. */
+const RetirementNote = z.strictObject({ state: z.enum(['approved', 'retired']), on: z.iso.date() })
+export type SpecsMcpRetirementNote = z.infer<typeof RetirementNote>
+
 const ReadSpecDocumentOutput = z.strictObject({
   id: Id,
   kind: SpecDocumentKindSchema,
@@ -2930,6 +2934,8 @@ const ReadSpecDocumentOutput = z.strictObject({
   notNow: NotNowNote.optional(),
   /** DSI-5: on the first page, that places rest on frames, which `read_frames` reads; absent when none does. */
   frames: FramesNote.optional(),
+  /** IMP-11: on the first page of a feature that is retired or will be; absent for every other document. */
+  retirement: RetirementNote.optional(),
   /** SCP-4: the release the text is from and its moment, when the call named one. */
   release: z.strictObject({ name: z.string().max(RELEASE_LIMITS.nameChars), frozenAt: Timestamp }).optional(),
   /** SCP-10: the variant the text is for, when the call named one: how many rules it leaves out, and the values nobody gave for it. */
@@ -2946,7 +2952,7 @@ const ReadSpecDocumentOutput = z.strictObject({
 })
 
 const SearchSpecsOutput = z.strictObject({
-  results: z.array(SpecsSearchResult.extend({ organisation: z.string().max(40), specState: z.enum(['planned', 'in_work']).optional().describe('The spec changes rules that hold today and is not finished: what it says is not in the code yet') })).max(SPECS_MCP_LIMITS.searchResultsMax),
+  results: z.array(SpecsSearchResult.extend({ organisation: z.string().max(40), specState: z.enum(['planned', 'in_work']).optional().describe('The spec changes rules that hold today and is not finished: what it says is not in the code yet'), retirement: RetirementNote.optional() })).max(SPECS_MCP_LIMITS.searchResultsMax),
 })
 
 /** DRD-1: what was found while a file was read, in plain words (no text, little text); absent when there is nothing to say. */

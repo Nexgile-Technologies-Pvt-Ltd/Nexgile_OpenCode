@@ -64,7 +64,7 @@ const JOINS = (tx: OrgTx) => tx.fragment`
 /** The rule (`r`) of a check (`c`) in the text of a live feature. */
 const LIVE = (tx: OrgTx) => tx.fragment`
   join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.gone_at is null
-  join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null and d.kind = 'feature'`
+  join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'`
 /** Whether anybody still has to say something about the rule. */
 const OPEN = (tx: OrgTx) => tx.fragment`(r.confirmed_key is distinct from r.text_key)`
 /** Whether the check waits for its person. */

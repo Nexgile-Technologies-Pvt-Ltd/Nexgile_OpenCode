@@ -97,7 +97,7 @@ async function fingerprint(tx: OrgTx, plan: PlanRow): Promise<string> {
   const rows = await tx.named('specs.parity.fingerprint')<{ id: string; live: boolean; print: string | null }>`
     select p.id, p.archived_at is null as live,
            (select md5(string_agg(concat_ws(':', d.id, d.revision, d.parent_id, coalesce(d.position, '-'), d.title), '|' order by d.id))
-            from spec_documents d where d.org_id = p.org_id and d.project_id = p.id and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null) as print
+            from spec_documents d where d.org_id = p.org_id and d.project_id = p.id and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null) as print
     from spec_projects p where p.org_id = ${tx.orgId} and p.id = any(${uuidArray(projects)}::uuid[])`
   const print = (id: string | null) => {
     const row = rows.find((r) => r.id === id)
@@ -255,6 +255,6 @@ export async function sideState(tx: OrgTx, plan: PlanRow, side: 'old' | 'new'): 
   if (key.featureTitle === null) return 'live'
   if (key.featureId === null) return 'folder_gone'
   const rows = await tx.named('specs.parity.folder')<{ id: string }>`
-    select id from spec_documents where org_id = ${tx.orgId} and project_id = ${key.projectId} and id = ${key.featureId} and kind = 'feature' and spec_id is null and deleted_at is null`
+    select id from spec_documents where org_id = ${tx.orgId} and project_id = ${key.projectId} and id = ${key.featureId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null`
   return rows.length > 0 ? 'live' : 'folder_gone'
 }

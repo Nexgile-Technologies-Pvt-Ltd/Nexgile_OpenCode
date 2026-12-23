@@ -42,7 +42,7 @@ export async function rulesTouched(tx: OrgTx, changedRules: ReadonlySet<string>,
       join spec_project_repositories c on c.org_id = ${tx.orgId} and c.git_repository_id = g.repository
       join requirement_source_code x on x.org_id = c.org_id and x.repository_id = c.id and coalesce(x.now_path, x.path) = g.path and x.state in ('unchecked', 'checked', 'changed')
       join requirement_sources s on s.org_id = x.org_id and s.id = x.source_id and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
-      join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.kind = 'feature' and d.deleted_at is null
+      join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
     )
     select r.id, r.document_id as "documentId", r.ref, r.text, p.git_repository_id as "gitRepositoryId", p.path, p.line_from as "from", p.line_to as "to"
     from (${RULES(tx, tx.fragment`f.document_id in (select document_id from place) or f.id = any(${uuidArray([...changedRules])}::uuid[])`)}) r

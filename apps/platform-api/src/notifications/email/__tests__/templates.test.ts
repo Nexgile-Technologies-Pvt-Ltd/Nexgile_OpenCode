@@ -89,6 +89,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state: 'stopped', done: 1, failed: 1, documents: 1 }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], done: 2, failed: 0, documents: 0 }, ctx)
   // RPL-9: data to delete, and another date of a closed system
+  // IMP-11: each step of a plan to retire a feature, and a deputy of its approver
+  for (const what of ['approved', 'refused', 'retired'] as const) one('specs.feature_retirement.changed', { ...SAMPLE_PAYLOADS['specs.feature_retirement.changed'], what }, ctx)
+  one('specs.feature_retirement.changed', { ...SAMPLE_PAYLOADS['specs.feature_retirement.changed'], standsInFor: null }, ctx)
   for (const kind of ['delete', 'other'] as const) one('specs.closing.due', { ...SAMPLE_PAYLOADS['specs.closing.due'], kind }, ctx)
   // REG-1: an open point's notices without the actor's name, and one that was dismissed
   one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)

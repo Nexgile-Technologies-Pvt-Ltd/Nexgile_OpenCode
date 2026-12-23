@@ -406,6 +406,8 @@ export interface SpecsTargetInfo {
   projectId: string
   /** A document whose `lock` is `approved` (SPC-07): nobody may edit it. */
   locked?: boolean
+  /** IMP-11: a retired feature: nobody suggests a change to it either. */
+  retired?: boolean
   /**
    * The document whose shares (EDT-7) count for this object: set by the resolvers of a document's own content (the
    * `spec_document_shared` type, and its comments, suggestions, versions and attachments). Absent: the project role
@@ -479,6 +481,8 @@ async function specsActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo, 
   if (access.guest) for (const a of [...actions]) if (!GUEST_PROJECT_ACTIONS.has(a)) actions.delete(a)
   if (shareRole) for (const a of actionsOfShareRole(shareRole)) actions.add(a)
   if (info.locked) actions.delete('document.edit')
+  // IMP-11: nobody proposes a change to what the product no longer has
+  if (info.retired) actions.delete('document.suggest')
   // KB-3: the organisation's knowledge project has documents only
   if (project.kind === 'org_knowledge') for (const a of [...actions]) if (!ORG_KNOWLEDGE_ACTIONS.has(a)) actions.delete(a)
   if (actions.size === 0) return null
@@ -599,13 +603,13 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
 
 /** A live document's project and lock (the `spec_document` resolver's lookup), or null. */
 async function findDocumentTarget(tx: OrgTx, id: string): Promise<SpecsTargetInfo | null> {
-  const rows = await tx.named('specs.authz.document')<{ projectId: string; lock: string; deleted: boolean }>`
-    select d.project_id as "projectId", d.lock, (d.deleted_at is not null or s.deleted_at is not null) as deleted
+  const rows = await tx.named('specs.authz.document')<{ projectId: string; lock: string; deleted: boolean; retired: boolean }>`
+    select d.project_id as "projectId", d.lock, d.retired_at is not null as retired, (d.deleted_at is not null or s.deleted_at is not null) as deleted
     from spec_documents d left join specs s on s.id = d.spec_id
     where d.id = ${id} and d.org_id = ${tx.orgId}`
   const row = rows[0]
   if (!row || row.deleted) return null
-  return { projectId: row.projectId, locked: row.lock === 'approved', documentId: id }
+  return { projectId: row.projectId, locked: row.lock === 'approved', ...(row.retired ? { retired: true } : {}), documentId: id }
 }
 
 /**

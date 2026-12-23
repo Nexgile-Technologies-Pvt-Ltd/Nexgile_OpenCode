@@ -99,7 +99,7 @@ export async function readGapRows(tx: OrgTx, projectId: string, documentIds: rea
   const every = documentIds === null
   const ids = documentIds ?? []
   const features = await tx.named('specs.expert_interviews.features')<{ id: string; title: string }>`
-    select id, title from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and (${every} or id in ${uuids(tx, ids)})`
+    select id, title from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and (${every} or id in ${uuids(tx, ids)})`
   const points = await tx.named('specs.expert_interviews.points')<PointGap>`
     select p.id, p.title, p.note, p.assumed, l.document_id as "documentId"
     from open_points p left join lateral (

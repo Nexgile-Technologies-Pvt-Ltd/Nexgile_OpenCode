@@ -1635,6 +1635,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, and specs/approvals.ts and specs/approval-templates.ts (a policy that starts to ask for signatures)',
   },
   {
+    key: 'specs.feature_retirement',
+    description:
+      'Retiring a feature (IMP-11): the plan with its reason, day and approver, the decisions about open work, and the work items. While off, what was planned can be read, nobody plans, answers or changes anything (403 feature_disabled), and no feature is retired on its day; a feature that is retired can still be brought back. The first hour after it is on again retires those whose day has come.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.retirement.plan', 'specs.retirement.change', 'specs.retirement.withdraw', 'specs.retirement.decide', 'specs.retirement.decideWork', 'specs.retirement.makeItems'] },
+    enforcedIn: 'the route gates above, specs/retirement/routes.ts (the answers say that nothing may be changed) and specs/retirement/job.ts (the job of the day), per organisation',
+  },
+  {
     key: 'specs.closing',
     description:
       'Closing the old system of a parity plan (RPL-9): its list, the proofs and the later dates. While off, everything there is can be read, nobody changes it or closes a system (403 feature_disabled), and nobody is reminded of a date; a system that is closed stays closed, its project can only be read, and an Admin can open it again.',

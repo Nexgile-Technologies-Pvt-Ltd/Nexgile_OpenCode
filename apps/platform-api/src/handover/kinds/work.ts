@@ -1,7 +1,8 @@
 /** The work of a project somebody has to do: items, points, demands, words, feedback, tests, bugs, urgent fixes. */
 import type { OrgTx } from '@nexgile/db'
-import { RULE_CHECK_LIMITS } from '@nexgile/platform-client'
+import { RULE_CHECK_LIMITS, type HandoverRefusal } from '@nexgile/platform-client'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { approversOf, mayApproveOwn } from '../../specs/retirement/service.ts'
 import { handOn, lockSending, waitingCounts } from '../../specs/rule-checks/store.ts'
 import { pairsNow } from '../../specs/work-items/records.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
@@ -211,6 +212,30 @@ const closingPoint = columnKind({
   set: versioned,
 })
 
+/** Plans to retire a feature that wait for this person's approval (IMP-11). */
+const featureRetirement = columnKind({
+  kind: 'feature_retirement',
+  covers: 'feature_retirements.approver_id',
+  needs: 'role',
+  table: (tx) => tx.fragment`feature_retirements`,
+  owner: (tx) => tx.fragment`approver_id`,
+  open: (tx) => tx.fragment`x.state = 'waiting' and exists (select 1 from spec_documents f where f.org_id = x.org_id and f.id = x.document_id and f.deleted_at is null)`,
+  title: (tx) => tx.fragment`(select f.title from spec_documents f where f.org_id = x.org_id and f.id = x.document_id)`,
+  // whoever takes it must be able to answer it: with the right to approve, and not the one who asked
+  async fixed(tx, ids, g) {
+    if (g.to === null) return NONE
+    const plans = await tx.named('handover.retirements')<{ id: string; projectId: string; askedBy: string | null }>`
+      select id::text as id, project_id::text as "projectId", asked_by::text as "askedBy" from feature_retirements where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
+    const stays = new Map<string, HandoverRefusal>()
+    for (const p of plans) {
+      const approvers = await approversOf(tx, p.projectId)
+      if (!approvers.some((a) => a.userId === g.to) || (p.askedBy === g.to && !(await mayApproveOwn(tx, approvers, g.to)))) stays.set(p.id, 'may_not_approve')
+    }
+    return stays
+  },
+  set: versioned,
+})
+
 /** Rows of products that become one whose choice this person looks after (RPL-8), until it is carried out in the target. */
 const mergeRow = columnKind({
   kind: 'merge_row',
@@ -304,4 +329,4 @@ const demand: OwnedKind = (() => {
 const projectIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[0]!))
 const demandIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[1]!))
 
-export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, knowledgeFile, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, closingPoint, mergeRow, ruleCheck]
+export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, knowledgeFile, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, closingPoint, featureRetirement, mergeRow, ruleCheck]

@@ -69,6 +69,7 @@ import { SPECS_VARIANT_ROUTES } from './schemas/specs-variants.ts'
 import { SPECS_QUESTION_SET_ROUTES } from './schemas/specs-question-sets.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
+import { SPECS_RETIREMENT_ROUTES } from './schemas/specs-retirement.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
 import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
 import { SPECS_NEW_CODE_ROUTES } from './schemas/specs-new-code.ts'
@@ -209,6 +210,7 @@ export const ROUTES = {
   ...SPECS_QUESTION_SET_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
+  ...SPECS_RETIREMENT_ROUTES,
   ...SPECS_CONTRACT_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_CONFIG_TABLE_ROUTES,

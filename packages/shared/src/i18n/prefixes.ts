@@ -281,6 +281,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   upgrades: 'specs',
   // Specs product: SGN-11 (signatures of approvals).
   signatures: 'specs',
+  // Retiring a feature: its plan, its day and what is left of it (#1034, IMP-11).
+  retirement: 'specs',
   // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
   measurements: 'specs',
   // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).

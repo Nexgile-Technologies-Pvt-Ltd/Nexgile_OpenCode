@@ -960,6 +960,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.repositoryTemplates.list` (GET /api/v1/orgs/:orgId/repository-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryTemplates.rule` (PUT /api/v1/orgs/:orgId/repository-name-rule) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryTemplates.update` (PUT /api/v1/orgs/:orgId/repository-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.retirement.bringBack` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement/bring-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
+| `specs.retirement.change` (PATCH /api/v1/orgs/:orgId/documents/:documentId/retirement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
+| `specs.retirement.decide` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
+| `specs.retirement.decideWork` (PUT /api/v1/orgs/:orgId/documents/:documentId/retirement/work) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
+| `specs.retirement.get` (GET /api/v1/orgs/:orgId/documents/:documentId/retirement) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
+| `specs.retirement.makeItems` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement/work-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
+| `specs.retirement.plan` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
+| `specs.retirement.plan` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-11 |
+| `specs.retirement.withdraw` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
 | `specs.returnedFiles.add` (POST /api/v1/orgs/:orgId/documents/:documentId/returned-items) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.returnedFiles.read` (POST /api/v1/orgs/:orgId/documents/:documentId/returned-file) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.returnedFiles.read` (POST /api/v1/orgs/:orgId/documents/:documentId/returned-file) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
@@ -1691,6 +1700,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Later dates of a closed system | parity plan | 500 | — | 422 `limit_reached` (`details.limit`: `closing_dates`) | RPL-9 |
 | Points the agent proposes for closing an old system, and the passages of each | call | 100 and 5 | — | refused (`invalid_input`) | RPL-9 |
 | Reminders of a later date that nobody ticked | date | one | 30 days | the next one comes after that | RPL-9 |
+| How far away the day is on which a feature is retired | plan | 10 years | — | 400 `validation_failed` | IMP-11 |
+| Open specs, places in the code and test cases that the page of a feature lists before it is retired | feature | 100, 200 and 100 | — | the first are listed, and the page says how many there are | IMP-11 |
+| Retired features that the feature tree lists | project | 500 | — | the ones retired last are listed; the others keep their pages | IMP-11 |
 | Looks at what changed since the rules were read, at work | project | 1 | — | 409 `conflict` (`details.reason`: `recheck_active`) | RUL-7 |
 | Changed files of one feature that are compared | feature document | 300 | — | the feature is not compared, and the page says so | RUL-7 |
 | Changed files one look compares | look | 2,000 | — | the features after that wait for the next look | RUL-7 |

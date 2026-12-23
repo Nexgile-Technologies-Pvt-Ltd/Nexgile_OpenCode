@@ -994,6 +994,12 @@
  * routes, the labels of a file, what an answer did not get) and the switch, which the settings and the files' pages read,
  * add 4,260 bytes minified and 957 gzip (942,294 and 221,466 on Linux before them, with SRC-13; 946,554 and 222,423 with
  * them). The budget is now 926 KB minified and 218 KB gzip (921 and 217 before).
+ *
+ * IMP-11 (2026-12-23): the plan to retire a feature (schemas/specs-retirement.ts: eight routes, the decisions about
+ * open work, the parts it leaves behind, its leftover code and earlier plans), which the page of a feature and the
+ * feature tree read, add 5,666 bytes minified and 1,445 gzip (946,554 and 222,423 on Linux before them, with SRC-15;
+ * 952,220 and 223,868 with them), past 926 KB by 3,996 bytes and past 218 KB gzip by 636. The budget is now 930 KB
+ * minified and 219 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1009,7 +1015,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 926 * 1024, gzipBytes: 218 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 930 * 1024, gzipBytes: 219 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

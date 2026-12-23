@@ -11,12 +11,13 @@
  *
  * IMP-3: a hit in a document of a spec that changes rules and is not finished says so (`specState`): what it says is
  * not in the code yet.
+ * IMP-11: and a hit in a feature that is retired or will be says so (`retirement`).
  *
  * RPL-7: with `place` (a country, customer or site of the project) each hit in a feature document says the feature's state there.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
-import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_LIMITS, type SpecsMcpRetirementNote } from '@nexgile/platform-client/mcp-tools'
 import { McpToolFailure } from '../errors.ts'
 import { callerKeyOf } from '../actor.ts'
 import { openRuleSpecsBySlug, type OpenSpecState } from '../../specs/feature-rules-agent.ts'
@@ -24,6 +25,7 @@ import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { placeNamed } from '../../specs/places/agent.ts'
 import { namesShown } from '../../specs/places/service.ts'
 import { readPlaces } from '../../specs/places/store.ts'
+import { retirementMark, retirementNotes } from '../../specs/retirement/agent.ts'
 import { hiddenSearchTypes, searchSpecs, SpecsSearchNotFound } from '../../specs/search/query.ts'
 import { countSearch, isSearchTimeout, SEARCHES_PER_TOKEN } from '../../specs/search/routes.ts'
 import { defineSpecsTool } from './define.ts'
@@ -56,12 +58,12 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
     noteScope(ctx, orgs[0]!)
   }
   const limit = input.limit ?? SPECS_MCP_LIMITS.searchResultsDefault
-  const results: Array<SpecsSearchResult & { organisation: string; specState?: OpenSpecState }> = []
+  const results: Array<SpecsSearchResult & { organisation: string; specState?: OpenSpecState; retirement?: SpecsMcpRetirementNote }> = []
   for (const org of orgs) {
     if (results.length >= limit) break
     if (!deps.app.flags.isEnabled('specs.enabled', { orgId: org.id, userId: ctx.principal.userId })) continue
     try {
-      const { items, open } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
+      const { items, open, retirements } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
         const placeId = input.place === undefined || projectId === undefined ? undefined : await placeOf(tx, projectId, input.place, ctx.principal.userId)
         const answer = await searchSpecs(
           tx,
@@ -79,11 +81,13 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
         )
         const ofSpecs = answer.items.flatMap((r) => (r.objectType !== 'work_item' && r.specSlug ? [{ projectId: r.projectId, slug: r.specSlug }] : []))
         const told = deps.app.flags.isEnabled(FEATURE_RULES_FLAG, { orgId: org.id, userId: ctx.principal.userId })
-        return { items: answer.items, open: told ? await openRuleSpecsBySlug(tx, ofSpecs) : new Map<string, OpenSpecState>() }
+        const ofFeatures = answer.items.flatMap((r) => (r.documentKind === 'feature' && r.documentId ? [r.documentId] : []))
+        return { items: answer.items, retirements: await retirementNotes(tx, ofFeatures), open: told ? await openRuleSpecsBySlug(tx, ofSpecs) : new Map<string, OpenSpecState>() }
       })
       for (const r of items) {
         const state = r.objectType !== 'work_item' && r.specSlug ? open.get(`${r.projectId}/${r.specSlug}`) : undefined
-        results.push({ ...r, organisation: org.slug, ...(state ? { specState: state } : {}) })
+        const retirement = r.documentId ? retirements.get(r.documentId) : undefined
+        results.push({ ...r, organisation: org.slug, ...(state ? { specState: state } : {}), ...(retirement ? { retirement } : {}) })
       }
     } catch (err) {
       if (err instanceof SpecsSearchNotFound) throw new McpToolFailure('not_found', 'The project was not found, or you cannot open it.')
@@ -103,7 +107,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
         ? `test case ${r.anchor.key} in ${r.projectKey}`
         : r.objectType === 'open_point'
           ? `open point ${r.anchor.key} in ${r.projectKey}`
-          : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''}${r.specState ? `, ${r.specState === 'planned' ? 'planned' : 'in work'}: not in the code yet` : ''}${r.place ? `, ${PLACE_WORDS[r.place.state]} in that place` : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
+          : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''}${r.specState ? `, ${r.specState === 'planned' ? 'planned' : 'in work'}: not in the code yet` : ''}${r.place ? `, ${PLACE_WORDS[r.place.state]} in that place` : ''}${r.retirement ? retirementMark(r.retirement) : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
   const text =
     results.length === 0
       ? 'Nothing matches. Try other words, or fewer of them.'

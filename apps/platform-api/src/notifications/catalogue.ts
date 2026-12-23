@@ -147,6 +147,18 @@ export const ClosingDuePayload = z.strictObject({
   system: z.string().max(200),
 })
 
+/** IMP-11: a plan to retire a feature, for its page `/o/:orgSlug/specs/:projectKey/features/:name`; never the reason, a note or who is touched. `day`: when it is retired. */
+export const FeatureRetirementPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  documentId: Id,
+  name: z.string().max(64),
+  title: z.string().max(200),
+  what: z.enum(['asked', 'approved', 'refused', 'retired']),
+  day: z.iso.date(),
+  ...StandsInFor,
+})
+
 /** SGN-9: how many things a person who left, or passes them on, looked after: of one project, or of several or none (null). */
 const HandoverPayload = z.strictObject({
   projectId: Id.nullable(),
@@ -772,6 +784,15 @@ export const NOTIFICATION_TYPES = {
     payload: ClosingDuePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // IMP-11: a plan to retire a feature. `asked`: to its approver and who stands in for them; `approved` and `refused`: to who
+  // asked; `retired`: on the day, to both
+  'specs.feature_retirement.changed': {
+    category: 'specs',
+    owner: 'IMP-11',
+    payload: FeatureRetirementPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
   },
   // REG-1: open points. `assigned`: someone else made the recipient the person who is to decide it; `due`: its date is at
   // most two days away (to who is to decide it, else who added it); `decided`: decided or dismissed, to who added it, who

@@ -462,6 +462,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.recovery_run.paused': (data, ctx) => recoveryEmail(`paused.${data.reason}`, data, ctx, {}),
   'specs.recovery_run.ended': recoveryEndedEmail,
   'specs.closing.due': closingDueEmail,
+  'specs.feature_retirement.changed': featureRetirementEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
   'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
@@ -676,6 +677,19 @@ function closingDueEmail(data: NotificationPayload<'specs.closing.due'>, ctx: Re
     heading: subject,
     paragraphs: [{ key: `${P}.specs.closing.due.body.${data.kind}`, params }, { key: `${P}.specs.closing.due.role`, params }],
     action: { label: { key: `${P}.specs.closing.due.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/parity?plan=${enc(data.planId)}&view=closing` },
+    reason: reason(ctx),
+  }
+}
+
+/** IMP-11: a plan to retire a feature waits for the recipient, was answered, or its day has come. Never the reason. */
+function featureRetirementEmail(data: NotificationPayload<'specs.feature_retirement.changed'>, ctx: RenderContext): EmailBody {
+  const params = { title: data.title, projectKey: data.projectKey, day: data.day }
+  const subject: Msg = { key: `${P}.specs.feature_retirement.changed.subject.${data.what}`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...whyDeputy(data, ctx), { key: `${P}.specs.feature_retirement.changed.body.${data.what}`, params }],
+    action: { label: { key: `${P}.specs.feature_retirement.changed.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/features/${enc(data.name)}` },
     reason: reason(ctx),
   }
 }

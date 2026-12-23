@@ -116,6 +116,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', planId: Bun.randomUUIDv7(), level: 'feature', actorName: null } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type === 'specs.feature_retirement.changed') {
+        // IMP-11: the feature
+        const documentId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId: Bun.randomUUIDv7(), projectKey: 'NEX', documentId, name: 'fax-orders', title: 'Orders by fax', what: 'asked', day: '2027-03-31' } as never, 'org-1')).toEqual({ type: 'spec_document', id: documentId, orgId: 'org-1' })
+        continue
+      }
       if (type === 'specs.closing.due') {
         // RPL-9: the project of the plan
         const projectId = Bun.randomUUIDv7()

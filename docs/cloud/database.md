@@ -1416,6 +1416,11 @@ The base tables:
   `app.model`, a statement pays one look at a setting. It empties the change marker of SharePoint sources once, so that their next listing is a
   full one and names the labels. Expand only.
 - `0334_knowledge_labels_index.sql` is their index on `knowledge_files`, built concurrently.
+- `0335_feature_retirements.sql` (IMP-11, [../specs/features.md](../specs/features.md#retiring-a-feature)) adds
+  `spec_documents.retired_at` and two tables on the tenant convention. While `retired_at` is set, a feature is left out of what the
+  product does today, and its text cannot be changed (`lock` is `approved`). `feature_retirements`: the plans to retire a feature; at
+  most one of them is not over (a partial unique index), and the others are its history. `feature_retirement_work`: what becomes of
+  an open spec or work item. Both go with the feature's document. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

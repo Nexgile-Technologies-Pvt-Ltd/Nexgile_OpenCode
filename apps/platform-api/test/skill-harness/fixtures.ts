@@ -63,6 +63,8 @@ export interface FixtureDocument {
   skillSource: string | null
   /** GRN-5.1: a feature document's parent feature in the feature tree (its id; `features/tree.json`); absent or null: the top. */
   parentId?: string | null
+  /** IMP-11: a feature document: the day it was retired; absent while the product has it. */
+  retired?: string
 }
 
 /** A skill of the project with what the chat's tools read of it. */

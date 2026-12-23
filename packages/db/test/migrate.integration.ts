@@ -121,6 +121,8 @@ describe('bun run db:migrate', () => {
       'feature_place_states',
       'feature_recheck_items',
       'feature_rechecks',
+      'feature_retirement_work',
+      'feature_retirements',
       'feature_rule_prefixes',
       'feature_rules',
       'feature_vectors',

@@ -127,6 +127,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), reason: 'budget' }
     case 'specs.recovery_run.ended':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), state: 'done', done: 38, failed: 2, documents: 12 }
+    case 'specs.feature_retirement.changed':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', documentId: crypto.randomUUID(), name: 'fax-orders', title: 'Orders by fax', what: 'asked', day: '2027-03-31' }
     case 'specs.closing.due':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', planId: crypto.randomUUID(), kind: 'read_sample', dueOn: '2027-12-24', system: 'The old shop' }
     case 'specs.open_point.assigned':

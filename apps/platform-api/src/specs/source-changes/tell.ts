@@ -97,7 +97,7 @@ export const toldDocuments = (tx: OrgTx) => tx.fragment`
     s.approval_policy as policy, s.approval_steps as steps, (array_agg(t.id order by t.id))[1] as "sourceId", count(*)::int as count, (count(*) filter (where not t.read_better))::int as news
   from sources t join spec_documents d on d.id = t.document_id and d.org_id = ${tx.orgId} join spec_projects p on p.id = d.project_id and p.org_id = d.org_id
     left join specs s on s.id = d.spec_id and s.org_id = d.org_id
-  where d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and p.archived_at is null
+  where d.deleted_at is null and d.retired_at is null and (d.spec_id is null or s.deleted_at is null) and p.archived_at is null
   group by d.id, p.key, s.id order by d.id`
 
 /** One entry of the activity for each document, by the system part `by`. */

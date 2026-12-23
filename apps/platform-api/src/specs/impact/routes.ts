@@ -20,10 +20,11 @@ import { ODDITIES_FLAG } from '../open-points/oddities.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { getSpecRow } from '../store.ts'
 import { workItemsContext } from '../work-items/routes.ts'
-import { IMPACT_FLAG, IMPACT_JOB, IMPACT_JOB_ATTEMPTS, WAIT_MS, type ImpactEnv } from './job.ts'
+import { askForReport } from './ask.ts'
+import { IMPACT_FLAG, WAIT_MS, type ImpactEnv } from './job.ts'
 import { marksJson, marksOf, setMarks } from './marks.ts'
 import { holdJson, holdsOfEntries, impactJson, openEntries, readImpact, ruleKeyOf, shownEntries, unreadRepositories, type ImpactRead, type Reader } from './read.ts'
-import { insertReport, reportsOf, setStatus } from './store.ts'
+import { reportsOf } from './store.ts'
 
 const LOOKS: RateLimitRule = { key: 'user', limit: IMPACT_LIMITS.requestsPerMinute, windowSeconds: 60 }
 /** A report whose job was lost no longer stands in the way of the next one. */
@@ -103,20 +104,7 @@ export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUT
             const isLost = open !== null && at.getTime() - open.askedAt.getTime() > LOST_MS
             const names = body.names ?? open?.names ?? done?.names ?? []
             if (open && !isLost && (open.wake || !wake) && JSON.stringify(open.names) === JSON.stringify(names)) return
-            if (open) await setStatus(tx, open.id, 'failed', at)
-            const id = Bun.randomUUIDv7()
-            await insertReport(tx, { id, projectId: spec.projectId, specId, askedBy: actor.userId, at, wake, names })
-            await queue.enqueue({ kind: IMPACT_JOB, orgId, payload: { reportId: id, askedAt: at.getTime() }, dedupeKey: `specs-impact:${id}`, maxAttempts: IMPACT_JOB_ATTEMPTS }, tx)
-            await recordSpecsEvent(tx, specsContext(deps, ctx), {
-              projectId: spec.projectId,
-              verb: 'specs.impact.asked',
-              objectType: 'spec_impact_report',
-              objectId: id,
-              specId,
-              ...eventActor(actor),
-              data: { project_id: spec.projectId, spec_id: specId, names: names.length, wake },
-              meta: actor.meta,
-            })
+            await askForReport(tx, queue, specsContext(deps, ctx), actor, spec, { wake, names, at })
           },
           { userId: actor.userId, name: 'specs.impact.look' },
         )

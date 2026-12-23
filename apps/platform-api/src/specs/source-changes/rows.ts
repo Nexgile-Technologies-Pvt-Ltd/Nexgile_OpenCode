@@ -219,7 +219,7 @@ const openSources = (tx: OrgTx, projectId: string, documentId: string | null) =>
       join requirement_sources r on r.id = o.id and r.org_id = ${tx.orgId}
       join spec_documents d on d.id = r.document_id and d.org_id = r.org_id
       left join specs p on p.id = d.spec_id and p.org_id = d.org_id
-    where r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and d.deleted_at is null and (d.spec_id is null or p.deleted_at is null)
+    where r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and d.deleted_at is null and d.retired_at is null and (d.spec_id is null or p.deleted_at is null)
       and (${documentId}::uuid is null or d.id = ${documentId}::uuid)
   )`
 

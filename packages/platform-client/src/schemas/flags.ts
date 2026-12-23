@@ -160,6 +160,7 @@ export const FLAG_KEYS = [
   'specs.platform_upgrades',
   'specs.signatures',
   'specs.closing',
+  'specs.feature_retirement',
   'specs.product_merge',
   'specs.places',
   'specs.terms',

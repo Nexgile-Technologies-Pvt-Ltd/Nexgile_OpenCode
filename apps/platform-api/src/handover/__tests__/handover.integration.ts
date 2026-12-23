@@ -162,6 +162,7 @@ async function stillNaming(userId: string, all: Everything): Promise<string[]> {
   await look('parity_check', sql`select second_id::text from parity_items where id = any(${ids('parity_check')}::uuid[])`)
   await look('cutover_step', sql`select owner_id::text from cutover_steps where id = any(${ids('cutover_step')}::uuid[])`)
   await look('closing_point', sql`select owner_id::text from parity_closing_points where id = any(${ids('closing_point')}::uuid[])`)
+  await look('feature_retirement', sql`select approver_id::text from feature_retirements where id = any(${ids('feature_retirement')}::uuid[])`)
   await look('merge_row', sql`select owner_id::text from product_merge_rows where id = any(${ids('merge_row')}::uuid[])`)
   await look('rule_check', sql`select expert_user_id::text from rule_checks where id = any(${ids('rule_check')}::uuid[])`)
   await look('security_contact', sql`select user_id::text from spec_security_contacts where project_id = any(${ids('security_contact')}::uuid[])`)

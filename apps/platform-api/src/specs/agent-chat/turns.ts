@@ -247,6 +247,7 @@ interface DocumentRow {
   parentId: string | null
   position: string | null
   updatedAt: Date
+  retiredAt: Date | null
 }
 
 /**
@@ -255,14 +256,16 @@ interface DocumentRow {
  * DSI-1: its API contracts come before those: one alone may be longer than the budget.
  * GRN-5.1: feature documents come in the feature tree's order, each with its name and parent, so the agent reads the
  * tree from the list (`AGENT_CHAT_FEATURE_TREE_NOTE`).
+ * IMP-11: a retired feature is no part of today's product, so it is not in the list; the one the person has open is, with
+ * the day it was retired.
  */
 async function promptDocuments(tx: OrgTx, projectId: string, contextId: string | null, ruleStates: boolean): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] }> {
   const listed = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
     select d.id, d.kind, d.title, d.spec_id as "specId", s.title as "specName", char_length(d.markdown) as chars,
-           d.name, d.parent_id as "parentId", d.position, d.updated_at as "updatedAt"
+           d.name, d.parent_id as "parentId", d.position, d.updated_at as "updatedAt", d.retired_at as "retiredAt"
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
-      and d.kind <> 'knowledge'
+      and d.kind <> 'knowledge' and (d.retired_at is null or d.id = ${contextId}::uuid)
     order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
     limit ${PROMPT_DOCUMENTS_MAX}`
   // the context document stays first (its text first within the budget), with its place in the tree
@@ -292,6 +295,7 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
     specName: r.specName,
     ...(r.kind === 'feature' ? { name: r.name, parent: r.treeParentId } : {}),
     ...(open.has(r.specId ?? '') ? { specState: open.get(r.specId!)! } : {}),
+    ...(r.retiredAt ? { retiredOn: r.retiredAt.toISOString().slice(0, 10) } : {}),
     markdown: texts.get(r.id) ?? null,
   })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined

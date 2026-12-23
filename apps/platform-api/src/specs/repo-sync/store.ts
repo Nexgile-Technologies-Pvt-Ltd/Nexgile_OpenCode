@@ -132,7 +132,7 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
   const repositoryId = opts.repositoryId ?? null
   const docs = await tx.named('specs.repo_sync.documents')<LayoutDocument & { specId: string | null }>`
     select id, spec_id as "specId", kind, name, markdown, revision::int as revision, export_path as "exportPath" from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and retired_at is null
       and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[])
            or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design', 'skill', 'feature')
                and (kind <> 'system_design' or repository_id is null or ${repositoryId}::uuid is null or repository_id = ${repositoryId}::uuid)))
@@ -594,7 +594,8 @@ export interface ImportTargetSpec {
 /**
  * The project's live specs with these slugs and their live documents, its live product, steering and system design
  * documents, skills and features, and the names its deleted skills and features still hold (SSK-1, DOC-1.3: until
- * `specs.purge`, so an import cannot make a skill or a feature of that name).
+ * `specs.purge`, so an import cannot make a skill or a feature of that name). A retired feature (IMP-11) holds its name
+ * too: its file in the repository changes nothing and makes no second feature.
  */
 export async function importTargets(
   tx: OrgTx,
@@ -607,12 +608,12 @@ export async function importTargets(
       and slug in (select jsonb_array_elements_text((${{ v: [...slugs] }}::jsonb) -> 'v'))`
   const docs = await tx.named('specs.repo_sync.import.documents')<ImportTargetDocument>`
     select id, spec_id as "specId", kind, name, markdown, revision::int as revision, lock, export_path as "exportPath", repository_id as "repositoryId" from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and retired_at is null
       and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[]) or (spec_id is null and kind in ('product', 'steering', 'system_design', 'skill', 'feature')))
     order by created_at, id`
   const reserved = await tx.named('specs.repo_sync.import.reserved_skill_names')<{ kind: 'skill' | 'feature'; name: string }>`
     select kind, name from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('skill', 'feature') and deleted_at is not null and name is not null`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('skill', 'feature') and (deleted_at is not null or retired_at is not null) and name is not null`
   return {
     specs: new Map(specs.map((s) => [s.slug, { ...s, documents: docs.filter((d) => d.specId === s.id) }])),
     projectDocs: docs.filter((d) => d.specId === null),

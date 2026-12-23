@@ -61,14 +61,15 @@ interface SpecRow {
   statuses: FinishItemStatus[]
 }
 
-/** Whether the reader may see the project's test cases (a token's scopes count). */
-export async function mayReadTests(tx: OrgTx, reader: ConnectedReader, projectId: string): Promise<boolean> {
+/** Whether the reader may see, or write, the project's test cases (a token's scopes count). */
+export async function mayWithTests(tx: OrgTx, reader: ConnectedReader, projectId: string, action: 'tests.read' | 'tests.write'): Promise<boolean> {
   if (!reader.testsOn) return false
   const actions = await testsActionsOn(tx, reader.userId, projectId)
-  if (!actions?.has('tests.read')) return false
+  if (!actions?.has(action)) return false
   const scopes = scopesOf(reader.principal)
-  return !scopes || scopesCover(scopes, 'tests.read')
+  return !scopes || scopesCover(scopes, action)
 }
+export const mayReadTests = (tx: OrgTx, reader: ConnectedReader, projectId: string): Promise<boolean> => mayWithTests(tx, reader, projectId, 'tests.read')
 
 async function mayReadFeedback(tx: OrgTx, reader: ConnectedReader, projectId: string): Promise<boolean> {
   const actions = await feedbackActionsOn(tx, reader.userId, projectId)
@@ -212,7 +213,7 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
       ) a on a.case_id = c.id
       left join (
         select l.case_id, (array_agg(coalesce(f.ref, left(f.text, 80)) order by f.position, f.id))[1:50] as rules
-        from ${ACCEPTED_LINKS(tx)} where l.org_id = ${tx.orgId} and f.document_id = ${documentId} group by l.case_id
+        from ${ACCEPTED_LINKS(tx, { retired: true })} where l.org_id = ${tx.orgId} and f.document_id = ${documentId} group by l.case_id
       ) r on r.case_id = c.id
       where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null and (a.case_id is not null or r.case_id is not null)
       order by c.number`

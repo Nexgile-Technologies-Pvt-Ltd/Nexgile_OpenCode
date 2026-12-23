@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FeatureTreeNode, MoveFeatureBody } from '@nexgile/platform-client'
+import type { FeatureTreeNode, MoveFeatureBody, RetiredFeature } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { onCommentRead } from '../comments/read-event'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -19,7 +19,7 @@ import { applyMove } from './tree-model'
 /** How often an open tree reads itself again when no event came. */
 export const FEATURE_TREE_REFRESH_MS = 60_000
 
-export type FeatureTreeState = { status: 'loading' } | { status: 'ready'; nodes: FeatureTreeNode[]; error: unknown } | { status: 'error'; error: unknown }
+export type FeatureTreeState = { status: 'loading' } | { status: 'ready'; nodes: FeatureTreeNode[]; /** IMP-11: those the product no longer has. */ retired?: RetiredFeature[]; error: unknown } | { status: 'error'; error: unknown }
 
 export function useFeatureTree(client: SpecsClient, orgId: string, projectId: string): { state: FeatureTreeState; reload(quiet: boolean): Promise<void>; move(featureId: string, body: MoveFeatureBody): Promise<MoveOutcome> } {
   const { t } = useTranslation()
@@ -37,7 +37,7 @@ export function useFeatureTree(client: SpecsClient, orgId: string, projectId: st
       try {
         const tree = await client.call('specs.features.tree', { params: { orgId, projectId } })
         // a move in flight wins over a read that started before it
-        if (mine === round.current && mounted.current && moving.current === 0) setState({ status: 'ready', nodes: tree.items, error: null })
+        if (mine === round.current && mounted.current && moving.current === 0) setState({ status: 'ready', nodes: tree.items, retired: tree.retired, error: null })
       } catch (error) {
         if (mine !== round.current || !mounted.current) return
         setState((prev) => (quiet && prev.status === 'ready' ? { ...prev, error } : { status: 'error', error }))

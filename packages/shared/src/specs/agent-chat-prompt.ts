@@ -523,6 +523,8 @@ export interface AgentChatPromptDocument {
    * code yet. Absent for every other document.
    */
   specState?: 'planned' | 'in_work' | null;
+  /** IMP-11: the day a feature was retired (`YYYY-MM-DD`): the product no longer has it. Absent for every other document. */
+  retiredOn?: string | null;
   /** Its Markdown, or null when only its id and title go in the prompt (the agent reads it with the tools). */
   markdown: string | null;
 }
@@ -1252,10 +1254,15 @@ export const AGENT_CHAT_FEATURE_TREE_NOTE =
 export const AGENT_CHAT_PLANNED_NOTE =
   'A document with `state="planned"` or `state="in work"` belongs to a spec that changes rules which hold today: what it says is not in the code yet. Asked how something works today, answer from the feature documents, and say what is planned only as planned.';
 
+/** IMP-11: what `retired` on a document means, said when the person has a retired feature open. */
+export const AGENT_CHAT_RETIRED_NOTE =
+  'A document with `retired="<day>"` is a feature the product no longer has since that day: its text says what the feature was. Asked how the product works today, do not answer from it.';
+
 function documentTag(d: AgentChatPromptDocument, text: string | null): string[] {
   const attrs = [`id="${untrustedAttr(d.id)}"`, `kind="${untrustedAttr(d.kind)}"`, `title="${untrustedAttr(oneLine(d.title))}"`];
   if (d.specName) attrs.push(`spec="${untrustedAttr(oneLine(d.specName))}"`);
   if (d.specState) attrs.push(`state="${d.specState === 'planned' ? 'planned' : 'in work'}"`);
+  if (d.retiredOn) attrs.push(`retired="${untrustedAttr(d.retiredOn)}"`);
   // GRN-5.1: a feature's place in the feature tree, and the name a proposal names it by
   if (d.kind === 'feature' && d.name) attrs.push(`name="${untrustedAttr(oneLine(d.name))}"`);
   if (d.kind === 'feature' && d.parent) attrs.push(`parent="${untrustedAttr(d.parent)}"`);
@@ -1587,7 +1594,7 @@ export function agentChatContextLines(context: AgentChatPromptContext, opts: { d
   switch (context.kind) {
     case 'document': {
       const text = opts.documentText(context.document);
-      const lines = ['## The document this chat is about', '', ...documentTag(context.document, text || null), ''];
+      const lines = ['## The document this chat is about', '', ...documentTag(context.document, text || null), '', ...(context.document.retiredOn ? [AGENT_CHAT_RETIRED_NOTE, ''] : [])];
       const heading = context.headingId ? agentChatHeadingSlug(context.headingId) : '';
       if (heading) lines.push(`The person is at the heading \`#${heading}\` of this document.`, '');
       if (context.selection && context.selection.exact.trim()) {

@@ -23,7 +23,7 @@ export interface ModeFacts {
   allowed: readonly string[]
   /** The document's `lock`. */
   locked: boolean
-  /** The record of a switch-over (RPL-5): locked for good, so nobody could take a suggestion in either. */
+  /** The record of a switch-over (RPL-5) or a retired feature (IMP-11): locked for good, so nobody could take a suggestion in either. */
   record?: boolean
   /** Why the socket holds this person read-only, or null while it lets them write (or before it said). */
   readOnlyReason: CollabReadOnlyReason | null

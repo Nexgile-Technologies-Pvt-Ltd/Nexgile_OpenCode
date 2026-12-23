@@ -36,6 +36,7 @@ import { applyServerChange, startCollab, type CollabService } from '../../specs/
 import { openPointsEnv } from '../../specs/open-points/routes.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { testsJobEnv } from '../routes.ts'
+import { draftableFeature } from '../rule-drafts.ts'
 import { registerRulePointsJob, RULE_POINTS_JOB } from '../rule-sightings.ts'
 import { proposeRuleLinks } from '../rules.ts'
 
@@ -477,6 +478,21 @@ describe('what the old system does', () => {
     expect(answer(await w.call(P.owner, 'DELETE', `${org()}/test-runs/${run.id}`))).toEqual([200, null])
     expect(await seen()).toBeNull()
     expect(await work()).toBe(0)
+  })
+
+  test('IMP-11: a rule of a retired feature is not seen by a new result, asks nobody, and gets no other test', async () => {
+    const f = await aFeature(['REQ-RET-001: The till prints a receipt.'])
+    const [k, other] = [await aCase([{ ruleId: f.rules['REQ-RET-001']! }]), await aCase([])]
+    const run = await aRun([k], { system: 'old' })
+    await record(run, k, 'pass')
+    const seen = async () => ((await w.t.admin`select result from rule_sightings where rule_id = ${f.rules['REQ-RET-001']!}`) as Array<{ result: string }>).map((r) => r.result)
+    const drafted = () => w.t.db.withOrg(A, (tx) => draftableFeature(tx, shop.id, f.id, new Date(w.clock.now)), { userId: P.editor.userId })
+    expect([await seen(), (await drafted())!.rules.length]).toEqual([['pass'], 1])
+    await w.t.admin`update spec_documents set retired_at = ${new Date(w.clock.now)}, lock = 'approved' where id = ${f.id}`
+    await record(run, k, 'fail', 'No receipt.')
+    expect([await seen(), await work(), await drafted()]).toEqual([[], 0, null])
+    expect((await pointsNow()).filter((p) => p.title.includes('REQ-RET-001'))).toEqual([])
+    expect(answer(await link(other.id, { ruleId: f.rules['REQ-RET-001']! }))).toEqual([400, 'validation_failed'])
   })
 
   test('a test that was wrong is deprecated: the rule stands again', async () => {

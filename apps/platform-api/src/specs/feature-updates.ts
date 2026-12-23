@@ -36,6 +36,7 @@ import { FEATURE_UPDATE_KIND, registerFeatureUpdateKind } from './agent-jobs/kin
 import { DAILY_COST_LIMIT_KEY } from './agent-jobs/limits.ts'
 import { createAgentJobWith, type AgentJobsEnv } from './agent-jobs/service.ts'
 import { finishRuleChanges, reopenRuleChanges } from './feature-rules.ts'
+import { IS_ITS_RETIREMENT } from './retirement/store.ts'
 
 export const FEATURE_UPDATE_JOB = 'specs.feature_update'
 export const FEATURE_FINISH_SUBSCRIBER = 'features.finish'
@@ -143,7 +144,8 @@ export async function noteSpecProgress(tx: OrgTx, specId: string, by: string | n
     set update_finish = ${finish}, update_state = 'queued', update_reason = null, update_job_id = null, update_at = ${at}
     from spec_documents d
     where l.org_id = ${tx.orgId} and l.spec_id = ${spec.id}
-      and d.org_id = l.org_id and d.id = l.document_id and d.kind = 'feature' and d.deleted_at is null
+      and d.org_id = l.org_id and d.id = l.document_id and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
+      and not ${IS_ITS_RETIREMENT(tx, tx.fragment`l.document_id`, spec.id)}
     returning l.document_id as "documentId"`
   const requestedBy = by ?? spec.createdBy
   for (const { documentId } of links) {
@@ -267,7 +269,7 @@ export async function runFeatureUpdate(env: FeatureUpdatesEnv, orgId: string, ra
         }
         if (!spec || spec.deletedAt) return why('spec_deleted')
         const [doc] = await tx.named('specs.features.update_document')<{ id: string }>`
-          select id from spec_documents where org_id = ${tx.orgId} and id = ${p.documentId} and kind = 'feature' and deleted_at is null`
+          select id from spec_documents where org_id = ${tx.orgId} and id = ${p.documentId} and kind = 'feature' and deleted_at is null and retired_at is null`
         if (!doc) return why('feature_deleted')
         if (!spec.finishedAt || spec.finishCount !== p.finish) return why('spec_reopened')
         if (!env.flagEnabled('specs.feature_updates', { orgId })) return why('turned_off')

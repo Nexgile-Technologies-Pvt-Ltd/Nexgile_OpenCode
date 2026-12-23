@@ -220,7 +220,7 @@ export const isKnowledgeTarget = (target: Pick<AgentChatTarget, 'type'>): target
 /** DOC-2.1: true for a live feature document (the only document a move takes). */
 export async function isFeatureDocument(tx: OrgTx, id: string): Promise<boolean> {
   const rows = await tx.named('specs.agent_chat.target_feature')<{ id: string }>`
-    select id from spec_documents where org_id = ${tx.orgId} and id = ${id} and kind = 'feature' and spec_id is null and deleted_at is null`
+    select id from spec_documents where org_id = ${tx.orgId} and id = ${id} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null`
   return rows.length > 0
 }
 
@@ -359,7 +359,7 @@ export async function createProposedDocument(
     // BRN-1.2: under the feature of that name when the project has it now (one proposed before and not created yet: the top)
     const [parent] = await tx.named('specs.agent_chat.feature_parent')<{ id: string }>`
       select id from spec_documents
-      where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and name = ${proposal.parent} and deleted_at is null`
+      where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and name = ${proposal.parent} and deleted_at is null and retired_at is null`
     if (parent) await placeUnder(tx, s, person, doc.id, parent.id)
   }
   if (proposal.documentType === 'feature') {
@@ -376,7 +376,7 @@ export async function placeEarlyChildren(tx: OrgTx, s: ProposalServices, person:
   if (ids.length === 0) return
   const orphans = await tx.named('specs.agent_chat.feature_early_children')<{ id: string }>`
     select id from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(ids)}::uuid[]) and spec_id is null and kind = 'feature' and parent_id is null and deleted_at is null`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(ids)}::uuid[]) and spec_id is null and kind = 'feature' and parent_id is null and deleted_at is null and retired_at is null`
   const top = new Set(orphans.map((o) => o.id))
   for (const id of ids) if (top.has(id)) await placeUnder(tx, s, person, id, parentId)
 }

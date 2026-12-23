@@ -165,8 +165,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
 
   const featureOff = !flagOn || collab.readOnlyReason === 'feature_disabled'
   const locked = documentInfo.lock === 'approved' || collab.readOnlyReason === 'locked'
-  // a design document is approved by nobody: one that is locked is the record of a switch-over (RPL-5)
-  const record = locked && documentInfo.kind === 'system_design'
+  // nobody approves these two: a design document that is locked is the record of a switch-over (RPL-5), a feature is retired (IMP-11)
+  const record = locked && (documentInfo.kind === 'system_design' || documentInfo.kind === 'feature')
   const facts: ModeFacts = {
     allowed,
     locked,
@@ -352,7 +352,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           <div data-approved-banner="">
             <Notice tone="info">
               {record
-                ? t('specs.editor.recordBanner')
+                ? t(documentInfo.kind === 'feature' ? 'specs.retirement.editorBanner' : 'specs.editor.recordBanner')
                 : lockedDate && approvedBy.length > 0
                 ? t('specs.editor.approvedByBanner', { names: approvedBy.join(', '), date: lockedDate })
                 : lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')}

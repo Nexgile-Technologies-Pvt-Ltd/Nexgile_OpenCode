@@ -240,7 +240,7 @@ async function sourceDocs(tx: OrgTx, projectId: string, kind: SourceDoc['kind'])
            skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion",
            parent_id as "parentId", position
     from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = ${kind} and deleted_at is null
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = ${kind} and deleted_at is null and retired_at is null
     order by created_at, id`
 }
 

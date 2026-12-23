@@ -301,7 +301,7 @@ export async function createTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
 async function checkThemeFeature(tx: OrgTx, projectId: string, featureId: string): Promise<void> {
   const rows = await tx.named('feedback.theme_feature_check')<{ id: string }>`
     select id from spec_documents
-    where org_id = ${tx.orgId} and id = ${featureId}::uuid and project_id = ${projectId} and kind = 'feature' and deleted_at is null`
+    where org_id = ${tx.orgId} and id = ${featureId}::uuid and project_id = ${projectId} and kind = 'feature' and deleted_at is null and retired_at is null`
   if (!rows[0]) throw invalidRef('body.featureId', 'must be a feature of the same project')
 }
 

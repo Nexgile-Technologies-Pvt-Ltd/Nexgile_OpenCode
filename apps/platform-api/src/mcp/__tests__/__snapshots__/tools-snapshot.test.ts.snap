@@ -1962,6 +1962,27 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               ],
               "type": "object",
             },
+            "retirement": {
+              "additionalProperties": false,
+              "properties": {
+                "on": {
+                  "format": "date",
+                  "type": "string",
+                },
+                "state": {
+                  "enum": [
+                    "approved",
+                    "retired",
+                  ],
+                  "type": "string",
+                },
+              },
+              "required": [
+                "state",
+                "on",
+              ],
+              "type": "object",
+            },
             "revision": {
               "minimum": 1,
               "type": "integer",
@@ -2620,6 +2641,27 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "projectKey": {
                     "maxLength": 6,
                     "type": "string",
+                  },
+                  "retirement": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "on": {
+                        "format": "date",
+                        "type": "string",
+                      },
+                      "state": {
+                        "enum": [
+                          "approved",
+                          "retired",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "state",
+                      "on",
+                    ],
+                    "type": "object",
                   },
                   "snippet": {
                     "additionalProperties": false,

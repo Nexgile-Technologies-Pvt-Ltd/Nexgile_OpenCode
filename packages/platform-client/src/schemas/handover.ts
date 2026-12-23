@@ -52,6 +52,7 @@ export const HANDOVER_KINDS = [
   'parity_check',
   'cutover_step',
   'closing_point',
+  'feature_retirement',
   'merge_row',
   'rule_check',
   'security_contact',

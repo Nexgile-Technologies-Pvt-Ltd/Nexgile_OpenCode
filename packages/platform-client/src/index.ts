@@ -50,6 +50,8 @@
  * - the steps in which the two run side by side (`SPECS_TRANSITION_ROUTES`, `TRANSITION_LIMITS`, RPL-3);
  * - the plan for the switch-over, its rehearsals and its run (`SPECS_CUTOVER_ROUTES`, `CUTOVER_LIMITS`, RPL-5);
  * - where each feature is live, by country, customer or site (`SPECS_PLACE_ROUTES`, `PLACE_LIMITS`, RPL-7);
+ * - retiring a feature: the plan, its approval, what is left, and bringing it back (`SPECS_RETIREMENT_ROUTES`,
+ *   `RETIREMENT_LIMITS`, IMP-11);
  * - closing the old system, with the proof of each point and later dates (`SPECS_CLOSING_ROUTES`, `CLOSING_LIMITS`, RPL-9);
  * - what the old and the new system answered differently, run by run (`SPECS_PARITY_RUN_ROUTES`, `PARITY_RUN_LIMITS`, RPL-6);
  * - a role on a part of a project only (`SPECS_AREA_ROUTES`, `SPECS_AREA_ROLES`, SGN-7);
@@ -161,6 +163,7 @@ export * from './schemas/specs-scope.ts'
 export * from './schemas/specs-question-sets.ts'
 export * from './schemas/specs-skills.ts'
 export * from './schemas/specs-features.ts'
+export * from './schemas/specs-retirement.ts'
 export * from './schemas/specs-contracts.ts'
 export * from './schemas/specs-feature-rules.ts'
 export * from './schemas/specs-rule-ids.ts'

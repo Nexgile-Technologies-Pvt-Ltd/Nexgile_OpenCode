@@ -228,7 +228,7 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
       if (input.source !== 'automation' || !input.recheckId || !input.documentId) throw invalid('body.kind', 'is not a kind of agent job')
       const [doc] = await tx.named('specs.feature_rechecks.document')<{ id: string; revision: number }>`
         select id, revision::float8 as revision from spec_documents
-        where org_id = ${tx.orgId} and id = ${input.documentId} and project_id = ${input.projectId} and spec_id is null and kind = 'feature' and deleted_at is null`
+        where org_id = ${tx.orgId} and id = ${input.documentId} and project_id = ${input.projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null`
       if (!doc) throw invalidTarget('not_feature_document', 'documentId is not a feature document of this project.')
       await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.suggest', { projectId: input.projectId })
       return { specId: null, documentId: doc.id, target: null, baseVersions: [{ documentId: doc.id, revision: doc.revision }], result: { kind: FEATURE_RECHECK_KIND, counts: {} } }

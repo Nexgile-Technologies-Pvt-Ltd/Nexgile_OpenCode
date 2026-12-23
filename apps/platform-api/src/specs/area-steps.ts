@@ -155,7 +155,7 @@ async function readFacts(tx: OrgTx, projectId: string, areas: readonly ProductAr
   const some = (answer: ProductArea['answer']) => areas.some((a) => a.answer === answer)
   const features = await tx.named('specs.area_steps.features')<FeatureRow>`
     select id, name, title, parent_id as "parentId" from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null
+    where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null
     order by created_at, id`
   const linked = some('new')
     ? await tx.named('specs.area_steps.linked')<{ id: string }>`

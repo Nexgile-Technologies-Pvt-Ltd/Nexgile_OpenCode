@@ -144,7 +144,7 @@ export async function promptTerms(tx: OrgTx, env: TermsEnv, about: PromptTermsOf
     about.specId || about.documentId
       ? await tx.named('specs.terms.prompt_features')<{ markdown: string }>`
           select f.markdown from spec_feature_links l
-          join spec_documents f on f.org_id = l.org_id and f.id = l.document_id and f.kind = 'feature' and f.deleted_at is null
+          join spec_documents f on f.org_id = l.org_id and f.id = l.document_id and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null
           where l.org_id = ${tx.orgId} and l.project_id = ${about.projectId}
             and l.spec_id = coalesce(${about.specId ?? null}::uuid, (select d.spec_id from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${about.documentId ?? null}::uuid))
           order by l.created_at, l.document_id limit 20`

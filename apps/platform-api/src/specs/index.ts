@@ -22,6 +22,7 @@ import type {
   SPECS_RETURNED_FILE_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
+  SPECS_RETIREMENT_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_NEW_CODE_ROUTES,
   SPECS_RELEASE_FIXES_ROUTES,
@@ -157,6 +158,7 @@ import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { comparisonHandlers } from './comparisons/routes.ts'
 import { recoveryHandlers } from './recovery/routes.ts'
 import { closingHandlers } from './parity/closing/routes.ts'
+import { retirementHandlers } from './retirement/routes.ts'
 import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { lostProgramHandlers } from './lost-programs/routes.ts'
@@ -197,6 +199,7 @@ export function specsHandlers(
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_SKILLS_ROUTES &
     typeof SPECS_FEATURE_ROUTES &
+    typeof SPECS_RETIREMENT_ROUTES &
     typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_FEATURE_RULE_ROUTES &
     typeof SPECS_RULE_ID_ROUTES &
@@ -327,6 +330,7 @@ export function specsHandlers(
     ...platformUpgradeHandlers(deps),
     ...signatureHandlers(deps),
     ...closingHandlers(deps),
+    ...retirementHandlers(deps),
     ...recheckHandlers(deps),
     ...productMergeHandlers(deps),
     ...comparisonHandlers(deps),

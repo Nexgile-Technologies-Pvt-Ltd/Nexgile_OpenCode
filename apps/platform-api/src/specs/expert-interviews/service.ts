@@ -194,7 +194,7 @@ export async function startInterview(env: ExpertInterviewsEnv, asked: Asked, bod
         if (!mayAnswer(people.get(body.expertId))) throw invalid('body.expertId', 'must be a person who may suggest in this project')
         const featureIds = [...new Set(body.documentIds)]
         const live = await tx.named('specs.expert_interviews.live')<{ id: string }>`
-          select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and id in ${uuids(tx, featureIds)}`
+          select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and id in ${uuids(tx, featureIds)}`
         for (const [i, d] of featureIds.entries()) if (!live.some((l) => l.id === d)) throw invalid(`body.documentIds.${i}`, 'must be a feature of this project')
         await requirePlace(tx, projectId, body.expertId)
         await insertInterview(tx, { id, projectId, expertId: body.expertId, createdBy: actor.userId, state: 'preparing', featureIds }, now)

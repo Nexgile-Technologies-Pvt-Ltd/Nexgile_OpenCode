@@ -8,6 +8,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SPEC_VARIANT_LIMITS, SpecVariantCode, SpecVariantStates, SpecVariants, variantCodeKey, type SpecVariantDimension } from '@nexgile/platform-client'
 import { isVariantCode, VARIANT_LIMITS, VARIANT_WORDS, variantKey } from '@nexgile/spec-model/variant-marks'
+import { writeMarkdown } from '../../../../test/helpers/feature-rules.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { createProjectDoc } from '../../project-docs.ts'
@@ -217,6 +218,15 @@ describe('how each variant stands', () => {
     const spec = await aSpec(project.id)
     await w.t.admin`update specs set deleted_at = now() where id = ${spec.id}`
     expect((await states(project.id)).documents).toEqual([])
+    // IMP-11: a retired feature is no part of a variant
+    const id = await inA(async (tx) => {
+      const doc = await createProjectDoc(tx, sctx, owner(), project.id, { kind: 'feature', name: 'returns', title: 'Returns' })
+      await writeMarkdown(tx, doc.id, '# Returns\n\n## Requirements\n\n- REQ-RET-001 THE shop SHALL send a letter\n  _Variants: AT_\n')
+      return doc.id
+    })
+    expect((await states(project.id)).documents).toHaveLength(1)
+    await w.t.admin`update spec_documents set retired_at = now(), lock = 'approved' where id = ${id}`
+    expect(await states(project.id)).toMatchObject({ documents: [], items: [{ rulesNot: 0, missing: 0 }, { rulesOnly: 0, missing: 0 }, { rulesNot: 0, missing: 0 }] })
   })
 })
 

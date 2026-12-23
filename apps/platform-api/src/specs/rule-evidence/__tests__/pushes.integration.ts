@@ -17,7 +17,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { DocumentCodeFiles, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
+import { DocumentCodeFiles, FeatureRetirement, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
 import { CONDITION, idOf, LABELS, MANDATORY, PURCHASING_SOLUTION, REASON_RULE, REQUEST_TABLE, solution, updateSet } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-exports.ts'
 import { DISCOUNT_TABLE } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-rules.ts'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
@@ -511,6 +511,33 @@ describe.each(HOSTS)('a push on %s', (host) => {
     expect(code.now!.text).toContain('limit = 700')
     await push(host, { [`${f.dir}/key.ts`]: null, [`${f.dir}/moved.ts`]: file('// second\n// third\n') })
     expect(await states(f.documentId, [id])).toEqual(['checked moved.ts:3-4'])
+  })
+
+  test('IMP-11: the code of a retired feature is a leftover until a push takes it away', async () => {
+    const f = await aFeature(host)
+    const keep = `${f.dir}/keep.ts`
+    await commit(host, { [`${f.dir}/refund.ts`]: REFUND, [keep]: REFUND })
+    const ids = [await name(f.documentId, 1, `${f.dir}/refund.ts`, 4), await name(f.documentId, 2, keep, 4)]
+    await w.t.admin`update spec_documents set retired_at = ${new Date(w.clock.now)}, lock = 'approved' where id = ${f.documentId}`
+    const leftovers = async () => {
+      const res = await app.call(P.viewer, 'GET', `${org()}/documents/${f.documentId}/retirement`)
+      expect(res.status).toBe(200)
+      const { code, counts } = FeatureRetirement.parse(res.body)
+      expect(counts.code).toBe(code.length)
+      return code.map((c) => c.path).sort()
+    }
+    expect(await leftovers()).toEqual([keep, `${f.dir}/refund.ts`])
+    // the lines move: still there
+    await push(host, { [`${f.dir}/refund.ts`]: `// Billing\n${REFUND}` })
+    expect([await states(f.documentId, ids), await leftovers()]).toEqual([['checked refund.ts:5', 'checked keep.ts:4'], [keep, `${f.dir}/refund.ts`]])
+    // one file goes, then the other
+    await push(host, { [`${f.dir}/refund.ts`]: null })
+    expect([await states(f.documentId, ids), await leftovers()]).toEqual([['gone refund.ts:5', 'checked keep.ts:4'], [keep]])
+    await push(host, { [keep]: null })
+    expect(await leftovers()).toEqual([])
+    // it comes back with a push that is taken back
+    await push(host, { [keep]: REFUND })
+    expect(await leftovers()).toEqual([keep])
   })
 
   test('DBR-7: a push that switches a test off, moves it, and switches it on again: its lines stay, and count only while it runs', async () => {
