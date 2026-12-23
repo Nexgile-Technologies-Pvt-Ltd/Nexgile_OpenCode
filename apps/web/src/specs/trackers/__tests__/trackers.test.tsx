@@ -31,7 +31,7 @@ const detail = (over: Partial<TrackerDetail> = {}): TrackerDetail =>
   })
 const open = (over: Partial<TrackerRun>) => run({ state: 'running', phase: 'reading', finishedAt: null, ...over })
 const card = (over: Partial<Tracker> = {}, props: Partial<TrackerCardProps> = {}) =>
-  render(<TrackerCard tracker={tracker(over)} locale="en" now={NOW} canManage running={null} problem={null} detail={null} onAction={nothing} onToggleDetail={nothing} {...props} />)
+  render(<TrackerCard tracker={tracker(over)} locale="en" now={NOW} canManage running={null} problem={null} detail={null} mappingHref="/o/acme/projects/SHOP/settings/tickets?mapping=1" onAction={nothing} onToggleDetail={nothing} {...props} />)
 /** The actions of a card that can be pressed, and the others in brackets. */
 const buttons = (html: string) => [...html.matchAll(/<button([^>]*data-tracker-action="(\w+)"[^>]*)>/g)].map(([, attrs, action]) => (attrs!.includes('aria-disabled="true"') ? `(${action})` : action))
 const phaseIn = (html: string) => /data-tracker-phase="(\w+)"/.exec(html)![1]

@@ -19,36 +19,13 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
-import { stack } from '../support/stack.ts'
+import { connected, order, ownJira, type Jira } from './support/own-jira.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const w = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.${key}`, values)
 const c = (key: string, values?: Record<string, string | number>) => en(`web.settings.connections.${key}`, values)
-
-/** Orders something of the made-up Jira. */
-async function order<T = Record<string, unknown>>(command: 'jira' | 'ticket' | 'token' | 'fail', body: Record<string, unknown>): Promise<T> {
-  const answer = await fetch(`${stack.fakeDocuments}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })
-  if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
-  return (await answer.json()) as T
-}
-
-/** A Jira project of this test alone, and an account that may read it. */
-async function ownJira(tickets: number) {
-  const tag = randomUUID().slice(0, 6).toUpperCase()
-  const [key, person, token] = [`J${tag}`, `reader-${tag.toLowerCase()}@fabrikam.test`, `made-up-${randomUUID()}`]
-  await order('token', { product: 'cloud', of: 'jira', token, person, scopes: ['read:jira-work', 'read:jira-user'] })
-  const { id } = await order<{ id: string }>('jira', { product: 'cloud', project: key, name: `Shop ${tag}`, tickets, types: ['Epic', 'Story', 'Bug', 'Anforderung'], readers: [person] })
-  return { key, id, name: `Shop ${tag}`, token }
-}
-type Jira = Awaited<ReturnType<typeof ownJira>>
-
-/** The same through the API, for the tests that are not about connecting. */
-async function connected(team: SpecsTeam, jira: Jira): Promise<string> {
-  const { connection } = await clientOf(team).call('specs.knowledgeConnections.create', { params: { orgId: team.orgId }, body: { kind: 'jira_cloud', name: 'Our Jira', address: 'https://fabrikam.atlassian.net', credential: { token: jira.token }, places: [jira.key] } }, { idempotencyKey: randomUUID() })
-  return connection.id
-}
 
 const tab = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/settings/tickets`
 const section = (page: Page) => page.locator('[data-trackers]')
