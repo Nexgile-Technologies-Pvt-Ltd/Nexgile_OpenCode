@@ -95,7 +95,7 @@ const HOLDS_NONE: Record<string, string> = {
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals lost_program_sessions`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
-    feature_rechecks feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
+    feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs product_merge_sides feature_comparison_cells published_page_edits`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
@@ -272,6 +272,7 @@ describe('what the report reads', () => {
     rule_checks: 'state wording_key evidence_key right_key',
     rule_check_answers: 'state',
     feature_recheck_items: 'verdict reason commits pairs state error rights',
+    fork_comparison_items: 'area verdict cause reason pairs places digest state error',
     feature_comparison_rows: 'result',
     design_standard_exceptions: 'state',
     spec_suggestions: 'source source_ref source_key kind after_sha256 status',

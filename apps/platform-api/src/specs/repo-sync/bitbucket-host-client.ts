@@ -21,9 +21,9 @@ import { SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import { BitbucketBusyError, BitbucketRefusedError, messageOf, missingPermissionOf, objectOf, scopesOf, type BitbucketApi, type BitbucketRequest } from '../../modules/git/bitbucket/api.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { HostUnavailableError } from '../../modules/git/gitlab.ts'
-import { entriesOf, fetchObjects, GitFetchError, lsRefs, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
+import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
-import type { GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, HostChangeText, RepoRef } from './git-host.ts'
+import type { GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, HistoryPage, HostChangeText, RepoRef } from './git-host.ts'
 import { outermost } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 
@@ -58,6 +58,8 @@ export const BITBUCKET_TITLE_MAX = 255
 export const BITBUCKET_DESCRIPTION_MAX = 32_000
 /** The commits of a comparison: some 100,000. */
 const HISTORY_MAX_BYTES = 24 * 1024 * 1024
+/** RPO-15: how far back a history is read, in one answer. */
+const HISTORY_DEPTH = 20_000
 export const ANSWER_MAX_BYTES = 16 * 1024 * 1024
 export const LONG_TIMEOUT_MS = 60_000
 export const COMMIT_TIMEOUT_MS = 120_000
@@ -362,6 +364,13 @@ export abstract class BitbucketHostClient implements GitHostClient {
   async parentsOf(_repo: RepoRef, commitSha: string): Promise<string[] | null> {
     if (!isSha(commitSha)) throw new TypeError('parentsOf takes a commit id')
     return (await this.commit(commitSha))?.parents.slice() ?? null
+  }
+
+  /** Git gives a history in one answer: there is one page. */
+  async historyPage(repo: RepoRef, commitSha: string, _cursor: string | null): Promise<HistoryPage | null> {
+    if (!(await this.getCommit(repo, commitSha))) return null
+    const history = await this.git('git.history', (remote) => fetchObjects(remote, [commitSha], { filter: 'tree:0', depth: HISTORY_DEPTH, maxBytes: HISTORY_MAX_BYTES }))
+    return { commits: newestFirst(history), next: null }
   }
 
   /** The last commit that both have; null when they have none, or when either is not there. */

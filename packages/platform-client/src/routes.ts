@@ -49,6 +49,7 @@ import { SPECS_CLOSING_ROUTES } from './schemas/specs-closing.ts'
 import { SPECS_PRODUCT_MERGE_ROUTES } from './schemas/specs-product-merges.ts'
 import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
 import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
+import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
@@ -190,6 +191,7 @@ export const ROUTES = {
   ...SPECS_CUTOVER_ROUTES,
   ...SPECS_RECOVERY_ROUTES,
   ...SPECS_RECHECK_ROUTES,
+  ...SPECS_FORK_ROUTES,
   ...SPECS_COMPARISON_ROUTES,
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,

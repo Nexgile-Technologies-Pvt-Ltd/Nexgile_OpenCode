@@ -73,6 +73,7 @@ import {
   OAUTH_SCOPES,
   ORG_ROLES,
   RECHECK_CHANGES,
+  FORK_CHANGES,
   COMPARISON_ANSWERS,
   COMPARISON_CHANGES,
   RECOVERY_CHANGES,
@@ -1599,6 +1600,13 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, change: z.enum(RECHECK_CHANGES), features: Count.optional(), changed: Count.optional(), suggestions: Count.optional() }),
     description: 'Somebody looked what changed in the code since the rules of the feature documents were read, the look was done or failed, the reading of what changed was started, stopped or done, or somebody said that a feature is right as the code is now, by the person of the entry or by the service. `features`: those looked at, or read; `changed`: those whose code may do something else now; `suggestions`: those the agent made. The entry holds no path, no name and no rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'looked', features: 42, changed: 3 },
+  },
+  'specs.product_fork.changed': {
+    targetType: 'product_fork',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(FORK_CHANGES), forks: Count.optional(), cells: Count.optional(), findings: Count.optional(), behind: Count.nullable().optional() }),
+    description:
+      'Somebody said which repository of a project is the base of a product and which are its forks (`named`), had forks compared with it (`asked`), had the agent read what is different (`started`) or stopped that; or a comparison was finished (`compared`), its reading was done, or it failed, by the service. The target is the fork, or the project when it is about several. `cells`: features and folders that are different and wait to be read, or were read; `findings`: the differences the agent named; `behind`: commits of the base that the fork does not have. The entry holds no name of a customer, no path and nothing of the code.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'compared', cells: 5, behind: 2000 },
   },
   'specs.recovery_run.changed': {
     targetType: 'recovery_run',

@@ -989,6 +989,10 @@
  * Worker (`specs.knowledgeMail.*`, `webhooks.mail`), the limits of an email, the switch and `saidAt` add 1527 bytes
  * minified and 458 gzip (940,767 and 221,008 on Linux before them, with SCP-10; 942,294 and 221,466 with them). The
  * budget is now 921 KB minified and 217 KB gzip (920 and 216 before).
+ *
+ * RPO-15 (2026-12-23): the forks of a product, their comparison and the evidence of a cell add 5,181 bytes minified and
+ * 1,316 gzip (942,294 and 221,466 on Linux before them, with SRC-13; 947,475 and 222,782 with them). The budget is now
+ * 928 KB minified and 218 KB gzip (921 and 217 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1004,7 +1008,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 921 * 1024, gzipBytes: 217 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 928 * 1024, gzipBytes: 218 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

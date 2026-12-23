@@ -69,6 +69,7 @@ import type {
   SPECS_SIGNATURE_ROUTES,
   SPECS_CLOSING_ROUTES,
   SPECS_RECHECK_ROUTES,
+  SPECS_FORK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
   SPECS_COMPARISON_ROUTES,
   SPECS_PLACE_ROUTES,
@@ -154,6 +155,7 @@ import { parityHandlers } from './parity/routes.ts'
 import { transitionHandlers } from './parity/transition/routes.ts'
 import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
+import { productForkHandlers } from './product-forks/routes.ts'
 import { comparisonHandlers } from './comparisons/routes.ts'
 import { recoveryHandlers } from './recovery/routes.ts'
 import { closingHandlers } from './parity/closing/routes.ts'
@@ -237,6 +239,7 @@ export function specsHandlers(
     typeof SPECS_SIGNATURE_ROUTES &
     typeof SPECS_CLOSING_ROUTES &
     typeof SPECS_RECHECK_ROUTES &
+    typeof SPECS_FORK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
     typeof SPECS_COMPARISON_ROUTES &
     typeof SPECS_PLACE_ROUTES &
@@ -328,6 +331,7 @@ export function specsHandlers(
     ...signatureHandlers(deps),
     ...closingHandlers(deps),
     ...recheckHandlers(deps),
+    ...productForkHandlers(deps),
     ...productMergeHandlers(deps),
     ...comparisonHandlers(deps),
     ...placeHandlers(deps),
