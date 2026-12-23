@@ -4,7 +4,7 @@
  * since the counts are of all of them; the names of tests and proofs only for the page.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CONTROL_LIMITS, CONTROL_STATES, type Control, type ControlCounts, type ControlPage, type ControlProof, type ControlQuery, type ControlRequirement, type ControlState, type ControlTest } from '@nexgile/platform-client'
+import { CONTROL_GAP_REASONS, CONTROL_LIMITS, CONTROL_STATES, type Control, type ControlCounts, type ControlGaps, type ControlPage, type ControlProof, type ControlQuery, type ControlRequirement, type ControlState, type ControlTest } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { readyAttachmentsOf } from '../attachments.ts'
 import { cursorOf, demandsJson, like, readCursor, readDemands, type DemandRow, type ListRow } from '../demands/store.ts'
@@ -24,6 +24,19 @@ export function countStates(controls: Iterable<{ state: ControlState }>): Contro
   for (const c of controls) counts[c.state]++
   return counts
 }
+
+/** A control that is relevant and not proved. */
+const isGap = (c: { state: ControlState }): boolean => c.state !== 'covered_proved' && c.state !== 'not_relevant'
+
+function countGaps(controls: Iterable<Pick<ChainControl, 'state' | 'reasons'>>): ControlGaps {
+  const gaps = Object.fromEntries(CONTROL_GAP_REASONS.map((r) => [r, 0])) as ControlGaps
+  for (const c of controls) if (isGap(c)) for (const r of c.reasons) if (r !== 'organisation') gaps[r]++
+  return gaps
+}
+
+/** Whether a query asks for a control; `found` are the ones its words and its owner find (`foundControls`). */
+export const asksFor = ({ view, state, reason }: Pick<ControlQuery, 'view' | 'state' | 'reason'>, found: ReadonlySet<string> | null) => (c: Pick<ChainControl, 'demandId' | 'state' | 'reasons'>): boolean =>
+  (found?.has(c.demandId) ?? true) && (view !== 'gaps' || isGap(c)) && (!state || c.state === state) && (!reason || c.reasons.includes(reason))
 
 /** The part of a list that a page begins after its cursor. */
 export function pageOf<T extends { position: number; demandId: string }>(rows: readonly T[], { limit, cursor }: Pick<ControlQuery, 'limit' | 'cursor'>): { items: T[]; total: number; nextCursor: string | null } {
@@ -52,9 +65,14 @@ export async function controlPage(tx: OrgTx, reader: ConnectedReader, list: List
   requireControls(list)
   const all = [...(await loadControls(tx, { listId: list.id, projectIds: [list.projectId] }, at.today)).get(list.projectId)!.values()]
   const found = await foundControls(tx, list, query)
-  const { state, reason } = query
-  const page = pageOf(all.filter((c) => (found?.has(c.demandId) ?? true) && (!state || c.state === state) && (!reason || c.reasons.includes(reason))), query)
-  return { enabled: at.enabled, counts: countStates(all), ...page, items: await controlsJson(tx, reader, list, page.items, at.today) }
+  const page = pageOf(all.filter(asksFor(query, found)), query)
+  return { enabled: at.enabled, counts: countStates(all), gaps: countGaps(all), ...page, items: await controlsJson(tx, reader, list, page.items, at.today) }
+}
+
+/** Every control of a list in the order of the source, some at a time, with all of their tests (`frozen.ts`). */
+export async function* wholeList(tx: OrgTx, list: ListRow, today: string, size: number): AsyncGenerator<Control[]> {
+  const all = [...(await loadControls(tx, { listId: list.id, projectIds: [list.projectId] }, today)).get(list.projectId)!.values()]
+  for (let at = 0; at < all.length; at += size) yield await controlsJson(tx, null, list, all.slice(at, at + size), today)
 }
 
 /** One control as it stands now; 404 for a demand that is none. */
@@ -90,9 +108,9 @@ async function proofsJson(tx: OrgTx, projectId: string, demandIds: readonly stri
   return out
 }
 
-/** The names of the test cases of controls; null when the reader may not see the project's tests. */
-async function testNames(tx: OrgTx, reader: ConnectedReader, projectId: string, controls: readonly ChainControl[]): Promise<Map<string, { number: number; title: string }> | null> {
-  if (!(await mayReadTests(tx, reader, projectId))) return null
+/** The names of the test cases of controls; null when the reader may not see the project's tests. Without a reader: all. */
+async function testNames(tx: OrgTx, reader: ConnectedReader | null, projectId: string, controls: readonly ChainControl[]): Promise<Map<string, { number: number; title: string }> | null> {
+  if (reader !== null && !(await mayReadTests(tx, reader, projectId))) return null
   const ids = controls.flatMap((c) => c.facts.requirements.flatMap((r) => r.tests.map((t) => t.caseId)))
   if (ids.length === 0) return new Map()
   const rows = await tx.named('specs.controls.case_names')<{ id: string; number: number; title: string }>`select id, number, title from test_cases where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`
@@ -149,7 +167,7 @@ function notRelevantJson(c: ChainControl, row: DemandRow, organisations: Stateme
   return { by, reason: said?.reason ?? '', userId: said?.userId ?? null, name: said?.name?.slice(0, 200) ?? null, at: said?.at?.toISOString() ?? null }
 }
 
-async function controlsJson(tx: OrgTx, reader: ConnectedReader, list: ListRow, controls: readonly ChainControl[], today: string): Promise<Control[]> {
+async function controlsJson(tx: OrgTx, reader: ConnectedReader | null, list: ListRow, controls: readonly ChainControl[], today: string): Promise<Control[]> {
   if (controls.length === 0) return []
   const { projectId } = list
   const ids = controls.map((c) => c.demandId)

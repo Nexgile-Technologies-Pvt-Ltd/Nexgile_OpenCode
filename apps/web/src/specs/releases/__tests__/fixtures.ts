@@ -49,7 +49,7 @@ export const documents: ReleaseDocument[] = [
 export const specs: ReleaseSpec[] = [{ ...checkout, phases: [{ phase: 'requirements', approved: true }, { phase: 'design', approved: false }] }]
 
 export function contents(over: Partial<ReleaseContents> = {}): ReleaseContents {
-  return { release: release(), allowed: [], documents, specs, approvals: [], featureLinks: [], ...over }
+  return { release: release(), allowed: [], documents, specs, approvals: [], featureLinks: [], controlLists: [], ...over }
 }
 
 export function check(over: Partial<ReleaseCheck> = {}): ReleaseCheck {

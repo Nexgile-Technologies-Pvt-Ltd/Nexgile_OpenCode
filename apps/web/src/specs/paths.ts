@@ -13,6 +13,7 @@
  *   'standards'                          the company's standards for designs (DSI-2)
  *   'quality-questions'                  the organisation's questions about quality targets (SCP-5)
  *   'topics'                             the topics projects are checked for, the organisation's own among them (SCP-12)
+ *   'regulations'                        the organisation's lists of controls (SCP-7)
  *   'skills-library'                     the organisation's Skills Library (SAG-03): its skills, and the library's
  *                                        settings for Admins and Owners
  *   'skills-library/<skillId>'           a skill of the library: its versions with their scan reports, review and
@@ -129,6 +130,7 @@ export type SpecsRoute =
   | { page: 'qualityQuestions' }
   /** SCP-12: the topics projects are checked for. */
   | { page: 'orgTopics' }
+  | { page: 'orgControls' }
   | { page: 'librarySkill'; skillId: string }
   /** A document shared with the person (EDT-7), by its id (a UUID). */
   | { page: 'sharedDocument'; documentId: string }
@@ -299,6 +301,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'standards' && parts.length === 1) return { page: 'standards' }
   if (first === 'quality-questions' && parts.length === 1) return { page: 'qualityQuestions' }
   if (first === 'topics' && parts.length === 1) return { page: 'orgTopics' }
+  if (first === 'regulations' && parts.length === 1) return { page: 'orgControls' }
   if (first === SKILLS_LIBRARY_SEGMENT) {
     if (second === undefined) return { page: 'skillsLibrary' }
     return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
@@ -470,6 +473,11 @@ export function orgQualityPath(orgSlug: string): string {
 /** The topics projects are checked for, with the organisation's own (SCP-12). */
 export function orgTopicsPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/topics`
+}
+
+/** The organisation's lists of controls (SCP-7). */
+export function orgControlsPath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/regulations`
 }
 
 /** The organisation's own knowledge files, a page of its settings (SAG-02). */
@@ -818,7 +826,7 @@ export function releasesPath(orgSlug: string, key: string): string {
 }
 
 /** What a frozen release's page shows beside its documents (`?view=`). */
-export const RELEASE_VIEWS = ['documents', 'approvals', 'items', 'tests', 'points'] as const
+export const RELEASE_VIEWS = ['documents', 'approvals', 'items', 'tests', 'points', 'controls'] as const
 export type ReleaseView = (typeof RELEASE_VIEWS)[number]
 
 /** A frozen release (SCP-4), on one of its views; `item` marks a work item of it (`NEX-12`). */

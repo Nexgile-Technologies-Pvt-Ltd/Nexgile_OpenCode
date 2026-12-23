@@ -126,7 +126,7 @@ import { isTopicTool, NO_SYSTEMS, recordedAnswer, topicsAnswer, TOPICS_FORBIDDEN
 import { judgeTopics, TOPIC_DOCUMENT_KINDS, topicsLeft, topicsWithPassages, type FoundTopic, type TakenTopic } from '../../src/specs/topics/judge.ts'
 import type { KnownTopic } from '../../src/specs/topics/own.ts'
 import { PROJECT_TOPICS } from '@nexgile/spec-model/topic-catalogue'
-import { requirementsOf, type LinkResult } from '../../src/specs/demands/links.ts'
+import { requirementsOf, sentenceOf, type LinkResult } from '../../src/specs/demands/links.ts'
 import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
@@ -358,6 +358,7 @@ export interface SkillDemandLink {
   place: string
   text: string
   reason: string
+  quote: string | null
 }
 
 /** A list of demands as a person makes it from the sections of a file. */
@@ -1533,7 +1534,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const words = (str('query') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
         const listed = list.isAccepted ? list.sections.flatMap((s) => s.found) : []
         const requirementsOfDemand = (id: string) =>
-          list.links.filter((l) => l.demand === id).map((l) => ({ id: l.place, documentId: l.document, documentKind: 'requirements' as const, title: documentOf(l.document).title, specSlug: null, documentName: null, anchor: l.place, text: l.text, status: 'proposed' as const, reason: l.reason, source: 'agent' as const, isGone: false }))
+          list.links.filter((l) => l.demand === id).map((l) => ({ id: l.place, documentId: l.document, documentKind: 'requirements' as const, title: documentOf(l.document).title, specSlug: null, documentName: null, anchor: l.place, text: l.text, status: 'proposed' as const, reason: l.reason, source: 'agent' as const, quote: l.quote, isGone: false }))
         const wanted = listed.filter((d) => (input.requirement === 'none' ? requirementsOfDemand(d.id).length === 0 : input.requirement === 'proposed' ? requirementsOfDemand(d.id).length > 0 : input.requirement !== 'linked') && words.every((w) => `${d.number} ${d.body} ${d.clause.deliverable ?? ''}`.toLowerCase().includes(w)))
         const from = Number(str('cursor') ?? 0)
         const to = from + SPECS_MCP_LIMITS.demandsRead
@@ -1548,7 +1549,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (!may('document.edit')) throw new Refusal('forbidden', DEMANDS_FORBIDDEN)
         const known = new Set(list.isAccepted ? list.sections.flatMap((s) => s.found.map((d) => d.id)) : [])
         const places = new Map<string, string[]>()
-        const results = (input.links as SkillDemandLink[]).map((l): LinkResult => {
+        const results = (input.links as Array<Omit<SkillDemandLink, 'quote'> & { quote?: string }>).map((l): LinkResult => {
           if (!known.has(l.demand)) return { result: 'refused', problem: 'demand_not_found' }
           const doc = docs().find((d) => d.id === l.document)
           if (!doc || (doc.kind !== 'requirements' && doc.kind !== 'bugfix' && doc.kind !== 'feature')) return { result: 'refused', problem: 'document_not_found' }
@@ -1559,7 +1560,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             return { result: 'refused', problem: 'place_not_found' }
           }
           if (list.links.some((o) => o.demand === l.demand && o.document === l.document && o.place === place.id)) return { result: 'exists', problem: null }
-          list.links.push({ demand: l.demand, document: l.document, place: place.id, text: place.text, reason: l.reason })
+          const sentence = sentenceOf(doc.markdown, doc.kind, place, l.quote)
+          if ('problem' in sentence) return { result: 'refused', problem: sentence.problem }
+          list.links.push({ demand: l.demand, document: l.document, place: place.id, text: place.text, reason: l.reason, quote: sentence.quote })
           return { result: 'added', problem: null }
         })
         return linksAnswer(results, places, list.links.length, `https://app.test/demands?list=${list.id}`).result

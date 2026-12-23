@@ -75,6 +75,7 @@ import {
   PAST_VERSION_ORIGINS,
   TRACKER_COMMENT_READING,
   TRACKER_GROUPINGS,
+  CONTROL_EXPORT_FORMATS,
   RELEASE_STATES,
   PERSONAL_DATA_KINDS,
   PERSONAL_DATA_REASON_MAX_CHARS,
@@ -2925,6 +2926,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ projectId: Uuid, releaseId: Uuid, documents: Count, files: Count, bytes: Count }),
     description: 'Somebody downloaded a frozen release as a zip: how many documents and files it holds and its size.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', documents: 42, files: 51, bytes: 183_204 },
+  },
+  'specs.release.controls_exported': {
+    targetType: 'release',
+    details: z.strictObject({ projectId: Uuid, releaseId: Uuid, listId: Uuid, format: z.enum(CONTROL_EXPORT_FORMATS), controls: Count }),
+    description: 'Somebody downloaded a list of controls of a frozen release for an auditor: the format, and how many controls it holds.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', releaseId: '01a2273d-97a2-7000-9e62-918f72541d10', listId: '01a2273d-97a2-7000-9e62-918f72541d20', format: 'docx', controls: 60 },
   },
   'specs.release.deleted': {
     targetType: 'release',

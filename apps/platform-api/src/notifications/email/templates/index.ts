@@ -531,7 +531,7 @@ function controlsWentBackEmail(data: NotificationPayload<'specs.controls.went_ba
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.controls.went_back.body`, params }],
-    action: { label: { key: `${P}.specs.controls.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/demands?list=${enc(data.listId)}` },
+    action: { label: { key: `${P}.specs.controls.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/demands?list=${enc(data.listId)}&view=gaps` },
     reason: reason(ctx),
   }
 }

@@ -1434,7 +1434,7 @@ export const FLAGS = [
     gates: {
       routes: ['specs.controls.check', 'specs.controlProofs.create', 'specs.controlProofs.update', 'specs.controlProofs.delete', 'specs.controlLists.use', 'specs.controlLists.leave', 'specs.controlLists.create', 'specs.controlLists.delete'],
     },
-    enforcedIn: 'also specs/demands/answers.ts (which states a person may set), specs/attachments.ts (the file of a proof) and specs/controls/follow.ts (the job, by organisation)',
+    enforcedIn: 'also specs/demands/answers.ts (which states a person may set), specs/attachments.ts (the file of a proof), specs/releases/freeze.ts (a release frozen meanwhile holds no controls) and specs/controls/follow.ts (the job, by organisation)',
   },
   {
     key: 'specs.integration_sheets',
@@ -1556,6 +1556,7 @@ export const FLAGS = [
         'specs.releases.compare',
         'specs.releases.compareDocument',
         'specs.releases.export',
+        'specs.releases.exportControls',
       ],
     },
   },

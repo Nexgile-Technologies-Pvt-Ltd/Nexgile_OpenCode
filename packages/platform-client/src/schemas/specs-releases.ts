@@ -31,6 +31,9 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { DOCX_CONTENT_TYPE } from './specs-document-files.ts'
+import { ControlCounts } from './specs-controls.ts'
+import { DEMAND_LIMITS } from './specs-demands.ts'
 import { SPEC_ZIP_MEDIA_TYPE } from './specs-repo.ts'
 import { StandingInFor } from './specs-approvals.ts'
 import { VersionCompare } from './specs-versions.ts'
@@ -320,6 +323,19 @@ export const ReleaseApproval = z.strictObject({
 })
 export type ReleaseApproval = z.infer<typeof ReleaseApproval>
 
+/** Word, or a table for a tool. */
+export const CONTROL_EXPORT_FORMATS = ['docx', 'csv'] as const
+export type ControlExportFormat = (typeof CONTROL_EXPORT_FORMATS)[number]
+export const CONTROL_EXPORT_MEDIA_TYPES: Readonly<Record<ControlExportFormat, string>> = {
+  docx: DOCX_CONTENT_TYPE,
+  csv: 'text/csv',
+}
+export const ExportControlsQuery = z.strictObject({ format: z.enum(CONTROL_EXPORT_FORMATS).default('docx') })
+
+/** A list of controls as it was when the release was frozen, with how many controls were in each state. */
+export const ReleaseControlList = z.strictObject({ listId: Id, name: z.string().max(DEMAND_LIMITS.nameChars), edition: z.number().int().min(1), isOrganisations: z.boolean(), counts: ControlCounts })
+export type ReleaseControlList = z.infer<typeof ReleaseControlList>
+
 export const ReleaseContents = z.strictObject({
   release: Release,
   allowed: Allowed,
@@ -329,6 +345,8 @@ export const ReleaseContents = z.strictObject({
   approvals: z.array(ReleaseApproval),
   /** Which spec changed which feature. */
   featureLinks: z.array(z.strictObject({ specId: Id, documentId: Id })),
+  /** SCP-7: the lists of controls of a release of the whole project that the caller may open. */
+  controlLists: z.array(ReleaseControlList),
 })
 export type ReleaseContents = z.infer<typeof ReleaseContents>
 
@@ -628,6 +646,20 @@ export const SPECS_RELEASES_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/export.zip',
     params: ReleaseParams,
     response: { kind: 'stream', contentTypes: [SPEC_ZIP_MEDIA_TYPE] },
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * SCP-7: a list of controls for an auditor, as the release holds it: states, requirements, tests, proofs, people and
+   * dates. Made again, it is the same file.
+   */
+  'specs.releases.exportControls': defineRoute({
+    id: 'specs.releases.exportControls',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/control-lists/:listId/export',
+    params: z.strictObject({ ...ReleaseParams.shape, listId: Id }),
+    query: ExportControlsQuery,
+    response: { kind: 'stream', contentTypes: Object.values(CONTROL_EXPORT_MEDIA_TYPES) },
     auth: 'session',
     scope: 'org',
   }),

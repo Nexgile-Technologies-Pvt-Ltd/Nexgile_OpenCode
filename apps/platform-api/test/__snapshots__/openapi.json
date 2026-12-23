@@ -26763,6 +26763,77 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "controlLists": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "listId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "edition": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "isOrganisations": {
+                            "type": "boolean"
+                          },
+                          "counts": {
+                            "type": "object",
+                            "properties": {
+                              "covered_proved": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "covered_no_proof": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "proof_too_old": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "not_covered": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "not_relevant": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "covered_proved",
+                              "covered_no_proof",
+                              "proof_too_old",
+                              "not_covered",
+                              "not_relevant"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "listId",
+                          "name",
+                          "edition",
+                          "isOrganisations",
+                          "counts"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -26771,7 +26842,8 @@
                     "documents",
                     "specs",
                     "approvals",
-                    "featureLinks"
+                    "featureLinks",
+                    "controlLists"
                   ],
                   "additionalProperties": false
                 }

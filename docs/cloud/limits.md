@@ -753,6 +753,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.releases.delete` (DELETE /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.document` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.export` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/export.zip) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.releases.exportControls` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/control-lists/:listId/export) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.freeze` (POST /api/v1/orgs/:orgId/spec-releases/:releaseId/freeze) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.get` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/releases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

@@ -161,7 +161,7 @@ describe('specsNotificationLink', () => {
 
   test("SCP-7: controls that went back open their list, or the project's lists without a usable id; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', listId: '01a2273d-97a2-7000-9e62-918f72541cb0', count: 3 }
-    expect(link('specs.controls.went_back', payload)).toBe('/o/acme-dev/specs/NEX/demands?list=01a2273d-97a2-7000-9e62-918f72541cb0')
+    expect(link('specs.controls.went_back', payload)).toBe('/o/acme-dev/specs/NEX/demands?list=01a2273d-97a2-7000-9e62-918f72541cb0&view=gaps')
     for (const listId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link('specs.controls.went_back', { ...payload, listId })).toBe('/o/acme-dev/specs/NEX/demands')
     expect(link('specs.controls.went_back', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })

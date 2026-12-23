@@ -50,6 +50,7 @@ import { yjsAdapter as Y_ADAPTER } from '@nexgile/spec-editor/collab/adapter'
 import { contractClauses, contractMarkdown } from '../../src/specs/demands/__tests__/contract-file.ts'
 import { HOSTILE, tenderDemands } from '../../src/specs/demands/__tests__/tender-file.ts'
 import { tenderSections } from '../../src/specs/demands/__tests__/tender-sections.ts'
+import { requirementsOf } from '../../src/specs/demands/links.ts'
 import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
 import { registryBlocksOfMarkdown } from '../../src/specs/design-docs/registry.ts'
 import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
@@ -8652,6 +8653,23 @@ describe('Demand list on a tender of 300 demands (SCP-1)', () => {
       await waiting.ask(ASK, scriptedSkillModel([[{ calls: [call('list_demands', {}), call('propose_demand_links', { list, links: [link(first!.id, '1.1')] })] }, { text: 'Nobody accepted a demand yet.' }]]))
       expect(waiting.turns[0]!.calls[0]!.result).toMatchObject({ demands: [], total: 0 })
       expect(waiting.turns[0]!.calls[1]!.result).toMatchObject({ refused: [{ link: 1, why: 'demand_not_found' }] })
+    })
+
+    // SCP-7: the person who accepts a link sees the sentence that led to it
+    test('a link to a whole requirement needs the sentence of it that led there, in the document\'s own words', async () => {
+      const store = await accepted()
+      const [first, second, third] = store.demands!.sections.flatMap((s) => s.found)
+      const criterion = requirementsOf(requirements.markdown, 'requirements').find((a) => a.id === '1.1')!
+      const list = store.demands!.id
+      const chat = startSkillChat({ fixture: checkout, store })
+      const quoted = (demand: string, quote?: string) => ({ ...link(demand, '1'), ...(quote === undefined ? {} : { quote }) })
+      const links = [quoted(first!.id), quoted(second!.id, 'The shop shall never sleep at night.'), quoted(third!.id, criterion.text.toUpperCase()), link(first!.id, '1.1')]
+      await chat.ask(ASK, scriptedSkillModel([[{ calls: [call('propose_demand_links', { list, links })] }, { text: 'Two links wait on the page Demands.' }]]))
+      expect(chat.turns[0]!.calls[0]!.result).toMatchObject({ proposed: 2, refused: [{ link: 1, why: 'quote_missing' }, { link: 2, why: 'quote_not_found' }] })
+      // a requirement keeps the document's words, whatever the capitals of the model; a criterion is its own sentence
+      expect(store.demands!.links.map((l) => [l.place, l.quote])).toEqual([['1', criterion.text], ['1.1', null]])
+      expect(store.demands!.links[1]!.text).toBe(criterion.text)
+      expect(chat.turns[0]!.prompt).toContain('for a whole requirement or a heading the sentence that says it')
     })
   })
 

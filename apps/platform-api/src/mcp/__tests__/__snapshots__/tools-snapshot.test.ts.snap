@@ -18374,7 +18374,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Propose requirements that answer demands",
     },
-    "description": "For demands of list_demands, the requirement that answers each: the document, the place in it, and why. Only a requirement you read, that covers what the demand asks for; when it covers a part, say in the reason what is missing. Leave a demand without one out: a person sees the gap. Each link waits until a person accepts it, and changes no answer.",
+    "description": "For demands of list_demands, the requirement that answers each: the document, the place in it, why, and for a whole requirement or a heading the sentence that says it. Only a requirement you read, that covers what the demand asks for; when it covers a part, say in the reason what is missing. Leave a demand without one out: a person sees the gap. Each link waits until a person accepts it, and changes no answer.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -18399,6 +18399,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "place": {
                 "description": "A criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or in a feature document the words of a heading",
                 "maxLength": 200,
+                "type": "string",
+              },
+              "quote": {
+                "description": "For a whole requirement or a heading: the sentence under it that answers the demand, word for word. Leave it out for a criterion or a rule",
+                "maxLength": 1000,
                 "type": "string",
               },
               "reason": {
@@ -18492,6 +18497,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "document_not_found",
                   "place_not_found",
                   "place_repeated",
+                  "quote_missing",
+                  "quote_not_found",
                   "full",
                   "declined",
                 ],

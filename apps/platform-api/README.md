@@ -3023,7 +3023,7 @@ nothing that restores, compares or approves can find one. Forced row-level secur
   (`knowledge/connectors/connector.ts`); `knowledge/connectors/versions.ts` reads the lists of Microsoft Graph
   (`driveItem` versions) and Confluence Cloud (REST v2). The source is asked between two transactions, never inside one.
 - **What reads the entries.** `takenOverUntil(tx, documentIds, until)`: a release's export (`releases/export.ts`), and
-  the auditor's export once it is there (SCP-7). When a document that a release holds is purged, its entries move to the
+  the auditor's export (SCP-7, `controls/auditor-export.ts`). When a document that a release holds is purged, its entries move to the
   kept document (`releases/hold.ts`).
 - **Activity and audit.** `specs.past_version.taken_over` (origin, how many, whether names were left out) and
   `specs.past_version.removed`, through `recordSpecsEvent`; the project event `document.past_versions_changed`. Never a
@@ -3368,7 +3368,7 @@ of a project come from `demand_list_heads`. Tests: `contract-scope.integration.t
 
 ### Controls of a regulation
 
-`src/specs/controls/` (SCP-7, #1057; migration `0263_controls.sql`; guide [docs/specs/controls.md](../../docs/specs/controls.md)):
+`src/specs/controls/` (SCP-7, #1057, #1058; migrations `0263_controls.sql`, `0276_control_matrix.sql`; guide [docs/specs/controls.md](../../docs/specs/controls.md)):
 the state of each demand of a list of the kind `regulation`, worked out when it is asked and stored nowhere as the truth.
 Routes `SPECS_CONTROL_ROUTES`; kill switch `specs.controls`.
 
@@ -3381,6 +3381,11 @@ Routes `SPECS_CONTROL_ROUTES`; kill switch `specs.controls`.
   `requireOwnList`**, which refuses a project that only uses it.
 - `follow.ts` is the job `specs.controls.follow` (every 15 minutes): what a control was last seen in (`control_states`), and one
   notice `specs.controls.went_back` for a person and a list.
+- `frozen.ts` records the lists and their controls when a whole project is frozen (`spec_release_records`); `auditor-export.ts` makes
+  the Word file and the CSV from that record alone, so the same release always gives the same bytes: the Word file has the time of the
+  freeze as its own (`DocFileHead.madeAt`). **What the files need must be recorded at the freeze**, never read when they are made.
+- `demands/links.ts` `sentenceOf` looks up the sentence an agent quotes for a whole requirement or a section, and refuses one that does
+  not stand there.
 
 ### Change requests
 

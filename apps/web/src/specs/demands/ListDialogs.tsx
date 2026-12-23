@@ -1,12 +1,14 @@
 /**
  * The dialogs about a list of demands (SCP-1): make one from files, change its name and kind, read a newer version of
- * its source, delete it with its answers, and add a demand by hand. Who may open it: `ListPeople.tsx`.
+ * its source, delete it with its answers, and add a demand by hand. Who may open it: `ListPeople.tsx`. SCP-7: a regulation
+ * can name the official text of a public law, and the organisation's own lists (`projectId` null) are regulations.
  */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, DEMAND_LIMITS, DEMAND_LIST_KINDS, type CreateDemandBody, type CreateDemandListBody, type DemandList, type DemandListKind, type DemandSection, type NewDemandEditionBody } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { officialFault } from '../controls/model'
 import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
@@ -46,6 +48,27 @@ function KindField({ id, value, busy, onChange }: { id: string; value: DemandLis
   )
 }
 
+/** Where the official text of a public law is, and the day of the version that is meant (SCP-7). */
+function OfficialFields({ id, url, on, fault, busy, onChange }: { id: string; url: string; on: string; fault: string | null; busy: boolean; onChange(next: { url?: string; on?: string }): void }) {
+  const { t } = useTranslation()
+  const hint = t('specs.controls.official.hint')
+  return (
+    <div className="flex min-w-0 flex-wrap gap-3">
+      <Labelled id={`${id}-official`} label={t('specs.controls.official.url')} hint={hint} fault={fault} className="flex-1 basis-56">
+        <input id={`${id}-official`} type="url" inputMode="url" autoComplete="off" className={FIELD} value={url} disabled={busy} onChange={(event) => onChange({ url: event.target.value })} {...describedBy(`${id}-official`, { hint, fault })} data-list-official-url="" />
+      </Labelled>
+      <Labelled id={`${id}-official-on`} label={t('specs.controls.official.on')}>
+        <input id={`${id}-official-on`} type="date" className={SELECT} value={on} disabled={busy} onChange={(event) => onChange({ on: event.target.value })} data-list-official-on="" />
+      </Labelled>
+    </div>
+  )
+}
+/** What the fields say to the API: a list of another kind has no official text, and a day alone says nothing. */
+const officialBody = (kind: DemandListKind, { url, on }: { url: string; on: string }) => {
+  const address = kind === 'regulation' ? url.trim() || null : null
+  return { sourceUrl: address, sourceOn: address === null ? null : on || null }
+}
+
 /** What is wrong with a list's name, as an i18n key with its values. */
 const nameFault = (name: string): { key: string; max: number } | null => {
   const text = name.trim()
@@ -53,25 +76,27 @@ const nameFault = (name: string): { key: string; max: number } | null => {
   return characters(text) > L.nameChars ? { key: 'specs.demands.list.nameTooLong', max: L.nameChars } : null
 }
 
-/** `me`: who makes the list is on it, also when it is for named people. */
-export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }: DialogProps & { me: ListPerson; onMade(list: DemandList): Promise<void> }) {
+/** `me`: who makes the list is on it, also when it is for named people. `projectId` null: a list of the organisation. */
+export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }: Omit<DialogProps, 'projectId'> & { projectId: string | null; me: ListPerson; onMade(list: DemandList): Promise<void> }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useOneAction(demandsProblem)
   const [name, setName] = useState('')
   // the first file names the list until the person does
   const [isNamed, setNamed] = useState(false)
-  const [kind, setKind] = useState<DemandListKind>('tender')
+  const [kind, setKind] = useState<DemandListKind>(projectId === null ? 'regulation' : 'tender')
+  const [official, setOfficial] = useState({ url: '', on: '' })
   const [files, setFiles] = useState<ChosenFile[]>([])
   const [people, setPeople] = useState<ListPerson[] | null>(null)
-  const mayLimit = useFlag('specs.contract_scope', orgId)
+  const mayLimit = useFlag('specs.contract_scope', orgId) && projectId !== null
   const [tried, setTried] = useState(false)
-  const submitter = useMemo(() => new Submitter((body: CreateDemandListBody, idempotencyKey) => client.call('specs.demandLists.create', { params: { orgId, projectId }, body }, { idempotencyKey })), [client, orgId, projectId])
+  const submitter = useMemo(() => new Submitter((body: CreateDemandListBody, idempotencyKey) => (projectId === null ? client.call('specs.controlLists.create', { params: { orgId }, body }, { idempotencyKey }) : client.call('specs.demandLists.create', { params: { orgId, projectId }, body }, { idempotencyKey }))), [client, orgId, projectId])
   const shownName = isNamed || files.length === 0 ? name : Array.from(files[0]!.name.replace(/\.[A-Za-z0-9]{1,5}$/, '')).slice(0, L.nameChars).join('')
   const wrongName = nameFault(shownName)
   const nameSaid = tried && wrongName ? t(wrongName.key, { max: wrongName.max }) : null
   // SCP-7: the text of a standard may be one nobody may copy: its controls are then added by hand
   const needsFile = files.length === 0 && kind !== 'regulation'
+  const wrongOfficial = kind === 'regulation' ? officialFault(official.url) : null
   const filesSaid = tried && needsFile ? t('specs.demands.files.missing') : null
   return (
     <SettingsDialog
@@ -86,8 +111,9 @@ export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }:
         setTried(true)
         if (needsFile) return void document.querySelector<HTMLElement>('[data-settings-dialog="new-demand-list"] [data-add-field="file"]')?.focus()
         if (wrongName) return focus(`${id}-name`)
+        if (wrongOfficial) return focus(`${id}-official`)
         void run(async () => {
-          const outcome = await submitter.submit({ name: shownName.trim(), kind, fileIds: files.map((f) => f.id), people: people === null ? null : [me.userId, ...people.map((p) => p.userId)] })
+          const outcome = await submitter.submit({ name: shownName.trim(), kind, ...officialBody(kind, official), fileIds: files.map((f) => f.id), people: people === null ? null : [me.userId, ...people.map((p) => p.userId)] })
           if (outcome.kind === 'failed') throw outcome.error
           if (outcome.kind === 'done') await onMade(outcome.value)
         })
@@ -110,8 +136,13 @@ export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }:
           setName(value)
         }}
       />
-      <KindField id={`${id}-kind`} value={kind} busy={busy} onChange={setKind} />
-      {kind === 'regulation' && <p className="text-label-sm text-foreground/70" data-demand-list-by-hand="">{t('specs.controls.list.byHand')}</p>}
+      {projectId !== null && <KindField id={`${id}-kind`} value={kind} busy={busy} onChange={setKind} />}
+      {kind === 'regulation' && (
+        <>
+          <p className="text-label-sm text-foreground/70" data-demand-list-by-hand="">{t('specs.controls.list.byHand')}</p>
+          <OfficialFields id={id} {...official} fault={tried && wrongOfficial ? t(wrongOfficial.key) : null} busy={busy} onChange={(next) => setOfficial((o) => ({ ...o, ...next }))} />
+        </>
+      )}
       {mayLimit && <PeopleField client={client} orgId={orgId} value={people} fixed={me} busy={busy} fault={null} onChange={setPeople} />}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
@@ -124,7 +155,9 @@ export function ChangeListDialog({ client, orgId, projectId, list, onClose, onSa
   const { busy, problem, run } = useOneAction(demandsProblem)
   const [name, setName] = useState(list.name)
   const [kind, setKind] = useState(list.kind)
+  const [official, setOfficial] = useState({ url: list.sourceUrl ?? '', on: list.sourceOn ?? '' })
   const wrongName = nameFault(name)
+  const wrongOfficial = kind === 'regulation' ? officialFault(official.url) : null
   return (
     <SettingsDialog
       name="change-demand-list"
@@ -134,8 +167,9 @@ export function ChangeListDialog({ client, orgId, projectId, list, onClose, onSa
       onClose={onClose}
       onSubmit={() => {
         if (wrongName) return focus(`${id}-name`)
+        if (wrongOfficial) return focus(`${id}-official`)
         void run(async () => {
-          await client.call('specs.demandLists.update', { params: { orgId, projectId, listId: list.id }, body: { name: name.trim(), kind, revision: list.revision } })
+          await client.call('specs.demandLists.update', { params: { orgId, projectId, listId: list.id }, body: { name: name.trim(), kind, ...officialBody(kind, official), revision: list.revision } })
           onSaved()
         })
       }}
@@ -147,7 +181,8 @@ export function ChangeListDialog({ client, orgId, projectId, list, onClose, onSa
       }
     >
       <NameField id={`${id}-name`} value={name} fault={wrongName ? t(wrongName.key, { max: wrongName.max }) : null} busy={busy} onChange={setName} autoFocus />
-      <KindField id={`${id}-kind`} value={kind} busy={busy} onChange={setKind} />
+      {!list.isOrganisations && <KindField id={`${id}-kind`} value={kind} busy={busy} onChange={setKind} />}
+      {kind === 'regulation' && <OfficialFields id={id} {...official} fault={wrongOfficial ? t(wrongOfficial.key) : null} busy={busy} onChange={(next) => setOfficial((o) => ({ ...o, ...next }))} />}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -190,7 +225,8 @@ export function NewEditionDialog({ client, orgId, projectId, list, onClose, onSt
   )
 }
 
-export function DeleteListDialog({ client, orgId, projectId, list, onClose, onDeleted }: DialogProps & { list: DemandList; onDeleted(): void }) {
+/** `isOrganisations`: with it go the answers, requirements and proofs of every project that uses it. */
+export function DeleteListDialog({ client, orgId, projectId, list, isOrganisations, onClose, onDeleted }: DialogProps & { list: DemandList; isOrganisations: boolean; onDeleted(): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useOneAction(demandsProblem)
   const answered = list.counts.listed - list.counts.open
@@ -198,13 +234,14 @@ export function DeleteListDialog({ client, orgId, projectId, list, onClose, onDe
     <SettingsDialog
       name="delete-demand-list"
       title={t('specs.demands.delete.title', { name: list.name })}
-      description={<p>{t('specs.demands.delete.intro', { count: list.counts.listed, answered })}{list.people !== null && ` ${t('specs.demands.delete.opens')}`}</p>}
+      description={<p>{isOrganisations ? t('specs.controls.org.deleteIntro', { count: list.counts.listed }) : t('specs.demands.delete.intro', { count: list.counts.listed, answered })}{list.people !== null && ` ${t('specs.demands.delete.opens')}`}</p>}
       busy={busy}
       wide
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
-          await client.call('specs.demandLists.delete', { params: { orgId, projectId, listId: list.id } })
+          if (isOrganisations) await client.call('specs.controlLists.delete', { params: { orgId, listId: list.id } })
+          else await client.call('specs.demandLists.delete', { params: { orgId, projectId, listId: list.id } })
           onDeleted()
         })
       }

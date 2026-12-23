@@ -79,7 +79,7 @@ criterion, or a heading of a feature document of the same project. One demand ca
 
 - **By a person.** Open the demand, press **Link a requirement** and search by its words, its ID or its spec.
 - **By the agent.** **Let the agent look for requirements** opens a chat with the skill [Demand list](skills.md#demand-list).
-  It proposes links, each with its reason; a proposed link counts for nothing until a person accepts it, one by one or for all
+  It proposes links, each with its reason and, for a whole requirement or a section, the sentence that led to it; a proposed link counts for nothing until a person accepts it, one by one or for all
   ticked demands. A declined one is not proposed again. The agent never says that a demand is met.
 - **In the document.** After each requirement that answers a demand stands a mark with their number. It opens the tab
   **Demands** of the side panel: the demands by requirement, with their state and a link to each. The tab is there only
@@ -173,7 +173,9 @@ An API token of a person reads what that person reads; a service token reads no 
 **Export** on an open list, for everybody who reads the project, at most 10 times a minute:
 
 - **A table (CSV)** with every demand of the list: number, demand, kind, state, answer, reason, requirements, owner, day,
-  section, file and row. A contract adds deliverable, delivery, the day it was accepted, the proof, how it is accepted and penalty.
+  section, file and row. A contract adds deliverable, delivery, the day it was accepted, the proof, how it is accepted and penalty. A regulation adds the title
+  of each control, and has the [state that was worked out](controls.md#the-states). For an auditor there is an
+  [export of a frozen version](controls.md#the-export-for-an-auditor).
 - **The customer's own Excel file.** A copy of the file the demands were read from, with the answers in the columns a person
   chooses for each sheet. The page suggests the columns by their headings and what the states are called by the choices the
   file offers. Only these cells change: formats, formulas, hidden rows and columns, other sheets and the choices stay. A cell

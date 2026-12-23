@@ -352,6 +352,30 @@ describe('what the agent proposes', () => {
     expect((await decideLinks(at, 'accept', [(await demand(other.at, other.ids[0]!)).requirements[0]!.id])).body).toEqual({ decided: 0, skipped: 1 })
   })
 
+  test('SCP-7: for a whole requirement or a heading, the sentence that led to it, in the words of the document', async () => {
+    const projectId = await aProject()
+    const spec = await aSpec(projectId)
+    const { at, ids } = await aList(projectId)
+    const named = (i: number, anchor: string, quote?: string): NamedLink => ({ demandId: ids[i]!, documentId: spec.id, anchor, reason: 'It says the same.', quote })
+    // without its sentence, with an invented one, and with one that stands somewhere else, nothing is proposed
+    expect(await propose(at, [named(0, '1'), named(0, '1', 'The system deletes every order.'), named(0, '1', 'Words.'), named(0, '1', '')])).toEqual([
+      { result: 'refused', problem: 'quote_missing' },
+      { result: 'refused', problem: 'quote_not_found' },
+      { result: 'refused', problem: 'quote_not_found' },
+      { result: 'refused', problem: 'quote_not_found' },
+    ])
+    // a criterion is a sentence itself: what the agent adds to it is not kept
+    expect(await propose(at, [named(0, '1', 'as a buyer,  i want to see my orders'), named(1, '1.2', 'Something invented.')])).toEqual([
+      { result: 'added', problem: null },
+      { result: 'added', problem: null },
+    ])
+    const [first, second] = await demands(at)
+    expect(first!.requirements).toMatchObject([{ anchor: '1', status: 'proposed', quote: 'As a buyer, I want to see my orders' }])
+    expect(second!.requirements).toMatchObject([{ anchor: '1.2', status: 'proposed', quote: null }])
+    // a person who links a requirement needs no sentence
+    expect(Demand.parse((await link(at, ids[2]!, spec.id, '1')).body).requirements).toMatchObject([{ anchor: '1', status: 'accepted', quote: null }])
+  })
+
   test('is not shown and cannot be accepted while its requirement is gone', async () => {
     const projectId = await aProject()
     const spec = await aSpec(projectId)

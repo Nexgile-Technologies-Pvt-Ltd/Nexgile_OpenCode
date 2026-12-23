@@ -1177,6 +1177,9 @@ The base tables:
   project: what the agent found with the words that prove it (a document's id and the quote, never its place, which is worked
   out when it is read), a person's reason why it does not matter there, and the open point made of it. They go with their
   project or organisation, people and points are set to null. Expand only.
+- `0276_control_matrix.sql` (SCP-7.2, [../specs/controls.md](../specs/controls.md)) adds `demand_requirements.quote`, the sentence
+  that led the agent to a demand (null for a criterion, a rule and what a person linked), and lets `spec_release_records` hold the
+  sections `controlLists` and `controls`: the controls of a regulation as they stood at the freeze. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

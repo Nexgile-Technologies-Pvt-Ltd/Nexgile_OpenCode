@@ -123,7 +123,7 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   test_bug: (tx, ids) => tx.named('knowledge.removals.bugs')<Named>`select id::text as id, title, 'tests/bugs/' || number as path, deleted_at is not null as gone from test_bugs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   // SCP-2: a list for named people, and a file of it, say only that they are there to who is not one of them
   demand_list: (tx, ids) => tx.named('knowledge.removals.demands')<Named>`
-    select l.id::text as id, l.name as title, case when p.kind <> 'org_knowledge' then 'demands?list=' || l.id end as path from demand_lists l join spec_projects p on p.org_id = l.org_id and p.id = l.project_id
+    select l.id::text as id, l.name as title, case when p.kind = 'org_knowledge' then '/specs/regulations?list=' else 'demands?list=' end || l.id as path from demand_lists l join spec_projects p on p.org_id = l.org_id and p.id = l.project_id
     where l.org_id = ${tx.orgId} and l.id = any(${uuids(ids)}::uuid[])
     union all select h.id::text, null, null from unnest(hidden_demand_lists()) as h(id) where h.id = any(${uuids(ids)}::uuid[])`,
   open_point: async (tx, ids) =>

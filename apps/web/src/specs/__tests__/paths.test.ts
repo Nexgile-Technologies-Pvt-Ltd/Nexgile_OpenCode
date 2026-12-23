@@ -120,6 +120,8 @@ describe('matchSpecsRoute', () => {
     // SCP-12: the topics projects are checked for, and those of one project
     ['topics', { page: 'orgTopics' }],
     ['NEX/topics', { page: 'topics', key: 'NEX' }],
+    // SCP-7: the organisation's lists of controls; the list and its view are in the query
+    ['regulations', { page: 'orgControls' }],
     // RPL-1.2: the parity plans; the plan, the filters and the open feature are in the query
     ['NEX/parity', { page: 'parity', key: 'NEX' }],
     // RPL-5: the plans for a switch-over; the plan and the run are in the query
@@ -146,7 +148,7 @@ describe('matchSpecsRoute', () => {
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
       'NEX/files', 'NEX/files/1', 'NEX/files/01a2273d-97a2-7000-9e62-918f72541cb0/x',
     'NEX/open-points/', 'NEX/open-points/0', 'NEX/open-points/TC-12', 'NEX/open-points/OP-0', 'NEX/open-points/OP-012', 'NEX/open-points/OP-1234567890', 'NEX/open-points/OP-1/x', 'nex/open-points',
-    'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
+    'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'regulations/x', 'regulations/', 'NEX/regulations', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/parity/', 'NEX/parity/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/parity', 'NEX/switch-over/', 'NEX/switch-over/x', 'nex/switch-over', 'NEX/places/', 'NEX/places/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/places',
     'NEX/checks/', 'NEX/checks/me', 'NEX/checks/progress/x', 'nex/checks',
     'topics/x', 'topics/', 'NEX/topics/', 'NEX/topics/undo', 'nex/topics',

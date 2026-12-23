@@ -34,6 +34,7 @@ import { FrozenDocument } from './FrozenDocument'
 import type { FrozenLink, FrozenPlace } from './links'
 import { DOCUMENT_KIND_KEYS, documentGroups, filterGroups, releaseProblem, retryUnlessGone } from './model'
 import { ApprovedMark, DownloadRelease, Fact, ReleaseKindBadge, useHolds, type ReleasesClient } from './parts'
+import { ReleaseControls } from './ReleaseControls'
 import { ReleaseStates } from './ReleaseStates'
 import { useLoaded, useReleaseContents } from './useFrozenRelease'
 
@@ -46,6 +47,7 @@ const VIEW_KEYS: Readonly<Record<ReleaseView, string>> = {
   items: 'specs.releases.view.items',
   tests: 'specs.releases.view.tests',
   points: 'specs.releases.view.points',
+  controls: 'specs.releases.view.controls',
 }
 const SECTIONS = { items: 'workItems', tests: 'testCases', points: 'openPoints' } as const
 
@@ -130,6 +132,8 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
     { view: 'items', count: counts.workItems },
     { view: 'tests', count: counts.testCases },
     { view: 'points', count: counts.openPoints },
+    // SCP-7: only a release of the whole project records the lists of controls
+    ...(contents.controlLists.length > 0 ? [{ view: 'controls' as const, count: contents.controlLists.length }] : []),
   ]
   const documentPath = (id: string) => releaseDocumentPath(org.slug, project.key, releaseId, id)
   // the page's own heading takes the focus when the page shows; a document opened from here takes it after that
@@ -154,6 +158,7 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
       </nav>
       {view === 'documents' && <Documents org={org} project={project} releaseId={releaseId} documentId={documentId} client={client} contents={contents} settled={settled} />}
       {view === 'approvals' && <Approvals contents={contents} />}
+      {view === 'controls' && <ReleaseControls orgId={org.orgId} release={contents.release} lists={contents.controlLists} client={client} />}
       {(view === 'items' || view === 'tests' || view === 'points') && (
         <section aria-label={t(VIEW_KEYS[view])}>
           <ReleaseStates key={`${releaseId}:${view}:${mark ?? ''}`} orgId={org.orgId} releaseId={releaseId} section={SECTIONS[view]} client={client} mark={mark} documents={byId} documentPath={documentPath} />

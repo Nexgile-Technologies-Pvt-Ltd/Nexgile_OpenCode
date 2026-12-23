@@ -20,7 +20,7 @@ import type { TreeBlock } from '@nexgile/spec-editor'
 import type { DocFileHead } from './content.ts'
 import { appendixHeadings, hasTitle, headingsOf, levelShift, type FileHeading, type FileItem } from './items.ts'
 import { A4, textWidthOf } from './page-layout.ts'
-import { WordBody, type WordComment } from './word-body.ts'
+import { WordBody, wordTime, type WordComment } from './word-body.ts'
 import { WordLists } from './word-lists.ts'
 import { builtInStyles, contentsStyle, stylesOfTemplate, type WordStyles } from './word-styles.ts'
 import { filledTemplate, MEDIA_TYPES, type Edge } from './word-template.ts'
@@ -126,7 +126,12 @@ async function packageOf(head: DocFileHead, items: readonly FileItem[], comments
       : {}),
     sections: [{ children: [] }],
   })
-  return unzipSync(await Packer.toBuffer(document))
+  const parts = unzipSync(await Packer.toBuffer(document))
+  if (head.madeAt !== undefined) {
+    const at = wordTime(head.madeAt)
+    parts['docProps/core.xml'] = strToU8(strFromU8(parts['docProps/core.xml']!).replace(/(<dcterms:(created|modified)\b[^>]*>)[^<]*/g, `$1${at}`))
+  }
+  return parts
 }
 
 const initials = (name: string) =>
@@ -145,19 +150,30 @@ class PackageWriter {
     if (err) this.failed = err
     else this.chunks.push(chunk)
   })
+  private readonly mtime: Date | undefined
+
+  constructor(madeAt?: string) {
+    // a zip has the time of a clock on the wall: UTC's, wherever the service runs
+    const at = madeAt === undefined ? null : new Date(madeAt)
+    if (at) this.mtime = new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), at.getUTCHours(), at.getUTCMinutes(), at.getUTCSeconds())
+  }
+
+  private part(path: string, level: 1 | 6): ZipDeflate {
+    const part = new ZipDeflate(path, { level })
+    if (this.mtime) part.mtime = this.mtime
+    this.zip.add(part)
+    return part
+  }
 
   /** A part whose text comes in pieces: call it with each, then with null. */
   text(path: string): (piece: string | null) => void {
-    const part = new ZipDeflate(path, { level: 6 })
-    this.zip.add(part)
+    const part = this.part(path, 6)
     return (piece) => part.push(piece === null ? new Uint8Array(0) : strToU8(piece), piece === null)
   }
 
   /** LibreOffice opens no stream with parts that are not packed, so a picture is packed again, with little effort. */
   file(path: string, bytes: Uint8Array): void {
-    const part = new ZipDeflate(path, { level: path.startsWith('word/media/') ? 1 : 6 })
-    this.zip.add(part)
-    part.push(bytes, true)
+    this.part(path, path.startsWith('word/media/') ? 1 : 6).push(bytes, true)
   }
 
   end(): Uint8Array {
@@ -231,7 +247,7 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
     held.push(xml)
     size += xml.length
     if (size <= LAID_OUT_CHARS) return
-    const zip = new PackageWriter()
+    const zip = new PackageWriter(head.madeAt)
     long = { zip, push: zip.text('word/document.xml') }
     for (const piece of [begin, contents(null), ...held]) long.push(piece)
     held = []
@@ -276,7 +292,7 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
     return zip.end()
   }
   const whole = (pages: readonly string[]) => {
-    const zip = new PackageWriter()
+    const zip = new PackageWriter(head.madeAt)
     const push = zip.text('word/document.xml')
     for (const piece of [begin, contents(pages), ...held, null]) push(piece)
     return finish(zip)

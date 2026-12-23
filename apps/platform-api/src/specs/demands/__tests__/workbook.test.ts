@@ -199,7 +199,7 @@ describe('the CSV of a list', () => {
     changeEdition: null, previousNumber: null, previousText: null, source: 'agent', state: 'open', answer: '', reason: '', ownerUserId: null, ownerName: null, dueOn: null, clause: null, note: null, noteDetail: null, stateBy: null, stateByName: null, stateAt: null, requirements: [], revision: 0, updatedAt: '2026-12-23T00:00:00.000Z', ...over,
   })
   const files = new Map([['f', { name: 'Tender, part "A".xlsx' }]])
-  const linked = (over: Partial<Demand['requirements'][number]>) => ({ id: 'r', documentId: 'd', documentKind: 'requirements' as const, title: 'Checkout', specSlug: 'checkout', documentName: null, anchor: '1.2', text: 'x', status: 'accepted' as const, reason: '', source: 'person' as const, isGone: false, ...over })
+  const linked = (over: Partial<Demand['requirements'][number]>) => ({ id: 'r', documentId: 'd', documentKind: 'requirements' as const, title: 'Checkout', specSlug: 'checkout', documentName: null, anchor: '1.2', text: 'x', status: 'accepted' as const, reason: '', source: 'person' as const, quote: null, isGone: false, ...over })
 
   test('one row for each demand, for a spreadsheet, in every script', () => {
     const csv = demandsCsv([demand({ state: 'met', answer: 'Ja, 是的 🎉\nsecond line', requirements: [linked({}), linked({ documentKind: 'feature', anchor: '#rules', text: 'Rules', title: 'Payments' })], ownerName: 'Eddie Editor', dueOn: '2027-01-31' })], files)
@@ -207,6 +207,11 @@ describe('the CSV of a list', () => {
       '\uFEFFNumber,Demand,Kind,State,Answer,Reason,Requirements,Owner,Due,Section,File,Row\r\n' +
         '1.1,The system must work,Must,Met,"Ja, 是的 🎉\nsecond line",,"Checkout 1.2\nPayments: Rules",Eddie Editor,2027-01-31,1 Orders > Lists,"Tender, part ""A"".xlsx",4\r\n',
     )
+  })
+
+  test('the controls of a regulation have a title and the state that was worked out', () => {
+    const csv = demandsCsv([demand({ title: 'Backups', state: 'open' }), demand({ number: '2', kind: 'information' })], files, { controlWords: (d) => (d.kind === 'information' ? null : 'Covered and proved') })
+    expect(csv.split('\r\n').map((row) => row.split(',').slice(0, 5).join('|'))).toEqual(['\uFEFFNumber|Title|Demand|Kind|State', '1.1|Backups|The system must work|Must|Covered and proved', '2||The system must work|For information|', ''])
   })
 
   test('no cell starts a formula, whatever the source or an answer begins with', () => {

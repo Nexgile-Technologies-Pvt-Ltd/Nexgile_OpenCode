@@ -1096,6 +1096,13 @@ const ProposeDemandLinksInput = z.strictObject({
           .refine(oneLine, { message: 'must not contain control characters' })
           .describe('A criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or in a feature document the words of a heading'),
         reason: z.string().trim().min(1).max(DEMAND_LIMITS.linkReasonChars).refine(oneLine, { message: 'must be one line without control characters' }).describe('Why this requirement answers the demand, in one sentence; say what it leaves open'),
+        quote: z
+          .string()
+          .trim()
+          .min(1)
+          .max(DEMAND_LIMITS.quoteChars)
+          .optional()
+          .describe('For a whole requirement or a heading: the sentence under it that answers the demand, word for word. Leave it out for a criterion or a rule'),
       }),
     )
     .min(1)
@@ -1161,7 +1168,7 @@ const ListDemandsOutput = z.strictObject({
 })
 
 /** Why a link is not taken (`propose_demand_links`). */
-export const SPECS_MCP_DEMAND_LINK_WHYS = ['demand_not_found', 'document_not_found', 'place_not_found', 'place_repeated', 'full', 'declined'] as const
+export const SPECS_MCP_DEMAND_LINK_WHYS = ['demand_not_found', 'document_not_found', 'place_not_found', 'place_repeated', 'quote_missing', 'quote_not_found', 'full', 'declined'] as const
 export type SpecsMcpDemandLinkWhy = (typeof SPECS_MCP_DEMAND_LINK_WHYS)[number]
 const ProposeDemandLinksOutput = z.strictObject({
   proposed: z.number().int().min(0),
@@ -4787,7 +4794,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose requirements that answer demands',
     description:
-      "For demands of list_demands, the requirement that answers each: the document, the place in it, and why. Only a requirement you read, that covers what the demand asks for; when it covers a part, say in the reason what is missing. Leave a demand without one out: a person sees the gap. Each link waits until a person accepts it, and changes no answer.",
+      "For demands of list_demands, the requirement that answers each: the document, the place in it, why, and for a whole requirement or a heading the sentence that says it. Only a requirement you read, that covers what the demand asks for; when it covers a part, say in the reason what is missing. Leave a demand without one out: a person sees the gap. Each link waits until a person accepts it, and changes no answer.",
     input: ProposeDemandLinksInput,
     output: ProposeDemandLinksOutput,
   }),

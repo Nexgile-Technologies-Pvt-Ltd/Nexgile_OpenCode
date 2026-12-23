@@ -774,6 +774,9 @@
  * topics and of the organisation's own, and the tools `list_topics` and `record_topics` with the words an agent may
  * read, add 4,545 bytes minified and 1,039 gzip (765,890 and 178,453 on Linux before them, with JSY-3; 770,435 and
  * 179,492 with them). The budget is now 753 KB minified and 176 KB gzip (749 and 175 before).
+ * SCP-7.2 (2026-12-23): the gaps of a regulation, the sentence of a proposed link, the controls of a frozen release and
+ * their export add 1,105 bytes minified and 271 gzip (770,435 and 179,492 on Linux before them, with SCP-12; 771,540 and
+ * 179,763 with them), past 753 KB by 468 bytes. The budget is now 754 KB minified; the 176 KB gzip stay.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -789,7 +792,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 753 * 1024, gzipBytes: 176 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 754 * 1024, gzipBytes: 176 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
