@@ -299,7 +299,9 @@ test.describe('the code index of a workspace', () => {
     await page.keyboard.type('Why is the limit 37 days? DBR3_WHY')
     await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
     await expect(page.getByText('DBR3 answered.')).toBeVisible({ timeout: 180_000 })
-    const answers = toolResultTexts(model.requests.map(r => r.body).filter(body => lastUserText(body).includes('DBR3_WHY')).at(-1))
+    // the agent's own requests carry tools; the one that names the chat does not
+    const own = model.requests.map(r => r.body as { tools?: unknown[] } | null).filter(body => (body?.tools?.length ?? 0) > 0 && lastUserText(body).includes('DBR3_WHY'))
+    const answers = toolResultTexts(own.at(-1))
     expect(answers[0]).toContain('Line 2: changed by 2 commits. Newest first.')
     expect(answers[0]).toContain(`commit ${set}: changed`)
     expect(answers[0]).toContain('PAY-1204: Pay within 37 days')

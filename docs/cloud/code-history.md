@@ -63,7 +63,9 @@ runner's Git sandbox, and with the settings off with which a repository could st
 
 Measured on a made-up repository of 50,000 commits, in a clone without contents, for a file with 200 versions that was
 moved twice and formatted once (23 December 2026, a machine with 4 cores, the clone's source on the same disk): the commit
-that set the limit was found in 5 seconds, with 218 KB fetched, and the clone's `.git/objects` had 23,224 KB before and after.
+that set the limit was found in 2 seconds (5 while the machine built an image), with 34 Git commands and 218 KB fetched, and
+the clone's `.git/objects` had 23,224 KB before and after. That was outside the Git sandbox, which adds about a quarter of a
+second to each command: a small repository's answer took 4.6 seconds in an agent machine of the local stack.
 
 | Limit | Value |
 |---|---|
