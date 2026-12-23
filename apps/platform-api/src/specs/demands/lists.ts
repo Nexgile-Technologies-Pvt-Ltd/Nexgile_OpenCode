@@ -176,7 +176,7 @@ export async function readSections(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   if (body.take === 'none') {
     for (const row of rows) await markRead(tx, actor, row.id, 'person', new Date(ctx.now()))
   } else {
-    const read = sectionReader(tx, actor.userId)
+    const read = sectionReader(tx, actor.userId, projectId)
     for (const row of rows) {
       const source = await read(row)
       const missed = await missedOf(tx, row.id, source)

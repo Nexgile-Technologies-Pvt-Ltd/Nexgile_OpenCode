@@ -2,9 +2,10 @@
  * Whether the person may choose what a connection copies (SRC-4.2, #902): an Owner or Admin of the organisation, while the
  * feature is on for it. It is behind a rollout flag, so it shows only once the platform said that it is on.
  */
-import type { OrgRole } from '@nexgile/platform-client'
+import type { OrgRole, SpecsRole } from '@nexgile/platform-client'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { canConnectPlaces } from './choose-model'
+import { canDecideKnowledge } from './sources-model'
 
 export function useCanConnectPlaces(org: { orgId: string; role: OrgRole }): boolean {
   const connections = useFlag('specs.knowledge_connections', org.orgId)
@@ -12,4 +13,14 @@ export function useCanConnectPlaces(org: { orgId: string; role: OrgRole }): bool
   // `useFlag` keeps the answer fresh; an answer that is not there yet is no yes here
   useFlag('specs.knowledge_connected_sources', org.orgId)
   return canConnectPlaces(org.role) && connections && sync && flagsStore.isSetOn(org.orgId, 'specs.knowledge_connected_sources')
+}
+
+/**
+ * SRC-8: whether the person may ask the organisation's Owners and Admins for a source: an Owner or Admin of the project who
+ * can't connect one, while there is something to connect with and sharing is on.
+ */
+export function useCanAskForSources(org: { orgId: string; role: OrgRole }, projectRole: SpecsRole | null): boolean {
+  const sharing = useFlag('specs.knowledge_shared_sources', org.orgId)
+  useFlag('specs.knowledge_connected_sources', org.orgId)
+  return sharing && canDecideKnowledge({ projectRole }) && !canConnectPlaces(org.role) && flagsStore.isSetOn(org.orgId, 'specs.knowledge_connected_sources')
 }

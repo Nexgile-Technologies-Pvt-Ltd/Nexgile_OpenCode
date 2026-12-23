@@ -57,6 +57,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.theme_case.value_check', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.theme_case.value_check.title' },
   { type: 'specs.knowledge_source.failing', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.knowledge_source.failing.title' },
   { type: 'specs.knowledge_source.withdrawal', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.knowledge_source.withdrawal.title' },
+  { type: 'specs.knowledge_source.asked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.knowledge_source.asked.title' },
   { type: 'specs.source.changed', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.source.changed.title' },
   { type: 'specs.parity.asked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.parity.asked.title' },
   { type: 'specs.recovery_run.areas_ready', category: 'specs', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.specs.recovery_run.areas_ready.title' },

@@ -257,6 +257,10 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       rateLimit: CHANGES,
       audit: { none: SOURCE_ROWS },
       async handle(ctx, { params, body }) {
+        // SRC-8: sharing from the start is sharing, so it stops with the same kill switch
+        if (body.projects && !deps.flags.isEnabled('specs.knowledge_shared_sources', { orgId: params.orgId, userId: actorOf(ctx).userId })) {
+          throw new ApiError('feature_disabled', 'Sharing a source with projects is turned off for now.', { details: { flag: 'specs.knowledge_shared_sources' } })
+        }
         const { source, started } = await startSource(orgScope(ctx).tx, choosing, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body)
         if (started) ctx.log.info('Knowledge source started', { event: 'knowledge.source_started', source_id: source.id, project_id: source.projectId, kind: source.kind })
         return { source }

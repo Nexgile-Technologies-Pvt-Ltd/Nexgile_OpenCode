@@ -585,6 +585,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/removal/switch.ts (removalsOn: the jobs knowledge.remove_gone and knowledge.removals_due and the setting of the rule ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_shared_sources',
+    description:
+      "One source for several projects (SRC-8): while off, an Owner or Admin can share no source with projects, take none from one and open none to everyone again, and the Admin of a project cannot ask for a source (403 feature_disabled). What is shared stays shared with the same projects and nobody else reads it: that is a rule of the database, which no switch turns off.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledgeShared.projects.change', 'specs.knowledgeShared.ask'] },
+    enforcedIn: 'the route gate, and knowledge/connections/routes.ts for a source that is started with projects',
+  },
+  {
     key: 'specs.knowledge_states',
     description:
       'Whether a knowledge file is a draft, valid or replaced (REG-3): while off, no file is read for words that say so, no list, search, prompt, source of a requirement or approval names a state, and setting one (or what the words of a connection mean) answers 403 feature_disabled. What people and sources said stays and shows again with the switch. A file that another one replaces is the switch specs.knowledge_copies.',

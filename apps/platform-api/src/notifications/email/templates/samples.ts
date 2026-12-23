@@ -112,6 +112,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.theme_case.value_check': THEME_CASE,
   'specs.knowledge_source.failing': KNOWLEDGE_SOURCE,
   'specs.knowledge_source.withdrawal': KNOWLEDGE_SOURCE,
+  'specs.knowledge_source.asked': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', actorName: 'Dana Owner' },
   'specs.work_item.assigned': { ...WORK_ITEM, actorName: 'Dana Owner' },
   'specs.work_item.unassigned': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },

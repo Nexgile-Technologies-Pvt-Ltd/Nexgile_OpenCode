@@ -481,6 +481,7 @@ describe('the parts of the page', () => {
       state: 'current',
       deletesAt: null,
       connectionName: null,
+      connectionAt: null,
       disconnected: false,
       version: '7',
       modifiedAt: '2026-12-01T08:30:00.000Z',

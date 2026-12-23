@@ -30,6 +30,12 @@
  *
  *   … --files 50000 --chunks 100000 --readers 2000 --budget-ms 300
  *
+ * With `--shared` (SRC-8, beside `--readers`) the copies are the organisation's: four fifths are of the source with the readers,
+ * which is shared with the project, and the others of that many sources that everyone reads and that are shared with another
+ * project alone. So a search of the project's Editor leaves these out, and the Owner's too:
+ *
+ *   … --files 50000 --chunks 100000 --readers 2000 --shared 200 --budget-ms 300
+ *
  * The search runs in the `knowledge_search_languages` function (migrations 0160, 0209, 0230_knowledge_search_many), as its owner, so the GIN index serves
  * `@@`; `--explain` writes the plans of the statements in it for one query, and with `--meaning` those of the other function,
  * to the server's log. The rows are written with set-based SQL; their shape is the ingest job's: heading paths, about 1,000 characters of
@@ -64,6 +70,7 @@ const CHUNKS = arg('chunks', 50_000)
 const QUERIES = arg('queries', 200)
 const BUDGET_MS = arg('budget-ms', 150)
 const READERS = arg('readers', 0, 0)
+const SHARED = arg('shared', 0, 0)
 const WARMUP = 20
 const MEANING = process.argv.includes('--meaning')
 
@@ -101,6 +108,11 @@ if (!process.env.TEST_DATABASE_URL) {
   process.exit(2)
 }
 
+if (SHARED > 0 && READERS === 0) {
+  console.error('knowledge-bench: --shared needs --readers')
+  process.exit(2)
+}
+
 const w = await orgsWorld()
 const embedder = MEANING ? processEmbedder({ modelDir: devModelDir(), threads: 2, maxRssMb: 1536 }) : null
 let failed = false
@@ -120,6 +132,9 @@ try {
     },
     { userId: owner.userId },
   )
+
+  /** The source that is shared with the project, with `--shared`. */
+  let sharedSource: string | undefined
 
   // ---- fill ----
   const filled = performance.now()
@@ -206,7 +221,22 @@ try {
       from (select id, row_number() over (order by name) as n from knowledge_files where project_id = ${projectId}) n
         left join knowledge_folders d on d.org_id = ${orgId} and n.n % 5 <> 0 and d.name = 'Folder ' || (1 + n.n % 500)
       where n.id = f.id`
-    for (const table of ['knowledge_principals', 'knowledge_principal_members', 'knowledge_reader_lists', 'knowledge_list_readers', 'knowledge_folders']) await sql.unsafe(`analyze ${table}`)
+    if (SHARED > 0) {
+      const other = await w.t.db.withOrg(orgId, async (tx) => (await createProject(tx, sctx, actor, { name: 'Another', key: 'KC', description: 'SRC-8 bench', visibility: 'private' })).id, { userId: owner.userId })
+      sharedSource = source
+      await sql`
+        insert into knowledge_sources (id, org_id, project_id, name, kind, state, readers_rule, shared)
+        select gen_random_uuid(), ${orgId}, null, 'Elsewhere ' || n, 'sharepoint', 'ok', 'everyone', true from generate_series(1, ${SHARED}) as n`
+      // the files that are in no folder
+      await sql`
+        update knowledge_files f set source_id = s.id, access_state = 'open', readers_id = null
+        from knowledge_sources s where f.org_id = ${orgId} and f.source_id = ${source} and f.folder_id is null and s.org_id = ${orgId} and s.name = 'Elsewhere ' || (1 + abs(hashtext(f.id::text)) % ${SHARED})`
+      await sql`update knowledge_files set project_id = null, folder_id = null where org_id = ${orgId} and project_id is not null`
+      await sql`update knowledge_chunks set project_id = null where org_id = ${orgId} and project_id is not null`
+      await sql`update knowledge_sources set project_id = null, shared = true where id = ${source}`
+      await sql`insert into knowledge_source_projects (org_id, source_id, project_id) select ${orgId}, id, case when id = ${source} then ${projectId}::uuid else ${other}::uuid end from knowledge_sources where org_id = ${orgId}`
+    }
+    for (const table of ['knowledge_principals', 'knowledge_principal_members', 'knowledge_reader_lists', 'knowledge_list_readers', 'knowledge_folders', 'knowledge_sources', 'knowledge_source_projects']) await sql.unsafe(`analyze ${table}`)
   }
   for (const table of ['knowledge_files', 'knowledge_versions', 'knowledge_chunks']) await sql.unsafe(`vacuum analyze ${table}`)
   const fillSeconds = (performance.now() - filled) / 1000
@@ -261,6 +291,8 @@ try {
     rows.push(await measure('the files with a word in their name, a project Editor', async (tx) => (await listFiles(tx, projectId, { limit: 50, query: '99' })).items))
     rows.push(await measure('the folders, a project Editor', (tx) => listFolders(tx, projectId)))
     rows.push(await measure('the sources, a project Editor', (tx) => listSources(tx, projectId)))
+    const shared = sharedSource
+    if (shared) rows.push(await measure('the first 50 files of the shared source, a project Editor', async (tx) => (await listFiles(tx, projectId, { limit: 50, sourceId: shared })).items))
   }
 
   // ---- report ----

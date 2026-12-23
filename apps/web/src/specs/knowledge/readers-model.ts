@@ -50,13 +50,21 @@ export interface CountedWords {
   count?: number
 }
 
+/** Who "everyone" is: SRC-8: of a source that is shared with projects, whoever can open one of them. */
+const EVERYONE = {
+  shared: { answer: 'specs.knowledge.readers.everyoneShared', warning: 'specs.knowledge.readers.everyoneSharedWarning', row: 'specs.knowledge.readers.row.everyoneShared', file: 'specs.knowledge.readers.file.everyoneShared' },
+  org: { answer: 'specs.knowledge.readers.everyoneOrg', warning: 'specs.knowledge.readers.everyoneOrgWarning', row: 'specs.knowledge.readers.row.everyoneOrg', file: 'specs.knowledge.readers.file.everyoneOrg' },
+  project: { answer: 'specs.knowledge.readers.everyoneProject', warning: 'specs.knowledge.readers.everyoneProjectWarning', row: 'specs.knowledge.readers.row.everyoneProject', file: 'specs.knowledge.readers.file.everyoneProject' },
+} as const
+export const everyoneWords = (projectId: string | null, shared: boolean) => EVERYONE[shared ? 'shared' : projectId === null ? 'org' : 'project']
+
 /** Who reads the files of a source, for its row. */
-export function rowReaders(source: Pick<KnowledgeSource, 'readers' | 'projectId'>): CountedWords | null {
+export function rowReaders(source: Pick<KnowledgeSource, 'readers' | 'projectId' | 'shared'>): CountedWords | null {
   const { readers } = source
   if (!readers) return null
   if (readers.rule === 'source') return { key: 'specs.knowledge.readers.row.source' }
   if (readers.rule === 'people') return { key: 'specs.knowledge.readers.row.people', count: readers.people ?? 0 }
-  return { key: source.projectId === null ? 'specs.knowledge.readers.row.everyoneOrg' : 'specs.knowledge.readers.row.everyoneProject' }
+  return { key: everyoneWords(source.projectId, source.shared).row }
 }
 
 const STANDS: Readonly<Record<Exclude<KnowledgeReaderStand, 'known'>, string>> = {
@@ -73,7 +81,7 @@ export function standKey(stand: KnowledgeReaderStand, canChange: boolean): strin
 
 /** Who reads one file. */
 export function fileReaders(readers: KnowledgeFileReaders, projectId: string | null): CountedWords {
-  if (readers.rule === 'everyone') return { key: projectId === null ? 'specs.knowledge.readers.file.everyoneOrg' : 'specs.knowledge.readers.file.everyoneProject' }
+  if (readers.rule === 'everyone') return { key: everyoneWords(projectId, readers.shared).file }
   return { key: readers.rule === 'people' ? 'specs.knowledge.readers.file.people' : 'specs.knowledge.readers.file.source', count: readers.people ?? 0 }
 }
 

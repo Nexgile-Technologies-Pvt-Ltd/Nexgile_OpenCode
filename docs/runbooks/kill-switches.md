@@ -1579,6 +1579,18 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
   copying too, use `specs.knowledge_sync`.
 - **Back on**: `set specs.knowledge_connected_sources --enabled true` (with the earlier `--percent` or allow-list).
 
+### specs.knowledge_shared_sources
+
+- **When**: sources are shared with projects that should not have them (SRC-8), or changing it troubles the database.
+- **What people see**: **Change** next to for whom a source is, and **Ask for documents** on a project's page, answer 403
+  `feature_disabled` ("Sharing sources with projects is switched off for now. What is shared stays shared."). A new source of the
+  organisation can only be started for everyone. **Keeps working**: what is shared stays shared with the same projects, and nobody
+  else reads it. That is a rule of the database, which no switch turns off.
+- **To take a project out while it is off**: turn the switch on for the one organisation, `set specs.knowledge_shared_sources --allow-org <slug>`,
+  and let an Owner or Admin of it do it.
+- **Command**: `kill specs.knowledge_shared_sources`, or `set specs.knowledge_shared_sources --deny-org <slug>` for one organisation.
+- **Back on**: `set specs.knowledge_shared_sources --enabled true`.
+
 ### specs.knowledge_removals
 
 - **When**: files are deleted that should have stayed (SRC-19): a source says that files are gone that are still there, or a rule

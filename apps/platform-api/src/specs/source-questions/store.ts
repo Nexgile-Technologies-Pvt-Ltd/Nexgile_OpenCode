@@ -63,7 +63,7 @@ export async function lockQuestionsOf(tx: OrgTx, sourceId: string): Promise<void
 
 /**
  * What these threads ask about, for a reader with a role on the project: people a document was only shared with, and guests,
- * see an ordinary thread, without who keeps a file. The name of an owner who was not asked is for who may open the file.
+ * see an ordinary thread, without who keeps a file. The name of an owner who was not asked is for who may open the file here.
  */
 export async function questionsOfThreads(tx: OrgTx, userId: string, threadIds: readonly string[]): Promise<Map<string, ThreadQuestion>> {
   if (threadIds.length === 0 || !ownersOn(tx.orgId)) return new Map()
@@ -80,7 +80,7 @@ export async function questionsOfThreads(tx: OrgTx, userId: string, threadIds: r
   // the threads are of one document
   const project = await findLiveDocumentProject(tx, rows[0]!.projectId)
   if (!project || !(await effectiveRole(tx, { userId }, project))) return new Map()
-  const files = await readableKnowledgeFiles(tx, userId, rows.flatMap((r) => (r.fileId && r.ownerName ? [r.fileId] : [])))
+  const files = await readableKnowledgeFiles(tx, userId, rows.flatMap((r) => (r.fileId && r.ownerName ? [r.fileId] : [])), { countingIn: rows[0]!.projectId })
   return new Map(
     rows.map((r) => [
       r.threadId,

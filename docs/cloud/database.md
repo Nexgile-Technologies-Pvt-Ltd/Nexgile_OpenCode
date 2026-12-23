@@ -1300,6 +1300,13 @@ The base tables:
   connected repository that are watched with the commit of the last look, and `release_fixes`, the changes on them that the default branch does not
   have: one row for each change of a repository (`change_key`), with hashes of the changed lines and never the code. Both are on the tenant
   convention and have `area_limit`: a person with a part of the project sees none of them. Expand only.
+- `0308_knowledge_shared_sources.sql` (SRC-8, [../specs/share-a-source.md](../specs/share-a-source.md)) adds `knowledge_sources.shared`, and two
+  tables on the tenant template: `knowledge_source_projects` (the projects a source of the organisation is shared with) and
+  `knowledge_source_asks` (what the Admin of a project asks for, one a project). The restrictive policy `shared_with` on
+  `knowledge_files` takes away the files of a shared source from who has no role on one of its projects; `shared_sources_beside(project)`
+  is the rule, and with a project it names the sources that are not shared with this one too. `attached_in_sources()` finds what is
+  attached to the emails of a source. The functions of the search and of near-copies are made again with both. A database without a
+  shared source pays one look at an index a statement. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

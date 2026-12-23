@@ -581,6 +581,27 @@ describe('choosing', () => {
     expect((await choose(id, { space: space.key }, { on: plain })).body.error).toMatchObject({ code: 'feature_disabled' })
   })
 
+  test('SRC-8: a source of the organisation starts for the projects that are named, and not at all for one that is not there', async () => {
+    const counted = async (projectId: string | null) => {
+      const { sourceId } = KnowledgeSourcePreviewResult.parse((await choose(id, { space: space.key }, { projectId })).body).preview
+      await drain(sourceId)
+      return sourceId
+    }
+    const shared = async (sourceId: string) => {
+      const [row] = (await w.t.admin`select s.state, s.shared, (select array_agg(g.project_id::text) from knowledge_source_projects g where g.source_id = s.id) as projects from knowledge_sources s where s.id = ${sourceId}`) as Array<{ state: string; shared: boolean; projects: string[] | null }>
+      return [row!.state, row!.shared, row!.projects]
+    }
+    const readers = { rule: 'everyone', confirmed: true }
+    const source = await counted(null)
+    expect(refusalOf(await start(source, { readers, projects: [crypto.randomUUID()] })).slice(0, 3)).toEqual([400, 'validation_failed', 'body.projects.0'])
+    expect(await shared(source)).toEqual(['preview', false, null])
+    expect((await start(source, { readers, projects: [project] })).status).toBe(200)
+    expect(await shared(source)).toEqual(['active', true, [project]])
+    // one of a project is this project's
+    const own = await counted(project)
+    expect(refusalOf(await start(own, { readers, projects: [project] })).slice(0, 3)).toEqual([400, 'validation_failed', 'body.projects'])
+  })
+
   test('a project of another organisation, one that is not there, and one that is archived while it is counted', async () => {
     const theirs = await w.t.db.withOrg(c.orgB.id, (tx) => createProject(tx, { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }, { userId: P.outsider.userId, source: 'person' }, { name: 'Theirs', key: `T${++n}`, description: 'x', visibility: 'private' }), { userId: P.outsider.userId })
     for (const projectId of [theirs.id, crypto.randomUUID()]) expect(refusalOf(await choose(id, { space: space.key }, { projectId }))).toEqual([404, 'not_found', undefined, undefined])

@@ -24,6 +24,7 @@ import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { endedAt, keepsReaders } from '../connections/access.ts'
 import type { SourcePrincipal } from '../connectors/readers.ts'
+import { isShared } from '../shared/rule.ts'
 import { API_SOURCE } from '../source-kind.ts'
 
 /** Who may read a file: the principals' ids of each layer. No layer, or one with nobody in it, lets nobody in. */
@@ -228,24 +229,25 @@ async function accessByRule(tx: OrgTx, sourceId: string, rule: KnowledgeReadersR
 
 /**
  * Those of these files that some who see their place may not read, whoever asks. What is kept about one beyond the file
- * (a history, an export, a source's row) has no name of it: people read that who would not find the file.
+ * (a history, an export, a source's row) has no name of it: people read that who would not find the file. A file of a shared
+ * source (SRC-8) is one of them: it may not be there for the same project tomorrow.
  */
 export async function restrictedFiles(tx: OrgTx, fileIds: readonly string[]): Promise<Set<string>> {
   if (fileIds.length === 0) return new Set()
   const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.readers.restricted_files')<{ id: string }>`
-    select id from knowledge_files where org_id = ${tx.orgId} and id = any(${uuids(fileIds)}::uuid[]) and access_state <> 'open'`)
+    select f.id from knowledge_files f where f.org_id = ${tx.orgId} and f.id = any(${uuids(fileIds)}::uuid[]) and (f.access_state <> 'open' or ${isShared(tx)})`)
   return new Set(rows.map((r) => r.id))
 }
 
 /** What the page of a file says of its readers; null for a file that a person or a script added. */
 export async function readersOfFile(tx: OrgTx, fileId: string): Promise<KnowledgeFileReaders | null> {
-  const [file] = await tx.named('knowledge.readers.of_file')<{ rule: KnowledgeReadersRule | null; kind: string; state: FileAccess['state']; people: number | null }>`
-    select s.readers_rule as rule, s.kind, f.access_state as state, case when f.readers_id is not null then knowledge_list_people(f.readers_id) end as people
+  const [file] = await tx.named('knowledge.readers.of_file')<{ rule: KnowledgeReadersRule | null; shared: boolean; kind: string; state: FileAccess['state']; people: number | null }>`
+    select s.readers_rule as rule, s.shared, s.kind, f.access_state as state, case when f.readers_id is not null then knowledge_list_people(f.readers_id) end as people
     from knowledge_files f left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id
       join knowledge_sources s on s.org_id = f.org_id and s.id = coalesce(f.source_id, m.source_id)
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
   if (!file || file.kind === API_SOURCE) return null
-  return { rule: ruleOf(file.rule), people: file.state === 'open' ? null : Number(file.people ?? 0) }
+  return { rule: ruleOf(file.rule), people: file.state === 'open' ? null : Number(file.people ?? 0), shared: file.shared }
 }
 
 const CLOSED_CURSOR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -301,9 +303,9 @@ async function choosePeople(tx: OrgTx, sourceId: string, people: readonly string
 
 /** Whether some who may see the source's place may not read all of its files. */
 export async function hasRestrictedReaders(tx: OrgTx, sourceId: string): Promise<boolean> {
-  const [source] = await tx.named('knowledge.readers.restricted')<{ kind: string; rule: KnowledgeReadersRule | null }>`
-    select kind, readers_rule as rule from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
-  return source !== undefined && source.kind !== API_SOURCE && ruleOf(source.rule) !== 'everyone'
+  const [source] = await tx.named('knowledge.readers.restricted')<{ kind: string; rule: KnowledgeReadersRule | null; shared: boolean }>`
+    select kind, readers_rule as rule, shared from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
+  return source !== undefined && source.kind !== API_SOURCE && (source.shared || ruleOf(source.rule) !== 'everyone')
 }
 
 /** The people an Admin chose for the source, who are still members of the organisation. */

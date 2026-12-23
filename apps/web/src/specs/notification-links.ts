@@ -79,6 +79,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // SGN-8: whom the person stands in for, and who for them
   if (item.type === 'specs.deputy.changed') return DEPUTIES_PAGE
+  // SRC-8: a project asks, and who can answer does it on the organisation's page
+  if (item.type === 'specs.knowledge_source.asked') return `${orgKnowledgePath(org.slug)}#asked`
   const key = payloadString(item, 'projectKey')
   // SRC-5: a source of the organisation's own files names no project
   if (item.type.startsWith('specs.knowledge_source.') && !key) return `${orgKnowledgePath(org.slug)}#sources`

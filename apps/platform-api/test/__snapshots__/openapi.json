@@ -1697,6 +1697,16 @@
               "type": "string",
               "const": "none"
             }
+          },
+          {
+            "name": "sourceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
           }
         ],
         "responses": {
@@ -2096,6 +2106,17 @@
                                       }
                                     ]
                                   },
+                                  "connectionAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "disconnected": {
                                     "type": "boolean"
                                   },
@@ -2148,6 +2169,7 @@
                                   "state",
                                   "deletesAt",
                                   "connectionName",
+                                  "connectionAt",
                                   "disconnected",
                                   "version",
                                   "modifiedAt",
@@ -3189,6 +3211,17 @@
                                       }
                                     ]
                                   },
+                                  "connectionAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "disconnected": {
                                     "type": "boolean"
                                   },
@@ -3241,6 +3274,7 @@
                                   "state",
                                   "deletesAt",
                                   "connectionName",
+                                  "connectionAt",
                                   "disconnected",
                                   "version",
                                   "modifiedAt",
@@ -4726,6 +4760,32 @@
                               }
                             ]
                           },
+                          "connectionAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "shared": {
+                            "type": "boolean"
+                          },
+                          "sharedWith": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "sync": {
                             "anyOf": [
                               {
@@ -5116,6 +5176,9 @@
                           "withdrawnCount",
                           "lastFullRunAt",
                           "connectionName",
+                          "connectionAt",
+                          "shared",
+                          "sharedWith",
                           "sync",
                           "deleteAfterDays",
                           "filterable",
@@ -5126,10 +5189,123 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "shared": {
+                      "maxItems": 50,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "kind": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                          },
+                          "state": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                          },
+                          "connectionName": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "connectionAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "fileCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "syncedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "kind",
+                          "state",
+                          "connectionName",
+                          "connectionAt",
+                          "fileCount",
+                          "syncedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "ask": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "note": {
+                              "type": "string",
+                              "maxLength": 500
+                            },
+                            "askedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "askedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "note",
+                            "askedBy",
+                            "askedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "sources"
+                    "sources",
+                    "shared",
+                    "ask"
                   ],
                   "additionalProperties": false
                 }
@@ -5251,6 +5427,32 @@
                             {
                               "type": "string",
                               "maxLength": 100
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "connectionAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shared": {
+                          "type": "boolean"
+                        },
+                        "sharedWith": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
                             },
                             {
                               "type": "null"
@@ -5647,6 +5849,9 @@
                         "withdrawnCount",
                         "lastFullRunAt",
                         "connectionName",
+                        "connectionAt",
+                        "shared",
+                        "sharedWith",
                         "sync",
                         "deleteAfterDays",
                         "filterable",
@@ -5893,6 +6098,32 @@
                             }
                           ]
                         },
+                        "connectionAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shared": {
+                          "type": "boolean"
+                        },
+                        "sharedWith": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "sync": {
                           "anyOf": [
                             {
@@ -6283,6 +6514,9 @@
                         "withdrawnCount",
                         "lastFullRunAt",
                         "connectionName",
+                        "connectionAt",
+                        "shared",
+                        "sharedWith",
                         "sync",
                         "deleteAfterDays",
                         "filterable",
@@ -6705,6 +6939,32 @@
                             }
                           ]
                         },
+                        "connectionAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shared": {
+                          "type": "boolean"
+                        },
+                        "sharedWith": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "sync": {
                           "anyOf": [
                             {
@@ -7095,6 +7355,9 @@
                         "withdrawnCount",
                         "lastFullRunAt",
                         "connectionName",
+                        "connectionAt",
+                        "shared",
+                        "sharedWith",
                         "sync",
                         "deleteAfterDays",
                         "filterable",
@@ -7247,6 +7510,32 @@
                             }
                           ]
                         },
+                        "connectionAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shared": {
+                          "type": "boolean"
+                        },
+                        "sharedWith": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "sync": {
                           "anyOf": [
                             {
@@ -7637,6 +7926,9 @@
                         "withdrawnCount",
                         "lastFullRunAt",
                         "connectionName",
+                        "connectionAt",
+                        "shared",
+                        "sharedWith",
                         "sync",
                         "deleteAfterDays",
                         "filterable",
@@ -7832,6 +8124,32 @@
                             }
                           ]
                         },
+                        "connectionAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shared": {
+                          "type": "boolean"
+                        },
+                        "sharedWith": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "sync": {
                           "anyOf": [
                             {
@@ -8222,6 +8540,9 @@
                         "withdrawnCount",
                         "lastFullRunAt",
                         "connectionName",
+                        "connectionAt",
+                        "shared",
+                        "sharedWith",
                         "sync",
                         "deleteAfterDays",
                         "filterable",
@@ -8755,6 +9076,17 @@
                                     }
                                   ]
                                 },
+                                "connectionAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "disconnected": {
                                   "type": "boolean"
                                 },
@@ -8807,6 +9139,7 @@
                                 "state",
                                 "deletesAt",
                                 "connectionName",
+                                "connectionAt",
                                 "disconnected",
                                 "version",
                                 "modifiedAt",
@@ -9429,11 +9762,15 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "shared": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "rule",
-                            "people"
+                            "people",
+                            "shared"
                           ],
                           "additionalProperties": false
                         },
@@ -10063,6 +10400,17 @@
                                     }
                                   ]
                                 },
+                                "connectionAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "disconnected": {
                                   "type": "boolean"
                                 },
@@ -10115,6 +10463,7 @@
                                 "state",
                                 "deletesAt",
                                 "connectionName",
+                                "connectionAt",
                                 "disconnected",
                                 "version",
                                 "modifiedAt",
@@ -11352,6 +11701,17 @@
                                     }
                                   ]
                                 },
+                                "connectionAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "disconnected": {
                                   "type": "boolean"
                                 },
@@ -11404,6 +11764,7 @@
                                 "state",
                                 "deletesAt",
                                 "connectionName",
+                                "connectionAt",
                                 "disconnected",
                                 "version",
                                 "modifiedAt",
@@ -12621,6 +12982,17 @@
                                     }
                                   ]
                                 },
+                                "connectionAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "disconnected": {
                                   "type": "boolean"
                                 },
@@ -12673,6 +13045,7 @@
                                 "state",
                                 "deletesAt",
                                 "connectionName",
+                                "connectionAt",
                                 "disconnected",
                                 "version",
                                 "modifiedAt",
@@ -15801,6 +16174,16 @@
               "type": "string",
               "const": "none"
             }
+          },
+          {
+            "name": "sourceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
           }
         ],
         "responses": {
@@ -16200,6 +16583,17 @@
                                       }
                                     ]
                                   },
+                                  "connectionAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "disconnected": {
                                     "type": "boolean"
                                   },
@@ -16252,6 +16646,7 @@
                                   "state",
                                   "deletesAt",
                                   "connectionName",
+                                  "connectionAt",
                                   "disconnected",
                                   "version",
                                   "modifiedAt",
@@ -17303,6 +17698,17 @@
                                       }
                                     ]
                                   },
+                                  "connectionAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "disconnected": {
                                     "type": "boolean"
                                   },
@@ -17355,6 +17761,7 @@
                                   "state",
                                   "deletesAt",
                                   "connectionName",
+                                  "connectionAt",
                                   "disconnected",
                                   "version",
                                   "modifiedAt",
@@ -18624,6 +19031,32 @@
                               }
                             ]
                           },
+                          "connectionAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "shared": {
+                            "type": "boolean"
+                          },
+                          "sharedWith": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "sync": {
                             "anyOf": [
                               {
@@ -19014,6 +19447,9 @@
                           "withdrawnCount",
                           "lastFullRunAt",
                           "connectionName",
+                          "connectionAt",
+                          "shared",
+                          "sharedWith",
                           "sync",
                           "deleteAfterDays",
                           "filterable",
@@ -19024,10 +19460,123 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "shared": {
+                      "maxItems": 50,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "kind": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                          },
+                          "state": {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                          },
+                          "connectionName": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "connectionAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "fileCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "syncedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "kind",
+                          "state",
+                          "connectionName",
+                          "connectionAt",
+                          "fileCount",
+                          "syncedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "ask": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "note": {
+                              "type": "string",
+                              "maxLength": 500
+                            },
+                            "askedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "askedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "note",
+                            "askedBy",
+                            "askedAt"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "sources"
+                    "sources",
+                    "shared",
+                    "ask"
                   ],
                   "additionalProperties": false
                 }
@@ -19159,6 +19708,32 @@
                             {
                               "type": "string",
                               "maxLength": 100
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "connectionAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 1000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "shared": {
+                          "type": "boolean"
+                        },
+                        "sharedWith": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
                             },
                             {
                               "type": "null"
@@ -19555,6 +20130,9 @@
                         "withdrawnCount",
                         "lastFullRunAt",
                         "connectionName",
+                        "connectionAt",
+                        "shared",
+                        "sharedWith",
                         "sync",
                         "deleteAfterDays",
                         "filterable",
@@ -20048,6 +20626,17 @@
                                     }
                                   ]
                                 },
+                                "connectionAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "disconnected": {
                                   "type": "boolean"
                                 },
@@ -20100,6 +20689,7 @@
                                 "state",
                                 "deletesAt",
                                 "connectionName",
+                                "connectionAt",
                                 "disconnected",
                                 "version",
                                 "modifiedAt",
@@ -21062,6 +21652,10 @@
                           "sourceName": {
                             "type": "string",
                             "maxLength": 100
+                          },
+                          "sourceConnection": {
+                            "type": "string",
+                            "maxLength": 1200
                           },
                           "sourceUrl": {
                             "type": "string",

@@ -184,7 +184,7 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
         const [section] = await sectionRows(tx, list.id, list.edition, { ids: [params.sectionId] })
         if (!section) throw new ApiError('not_found')
         try {
-          const source = await sectionReader(tx, actorOf(ctx).userId)(section)
+          const source = await sectionReader(tx, actorOf(ctx).userId, params.projectId)(section)
           const missed = await missedOf(tx, section.id, source)
           return { section: sectionJson(section), text: source.text, missed: missed.map(({ number, text, kind }) => ({ number, text, kind })) }
         } catch (err) {

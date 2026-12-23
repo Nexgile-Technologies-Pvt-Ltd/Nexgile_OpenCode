@@ -188,7 +188,7 @@ export async function listJson(tx: OrgTx, userId: string, projectId: string, lis
     join demand_lists l on l.org_id = s.org_id and l.id = s.list_id and l.edition = s.edition
     where l.org_id = ${tx.orgId} and ${of} ${only} and s.file_id is not null
     group by s.list_id, s.file_id order by min(s.position)`
-  const readable = await readableKnowledgeFiles(tx, userId, files.map((f) => f.fileId))
+  const readable = await readableKnowledgeFiles(tx, userId, files.map((f) => f.fileId), { countingIn: projectId })
   const people = await peopleOf(tx, lists.filter((l) => l.isLimited).map((l) => l.id))
   const delivery = await deliveryCounts(tx, projectId, lists.filter((l) => l.kind === 'contract').map((l) => l.id))
   const sectionsOf = new Map(sections.map((s) => [s.listId, s]))

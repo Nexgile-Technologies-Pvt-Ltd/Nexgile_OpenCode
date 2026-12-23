@@ -148,7 +148,7 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk }: SourceRowP
         </div>
       ) : (
         <p data-check-hidden="">
-          {t(HIDDEN_KEYS[askedOf(source)])} {item.openers.length > 0 ? t('specs.sourcesToCheck.openers', { count: item.openers.length, names: item.openers.join(', ') }) : t('specs.sourcesToCheck.noOpeners')}
+          {source.notShared ? `${t('specs.knowledge.notShared.title')}.` : t(HIDDEN_KEYS[askedOf(source)])} {item.openers.length > 0 ? t('specs.sourcesToCheck.openers', { count: item.openers.length, names: item.openers.join(', ') }) : t('specs.sourcesToCheck.noOpeners')}
         </p>
       )}
       <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-foreground/70">
