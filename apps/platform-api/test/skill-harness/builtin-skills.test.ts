@@ -3045,7 +3045,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(part).toContain('every job is in exactly one feature and has rules of its own there')
     expect(part).toContain('A usual duration is no rule')
     const scope = reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.'))
-    expect(scope).toContain('**One chain is one area.**')
+    expect(scope).toContain('**One chain is one area**, also on a mainframe.')
     expect(scope).toContain('**Import a plan of batch jobs**')
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Batch jobs`')
   }, 120_000)
