@@ -32,6 +32,8 @@ export type ShellRouteName =
   | 'guestHome'
   | 'guestDocument'
   | 'guestChangeRequest'
+  | 'guestQuestions'
+  | 'answerQuestions'
   | 'account'
   | 'accountTab'
   | 'inbox'
@@ -119,6 +121,9 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'guestDocument', pattern: '/shared/:orgSlug/:documentId', page: GuestPages, signIn: true, area: 'specs' },
   // SCP-3: a change request a guest is to decide
   { name: 'guestChangeRequest', pattern: '/shared/:orgSlug/changes/:requestId', page: GuestPages, signIn: true, area: 'specs' },
+  // SCP-6: the questions somebody was asked, a guest and a member of the organisation
+  { name: 'guestQuestions', pattern: '/shared/:orgSlug/questions/:setId', page: GuestPages, signIn: true, area: 'specs' },
+  { name: 'answerQuestions', pattern: '/answer/:orgSlug/:setId', page: lazy(() => import('../specs/question-sets/MemberAnswerPage')), signIn: true, area: 'specs' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
   { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
   { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },

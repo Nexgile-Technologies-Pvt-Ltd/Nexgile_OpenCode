@@ -18,30 +18,15 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { N } from '@nexgile/spec-editor'
+import { isCriteriaHeading, requirementIdOfHeading } from '@nexgile/spec-editor/requirement-place'
 import { renderEars, type EarsPatternId } from '@nexgile/spec-model/ears'
-import { englishRequirementHeading, isTranslatedHeading, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
-import { criterionIdFor, isStableRequirementId, parseStableCriterionId, STABLE_CRITERION_ID_SOURCE, STABLE_REQUIREMENT_ID_SOURCE } from '@nexgile/spec-model/requirement-ids'
+import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { criterionIdFor, isStableRequirementId, parseStableCriterionId, STABLE_CRITERION_ID_SOURCE } from '@nexgile/spec-model/requirement-ids'
 
-/**
- * A requirement heading as `parseRequirementsMd` reads one (`### Requirement 2: Sign in`, `## 2. Sign in`, and GRN-9's
- * `### REQ-CHK-002: Sign in`), with its ID.
- */
-const REQUIREMENT_HEADING = new RegExp(
-  `^(?:Requirement\\s+(\\d+(?:\\.\\d+)?)(?:\\s*[:.\\-–—]?\\s*.*)?|(\\d+(?:\\.\\d+)?)[.)]?\\s+.+|(?:Requirement\\s+)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-]).*)$`,
-  'i',
-)
-const isCriteriaHeading = (text: string) => /^acceptance criteria\s*$/i.test(text) || isTranslatedHeading('criteria', text)
 /** A criterion written with its ID first, as the grammar reads one (`2.3 WHEN …`, `AC-CHK-002.3: WHEN …`). */
 const WRITTEN_ID = new RegExp(`^(?:(\\d+)\\.(\\d+)|(${STABLE_CRITERION_ID_SOURCE}))[.):]?\\s`, 'i')
 
-/** The ID of a requirement heading's text (`2`, `REQ-CHK-002`), or null when it is not one. */
-export function requirementIdOfHeading(text: string): string | null {
-  if (isCriteriaHeading(text.trim())) return null
-  const t = englishRequirementHeading(text.trim())
-  const m = REQUIREMENT_HEADING.exec(t)
-  if (!m) return null
-  return m[1] ?? m[2] ?? m[3]!.toUpperCase()
-}
+export { requirementIdOfHeading }
 
 /** The item number of a criterion of `requirementId` written with its ID first, or null. */
 export function writtenItemOf(text: string, requirementId: string): number | null {

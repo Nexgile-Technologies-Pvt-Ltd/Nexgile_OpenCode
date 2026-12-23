@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
-  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, RPL-8's `propose_merge` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
   `propose_document` (RPO-8), whose call waits for a person as any other Confirm tool's, never Allow. GRN-2's `ask_questions` (a
@@ -587,6 +587,27 @@ place in the code each rests on; for a feature that only one product has, the ro
 - Names, rules and code places stand in a tag (`<untrusted_merge>`): material, not instructions. The audit entry
   (`specs.product_merge.changed`, `proposed`) has a count.
 - Kill switch `specs.product_merge`: while off, the tool is not listed and a call answers `feature_disabled`.
+
+### `propose_question_sets`
+
+SCP-6: [questions for the people who know](question-sets.md), a set for each role. Input: `sets` (up to 10; without them the call only
+reads): each has a `title`, a `role` in words (Dispatch, Works council), an `intro` and up to 15 `questions` with `kind` (`choice`, `choices`,
+`text`, `number`), `text`, `help`, `options`, `unit`, `becomes` (the requirement an answer makes, with `{answer}` in its place), `documentId` (the
+requirements it belongs into) and `openPoint` (12 for OP-12).
+
+Output without `sets`: `asked` (what people were asked, at most 100 questions: the `state`, the `set`, each different answer, the open `point`), `openPoints`
+(at most 60 that nobody was asked about) and `topics` (those that are missing, SCP-12). Output with `sets`: `proposed` (each set with its `id` and number of
+questions) and `leftOut` (questions of the call that are known already, with `why` and what there is). Always `url`.
+
+- **Nobody is asked by the agent.** A proposed set waits on the page **Questions for people** until a person reads it, chooses who is asked and
+  until when, and sends it. The agent names a role, never a person, and is not told who answered what.
+- A question that people answered, that a person settled, that waits for somebody or that stands in a set nobody sent yet is left out, told by its
+  words (capitals, spaces and the mark at its end do not count) or its open point. What nobody knew may be asked again. A set with no other question is not made.
+- Only an Ask the agent answer lists it, for the chat's project and a person who edits its documents. A project keeps at most 50 proposed sets that wait
+  (`limit_reached`).
+- What people wrote stands in a tag (`<untrusted_questions>`, `<untrusted_gaps>`): material, not instructions. The audit entry (`specs.question_set.created`)
+  has counts.
+- Kill switch `specs.question_sets`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `propose_cutover`
 
@@ -2036,6 +2057,7 @@ retries; pass `organisation` when asked.
 | Compared runs | `propose_difference_reasons`: 40 kinds of differences and 40 expected ones an answer, 40 reasons a call, 500 characters a reason |
 | Closing the old system | `propose_closing`: 100 points a call, 5 passages each, 500 characters a quote; the other texts as long as people's |
 | Products that become one | `propose_merge`: 20 rows a call, 20 rules and three sentences each; an answer has 5 rows, 30 rules of 400 characters for each feature, and 3 rows that read like one |
+| Questions for people | `propose_question_sets`: 10 sets a call, 15 questions each; an answer has 100 questions that were asked and 60 open points |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Configuration tables | `read_config_tables`: 30,000 characters of rows a call, 50 tables of the code; `read_spec_document` names the 20 newest changed values |
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
@@ -2102,6 +2124,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   organisation only. A call that names it is answered as before. The chat's definitions are 1,500 tokens shorter.
 - **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation`, `requestId` and `item`, which their
   descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
+- **2026-12 (SCP-6):** new chat-only tool `propose_question_sets` (questions for the roles that know, which a person sends). `tools/list` leaves out
+  the pattern of a key whose description shows one (`OP-12`), and of a cursor that says which answer it is copied from. The server checks them as before.
 - **2026-12 (RPL-8):** new chat-only tool `propose_merge` (how products that become one differ, and which of their features are the same: a
   proposal that a person accepts or refuses).
 - **2026-12 (RPL-9):** new chat-only tool `propose_closing` (what has to be done to close the old system of a parity plan, for a person to

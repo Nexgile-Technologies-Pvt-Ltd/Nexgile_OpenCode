@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -125,6 +125,11 @@ describe('matchSpecsRoute', () => {
     // SCP-12: the topics projects are checked for, and those of one project
     ['topics', { page: 'orgTopics' }],
     ['NEX/topics', { page: 'topics', key: 'NEX' }],
+    // SCP-6: the questions people were asked, one set, a new one, and the answers
+    ['NEX/question-sets', { page: 'questionSets', key: 'NEX' }],
+    ['NEX/question-sets/new', { page: 'questionSet', key: 'NEX', setId: null }],
+    ['NEX/question-sets/answers', { page: 'questionAnswers', key: 'NEX' }],
+    ['NEX/question-sets/00000000-0000-4000-8000-0000000000AB', { page: 'questionSet', key: 'NEX', setId: '00000000-0000-4000-8000-0000000000ab' }],
     // SCP-7: the organisation's lists of controls; the list and its view are in the query
     ['regulations', { page: 'orgControls' }],
     // RPO-16: the same capability in several projects; the projects are in the query
@@ -166,7 +171,7 @@ describe('matchSpecsRoute', () => {
     'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'regulations/x', 'regulations/', 'NEX/regulations', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/parity/', 'NEX/parity/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/parity', 'NEX/switch-over/', 'NEX/switch-over/x', 'nex/switch-over', 'NEX/merge/', 'NEX/merge/x', 'nex/merge', 'NEX/recovery/', 'NEX/recovery/x', 'nex/recovery', 'NEX/places/', 'NEX/places/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/places',
     'NEX/checks/', 'NEX/checks/me', 'NEX/checks/progress/x', 'nex/checks',
-    'topics/x', 'topics/', 'NEX/topics/', 'NEX/topics/undo', 'nex/topics',
+    'topics/x', 'topics/', 'NEX/topics/', 'NEX/topics/undo', 'nex/topics', 'NEX/question-sets/', 'NEX/question-sets/x', 'NEX/question-sets/new/x', 'NEX/question-sets/answers/x',
     'NEX/demands/', 'NEX/demands/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/demands',
     'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
     'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
@@ -204,6 +209,7 @@ describe('paths', () => {
     expect([compareSystemsPath('acme dev'), compareSystemsPath('acme dev', ['SHOP', '', 'TILL']), compareSystemsPath('acme dev', ['', 'TILL', '']), compareSystemsPath('acme dev', ['', '', ''])]).toEqual(['/o/acme%20dev/specs/compare', '/o/acme%20dev/specs/compare?projects=SHOP,,TILL', '/o/acme%20dev/specs/compare?projects=,TILL', '/o/acme%20dev/specs/compare'])
     expect(comparisonPath('acme dev', 'x/1')).toBe('/o/acme%20dev/specs/compare/x%2F1')
     expect(topicsPath('acme dev', 'NEX')).toBe('/o/acme%20dev/specs/NEX/topics')
+    expect([questionSetsPath('acme dev', 'NEX'), questionSetPath('a', 'NEX', null, '?point=3'), questionSetPath('a', 'NEX', 'x1', '?point=3'), questionAnswersPath('a', 'NEX', '?set=x1')]).toEqual(['/o/acme%20dev/specs/NEX/question-sets', '/o/a/specs/NEX/question-sets/new?point=3', '/o/a/specs/NEX/question-sets/x1', '/o/a/specs/NEX/question-sets/answers?set=x1'])
     expect(openPointsPath('acme dev', 'NEX', '?state=all')).toBe('/o/acme%20dev/specs/NEX/open-points?state=all')
     expect(openPointPath('acme-dev', 'NEX', 12)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
   })

@@ -333,6 +333,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   demands: 'specs',
   // Specs product: SCP-12 (the topics a project's documents should speak of).
   topics: 'specs',
+  // Specs product: SCP-6 (questions for people, and their answers side by side).
+  questionSets: 'specs',
   // Specs product: SCP-11 (value, effort and what fits before a date).
   scope: 'specs',
   // Specs product: SCP-3 (the change requests of a project).

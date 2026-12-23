@@ -741,6 +741,8 @@ export interface AgentChatPromptInput {
    * a product of this kind must say something about (`list_topics`) and records what is missing (`record_topics`).
    */
   topicsAvailable?: boolean;
+  /** SCP-6: `specs.question_sets` is on: with `writesAvailable` the agent proposes questions for the roles that know (`propose_question_sets`); a person sends them. */
+  questionSetsAvailable?: boolean;
   /**
    * RPL-1: the project has a parity plan (and `specs.parity` is on): the agent reads the numbers with `list_parity`, and
    * with `writesAvailable` goes through the old system by folder (`read_parity_folder`) and proposes what stands for each
@@ -977,6 +979,10 @@ export const AGENT_CHAT_DEMANDS_TOOL_LINE =
 /** SCP-12: the line of the instructions on topics that no document speaks of, while `specs.missing_topics` is on. */
 export const AGENT_CHAT_TOPICS_TOOL_LINE =
   '- list_topics and record_topics: when the person asks what is missing altogether, not what is written badly: the topics a product of this kind must say something about, each with the passages that have its words. Read whether a passage answers the question of its topic, search with other words before you call one missing, and record all of them: covered with the words that decide it, partly, missing, or not relevant with why. Then name the missing ones first, with the question of each. Never ask again about a topic that a person called not relevant, and never fill a missing one with a rule of your own.';
+
+/** SCP-6: the line of the instructions on questions for people who are not in the chat, while `specs.question_sets` is on. */
+export const AGENT_CHAT_QUESTION_SETS_TOOL_LINE =
+  "- propose_question_sets: when the person asks you to ask others, or to prepare questions for a workshop or an interview: one set for each role, with questions that role can answer alone and in minutes. Read what was asked and answered first (no sets), then ask only what is open and what no document says. A question the person in this chat can answer belongs into your answer or its card instead. Nobody gets a question before the person sends the set.";
 
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
@@ -1306,6 +1312,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.topicsAvailable === true ? [AGENT_CHAT_TOPICS_TOOL_LINE] : []),
+      ...(input.questionSetsAvailable === true ? [AGENT_CHAT_QUESTION_SETS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
       ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
