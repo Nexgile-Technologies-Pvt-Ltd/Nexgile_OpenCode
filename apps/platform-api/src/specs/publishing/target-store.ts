@@ -60,12 +60,6 @@ export async function listTargets(tx: OrgTx, id: string | null = null): Promise<
 
 export const findTarget = async (tx: OrgTx, id: string): Promise<TargetRow | null> => (await listTargets(tx, id))[0] ?? null
 
-/** The target of a project; null when it publishes nowhere. */
-export async function targetOfProject(tx: OrgTx, projectId: string): Promise<TargetRow | null> {
-  const [row] = await tx.named('specs.publishing.target_of')<{ id: string }>`select target_id as id from publish_projects where org_id = ${tx.orgId} and project_id = ${projectId}`
-  return row ? findTarget(tx, row.id) : null
-}
-
 const encoded = async (tx: OrgTx, encrypt: EncryptForOrg, id: string, credential: ConnectionCredential) => packEncrypted(await encrypt(tx, { label: LABEL, id }, JSON.stringify(credential)))
 
 export interface NewTarget {

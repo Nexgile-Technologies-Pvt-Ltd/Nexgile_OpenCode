@@ -216,7 +216,7 @@ export const SPECS_PUBLISHING_ROUTES = {
   'specs.publishing.set': defineRoute({ ...own, id: 'specs.publishing.set', method: 'PUT', path: PROJECT, params: ProjectParams, body: ProjectPublishingBody, response: ProjectPublishing }),
   'specs.publication.get': defineRoute({ ...own, id: 'specs.publication.get', method: 'GET', path: SPEC, params: SpecParams, response: SpecPublication }),
   /** Publishes what was approved last, now and after each approval: also **Try again**, and the yes to limited sources. */
-  'specs.publication.publish': defineRoute({ ...own, id: 'specs.publication.publish', method: 'POST', path: SPEC, params: SpecParams, body: PublishSpecBody, response: SpecPublication, status: 202, idempotency: { byHandler: 'it only marks the spec as due: the same request twice publishes the same version once' } }),
+  'specs.publication.publish': defineRoute({ ...own, id: 'specs.publication.publish', method: 'POST', path: SPEC, params: SpecParams, body: PublishSpecBody, response: SpecPublication, status: 202, idempotency: 'supported' }),
   /** No approval publishes the spec any more. Its pages stay there. */
   'specs.publication.stop': defineRoute({ ...own, id: 'specs.publication.stop', method: 'DELETE', path: SPEC, params: SpecParams, response: SpecPublication }),
 } as const
