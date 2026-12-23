@@ -1061,8 +1061,9 @@ test.describe('BRN-2.2: Reverse engineering one area at a time, with runner cont
     expect(resumedAt).toContain('Features to propose again (their documents are missing): "Checkout".')
     const again = answer(ana).locator('[data-proposal-kind="document"]')
     await expect(again).toHaveCount(2)
-    await expect(again.nth(0)).toContainText('Checkout')
-    await expect(again.nth(1)).toContainText('Checkout design')
+    // the two are proposed by one step, so either can be shown first
+    await expect(again.filter({ hasText: 'Checkout design' })).toHaveCount(1)
+    await expect(again.filter({ hasText: 'Checkout' })).toHaveCount(2)
     expect(await savedRun(built.projectId)).toMatchObject({ step: 'report', scope: { covered: ['Catalogue'] } })
     await expectNoSeriousViolations(ana, { include: '[data-agent-chat]' })
   })

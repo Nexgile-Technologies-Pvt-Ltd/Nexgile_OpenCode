@@ -26,6 +26,7 @@ import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { openPointPath } from '../paths'
 import { AddPointDialog } from './AddPointDialog'
+import { askAboutPoints, FIND_CONTRADICTIONS, usePointsAgent } from './agent'
 import { countOf, hasPointFilters, isOverdue, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, type PointFilters } from './model'
 import { DueText, FIELD, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 
@@ -155,6 +156,7 @@ function Points({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
   const rights = pointRights(project.allowed)
   const on = useFlag('specs.open_points', org.orgId)
+  const agent = usePointsAgent(org.orgId)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }
 
   const read = useCallback(
@@ -209,7 +211,12 @@ function Points({ org, project, client }: { org: CurrentOrg; project: SpecProjec
             <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.openPoints.title')}</h2>
             <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.openPoints.intro')}</p>
           </div>
-          {rights.comment && on && <PrimaryButton className="sm:shrink-0" onClick={() => setAdding(true)} data-point-add="">{t('specs.openPoints.add.open')}</PrimaryButton>}
+          {rights.comment && on && (
+            <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
+              {agent.find && <SecondaryButton onClick={(e) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t('specs.openPoints.agent.findRequest'), FIND_CONTRADICTIONS, e.currentTarget)} data-points-find="">{t('specs.openPoints.agent.find')}</SecondaryButton>}
+              <PrimaryButton onClick={() => setAdding(true)} data-point-add="">{t('specs.openPoints.add.open')}</PrimaryButton>
+            </div>
+          )}
         </div>
         <PointFiltersBar filters={filters} counts={list.status === 'ready' ? list.counts : null} members={members} specs={specs} me={me} onFilters={setFilters} />
         <PointsSection list={list} filters={filters} at={at} now={Date.now()} mayAdd={rights.comment} onMore={() => void more()} onRetry={() => void read(false)} />

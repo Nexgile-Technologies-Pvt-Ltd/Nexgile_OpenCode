@@ -4,10 +4,11 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import type { ApprovedContract, RehearsalState, SpecApprovals, SpecApprovalStepStatus, SpecPhase, SpecPhaseApproval, SpecPhaseStatus, WithdrawReason } from '@nexgile/platform-client'
+import type { ApprovedContract, RehearsalState, Spec, SpecApprovals, SpecApprovalStepStatus, SpecPhase, SpecPhaseApproval, SpecPhaseStatus, WithdrawReason } from '@nexgile/platform-client'
 import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
+import { phaseOf, phaseWords } from '../phase'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** `waiting`: an earlier phase is not approved yet; `inReview`: the current phase, with open review requests. */
@@ -34,8 +35,12 @@ export interface StepView {
   actions: StepAction[]
   /** The document's revision, its pending suggestions and open comments (the Approve dialog). */
   revision: number | null
+  /** The current document still holds the template it started with: there is nothing to approve yet. */
+  starter: boolean
   pendingSuggestions: number
   openComments: number
+  /** REG-3: how many places rest on a draft, on a replaced file, or on one that looks like either. */
+  restsOn?: SpecPhaseStatus['restsOn']
   /** DSI-1: the spec's API contracts, on its Design phase. */
   contracts: NonNullable<SpecPhaseStatus['contracts']>
   /** SGN-1: the policy's steps of this phase with where each stands (none for a phase of one list). */
@@ -71,6 +76,11 @@ function stepState(status: SpecPhaseStatus): StepState {
   return status.reviewRequests.length > 0 ? 'inReview' : 'current'
 }
 
+/** The document still holds its template, and no suggestion would fill it. */
+export function unwritten(status: Pick<SpecPhaseStatus, 'starter' | 'pendingSuggestions'>): boolean {
+  return status.starter === true && status.pendingSuggestions === 0
+}
+
 function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepAction[] {
   if (status.state === 'approved') return status.mayReopen ? ['reopen'] : []
   if (status.state !== 'current') return []
@@ -80,7 +90,8 @@ function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepActio
   // `required` was lowered to (or below) the open approvals: an approver completes the phase
   if (status.mayFinish) out.push('finish')
   if (status.approvedByMe) out.push('withdraw')
-  if (approvals.mayRequestReview) out.push('requestReview')
+  // an unwritten document can be approved (a team that needs no design goes on), but there is nothing in it to review
+  if (approvals.mayRequestReview && !unwritten(status)) out.push('requestReview')
   return out
 }
 
@@ -112,8 +123,10 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       reviewers,
       actions: actionsOf(status, approvals),
       revision: status.revision,
+      starter: status.starter === true,
       pendingSuggestions: status.pendingSuggestions,
       openComments: status.openComments,
+      ...(status.restsOn ? { restsOn: status.restsOn } : {}),
       contracts: status.contracts ?? [],
       steps,
       waitsFor: Number.isFinite(turn) ? steps.filter((s) => s.state !== 'done' && s.order < turn).map((s) => s.name) : [],
@@ -136,11 +149,46 @@ export interface Words {
   values?: Record<string, string | number>
 }
 
+/**
+ * Whether Approve is the step's next thing to do: the document is written and no suggestion waits in it (approving with
+ * one pending is refused). Until then the button is there, but not the one that stands out.
+ */
+export function readyToApprove(step: Pick<StepView, 'starter' | 'pendingSuggestions'>): boolean {
+  return !step.starter && step.pendingSuggestions === 0
+}
+
 /** The bar's status line: Quick, the file waiting for approval, or every phase approved. */
 export function statusWords(approvals: SpecApprovals): Words {
   if (!approvals.gated) return { key: 'specs.approvals.bar.noGates' }
   if (!approvals.currentPhase) return { key: 'specs.approvals.bar.allApproved' }
-  return { key: 'specs.approvals.bar.waiting', values: { file: SPEC_DOC_FILE_NAMES[approvals.currentPhase] } }
+  const file = SPEC_DOC_FILE_NAMES[approvals.currentPhase]
+  const current = approvals.phases.find((p) => p.phase === approvals.currentPhase)
+  return { key: current && unwritten(current) ? 'specs.approvals.bar.starter' : 'specs.approvals.bar.waiting', values: { file } }
+}
+
+/**
+ * The phase in the spec page's header, in the bar's words: they tell a document nobody wrote yet from one that waits for
+ * approval. Null while the approvals are read, so that the line never says one and then the other. Without them (they
+ * could not be read, or nothing is left to approve) the spec's own words.
+ */
+export function headerPhaseWords(spec: Pick<Spec, 'workflow'>, approvals: { status: 'loading' | 'error' } | { status: 'ready'; value: SpecApprovals } | null): Words | null {
+  if (approvals?.status === 'ready' && approvals.value.gated) return statusWords(approvals.value)
+  const phase = phaseOf(spec)
+  const reading = !approvals || approvals.status === 'loading'
+  return reading && phase !== 'noGates' && phase !== 'allApproved' ? null : phaseWords(spec)
+}
+
+/** A spec's work items, canceled ones left out. */
+export interface SpecItems {
+  done: number
+  total: number
+}
+
+/** What the bar says once every phase is approved: how to build the spec, how far that is, or that it is done. */
+export function buildWords(items: SpecItems | null): Words {
+  if (!items || items.done === 0 || items.total === 0) return { key: 'specs.approvals.build.hint' }
+  if (items.done === items.total) return { key: 'specs.approvals.build.done', values: { count: items.total } }
+  return { key: 'specs.approvals.build.progress', values: { done: items.done, total: items.total } }
 }
 
 /** One step's line under its file name. */
@@ -152,6 +200,8 @@ export function stepWords(step: StepView, formatDate: (iso: string) => string): 
     return { key: 'specs.approvals.step.approved' }
   }
   if (step.state === 'waiting') return { key: 'specs.approvals.step.waiting' }
+  if (step.state === 'current' && unwritten(step)) return { key: 'specs.approvals.step.starter' }
+  if (step.state === 'current' && step.pendingSuggestions > 0) return { key: 'specs.approvals.step.suggestions', values: { count: step.pendingSuggestions } }
   // "1 of 2" while more than one approval is needed; the steps, where there are, say their own numbers
   const counted = step.required > 1 && step.steps.length === 0
   if (step.state === 'inReview') {
@@ -324,4 +374,16 @@ export function approvalProblem(error: unknown): ApprovalProblem {
     return problem
   }
   return specsProblem(error)
+}
+
+const RESTS_ON_KEYS: Record<keyof NonNullable<SpecPhaseStatus['restsOn']>, { requirement: string; part: string }> = {
+  draft: { requirement: 'specs.approvals.approve.restsOn.draft', part: 'specs.approvals.approve.restsOn.draftPart' },
+  replaced: { requirement: 'specs.approvals.approve.restsOn.replaced', part: 'specs.approvals.approve.restsOn.replacedPart' },
+  likely: { requirement: 'specs.approvals.approve.restsOn.likely', part: 'specs.approvals.approve.restsOn.likelyPart' },
+}
+
+/** REG-3: "1 requirement rests on a draft", for each state that a file has. A design has parts, not requirements. */
+export function restsOnLines({ phase, restsOn }: Pick<StepView, 'phase' | 'restsOn'>): Array<{ state: keyof typeof RESTS_ON_KEYS; key: string; count: number }> {
+  if (!restsOn) return []
+  return (['draft', 'replaced', 'likely'] as const).flatMap((state) => (restsOn[state] > 0 ? [{ state, key: RESTS_ON_KEYS[state][phase === 'requirements' ? 'requirement' : 'part'], count: restsOn[state] }] : []))
 }

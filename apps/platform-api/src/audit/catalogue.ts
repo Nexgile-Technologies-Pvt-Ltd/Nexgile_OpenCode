@@ -78,6 +78,7 @@ import {
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
   SPEC_LANGUAGES,
+  DEMAND_DECISIONS,
   DEMAND_LIST_KINDS,
   DEMAND_STATES,
   SPEC_TERM_LANGUAGES,
@@ -1357,6 +1358,12 @@ export const AUDIT_ACTIONS = {
     description: "A folder of a project's repository was set to count as its own code or to be left out of the code coverage, the code index and the drift lists, or its choice was taken back (rules). The entry does not name the folder.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', choice: 'leave_out' },
   },
+  'specs.repository.code_areas_changed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, folders: Count }),
+    description: "The folders of a project's repository that its code index takes first, when it has no room for all files, were chosen, put in another order or taken away. The entry says how many there are, never which.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', folders: 3 },
+  },
   'specs.spec.created': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),
@@ -1982,8 +1989,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.demands.decided': {
     targetType: 'demand_list',
-    details: z.strictObject({ project_id: Uuid, decision: z.enum(['accept', 'decline']), added: Count, changed: Count, dropped: Count }),
-    description: 'A person accepted or declined found demands, or changes between two versions of the source.',
+    details: z.strictObject({ project_id: Uuid, decision: z.enum(DEMAND_DECISIONS), added: Count, changed: Count, dropped: Count }),
+    description: 'A person accepted or declined found demands, or changes between two versions of the source, or took back declined demands (`restore`).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', decision: 'accept', added: 3, changed: 12, dropped: 2 },
   },
   'specs.demand.created': {
@@ -1997,6 +2004,48 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, list_id: Uuid, state: DemandStateName, fields: z.array(DemandFieldName).min(1).max(6) }),
     description: "A project's answer to a demand changed (its state and the field names; never the answer).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', state: 'met', fields: ['state', 'answer'] },
+  },
+  'specs.demands.changed': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, demands: Count, fields: z.array(DemandFieldName).min(1).max(6), is_undo: z.boolean() }),
+    description: "A project's answers to many demands changed in one step (how many, and the field names; `is_undo`: an earlier change was taken back).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', demands: 50, fields: ['state'], is_undo: false },
+  },
+  'specs.demands.reopened': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, opened: Count, restored: Count }),
+    description: 'Requirements of a document were deleted, so the demands they answered are open again; or they are there again, and so is the state of their demands (`restored`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', opened: 3, restored: 0 },
+  },
+  'specs.demand.requirement_linked': {
+    targetType: 'demand',
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid, document_id: Uuid }),
+    description: 'A person linked a demand to a requirement that answers it (the document of the requirement).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.demand.requirement_unlinked': {
+    targetType: 'demand',
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid, document_id: Uuid }),
+    description: 'A person took a requirement away from a demand (the document of the requirement).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.demands.requirements_proposed': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, proposed: Count }),
+    description: 'The agent proposed requirements that answer demands of a list (how many wait for a decision because of it).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', proposed: 20 },
+  },
+  'specs.demands.requirements_decided': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, decision: z.enum(['accept', 'decline']), requirements: Count }),
+    description: 'A person accepted or declined proposed requirements of demands.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', decision: 'accept', requirements: 20 },
+  },
+  'specs.demand_list.exported': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, format: z.enum(['csv', 'xlsx']), demands: Count }),
+    description: "A person downloaded the demands of a list with their answers, as CSV or filled into a copy of the customer's Excel file (how many demands).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', format: 'xlsx', demands: 300 },
   },
 
   // DOC-3: a project's design categories (ids and counts; never a name or a starting text).
@@ -2155,8 +2204,8 @@ export const AUDIT_ACTIONS = {
   // SGN-3: Word files and PDFs of documents. Never a title, a text or a file's name.
   'specs.document_file.made': {
     targetType: null,
-    details: z.strictObject({ project_id: Uuid, format: z.enum(DOCUMENT_FILE_FORMATS), include: z.array(z.enum(DOCUMENT_FILE_PARTS)).max(DOCUMENT_FILE_PARTS.length), documents: Count, bytes: Bytes }),
-    description: "A file was made from a document, a spec or a page's documents for the person who asked for it (the target): its format, what it holds besides the accepted text, and how many documents and bytes.",
+    details: z.strictObject({ project_id: Uuid, format: z.enum(DOCUMENT_FILE_FORMATS), include: z.array(z.enum(DOCUMENT_FILE_PARTS)).max(DOCUMENT_FILE_PARTS.length), documents: Count, bytes: Bytes, parity_plan_id: Uuid.optional(), old_rules: z.boolean().optional() }),
+    description: "A file was made from a document, a spec or a page's documents for the person who asked for it (the target): its format, what it holds besides the accepted text, and how many documents and bytes. A parity plan's list also names the plan, and says whether the old system's rules may be in it.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', format: 'docx', include: ['approvals', 'comments'], documents: 3, bytes: 84_213 },
   },
   'specs.word_template.changed': {
@@ -3285,6 +3334,13 @@ export const AUDIT_ACTIONS = {
       'A person decided about near-copies of a knowledge file (REG-2): the file counts and others are replaced by it (`only_this`), that was taken back (`undo`), it counts again although another one replaced it (`counts`), it is no copy of the others (`this_too`) or none of them is one (`all`), or that was taken back (`ask_again`). `files`: how many files it is about.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', decision: 'only_this', files: 2 },
   },
+  'specs.knowledge.state_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), state: z.enum(['unknown', 'draft', 'valid', 'replaced']).nullable(), version: Count }),
+    description:
+      'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
+  },
   'specs.knowledge.file_moved': {
     targetType: 'knowledge_file',
     details: z.strictObject({ from_project_id: Uuid.nullable(), to_project_id: Uuid.nullable() }),
@@ -3437,6 +3493,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: ConnectionKind, changed: z.array(z.enum(['name', 'places'])).max(2), places: Count }),
     description: 'SRC-2: the name or the chosen places of a connection were changed (neither is recorded); it has `places` now.',
     sample: { kind: 'sharepoint', changed: ['places'], places: 4 },
+  },
+  'specs.knowledge.connection_states_mapped': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, words: Count, files: Count }),
+    description: "REG-3: what the words of a connection's documents for their state mean here was changed: how many `words` are mapped now, and how many `files` are read differently by it. The words are not recorded.",
+    sample: { kind: 'sharepoint', words: 3, files: 12 },
   },
   'specs.knowledge.connection_checked': {
     targetType: 'knowledge_connection',

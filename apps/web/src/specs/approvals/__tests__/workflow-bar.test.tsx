@@ -5,12 +5,12 @@
  * dialog's changes and the sentences of the refusals (AC3, AC7, AC12, C12, C16, C17).
  */
 import { describe, expect, test } from 'bun:test'
-import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type SpecPhaseApproval, type SpecPhaseStatus } from '@nexgile/platform-client'
+import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type SpecPhase, type SpecPhaseApproval, type SpecPhaseStatus } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
-import { approvalProblem, approveRevision, historyOf, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
+import { approvalProblem, approveRevision, headerPhaseWords, historyOf, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
 import { alsoReopened } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
@@ -94,6 +94,62 @@ describe('the workflow bar', () => {
     expect(html).toContain('data-approval-policy-open')
   })
 
+  test('a document that still holds its template does not press for Approve and has nothing to review; nor does one with suggestions press for Approve', () => {
+    const current = (extra: Partial<SpecPhaseStatus>) => approvals({ mayRequestReview: true, phases: [phase('requirements', { state: 'current', mayApprove: true, ...extra }), phase('design'), phase('tasks')] })
+    const primary = (html: string) => /<button[^>]*class="[^"]*bg-accent-solid[^"]*"[^>]*data-step-action="approve"/.test(html)
+    expect(primary(bar(current({})))).toBe(true)
+    const starter = bar(current({ starter: true, revision: 1 }))
+    // a team that needs no such document may still go past it
+    expect([...starter.matchAll(/data-step-action="(\w+)"/g)].map((m) => m[1])).toEqual(['approve'])
+    expect(primary(starter)).toBe(false)
+    expect(starter).toMatch(/aria-label="Skip requirements.md"[^>]*data-step-action="approve"[^>]*>Skip</)
+    expect(textOf(starter)).toContain('requirements.md is not written yet')
+    expect(textOf(starter)).toContain('Not written yet')
+    expect(textOf(starter)).not.toContain('Waiting for approval')
+    const waiting = bar(current({ pendingSuggestions: 3 }))
+    expect(primary(waiting)).toBe(false)
+    expect(textOf(waiting)).toContain('3 suggestions to review before approval')
+    // the agent's draft of a new document is suggestions: they are what waits, not the writing
+    const drafted = bar(current({ starter: true, revision: 1, pendingSuggestions: 3 }))
+    expect(textOf(drafted)).toContain('3 suggestions to review before approval')
+    expect(textOf(drafted)).not.toContain('ot written yet')
+    // someone asked for a review before the template was put back: the people asked may answer
+    const asked = bar(current({ starter: true, revision: 1, reviewRequests: [{ id: id(400), requestedBy: BEN, requestedByName: 'Ben Admin', requestedOf: [{ userId: ANN, displayName: 'Ann Owner' }], createdAt: AT, closedAt: null, phase: 'requirements' }] }))
+    expect(asked).toContain('data-step-action="approve"')
+    expect(textOf(asked)).toContain('In review')
+    // whoever approved it all the same may take that back
+    expect([...bar(current({ starter: true, mayApprove: false, approvedByMe: true })).matchAll(/data-step-action="(\w+)"/g)].map((m) => m[1])).toEqual(['withdraw'])
+  })
+
+  test('the step to write next leads to its document while another one is on the screen', () => {
+    const value = approvals({ currentPhase: 'design', phases: [phase('requirements', { state: 'approved', approvedAt: LATER }), phase('design', { state: 'current', starter: true, revision: 1 }), phase('tasks')] })
+    const on = (shown: SpecPhase | null) => render(<WorkflowBar approvals={value} hrefOf={(p) => `/${p}`} shown={shown} onAction={() => undefined} formatDate={date} />)
+    expect(on('requirements')).toMatch(/<a[^>]*href="\/design"[^>]*data-step-open="">Go on to design.md</)
+    expect(on('design')).not.toContain('data-step-open')
+    // an embed does not say which document it shows
+    expect(bar(value)).not.toContain('data-step-open')
+  })
+
+  test('with every phase approved the bar leads on to the work items; before, and on a Quick spec, it does not', () => {
+    const at = { approvedAt: LATER }
+    const all = approvals({ workflow: { version: 1, createdAt: AT, flow: 'requirements-first', approvals: { requirements: at, design: at, tasks: at }, updatedAt: LATER }, currentPhase: null, phases: (['requirements', 'design', 'tasks'] as const).map((p) => phase(p, { state: 'approved', approvedAt: LATER })) })
+    const built = (value: SpecApprovals) => render(<WorkflowBar approvals={value} hrefOf={(p) => `/${p}`} buildHref="/o/acme/specs/NEX/items?specId=x" formatDate={date} onAction={() => undefined} />)
+    expect(built(all)).toMatch(/<a[^>]*href="\/o\/acme\/specs\/NEX\/items\?specId=x"[^>]*data-build-open=""/)
+    expect(textOf(built(all))).toContain('Open the work items')
+    expect(built(approvals())).not.toContain('data-build-next')
+    expect(built(approvals({ gated: false, currentPhase: null, phases: [], workflow: { version: 1, createdAt: AT, flow: 'quick', approvals: {}, updatedAt: AT } }))).not.toContain('data-build-next')
+    // and how far that is: once every item is done nothing presses for more
+    const withItems = (done: number, total: number) => render(<WorkflowBar approvals={all} hrefOf={(p) => `/${p}`} buildHref="/items" items={{ done, total }} onAction={() => undefined} formatDate={date} />)
+    expect(textOf(withItems(0, 3))).toContain('Next, build it')
+    expect(textOf(withItems(1, 3))).toContain('1 of 3 work items are done')
+    expect(withItems(1, 3)).toMatch(/class="[^"]*bg-accent-solid[^"]*"[^>]*data-build-open/)
+    expect(textOf(withItems(3, 3))).toContain('all 3 work items are done')
+    expect(withItems(3, 3)).not.toMatch(/class="[^"]*bg-accent-solid[^"]*"[^>]*data-build-open/)
+    expect(textOf(withItems(0, 0))).toContain('Next, build it')
+    // without a list to lead to (an embed), nothing
+    expect(bar(all)).not.toContain('data-build-next')
+  })
+
   test('required 2: "1 of 2 approvals", the approver sees Withdraw instead of Approve; after the approver is removed, "0 of 2" (AC3, AC12, C16)', () => {
     const policy = { ...DEFAULT_APPROVAL_POLICY, required: 2 }
     const mine = approvals({ policy, phases: [phase('requirements', { state: 'current', approvedByMe: true, approvals: [approval(1, 'requirements')] }), phase('design'), phase('tasks')] })
@@ -132,6 +188,19 @@ describe('the workflow bar', () => {
     expect(statusWords(value)).toEqual({ key: 'specs.approvals.bar.noGates' })
   })
 
+  test('the page\'s phase line: nothing while the approvals are read, then the bar\'s words; without them the spec\'s own', () => {
+    const value = approvals({ phases: [phase('requirements', { state: 'current', starter: true }), phase('design'), phase('tasks')] })
+    const spec = { workflow: value.workflow }
+    const file = { file: 'requirements.md' }
+    expect(headerPhaseWords(spec, null)).toBeNull()
+    expect(headerPhaseWords(spec, { status: 'loading' })).toBeNull()
+    expect(headerPhaseWords(spec, { status: 'ready', value })).toEqual({ key: 'specs.approvals.bar.starter', values: file })
+    expect(headerPhaseWords(spec, { status: 'ready', value: approvals() })).toEqual({ key: 'specs.approvals.bar.waiting', values: file })
+    expect(headerPhaseWords(spec, { status: 'error' })).toEqual({ key: 'specs.project.phaseWaiting', values: file })
+    // a Quick spec has nothing to wait for
+    expect(headerPhaseWords({ workflow: { ...value.workflow, flow: 'quick' } }, null)).toEqual({ key: 'specs.project.noGates' })
+  })
+
   test('Design-First and Bugfix: the steps follow the flow (C21)', () => {
     const design = approvals({ workflow: { version: 1, createdAt: AT, flow: 'design-first', designLevel: 'low-level', approvals: {}, updatedAt: AT }, currentPhase: 'design', phases: [phase('design', { state: 'current' }), phase('requirements'), phase('tasks')] })
     const html = bar(design)
@@ -162,6 +231,10 @@ describe('the Approve dialog', () => {
     expect(text).not.toContain('1 open comment thread Decide')
     const clear = { ...step, pendingSuggestions: 0, openComments: 0 }
     expect(textOf(render(<ApproveSummary step={clear} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))).toContain('Your approval completes this phase')
+    // approving what nobody wrote says so first
+    const summary = (view: typeof clear) => textOf(render(<ApproveSummary step={view} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={1} />))
+    expect(summary({ ...clear, starter: true })).toContain('Nobody has written')
+    expect(summary({ ...clear, starter: false })).not.toContain('Nobody has written')
     const two = textOf(render(<ApproveSummary step={clear} policy={{ required: 2, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))
     expect(two).toContain('This phase has 0 of 2 approvals.')
     expect(two).toContain('Your approval is counted.')

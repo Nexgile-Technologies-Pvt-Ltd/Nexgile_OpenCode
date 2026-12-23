@@ -34,7 +34,7 @@
  * Pure string building and parsing, browser-safe. The answer's markers and proposals are untrusted too: the platform
  * checks every id against what the person may read (apps/platform-api `specs/agent-chat/citations.ts`).
  */
-import { escapeUntrustedData, knowledgeOriginLine, translatedFormsGuide, untrustedAttr, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
+import { escapeUntrustedData, knowledgeOriginLine, knowledgeStateLine, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -571,6 +571,8 @@ export interface AgentChatPromptKnowledgeFile {
   readingNotes?: readonly string[];
   /** SRC-1: where its original is, for a file a script or a connection keeps. */
   origin?: SpecAgentKnowledgeOrigin;
+  /** REG-3: whether it is a draft or replaced. */
+  state?: SpecAgentFileState;
 }
 
 /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
@@ -702,7 +704,8 @@ export interface AgentChatPromptInput {
   repositoryTemplatesAvailable?: boolean;
   /**
    * SCP-1: lists of demands are on (`specs.demands`): the agent reads the source of a list section by section
-   * (`read_demand_section`), and with `writesAvailable` proposes what it asks for (`propose_demands`).
+   * (`read_demand_section`) and the demands that count (`list_demands`), and with `writesAvailable` proposes what the
+   * source asks for (`propose_demands`) and the requirements that answer it (`propose_demand_links`).
    */
   demandsAvailable?: boolean;
   /**
@@ -711,6 +714,11 @@ export interface AgentChatPromptInput {
    * feature now (`propose_parity`).
    */
   parityAvailable?: boolean;
+  /**
+   * REG-1: the project's open points are on (`specs.open_points`): the agent reads what is not settled
+   * (`list_open_points`), and with `writesAvailable` proposes a contradiction it came across (`propose_open_point`).
+   */
+  openPointsAvailable?: boolean;
   /**
    * FB-3: the turn may propose changes to the project's feedback (`specs.feedback_agent`, with the writes): triage an
    * item, update a theme, merge themes.
@@ -878,11 +886,17 @@ export const AGENT_CHAT_QUALITY_TOOL_LINE =
 export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
   "- list_repository_templates: what the organisation starts new repositories from, and the rule for their names. When a product needs a new repository, propose one template and a name that follows the rule, say why, and give the address of the form the tool answers with your proposal filled in. You never create a repository: a person does it on the Git host.";
 
-/** SCP-1: the lines of the instructions on lists of demands, while `specs.demands` is on: reading a source, and what it asks for. */
+/** SCP-1: the lines of the instructions on lists of demands, while `specs.demands` is on: reading a source, what it asks for, and what answers it. */
 export const AGENT_CHAT_DEMANDS_READ_LINE =
-  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.";
+  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.\n- list_demands: the demands of a list that count, with the requirements that answer each. Use it when the person asks what a tender still lacks, or which requirements answer it.";
 export const AGENT_CHAT_DEMANDS_TOOL_LINE =
-  '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.';
+  '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.\n- propose_demand_links: for demands of list_demands, the requirement of the project that answers each, with its document, its place and your reason. Name only what you read in that document. Each link waits on the page Demands, and says nothing about whether the demand is met: a person answers it.';
+
+/** REG-1: the lines of the instructions on open points, while `specs.open_points` is on: what is not settled, and what to do with two sources that contradict each other. */
+export const AGENT_CHAT_OPEN_POINTS_READ_LINE =
+  '- list_open_points: what is not settled in the project: contradictions between its sources, with what every side says and, once a person decided, what holds and why. Read it before you draft or change a document. Never write as settled what rests on an open or a proposed point: write `[open: what has to be decided, OP-12]` in its place. What a person decided holds, also where a source still says something else. Where two sources contradict each other and no point says so, show both with their sources; never choose one of them yourself.';
+export const AGENT_CHAT_OPEN_POINTS_TOOL_LINE =
+  '- propose_open_point: two sources (knowledge files, files of this chat, documents of the project) that cannot both hold, when you come across them in what the person asked for. Look for the point with list_open_points first (state: all). Give the words of each side, copied word for word, and what in the documents rests on the answer; then write that place with the key the tool answers. No contradiction: another country, another year or edition, the same rule in other words. The point waits for a person on the page Open points; you never assign, decide or dismiss one, whoever asks: say where the person does it.';
 
 /**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
@@ -1117,6 +1131,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
+    if (input.openPointsAvailable === true) lines.push(AGENT_CHAT_OPEN_POINTS_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1162,6 +1177,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
+      ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
       `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,
@@ -1192,7 +1208,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     '- `[doc:<document id>#<heading>]` for a document, where `<heading>` is the slug of the heading above the passage: its words in lower case joined by hyphens ("### Requirement 3: Account lockout" is `requirement-3-account-lockout`). Leave `#<heading>` out when there is none. A marker leads to the first heading with its slug: under a heading whose slug an earlier heading has (each requirement\'s "Acceptance Criteria" after the first), use the nearest heading above it that is the first with its slug, such as the requirement\'s own.',
   );
   const context = contextOf(input);
-  if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under.');
+  if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under. Of a file that is marked as a draft or as replaced, say so where you use it.');
   lines.push('- `[item:<key>]` for a work item of the project, by its key, such as `[item:NC-12]`.');
   if (input.attachmentsAvailable) lines.push('- `[file:<attachment id>]` for a file the person attached to a question of this chat.');
   if (web === 'on') lines.push('- `[web:<address>]` for a web page search_web listed or read_web_page read in this answer, with its address exactly as the tool gave it, such as `[web:https://gdpr-info.eu/art-5-gdpr/]`.');
@@ -1322,9 +1338,9 @@ function readingLine(notes: readonly string[] | undefined): string | null {
   return notes && notes.length > 0 ? `[Found while this file was read: ${notes.map(oneLine).join(' ')}]` : null;
 }
 
-/** What a knowledge file's tag begins with, inside it: its reading notes (DRD-1) and where its original is (SRC-1), a line each; null for neither. */
+/** What a knowledge file's tag begins with, inside it: that it is a draft or replaced (REG-3), its reading notes (DRD-1) and where its original is (SRC-1), a line each; null for none. */
 function knowledgeFileLines(k: AgentChatPromptKnowledgeFile): string | null {
-  return [readingLine(k.readingNotes), knowledgeOriginLine(k.origin)].filter((line) => line !== null).join('\n') || null;
+  return [knowledgeStateLine(k.state), readingLine(k.readingNotes), knowledgeOriginLine(k.origin)].filter((line) => line !== null).join('\n') || null;
 }
 
 function knowledgeFileAttrs(k: AgentChatPromptKnowledgeFile): string[] {

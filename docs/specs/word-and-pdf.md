@@ -12,6 +12,7 @@ link. The code is `apps/platform-api/src/specs/doc-files/` (who may ask, what go
 | A document's page: **Download as Word or PDF** in the toolbar | That document |
 | A spec's page: **Download as Word or PDF** beside **Download spec** | The spec's requirements or bugfix, design and tasks documents |
 | The Specs, Product and Design pages: **Download as Word or PDF** beside **Download as one file** | The same documents as [the Markdown file](repository.md#download-as-one-file), with the same filter |
+| A [parity plan](parity.md#export): **Download as Word or PDF** beside **Export CSV** | The plan's numbers, what is open, and every feature and rule with its decision |
 
 Everyone who may read the documents can make a file, also of a document that is only shared with them (without the
 approvals of its spec). Knowledge notes have no such file, and an
@@ -26,10 +27,12 @@ accepted text and nothing else.
 | **Approvals** | A table at the end: who approved each phase or step, when, and with which note | The same |
 | **Sources** | A table at the end: where each requirement comes from, with the quoted words | The same |
 
+A parity plan has none of these choices: its file is the whole list.
+
 Resolved comments stay out. Without **Open suggestions** the text is as if none existed.
 
 The file is made in the background, usually in a few seconds, and the dialog waits for it. You can close the dialog while
-a page's documents are made: a notification says when the file is ready. A file stays for 7 days, for you alone. A download is refused
+a page's documents or a parity plan's list are made: a notification says when the file is ready. A file stays for 7 days, for you alone. A download is refused
 once you may no longer read what is in it.
 
 ## What is in it

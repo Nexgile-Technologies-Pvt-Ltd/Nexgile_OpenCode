@@ -58,6 +58,12 @@ The agent reads the code through the code index of the project's agent workspace
   agent workspace was made is checked out at the project's next chat answer or agent job, then indexed.
 - **The code index is switched off** for the organisation (`specs.code_index`): no repository counts as ready.
 
+A repository that is too large for the workspace is indexed in part and is `ready` all the same (RPO-6,
+[code-index.md](../cloud/code-index.md#large-repositories)). The agent then says in the scope how much of it is indexed
+and which folders come first ("42,000 of 90,000 files, chosen by area: …"), reads the other files by their path, and
+takes no search without a result as proof that something is not there. The folders of the run's areas are added to the
+index once you have confirmed the scope, for as long as the run goes on.
+
 The tool needs a role on the project (Viewers and above). Repository names are shown as code and treated as data.
 
 ## Where its progress is kept

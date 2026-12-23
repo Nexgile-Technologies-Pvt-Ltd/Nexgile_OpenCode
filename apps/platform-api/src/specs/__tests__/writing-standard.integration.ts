@@ -249,6 +249,23 @@ describe("LNG-3: the language of a project's documents", () => {
     expect(await builtIn('steering-tech')).toBe(builtInTemplate('steering-tech'))
   })
 
+  test('the approvals know a document nobody wrote yet in every language, also after the project changed its own', async () => {
+    const projectId = await aProject()
+    for (const language of ['de', 'fr'] as const) {
+      await w.call(P.admin, 'PUT', standard(projectId), { ...GERMAN, language })
+      const { id } = (await w.call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/specs`, { name: `Absturz ${language}`, type: 'bugfix' })).body
+      await w.call(P.admin, 'PUT', standard(projectId), { ...GERMAN, language: 'en' })
+      const seen: Array<[string, boolean | undefined]> = []
+      for (const phase of ['bugfix', 'design', 'tasks']) {
+        const { phases } = (await w.call(P.owner, 'GET', `${org()}/specs/${id}/approvals`)).body as { phases: Array<{ phase: string; starter?: boolean; revision: number }> }
+        const now = phases.find((p) => p.phase === phase)!
+        seen.push([phase, now.starter])
+        expect((await w.call(P.owner, 'POST', `${org()}/specs/${id}/phases/${phase}/approve`, { revision: now.revision })).status).toBe(200)
+      }
+      expect(seen).toEqual([['bugfix', true], ['design', true], ['tasks', true]])
+    }
+  })
+
   test('with stable IDs: the ID, and everything else in French', async () => {
     const projectId = await aProject()
     await w.call(P.owner, 'PUT', standard(projectId), { ...STABLE_ALL, language: 'fr' })

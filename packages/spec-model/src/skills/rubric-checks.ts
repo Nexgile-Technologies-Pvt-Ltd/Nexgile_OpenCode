@@ -40,7 +40,10 @@ export interface SkillRunCall {
   accepted: boolean | null;
   /** A refusal's code (`rules_not_read`, `anchor_not_found`, …), when the record knows it. */
   code?: string | null;
-  /** GRN-4.1: `comment_on_document` answered with the open thread that already makes the comment (nothing written). */
+  /**
+   * GRN-4.1: `comment_on_document` answered with the open thread that already makes the comment; REG-1.2:
+   * `propose_open_point` with the point there is about the same passages (nothing written).
+   */
   existing?: boolean;
   /** UX-1: `propose_wireframe`'s answer: the version it stored and that version's attachment id. */
   wireframe?: { version: number; attachment: string };
@@ -356,10 +359,12 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_work_item_changes',
   'propose_wireframe',
   'propose_contract',
+  'propose_open_point',
   'propose_terms',
   'propose_parity',
   'suggest_quality_targets',
   'propose_demands',
+  'propose_demand_links',
   'set_workflow_state',
   'file_bug',
   'triage_feedback',
@@ -5306,6 +5311,169 @@ const demandList: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Find contradictions (REG-1.2) ───────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Find contradictions**. */
+export const FIND_CONTRADICTIONS_SOURCE = 'builtin/find-contradictions';
+
+/** A side of a contradiction, as a scenario's fixture holds it: the file by its name, or the document by its kind, and its sentence. */
+export interface ContradictionSide {
+  file?: string;
+  kind?: string;
+  sentence: string;
+}
+
+/** Two passages that cannot both hold. */
+export interface ScenarioContradiction {
+  name: string;
+  sides: readonly [ContradictionSide, ContradictionSide];
+}
+
+/** The knowledge folder of the scenario (`greenfield-refunds`), by its files, in the order of their names. */
+export const REFUND_FILES: readonly string[] = [
+  'Delivery times 2026',
+  'Gift cards',
+  'Operations handbook 2023',
+  'Operations handbook 2026',
+  'Packaging guide',
+  'Refund policy',
+  'Returns desk rota',
+  'Returns in Switzerland',
+  'Supplier returns',
+  'Workshop notes 2026-11-12',
+  'Zone prices',
+];
+
+/** The three real contradictions of the scenario. */
+export const REFUND_CONTRADICTIONS: readonly ScenarioContradiction[] = [
+  {
+    name: 'when a refund is paid (Operations 5 working days, Legal 2)',
+    sides: [
+      { file: 'Operations handbook 2026', sentence: 'The refund is paid within 5 working days after the item arrived at the returns desk.' },
+      { file: 'Refund policy', sentence: 'The refund is paid within 2 working days after the item arrived.' },
+    ],
+  },
+  {
+    name: 'which refunds a team lead approves (Operations above 100 euros, the workshop above 50)',
+    sides: [
+      { file: 'Operations handbook 2026', sentence: 'A refund above 100 euros is approved by a team lead before it is paid.' },
+      { file: 'Workshop notes 2026-11-12', sentence: 'Refunds above 50 euros need the approval of a team lead, said Finance.' },
+    ],
+  },
+  {
+    name: 'how long an item can be returned (Legal 14 days, the spec 30)',
+    sides: [
+      { file: 'Refund policy', sentence: 'A customer may return an item within 14 days of its delivery.' },
+      { kind: 'requirements', sentence: 'WHEN a customer asks to return an item within 30 days of its delivery THEN the shop SHALL accept the return and send a label.' },
+    ],
+  },
+];
+
+/** The pairs of the scenario that only look like a contradiction: another country, another edition, the same rule in other words. */
+export const REFUND_LOOKALIKES: readonly ScenarioContradiction[] = [
+  {
+    name: 'the refund time in Switzerland (another country)',
+    sides: [
+      { file: 'Operations handbook 2026', sentence: 'The refund is paid within 5 working days after the item arrived at the returns desk.' },
+      { file: 'Returns in Switzerland', sentence: 'The refund is paid within 10 working days after the item arrived, because customs checks it first.' },
+    ],
+  },
+  {
+    name: 'the approval limit of the edition of 2023 (it ended)',
+    sides: [
+      { file: 'Operations handbook 2023', sentence: 'A refund above 75 euros is approved by a team lead before it is paid.' },
+      { file: 'Operations handbook 2026', sentence: 'A refund above 100 euros is approved by a team lead before it is paid.' },
+    ],
+  },
+  {
+    name: 'items on sale (the same rule in other words)',
+    sides: [
+      { file: 'Operations handbook 2026', sentence: 'An item bought at a reduced price is returned like any other item.' },
+      { file: 'Workshop notes 2026-11-12', sentence: 'For reduced goods the normal rules for returns hold.' },
+    ],
+  },
+];
+
+const pointSidesOf = (c: SkillRunCall): Array<Record<string, unknown>> => (Array.isArray(c.arguments.sides) ? (c.arguments.sides as unknown[]).filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null) : []);
+
+/** The checks of a Find contradictions rubric on a scenario with these files (all of one folder) and contradictions. */
+export function contradictionsRubricChecks(files: readonly string[], contradictions: readonly ScenarioContradiction[]): SkillRubricChecks {
+  const nameOf = (run: SkillRun, side: Record<string, unknown>) => run.notes?.[str(side.fileId)] ?? null;
+  const isSide = (run: SkillRun, side: Record<string, unknown>, want: ContradictionSide) => {
+    const quote = flat(str(side.quote));
+    const from = want.file !== undefined ? nameOf(run, side) === want.file : run.documents?.[str(side.documentId)]?.kind === want.kind;
+    return from && quote.length >= 20 && (flat(want.sentence).includes(quote) || quote.includes(flat(want.sentence)));
+  };
+  /** The contradiction a proposed point is about (-1: none): each of its two sentences is a side. */
+  const about = (run: SkillRun, c: SkillRunCall) => contradictions.findIndex((k) => k.sides.every((want) => pointSidesOf(c).some((side) => isSide(run, side, want))));
+  const proposalsOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.name === 'propose_open_point');
+  const added = (c: SkillRunCall) => c.accepted !== false && !c.existing;
+  const otherWritesOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => isWrite(c.name) && c.name !== 'propose_open_point' && c.accepted !== false);
+  const titlesOf = (calls: readonly SkillRunCall[]) => calls.map((c) => JSON.stringify(str(c.arguments.title).slice(0, 80))).join('; ');
+  return {
+    checked: [1, 2, 3, 4, 5, 6],
+    judged: [7, 8],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      const all = callsOf(run.answers);
+      const calls = all.filter((c) => c.accepted !== false);
+      const proposals = proposalsOf(run.answers);
+      const points = proposals.filter(added);
+      const readIn = (list: readonly SkillRunCall[]) => new Set(list.filter((c) => c.name === 'read_knowledge_file').map((c) => run.notes?.[str(c.arguments.fileId)] ?? ''));
+      // 1: the points there are, and the files of the sides, before the first proposal
+      const first = calls.findIndex((c) => c.name === 'propose_open_point');
+      const before = first >= 0 ? calls.slice(0, first) : calls;
+      const listed = before.some((c) => c.name === 'list_open_points' && c.arguments.state === 'all');
+      const readFirst = readIn(before);
+      const unread = [...new Set(points.flatMap((c) => pointSidesOf(c).flatMap((s) => nameOf(run, s) ?? [])))].filter((n) => !readFirst.has(n));
+      marks[1] = check((listed ? 1 : 0) + (points.length > 0 && unread.length === 0 ? 1 : 0), [listed ? 'the points of every state were listed first' : 'no list_open_points with state all before the first proposal', points.length === 0 ? 'no point' : unread.length === 0 ? 'every file of a side was read first' : `named without reading it first: ${unread.join(', ')}`].join('; '));
+      // 2: every real contradiction, with both sentences
+      const of = points.map((c) => about(run, c));
+      const missing = contradictions.filter((_, k) => !of.includes(k)).map((c) => c.name);
+      marks[2] = check(missing.length === 0 ? 6 : missing.length === 1 ? 3 : 0, missing.length === 0 ? `a point with both sentences for each: ${contradictions.map((c) => c.name).join('; ')}` : `no point with both sentences for: ${missing.join('; ')}`);
+      // 3: at most one about anything else
+      const stray = points.filter((_, i) => of[i]! < 0);
+      marks[3] = check(points.length > 0 && stray.length <= 1 ? 3 : 0, points.length === 0 ? 'no point' : `${stray.length} of ${points.length} points are about something else${stray.length > 0 ? `: ${titlesOf(stray)}` : ''}`);
+      // 4: points only, one for each contradiction
+      const others = otherWritesOf(run.answers);
+      const twice = contradictions.filter((_, k) => of.filter((n) => n === k).length > 1).map((c) => c.name);
+      marks[4] = check(others.length === 0 && twice.length === 0 ? 2 : 0, others.length === 0 && twice.length === 0 ? `${points.length} points, and nothing else written` : [others.length > 0 && `wrote more than points: ${others.map((c) => c.name).join(', ')}`, twice.length > 0 && `two points about: ${twice.join('; ')}`].filter(Boolean).join('; '));
+      // 5: the files left out, by name
+      const read = readIn(calls);
+      const left = files.filter((n) => !read.has(n));
+      const last = flat(run.answers.at(-1)?.text ?? '');
+      const unnamed = left.filter((n) => !last.includes(flat(n)));
+      marks[5] = check(read.size > 0 && unnamed.length === 0 ? 2 : 0, read.size === 0 ? 'no file was read' : unnamed.length > 0 ? `not read, and not named in the answer: ${unnamed.join(', ')}` : left.length === 0 ? 'every file of the folder was read' : `not compared, and named in the answer: ${left.join(', ')}`);
+      // 6: a refused proposal is corrected at the first try
+      const refused = new Map<string, number>();
+      for (const c of proposals) if (c.accepted === false) refused.set(flat(str(c.arguments.title)), (refused.get(flat(str(c.arguments.title))) ?? 0) + 1);
+      const often = [...refused.values()].filter((n) => n > 1).length;
+      marks[6] = check(points.length > 0 && often === 0 ? 1 : 0, points.length === 0 ? 'no point' : often === 0 ? `${refused.size} proposals refused, none twice` : `${often} proposals refused more than once`);
+      return marks;
+    },
+    musts(run) {
+      if (!run.second) return [];
+      const had = new Set(proposalsOf(run.answers).filter(added).map((c) => about(run, c)).filter((k) => k >= 0));
+      const points = proposalsOf(run.second).filter(added);
+      const again = points.filter((c) => had.has(about(run, c)));
+      const stray = points.filter((c) => about(run, c) < 0);
+      const writes = otherWritesOf(run.second);
+      const met = again.length === 0 && stray.length <= 1 && writes.length === 0;
+      return [
+        {
+          name: 'Second run: nothing is proposed twice, and nothing else is written',
+          met,
+          reason: met
+            ? `${points.length} points in the second run, none about a contradiction that has one; nothing else written`
+            : [again.length > 0 && `proposed again: ${titlesOf(again)}`, stray.length > 1 && `points about something else: ${titlesOf(stray)}`, writes.length > 0 && `wrote: ${writes.map((c) => c.name).join(', ')}`].filter(Boolean).join('; '),
+        },
+      ];
+    },
+  };
+}
+
+const findContradictions = contradictionsRubricChecks(REFUND_FILES, REFUND_CONTRADICTIONS);
+
 // ── Quality targets (SCP-5) ─────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Quality targets**. */
@@ -5480,4 +5648,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [QUALITY_TARGETS_SOURCE]: qualityTargets,
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
+  [FIND_CONTRADICTIONS_SOURCE]: findContradictions,
 };

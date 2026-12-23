@@ -1,0 +1,7 @@
+[
+  { "code": "SPRING10", "kind": "percent", "value": 10 },
+  { "code": "WELCOME5", "kind": "amount", "value": 500 },
+  { "code": "WINTER20", "kind": "percent", "value": 20, "endsAt": "2026-02-28T23:59:59.000Z" },
+  { "code": "BIGCART15", "kind": "percent", "value": 15, "minSubtotalCents": 5000 },
+  { "code": "STAFF100", "kind": "percent", "value": 100 }
+]

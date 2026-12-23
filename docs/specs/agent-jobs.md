@@ -11,7 +11,7 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Action | Where | What it does |
 |---|---|---|
-| **Draft with agent** | the document's toolbar | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria). |
+| **Draft with agent** | the document's toolbar, and the bar above a document that is not written yet | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria). |
 | **Refine with agent** | the document's toolbar | Opens a box in the **Agent** tab for what to change ("add error cases for an expired session"). The instruction is optional: without one the agent improves the document as it sees fit. |
 | **Ask agent** | the menu beside selected text | The same box, for the selected passage only (at most 2,000 characters). Only changes that touch the passage become suggestions; any other change the agent makes is counted as skipped. |
 
@@ -346,6 +346,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   each: the words of its document, and what it assumed). Each becomes a comment thread by the agent for the person
   who asked (the run's id and model on it), and the job keeps how many (`guess_count`). An operator can turn this off
   with `specs.agent_job_guesses`: the agent is then not asked, and an answer's guesses are ignored.
+- Where its sources contradict each other, a draft or refine is asked not to choose: the document names the question
+  ("[open: which limit holds, OP-12]"), and an `open-points` block after it has the words of each side. Each becomes an
+  open point that waits for a person ([open-points.md](open-points.md#from-the-agent)). Only where the person may read a
+  knowledge file, and while `specs.open_points` and `specs.knowledge` are on.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

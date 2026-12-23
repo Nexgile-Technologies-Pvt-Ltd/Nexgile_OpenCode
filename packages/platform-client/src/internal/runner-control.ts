@@ -59,6 +59,12 @@ export const RunnerRepository = z.object({
    * and from platforms before it.
    */
   codeFolders: z.array(z.object({ folder: z.string().min(1).max(1_000), choice: z.enum(['count', 'leave_out']) })).max(100).optional(),
+  /**
+   * RPO-6: the folders the code index starts with when it has no room for all files, as a project ordered them, and those
+   * a run of the workspace's project works on now, which are added. Absent without any, and from platforms before it.
+   */
+  codeAreas: z.array(z.string().min(1).max(1_000)).max(50).optional(),
+  openAreas: z.array(z.string().min(1).max(1_000)).max(100).optional(),
 })
 export type RunnerRepository = z.infer<typeof RunnerRepository>
 

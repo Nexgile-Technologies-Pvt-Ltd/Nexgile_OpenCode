@@ -429,9 +429,12 @@ automation, the MCP client and version, the token's id and name) come from the a
   a document's words in its text (`documentPassages` of `@nexgile/spec-model`). A point about the same passages is refused
   409 `open_point_exists` (`samePassages`). Every change names the `updatedAt` it saw, under a row lock (409
   `version_conflict`, `already_decided`, with the point in `details.current`). A criterion a point concerns has a
-  `requirement_sources` row of the kind `open_point`, which the decision replaces (`placesFollowDecision`). The routes
-  take a session only; agents read with `list_open_points`. Kill switch `specs.open_points`. Tests:
-  `src/specs/__tests__/open-points.integration.ts`, `open-points-agent.integration.ts`.
+  `requirement_sources` row of the kind `open_point`, which the decision replaces (`placesFollowDecision`), and
+  `POST …/decision-log` writes the decision as a decision document (`logDecision`, `decidedDocMarkdown`). The routes
+  take a session only; agents read with `list_open_points` and propose through `agent.ts`: the chat with
+  `propose_open_point`, a draft with an `open-points` block after its document (`agent-jobs/document-kinds.ts`). Kill
+  switch `specs.open_points`. Tests: `src/specs/__tests__/open-points.integration.ts`,
+  `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -1128,8 +1131,8 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /spec-projects/:projectId/repositories/:repositoryId/code-rules` | `specs.codeRules.get` (CIX-5: the folders of a repository that are not counted as its own code, with the reason and the project's choices, at most 200; an `error` and the choices alone when it cannot be read; 30 a minute per person) | `specs.project.view` |
 | `PUT /spec-projects/:projectId/repositories/:repositoryId/code-rules` `{ folder, choice: 'count' \| 'leave_out' \| null }` | `specs.codeRules.set` (CIX-5: a choice for one folder, null takes it back; the new list; 409 `conflict` with `details.reason` `folder_not_found`, `never_counted`, `ignore_file` or `repository_removed`, 422 `limit_reached` at 100; audited; kill switch `specs.code_rules`) | `specs.repositories.manage` |
 | `POST /spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen` | `specs.codeRules.noteSeen` (204; CIX-5: puts away the note that the repository's coverage figure changed) | `specs.repositories.manage` |
-| `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person cannot open the repository on its host and the organisation asks for that; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
-| `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`) | `specs.project.view` |
+| `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time;/spec-projects/:projectId/repositories/:repositoryId/code-areas` | `specs.codeAreas.get` (RPO-6: the folders of a repository that the code index takes first, each with its files and how many are indexed; how much of the repository is indexed; the folders it could put first; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person folders alone when it cannot open the repository on its host and the organisation asks for that; `no-store`; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
+| `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`)`PUT /spec-projects/:projectId/repositories/:repositoryId/code-areas` `{ folders, previous }` | `specs.codeAreas.set` (RPO-6: the whole list, at most 50; `previous` is the list as it was read: 409 `conflict` with `details.reason` `changed` when another one was saved meanwhile, `folder_not_found`, `never_counted` (with `details.folder`) or `repository_removed`; audited; kill switch `specs.code_areas`) | `specs.repositories.manage` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
@@ -1223,7 +1226,9 @@ all under `/api/v1/orgs/:orgId`):
   hosts' failures apart). GitLab lists files 100 at a time, so `design-docs/tree-store.ts` keeps the list of a commit in
   `repository_trees` (migration 0185): read once, by the first caller (20 pages) and then the PLT-02 job
   `specs.trees.read`, saved on the way, made from the last list and one comparison after a push, the two newest kept
-  (`reading_files` meanwhile). The path search, the coverage and the code folders read the same lists. Kill switch
+  (`reading_files` meanwhile). RPO-6: GitHub cuts a list at 100,000 entries or 7 MB; such a tree is read folder by folder
+  (`readTreePart`) and kept there too, and after a push only the folders that changed are read (kill switch
+  `specs.code_areas`). The path search, the coverage and the code folders read the same lists. Kill switch
   `specs.gitlab_code`. While `specs.repo_sync` is off for
   the organisation, the check and path routes answer 403 `feature_disabled`, a queued check does nothing and the links
   route says `paused`. Metrics `specs_link_check_duration_seconds{result}`, `specs_link_check_github_calls_total{result}`,
@@ -2957,12 +2962,15 @@ push is `ignored` and nothing is looked at. Logs `git.pushes.sweep`, `git.pushes
 
 ### Demands
 
-`src/specs/demands/` (SCP-1, #1047; migration `0201_demands.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
+`src/specs/demands/` (SCP-1, #1047 and #1048; migrations `0201_demands.sql` and `0216_demand_requirements.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
 what a tender, a contract or a regulation asks for, quoted from its knowledge files, with the project's answers.
 `source.ts` cuts the files into sections (`@nexgile/spec-model/demands`, pure) and reads a stored section again by the hash of
 its text, for somebody who may open the file. `finds.ts` looks what the agent or a person names up in the section, stores it as
 `found`, and compares a later version of the source with the list once all of it is read. `lists.ts` has the lists and their
-versions, `answers.ts` what people decide and answer, `store.ts` the reads.
+versions, `answers.ts` what people decide and answer, `store.ts` the reads. `links.ts` has the requirements that answer a
+demand and what follows a document's new text, in the transaction that stores it (`link-rows.ts`). `export.ts` writes the CSV;
+`workbook.ts` finds the columns of the customer's Excel file, and `fill-sheet.ts` replaces single cells in its XML and copies
+every other byte.
 
 | Route | Who | |
 | --- | --- | --- |
@@ -2971,6 +2979,10 @@ versions, `answers.ts` what people decide and answer, `store.ts` the reads.
 | `POST …/demand-lists`, `PATCH …/:listId`, `POST …/:listId/editions` | `specs.document.edit` | Make, rename, read a newer version of the source |
 | `POST …/sections/read`, `POST …/decisions` | `specs.document.edit` | Take the marked places of a section; accept or decline |
 | `POST …/demands`, `PATCH …/demands/:demandId` | `specs.document.edit` | Add one; answer one (`revision`: 409 `stale_revision`) |
+| `POST …/:listId/changes` | `specs.document.edit` | Up to 200 answers in one transaction; `changed` in its answer, sent back with `isUndo`, takes it back |
+| `POST …/demands/:demandId/requirements`, `DELETE …/requirements/:linkId`, `POST …/requirements/decisions` | `specs.document.edit` | Link a requirement, take it away, decide proposed ones |
+| `GET …/:listId/export.csv`, `GET`, `POST …/:listId/workbook` | `specs.document.read` | The exports; 10 a minute a person |
+| `GET …/demand-requirements`, `GET …/documents/:documentId/demands` | `specs.document.read` | Requirements to link; the demands a document answers |
 | `DELETE …/:listId` | `specs.project.manage` | With its answers |
 
 Nobody's words count unless they stand in the section: a quote that is not there is refused (422 `demands_refused`, and
@@ -3049,7 +3061,7 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 | Route | Id | Right |
 |---|---|---|
 | `POST /documents/:documentId/files` `{ format, include, timeZone }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `approvals` needs `specs.project.view` |
-| `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, or a page's documents with the filter of "Download as one file") | `specs.document.read` |
+| `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, a parity plan (`parityPlanId`, RPL-1), or a page's documents with the filter of "Download as one file") | `specs.document.read` |
 | `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
 | `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |
 | `POST /documents/:documentId/returned-file` (the bytes of a Word file that came back) | `specs.returnedFiles.read` (what is in it, where it is now; nothing is written) | `specs.document.comment`, also through a share |
@@ -3097,7 +3109,11 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 
 Audit and activity: `specs.document_file.made` (the format, what it is of, what was included and how many documents) and
 `specs.word_template.changed`, `.removed`; never a title or a file's name. Notifications `specs.document_file.ready` and
-`.failed`, only for a page's documents.
+`.failed`, only for a page's documents and a parity plan.
+
+A parity plan's file (`doc-files/parity.ts`, `parity/document.ts`) is one document built from the editor's nodes, so no name or
+rule is read as Markdown. The words of the old system's rules are in it only if the person may read them when they ask
+and when it is made; the row says so (`oldRules`), and the download asks again.
 
 Tests: `word.test.ts` and `pdf.test.ts` (a case for every kind of block; the PDF also on `ten-documents.ts`, read back with
 PDFium), `word-template.test.ts`, `maker.test.ts` and `files.integration.ts` (PostgreSQL and the memory store: rights,
@@ -3460,6 +3476,14 @@ anyone else gets 404, signed out 401.
   `KnowledgeRetriever.search` puts the files that a person said others replace last (people), and `searchCounting` leaves them out and counts
   them (agents: `search_knowledge` and the passages of a prompt). A mark holds only while the file it names can be found. The comparison of
   two files is the one of document versions (`specs/versions/compare.ts`). Kill switch: `specs.knowledge_copies`.
+- **Drafts and replaced files** (`states/`, REG-3, migrations `0217_knowledge_states.sql` and `0218_knowledge_states_indexes.sql`).
+  `find.ts` reads what a text says of itself (its headers, first page, status property and name; English and German) and keeps the
+  words as the evidence: a proposal. `store.ts` holds what a person says and what the words of a source mean (`words.ts`,
+  `knowledge_connections.state_map`); `document_state` is the person's word, else the source's, else `unknown`, and a new version of the
+  file changes neither. `stateMarksOf` gives the mark that the search, the agents' tools and prompts, a requirement's sources
+  and the approval show, and `note.ts` writes under an agent's suggestion which of its files are drafts or replaced. SharePoint
+  gives `_ModerationStatus` of the list item, Confluence Cloud `content/{id}/state`, and Data Center the page's labels
+  (`stateWords` of the connectors). The job `knowledge.states` reads the files from before. Kill switch: `specs.knowledge_states`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page

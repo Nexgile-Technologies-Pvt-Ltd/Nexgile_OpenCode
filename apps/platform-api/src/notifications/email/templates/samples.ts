@@ -81,6 +81,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.phase.step_reminder': { ...SPEC_DOCUMENT, actorName: null, stepName: 'Security' },
   'specs.phase.sent_back': { ...SPEC_DOCUMENT, actorName: 'Ada Admin', stepName: 'Security' },
   'specs.phase.approval_outdated': { ...SPEC_DOCUMENT, actorName: null, stepName: 'Legal' },
+  'specs.parity.asked': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', planId: '0195d8a4-6c1e-7a00-8000-0000000000f7', level: 'feature', actorName: 'Dana Owner' },
   'specs.open_point.assigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
   'specs.open_point.due': { ...OPEN_POINT, dueOn: '2026-12-24' },
   'specs.open_point.decided': { ...OPEN_POINT, actorName: 'Dana Owner', outcome: 'decided' },

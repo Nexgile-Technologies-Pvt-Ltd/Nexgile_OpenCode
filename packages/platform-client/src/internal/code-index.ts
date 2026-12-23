@@ -17,7 +17,7 @@ import { z } from 'zod'
 export const CODE_INDEX_REPORT_ROUTE = 'code-index'
 
 /** Rows of one report (a folder whose files all have one reason is one row), and the length of a path. */
-export const CODE_INDEX_REPORT_LIMITS = { rows: 5_000, pathChars: 1_000, bytes: 700_000 } as const
+export const CODE_INDEX_REPORT_LIMITS = { rows: 5_000, pathChars: 1_000, bytes: 700_000, changes: 2_000 } as const
 
 /** A path from the repository's root; one that ends with `/` stands for every file of that folder. */
 const ReportedPath = z.string().min(1).max(CODE_INDEX_REPORT_LIMITS.pathChars)
@@ -36,6 +36,11 @@ export const CodeIndexContentReport = z.strictObject({
   tooLarge: ReportedPaths,
   /** The name of a template, and none (`.vm`, CIX-3); left out when there is none, as a platform-api of before asks for. */
   unknownType: ReportedPaths.optional(),
+  /**
+   * RPO-6: how often the files of each folder changed in the last year, the most first; empty for the root's own files.
+   * Only of a repository with more files than its index has room for, once a day.
+   */
+  changes: z.array(z.object({ folder: z.string().max(CODE_INDEX_REPORT_LIMITS.pathChars), changes: z.int().min(1) })).max(CODE_INDEX_REPORT_LIMITS.changes).optional(),
   /** Not everything fitted: the rows for the most files are here. */
   cut: z.boolean(),
 })

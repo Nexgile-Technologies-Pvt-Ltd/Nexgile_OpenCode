@@ -16,6 +16,7 @@ import { KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection } from '@nexgile/pl
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
+import { KNOWLEDGE_STATES_FLAG } from '../../specs/knowledge/state-model'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { LoadFailed } from '../components/LoadFailed'
@@ -29,8 +30,9 @@ import { reportSettingsProblem } from '../settings-crash'
 import { connectionProblem, FAMILY_KEYS, familyOf, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
 import { ConnectionCard, type CardAction } from './ConnectionParts'
+import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
 
-type Dialog = { kind: 'connect' } | { kind: 'edit' | 'credential' | 'remove'; connection: KnowledgeConnection }
+type Dialog = { kind: 'connect' } | { kind: 'edit' | 'states' | 'credential' | 'remove'; connection: KnowledgeConnection }
 
 const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
@@ -41,6 +43,7 @@ export default function ConnectionsPage() {
   useFlag('specs.knowledge_connected_sources', org.orgId)
   // behind a rollout flag (SRC-4.2): said only once the platform answered that it is on
   const canChoose = enabled && flagsStore.isSetOn(org.orgId, 'specs.knowledge_connected_sources')
+  const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, org.orgId)
   const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
     items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
     nextCursor: null,
@@ -108,7 +111,7 @@ export default function ConnectionsPage() {
   }
 
   function act(connection: KnowledgeConnection, action: CardAction) {
-    if (action === 'edit' || action === 'credential' || action === 'remove') open({ kind: action, connection })
+    if (action === 'edit' || action === 'states' || action === 'credential' || action === 'remove') open({ kind: action, connection })
     else void run(connection, action)
   }
 
@@ -144,6 +147,7 @@ export default function ConnectionsPage() {
             now={Date.now()}
             running={running?.id === connection.id ? running.action : null}
             enabled={enabled}
+            states={statesOn && hasStates(connection.kind)}
             onAction={action => act(connection, action)}
           />
           {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}
@@ -168,6 +172,17 @@ export default function ConnectionsPage() {
           onSaved={(connection) => {
             close()
             keep(connection, t('web.settings.connections.saved', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'states' && (
+        <ConnectionStatesDialog
+          connection={dialog.connection}
+          onClose={close}
+          onSaved={() => {
+            const { name } = dialog.connection
+            close()
+            setNotice(t('web.settings.connections.states.saved', { name }))
           }}
         />
       )}

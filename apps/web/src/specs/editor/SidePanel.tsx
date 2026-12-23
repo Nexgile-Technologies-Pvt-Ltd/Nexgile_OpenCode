@@ -1,7 +1,8 @@
 /**
  * The side panel's tabs (SPC-03 step 7): the panels later issues register with `registerSpecSidePanel` (SPC-04
  * Suggestions, SPC-05 Comments, SPC-06 History, SPC-07 Approvals, SPC-08 Checks), those whose `visible` says so.
- * Nothing registered, nothing shown. A panel that throws while drawing shows its own error line, never a blank page.
+ * Nothing registered, nothing shown. A tab opened by a button elsewhere on the page (`showSpecSidePanel`) is scrolled to
+ * when the panel is out of sight, as on a phone, where it is below the document. A panel that throws while drawing shows its own error line, never a blank page.
  */
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,6 +29,15 @@ export function shownPanels(panels: readonly SpecSidePanel[], ctx: SpecDocumentC
   return shown.map((panel, index) => ({ panel, index })).sort((a, b) => (a.panel.order ?? 100) - (b.panel.order ?? 100) || a.index - b.index).map(entry => entry.panel)
 }
 
+/** At least this much of the panel must be in the window for it to count as seen. */
+const SEEN_PX = 120
+
+function revealIfOutOfSight(panel: HTMLElement | null): void {
+  if (!panel) return
+  const { top, bottom } = panel.getBoundingClientRect()
+  if (top > window.innerHeight - SEEN_PX || bottom < SEEN_PX) panel.scrollIntoView({ block: 'start' })
+}
+
 export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
   const { t } = useTranslation()
   const panels = shownPanels(useSpecSidePanels(), ctx)
@@ -36,10 +46,12 @@ export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
   // `showSpecSidePanel`: requests made after this panel was drawn open their tab
   const request = useSpecSidePanelRequest()
   const seen = useRef(request?.seq ?? 0)
+  const aside = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!request || request.seq <= seen.current) return
     seen.current = request.seq
     setChosen(request.id)
+    revealIfOutOfSight(aside.current)
   }, [request])
   // a link to this document with a query that asks for a tab (EDT-1.2's `?chat=` from the agent drawer) opens it too
   const search = useShellSearch()
@@ -54,7 +66,7 @@ export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
   const active = panels.find(panel => panel.id === chosen) ?? panels[0]!
   const Body = active.component as (props: { ctx: SpecDocumentContext }) => ReactNode
   return (
-    <aside aria-label={t('specs.editor.sidePanel.label')} className="flex flex-col gap-2" data-side-panel="">
+    <aside ref={aside} aria-label={t('specs.editor.sidePanel.label')} className="flex scroll-mt-4 flex-col gap-2" data-side-panel="">
       <div role="tablist" aria-label={t('specs.editor.sidePanel.label')} className="flex flex-wrap gap-1 border-b border-border">
         {panels.map(panel => (
           <button

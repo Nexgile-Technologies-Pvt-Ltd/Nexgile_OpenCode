@@ -42,6 +42,7 @@ import { fileFolderPaths } from './folders.ts'
 import { hasReplaced, replacementsOf } from './copies/store.ts'
 import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
 import { originFields, originsOf } from './origins.ts'
+import { stateMarksOf } from './states/read.ts'
 import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
 import { readingReportsOf } from './report-store.ts'
@@ -233,6 +234,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
     const reports = await readingReportsOf(tx, rows)
     const origins = await originsOf(tx, rows.map((r) => r.fileId))
+    const states = await stateMarksOf(tx, rows.map((r) => r.fileId))
     const hits = rows.map((r) => ({
       fileId: r.fileId,
       name: r.name,
@@ -245,6 +247,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       ...(r.match ? { match: r.match } : {}),
       ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
       ...(replacements.has(r.fileId) ? { replacedBy: replacements.get(r.fileId)! } : {}),
+      ...(states.has(r.fileId) ? { documentState: states.get(r.fileId)! } : {}),
       ...originFields(origins.get(r.fileId)),
     }))
     return { hits, leftOut }

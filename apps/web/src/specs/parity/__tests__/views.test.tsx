@@ -11,7 +11,7 @@ import { AgentBar, Filters, PlanHead } from '../PlanView'
 import { AT, compared, counts, decided, detail, EDDIE, entity, item, OLIVIA, plan, proposal, rule, ruleOf, uid } from './fixtures'
 
 const nothing = () => {}
-const head = (over: Partial<ParityPlan> = {}, enabled = true) => render(createElement(PlanHead, { plan: plan(over), enabled, busy: false, exporting: false, onShow: nothing, onExport: nothing, onChange: nothing, onDelete: nothing }))
+const head = (over: Partial<ParityPlan> = {}, enabled = true) => render(createElement(PlanHead, { orgId: uid(1), projectId: uid(2), plan: plan(over), enabled, busy: false, exporting: false, onShow: nothing, onExport: nothing, onChange: nothing, onDelete: nothing }))
 const table = (items: ParityItem[], over: Partial<Parameters<typeof ItemsTable>[0]> = {}) =>
   render(createElement(ItemsTable, { level: items[0]!.level, list: { items, status: 'ready', error: null, hasMore: false, loadingMore: false }, plan: plan(), caption: 'Plan', ticked: [], busy: false, hrefOf: (i: ParityItem) => `?item=${i.id}`, onTick: nothing, onAct: nothing, onRefuseDrop: nothing, ...over }))
 const open = (over: Partial<ParityItemDetail> = {}, props: Partial<Parameters<typeof ItemDetailView>[0]> = {}) =>

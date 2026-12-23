@@ -5,7 +5,8 @@
  *
  * WEB-05 passes the runner connection once it is open (`runner`), `onOpen` to open the workspace before every
  * repository is trusted (RUN-05 queues threads until then), and `onReady` for when every repository is ready and
- * trusted. Everything the runner or other people wrote (names, paths, Git's message, hook commands) is React text.
+ * trusted. With `goesBack` the person is only here to trust the repositories (HND-02's Run in cloud): the view says that
+ * they go back then, and does not offer to open the workspace. Everything the runner or other people wrote (names, paths, Git's message, hook commands) is React text.
  */
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -37,6 +38,8 @@ export interface WorkspaceStartupProps {
   onOpen?: () => void
   /** Every repository is ready and trusted. */
   onReady?: () => void
+  /** The person came from another page and goes back to it then: the view says so. */
+  goesBack?: boolean
   /**
    * Why the start the page asked for when it opened was refused (OPS-13's `capacity_full`): shown where this view's own
    * refusals show, until the person presses Start or Try again here.
@@ -205,7 +208,7 @@ function RepositoryRow({ repo, syncing, onSync }: { repo: CloudRepositoryStatus;
   )
 }
 
-export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, onOpen, onReady, startProblem = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
+export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, onOpen, onReady, goesBack = false, startProblem = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
   const { t } = useTranslation()
   const id = useId()
   const [model] = useState(() => new StartupModel({ client, orgId, workspaceId, now, crash, onWorkspace: ws => workspacesStoreFor(orgId).upsert(ws) }))
@@ -282,6 +285,8 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
         })}
       </ol>
 
+      {goesBack && <p className="text-label-sm" data-startup-goes-back="">{t('cloud.workspace.startup.goesBack')}</p>}
+
       {snap.platformProblem && <ProblemNotice problem={snap.platformProblem} orgSlug={orgSlug} />}
       {actionProblem && <ProblemNotice problem={actionProblem} orgSlug={orgSlug} />}
 
@@ -339,11 +344,11 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
               />
             ))}
           </ul>
-          <p className="text-label-sm text-foreground/70">{t('cloud.trust.openBefore')}</p>
+          {!goesBack && <p className="text-label-sm text-foreground/70">{t('cloud.trust.openBefore')}</p>}
         </section>
       )}
 
-      {snap.platform === 'running' && onOpen && (
+      {snap.platform === 'running' && onOpen && !goesBack && (
         <PrimaryButton className="self-start" onClick={onOpen}>{t('cloud.workspace.startup.open')}</PrimaryButton>
       )}
 

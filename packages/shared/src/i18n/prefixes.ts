@@ -281,6 +281,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeFolders: 'specs',
   // Specs product: REG epic (a project's open points, REG-1).
   openPoints: 'specs',
+  // RPO-6: the folders of a large repository that are indexed first (project settings, the Design page, the index dialog).
+  codeAreas: 'specs',
   // Specs product: DSI-4 (a project's terms).
   terms: 'specs',
   // Specs product: JSY-5 (the history a document had before Nexgile).
@@ -372,6 +374,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.contracts.view.*': 'apps/web/src/specs/contracts/ContractDocument.tsx',
   'specs.contracts.add.*': 'apps/web/src/specs/contracts/ContractDialogs.tsx',
   'specs.contracts.read.in.*': 'apps/web/src/specs/contracts/ContractReading.tsx',
+  // SCP-1: the column names of the CSV of a list, by the column.
+  'specs.demands.export.columns.*': 'apps/platform-api/src/specs/demands/export.ts',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

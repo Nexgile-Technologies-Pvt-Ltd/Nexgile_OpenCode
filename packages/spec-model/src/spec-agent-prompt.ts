@@ -40,7 +40,7 @@ Spec names are short kebab-case folder names (e.g. \`dark-mode-toggle\`). Always
 ${EARS_PROMPT_GUIDE.split('\n').map(line => `   ${line}`).join('\n')}
 
 2. \`${dir}/<spec-name>/design.md\`: Overview, Architecture, Components and Interfaces, Data Models, Error Handling, Testing Strategy. Research the codebase first and design against what is really there; reference the requirements each part satisfies.
-3. \`${dir}/<spec-name>/tasks.md\`: an implementation plan of numbered checkbox tasks with sub-tasks, each small enough for one focused change, in build order, ending each with the requirements it covers:
+3. \`${dir}/<spec-name>/tasks.md\`: an implementation plan of numbered checkbox tasks in build order, each small enough for one focused change that includes its tests, with sub-tasks where a task is too large for that. Each task without sub-tasks, and each sub-task, ends with the requirements it covers:
    - [ ] 1. Set up the data model
      - [ ] 1.1 Add the type and storage
        - _Requirements: 1.1, 1.2_

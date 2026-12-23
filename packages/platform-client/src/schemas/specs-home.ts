@@ -197,6 +197,8 @@ export const ProjectAreaStep = z.strictObject({
   paths: z.array(z.string().max(300)).max(PROJECT_HOME_LIMITS.areaPaths),
   /** Its folder in the feature tree (a feature document), once it exists. */
   folder: z.strictObject({ name: z.string().max(64), title: z.string().max(1000) }).nullable(),
+  /** `replaced`: what the old one does is listed (its folder holds features), so a parity plan can compare it (RPL-1). */
+  listed: z.boolean(),
 })
 export type ProjectAreaStep = z.infer<typeof ProjectAreaStep>
 

@@ -78,7 +78,7 @@ on words they cannot see. The agent and other programs can read plans (`list_par
 decide nothing.
 
 **Dropping needs two people.** What one person drops stays open and waits. An owner or admin of the project agrees, or the
-person named for it, who may have any role that reads both projects. The person who asked cannot agree. Refusing needs a
+person named for it, who may have any role that reads both projects and gets a notification. The person who asked cannot agree. Refusing needs a
 reason, and opens the entry again. In a personal space there is nobody else, so one person is enough. A drop takes the
 entry's pairs apart. A dropped feature takes the rules with it that nobody decided on.
 
@@ -117,6 +117,13 @@ of the plan, and everyone who sees the plan reads them.
 
 **CSV** has one row for each feature, followed by its rules, and what was added at the end. Excel shows umlauts as they
 are, and no cell can start a formula. The words of the old rules are left out for someone who may not read them.
+
+**Download as Word or PDF** makes a [Word file or a PDF](word-and-pdf.md) for people without an account, such as the customer who agrees
+to the list. It has the two systems with the day, the numbers, what is still open, each feature with what it is paired
+with, its decision (who, when and why) and its proof, a table of its rules (the old wording, the new wording, the
+decision), and what is on the new system only. It holds the plan as it is when it is made, and the whole of it: filters of the page do not
+count. For someone without a role on the old project it names the old rules without their words. A file with the words
+is refused to its maker once they lose the old project, and any file once the plan is deleted.
 
 ## Limits
 

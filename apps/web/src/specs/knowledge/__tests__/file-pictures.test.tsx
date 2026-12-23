@@ -116,7 +116,7 @@ describe('Describe the drawings', () => {
 describe('around it', () => {
   const file = (pictures: number): KnowledgeFile => ({
     id: 'f1', projectId: null, name: 'way.pptx', kind: 'file', status: 'ready', currentVersion: 1, contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', sizeBytes: 10, description: null, refused: null,
-    failedReason: null, readingReport: [], pictures, languages: [], language: null, createdBy: null, createdAt: '2026-12-22T10:00:00.000Z', updatedAt: '2026-12-22T10:00:00.000Z', documentId: null, folderId: null, source: null, personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0,
+    failedReason: null, readingReport: [], pictures, languages: [], language: null, documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, createdBy: null, createdAt: '2026-12-22T10:00:00.000Z', updatedAt: '2026-12-22T10:00:00.000Z', documentId: null, folderId: null, source: null, personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0,
   })
   const row = (pictures: number) => render(<ul><FileRow file={file(pictures)} orgId="o1" canManage={false} locale="en" addedBy="Ada" expanded={false} versions={null} confirmingDelete={false} busy={false} onToggleVersions={none} onRetry={none} onAskDelete={none} onDelete={none} onCancelDelete={none} onPictures={none} /></ul>)
 

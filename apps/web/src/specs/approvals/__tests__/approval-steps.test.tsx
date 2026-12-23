@@ -63,6 +63,16 @@ describe('the workflow bar with steps', () => {
     expect((html.match(/data-step-groups/g) ?? []).length).toBe(1)
   })
 
+  test('a document nobody wrote yet, and one with suggestions, say so above the steps', () => {
+    const unwritten = bar(view({ starter: true, mayApprove: true, steps: [status('Legal', 'open', { mine: true, mayApprove: true }), status('Business', 'waiting', { order: 2 })] }))
+    expect(textOf(unwritten)).toContain('Not written yet')
+    expect(groups(unwritten)).toBe('Legal: 0 of 1, Business: waiting')
+    expect(actionsIn(unwritten)).toEqual(['approve: Skip requirements.md'])
+    const suggested = bar(view({ pendingSuggestions: 2 }))
+    expect(textOf(suggested)).toContain('2 suggestions to review before approval')
+    expect(groups(suggested)).toBe('Legal ✓ approved, Security: 1 of 2, Business: waiting')
+  })
+
   test('someone whose step waits reads for what, and has no buttons; someone of the open step approves or sends back', () => {
     const waiting = bar(view({ steps: [status('Risk', 'done'), status('Legal', 'open'), status('Privacy', 'waiting', { order: 2 }), status('Business', 'waiting', { order: 3, mine: true }), status('Board', 'waiting', { order: 4, mine: true })] }))
     expect(textOf(waiting)).toContain('Your turn comes after Legal, Privacy.')
@@ -115,6 +125,14 @@ describe('approving in a step', () => {
     const early = stepsOf(view({}), WORDS, SAM)[0]!
     expect(completesPhase(early, 'security')).toBe(false)
     expect(summary(early, 'security')).toContain('Your approval is counted.')
+  })
+
+  test('REG-3: what rests on a draft or a replaced file is counted, and keeps nobody from approving', () => {
+    const at = (restsOn?: SpecPhaseStatus['restsOn']) => summary(stepsOf(view({ mayApprove: true, ...(restsOn ? { restsOn } : {}) }), WORDS, SAM)[0]!, 'security')
+    expect(at({ draft: 1, replaced: 0, likely: 0 })).toContain('1 requirement rests on a draft')
+    const all = at({ draft: 2, replaced: 1, likely: 3 })
+    for (const words of ['2 requirements rest on a draft', '1 requirement rests on a replaced file', '3 requirements rest on a file that looks like a draft or like a replaced one']) expect(all).toContain(words)
+    expect(at()).not.toContain('rest')
   })
 
   test('the total alone does not complete a phase: more approvals than a step needs do not count for another', () => {

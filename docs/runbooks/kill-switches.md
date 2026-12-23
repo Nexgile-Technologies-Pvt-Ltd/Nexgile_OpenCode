@@ -524,6 +524,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   next read; a runner hears the switch with its heartbeat and goes through its code index again, one repository at a
   time.
 
+### specs.code_areas
+
+- **When**: the code index of large repositories (RPO-6) uses too much memory or disk in many workspaces, or reading the
+  lists of large GitHub repositories folder by folder fills the job queue or uses up GitHub's rate limit.
+- **What people see**: each index holds 20,000 files of a repository again, those nearest its root; the project's setting
+  says that choosing folders is turned off for now, and a save answers 403 `feature_disabled`; the coverage of a GitHub
+  repository of more than 100,000 files and folders (or a list over 7 MB) counts the part GitHub lists in one call, and
+  says so. **Keeps working**: the search in what is indexed, reading every file by its path, and everything about smaller
+  repositories. The folders that were chosen are kept.
+- **Command and back on**: `kill specs.code_areas`, then `set specs.code_areas --enabled true`. A runner hears the switch
+  with its heartbeat and goes through its code index again, one repository at a time, without reading unchanged files.
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
@@ -641,8 +653,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: open points (REG-1) misbehave: a side shows to somebody who may not read its source, people are told of
   points too often, or decisions end up as the source of the wrong criterion.
 - **What people see**: the **Open points** tab of a project is gone, an address of one says that open points are turned
-  off, every route answers `feature_disabled`, the search leaves them out, agents have no `list_open_points`, and nobody
-  is reminded of a due date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
+  off, every route answers `feature_disabled`, the search leaves them out, agents have neither `list_open_points` nor
+  `propose_open_point`, drafts are not asked where their sources contradict each other, and nobody is reminded of a due
+  date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
   the decision it rests on.
 - **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
   then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
@@ -931,6 +944,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.guests`, then `set specs.guests --enabled true`. Nobody lost what they were given;
   an access whose last day came meanwhile has ended. Per organisation with a rule. Guide:
   [../specs/guests.md](../specs/guests.md).
+
+### specs.knowledge_states
+
+- **When**: the states of knowledge files (REG-3) misbehave: files are shown as drafts that are none, a source's words are read
+  wrongly, or the job that reads the files from before takes the database's time.
+- **What people see**: no file is shown as a draft, valid or replaced, in the list, the search, a requirement's sources or the Approve
+  dialog, and nobody can say it; **States** is gone from the connections. The requests answer 403 `feature_disabled`. Agents
+  hear nothing of it and use drafts like any other file. **Keeps working**: the files, their search, and "Replaced by …"
+  (`specs.knowledge_copies`). What people said stays stored.
+- **Command and back on**: `kill specs.knowledge_states`, then `set specs.knowledge_states --enabled true`. What people said holds again at
+  once, and files that came meanwhile are read. Runbook: [specs-knowledge.md](specs-knowledge.md#drafts-and-replaced-files).
 
 ### specs.knowledge_previews
 
@@ -1249,12 +1273,15 @@ customers before the readers of a file are taken over (SRC-6, [#906](https://git
 ### specs.demands
 
 - **When**: lists of demands (SCP-1) misbehave: reading a source loads the database, a new version of a source drops or
-  changes the wrong demands, or somebody sees the text of a file they may not open (then also tell the security contact).
+  changes the wrong demands, filling in Excel files loads the API, or somebody sees the text of a file they may not open
+  (then also tell the security contact).
 - **What stops**: nobody makes, renames or deletes a list, starts a new version of its source, reads a section, accepts,
-  declines, adds or answers a demand (403 `feature_disabled`). The agent has neither `read_demand_section` nor
-  `propose_demands` and is not told of them.
-- **What stays**: every list, demand and answer can be read. Nothing that was found or decided is lost, and a source that was
-  read halfway goes on at the next section once the switch is back.
+  declines, adds or answers a demand, or links a requirement to one (403 `feature_disabled`). The tab Demands is not shown.
+  The agent has none of `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` and is not told of
+  them.
+- **What stays**: every list, demand and answer can be read and exported at its address. Nothing that was found or decided is
+  lost, and a source that was read halfway goes on at the next section once the switch is back. A demand still opens again
+  when the requirement it rests on is deleted, and comes back with it.
 - **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/demands.md](../specs/demands.md).
 

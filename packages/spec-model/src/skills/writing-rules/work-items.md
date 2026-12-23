@@ -3,7 +3,7 @@ name: work-item-writing-rules
 description: "How this project writes work items and task lists: titles, types, priorities, each item's purpose, acceptance and out of scope, links to requirements, dependencies, and how big an item may be. Read it before creating or changing work items or a tasks.md."
 category: work_items
 rules: [work_items.write]
-version: 3
+version: 4
 ---
 
 # Work item writing rules
@@ -53,8 +53,9 @@ Work items are made from the tasks of a spec, so every task follows the rules ab
 
 - `# Implementation Plan`, then one `- [ ] N. <title>` per task, with sub-tasks `- [ ] N.M <title>` indented under a large task.
 - Under each task, bullets that say what to do, then `_Requirements: 1.1, 2.3_` naming the criteria it covers, and `_Depends: N_` for each real dependency.
+- When a task has sub-tasks, each sub-task has its own `_Requirements:_` line with the criteria it meets, and the task itself has none: each sub-task becomes a work item of its own, and whoever builds it sees only its own line.
 - Mark a task that is nice to have (extra tests, extra docs) as optional with `- [ ]*`.
-- Every task is a step that can be finished and checked on its own, and includes its tests. Every acceptance criterion is covered by at least one task.
+- Every task and sub-task is a step that can be finished and checked on its own, and includes its tests: none only writes the tests of another. Every acceptance criterion is covered by at least one task.
 - A bug's tasks start with a test that reproduces the bug and fails, then the fix, then the tests that guard its Unchanged Behaviour.
 
 ## What does not belong in a work item

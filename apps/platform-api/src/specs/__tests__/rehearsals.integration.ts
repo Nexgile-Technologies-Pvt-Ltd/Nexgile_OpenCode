@@ -382,6 +382,22 @@ describe('an approval policy that asks for a rehearsal', () => {
   }
   const policy = (who: Person, specId: string, change: Record<string, unknown>) => w.call(who, 'PATCH', `${org()}/specs/${specId}/approval-policy`, change)
 
+  test('each document says whether it still holds the template’s text, whatever the project’s writing standard; an edited one does not', async () => {
+    const starters = async (id: string) => (await approvals(P.owner, id)).phases.map((p) => p.starter)
+    const standard = (requirementIds: 'numbered' | 'stable') => w.call(P.admin, 'PUT', `${org()}/spec-projects/${projectId}/writing-standard`, { requirementIds, terminology: false, behaviourRules: false })
+    for (const ids of ['numbered', 'stable'] as const) {
+      expect((await standard(ids)).status).toBe(200)
+      const id = await aMigration(null)
+      expect(await starters(id)).toEqual([true, undefined, undefined])
+      expect((await approve(P.owner, id, 'requirements')).status).toBe(200)
+      expect(await starters(id)).toEqual([undefined, true, undefined])
+      expect((await approve(P.owner, id, 'design')).status).toBe(200)
+      expect(await starters(id)).toEqual([undefined, undefined, true])
+    }
+    expect((await standard('numbered')).status).toBe(200)
+    expect(await starters(await aMigration())).toEqual([false, undefined, undefined])
+  })
+
   test('AC4: the last phase waits for a rehearsal in which every check held, and says why; the others do not', async () => {
     const id = await aMigration()
     expect((await approvals(P.owner, id))).toMatchObject({ rehearsal: 'none', policy: { requireRehearsal: false } })

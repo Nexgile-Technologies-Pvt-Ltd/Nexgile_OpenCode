@@ -22,6 +22,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
+import { KnowledgeStateMark } from './knowledge-states.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
 /** What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a comment, what a person said, or lines of code. */
@@ -266,6 +267,8 @@ export const RequirementSource = z.strictObject({
   changedAfterNamed: z.boolean().nullable(),
   /** Of a knowledge file: `here`; `deleted`; or `not_in_project`, for one that an imported spec named and that is not here. Null for another kind. */
   fileState: z.enum(REQUIREMENT_SOURCE_FILE_STATES).nullable(),
+  /** REG-3: whether the file is a draft, valid or replaced now; null while nothing says so, and for another kind. */
+  documentState: KnowledgeStateMark.nullable(),
   /** The lines of a source of the kind `code`; null for another kind. */
   code: RequirementSourceCode.nullable(),
   createdBy: Id.nullable(),

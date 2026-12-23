@@ -19,6 +19,7 @@ import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { DocumentFileButton } from '../doc-files'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { ExportClient } from '../views/ExportCsv'
 import { askToPair, PARITY_AGENT_FLAGS } from './ask-agent'
@@ -32,7 +33,7 @@ const PAGE = 50
 const SEARCH_SETTLE_MS = 300
 
 /** The two sides, what is wrong with one, and what the person may do with the plan itself. */
-export function PlanHead({ plan, enabled, busy, exporting, onShow, onExport, onChange, onDelete }: { plan: ParityPlan; enabled: boolean; busy: boolean; exporting: boolean; onShow(level: 'feature' | 'rule', show: ParityShow): void; onExport(): void; onChange(): void; onDelete(): void }) {
+export function PlanHead({ orgId, projectId, plan, enabled, busy, exporting, onShow, onExport, onChange, onDelete }: { orgId: string; projectId: string; plan: ParityPlan; enabled: boolean; busy: boolean; exporting: boolean; onShow(level: 'feature' | 'rule', show: ParityShow): void; onExport(): void; onChange(): void; onDelete(): void }) {
   const { t } = useTranslation()
   const notes = [
     ...(enabled ? [] : ['specs.parity.note.off' as const]),
@@ -56,6 +57,7 @@ export function PlanHead({ plan, enabled, busy, exporting, onShow, onExport, onC
         </div>
         <div className="flex min-w-0 flex-wrap gap-2">
           <SecondaryButton className="gap-2" onClick={onExport} disabled={exporting} aria-disabled={exporting} data-parity-export=""><Download aria-hidden="true" className="size-4 shrink-0" />{exporting ? t('specs.views.export.running') : t('specs.views.export.button')}</SecondaryButton>
+          <DocumentFileButton orgId={orgId} target={{ of: 'parity', projectId, planId: plan.id }} />
           {plan.mayDecide && <SecondaryButton className="gap-2" onClick={onChange} disabled={busy} aria-disabled={busy} data-parity-change=""><Pencil aria-hidden="true" className="size-4 shrink-0" />{t('specs.parity.head.change')}</SecondaryButton>}
           {plan.mayDelete && <SecondaryButton className="gap-2" onClick={onDelete} disabled={busy} aria-disabled={busy} data-parity-delete=""><Trash2 aria-hidden="true" className="size-4 shrink-0" />{t('specs.parity.head.delete')}</SecondaryButton>}
         </div>
@@ -347,7 +349,7 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
     <div className="flex min-w-0 flex-col gap-4">
       {!itemId && (
         <>
-          <PlanHead plan={plan} enabled={enabled} busy={busy} exporting={exporting.busy} onShow={show} onExport={doExport} onChange={() => setDialog({ kind: 'change' })} onDelete={() => setDialog({ kind: 'delete' })} />
+          <PlanHead orgId={org.orgId} projectId={project.id} plan={plan} enabled={enabled} busy={busy} exporting={exporting.busy} onShow={show} onExport={doExport} onChange={() => setDialog({ kind: 'change' })} onDelete={() => setDialog({ kind: 'delete' })} />
           <AgentBar plan={plan} mayAsk={enabled && chat && writes && skills} onAsk={() => askToPair(org.orgId, project.id, plan)} onShow={show} />
           <Filters query={query} words={words} onLevel={(level) => go({ level })} onShow={(which) => go({ show: which })} onWords={setWords} />
           {status}

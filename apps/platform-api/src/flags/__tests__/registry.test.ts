@@ -66,6 +66,9 @@ describe('the registry', () => {
       'specs.knowledge.project.copies.list': 'specs.knowledge_copies',
       'specs.knowledge.copies.compare': 'specs.knowledge_copies',
       'specs.knowledge.copies.decide': 'specs.knowledge_copies',
+      'specs.knowledge.state.set': 'specs.knowledge_states',
+      'specs.knowledgeConnections.states.get': 'specs.knowledge_states',
+      'specs.knowledgeConnections.states.set': 'specs.knowledge_states',
       'specs.knowledge.links.workItem.create': 'specs.knowledge',
       'specs.knowledge.links.document.create': 'specs.knowledge',
       // KB-1.3: the inline preview's bytes (the download link is not behind it)
@@ -271,12 +274,17 @@ describe('the registry', () => {
       'specs.demands.create': 'specs.demands',
       'specs.demands.update': 'specs.demands',
       'specs.demands.decide': 'specs.demands',
+      'specs.demands.changeMany': 'specs.demands',
+      'specs.demandLinks.create': 'specs.demands',
+      'specs.demandLinks.delete': 'specs.demands',
+      'specs.demandLinks.decide': 'specs.demands',
       // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
       'specs.openPoints.list': 'specs.open_points',
       'specs.openPoints.create': 'specs.open_points',
       'specs.openPoints.get': 'specs.open_points',
       'specs.openPoints.update': 'specs.open_points',
       'specs.openPoints.decide': 'specs.open_points',
+      'specs.openPoints.log': 'specs.open_points',
       'specs.openPoints.comment': 'specs.open_points',
       'specs.openPoints.link': 'specs.open_points',
       'specs.openPoints.unlink': 'specs.open_points',
@@ -289,6 +297,7 @@ describe('the registry', () => {
       'specs.codeUses.start': 'cloud.code_graph',
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
+      'specs.codeAreas.set': 'specs.code_areas',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',

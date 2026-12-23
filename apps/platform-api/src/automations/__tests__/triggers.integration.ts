@@ -311,7 +311,8 @@ describe('schedule and once', () => {
     // off: the 10:00 job is stale too
     w.clock.now += 1000
     expect((await call(P.editor, 'POST', `${org()}/automations/${auto.id}/disable`)).status).toBe(200)
-    await runAt(SCHEDULE_JOB, auto.id, new Date(edited.nextRunAt).getTime())
+    // by its own time, not as the first in the queue: from 09:00 to 10:00 UTC the 09:00 job is tomorrow's and comes second
+    await registry.get(SCHEDULE_JOB)!.handler({ automationId: auto.id, dueAt: edited.nextRunAt }, jobContext(SCHEDULE_JOB, { id: 'y', orgId: A, attempt: 1, maxAttempts: 5 }, new Date(edited.nextRunAt).getTime()))
     expect(await runsOf(auto.id)).toEqual([])
     w.clock.now += 1000
     const on = (await call(P.editor, 'POST', `${org()}/automations/${auto.id}/enable`)).body.automation

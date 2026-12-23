@@ -30,6 +30,16 @@ export interface GitTreeEntry {
 export interface TreePage {
   entries: GitTreeEntry[]
   next: string | null
+  /** The host did not give all of this page (a single folder with more than GitHub's 100,000 entries). */
+  truncated?: boolean
+}
+
+/** What is known of the tree of an earlier commit, for a host that reads one folder by folder. */
+export interface KnownTree {
+  /** The tree of the folder at `path`. */
+  folder(path: string): string | undefined
+  /** Every entry below the folder. */
+  below(path: string): GitTreeEntry[]
 }
 
 /** A file that differs between two commits: its mode at the later one, or null when it is not there any more. */
@@ -63,7 +73,8 @@ export interface GitHostClient {
   readTree(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<GitTreeEntry[]>
   /**
    * The entries of a tree, recursively, as far as one read goes: `truncated` when the host stopped early (GitHub's
-   * recursive tree stops at 100,000 entries or 7 MB), so a path not listed may still be there (SPC-09's link checks).
+   * recursive tree stops at 100,000 entries or 7 MB), so a path not listed may still be there (SPC-09's link checks;
+   * `readTreePart` has the rest).
    */
   readTreeListing(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }>
   readBlob(repo: RepoRef, sha: string): Promise<Uint8Array>
@@ -73,6 +84,12 @@ export interface GitHostClient {
    * `readTreeListing` in one call (GitHub). `design-docs/tree-store.ts` reads and keeps the pages.
    */
   readTreePage?(repo: RepoRef, commitSha: string, cursor: string | null): Promise<TreePage | null>
+  /**
+   * RPO-6: the same for a host that gives a whole tree in one call and stops early at a large one (GitHub): the tree
+   * folder by folder, each as far down as one call goes. A folder that `known`, an earlier commit's tree, has with the same
+   * tree is copied from there. Only for a tree that `readTreeListing` did not give whole.
+   */
+  readTreePart?(repo: RepoRef, commitSha: string, cursor: string | null, known: () => Promise<KnownTree | null>): Promise<TreePage | null>
   /**
    * RPO-2.1: the files that differ between two commits, whatever their history (a host with `readTreePage`); those that are
    * gone come first, a rename is one that is gone and one that came. `truncated`: there are more. Null when either commit
@@ -148,15 +165,44 @@ const SHA = /^[0-9a-f]{40,64}$/
 /** The largest text a tree entry carries inline (`content`); a larger file is sent as a blob first. */
 export const INLINE_TREE_BYTES = 256 * 1024
 
+/**
+ * GitHub's recursive tree stops at so many entries, or at 7 MB of its JSON: some 25,000 files with long paths. A folder
+ * whose earlier tree was clearly larger is not asked for whole again.
+ */
+const RECURSIVE_MAX_ENTRIES = 100_000
+const RECURSIVE_CLEARLY_OVER_BYTES = 9 * 1024 * 1024
+/** Of an entry beside its path: the mode, the type, the id, the size and the address. */
+const ENTRY_JSON_BYTES = 200
+const wasCut = (entries: readonly GitTreeEntry[]): boolean =>
+  entries.length >= RECURSIVE_MAX_ENTRIES || entries.length * ENTRY_JSON_BYTES + entries.reduce((sum, e) => sum + e.path.length, 0) > RECURSIVE_CLEARLY_OVER_BYTES
+/** The folder lists a client keeps while it goes through a tree: the ones above the folder it is at. */
+const KEPT_FOLDERS = 40
+
+interface FolderList {
+  entries: GitTreeEntry[]
+  folders: GitTreeEntry[]
+  truncated: boolean
+}
+
 /** A token for the repository: `fresh` after a 401 asks PLT-05 again instead of using the cached one. */
 export type TokenSource = (opts: { fresh: boolean }) => Promise<string>
 
 export class GitHubHostClient implements GitHostClient {
+  /** Of the folders on the way to the one that is read (`readTreePart`), by their tree. */
+  private readonly folderLists = new Map<string, FolderList>()
+  /** The tree of a commit. */
+  private readonly rootTrees = new Map<string, string>()
+  readTreePart?: NonNullable<GitHostClient['readTreePart']>
+
   constructor(
     private readonly client: GitHubClient,
     private readonly token: TokenSource,
     private readonly rateLimitKey: string,
-  ) {}
+    /** `parts`: a tree that GitHub cuts may be read folder by folder (`specs.code_areas`). */
+    opts: { parts?: boolean } = {},
+  ) {
+    if (opts.parts) this.readTreePart = (repo, commitSha, cursor, known) => this.readPart(repo, commitSha, cursor, known)
+  }
 
   private async call<T>(repo: RepoRef, req: Omit<GitHubRequest, 'auth' | 'path' | 'rateLimitKey'> & { path: string }): Promise<T> {
     const path = `/repos/${enc(repo.owner)}/${enc(repo.name)}${req.path}`
@@ -223,16 +269,101 @@ export class GitHubHostClient implements GitHostClient {
     return t.entries
   }
 
-  async readTreeListing(repo: RepoRef, treeSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+  readTreeListing(repo: RepoRef, treeSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+    return this.listTree(repo, treeSha, true)
+  }
+
+  private async listTree(repo: RepoRef, treeSha: string, recursive: boolean): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
     const t = await this.call<{ tree?: Array<{ path?: unknown; mode?: unknown; type?: unknown; sha?: unknown; size?: unknown }>; truncated?: unknown }>(repo, {
       endpoint: 'git.tree',
       path: `/git/trees/${enc(treeSha)}`,
-      query: { recursive: 1 },
+      ...(recursive ? { query: { recursive: 1 } } : {}),
     })
     const entries = (Array.isArray(t.tree) ? t.tree : [])
       .filter((e) => typeof e.path === 'string' && typeof e.sha === 'string' && (e.type === 'blob' || e.type === 'tree' || e.type === 'commit'))
       .map((e) => ({ path: e.path as string, mode: String(e.mode ?? ''), type: e.type as GitTreeEntry['type'], sha: e.sha as string, ...(typeof e.size === 'number' ? { size: e.size } : {}) }))
     return { entries, truncated: t.truncated === true }
+  }
+
+  /** One folder's own entries; the last ones are kept, because every page goes down to its folder from the root. */
+  private async folderList(repo: RepoRef, treeSha: string): Promise<FolderList> {
+    let list = this.folderLists.get(treeSha)
+    if (!list) {
+      const { entries, truncated } = await this.listTree(repo, treeSha, false)
+      list = { entries, folders: entries.filter((e) => e.type === 'tree'), truncated }
+    }
+    this.folderLists.delete(treeSha)
+    this.folderLists.set(treeSha, list)
+    while (this.folderLists.size > KEPT_FOLDERS) this.folderLists.delete(this.folderLists.keys().next().value!)
+    return list
+  }
+
+  /**
+   * `readTreePart`. A page is one folder with everything below it, in one recursive call; a folder that GitHub cuts too is
+   * one page with its own entries, and its folders come next. The cursor is the way to the next folder: which of the root's
+   * folders, which of that one's and so on (`3.0.12`), so it stays short, and holds because a commit's tree never changes.
+   * What `known` has is added to the page before it, so a page is one new folder at least.
+   */
+  private async readPart(repo: RepoRef, commitSha: string, cursor: string | null, known: () => Promise<KnownTree | null>): Promise<TreePage | null> {
+    let root = this.rootTrees.get(commitSha)
+    if (!root) {
+      root = (await this.getCommit(repo, commitSha))?.treeSha
+      if (!root) return null
+      this.rootTrees.set(commitSha, root)
+    }
+    const entries: GitTreeEntry[] = []
+    let truncated = false
+    const below = (folder: string, list: readonly GitTreeEntry[]) => {
+      for (const e of list) entries.push(folder ? { ...e, path: `${folder}/${e.path}` } : e)
+    }
+    // the folders above the next one, from the root, each with the number of the folder in it that is next
+    const way: Array<{ path: string; list: FolderList; next: number }> = []
+    if (cursor === null) {
+      const list = await this.folderList(repo, root)
+      below('', list.entries)
+      truncated = list.truncated
+      way.push({ path: '', list, next: 0 })
+    } else {
+      let folder = { path: '', sha: root }
+      for (const step of cursor.split('.')) {
+        const list = await this.folderList(repo, folder.sha)
+        const next = Number(step)
+        const down = list.folders[next]
+        if (!down) throw new GitHubRequestError('git.tree', 422, 'the list has no such place to go on from', false)
+        way.push({ path: folder.path, list, next })
+        folder = { path: folder.path ? `${folder.path}/${down.path}` : down.path, sha: down.sha }
+      }
+    }
+    let asked = cursor === null
+    for (;;) {
+      while (way.length > 0 && way.at(-1)!.next >= way.at(-1)!.list.folders.length) {
+        way.pop()
+        if (way.length > 0) way.at(-1)!.next++
+      }
+      const at = way.at(-1)
+      if (!at) return { entries, next: null, ...(truncated ? { truncated } : {}) }
+      const folder = at.list.folders[at.next]!
+      const path = at.path ? `${at.path}/${folder.path}` : folder.path
+      const before = await known()
+      if (before?.folder(path) === folder.sha) {
+        for (const e of before.below(path)) entries.push(e)
+        at.next++
+        continue
+      }
+      if (asked) return { entries, next: way.map((w) => w.next).join('.'), ...(truncated ? { truncated } : {}) }
+      asked = true
+      // one that was too large before is not asked for whole again
+      const whole = before && wasCut(before.below(path)) ? null : await this.listTree(repo, folder.sha, true)
+      if (whole && !whole.truncated) {
+        below(path, whole.entries)
+        at.next++
+        continue
+      }
+      const list = await this.folderList(repo, folder.sha)
+      below(path, list.entries)
+      truncated ||= list.truncated
+      way.push({ path, list, next: 0 })
+    }
   }
 
   async readBlob(repo: RepoRef, sha: string): Promise<Uint8Array> {

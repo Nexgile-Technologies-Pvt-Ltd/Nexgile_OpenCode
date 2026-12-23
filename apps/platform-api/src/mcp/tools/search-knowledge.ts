@@ -10,9 +10,10 @@
  * LNG-1.3: a hit says what found it (`match`); the text marks those found by meaning alone, and says to read them first.
  * REG-2: files that another one replaces are left out, and `replacedLeftOut` says how many would have been there; with
  * `includeReplaced` they come after all the others, each with the file that counts (`replacedBy`).
+ * REG-3: a hit in a file that is a draft or replaced, or looks like one, says so (`documentState`, in the text too).
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { knowledgeOriginLine } from '@nexgile/spec-model'
+import { knowledgeOriginLine, knowledgeStateLine } from '@nexgile/spec-model'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { knowledgeRetrieverOf, type KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
@@ -63,7 +64,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     kept.length === 0
       ? 'No knowledge file matches. Try other words, or fewer of them.'
       : kept
-          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${h.sourceName !== undefined ? ` ${knowledgeOriginLine({ name: h.sourceName, url: h.sourceUrl ?? null, withdrawn: h.sourceState === 'withdrawn' })}` : ''}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
+          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${h.sourceName !== undefined ? ` ${knowledgeOriginLine({ name: h.sourceName, url: h.sourceUrl ?? null, withdrawn: h.sourceState === 'withdrawn' })}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
   if (replacedLeftOut === 0) return { result: { hits: kept }, text }
   const copies = replacedLeftOut === 1 ? '1 replaced copy left out: a person said that another file counts instead of it.' : `${replacedLeftOut} replaced copies left out: a person said that other files count instead of them.`

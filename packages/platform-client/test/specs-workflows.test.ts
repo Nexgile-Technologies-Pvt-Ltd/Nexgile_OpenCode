@@ -38,8 +38,8 @@ describe('the areas of a product partly built, partly new', () => {
   test('the home\'s steps are the answers that have one, for as many areas as a run may save', () => {
     expect([...PROJECT_AREA_ANSWERS, 'unknown'].sort()).toEqual([...PRODUCT_AREA_ANSWERS].sort())
     expect(PROJECT_HOME_LIMITS.areas).toBe(WORKFLOW_STATE_LIMITS.productAreas)
-    expect(ProjectAreas.safeParse({ steps: [{ name: 'Catalogue', answer: 'stays', paths: ['src/catalog'], folder: null }], undecided: ['Accounts'] }).success).toBe(true)
-    expect(ProjectAreas.safeParse({ steps: [{ name: 'Accounts', answer: 'unknown', paths: [], folder: null }], undecided: [] }).success).toBe(false)
+    expect(ProjectAreas.safeParse({ steps: [{ name: 'Catalogue', answer: 'stays', paths: ['src/catalog'], folder: null, listed: false }], undecided: ['Accounts'] }).success).toBe(true)
+    expect(ProjectAreas.safeParse({ steps: [{ name: 'Accounts', answer: 'unknown', paths: [], folder: null, listed: false }], undecided: [] }).success).toBe(false)
     expect(ProjectAreaStepBody.safeParse({ area: 'Accounts', answer: 'unknown', dismissed: true }).success).toBe(false)
     expect(ProjectAreaStepBody.safeParse({ area: '', answer: 'new', dismissed: true }).success).toBe(false)
   })

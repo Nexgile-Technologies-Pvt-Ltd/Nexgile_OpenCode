@@ -523,6 +523,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/copies/switch.ts (copiesOn: the job knowledge.compare, the search and the lists of files ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_states',
+    description:
+      'Whether a knowledge file is a draft, valid or replaced (REG-3): while off, no file is read for words that say so, no list, search, prompt, source of a requirement or approval names a state, and setting one (or what the words of a connection mean) answers 403 feature_disabled. What people and sources said stays and shows again with the switch. A file that another one replaces is the switch specs.knowledge_copies.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.state.set', 'specs.knowledgeConnections.states.get', 'specs.knowledgeConnections.states.set'] },
+    enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
@@ -850,7 +861,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
+    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
     enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
   },
   {
@@ -983,7 +994,7 @@ export const FLAGS = [
   {
     key: 'specs.demands',
     description:
-      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined or answered (403 feature_disabled); the agent is not offered read_demand_section and propose_demands. The lists that are there can still be read (their list answers enabled: false), with every answer.",
+      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined, answered or linked to a requirement (403 feature_disabled); the agent is not offered read_demand_section, propose_demands, list_demands and propose_demand_links, and the Demands page is not shown. The lists that are there can still be read and exported over the API (their list answers enabled: false), with every answer, and a demand still opens again when its requirement is deleted.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -998,6 +1009,10 @@ export const FLAGS = [
         'specs.demands.create',
         'specs.demands.update',
         'specs.demands.decide',
+        'specs.demands.changeMany',
+        'specs.demandLinks.create',
+        'specs.demandLinks.delete',
+        'specs.demandLinks.decide',
       ],
     },
     enforcedIn: 'specs/demands/handlers.ts (`demandsOn`, which the agent tools read)',
@@ -1245,6 +1260,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.codeRules.set'] },
     enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
+  },
+  {
+    key: 'specs.code_areas',
+    description:
+      "Large repositories by area (RPO-6): while off, a workspace's code index holds the first 20,000 files of a repository, those nearest its root, whatever the workspace's memory, a project's folders to index first and the folders a run works on are not followed, choosing folders answers 403 feature_disabled (the ones chosen are kept), and a GitHub repository whose list GitHub cuts (100,000 files and folders, or 7 MB) is counted as far as that list goes. Runners read the switch with their heartbeat and go through their index again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codeAreas.set'] },
+    enforcedIn: 'specs/repo-sync/hosts.ts (the folder by folder list), specs/design-docs/code-areas-routes.ts (the proposal) and apps/cloud-runner/src/code-index.ts (the index, from the heartbeat)',
   },
   {
     key: 'specs.gitlab_code',

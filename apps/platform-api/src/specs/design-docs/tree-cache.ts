@@ -1,7 +1,7 @@
 /**
  * The trees SPC-09's link checks and path picker read (step 5): the recursive tree of a connected repository's
- * default branch head, read once per head commit and kept 10 minutes (`TREE_TTL_MS`), at most `MAX_TREES` trees an
- * instance. A tree holds paths and blob shas only, never file text. The picker also keeps the branch head 30 seconds
+ * default branch head, read once per head commit and kept 10 minutes (`TREE_TTL_MS`), at most `MAX_TREES` trees and
+ * `MAX_ENTRIES` files and folders of all of them an instance. A tree holds paths and blob shas only, never file text. The picker also keeps the branch head 30 seconds
  * (`HEAD_TTL_MS`), so typing does not ask GitHub for the head on every key; a link check always asks for it.
  *
  * CIX-5 keeps two more things: the texts of a repository's rule files (`.gitattributes`, `.nexgileignore`), by blob sha,
@@ -15,6 +15,8 @@ import type { RepositoryCode } from './code-rules.ts'
 export const TREE_TTL_MS = 10 * 60_000
 export const HEAD_TTL_MS = 30_000
 export const MAX_TREES = 20
+/** About 200 bytes each. The newest tree stays whatever it needs. */
+export const MAX_ENTRIES = 2_000_000
 export const MAX_LINE_COUNTS = 2000
 export const MAX_TEXTS = 400
 export const MAX_CODE = 20
@@ -38,7 +40,7 @@ export interface RepositoryTree {
   files: Map<string, TreeFile>
   /** Every folder of the tree: the host's tree entries and every parent of a listed path. */
   folders: Set<string>
-  /** The host stopped early (GitHub's 100,000 entries or 7 MB): a path not listed may still be there. */
+  /** The list is not whole (tree-store.ts' limit, or what the host gives in one call): a path not listed may still be there. */
   truncated: boolean
 }
 
@@ -88,7 +90,13 @@ export class TreeCache {
     const key = `${tree.repositoryId}:${tree.commitSha}`
     this.trees.delete(key)
     this.trees.set(key, { tree, at: this.now() })
-    while (this.trees.size > MAX_TREES) this.trees.delete(this.trees.keys().next().value!)
+    let entries = 0
+    for (const { tree: t } of this.trees.values()) entries += t.files.size + t.folders.size
+    while (this.trees.size > MAX_TREES || (entries > MAX_ENTRIES && this.trees.size > 1)) {
+      const [oldest, { tree: t }] = this.trees.entries().next().value!
+      entries -= t.files.size + t.folders.size
+      this.trees.delete(oldest)
+    }
   }
 
   /** The tree's files and folders for the picker, made once per tree. */

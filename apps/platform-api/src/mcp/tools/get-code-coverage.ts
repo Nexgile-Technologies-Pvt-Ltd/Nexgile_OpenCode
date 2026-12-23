@@ -19,6 +19,7 @@ import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { codeSpan } from './code-span.ts'
 import { defineSpecsTool } from './define.ts'
+import { indexedFiles, indexedPartText } from './indexed-part-text.ts'
 import { leftOutText } from './left-out-text.ts'
 import { findOne, findVisibleProject, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
@@ -69,6 +70,7 @@ export function coverageText(projectKey: string, coverage: CodeCoverage, url?: s
     out.push(`- ${r.fullName} (${r.defaultBranch ?? 'default branch'}${at}): ${counts}.${r.truncated ? ' Only part of the repository was listed: these are the files of that part.' : ''}`)
     const left = leftOutText(r.leftOut, 'counted')
     if (left) out.push(`  ${left}`)
+    if (r.partlyIndexed) out.push(`  The code search holds ${indexedFiles(r.partlyIndexed)} of it. ${indexedPartText(r.partlyIndexed)}`)
     if (r.leftOut?.manyUnknown) out.push('  Many files of this repository are of a type the code index does not read, so this percentage says less than it seems: name those types in your answer, and read such files one by one when they matter.')
     if (r.uncovered.length > 0) out.push(`  Not covered: ${r.uncovered.map(codeSpan).join(', ')}${r.uncoveredTruncated ? ', and more' : ''}.`)
     if (r.folders.length > 0) {

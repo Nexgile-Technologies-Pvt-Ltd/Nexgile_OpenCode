@@ -44,6 +44,16 @@ function apply(base: string, kind: SpecDocumentKind, plan: { suggestions: Planne
 }
 
 describe('the plan of a draft', () => {
+  it("a tasks draft whose metadata lines are in backticks keeps each task's requirements and what it waits for", () => {
+    const base = '# Implementation Plan: Codes\n'
+    const reply = `${base}\n- [ ] 1. Match a typed code\n  - \`_Requirements: 1.1, 2.3_\`\n- [ ] 2. Say why it was refused\n  - \`_Requirements: 5.1_\`\n  - \`_Depends: 1_\`\n`
+    const { out } = apply(base, 'tasks', planSuggestions({ base, reply, kind: 'tasks' }), 'accept')
+    expect(out).toContain('  - _Requirements: 1.1, 2.3_')
+    expect(out).toContain('  - _Depends: 1_')
+    // in another document code stays code
+    expect(planSuggestions({ base: '# D\n', reply: '# D\n\n- `_Requirements: 1.1_`\n', kind: 'design' }).suggestions[0]!.markdown).toContain('`_Requirements: 1.1_`')
+  })
+
   it('a one-line requirements document and the scripted answer: three suggestions, one per requirement', () => {
     const reply = parseSpecAgentDocumentReply(DRAFT_REPLY)!.markdown
     expect(reply).toBe(DRAFT)

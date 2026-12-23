@@ -27,7 +27,7 @@ import { approveContracts, missingReasons, reasonAsks, type Reasons } from './co
 import { ChangesSinceApproval } from './ChangesSinceApproval'
 import { ApproveNotice } from '../standards/ApproveNotice'
 import { QualityApproveNotice } from '../quality/QualityApproveNotice'
-import { approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, stepsToApprove, type ApprovalProblem, type StepView } from './model'
+import { approvalProblem, approveRevision, completesPhase, REHEARSAL_MISSING_KEYS, restsOnLines, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -45,6 +45,7 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
       <p data-approve-revision={revision ?? ''}>
         {revision === null ? t('specs.approvals.approve.noRevision', { file: step.file }) : t('specs.approvals.approve.revision', { file: step.file, revision })}
       </p>
+      {unwritten(step) && <p data-approve-unwritten="">{t('specs.approvals.approve.unwritten', { file: step.file })}</p>}
       {group && <p data-approve-step={group.id}>{t('specs.approvals.approve.inStep', { step: group.name, done: group.count, required: group.required })}</p>}
       {policy.required > 1 && <p data-approve-count="">{t('specs.approvals.approve.count', { done: step.count, required: policy.required })}</p>}
       <ul className="flex flex-col gap-1">
@@ -56,6 +57,12 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
           {t('specs.approvals.approve.openComments', { count: step.openComments })}
           {policy.blockOnOpenComments && step.openComments > 0 && <span className="text-destructive"> {t('specs.approvals.approve.blocks')}</span>}
         </li>
+        {/* REG-3: it does not keep anyone from approving */}
+        {restsOnLines(step).map(({ state, key, count }) => (
+          <li key={state} className="text-info" data-approve-rests-on={state}>
+            {t(key, { count })}
+          </li>
+        ))}
         {/* RPL-2: the policy asks for a rehearsal in which every check held */}
         {rehearsal && (
           <li data-approve-rehearsal={rehearsal} className={rehearsal === 'held' ? '' : 'text-destructive'}>

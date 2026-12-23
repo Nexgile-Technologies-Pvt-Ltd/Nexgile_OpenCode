@@ -75,6 +75,7 @@ import {
 } from './service.ts'
 import { promptTerms } from '../terms.ts'
 import { promptJobSources, storedJobSourcesOf } from './sources.ts'
+import { openPointsOn } from '../open-points/service.ts'
 import { readJob, type AgentJobRow } from './store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -304,6 +305,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           pastVersions: env.flagEnabled('specs.past_versions', { orgId, userId: job.requestedBy }) && env.flagEnabled('specs.knowledge', { orgId, userId: job.requestedBy }),
           guesses,
           namedSources: await namesSources(env, tx, job, Boolean(kind.takesSources)),
+          openPoints: await namesOpenPoints(env, tx, job, Boolean(kind.takesSources)),
           // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off
           skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: job.requestedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off
@@ -351,6 +353,13 @@ async function namesSources(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, writ
   if (!writes || !job.requestedBy) return false
   const who = { orgId: tx.orgId, userId: job.requestedBy }
   return env.flagEnabled('specs.requirement_sources', who) && env.flagEnabled('specs.knowledge', who) && (await hasReadableKnowledge(tx, job.requestedBy, job.projectId))
+}
+
+/** REG-1: whether a draft or refine is asked to name an open point where its sources contradict each other. */
+async function namesOpenPoints(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, writes: boolean): Promise<boolean> {
+  if (!writes || !job.requestedBy || !env.openPoints) return false
+  const who = { orgId: tx.orgId, userId: job.requestedBy }
+  return openPointsOn(env.openPoints, who.orgId, who.userId) && env.flagEnabled('specs.knowledge', who) && (await hasReadableKnowledge(tx, job.requestedBy, job.projectId))
 }
 
 /**

@@ -905,8 +905,10 @@
   outline-offset: 1px;
 }
 
-/* TRC-1.3: a place with sources: a page and their number, after its text (and after the count of its tests) */
-.spec-editor .spec-source-mark {
+/* TRC-1.3: a place with sources: a page and their number, after its text (and after the count of its tests); SCP-1: the
+   same for the demands it answers */
+.spec-editor .spec-source-mark,
+.spec-editor .spec-demand-mark {
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
@@ -926,11 +928,16 @@
   user-select: none;
   cursor: pointer;
 }
-.spec-editor .spec-source-mark svg { width: 0.75rem; height: 0.75rem; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+.spec-editor .spec-source-mark svg,
+.spec-editor .spec-demand-mark svg { width: 0.75rem; height: 0.75rem; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 .spec-editor .spec-source-mark[data-to-check] { border-color: var(--info-solid); background: var(--info-tint); color: var(--info-text); }
 .spec-editor .spec-source-mark-sign { font-weight: 700; }
-.spec-editor .spec-source-mark:hover { background: var(--foreground-5, transparent); }
-.spec-editor .spec-source-mark:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+/* REG-3: one of the files is a draft or replaced; the words are in its name */
+.spec-editor .spec-source-mark[data-doubtful] { border-color: var(--info-solid); color: var(--info-text); border-style: dashed; }
+.spec-editor .spec-source-mark:hover,
+.spec-editor .spec-demand-mark:hover { background: var(--foreground-5, transparent); }
+.spec-editor .spec-source-mark:focus-visible,
+.spec-editor .spec-demand-mark:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 
 /* EDT-2: the suggestion the review bar shows ("2 / 9"), marked even while the focus is in the bar: one tinted run with
    a line under it across its deleted and inserted parts (a transparent outline shows in forced-colours mode) */

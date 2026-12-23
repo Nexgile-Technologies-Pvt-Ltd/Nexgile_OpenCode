@@ -15,6 +15,8 @@
  * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/sources          specs.knowledgeConnections.createSource (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.preview
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/start                    specs.knowledgeConnections.start
+ * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.get
+ * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.set
  *
  * The customer registers the app or the service account and gives us its credential (docs/adr/0023). A credential goes
  * in and never comes out: no answer holds one. Creating a connection and changing its credential sign in first; what is
@@ -30,6 +32,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { KNOWLEDGE_EXTERNAL_ID_MAX_CHARS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, KNOWLEDGE_SOURCE_URL_MAX_CHARS, KnowledgeSourceName, KnowledgeSourceResult } from './specs-knowledge.ts'
+import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
 
 export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
@@ -217,6 +220,37 @@ export const KnowledgeConnectionList = z.strictObject({ connections: z.array(Kno
 export type KnowledgeConnectionList = z.infer<typeof KnowledgeConnectionList>
 export const KnowledgeConnectionResult = z.strictObject({ connection: KnowledgeConnection })
 export type KnowledgeConnectionResult = z.infer<typeof KnowledgeConnectionResult>
+
+/** REG-3: words of a connection's documents that one answer or one change holds. */
+export const KNOWLEDGE_STATE_WORDS_MAX = 100
+const StateWord = z.string().trim().min(1).max(KNOWLEDGE_STATE_WORD_MAX_CHARS).refine(noControls, { message: 'must not contain control characters' })
+/** What a source's word means here; `none`: it says nothing about whether a document is a draft, valid or replaced. */
+export const KNOWLEDGE_WORD_MEANINGS = ['draft', 'valid', 'replaced', 'none'] as const
+export type KnowledgeWordMeaning = (typeof KNOWLEDGE_WORD_MEANINGS)[number]
+
+/**
+ * REG-3: the words the source uses for the state of its documents (SharePoint's approval states, Confluence's page
+ * statuses and, on Data Center, its labels) and what each means here: those its files here carry, the most used first, and
+ * those somebody mapped.
+ */
+export const KnowledgeConnectionStates = z.strictObject({
+  words: z
+    .array(
+      z.strictObject({
+        word: z.string().max(KNOWLEDGE_STATE_WORD_MAX_CHARS),
+        meaning: z.enum(KNOWLEDGE_WORD_MEANINGS),
+        /** An Admin said what it means; false: it is what the word means by itself. */
+        mapped: z.boolean(),
+        /** Files here that carry it. */
+        files: z.number().int().min(0),
+      }),
+    )
+    .max(2 * KNOWLEDGE_STATE_WORDS_MAX),
+})
+export type KnowledgeConnectionStates = z.infer<typeof KnowledgeConnectionStates>
+/** The whole map; a word that is left out means what it means by itself. Capitals make no difference. */
+export const KnowledgeConnectionStatesBody = z.strictObject({ words: z.array(z.strictObject({ word: StateWord, meaning: z.enum(KNOWLEDGE_WORD_MEANINGS) })).max(KNOWLEDGE_STATE_WORDS_MAX) })
+export type KnowledgeConnectionStatesBody = z.infer<typeof KnowledgeConnectionStatesBody>
 
 /** `keep`: the copied files stay, readable, without a connection; `delete`: they go, with their versions and bytes. */
 export const KnowledgeConnectionDeleteQuery = z.strictObject({ copies: z.enum(['keep', 'delete']) })
@@ -439,6 +473,23 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     params: SourceParams,
     body: KnowledgeSourceStartBody,
     response: KnowledgeSourceResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.states.get': defineRoute({
+    id: 'specs.knowledgeConnections.states.get',
+    method: 'GET',
+    path: `${BASE}/:connectionId/states`,
+    params: ConnectionParams,
+    response: KnowledgeConnectionStates,
+    ...session,
+  }),
+  'specs.knowledgeConnections.states.set': defineRoute({
+    id: 'specs.knowledgeConnections.states.set',
+    method: 'PUT',
+    path: `${BASE}/:connectionId/states`,
+    params: ConnectionParams,
+    body: KnowledgeConnectionStatesBody,
+    response: KnowledgeConnectionStates,
     ...session,
   }),
 } as const

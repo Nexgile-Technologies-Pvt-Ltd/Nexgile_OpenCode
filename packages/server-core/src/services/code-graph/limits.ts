@@ -73,19 +73,45 @@ function readBytes(path: string, read: (path: string) => string): number | null 
   }
 }
 
+/** Where the kernel keeps a container's memory: cgroup v2's names, and v1's (some nodes, and gVisor's sandboxes). */
+const CGROUP_V2 = { max: 'memory.max', current: 'memory.current', stat: 'memory.stat', cache: /^inactive_file (\d+)$/m }
+const CGROUP_V1 = { max: 'memory/memory.limit_in_bytes', current: 'memory/memory.usage_in_bytes', stat: 'memory/memory.stat', cache: /^total_inactive_file (\d+)$/m }
+/** cgroup v1 says "no limit" with the largest number of pages it can count. */
+const NO_LIMIT_BYTES = 2 ** 62
+
+function cgroupLimit(root: string, read: (path: string) => string): { bytes: number; files: typeof CGROUP_V2 } | null {
+  for (const files of [CGROUP_V2, CGROUP_V1]) {
+    let text: string
+    try {
+      text = read(`${root}/${files.max}`)
+    } catch {
+      continue
+    }
+    const bytes = Number(text.trim())
+    return bytes >= 0 && bytes < NO_LIMIT_BYTES ? { bytes, files } : null
+  }
+  return null
+}
+
 /**
  * What the cgroup (the runner's container or VM) can still give, in MB: its limit minus what is in use, where the file
- * cache the kernel can drop does not count. Null without a cgroup v2 limit.
+ * cache the kernel can drop does not count. Null without a limit.
  */
 export function cgroupFreeMb(root = '/sys/fs/cgroup', read: (path: string) => string = path => readFileSync(path, 'utf8')): number | null {
-  const max = readBytes(`${root}/memory.max`, read)
-  const current = readBytes(`${root}/memory.current`, read)
-  if (max === null || current === null) return null
+  const limit = cgroupLimit(root, read)
+  const current = limit && readBytes(`${root}/${limit.files.current}`, read)
+  if (!limit || current === null) return null
   let cache = 0
   try {
-    cache = Number(/^inactive_file (\d+)$/m.exec(read(`${root}/memory.stat`))?.[1] ?? 0)
+    cache = Number(limit.files.cache.exec(read(`${root}/${limit.files.stat}`))?.[1] ?? 0)
   } catch { /* counted as used */ }
-  return Math.max(0, max - Math.max(0, current - cache)) / 1024 / 1024
+  return Math.max(0, limit.bytes - Math.max(0, current - cache)) / 1024 / 1024
+}
+
+/** The memory of the runner's container or VM, in MB; null without a limit. */
+export function cgroupLimitMb(root = '/sys/fs/cgroup', read: (path: string) => string = path => readFileSync(path, 'utf8')): number | null {
+  const limit = cgroupLimit(root, read)
+  return limit && limit.bytes / 1024 / 1024
 }
 
 /** The runner: what its machine has free now, less a reserve for the agent (a machine without a limit is a developer's). */

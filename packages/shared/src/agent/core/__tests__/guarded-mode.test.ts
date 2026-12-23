@@ -374,20 +374,16 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
   it('asks for its own branch pushed any other way, or where the push could go elsewhere', async () => {
     for (const command of [
       `git push -u origin ${BRANCH} && git push origin HEAD:main`,
-      `npm test && git push -u origin ${BRANCH}`,
-      `git push -u origin ${BRANCH}; echo done`,
       `git push origin ${BRANCH}:main`,
       `git push upstream ${BRANCH}`,
       `git push --force origin ${BRANCH}`,
       'git push -u origin nexgile/thread-99999999/someone-else',
       // Only its own worktrees, and only output trimming after it
-      `cd /tmp && git push -u origin ${BRANCH}`,
       `git -C /tmp push -u origin ${BRANCH}`,
-      `cd ${repo}/.. && git push -u origin ${BRANCH}`,
       `cd ${repo} && git push -u origin ${BRANCH} 2>&1 | sh`,
       `git push -u origin ${BRANCH} | tail -f /etc/passwd`,
-      `cd ${repo} && git checkout main && git push -u origin ${BRANCH}`,
-      `cd $(echo ${repo}) && git push -u origin ${BRANCH}`,
+      `cd ${repo} && git reset --hard origin/main && git push -u origin ${BRANCH}`,
+      `git push -u origin ${BRANCH} && git push -u origin ${BRANCH} --force`,
     ]) {
       expect([command, await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]))]).toMatchObject([command, { type: 'prompt', autoModeRisk: 'irreversible' }]);
     }
@@ -409,6 +405,27 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}`), threadOf([]))).toMatchObject({ type: 'prompt' });
     expect(await applyGuardedModeCheck(allow, bash('git push origin HEAD:main'), threadOf(() => { throw new Error('gone'); }))).toMatchObject({ type: 'prompt' });
     expect(asked).toEqual([]);
+  });
+
+  it('sends a landing push that is chained to other commands back to the agent, and asks nobody', async () => {
+    for (const command of [
+      // As DeepSeek wrote it in a cloud run nobody watched, which then waited for a person
+      `cd ${repo} && git status --short && git add src/codes.ts src/codes.test.ts && git commit -q -m "SHOP-2: Add code matching; ignore case\n\nCo-Authored-By: Nexgile Code <code@example.test>" && git log -1 --format=%B && git push -u origin ${BRANCH} 2>&1 | tail -5`,
+      `npm test && git push -u origin ${BRANCH}`,
+      `git push -u origin ${BRANCH}; echo done`,
+      `git commit -qm 'Fix it'\ngit push origin ${BRANCH}`,
+      // Where the shell goes first does not matter: this line does not run
+      `cd /tmp && git push -u origin ${BRANCH}`,
+      `cd ${repo} && git checkout main && git push -u origin ${BRANCH}`,
+      `cd $(echo ${repo}) && git push -u origin ${BRANCH}`,
+    ]) {
+      const result = await applyGuardedModeCheck(allow, bash(command), threadOf([BRANCH]));
+      expect([command, result]).toMatchObject([command, { type: 'block' }]);
+      expect(result.type === 'block' && result.reason).toMatch(new RegExp(`this one alone: git push (-u )?origin ${BRANCH}`));
+    }
+    expect(asked).toEqual([]);
+    // It is no block of the reviewer's: auto mode never pauses for them
+    expect(isAutoModePaused(SESSION)).toBe(false);
   });
 
   it('still reviews the git a thread does every day', async () => {

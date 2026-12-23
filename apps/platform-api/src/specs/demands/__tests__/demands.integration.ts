@@ -325,6 +325,13 @@ describe('answers', () => {
     expect(await numbers('q=%25')).toEqual([])
     expect(await numbers(`sectionId=${all[0]!.sectionId}&state=met`)).toEqual(['1.1'])
     expect(await numbers(`ownerUserId=${P.viewer.userId}`)).toEqual([])
+    // one alone, for a link to it: only while the view and the other filters hold it, and never a demand of another list
+    const id = all.find((d) => d.number === '1.2')!.id
+    expect(await numbers(`demandId=${id}`)).toEqual(['1.2'])
+    expect(await numbers(`demandId=${id}&state=met`)).toEqual([])
+    expect(await demands(at, `view=waiting&demandId=${id}`)).toEqual([])
+    expect(await numbers('demandId=00000000-0000-4000-8000-000000000000')).toEqual([])
+    expect((await w.call(P.viewer, 'GET', `${at.path}/demands?demandId=1.2`)).status).toBe(400)
     const page = DemandPage.parse((await w.call(P.viewer, 'GET', `${at.path}/demands?limit=2`)).body)
     expect({ n: page.items.length, total: page.total }).toEqual({ n: 2, total: 3 })
     expect((await w.call(P.viewer, 'GET', `${at.path}/demands?cursor=nonsense`)).status).toBe(400)

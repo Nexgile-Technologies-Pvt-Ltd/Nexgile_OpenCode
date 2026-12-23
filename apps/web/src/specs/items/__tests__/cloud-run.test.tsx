@@ -10,9 +10,11 @@ import { describe, expect, test } from 'bun:test'
 import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, type CloudRun, type CloudRunOptions } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { afterCreatePath, newWorkspaceRequest, requestedRepository } from '../../../cloud/agents/new-workspace'
+import { returnToFromQuery } from '../../../shell/return-to'
 import { newWorkspacePath } from '../../../cloud/agents/agents-model'
 import {
   activeRunOf,
+  awaitsPullRequest,
   canStop,
   choiceFor,
   costValues,
@@ -120,7 +122,7 @@ function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields
 }
 
 function panel(runs: CloudRun[], overrides: { me?: string; allowed?: readonly string[]; stopping?: boolean } = {}): string {
-  return render(<CloudRunPanelView orgSlug="acme-dev" runs={runs} me={overrides.me ?? ME} allowed={overrides.allowed ?? ALLOWED.editor} now={now} stopping={overrides.stopping} onStop={noop} />)
+  return render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={runs} me={overrides.me ?? ME} allowed={overrides.allowed ?? ALLOWED.editor} now={now} stopping={overrides.stopping} onStop={noop} />)
 }
 
 describe('the Run in cloud button', () => {
@@ -146,7 +148,12 @@ describe('the Run in cloud button', () => {
     expect(state).toEqual({ kind: 'run', disabled: false, reasonKey: null })
     const html = render(<RunInCloudButton state={state} onRun={noop} onView={noop} />)
     expect(html).not.toContain('disabled=""')
-    expect(html).not.toContain('aria-describedby')
+    expect(textOf(html)).toContain(en('specs.cloudRun.button.hint'))
+    expect(html).toContain('bg-accent-solid')
+    // in review the pull request is what to open; running it again stays possible
+    const review = render(<RunInCloudButton state={runButtonState({ status: 'in_review', canWrite: true, activeRunId: null })} onRun={noop} onView={noop} />)
+    expect(review).not.toContain('bg-accent-solid')
+    expect(review).not.toContain('disabled=""')
   })
 })
 
@@ -218,7 +225,9 @@ describe('the dialog', () => {
     // WEB-04's page reads it back: the repository, and where Create goes with the new workspace
     const request = newWorkspaceRequest(href.slice(href.indexOf('?')))
     expect(request).toEqual({ repository: 'acme-dev/specs-demo', returnTo: '/o/acme-dev/specs/NEX/items/NEX-3?runInCloud=1' })
-    const back = afterCreatePath(request.returnTo, WS_A, '/o/acme-dev/agents/w/x')
+    const workspacePage = afterCreatePath(request.returnTo, WS_A, `/o/acme-dev/agents/w/${WS_A}`)
+    expect(workspacePage.startsWith(`/o/acme-dev/agents/w/${WS_A}?returnTo=`)).toBe(true)
+    const back = returnToFromQuery(workspacePage.slice(workspacePage.indexOf('?')))
     expect(back).toBe(`/o/acme-dev/specs/NEX/items/NEX-3?runInCloud=1&workspace=${WS_A}`)
     expect(runInCloudRequest(back.slice(back.indexOf('?')))).toEqual({ open: true, workspaceId: WS_A })
   })
@@ -277,7 +286,35 @@ describe('the run panel', () => {
     expect(html).toContain('data-run-open-thread=""')
     // the heading takes the focus for View run
     expect(html).toMatch(/<h2[^>]*tabindex="-1"/)
-    expect(render(<CloudRunPanelView orgSlug="acme-dev" runs={[]} me={ME} allowed={[]} now={now} onStop={noop} />)).toBe('')
+    expect(render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={[]} me={ME} allowed={[]} now={now} onStop={noop} />)).toBe('')
+  })
+
+  test('an item in review leads to the pull request of its run; one that is done does not', () => {
+    const runs = [run({ status: 'finished', prUrl: 'https://github.com/acme/app/pull/12' })]
+    const view = (inReview: boolean) => render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={runs} me={ME} inReview={inReview} allowed={[]} now={now} onStop={noop} />)
+    expect(view(true)).toMatch(/<a href="https:\/\/github.com\/acme\/app\/pull\/12"[^>]*data-run-review=""[^>]*>Review the pull request</)
+    expect(view(false)).not.toContain('data-run-review')
+  })
+
+  test('a run that waits for the person says so and leads to its thread first; one that works does not', () => {
+    const waiting = panel([run({ status: 'needs_you', finishedAt: null })])
+    expect(textOf(waiting)).toContain(en('specs.cloudRun.panel.needsYou'))
+    expect(waiting).toMatch(/<a[^>]*class="[^"]*bg-accent-solid[^"]*"[^>]*data-run-open-thread=""/)
+    const running = panel([run({ status: 'running', finishedAt: null })])
+    expect(running).not.toContain('data-run-asks')
+    expect(running).not.toMatch(/bg-accent-solid[^>]*data-run-open-thread/)
+    // no thread to answer in: nothing to press for
+    expect(panel([run({ status: 'needs_you', threadId: null })])).not.toContain('data-run-asks')
+  })
+
+  test('a run refused for an untrusted repository leads to the workspace that trusts it, and back to the dialog', () => {
+    const html = panel([run({ status: 'refused', errorCode: 'folder_not_trusted', errorMessage: 'The folder of "specs-demo" is not trusted.', finishedAt: '2026-12-03T11:59:00.000Z' })])
+    const href = /href="([^"]+)"[^>]*data-run-trust=""/.exec(html)?.[1]?.replace(/&amp;/g, '&') ?? ''
+    expect(href.startsWith(`/o/acme-dev/agents/w/${WS_A}?returnTo=`)).toBe(true)
+    expect(returnToFromQuery(href.slice(href.indexOf('?')))).toBe(`/o/acme-dev/specs/NEX/items/NEX-3?runInCloud=1&workspace=${WS_A}`)
+    expect(textOf(html)).toContain(en('specs.cloudRun.panel.trustHint'))
+    expect(panel([run({ status: 'refused', errorCode: 'paused' })])).not.toContain('data-run-trust')
+    expect(panel([run({ status: 'refused', errorCode: 'folder_not_trusted', workspaceName: null })])).not.toContain('data-run-trust')
   })
 
   test('Stop shows to the person who asked and to an Admin or owner of the project, not to another editor', () => {
@@ -314,8 +351,22 @@ describe('the run panel', () => {
     expect(withPr).toContain('href="https://github.com/acme-dev/specs-demo/pull/12"')
     expect(withPr).toContain('rel="noopener noreferrer"')
     expect(textOf(withPr)).toContain('#12')
-    const noPr = panel([run({ status: 'finished', errorMessage: 'Nothing to change.', finishedAt: '2026-12-03T11:59:00.000Z' })])
+    const noPr = panel([run({ status: 'finished', errorMessage: 'Nothing to change.', finishedAt: '2026-12-03T11:58:00.000Z' })])
     expect(textOf(noPr)).toContain(en('specs.cloudRun.panel.noPullRequest', { summary: 'Nothing to change.' }))
+    expect(noPr).not.toContain('data-run-pr-pending')
+  })
+
+  test('a run that just finished says its pull request is looked for, not that there is none', () => {
+    const justNow = run({ status: 'finished', errorMessage: 'Opened PR #12.', finishedAt: '2026-12-03T11:59:30.000Z' })
+    const html = panel([justNow])
+    expect(html).toContain('data-run-pr-pending')
+    expect(textOf(html)).toContain(en('specs.cloudRun.panel.pullRequestPending'))
+    expect(html).not.toContain('data-run-no-pr')
+    expect(awaitsPullRequest(justNow, now)).toBe(true)
+    expect(awaitsPullRequest(justNow, now + 60_000)).toBe(false)
+    expect(awaitsPullRequest({ ...justNow, prUrl: 'https://github.com/acme-dev/specs-demo/pull/12' }, now)).toBe(false)
+    expect(awaitsPullRequest({ ...justNow, mode: 'chat' }, now)).toBe(false)
+    expect(awaitsPullRequest({ ...justNow, status: 'stopped' }, now)).toBe(false)
   })
 
   test('earlier runs are listed, and a deleted workspace or person is named so', () => {
@@ -354,7 +405,7 @@ describe('WEB-04 opened from the dialog', () => {
     expect(newWorkspaceRequest('?repository=acme')).toEqual({ repository: null, returnTo: null })
     expect(newWorkspaceRequest('')).toEqual({ repository: null, returnTo: null })
     expect(afterCreatePath(null, WS_A, '/o/acme-dev/agents/w/a')).toBe('/o/acme-dev/agents/w/a')
-    expect(afterCreatePath('/o/acme-dev/specs/NEX/items/NEX-3', WS_A, '/x')).toBe(`/o/acme-dev/specs/NEX/items/NEX-3?workspace=${WS_A}`)
+    expect(returnToFromQuery(afterCreatePath('/o/acme-dev/specs/NEX/items/NEX-3', WS_A, '/x').slice(2))).toBe(`/o/acme-dev/specs/NEX/items/NEX-3?workspace=${WS_A}`)
     expect(runInCloudHref('acme-dev', 'NEX', 'NEX-3')).toBe('/o/acme-dev/specs/NEX/items/NEX-3?runInCloud=1')
     expect(runInCloudRequest('?runInCloud=1&workspace=not-an-id')).toEqual({ open: true, workspaceId: null })
     expect(runInCloudRequest('?workspace=x')).toEqual({ open: false, workspaceId: null })

@@ -28,9 +28,11 @@ import {
   createConnection,
   getConnection,
   getConnections,
+  getConnectionStates,
   pauseConnection,
   removeConnection,
   resumeConnection,
+  setConnectionStates,
   updateConnection,
   type ConnectionCaller,
 } from './service.ts'
@@ -198,6 +200,24 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
         const { source, started } = await startSource(orgScope(ctx).tx, choosing, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body)
         if (started) ctx.log.info('Knowledge source started', { event: 'knowledge.source_started', source_id: source.id, project_id: source.projectId, kind: source.kind })
         return { source }
+      },
+    },
+
+    'specs.knowledgeConnections.states.get': {
+      authz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return getConnectionStates(orgScope(ctx).tx, params.connectionId)
+      },
+    },
+
+    'specs.knowledgeConnections.states.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        return setConnectionStates(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body)
       },
     },
   }

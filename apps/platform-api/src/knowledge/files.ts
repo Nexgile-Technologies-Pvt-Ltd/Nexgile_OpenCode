@@ -32,6 +32,7 @@ import { forgetProposalsOf, provenBy } from './proofs.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
+import { forgetState, readState, STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
 import { copiesOn } from './copies/switch.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
@@ -75,7 +76,7 @@ export interface KnowledgeContext {
   onLimit?: (limit: string) => void
 }
 
-export interface FileRow {
+export interface FileRow extends StateRow {
   id: string
   projectId: string | null
   name: string
@@ -182,6 +183,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     attachedTo: r.attachedTo && r.attachedToName ? { id: r.attachedTo, name: r.attachedToName } : null,
     attachedFiles: r.attachedFiles,
     replacedBy: r.replacedBy && r.replacedByName ? { id: r.replacedBy, name: r.replacedByName } : null,
+    documentState: stateJson(r, r.replacedBy !== null),
   }
 }
 
@@ -209,7 +211,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName"
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -560,7 +562,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName"
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -694,6 +696,8 @@ export async function updateFile(
     // REG-2: other files are there to be like it
     await compareAgain(tx, fileId)
   }
+  // REG-3: a name can say that the file is a draft
+  if (renamed && file.status === 'ready') await readState(tx, fileId)
   // KB-3: the document's title is the note's name
   if (renamed && file.documentId) {
     await tx.named('knowledge.documents.rename')`
@@ -762,6 +766,7 @@ export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId
     update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`
   await forgetCopies(tx, fileId)
+  await forgetState(tx, fileId)
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
   // TRC-1: the requirements that rest on the file keep the name it had, with the words they quote
   await tx.named('knowledge.requirement_sources.name')`

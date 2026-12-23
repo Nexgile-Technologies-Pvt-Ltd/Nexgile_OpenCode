@@ -4,3 +4,5 @@
  */
 export * from './repo-code-indexes.ts'
 export * from './agent-job-checkout.ts'
+export * from './folder-changes.ts'
+export * from './room.ts'

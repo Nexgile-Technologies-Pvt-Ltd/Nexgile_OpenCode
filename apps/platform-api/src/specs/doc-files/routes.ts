@@ -16,6 +16,7 @@ import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { specsCheckOf } from '../authz.ts'
 import { storageOrigins } from '../attachments.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from '../http.ts'
+import type { DocumentFileRequest } from './collect.ts'
 import { DOCUMENT_FILES_FLAG, documentProject, fileToDownload, MAKE_ATTEMPTS, MAKE_JOB, makeFile, readFile, requestFile, SWEEP_EVERY_SECONDS, SWEEP_JOB, sweepFiles, type DocumentFilesEnv } from './files.ts'
 import { putWordTemplate, readWordTemplate, removeWordTemplate, type TemplateEnv } from './template.ts'
 
@@ -58,7 +59,7 @@ export function documentFileHandlers(deps: AppDeps): Handlers<typeof SPECS_DOCUM
       rateLimit: FILES,
       audit: { none: NOT_AUDITED },
       async handle(ctx, { params, body }) {
-        return requestFile(orgScope(ctx).tx, env, actorOf(ctx).userId, params.projectId, body)
+        return requestFile(orgScope(ctx).tx, env, actorOf(ctx).userId, params.projectId, body as DocumentFileRequest)
       },
     },
 

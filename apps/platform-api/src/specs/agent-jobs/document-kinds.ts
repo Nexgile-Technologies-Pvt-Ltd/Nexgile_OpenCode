@@ -18,6 +18,9 @@
  * each place of the document rests on. Every quote is looked for in its file as the person who asked
  * (`plannedSources`); those found go with the suggestion that holds their place and count once it is accepted, and the
  * others are left out and counted in the log, so an invented quote never becomes a link.
+ * REG-1: there too, while `specs.open_points` is on, the prompt asks for an `open-points` block where two sources cannot
+ * both hold. Each becomes a proposed point of the project (`proposePoint`: the words of every side are looked for as the
+ * person who asked), and its key takes the place of the agent's number in the document before the suggestions are made.
  *
  * IMP-3: while `specs.rule_states` is on, a requirements or bugfix document's prompt lists the rules of the features the
  * spec changes, and what the answer says its criteria do to them (`specAgentRuleChanges`) becomes proposals that a
@@ -28,13 +31,15 @@
  * `design.write`, a task list `work_items.write`; a steering document none), as the person who asked may read it.
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_JOB_LIMITS, SUGGESTION_LIMITS, type AgentJobErrorCode, type AgentJobTarget } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, openPointKey, SUGGESTION_LIMITS, type AgentJobErrorCode, type AgentJobTarget } from '@nexgile/platform-client'
 import {
   buildSpecAgentJobPrompt,
   specAgentRuleActionOf,
   specAgentSourceCitations,
   parseSpecAgentGuesses,
   parseSpecAgentNamedSources,
+  parseSpecAgentOpenPoints,
+  withOpenPointKeys,
   isAmbiguousAnchor,
   resolveSourceAnchor,
   sourceAnchorsOf,
@@ -60,10 +65,13 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { RULE_CHANGES_PROMPT_RULES } from '@nexgile/spec-model/feature-rules'
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../../http/errors.ts'
-import { authorizeSpecs } from '../authz.ts'
+import { stateNote, withStateNote } from '../../knowledge/states/note.ts'
+import { authorizeSpecs, findLiveProject } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
 import { createThread, type CommentActor } from '../comments.ts'
 import { checkNamedSources, sourcesByPart, type RefusedSource } from '../requirement-sources.ts'
+import { proposePoint } from '../open-points/agent.ts'
+import { openPointsOn, SidesRefused } from '../open-points/service.ts'
 import { proposeRuleChanges, rulesForDrafting } from '../feature-rules.ts'
 import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
 import { placeHunk, planSuggestions, type SelectionQuote, type SuggestionPlan } from './block-diff.ts'
@@ -175,6 +183,8 @@ interface DocumentJobContext {
   guesses?: boolean
   /** TRC-1: the prompt asked for the sources of the text. */
   namedSources?: boolean
+  /** REG-1: the prompt asked to name open points where sources contradict each other. */
+  openPoints?: boolean
   /** IMP-3: the rules the prompt listed, in its order (their rows' ids). */
   ruleIds?: string[]
 }
@@ -267,6 +277,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.guesses ? { guesses: true } : {}),
         // TRC-1: which words of which knowledge file its text rests on
         ...(ctx.namedSources ? { namedSources: true } : {}),
+        // REG-1: two sources that cannot both hold are named, not chosen between
+        ...(ctx.openPoints ? { openPoints: true } : {}),
         // SSK-2.2: the team's writing rules for the target's kind
         ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job.projectId, job.requestedBy, job.target) } : {}),
         // DSI-4: the team's words for what the documents are about
@@ -285,6 +297,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(sourceTitles.length > 0 ? { sourceTitles } : {}),
         ...(ctx.guesses ? { guesses: true } : {}),
         ...(ctx.namedSources ? { namedSources: true } : {}),
+        ...(ctx.openPoints ? { openPoints: true } : {}),
         ...(rules.length > 0 ? { ruleIds: rules.map((r) => r.id) } : {}),
       }
       const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
@@ -304,10 +317,12 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       const context = raw as DocumentJobContext
       const parsed = explainSpecAgentDocumentReply(result.reply)
       if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
-      const planned = planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) })
+      // REG-1: the open points it names get their keys before the text is compared
+      const markdown = context.openPoints ? withOpenPointKeys(parsed.markdown, await proposeDraftedPoints(env, job, result.reply, context)) : parsed.markdown
+      const planned = planSuggestions({ base: context.base, reply: markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) })
       // GRN-6.2: a guess is about text the agent wrote, so only an answer that changed something has any
       const guesses = context.guesses ? parseSpecAgentGuesses(result.reply) : []
-      await proposeDraftedRuleChanges(env, job, result.reply, parsed.markdown, context)
+      await proposeDraftedRuleChanges(env, job, result.reply, markdown, context)
       if (planned.suggestions.length === 0) return { suggestionCount: 0, skippedCount: planned.skipped }
       // GRN-6.1: a suggestion that cites the person's sources says which in its note
       const titles = context.sourceTitles ?? []
@@ -322,13 +337,55 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
               }),
             }
       const named = context.namedSources ? parseSpecAgentNamedSources(result.reply) : []
-      const sourced = named.length > 0 ? await plannedSources(env, job, { markdown: parsed.markdown, kind: context.editorKind }, plan, named) : null
+      const sourced = named.length > 0 ? await plannedSources(env, job, { markdown, kind: context.editorKind }, plan, named) : null
       const { outcome: written, sources: kept } = await writeBlockSuggestions(env, job, result, context.documentId, sourced?.plan ?? plan)
       if (sourced) env.logger.info('Agent job: sources named', { event: 'specs.agent_job.sources', job_id: job.id, org_id: job.orgId, named: named.length, kept, unplaced: sourced.unplaced, refused: problemCounts(sourced.refused) })
       if ('error' in written || written.suggestionCount === 0 || guesses.length === 0) return written
       return { ...written, guessCount: await writeGuessComments(env, job, result, context.documentId, guesses) }
     },
   }
+}
+
+/**
+ * REG-1: the contradictions of the answer, each a proposed point about the spec (or the steering document), written by
+ * the agent for the person who asked, and the key each got by the agent's own number. A point about the same passages is
+ * named in its place, whatever became of it; one with words its sources do not have, or that the project has no room
+ * for, gets no key. Points never fail the job: the draft itself is what was asked for.
+ */
+async function proposeDraftedPoints(env: AgentJobsEnv, job: AgentJobRow, reply: string, context: DocumentJobContext): Promise<Map<number, string>> {
+  const keys = new Map<number, string>()
+  const { openPoints } = env
+  const userId = job.requestedBy
+  if (!openPoints || !userId || !openPointsOn(openPoints, job.orgId, userId) || !env.flagEnabled('specs.knowledge', { orgId: job.orgId, userId })) return keys
+  const named = parseSpecAgentOpenPoints(reply)
+  if (named.length === 0) return keys
+  const actor = job.automationId ? { userId, source: 'automation' as const, sourceRef: `automation:${job.automationId}` } : { userId, source: 'agent' as const, sourceRef: `agent-job:${job.id}` }
+  const sourceRef = job.automationId ? { automationId: job.automationId, agentRunId: job.id } : { agentRunId: job.id }
+  const counts = { proposed: 0, there: 0, refused: 0, left_out: 0 }
+  for (const point of named) {
+    try {
+      const made = await env.db.withOrg(
+        job.orgId,
+        async (tx) => {
+          await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.comment', { projectId: job.projectId })
+          const project = await findLiveProject(tx, job.projectId)
+          if (!project) throw new ApiError('not_found')
+          return proposePoint(tx, openPoints, { userId }, actor, project, { ...point, links: [job.specId ? { specId: job.specId } : { documentId: context.documentId }], sourceRef })
+        },
+        { userId, name: 'specs.agent_jobs.open_point' },
+      )
+      keys.set(point.n, openPointKey(made.number))
+      counts[made.result === 'proposed' ? 'proposed' : 'there']++
+    } catch (err) {
+      if (err instanceof SidesRefused) counts.refused++
+      else {
+        counts.left_out++
+        env.logger.warn('Agent job: an open point was left out', { event: 'specs.agent_job.open_point_failed', job_id: job.id, org_id: job.orgId, error_code: err instanceof ApiError ? err.code : 'error' })
+      }
+    }
+  }
+  env.logger.info('Agent job: open points named', { event: 'specs.agent_job.open_points', job_id: job.id, org_id: job.orgId, named: named.length, ...counts })
+  return keys
 }
 
 /** How many of the refused sources had each problem, for a log line. */
@@ -448,6 +505,23 @@ async function automationNameOf(env: AgentJobsEnv, orgId: string, automationId: 
 }
 
 /**
+ * REG-3: which files the prompt quoted are drafts or replaced, for an answer that does not say what rests on what. One that
+ * names its files has this under each suggestion instead (`storeCreated`).
+ */
+async function draftsAtHand(env: AgentJobsEnv, job: AgentJobRow): Promise<string | null> {
+  return env.db.withOrg(
+    job.orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.agent_jobs.quoted_files')<{ id: string }>`
+        select distinct f.id from agent_jobs j cross join lateral jsonb_array_elements(coalesce(j.knowledge_used, '[]'::jsonb)) as u (used) join knowledge_files f on f.id = (u.used ->> 'fileId')::uuid and f.org_id = j.org_id
+        where j.id = ${job.id} and j.org_id = ${tx.orgId} and f.status <> 'deleted'`
+      return rows.length > 0 ? stateNote(tx, rows.map((r) => r.id), 'at_hand') : null
+    },
+    { name: 'specs.agent_jobs.drafts_at_hand' },
+  )
+}
+
+/**
  * SAG-01 step 6: the planned whole-block suggestions written into the live document as the agent's (actor: the person
  * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
  * `automation:<id>`, with the job's run kept), within the document's pending cap. `ids[i]` is the record of the
@@ -491,6 +565,7 @@ export async function writeBlockSuggestions(
           sourceDetails: { automationId: job.automationId, ...(await automationNameOf(env, job.orgId, job.automationId, job.id)), agentRunId: job.id, ...model },
         }
       : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
+  const drafts = plan.suggestions.some((p) => p.sources) ? null : await draftsAtHand(env, job)
   const own = new Set<string>()
   let made = 0
   let skipped = plan.skipped
@@ -502,7 +577,7 @@ export async function writeBlockSuggestions(
           const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
           return at ? { ...at, markdown: planned.markdown } : null
         },
-        ...(planned.note ? { note: planned.note } : {}),
+        ...(planned.note || drafts ? { note: withStateNote(planned.note ?? null, drafts, SUGGESTION_LIMITS.noteChars)! } : {}),
         ...(planned.sources ? { sources: planned.sources } : {}),
       })
       if ('row' in out) {

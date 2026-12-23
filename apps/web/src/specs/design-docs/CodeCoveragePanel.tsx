@@ -6,7 +6,8 @@
  * repository's head; the server keeps the trees). Under the bar: what is not counted, by reason, with the files' names on
  * demand, and a note when many files are of unknown type (CIX-1, LeftOutFiles.tsx). A repository whose figure changed
  * because copied libraries and generated files are left out says once how much is no longer counted, with a link to the
- * project's setting, until someone who may change that setting puts the note away (CIX-5). A repository that cannot be read says why beside the others, and the
+ * project's setting, until someone who may change that setting puts the note away (CIX-5). One that the code search holds
+ * in part says how much, with the folders that come first (RPO-6). A repository that cannot be read says why beside the others, and the
  * panel says when coverage is paused (`specs.repo_sync` off) or the project has no repository.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -17,10 +18,11 @@ import { formatNumber, formatPercent } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { PartlyIndexed } from '../code/IndexedPart'
 import { unknownFiles, type LeftOutRow } from '../code/left-out'
 import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { codeFoldersPath, projectSettingsPath } from '../paths'
+import { codeAreasPath, codeFoldersPath, projectSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { LeftOutFiles, ManyUnknownNote, type ReadLeftOutFiles } from './LeftOutFiles'
 
@@ -56,10 +58,12 @@ function Bar({ covered, files }: { covered: number; files: number }) {
 /** Reads the names of the files one row of a repository's `leftOut` counts. */
 export type ReadRepositoryLeftOut = (repositoryId: string, row: LeftOutRow) => ReturnType<ReadLeftOutFiles>
 
-/** What someone who may change the project's repositories can do about the note; null for everyone else. */
+/** What someone who may change the project's repositories can do about a repository's notes; null for everyone else. */
 export interface NoteActions {
   /** The setting's address. */
   href: string
+  /** The address of the folders that are indexed first (RPO-6). */
+  areasHref: string
   /** Puts the note away for everyone; the caller reports a failure. */
   dismiss(repositoryId: string): Promise<void>
 }
@@ -129,6 +133,7 @@ function RepositoryPanel({ repo, readLeftOut, note }: { repo: RepositoryCoverage
             <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.commit', { branch: repo.defaultBranch ?? 'main', sha: repo.commitSha.slice(0, 7) })}</p>
           )}
           {repo.truncated && <p className="text-label-sm">{t('specs.designDocs.coverage.truncated')}</p>}
+          {repo.partlyIndexed && <PartlyIndexed part={repo.partlyIndexed} chooseHref={note?.areasHref ?? null} />}
           {repo.files > 0 && (
             <>
               <table className="w-full border-collapse text-left text-label-sm" data-coverage-folders="">
@@ -256,6 +261,7 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
       canManage
         ? {
             href: codeFoldersPath(orgSlug, projectKey),
+            areasHref: codeAreasPath(orgSlug, projectKey),
             async dismiss(repositoryId) {
               await client.call('specs.codeRules.noteSeen', { params: { orgId, projectId, repositoryId } })
               setState(now => (now.status === 'ready' ? { status: 'ready', coverage: withoutNote(now.coverage, repositoryId) } : now))

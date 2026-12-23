@@ -307,13 +307,14 @@ async function indexed(f: Fixture, b: Built, off = false): Promise<{ paths: Set<
   const status = indexes.status()[0]!
   expect(status.lastError).toBeUndefined()
   indexes.dispose()
-  let saved: { files: Array<{ p: string }> } | undefined
+  // the stored index: a line about it, then one for each file (RPO-6)
+  let saved: Array<{ p: string }> | undefined
   for (let i = 0; i < 200 && !saved; i++) {
     const file = readdirSync(cacheDir).find((n) => n.endsWith('.json'))
-    if (file) saved = JSON.parse(readFileSync(join(cacheDir, file), 'utf8')) as typeof saved
+    if (file) saved = readFileSync(join(cacheDir, file), 'utf8').trimEnd().split('\n').slice(1).map((line) => JSON.parse(line) as { p: string })
     else await Bun.sleep(10)
   }
-  const paths = new Set(saved!.files.map((x) => x.p))
+  const paths = new Set(saved!.map((x) => x.p))
   expect(paths.size).toBe(status.fileCount)
   return { paths, groups: status.leftOut!.groups, read: read! }
 }

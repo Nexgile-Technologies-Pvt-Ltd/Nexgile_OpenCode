@@ -62,6 +62,7 @@ export const FLAG_KEYS = [
   'specs.knowledge_passwords',
   'specs.knowledge_long_files',
   'specs.knowledge_copies',
+  'specs.knowledge_states',
   'specs.knowledge_previews',
   'specs.knowledge_documents',
   'specs.knowledge_drawings',
@@ -117,6 +118,7 @@ export const FLAG_KEYS = [
   'specs.security_findings',
   // CIX-5: copied libraries and generated files are not a repository's own code
   'specs.code_rules',
+  'specs.code_areas',
   'specs.gitlab_code',
   'specs.gitlab_pushes',
   'specs.hosted_model',

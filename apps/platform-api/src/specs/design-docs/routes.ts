@@ -20,7 +20,8 @@
  * 403, and a repository GitHub cannot read answers why beside the others' counts, so the panel always has an answer.
  * CIX-1's Show files (`specs.designDocs.coverageLeftOut`, the same permission and limit) names at most 200 of the files
  * one row of its `leftOut` counts; it answers like the path picker (403 while the switch is off, 503 for GitHub).
- * CIX-5's folder choices of a repository (`specs.codeRules.*`) are in code-rules-routes.ts.
+ * CIX-5's folder choices of a repository (`specs.codeRules.*`) are in code-rules-routes.ts, RPO-6's folders that are
+ * indexed first (`specs.codeAreas.*`) in code-areas-routes.ts.
  *
  * RPO-1's check of links that are missing in the document's own repository (`specs.designDocs.elsewhere`,
  * `specs.document.suggest` on the project; elsewhere.ts) looks in the project's other repositories and suggests what it
@@ -50,6 +51,7 @@ import { hostUnavailable } from '../repo-sync/host-refusals.ts'
 import { repoSyncHost } from '../repo-sync/hosts.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
+import { codeAreaHandlers } from './code-areas-routes.ts'
 import { codeRuleHandlers } from './code-rules-routes.ts'
 import { projectCoverage, projectLeftOut, type CoverageEnv } from './coverage.ts'
 import { checkElsewhere, missingHere } from './elsewhere.ts'
@@ -127,13 +129,13 @@ export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
   }
 }
 
-/** RPO-2.1: the job that reads the file lists of repositories whose host gives them in pages (tree-store.ts). */
+/** RPO-2.1 and RPO-6: the job that reads the file lists that a host does not give in one call (tree-store.ts). */
 export function treeReadDeps(deps: AppDeps): TreeReadJobDeps {
   const gitlab = gitlabCode(deps)
   return {
     env: () => ({ db: deps.db, now: deps.now, logger: deps.logger }),
     host: repoSyncHost(deps, 'spec_link_check'),
-    enabled: (orgId, repo) => deps.flags.isEnabled('specs.repo_sync', { orgId }) && repo.provider === 'gitlab' && gitlab(orgId),
+    enabled: (orgId, repo) => deps.flags.isEnabled('specs.repo_sync', { orgId }) && (repo.provider === 'gitlab' ? gitlab(orgId) : deps.flags.isEnabled('specs.code_areas', { orgId })),
     queueChecks: (tx, o) => queueChecksOfTree(deps.db, tx, o),
   }
 }
@@ -144,6 +146,7 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
   const integrationSheets = (orgId: string) => deps.flags.isEnabled('specs.integration_sheets', { orgId })
   return {
     ...codeRuleHandlers(deps, () => coverageEnv(deps)),
+    ...codeAreaHandlers(deps, () => coverageEnv(deps)),
 
     'specs.designDocs.list': {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },

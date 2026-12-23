@@ -85,6 +85,11 @@ import {
   type GivenApproval,
 } from '@nexgile/spec-model/approval-steps'
 import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState, reopenPhase, SpecGateError, type SpecWorkflowState } from '@nexgile/spec-model/flows'
+import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
+import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { hasOwnText } from '@nexgile/spec-model/starter-text'
+import type { SpecDocKind, SpecType } from '@nexgile/spec-model/types'
 import { orgScope } from '../authz/authorize.ts'
 import { guestDocument, type GuestDocument } from '../authz/guest.ts'
 import type { FlagKey } from '../flags/registry.ts'
@@ -122,8 +127,10 @@ import type { ContractsEnv } from './contracts/compare.ts'
 import { guestApprovers, guestPhases, guestSigner } from './guests/approvers.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
 import { rehearsalState } from './rehearsals.ts'
+import { draftSourcesOf, type RestsOn } from './requirement-sources.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
+import { projectWritingStandard } from './templates.ts'
 
 /** Step 10: approve, withdraw, Finish and reopen, 30 a minute per person (each route its own count). */
 export const APPROVAL_CALLS: RateLimitRule = { key: 'user', limit: APPROVAL_LIMITS.perMinute, windowSeconds: 60 }
@@ -1478,8 +1485,31 @@ async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice | Ste
 
 // ---- reads ----
 
+/**
+ * Whether the document of `phase` still holds what the spec was created with: never edited, and nothing in it but the
+ * template's headings, hints and placeholders. Approving it would approve an empty document, so the page offers writing
+ * it first.
+ */
+async function stillStarter(tx: OrgTx, specId: string, phase: string): Promise<boolean> {
+  const [doc] = await tx.named('specs.approvals.starter')<{ projectId: string; title: string; type: SpecType; markdown: string }>`
+    select s.project_id as "projectId", s.title, s.type, left(d.markdown, 65536) as markdown
+    from spec_documents d join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.kind = ${phase} and d.deleted_at is null and d.revision = 1`
+  if (!doc) return false
+  if (findTemplatePlaceholders(doc.markdown).length > 0) return true
+  const kind = phase as SpecDocKind
+  // LNG-3: in every language, since the project's may have been another one when the spec was made
+  const starters = SPEC_LANGUAGES.map((language) => buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { language }))
+  // RPL-2: a spec that moves data starts with criteria and tasks of its own, numbered as the project writes them
+  if (doc.type === 'feature') {
+    const standard = await projectWritingStandard(tx, doc.projectId)
+    for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument(kind, doc.title, undefined, doc.type, undefined, undefined, { standard, language, starter: 'data_migration' }))
+  }
+  return !hasOwnText(doc.markdown, starters)
+}
+
 /** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction). */
-export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string): Promise<SpecApprovals> {
+export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string, opts: { sources?: boolean } = {}): Promise<SpecApprovals> {
   const spec = await lockSpec(tx, specId, { forUpdate: false })
   const workflow = spec.workflow
   const gated = isGatedFlow(workflow.flow)
@@ -1500,6 +1530,9 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
       (select count(*)::int from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.id and s.status = 'pending') as suggestions,
       (select count(*)::int from spec_comment_threads c where c.org_id = d.org_id and c.document_id = d.id and c.status = 'open') as comments
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
+  const starter = gated && cur ? await stillStarter(tx, specId, cur) : false
+  // REG-3: what rests on a draft or a replaced file
+  const restsOn = opts.sources ? await draftSourcesOf(tx, actor, docs.map((d) => d.id)) : new Map<string, RestsOn>()
   const flow = (gated ? flowPhases(workflow.flow) : []) as SpecPhase[]
   const standings = new Map(flow.map((phase) => [phase, standingFrom(spec.approvalPolicy, phase, open.filter((a) => a.phase === phase))]))
   const phases = gated
@@ -1527,8 +1560,10 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
           approvedByMe: mine.length > 0,
           mayFinish: state === 'current' && canApprove && approvals.length > 0 && now.progress.complete,
           revision: doc ? doc.revision : null,
+          ...(state === 'current' ? { starter } : {}),
           pendingSuggestions: count?.suggestions ?? 0,
           openComments: count?.comments ?? 0,
+          ...(doc && restsOn.has(doc.id) ? { restsOn: restsOn.get(doc.id)! } : {}),
           ...(phase === 'design' && docs.some((d) => d.kind === 'contract')
             ? {
                 contracts: docs
@@ -1755,7 +1790,7 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const out = await readApprovals(orgScope(ctx).tx, approvalActorOf(ctx), params.specId)
+        const out = await readApprovals(orgScope(ctx).tx, approvalActorOf(ctx), params.specId, { sources: deps.flags.isEnabled('specs.requirement_sources', { orgId: params.orgId }) })
         return out
       },
     },

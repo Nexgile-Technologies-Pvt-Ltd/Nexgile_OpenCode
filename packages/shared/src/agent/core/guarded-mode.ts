@@ -321,6 +321,23 @@ export function isOwnBranchPush(command: string, own: ThreadOwnBranches, dir: st
 }
 
 /**
+ * The landing push of a line that chains it to other commands (`git add … && git commit … && git
+ * push -u origin <branch>`, as DeepSeek writes it), when nothing else on the line needs a person:
+ * the agent is told to run it alone, where the reviewer decides it, instead of a cloud run waiting
+ * for hours for someone to allow a push it may make. Null for any other line. It never lets a
+ * command run, so a cut inside a quoted text is harmless.
+ */
+export function chainedOwnBranchPush(command: string, own: ThreadOwnBranches, dir: string | undefined): string | null {
+  if (!dir) return null;
+  const parts = command.split(/(&&|;|\n)/);
+  const at = parts.findIndex(part => isOwnBranchPush(part, own, dir));
+  if (at < 0 || parts.every((part, i) => i === at || !part.trim())) return null;
+  const rest = parts.map((part, i) => (i === at ? ' true ' : part)).join('');
+  if (destructiveGit(rest, { platform: process.platform, cwd: dir, homeDir: homedir(), gitAlias: gitAliasIn })) return null;
+  return parts[at]!.trim();
+}
+
+/**
  * Whether anyone can answer a prompt in the session (automations, task runs and hidden sessions
  * cannot). Also Plan's `PreToolUseInput.canAsk`: it asks only when someone can.
  */
@@ -390,6 +407,14 @@ export async function applyGuardedModeCheck(
     const cwd = call.workingDirectory ?? ctx.workspaceRootPath;
     if (own && destructiveGit(call.command, { platform: process.platform, cwd, homeDir: homedir(), gitAlias: gitAliasIn })
       && !isOwnBranchPush(call.command, own, cwd)) {
+      const push = chainedOwnBranchPush(call.command, own, cwd);
+      if (push) {
+        ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (its own branch's push is chained to other commands)`);
+        return {
+          type: 'block',
+          reason: `Nothing on this line ran. A push of this thread's own branch needs no approval, but only as a command of its own. Run the other commands first, then this one alone: ${push}`,
+        };
+      }
       return leave('irreversible', DESTRUCTIVE_GIT_NOTE);
     }
   }
