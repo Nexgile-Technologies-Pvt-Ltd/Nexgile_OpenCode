@@ -828,6 +828,16 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/requirement-sources.ts (a new source of the kind config_row), mcp/tools/read-config-tables.ts and specs/source-changes/switch.ts (what is shown as changed), per organisation',
   },
   {
+    key: 'specs.test_evidence',
+    description:
+      'Tests as evidence for rules (DBR-7): whether lines of code that a rule names stand in a test, and whether that test runs. While off, lines of a test are evidence like other lines of code: a switched-off test is not refused and nothing new is stored of it. What is stored stays and is shown, so a rule that only a switched-off test speaks for stays without evidence.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/rule-evidence/env.ts (what is refused and stored, per organisation), used by specs/rule-evidence/check.ts, jobs.ts and pushes.ts',
+  },
+  {
     key: 'specs.publishing',
     description:
       'Approved specs published as pages in Confluence or files in SharePoint (SRC-17): while off, nothing is written there, no place to publish to is added or checked, no project chooses one and no spec is published by hand (403 feature_disabled). The pages that are there stay as they are, a place can still be removed and a project can still turn publishing off. What is approved meanwhile is published when it is on again.',

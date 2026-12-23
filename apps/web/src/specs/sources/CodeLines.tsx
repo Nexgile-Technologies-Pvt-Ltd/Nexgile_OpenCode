@@ -2,7 +2,7 @@
  * RUL-1: lines of code in the Sources tab: where they stand, the lines, and what is known of them. Lines that a push
  * changed are shown with what stands in their place now, side by side where there is room for it (the panel is narrow on
  * most screens: then one above the other); the lines that differ have a sign, a colour and nothing else to tell them
- * apart by sight alone. A reader who may edit the document says there that the rule still holds (**Still right**).
+ * apart by sight alone. Of lines of a test it says so (DBR-7), and when that test is switched off. A reader who may edit the document says there that the rule still holds (**Still right**).
  */
 import { useTranslation } from 'react-i18next'
 import type { RequirementSourceCode } from '@nexgile/platform-client'
@@ -72,6 +72,11 @@ export function CodeLines({ code, onStillRight, busy }: CodeLinesProps) {
       {code.part && (
         <p className="min-w-0 break-words" dir="auto" data-source-part="">
           {code.part}
+        </p>
+      )}
+      {code.test && (
+        <p className={code.test === 'off' ? 'font-medium' : undefined} data-source-test={code.test}>
+          {t(code.test === 'off' ? 'specs.sources.code.testOff' : 'specs.sources.code.test')}
         </p>
       )}
       {state && (

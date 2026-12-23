@@ -314,7 +314,7 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     const isTest = isTestPath(n.path) && (env.testsOn?.(orgId) ?? true)
     const off = isTest ? switchedOff(n.path, file.lines, range.from, range.to) : null
     if (off && !env.keepsTestsThatAreOff) return { refused: { problem: 'test_off', places: [{ from: off.line, to: off.line }] } }
-    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', test: isTest ? (off ? 'off' : 'on') : null, checkedAt: new Date(env.now()), seen: !n.commit } }
+    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', ...(isTest ? { test: off ? ('off' as const) : ('on' as const) } : {}), checkedAt: new Date(env.now()), seen: !n.commit } }
   }
 
   try {

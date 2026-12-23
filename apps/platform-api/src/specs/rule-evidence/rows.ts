@@ -102,6 +102,14 @@ export function codeLinesUrl(repo: CodeRepositoryAddress, code: { path: string; 
   return code.commit ? filePage(repo, { path: code.path, commit: code.commit, from: code.lineFrom, to: code.lineTo }) : null
 }
 
+/** The lines of a checked piece on its host, for what is no source of a document (DBR-7: a side of an open point). */
+export async function codeUrl(tx: OrgTx, projectId: string, code: Pick<CheckedCode, 'repositoryId' | 'path' | 'lineFrom' | 'lineTo' | 'commit'>): Promise<string | null> {
+  const [repository] = await tx.named('specs.rule_evidence.address')<CodeRepositoryAddress>`
+    select r.provider, ${repositoryUrlSql(tx)} as "htmlUrl" from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.id = ${code.repositoryId}::uuid`
+  return repository ? codeLinesUrl(repository, code) : null
+}
+
 /** The code of these sources, by the source's id. */
 export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<Map<string, RequirementSourceCode>> {
   if (sourceIds.length === 0) return new Map()

@@ -214,7 +214,7 @@ const documentJson = (d: OpenPointDocument): OpenPointDocument => ({ id: d.id, k
 export async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: string, rows: readonly SideRow[]): Promise<Map<string, OpenPointSide[]>> {
   const out = new Map<string, OpenPointSide[]>()
   const documents = await pointDocuments(tx, rows.flatMap((r) => (r.documentId ? [r.documentId] : [])))
-  const named = rows.filter((r): r is SideRow & { kind: Exclude<OpenPointSideKind, 'document'> } => r.kind !== 'document')
+  const named = rows.filter((r): r is SideRow & { kind: Exclude<OpenPointSideKind, 'document' | 'code'> } => r.kind !== 'document' && r.kind !== 'code')
   const sources = await sourcesFor(tx, reader, projectId, projectId, named.map((r) => asSource(r, projectId)))
   const sourceOf = new Map(sources.map((s) => [s.id, s]))
   for (const r of rows) {
@@ -223,6 +223,9 @@ export async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: strin
     if (r.kind === 'document') {
       const document = r.documentId ? documents.get(r.documentId) : undefined
       side = { ...side, readable: true, says: r.quote, name: document?.title ?? r.label, headingPath: r.headingPath, document: document ? documentJson(document) : null, date: r.datedOn }
+    } else if (r.kind === 'code') {
+      // who reads the points of a project reads the lines behind its rules too
+      side = { ...side, readable: true, says: r.quote, name: r.label, url: r.url }
     } else {
       const s = sourceOf.get(r.id)
       if (s?.readable) {
@@ -250,7 +253,7 @@ export async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: strin
 }
 
 /** A side as TRC-1's reader of sources takes a row: it checks the reader's right on what is named. */
-function asSource(r: SideRow & { kind: Exclude<OpenPointSideKind, 'document'> }, projectId: string): SourceRow {
+function asSource(r: SideRow & { kind: Exclude<OpenPointSideKind, 'document' | 'code'> }, projectId: string): SourceRow {
   const at = new Date(0)
   return {
     id: r.id,

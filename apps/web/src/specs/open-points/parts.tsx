@@ -1,6 +1,7 @@
 /** Pieces the pages of open points share (REG-1): the state, the date, the sides beside each other, what a point concerns. */
 import { useTranslation } from 'react-i18next'
 import type { OpenPoint, OpenPointKind, OpenPointLink, OpenPointSide, OpenPointState, SpecProjectMember } from '@nexgile/platform-client'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -71,7 +72,7 @@ export function DueText({ point, now }: { point: Pick<OpenPoint, 'state' | 'dueO
 /** Where a side's source opens; null for what has no page here, and for one the reader may not open. */
 function sideHref(side: OpenPointSide, at: Place): { href: string; external: boolean } | null {
   if (!side.readable) return null
-  if ((side.kind === 'web' || side.kind === 'ticket') && side.url) return { href: side.url, external: true }
+  if ((side.kind === 'web' || side.kind === 'ticket' || side.kind === 'code') && side.url) return { href: side.url, external: true }
   if (side.kind === 'document' && side.document) {
     const href = documentPath({ documentId: side.document.id, kind: side.document.kind as never, name: side.document.name, specSlug: side.document.specSlug }, at)
     return href ? { href, external: false } : null
@@ -104,7 +105,7 @@ export function SideCard({ side, n, at, chosen = false, short = false }: SideCar
     <li className={`flex min-w-0 flex-col gap-1 rounded-lg border p-3 text-label-sm ${chosen ? 'border-accent' : 'border-border'}`} data-point-side={n} data-side-kind={side.kind} data-side-readable={side.readable}>
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-foreground/70">
         <span className="font-medium">{t('specs.openPoints.side.nth', { n })}</span>
-        <span>{t(TARGET_KIND_KEYS[side.kind])}</span>
+        <span>{t(side.kind === 'code' && side.name && isTestPath(side.name.replace(/:[\d-]+$/, '')) ? 'specs.sources.kind.test' : TARGET_KIND_KEYS[side.kind])}</span>
         {chosen && <span className="rounded bg-accent-tint px-1.5 py-0.5 text-accent" data-side-chosen="">{t('specs.openPoints.side.chosen')}</span>}
       </p>
       {(side.kind !== 'statement' || !side.readable) &&
@@ -129,7 +130,7 @@ export function SideCard({ side, n, at, chosen = false, short = false }: SideCar
           {side.fileState === 'deleted' && <p className="text-foreground/70" data-side-file="deleted">{t('specs.sources.fileDeleted')}</p>}
           {side.passageRemovedAt && <p className="text-foreground/70" data-side-file="removed">{t('specs.sources.passageRemoved', { date: formatDate(side.passageRemovedAt) })}</p>}
           {!short && side.headingPath && side.headingPath.length > 0 && <p className="min-w-0 wrap-anywhere text-foreground/70" dir="auto">{side.headingPath.join(' › ')}</p>}
-          {side.says && <blockquote className={`min-w-0 border-l-2 border-border pl-2 whitespace-pre-wrap wrap-anywhere ${short ? 'line-clamp-3' : ''}`} dir="auto" data-side-says="">{side.says}</blockquote>}
+          {side.says && <blockquote className={`min-w-0 border-l-2 border-border pl-2 whitespace-pre-wrap wrap-anywhere ${short ? 'line-clamp-3' : ''} ${side.kind === 'code' ? 'font-mono' : ''}`} dir="auto" data-side-says="">{side.says}</blockquote>}
           {!short && side.kind === 'knowledge' && side.fileId && side.fileVersion !== null && side.fileState === 'here' && (
             <a href={knowledgeDownloadPath(at.orgId, side.fileId, side.fileVersion)} className={`${LINK} w-fit`} aria-label={t('specs.sources.downloadOf', { name, version: side.fileVersion })} data-side-download="">{t('specs.knowledge.versions.download')}</a>
           )}

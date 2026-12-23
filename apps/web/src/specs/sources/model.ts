@@ -267,6 +267,7 @@ export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   lines_wrong: 'specs.sources.errors.linesWrong',
   too_many_lines: 'specs.sources.errors.tooManyLines',
   lines_too_long: 'specs.sources.errors.linesTooLong',
+  test_off: 'specs.sources.code.testOff',
   link_invalid: 'specs.sources.add.linkInvalid',
   figma_file_not_chosen: 'specs.sources.errors.fileNotChosen',
   frame_not_found: 'specs.sources.errors.frameNotFound',

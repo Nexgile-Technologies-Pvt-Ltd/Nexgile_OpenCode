@@ -1038,6 +1038,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   with at the next push to the repository. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md).
 
+### specs.test_evidence
+
+- **When**: tests are taken for other code or the other way round (DBR-7): evidence is refused as a test that is switched off
+  while it runs, or rules lose the state "read" for that reason.
+- **What stops**: new lines of code are no longer looked at as a test's: none is refused as switched off, and none is marked.
+- **What people see**: the marks that are there stay ("A test", "This test is switched off") until the lines are compared
+  again. The Code coverage leaves tests out either way.
+- **What keeps working**: all evidence, following pushes, open points with a test on one side.
+- **Command and back on**: `kill specs.test_evidence`, then `set specs.test_evidence --enabled true`. Lines that were added
+  while it was off get their mark with the next push that touches their file. Per organisation with a rule. Guide:
+  [rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence).
+
 ### specs.rule_certainty
 
 - **When**: the states of a feature's rules (RUL-2: read, concluded, confirmed, no evidence) are wrong or mislead people,

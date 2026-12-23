@@ -311,6 +311,20 @@ describe('checked later', () => {
     await run(documentId)
     expect(hosts[ALPHA]!.count('getBranchHead')).toBe(asked)
   })
+  test('DBR-7: lines of a test that is switched off are refused while they are named, and kept with their mark when they were named before', async () => {
+    const path = 'src/refund.test.ts'
+    hosts[ALPHA] = new InMemoryGitHostClient('main', { [path]: "it('asks above 500', () => {\n  expect(refund(501)).toBe('approval')\n})\n\nxit('pays at once', () => {\n  expect(refund(1)).toBe('paid')\n})\n" })
+    const runs = piece({ path, lineFrom: 2, lineTo: 2, quote: "expect(refund(501)).toBe('approval')" })
+    const isOff = piece({ path, lineFrom: 6, lineTo: 6, quote: "expect(refund(1)).toBe('paid')" })
+    expect((await check([runs, isOff])).map((o) => ('refused' in o ? o.refused : o.code.test))).toEqual(['on', { problem: 'test_off', places: [{ from: 5, to: 5 }] }])
+    // the switch off: like any other code
+    expect((await check([runs, isOff], { testsOn: () => false })).map((o) => ('refused' in o ? o.refused : o.code.test))).toEqual([undefined, undefined])
+    hosts[ALPHA]!.failNext('getBranchHead', down(502))
+    const { documentId } = await stored([runs, isOff])
+    await run(documentId)
+    const kept = (await w.t.admin`select x.state, x.test_state as test from requirement_source_code x join requirement_sources r on r.id = x.source_id where r.document_id = ${documentId} order by r.id`) as Array<{ state: string; test: string }>
+    expect(kept.map((r) => ({ ...r }))).toEqual([{ state: 'checked', test: 'on' }, { state: 'checked', test: 'off' }])
+  })
   test('while the host is silent the job comes back: with its backoff, or at the end of a rate limit; not when nothing would change', async () => {
     hosts[ALPHA]!.failNext('getBranchHead', down(500))
     const { documentId } = await stored([piece()])

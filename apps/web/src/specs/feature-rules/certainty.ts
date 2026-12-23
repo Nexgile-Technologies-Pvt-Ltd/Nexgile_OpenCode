@@ -36,7 +36,11 @@ export const notConfirmed = (rules: readonly FeatureRuleView[]): FeatureRuleView
 
 /** What a reader should know of a rule's evidence beside its state. */
 export function evidenceNotes({ state, evidence }: FeatureRuleCertainty): Words[] {
+  const { tests = 0, testsOff = 0 } = evidence
   return [
+    // DBR-7: a test says what somebody expects, and no routine is named that does it
+    ...(tests > testsOff && tests === evidence.pieces ? [{ key: 'specs.rules.certainty.onlyTests', values: {} }] : []),
+    ...(testsOff > 0 ? [{ key: 'specs.rules.certainty.testsOff', values: { count: testsOff } }] : []),
     ...(evidence.changed > 0 ? [{ key: 'specs.rules.certainty.codeChanged', values: { count: evidence.changed } }] : []),
     ...(evidence.unchecked > 0 ? [{ key: 'specs.rules.certainty.unchecked', values: { count: evidence.unchecked } }] : []),
     // of a rule that a person confirmed since, the old lines are no question any more

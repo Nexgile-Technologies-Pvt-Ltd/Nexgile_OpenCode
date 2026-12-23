@@ -13,12 +13,15 @@
  * - RUL-2: how far each rule can be relied on: what the agent may say, who confirms, which change of words counts, and
  *   the same numbers in the document, on the project's home and in the agents' tools.
  *
+ * - DBR-7: lines of a test as evidence: told apart, refused of a test that is switched off, what they make of a rule, and
+ *   a test that contradicts a rule as a side of its open point.
+ *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { ConfirmedRule, FeatureRuleList, NumberedRules, ProjectHome, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
+import { ConfirmedRule, FeatureRuleList, NumberedRules, OpenPointList, ProjectHome, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
@@ -43,6 +46,9 @@ const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issue
 const SECRET_LINE = 'const approvalLimitInEuros = 500'
 const REFUND = ['export function refund(amount: number): string {', `  ${SECRET_LINE}`, '  if (amount > approvalLimitInEuros) {', "    return 'approval'", '  }', "  return 'paid'", '}', ''].join('\n')
 
+/** A limit that only a test checks, and one whose test somebody switched off. */
+const COUPON_TEST = "import { expect, it } from 'vitest'\n\nit('takes at most three coupons', () => {\n  expect(() => redeem(['A', 'B', 'C', 'D'])).toThrow('too many coupons')\n})\n\nit.skip('a coupon lasts a year', () => {\n  expect(lastDay('2026-01-01')).toBe('2026-12-31')\n})\n"
+
 const SHOP = loadSkillFixture('brownfield-shop')
 const SHOP_FILES = Object.fromEntries(SHOP.repositoryFiles.filter((f) => f.startsWith('src/')).map((f) => [f, repositoryFileText(SHOP, SHOP.repository!, f)!]))
 
@@ -50,6 +56,7 @@ let gh: FakeGitHub
 let w: OrgsWorld
 let c: TwoOrgContext
 let off: WorldApp
+let testsUnmarked: WorldApp
 let collab: CollabService
 let sctx: SpecsContext
 let A = ''
@@ -91,6 +98,9 @@ beforeAll(async () => {
   const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.rule_evidence', { enabled: false }]])), logger: w.deps.logger })
   await flags.start()
   off = w.app({ deps: { flags } })
+  const noTests = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.test_evidence', { enabled: false }]])), logger: w.deps.logger })
+  await noTests.start()
+  testsUnmarked = w.app({ deps: { flags: noTests } })
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
   collab = await startCollab({
     db: w.t.db,
@@ -112,17 +122,17 @@ beforeAll(async () => {
   await w.t.admin`
     insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
     values (${git.alpha}, ${A}, ${installation}, 'github', '50001', ${ALPHA}, 'main', true, ${`${gh.webUrl}/${ALPHA}`}, ${`${gh.webUrl}/${ALPHA}.git`}, ${now})`
-  head = await pushFiles({ 'src/billing/refund.ts': REFUND, 'src/billing/fee.ts': 'export const lateFeePercent = 5\n', ...SHOP_FILES })
+  head = await pushFiles({ 'src/billing/refund.ts': REFUND, 'src/billing/fee.ts': 'export const lateFeePercent = 5\n', 'src/billing/coupons.test.ts': COUPON_TEST, ...SHOP_FILES })
 }, 120_000)
 
 afterAll(async () => {
   await collab?.close()
   const lines = w?.lines.join('\n') ?? ''
-  const audits = JSON.stringify(await w.t.admin`select details from audit_events where action like 'specs.source.%'`)
+  const audits = JSON.stringify(await w.t.admin`select details from audit_events where action like 'specs.source.%' or action like 'specs.open_point.%'`)
   await w?.close()
   await gh?.stop()
   // no code and no path of a repository in a log line or an audit entry
-  for (const text of ['approvalLimitInEuros', 'src/billing', 'lateFeePercent', 'src/checkout', 'MAX_PER_LINE']) for (const place of [lines, audits]) expect(place).not.toContain(text)
+  for (const text of ['approvalLimitInEuros', 'src/billing', 'lateFeePercent', 'src/checkout', 'MAX_PER_LINE', 'too many coupons']) for (const place of [lines, audits]) expect(place).not.toContain(text)
 }, 60_000)
 
 beforeEach(() => {
@@ -604,9 +614,9 @@ describe('RUL-2: read, concluded, confirmed', () => {
     const documentId = await threeRules(projectId)
     const list = await rules(documentId)
     expect(list.items.map((r) => [r.ref, r.certainty])).toEqual([
-      ['REQ-BIL-001', { state: 'read', reason: null, confirmation: null, evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0 } }],
-      ['REQ-BIL-002', { state: 'concluded', reason: WHY, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0 } }],
-      ['REQ-BIL-003', { state: 'without_evidence', reason: null, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0 } }],
+      ['REQ-BIL-001', { state: 'read', reason: null, confirmation: null, evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0 } }],
+      ['REQ-BIL-002', { state: 'concluded', reason: WHY, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0 } }],
+      ['REQ-BIL-003', { state: 'without_evidence', reason: null, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0 } }],
     ])
     expect((await confirm(documentId, list.items[2]!)).status).toBe(200)
     const counts = { read: 1, concluded: 1, confirmed: 1, withoutEvidence: 0 }
@@ -737,7 +747,7 @@ describe('RUL-2: read, concluded, confirmed', () => {
     await change(documentId, LIMITS, 'Refunds over 700 need approval.')
     await change(documentId, 'Every other refund is paid at once.', 'Every other refund is paid in a week.')
     expect(await states(documentId)).toEqual([['REQ-BIL-001', 'without_evidence'], ['REQ-BIL-002', 'without_evidence'], ['REQ-BIL-003', 'without_evidence']])
-    expect((await rule(documentId, 'REQ-BIL-001')).certainty!.evidence).toEqual({ pieces: 1, unchecked: 0, changed: 0, earlierWording: 1 })
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty!.evidence).toEqual({ pieces: 1, unchecked: 0, changed: 0, earlierWording: 1, tests: 0, testsOff: 0 })
     // the agent corrects the first with the same lines, and concludes the second for the same reason
     const turn = await aTurn(projectId)
     for (const [from, to, over, answer] of [
@@ -776,6 +786,92 @@ describe('RUL-2: read, concluded, confirmed', () => {
     expect((await rule(documentId, 'REQ-BIL-001')).certainty!.state).toBe('read')
     await change(documentId, LIMITS, 'Refunds over 9 need approval.')
     expect((await rule(documentId, 'REQ-BIL-001')).certainty).toMatchObject({ state: 'without_evidence', evidence: { earlierWording: 1 } })
+  })
+
+  const COUPONS = { path: 'src/billing/coupons.test.ts', lineFrom: 3, lineTo: 4, quote: "it('takes at most three coupons', () => {\nexpect(() => redeem(['A', 'B', 'C', 'D'])).toThrow('too many coupons')", routine: undefined, part: 'the test' }
+  const A_YEAR = { path: COUPONS.path, lineFrom: 8, lineTo: 8, quote: "expect(lastDay('2026-01-01')).toBe('2026-12-31')", routine: undefined, part: 'the test' }
+
+  test('DBR-7: a limit that only a test checks: its lines make the rule read, and people and agents are told that no line of the code is named', async () => {
+    const projectId = await aProject()
+    const turn = await aTurn(projectId)
+    const markdown = '## Requirements\n\n- REQ-BIL-001: An order takes at most three coupons.\n- REQ-BIL-002: Refunds over 500 need approval.\n- REQ-BIL-003: A coupon lasts a year.\n'
+    const asked = (evidenceOf: unknown[]) => tool(turn, 'propose_document', { type: 'feature', title: 'Billing', summary: 'From the code and its tests', markdown, evidence: evidenceOf })
+    const named = (rule: string, code: Record<string, unknown>) => ({ rule, path: code.path, lineFrom: code.lineFrom, lineTo: code.lineTo, quote: code.quote, part: code.part })
+    // the third rule rests on a test that is switched off: said with the line that does it, and nothing is written
+    const wrong = refusal(await asked([named('REQ-BIL-001', COUPONS), named('REQ-BIL-003', A_YEAR)]))
+    expect(wrong.message).toContain('evidence[1] (REQ-BIL-003, src/billing/coupons.test.ts:8): This test is switched off (line 7), so it proves nothing. Leave it out, and name it in your answer among the tests that are switched off.')
+    expect(wrong.details).toEqual({ evidence: [{ index: 1, problem: 'test_off', places: [{ from: 7, to: 7 }] }] })
+    expect(await proposalsOf(turn)).toEqual([])
+
+    const right = await asked([named('REQ-BIL-001', COUPONS), named('REQ-BIL-002', LIMIT), named('REQ-BIL-002', COUPONS)])
+    expect(right.isError).toBeUndefined()
+    const { documentId, suggestionIds } = await create(turn, 'p1')
+    for (const id of suggestionIds) expect((await accept(id)).status).toBe(200)
+    expect((await list(P.viewer, documentId, '?state=active')).map((s) => [s.anchor, s.code?.path, s.code?.test])).toEqual([
+      ['REQ-BIL-001', COUPONS.path, 'on'],
+      ['REQ-BIL-002', LIMIT.path, undefined],
+      ['REQ-BIL-002', COUPONS.path, 'on'],
+    ])
+    const evidenceOfRules = (await rules(documentId)).items.map((r) => [r.ref, r.certainty!.state, r.certainty!.evidence.pieces, r.certainty!.evidence.tests, r.certainty!.evidence.testsOff])
+    expect(evidenceOfRules).toEqual([['REQ-BIL-001', 'read', 1, 1, 0], ['REQ-BIL-002', 'read', 2, 1, 0], ['REQ-BIL-003', 'without_evidence', 0, 0, 0]])
+
+    const read = await tool(await aTurn(projectId), 'read_spec_document', { document: documentId })
+    expect(read.structuredContent.ruleCertainty).toMatchObject({ counts: { read: 2, withoutEvidence: 1 }, testsOnly: ['REQ-BIL-001'] })
+    expect(said(read)).toContain('Read in a test alone, no line of the code it checks is named: REQ-BIL-001. Read the code before you build on one.')
+  })
+
+  test('DBR-7: a person who names a test that is switched off is told so; with specs.test_evidence off lines of a test are like any others', async () => {
+    const documentId = await aFeature(await aProject(), FEATURE('REQ-BIL-001: An order takes at most three coupons.', 'REQ-BIL-002: A coupon lasts a year.'))
+    const made = await w.call(P.editor, 'POST', sources(documentId), codeBody(COUPONS))
+    expect([made.status, made.body.code?.test]).toEqual([201, 'on'])
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody(A_YEAR, 'REQ-BIL-002'))).body.error).toMatchObject({ code: 'source_refused', details: { problem: 'test_off', places: [{ from: 7, to: 7 }] } })
+    expect((await rules(documentId)).items.map((r) => r.certainty!.state)).toEqual(['read', 'without_evidence'])
+
+    const unmarked = await testsUnmarked.call(P.editor, 'POST', sources(documentId), codeBody(A_YEAR, 'REQ-BIL-002'))
+    expect([unmarked.status, unmarked.body.code?.test]).toEqual([201, undefined])
+    expect((await rules(documentId)).items.map((r) => [r.certainty!.state, r.certainty!.evidence.tests])).toEqual([['read', 1], ['read', 0]])
+  })
+
+  test('DBR-7: a test that contradicts a rule is a side of its open point: its lines, compared with the file, with a link; wrong lines, a test that is switched off and a silent host write nothing', async () => {
+    const projectId = await aProject()
+    const documentId = await aFeature(projectId, FEATURE('REQ-BIL-001: An order takes any number of coupons.'))
+    const turn = await aTurn(projectId)
+    const points = async () => OpenPointList.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/open-points?state=proposed`)).body).items
+    const at = `${COUPONS.path}:${COUPONS.lineFrom}-${COUPONS.lineTo}`
+    const ask = (side: Record<string, unknown>, over: Record<string, unknown> = {}, via?: Pick<WorldApp, 'fetch'>) =>
+      tool(turn, 'propose_open_point', { kind: 'behaviour', title: 'How many coupons does an order take?', rule: { documentId, rule: 'REQ-BIL-001' }, sides: [{ quote: COUPONS.quote, test: at, ...side }], ...over }, via)
+    const refusedWith = async (side: Record<string, unknown>) => {
+      const res = await ask(side)
+      expect(res.isError).toBe(true)
+      expect(await points()).toEqual([])
+      return said(res)
+    }
+    expect(await refusedWith({ test: `${COUPONS.path}:1-2` })).toContain('sides[0] (“it(\'takes at most three coupons\', () => { expect(() => rede…”): These lines hold other code: the words are at line 3-4.')
+    expect(await refusedWith({ quote: 'expect(redeem([])).toBe(1)' })).toMatch(/source_refused|Nothing was written: a side was refused/)
+    expect(await refusedWith({ test: 'src/billing/none.test.ts:1' })).toContain('Nothing was written')
+    expect(await refusedWith({ test: `${A_YEAR.path}:8`, quote: A_YEAR.quote })).toContain('This test is switched off (line 7)')
+    expect(await refusedWith({ test: `octo-org/other//${at}` })).toContain('Nothing was written')
+    // no lines, two sources at once, and another kind of point
+    expect(await refusedWith({ test: COUPONS.path })).toContain('src/pay.test.ts:12-14')
+    expect(await refusedWith({ documentId })).toMatch(/fileId|documentId/)
+    const contradiction = await ask({}, { kind: 'contradiction', rule: undefined, sides: [{ quote: COUPONS.quote, test: at }, { documentId, quote: 'An order takes any number of coupons.' }] })
+    expect([contradiction.isError, (await points()).length]).toEqual([true, 0])
+    // the host says nothing: lines that nobody compared are no side
+    gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 503, body: { message: 'Unavailable' } })
+    const silent = await ask({})
+    gh.clearFaults()
+    expect([silent.isError, said(silent)]).toEqual([true, expect.stringContaining('the host of the repository did not answer')])
+    expect(await points()).toEqual([])
+
+    const made = await ask({ test: `${ALPHA}//${at}` })
+    expect([made.isError, made.structuredContent]).toMatchObject([undefined, { result: 'proposed' }])
+    const [point] = await points()
+    expect(point).toMatchObject({ kind: 'behaviour', state: 'proposed', rule: { ref: 'REQ-BIL-001' } })
+    expect(point!.sides).toMatchObject([{ kind: 'code', readable: true, name: at, says: expect.stringContaining('takes at most three coupons'), url: expect.stringMatching(/\/blob\/[0-9a-f]{40}\/src\/billing\/coupons\.test\.ts#L3-L4$/) }])
+    // the same rule again is the same point; and the agent reads the side as a person does
+    expect((await ask({})).structuredContent).toMatchObject({ result: 'exists' })
+    const listed = await tool(turn, 'list_open_points', { project: projectId, state: 'proposed', kind: 'behaviour' })
+    expect(listed.structuredContent.points[0].sides).toMatchObject([{ kind: 'code', source: at, url: point!.sides[0]!.url }])
   })
 
   test('two people confirm one rule at once: one confirmation, one event', async () => {

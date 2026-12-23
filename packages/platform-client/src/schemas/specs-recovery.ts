@@ -94,7 +94,7 @@ export type RecoveryAreaState = (typeof RECOVERY_AREA_STATES)[number]
  * - `tests`: tests and what belongs to them; - `covered`: a document describes them already;
  * - `plan_full`: more areas than a run takes.
  */
-export const RECOVERY_LEFT_OUT_REASONS = [...COVERAGE_LEFT_OUT_REASONS, 'tests', 'covered', 'plan_full'] as const
+export const RECOVERY_LEFT_OUT_REASONS = [...COVERAGE_LEFT_OUT_REASONS, 'covered', 'plan_full'] as const
 export type RecoveryLeftOutReason = (typeof RECOVERY_LEFT_OUT_REASONS)[number]
 
 /** `details.reason` of the 409s of these routes. */

@@ -110,7 +110,9 @@ lists it and asks once: **Start anyway**.
 "The code rounds down, the policy says round up. Is it a bug?" (RUL-4). A rule of a feature document says what the
 product does today. When a policy, an old spec or a person who knows says otherwise, the point keeps the two beside each
 other: on one side **What the product does today**, the rule with its lines of code ([rule-evidence.md](rule-evidence.md)),
-on the other **What speaks against it**, one to five sides as of any point.
+on the other **What speaks against it**, one to five sides as of any point. A side can also be **lines of a test** that
+expects something else than the code does (DBR-7): the server compares them with the file, refuses a test that is switched
+off, and the side links them on the host. The agent names them; people do not add such a side by hand yet.
 
 **Where they come from:**
 

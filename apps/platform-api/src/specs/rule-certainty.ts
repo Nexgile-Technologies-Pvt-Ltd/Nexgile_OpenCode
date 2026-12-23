@@ -74,7 +74,7 @@ const BASIS = (tx: OrgTx) => tx.fragment`
            count(*) filter (where x.state in ('changed', 'gone'))::int as changed,
            count(*) filter (where s.wording_key <> r.text_key)::int as earlier,
            md5(coalesce(string_agg(s.id::text || case when x.state in ('changed', 'gone') then '!' else '' end || case when x.test_state = 'off' then '-' else '' end, ',' order by s.id), '')) as evidence_key,
-           count(*) filter (where x.test_state = 'on')::int as tests,
+           count(*) filter (where x.test_state is not null)::int as tests,
            count(*) filter (where x.test_state = 'off')::int as "testsOff",
            count(*) filter (where x.state in ('checked', 'changed', 'gone') and x.test_state is distinct from 'off' and (s.wording_key is null or s.wording_key = r.text_key))::int as holds
     from requirement_sources s join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
@@ -166,7 +166,7 @@ export function certaintyOf(r: RuleCertaintyRow): FeatureRuleCertainty {
       r.confirmedAt === null || r.confirmedText === null
         ? null
         : { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName, text: r.confirmedText, current: r.state === 'confirmed' },
-    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier },
+    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier, tests: r.tests, testsOff: r.testsOff },
   }
 }
 

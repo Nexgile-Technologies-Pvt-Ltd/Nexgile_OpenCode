@@ -359,8 +359,8 @@ export const CODE_COVERAGE_LIMITS = {
   requestsPerMinute: 30,
 } as const
 
-/** Why a file is not counted: why the code index does not take it, or it is one of the project's own documents. */
-export const COVERAGE_LEFT_OUT_REASONS = [...LEFT_OUT_REASONS, 'project_document'] as const
+/** Why a file is not counted: why the code index does not take it, it is one of the project's own documents, or it is a test (DBR-7). */
+export const COVERAGE_LEFT_OUT_REASONS = [...LEFT_OUT_REASONS, 'project_document', 'tests'] as const
 export const CoverageLeftOutReasonSchema = z.enum(COVERAGE_LEFT_OUT_REASONS)
 export type CoverageLeftOutReason = z.infer<typeof CoverageLeftOutReasonSchema>
 
@@ -417,7 +417,7 @@ export const RepositoryCoverage = z.strictObject({
   defaultBranch: z.string().max(255).nullable(),
   /** The default branch commit counted (for GitLab the last one whose files were read); null with an error. */
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
-  /** The repository's code files, and how many are covered; null with an error. */
+  /** The repository's code files without its tests, and how many are covered; null with an error. */
   files: FileCount.nullable(),
   covered: FileCount.nullable(),
   /** The code files at the repository's root, in no folder; null with an error. */

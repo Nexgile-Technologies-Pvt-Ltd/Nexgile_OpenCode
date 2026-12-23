@@ -3,7 +3,7 @@
  * rests on is one whose rules may still be missing.
  *
  * A document's files are those its code links cover (a link to a file, or to a folder above it), as the code coverage
- * counts them (`design-docs/coverage.ts`: the repository's own code at its default branch head). A file holds evidence
+ * counts them (`design-docs/coverage.ts`: the repository's own code at its default branch head, without its tests). A file holds evidence
  * when a source of the document that counts has its lines there; of lines that a push changed, when what stands in
  * their place is there; not when a push took them away. Only file names are answered, never code.
  */
@@ -48,7 +48,7 @@ export async function documentCodeFiles(env: CoverageEnv, orgId: string, documen
         if (why) return unread(why)
         try {
           const { tree, code } = await headCode(env, orgId, repo, { stale: true })
-          const files = filesOfLinks(tree, new Set(links.get(repo.id)!.map((l) => l.targetPath)), { ...exclusionsOf(project, repo), code: code.of })
+          const files = filesOfLinks(tree, new Set(links.get(repo.id)!.map((l) => l.targetPath)), { ...exclusionsOf(project, repo), tests: true, code: code.of })
           const without = files.filter((path) => !evidence.get(repo.id)?.has(path))
           return { repositoryId: repo.id, fullName: repo.fullName, files: files.length, withEvidence: files.length - without.length, without: without.slice(0, REQUIREMENT_SOURCE_LIMITS.filesNamed), error: null }
         } catch (err) {

@@ -1906,6 +1906,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "maxItems": 200,
               "type": "array",
             },
+            "testsOnly": {
+              "items": {
+                "maxLength": 80,
+                "type": "string",
+              },
+              "maxItems": 200,
+              "type": "array",
+            },
             "total": {
               "maximum": 9007199254740991,
               "minimum": 0,
@@ -10559,6 +10567,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "statement",
                         "document",
                         "ticket",
+                        "code",
                       ],
                       "type": "string",
                     },
@@ -13781,6 +13790,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "over_limit",
                                 "setting",
                                 "project_document",
+                                "tests",
                               ],
                               "type": "string",
                             },
@@ -20876,6 +20886,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "section": {
                 "description": "The heading the words are under",
                 "maxLength": 300,
+                "type": "string",
+              },
+              "test": {
+                "description": "In place of fileId, for behaviour: lines of a test (src/pay.test.ts:12-14, or acme/api//src/pay.test.ts:12)",
+                "maxLength": 2000,
                 "type": "string",
               },
               "ticket": {

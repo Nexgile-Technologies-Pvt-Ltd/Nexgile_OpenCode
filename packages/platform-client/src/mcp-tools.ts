@@ -1004,6 +1004,19 @@ const ProposeTermsInput = z.strictObject({
   requestId: RequestId.optional(),
 })
 
+/** DBR-7: lines of a test as an agent names them in one text: the repository when the project has several, the path and the lines. */
+const TEST_LINES = /^(?:(?<repository>[^/\s:]+(?:\/[^/\s:]+)+)\/\/)?(?<path>[^:]+):(?<from>[1-9][0-9]{0,7})(?:-(?<to>[1-9][0-9]{0,7}))?$/
+export function testLinesOf(text: string): { repository?: string; path: string; lineFrom: number; lineTo: number } | null {
+  const at = TEST_LINES.exec(text)?.groups
+  if (!at || !CodePath.safeParse(at.path).success) return null
+  return { ...(at.repository ? { repository: at.repository } : {}), path: at.path!, lineFrom: Number(at.from), lineTo: Number(at.to ?? at.from) }
+}
+const TestLines = z
+  .string()
+  .trim()
+  .max(REQUIREMENT_SOURCE_LIMITS.urlChars)
+  .refine((v) => testLinesOf(v) !== null, { message: 'must be the path of a file with its lines, such as src/pay.test.ts:12-14' })
+
 /** REG-1: what one side of a proposed point says: words of a file or of a document, which the server looks for in it. */
 const ProposedSide = z
   .strictObject({
@@ -1011,6 +1024,7 @@ const ProposedSide = z
     documentId: Id.optional().describe('In place of fileId: the document of the project that says it, by its id'),
     ticket: TicketRef.optional().describe('In place of fileId: a ticket copied from Jira (SHOP-14)'),
     comment: CommentNumber.optional().describe('With ticket: the number of its comment'),
+    test: TestLines.optional().describe('In place of fileId, for behaviour: lines of a test (src/pay.test.ts:12-14, or acme/api//src/pay.test.ts:12)'),
     section: z.string().max(REQUIREMENT_SOURCE_LIMITS.labelChars).optional().describe('The heading the words are under'),
     quote: z
       .string()
@@ -1018,7 +1032,7 @@ const ProposedSide = z
       .describe('The sentence or table row that says it, copied word for word from what you read, at most 1000 characters'),
     date: Day.optional().describe("The day the source itself gives for what it says, such as 2026-03-01. Without it, a file's side shows the day the file was added, and a comment's the day it was written"),
   })
-  .refine((s) => [s.fileId, s.documentId, s.ticket].filter((v) => v !== undefined).length === 1, { message: 'must name one of a file (fileId), a document (documentId) and a ticket (ticket)' })
+  .refine((s) => [s.fileId, s.documentId, s.ticket, s.test].filter((v) => v !== undefined).length === 1, { message: 'must name one of a file (fileId), a document (documentId), a ticket (ticket) and a test (test)' })
   .refine((s) => s.comment === undefined || s.ticket !== undefined, { message: 'needs its ticket', path: ['comment'] })
 
 /** REG-4: one of the texts of an assumption, for an agent. */
@@ -1089,6 +1103,7 @@ const ProposeOpenPointInput = z.strictObject({
   requestId: RequestId.optional(),
 })
   .refine((p) => sidesFit(p.kind ?? 'contradiction', p.sides?.length ?? 0), { message: 'a contradiction has at least 2 sides, a behaviour 1 to 5, an assumption none', path: ['sides'] })
+  .refine((p) => p.kind === 'behaviour' || !p.sides?.some((s) => s.test !== undefined), { message: 'a test speaks against a rule only (kind behaviour)', path: ['sides'] })
   .refine((p) => (p.kind === 'behaviour') === (p.rule !== undefined), { message: 'a behaviour names its rule, and no other kind has one', path: ['rule'] })
   .refine((p) => p.kind === 'assumption' || (p.assumed ?? p.howToCheck ?? p.ifWrong) === undefined, { message: 'is of an assumption only', path: ['assumed'] })
   .refine((p) => p.kind !== 'assumption' || p.assumed !== undefined, { message: 'says what you go on with', path: ['assumed'] })
@@ -2673,6 +2688,8 @@ export const RuleCertaintyNote = z.strictObject({
     .max(SPECS_MCP_LIMITS.ruleCertainties),
   /** All that were not read; `rules` holds the first. */
   total: z.number().int().min(0),
+  /** DBR-7: of those read, the ones for which only lines of a test are named, by id: what a test expects, not what a routine does. */
+  testsOnly: z.array(z.string().max(80)).max(SPECS_MCP_LIMITS.ruleCertainties).optional(),
 })
 export type RuleCertaintyNote = z.infer<typeof RuleCertaintyNote>
 

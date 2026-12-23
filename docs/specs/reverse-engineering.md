@@ -217,6 +217,13 @@ document or approves anything.
   and the day of the export, and rests on the lines of code and on the row. For a table nobody imported, the rule says
   which table holds the number and leaves the number open. A script in the repository that once filled the table is no
   source for the number of today.
+- **What the tests say** (DBR-7, skill version 22). Before it writes a feature, the agent looks for the tests that call its
+  routines (the code graph names them; without one, the search does) and reads at most 20 of them. What a test expects is a
+  second proof of the rule. A limit that only a test says becomes a rule with the test as its evidence, listed in the answer
+  under **Rules that only a test says**. A test that is switched off proves nothing: it is named under **Tests that are
+  switched off** and in the report, and no rule comes from it. When a test expects something else than the code does, the rule says
+  what the code does, and the difference is an [open point](open-points.md#a-rule-that-looks-wrong) with the test on the
+  other side. No test is run.
 - **On SAP and Salesforce, the rules of the configuration too** (CIX-7, skill version 16). Most of such a product comes
   with the platform, and what a team added is more often configured than coded. A validation rule, a flow's decision,
   the values of a list and the texts of messages are read as rules, each with its lines as evidence, and each design
@@ -375,7 +382,9 @@ accepts.
   writes 12 rules with the lines of each row, and a run that sums it up is told; `brownfield-figures` (`figures-demo`) has a
   monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
-  without the graph does not find it, and the check says so. The
+  without the graph does not find it, and the check says so. A made-up shop
+  (`apps/platform-api/test/skill-harness/tests-as-evidence.ts`, DBR-7) has a limit that only a test says, a skipped test and a test that
+  contradicts the code: a run writes the first as a rule, names the second and proposes a point for the third. The
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes
   through the platform's own `propose_document`, **Create** and accepting in `rule-evidence.integration.ts`
   ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).

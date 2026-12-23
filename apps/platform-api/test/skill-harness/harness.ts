@@ -76,7 +76,7 @@
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
 import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
-import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, testLinesOf, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   AGENT_CHAT_WRITE_LIMITS,
@@ -95,6 +95,8 @@ import {
   agentChatLanguageLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
+import { switchedOff } from '@nexgile/shared/codebase-index/test-code'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
@@ -345,7 +347,7 @@ export interface SkillOpenPoint {
   assumed: string | null
   howToCheck: string | null
   ifWrong: string | null
-  sides: Array<{ kind: 'knowledge' | 'attachment' | 'document' | 'ticket'; name: string; fileId: string | null; documentId: string | null; section: string[]; quote: string; date: string | null; passage: Passage }>
+  sides: Array<{ kind: 'knowledge' | 'attachment' | 'document' | 'ticket' | 'code'; name: string; fileId: string | null; documentId: string | null; section: string[]; quote: string; date: string | null; passage: Passage }>
   concerns: Array<{ title: string; spec: string | null; documentId: string | null; place: string | null }>
   /** RUL-4: the rule that looks wrong, as its feature document has it. */
   rule: { documentId: string; ref: string | null; text: string; key: string } | null
@@ -1579,8 +1581,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (kind === 'behaviour' && switches.ruleDecisions === false) throw new Refusal('feature_disabled', RULE_POINTS_OFF)
         const rule = kind === 'behaviour' ? ruleOfFeature(input.rule as { documentId: string; rule: string }) : null
         const named = (input.sides ?? []) as NamedSide[]
-        const refused: Array<{ index: number; problem: RefusedSource['problem'] }> = []
+        const refused: RefusedSource[] = []
         const sides = named.flatMap((side, index): SkillOpenPoint['sides'] => {
+          // DBR-7: lines of a test, compared with the file
+          if (side.test !== undefined) {
+            const why = refusedCode({ ...testLinesOf(side.test)!, quote: side.quote })
+            if (why) refused.push({ index, ...why })
+            return why ? [] : [{ kind: 'code', name: side.test, fileId: null, documentId: null, section: [], quote: side.quote, date: null, passage: passageOf(`code ${side.test}`, side.quote) }]
+          }
           const note = side.fileId === undefined ? undefined : allNotes().find((n) => n.id === side.fileId)
           const file = side.fileId === undefined || note ? undefined : messages.flatMap((m) => (m.role === 'person' ? m.attachments : [])).find((a) => a.id === side.fileId)
           const doc = side.documentId === undefined ? undefined : docs().find((d) => d.id === side.documentId)
@@ -2896,7 +2904,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const files = new Map(repo.files.map((p) => [p, { sha: FIXTURE_COMMIT, size: null, type: 'blob' as const }]))
       const folders = new Set(repo.files.flatMap((p) => p.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))
       const own = links.filter((l) => l.repository === repo.fullName.toLowerCase())
-      const n = coverageOf({ files, folders, truncated: false }, own, { folders: ['.nexgile/specs', '.nexgile/steering'], files: new Set() })
+      const n = coverageOf({ files, folders, truncated: false }, own, { folders: ['.nexgile/specs', '.nexgile/steering'], files: new Set(), tests: true })
       for (const d of n.documents) documents.add(d)
       return {
         repositoryId: repo.id,
@@ -2975,6 +2983,23 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     })
   }
 
+  /** Lines of code compared with the file of the fixture's repository, as `specs/rule-evidence/check.ts` does it; DBR-7: a test that is switched off is refused. */
+  function refusedCode(e: { repository?: string | undefined; path: string; lineFrom: number; lineTo?: number | undefined; quote: string }): Omit<RefusedSource, 'index'> | null {
+    const range = { from: Math.min(e.lineFrom, e.lineTo ?? e.lineFrom), to: Math.max(e.lineFrom, e.lineTo ?? e.lineFrom) }
+    const quote = withoutLineNumbers(e.quote)
+    const atOnce = refusedAtOnce(range, quote)
+    if (atOnce) return atOnce
+    const repository = e.repository === undefined ? repositories[0] : repositories.find((r) => r.fullName.toLowerCase() === e.repository!.toLowerCase())
+    if (!repository) return { problem: 'repository_not_connected' }
+    const text = repositoryFileText(fixture, repository.fullName, e.path)
+    if (text === null) return { problem: 'file_not_found' }
+    const lines = codeLinesOf(text)
+    const found = checkQuote({ lines, inWords: () => rulesInWords(e.path, text) }, range, quote)
+    if (!found.ok) return { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines }
+    const off = isTestPath(e.path) ? switchedOff(e.path, lines, range.from, range.to) : null
+    return off ? { problem: 'test_off', places: [{ from: off.line, to: off.line }] } : null
+  }
+
   /**
    * RUL-1.3: a call's evidence checked as `named-sources.ts` and `specs/rule-evidence/check.ts` do: the lines each piece
    * names compared with the file of the fixture's repository, then its rule with the text. One wrong piece refuses the call.
@@ -2988,18 +3013,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       })
       if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: [], evidence: named, concluded: [] }, refused))
     }
-    refuse((e) => {
-      const range = { from: Math.min(e.lineFrom, e.lineTo ?? e.lineFrom), to: Math.max(e.lineFrom, e.lineTo ?? e.lineFrom) }
-      const quote = withoutLineNumbers(e.quote)
-      const atOnce = refusedAtOnce(range, quote)
-      if (atOnce) return atOnce
-      const repository = e.repository === undefined ? repositories[0] : repositories.find((r) => r.fullName.toLowerCase() === e.repository!.toLowerCase())
-      if (!repository) return { problem: 'repository_not_connected' }
-      const text = repositoryFileText(fixture, repository.fullName, e.path)
-      if (text === null) return { problem: 'file_not_found' }
-      const found = checkQuote({ lines: codeLinesOf(text), inWords: () => rulesInWords(e.path, text) }, range, quote)
-      return found.ok ? null : { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines }
-    })
+    refuse((e) => refusedCode(e))
     const places = sourceAnchorsOf(markdown, kind)
     refuse((e) => {
       const place = resolveSourceAnchor(e.rule, places)

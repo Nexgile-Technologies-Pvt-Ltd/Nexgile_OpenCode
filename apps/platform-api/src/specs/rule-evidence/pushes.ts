@@ -422,7 +422,7 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
       if (o.to === 'unknown' || (o.to !== 'here' && !onBranch)) continue
       const mine = tx.fragment`${atBase(tx, repo.id, base)} and x.source_id = ${piece.id} and x.state = ${piece.state}`
       const code = o.to === 'gone' ? null : { repository: piece.repository, path: o.place.path, lineFrom: o.place.range.from, lineTo: o.place.range.to, text: storedLines(redactSecretsInText(codeText(o.place.file.lines, o.place.range))) }
-      const test = code === null || !testsOn ? tx.fragment`x.test_state` : tx.fragment`${testCodeState(o.place!.path, o.place!.file.lines, code.lineFrom, code.lineTo)}::text`
+      const test = o.to === 'gone' || !testsOn ? tx.fragment`x.test_state` : tx.fragment`${testCodeState(o.place.path, o.place.file.lines, o.place.range.from, o.place.range.to)}::text`
       let rows: unknown[]
       if (o.to === 'here') {
         rows = await tx.named('specs.rule_evidence.follow_here')`

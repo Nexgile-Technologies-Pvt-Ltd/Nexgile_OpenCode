@@ -465,6 +465,28 @@ describe.each(HOSTS)('a push on %s', (host) => {
     expect(await states(f.documentId, [id])).toEqual(['checked moved.ts:3-4'])
   })
 
+  test('DBR-7: a push that switches a test off, moves it, and switches it on again: its lines stay, and count only while it runs', async () => {
+    const f = await aFeature(host)
+    const path = `${f.dir}/coupons.test.ts`
+    const file = (mark: string, above = '') => `${above}describe${mark}('coupons', () => {\n  it('takes at most three', () => {\n    expect(() => redeem(4)).toThrow()\n  })\n})\n`
+    await commit(host, { [path]: file('') })
+    const id = await name(f.documentId, 1, path, 2, 3)
+    const now = async () => {
+      const code = (await sources(f.documentId)).get(id)!.code!
+      const rule = (await app.call(P.viewer, 'GET', `${org()}/documents/${f.documentId}/rules`)).body.items[0].certainty
+      return [code.state, code.lineFrom, code.test, rule.state, rule.evidence.testsOff]
+    }
+    expect(await now()).toEqual(['checked', 2, 'on', 'read', 0])
+    // the mark is on the group, two lines above what the rule names
+    await push(host, { [path]: file('.skip', '// slow\n') })
+    expect(await now()).toEqual(['checked', 3, 'off', 'without_evidence', 1])
+    await push(host, { [path]: file('') })
+    expect(await now()).toEqual(['checked', 2, 'on', 'read', 0])
+    // other words in a test that is switched off: changed, and still no evidence
+    await push(host, { [path]: file('.skip').replace('redeem(4)', 'redeem(6)') })
+    expect(await now()).toEqual(['changed', 2, 'off', 'without_evidence', 1])
+  })
+
   test('a host that is silent: the job comes back, and what was done stays done', async () => {
     const f = await aFeature(host)
     await commit(host, { [`${f.dir}/refund.ts`]: REFUND })
@@ -721,7 +743,7 @@ describe('Still right', () => {
 describe('the files of a document', () => {
   test.each(HOSTS)('how many of the files its links cover hold evidence, and which do not (%s)', async (host) => {
     const f = await aFeature(host)
-    await commit(host, { [`${f.dir}/refund.ts`]: REFUND, [`${f.dir}/late/fee.ts`]: 'export const fee = 200\n', [`${f.dir}/late/more.ts`]: 'export const more = 300\n', [`${f.dir}/logo.png`]: 'no code', [`${f.dir}/other/not-linked.ts`]: 'export const x = 100\n' })
+    await commit(host, { [`${f.dir}/refund.ts`]: REFUND, [`${f.dir}/late/fee.ts`]: 'export const fee = 200\n', [`${f.dir}/late/more.ts`]: 'export const more = 300\n', [`${f.dir}/logo.png`]: 'no code', [`${f.dir}/other/not-linked.ts`]: 'export const x = 100\n', [`${f.dir}/late/fee.test.ts`]: 'expect(fee).toBe(200)\n' })
     const files = async (who: Person | null = P.viewer) => app.call(who, 'GET', `${org()}/documents/${f.documentId}/code-files`)
     expect((await files()).body).toEqual({ repositories: [] })
     await applyServerChange(A, f.documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) =>
@@ -734,6 +756,7 @@ describe('the files of a document', () => {
       expect(res.status).toBe(200)
       return DocumentCodeFiles.parse(res.body).repositories
     }
+    // DBR-7: the test in the linked folder is no file that needs a rule
     const base = { repositoryId: f.repositoryId, fullName: host === 'github' ? GITHUB : host === 'gitlab' ? GITLAB : azure.fullName, error: null }
     expect(await one()).toEqual([{ ...base, files: 3, withEvidence: 0, without: [`${f.dir}/late/fee.ts`, `${f.dir}/late/more.ts`, `${f.dir}/refund.ts`] }])
     await name(f.documentId, 1, `${f.dir}/refund.ts`, 4)

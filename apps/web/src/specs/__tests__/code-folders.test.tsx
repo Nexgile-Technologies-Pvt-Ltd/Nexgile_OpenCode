@@ -99,4 +99,9 @@ describe('the words of what is not counted', () => {
     ]
     for (const [reason, label, text] of rows) expect([label, words[leftOutPhrase({ reason, label, files: 2 }).key]]).toEqual([label, text])
   })
+
+  test('DBR-7: the tests of a repository, which the coverage does not count', () => {
+    const phrase = leftOutPhrase({ reason: 'tests', label: null, files: 2 })
+    expect(['one', 'other'].map((n) => words[`${phrase.key}_${n}`])).toEqual(['{{files}} test', '{{files}} tests'])
+  })
 })

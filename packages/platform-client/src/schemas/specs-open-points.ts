@@ -47,8 +47,8 @@ import { REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, RequirementS
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
 import { TEST_BUG_STATUSES } from './specs-tests.ts'
 
-/** What a side can be: a source as TRC-1 names it, or a document of the project. */
-export const OPEN_POINT_SIDE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'document', 'ticket'] as const
+/** What a side can be: a source as TRC-1 names it, or a document of the project. `code` (DBR-7): lines of a test that expects something else than a rule says, which only an agent names. */
+export const OPEN_POINT_SIDE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'document', 'ticket', 'code'] as const
 export type OpenPointSideKind = (typeof OPEN_POINT_SIDE_KINDS)[number]
 
 /** A line of a point's history. */

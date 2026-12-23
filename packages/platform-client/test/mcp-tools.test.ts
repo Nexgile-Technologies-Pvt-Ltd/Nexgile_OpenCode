@@ -18,6 +18,7 @@ import {
   SPECS_MCP_WRITE_TOOLS,
   SpecsMcpToolError,
   type SpecsMcpToolDefinition,
+  testLinesOf,
 } from '../src/mcp-tools.ts'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '../src/schemas/specs-design-docs.ts'
 import { REVERSE_ENGINEERING_STEPS, ReverseEngineeringState, WORKFLOW_STATE_LIMITS, WORKFLOW_STATE_SCHEMAS, WorkflowState } from '../src/schemas/specs-workflows.ts'
@@ -919,6 +920,21 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(takes({ concerns: [{ spec: 'sign-in', place: '1.2' }] })).toBe(false)
     // who settles it, until when, and what holds are a person's to say
     for (const own of [{ ownerId: DOC }, { dueOn: '2026-12-31' }, { state: 'open' }, { decision: '€50' }, { evenIfThere: true }]) expect(takes(own)).toBe(false)
+  })
+
+  test('DBR-7: a side can be lines of a test, named in one text; only of a rule that looks wrong', () => {
+    expect(testLinesOf('src/pay.test.ts:12-14')).toEqual({ path: 'src/pay.test.ts', lineFrom: 12, lineTo: 14 })
+    expect(testLinesOf('acme/api//src/pay.test.ts:12')).toEqual({ repository: 'acme/api', path: 'src/pay.test.ts', lineFrom: 12, lineTo: 12 })
+    expect(testLinesOf('group/sub/api//tests/Pay Test.java:1-20')).toEqual({ repository: 'group/sub/api', path: 'tests/Pay Test.java', lineFrom: 1, lineTo: 20 })
+    for (const bad of ['', 'src/pay.test.ts', 'src/pay.test.ts:0', 'src/pay.test.ts:a', ':3', '../secret.test.ts:1', 'https://a.test/x.ts:3', 'src\\pay.test.ts:3', 'src/pay.test.ts:3\nsrc/b.ts:4', 'src/pay.test.ts:123456789']) expect([bad, testLinesOf(bad)]).toEqual([bad, null])
+    const RULE = { documentId: DOC, rule: 'REQ-BIL-014' }
+    const takes = (over: Record<string, unknown>, side: Record<string, unknown> = {}) =>
+      SPECS_MCP_TOOLS.propose_open_point.input.safeParse({ kind: 'behaviour', title: 'How many?', rule: RULE, sides: [{ test: 'src/pay.test.ts:12-14', quote: 'expect(pay(12)).toBe(true)', ...side }], ...over }).success
+    expect(takes({})).toBe(true)
+    expect(takes({}, { test: 'src/pay.test.ts' })).toBe(false)
+    expect(takes({}, { fileId: DOC })).toBe(false)
+    expect(takes({}, { quote: undefined })).toBe(false)
+    expect(takes({ kind: 'contradiction', rule: undefined, sides: [1, 2].map((n) => ({ test: `src/pay.test.ts:${n}`, quote: 'expect' })) })).toBe(false)
   })
 
   test('RPO-5.1: open_repository takes a name or an id and one line only; its answer says open, on its way or why it failed', () => {
