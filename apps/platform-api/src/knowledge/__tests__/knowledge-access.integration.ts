@@ -250,6 +250,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   read_code_file_as_rules: { none: 'a file of a repository' },
   read_frames: { none: 'the frames in Figma that requirements rest on; they are no knowledge files' },
   search_specs: { none: 'finds what was written here; search_knowledge finds files' },
+  list_topics: { none: 'the topics of a project, and passages of the documents written here' },
+  record_topics: { none: 'what the documents written here say about a topic' },
   read_wireframe: { none: MADE_HERE },
   read_chat_attachment: { none: "a file the person attached to their own question: it is not among the project's files" },
   list_skills: { none: NO_KNOWLEDGE },
