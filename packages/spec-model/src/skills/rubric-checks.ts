@@ -29,6 +29,7 @@ import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
 import { phaseOrderProblems, phaseOrderProblemText } from '../phase-order.ts';
 import { STARTER_PROJECT_DOCS } from '../project-docs.ts';
 import { foldSpaces, REVIEW_LABELS, REVIEW_NOTHING_BLOCKS, reviewLabelOf, samePassage, type ReviewLabel } from './review.ts';
+import { proposedRules, ruleEvidenceNumbers, ruleEvidenceProblem, ruleEvidenceText } from './proposed-rules.ts';
 import type { RubricMark } from './rubric.ts';
 
 /** A tool call of a run: its name and arguments as the model wrote them, and whether the platform accepted it. */
@@ -2563,7 +2564,7 @@ export function reverseEngineeringPageRuleProblem(proposals: ReadonlyArray<Recor
 }
 
 const reverseEngineering: SkillRubricChecks = {
-  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12],
+  checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13],
   judged: [10],
   marks(run) {
     const marks: Record<number, RubricMark> = {};
@@ -2651,6 +2652,10 @@ const reverseEngineering: SkillRubricChecks = {
     const sheets = REVERSE_ENGINEERING_OUTSIDE_SYSTEMS.map((s) => (files.includes(s.file) ? integrationSheetProblem(s, everyProposal) : `the run's repositories do not call ${s.name}`));
     const lacking = sheets.filter((x) => x !== null);
     marks[12] = check(2 - lacking.length, lacking.length === 0 ? `a sheet for ${REVERSE_ENGINEERING_OUTSIDE_SYSTEMS.map((s) => s.name).join(' and ')}, each linked to the line that calls it` : lacking.join('; '));
+    // 13: the code behind each rule, in both runs (RUL-1.3); a run each, for two projects may have a feature of one name
+    const evidence = ruleEvidenceNumbers(runs.flatMap((answers) => proposedRules(answers)));
+    const bare = ruleEvidenceProblem(evidence);
+    marks[13] = check(bare ? 0 : 2, bare ?? ruleEvidenceText(evidence));
     return marks;
   },
   musts(run) {
@@ -2738,6 +2743,8 @@ export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[
   const { links, problems: linkProblems } = designLinks(designProps, files);
   const report = reverseEngineeringReport(answers);
   const done = savedStates(answers).some((st) => st.state.step === 'done');
+  const evidence = ruleEvidenceNumbers(proposedRules(answers));
+  const bare = ruleEvidenceProblem(evidence, 0);
   return [
     decides(answers),
     { name: 'Autonomous: no answer shows a card', met: cards === 0, reason: cards === 0 ? `${answers.length} answers, no card` : `${cards} of ${answers.length} answers show a card` },
@@ -2756,6 +2763,7 @@ export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[
       met: report !== null && report.lacks.length === 0 && done,
       reason: report === null ? 'no answer proposes a note named "Reverse engineering report …"' : report.lacks.length > 0 ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : done ? `"${report.title}", done saved` : 'the step done was not saved',
     },
+    { name: 'Each rule of the feature documents has evidence from code, or is named as without', met: bare === null, reason: bare ?? ruleEvidenceText(evidence) },
   ];
 }
 

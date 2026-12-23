@@ -130,6 +130,13 @@ document or approves anything.
   when you create the parent from the same answer (unless you have moved it yourself meanwhile, or the parent is at
   the tree's deepest level). A parent proposed in an earlier answer and not created leaves it at the top: move it on
   the **Features** page.
+- **The code behind each rule** (RUL-1, skill version 11). Every line of Requirements and of Behaviour and rules begins
+  with an id (`REQ-CHK-001`) and names the lines of code that decide it, which the platform compares with the file
+  before it takes the proposal ([rule-evidence.md](rule-evidence.md)). Once you accept a section, the **Sources** tab
+  shows the lines beside each rule, and a later push that changes them marks the rule to be checked again. The agent
+  names the condition, the limit or the calculation, not the comment above it. When no lines say a rule, because it
+  follows from something missing or from several parts together, the answer lists it under **Rules without evidence**
+  with the reason: read those first.
 - **One design document per feature**: a system design document of scope Module, titled "<feature> design", that names
   the feature document it designs and links the code that implements it with `#[[file:<path>]]` and
   `#[[folder:<path>]]`, paths from the repository's root on its default branch (BRN-3's link format,
@@ -249,11 +256,17 @@ about 80 to 170 model requests, 6.5 to 15 million prompt tokens of which 97% wer
 rereads the conversation, so most of the prompt is cached; a model or provider without a prompt cache costs many
 times more.
 
+Evidence (version 11) makes the skill's text 8 % longer and adds an id and about 1.4 pieces of evidence to a rule, some
+70 tokens. Set against the runs above that is 3 to 10 % of the cost, for 40 to 100 rules: an estimate from the scripted
+runs, not measured with a real model yet. The nightly test prints the numbers of a run with it.
+
 ## How it is tested
 
 - **The skill and its rubric**, with a scripted model in `bun test` on three fixture projects: `brownfield-demo` (the
   `specs-demo` repository), `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec") and
-  `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page)
+  `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). The
+  harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes
+  through the platform's own `propose_document`, **Create** and accepting in `rule-evidence.integration.ts`
   ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).
 - **In the browser** (`apps/web/e2e/specs/specs-reverse-engineering.e2e.ts`), with runner containers and a scripted
   model on the local stack: a project with no repository and one not indexed yet stop at once and save nothing; the
@@ -283,6 +296,11 @@ times more.
   `NEXGILE_E2E_MODEL_PRICES="<input>,<cached input>,<output>"` (USD per million tokens) sets the prices the cost is
   estimated at; without it, the provider's list price when the test was written. The arithmetic is unit tested
   (`apps/web/e2e/support/__tests__/run-numbers.test.ts`).
+
+  A line `[rul-1.3]` gives the share of rules that have evidence, and the share of the pieces that show their rule as
+  the judge model reads them. The attached `rule-evidence.md` has every rule with its lines and the judge's word, those
+  that do not show their rule first, to be read by hand (`specs/support/rule-evidence.ts`, unit tested beside the
+  arithmetic). The runs on a real repository below print and attach the same.
 - **On a real repository** (BRN-1's Definition of done), opt-in in the same file: `NEXGILE_E2E_REAL_REPOSITORY` names a
   folder of a Git checkout (a whole repository, or a part such as `apps/platform-api`). Its tracked text files (none
   over 512 KB) replace the files of the fixture project `brownfield-real`'s repository before the workspace clones it,
@@ -290,7 +308,8 @@ times more.
   `NEXGILE_E2E_REAL_ROUNDS` times (default 6), until the run saves `done`; its report note is created. The rubric's
   fixture criteria do not hold on another repository, so the test checks what holds on any
   (`reverseEngineeringOnRepository`: nothing decided, no card, a feature and a module design document for each feature
-  of the saved tree, every code link on the default branch, the report), has a judge mark criterion 10, and attaches
+  of the saved tree, every code link on the default branch, the report, evidence for each rule or the rule named as
+  without), has a judge mark criterion 10, and attaches
   `real-repository-report.md` (the checks, the numbers, the feature tree and the report note):
 
   ```sh

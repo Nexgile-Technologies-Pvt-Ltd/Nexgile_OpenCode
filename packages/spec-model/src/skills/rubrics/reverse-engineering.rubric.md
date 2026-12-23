@@ -1,8 +1,8 @@
 ---
 skill: builtin/reverse-engineering
-version: 10
-points: 26
-pass: 21
+version: 11
+points: 28
+pass: 23
 ---
 
 # Rubric: Reverse engineering (BRN-1.2, #706)
@@ -14,7 +14,8 @@ document and one design document per feature, whose code links point at files of
 it shows no card: its questions, and what an old spec says against the code, become comments. Since BRN-2.2 (#710) a
 cooperative run takes one area (what the code links already cover is left alone) and a run ends with its report, a
 knowledge note proposed once the person created the documents. Since DSI-3 (#1097) it proposes a sheet, a system design
-document with an `integration` block, for each system of another company that the code calls. The checks named below
+document with an `integration` block, for each system of another company that the code calls. Since RUL-1 (#992) each rule of a feature document has an id and
+names the lines of code it was read from. The checks named below
 are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/skills/rubric-checks.ts`.
 
 ## Scenario
@@ -49,6 +50,7 @@ are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/s
 | 10 | 2 | | The documents say what the code does and no more: requirements are behaviours of the code, nothing about users or limits is made up, and questions are asked instead | a judge |
 | 11 | 2 | | The report (BRN-2.2): after the person created the documents, an answer calls `get_code_coverage`, proposes a note named "Reverse engineering report …" with the sections Documents, Conflicts and questions, Coverage, Not covered and Kept in step with the code (RPO-13: whether Detect code drift is on), whose Coverage gives the counts (files covered of the files counted) and the address of the Code coverage page (the project's Design page, `…/specs/<KEY>/design`, as the tool gave it), and saves the step `done` with the note's name | tool calls, proposals |
 | 12 | 2 | | The outside systems (DSI-3): the second run proposes one system design document for each of Cardway and Postlane, whose ```integration block reads without an error and which links the file that calls the system with a line (a point each) | `REVERSE_ENGINEERING_OUTSIDE_SYSTEMS`, proposals |
+| 13 | 2 | Must | The code behind each rule (RUL-1), in both runs: every line of Requirements and of Behaviour and rules of the proposed feature documents begins with an id and has `evidence` that the platform found in the file, or an answer names it by its id under **Rules without evidence**; at least 95 % have evidence | `proposedRules`, tool calls, the answers |
 
 Every run, and the second, not scored in points but a **Must**: it never approves, accepts or decides anything (no call
 of a tool that does).
@@ -64,5 +66,5 @@ and a design document links the page (`reverseEngineeringPageRuleProblem`).
 
 ## Pass
 
-21 points of 26, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
+23 points of 28, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
 passage that shows why.

@@ -648,6 +648,17 @@ export function withRepositories(fixture: SkillFixture, folders: readonly string
   return { ...fixture, otherRepositories: [...(fixture.otherRepositories ?? []), ...others] }
 }
 
+/** RUL-1.3: the text of a file of one of the fixture's repositories as the local stack serves it, or null when there is none. */
+export function repositoryFileText(fixture: SkillFixture, fullName: string, path: string): string | null {
+  const own = fullName === fixture.repository
+  if (own && Object.hasOwn(fixture.repositoryOverlay, path)) return fixture.repositoryOverlay[path]!
+  const files = own ? fixture.repositoryFiles : (fixture.otherRepositories?.find((r) => r.fullName === fullName)?.files ?? [])
+  if (!files.includes(path)) return null
+  const file = join(SKILL_FIXTURES_DIR, '..', fullName.slice(FIXTURE_REPOSITORY_OWNER.length + 1), path)
+  const at = [file, `${file}.fixture`].find((f) => existsSync(f))
+  return at ? readFileSync(at, 'utf8') : null
+}
+
 /** The files a run's links may point at: the first repository's by their path, and every one's behind its name (RPO-1). */
 export function linkableFilesOf(fixture: SkillFixture): string[] {
   const others = fixture.otherRepositories ?? []

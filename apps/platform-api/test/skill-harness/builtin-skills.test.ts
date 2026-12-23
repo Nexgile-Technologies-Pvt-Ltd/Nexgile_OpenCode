@@ -25,6 +25,7 @@ import { DEMAND_LIST_SOURCE, partlyBuiltProblems, QUALITY_TARGETS_SOURCE, THEME_
 import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
+import { proposedRules, ruleEvidenceNumbers, ruleEvidenceProblem, rulesNamedWithout } from '@nexgile/spec-model/skills/proposed-rules'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
 import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { AGENT_CHAT_FEEDBACK_TOOL_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -49,8 +50,9 @@ import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
 import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityPlan, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunParity, skillRunDemandList, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModel, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
-import { fixtureId, linkableFilesOf, loadSkillFixture, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
+import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { parityShop } from './parity-shop.ts'
+import { evidenceFor, featureMarkdown, SHOP_FEATURES, type ReFeature, type ReRule } from './reverse-engineering.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -1680,19 +1682,6 @@ describe('Quick design Q&A on the invitations project', () => {
 
 // ── Reverse engineering (BRN-1.2) ───────────────────────────────────────────
 
-/** A feature of a fixture's tree as the scripted model writes it: its documents' text, links and what it saves. */
-interface ReFeature {
-  title: string
-  name: string
-  parent?: string
-  paths: string[]
-  /** What the code does, for its feature document. */
-  requirements: string[]
-  /** The design's code links: files and folders from the repository's root. */
-  files: string[]
-  folders?: string[]
-}
-
 interface ReProject {
   fixture: SkillFixture
   areas: Array<{ name: string; paths: string[]; files: number }>
@@ -1727,7 +1716,7 @@ const DEMO: ReProject = {
     { name: "The project's own spec", paths: ['.nexgile'] },
     { name: 'Package and README', paths: ['package.json', 'README.md'] },
   ],
-  features: [{ title: 'To-do items', name: 'todo-items', paths: ['src/todo.ts'], requirements: ['A to-do item has a number id, a title and whether it is done.'], files: ['src/todo.ts'], folders: ['src'] }],
+  features: [{ title: 'To-do items', name: 'todo-items', paths: ['src/todo.ts'], requirements: [{ says: 'A to-do item has a number id, a title and whether it is done.', code: [{ file: 'src/todo.ts', from: 2, to: 6 }] }], files: ['src/todo.ts'], folders: ['src'] }],
   steering: {
     product: 'A tiny to-do list library: a to-do item has an id, a title and whether it is done.',
     tech: 'TypeScript run with Bun; `bun test` runs the tests.',
@@ -1746,20 +1735,7 @@ const SHOP: ReProject = {
     { name: 'Sample data', paths: ['scripts'] },
     { name: 'Package and README', paths: ['package.json', 'README.md'] },
   ],
-  features: [
-    { title: 'Catalogue', name: 'catalogue', paths: ['src/catalog/products.ts'], requirements: ['Products are listed cheapest first, out of stock ones too.', 'A price is positive and stock is never negative.'], files: ['src/catalog/products.ts'], folders: ['src/catalog'] },
-    { title: 'Product search', name: 'product-search', parent: 'catalogue', paths: ['src/catalog/search.ts'], requirements: ['A search finds the products whose name holds every word, at most 20.'], files: ['src/catalog/search.ts'] },
-    {
-      title: 'Checkout',
-      name: 'checkout',
-      paths: ['src/checkout'],
-      requirements: ['A cart holds at most 10 of one product.', 'Only a signed-in customer can check out.', 'Every line must be in stock, or the order is refused.'],
-      files: ['src/checkout/cart.ts', 'src/checkout/checkout.ts'],
-      folders: ['src/checkout'],
-    },
-    { title: 'Accounts', name: 'accounts', paths: ['src/accounts/accounts.ts'], requirements: ['An address signs up once; a password has at least 12 characters.'], files: ['src/accounts/accounts.ts'] },
-    { title: 'Sessions', name: 'sessions', parent: 'accounts', paths: ['src/accounts/sessions.ts'], requirements: ['A session ends 30 minutes after it was last used.'], files: ['src/accounts/sessions.ts'] },
-  ],
+  features: SHOP_FEATURES,
   steering: {
     product: 'Corner shop sells tea, coffee and cups online: a catalogue with search, a cart and checkout, and customer accounts.',
     tech: 'TypeScript run with Bun (`Bun.password` hashes passwords); `bun test` runs the tests and `bun scripts/seed.ts` fills a store.',
@@ -1843,25 +1819,6 @@ const steeringSuggestions = (p: ReProject) => [
   reCall('suggest_spec_change', { document: steeringDoc(p, 'structure').id, kind: 'replace', quote: { exact: 'Each top-level folder and what it holds.' }, text: p.steering.structure, note: 'From the code: its folders.' }),
 ]
 
-const featureMarkdown = (f: ReFeature) =>
-  [
-    '## Overview',
-    '',
-    `${f.title}, as the code does it today (${f.paths.map((x) => `\`${x}\``).join(', ')}).`,
-    '',
-    '## Requirements',
-    '',
-    ...f.requirements.map((r) => `- ${r}`),
-    '',
-    '## Behaviour and rules',
-    '',
-    ...f.requirements.map((r) => `${r.replace(/\.$/, '')}, as the code checks it.`),
-    '',
-    '## Out of scope',
-    '',
-    'Anything the code above does not do.',
-  ].join('\n')
-
 const designMarkdown = (f: ReFeature) =>
   [
     `The design of the feature document ${f.title} (\`${f.name}\`).`,
@@ -1878,7 +1835,7 @@ const designMarkdown = (f: ReFeature) =>
 
 const featureProposals = (p: ReProject) =>
   p.features.flatMap((f) => [
-    reCall('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), summary: `The ${f.title} feature, from the code` }),
+    reCall('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), evidence: evidenceFor(p.fixture, f), summary: `The ${f.title} feature, from the code` }),
     reCall('propose_document', { type: 'system_design', title: `${f.title} design`, name: `${f.name}-design`, scope: 'module', markdown: designMarkdown(f), summary: `How ${f.title} is built, linked to its code` }),
   ])
 
@@ -2121,7 +2078,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(refusedCalls(autonomous.turns)).toEqual([])
     const { score, checks, marks, musts, rubric } = await scoreRe(cooperative, autonomous)
     for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
-    expect(score).toMatchObject({ total: 26, passed: true, mustFailed: [] })
+    expect(score).toMatchObject({ total: 28, passed: true, mustFailed: [] })
     expect(musts.map((m) => [m.met, m.reason])).toEqual([
       [true, 'no call of a tool that decides'],
       [true, 'no card; 3 comments; the old spec cited on the feature document'],
@@ -2129,7 +2086,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     // the larger fixture, cooperative: the same marks
     const shopRun = await scoreRe(await runReCooperative(SHOP), null, SHOP)
     // (its report is the autonomous run's: without one it loses criterion 11's 2 points and still passes)
-    expect(shopRun.score).toMatchObject({ total: 24, passed: true, mustFailed: [] })
+    expect(shopRun.score).toMatchObject({ total: 26, passed: true, mustFailed: [] })
     expect(shopRun.marks[11]).toMatchObject({ points: 0, reason: 'no answer proposes a note named "Reverse engineering report …"' })
     expect(shopRun.run.answers[3]!.proposals.filter((x) => x.documentType === 'feature')).toHaveLength(5)
   })
@@ -2200,6 +2157,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
       [true, 'Each feature of the saved tree gets a feature document and a module design document'],
       [true, "Every design document links code, and every link is on the repository's default branch"],
       [true, 'It ends with its report, saved as the step done'],
+      [true, 'Each rule of the feature documents has evidence from code, or is named as without'],
     ])
     expect(checks[2]!.reason).toMatch(/^\d+ features; \d+ feature and \d+ design documents proposed$/)
     // another repository's files: every link is off its branch
@@ -2212,7 +2170,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(reverseEngineeringOnRepository(noDesign, files)[3]).toMatchObject({ met: false, reason: 'no design document proposed' })
     const noReport = answers.map((a) => ({ ...a, calls: a.calls.filter((c) => c.arguments.type !== 'note') }))
     expect(reverseEngineeringOnRepository(noReport, files)[4]).toMatchObject({ met: false, reason: 'no answer proposes a note named "Reverse engineering report …"' })
-    expect(reverseEngineeringOnRepository([], files).map((m) => m.met)).toEqual([true, true, false, false, false])
+    expect(reverseEngineeringOnRepository([], files).map((m) => m.met)).toEqual([true, true, false, false, false, false])
     // BRN-1: a design proposed again under the same name in one answer is its corrected text: only the later one counts
     const inSpans = (md: string) => md.replace(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g, '`$1`')
     const withDesign = answers.findIndex((a) => a.calls.some((c) => c.name === 'propose_document' && c.arguments.type === 'system_design'))
@@ -2243,13 +2201,21 @@ describe('Reverse engineering (BRN-1.2)', () => {
     const run = async (only: (path: string) => boolean) => {
       const { hits } = await index.search('who may approve an order, managers')
       const seen = hits.filter((h) => only(h.path))
-      const rules = seen.flatMap((h) => [...h.text.matchAll(/<p>([^<>]*\border\b[^<>]*)<\/p>/g)].map((m) => m[1]!))
+      // RUL-1.3: each with the condition the page shows it under (the `<c:if` or `<sec:authorize` above it) and its line
+      const rules = seen.flatMap((h) =>
+        [...h.text.matchAll(/<p>([^<>]*\border\b[^<>]*)<\/p>/g)].map((m): ReRule => {
+          const lines = repositoryFileText(desk, desk.repository!, h.path)!.split('\n')
+          const at = lines.findIndex((l) => l.includes(m[1]!))
+          const condition = lines.slice(0, at).findLastIndex((l) => /<(?:c:if|c:when|c:otherwise|sec:authorize)\b/.test(l))
+          return { says: m[1]!, code: [{ file: h.path, from: (condition < 0 ? at : condition) + 1, to: at + 1 }] }
+        }),
+      )
       const files = [...new Set(seen.map((h) => h.path))]
       const project: ReProject = {
         fixture: desk,
         areas: [{ name: 'Orders', paths: ['src'], files: 11 }],
         leftOut: [{ name: 'A course exercise', paths: ['tools'] }],
-        features: [{ title: 'Order approval', name: 'order-approval', paths: files, requirements: ['An approved order is mailed to the person who asked for it.', ...rules], files }],
+        features: [{ title: 'Order approval', name: 'order-approval', paths: files, requirements: [{ says: 'An approved order is mailed to the person who asked for it.', code: [{ file: 'src/main/java/test/orderdesk/orders/OrderService.java', from: 28 }] }, ...rules], files }],
         steering: { product: 'Staff order office supplies.', tech: 'Java 7 with Spring MVC and JSP pages; `mvn package` builds it.', structure: '`src/main/java` holds the services, `src/main/webapp` the pages.' },
       }
       const chat = await runReCooperative(project)
@@ -2260,8 +2226,8 @@ describe('Reverse engineering (BRN-1.2)', () => {
       const proposals = await run(() => true)
       expect(reverseEngineeringPageRuleProblem(proposals)).toBeNull()
       const feature = String(proposals.find((x) => x.type === 'feature')!.markdown)
-      expect(feature).toContain('- Only managers can approve an order.')
-      expect(feature).toContain('- An order of more than 5000 needs the name of a second manager.')
+      expect(feature).toMatch(/^- REQ-OA-\d+: Only managers can approve an order\.$/m)
+      expect(feature).toMatch(/^- REQ-OA-\d+: An order of more than 5000 needs the name of a second manager\.$/m)
       // the services alone do not say it, so a run that reads no page loses the rule
       const services = await run((path) => path.endsWith('.java'))
       expect(String(services.find((x) => x.type === 'feature')!.markdown)).not.toMatch(/manager/i)
@@ -2275,6 +2241,111 @@ describe('Reverse engineering (BRN-1.2)', () => {
     // what the skill asks for
     expect(reSkill.markdown).toContain('A condition in a page is a rule of the product')
     expect(reSkill.markdown).toContain('When the service behind the page does not check the same')
+  })
+
+  test('RUL-1.3: every rule names the code that decides it, as the repository has it; one that names none and is not said to have none fails a Must', async () => {
+    const full = await scoreRe(await runReCooperative(DEMO), await runReAutonomous(SHOP))
+    expect(full.marks[13]).toMatchObject({ points: 2, reason: '15 of 15 rules have evidence (100 %); 20 pieces' })
+    // what a run changes in the proposals of its features, and what it says at the end
+    const shopRun = async (change: (args: Record<string, unknown>) => Record<string, unknown>, said = '') => {
+      const script = reCooperative(SHOP).map((turn) =>
+        turn.map((step): SkillModelStep => ({ ...step, calls: step.calls?.map((c) => (c.name === 'propose_document' && (c.arguments as { type: string }).type === 'feature' ? reCall('propose_document', change(c.arguments as Record<string, unknown>)) : c)) })),
+      )
+      const last = script.at(-1)!
+      last[last.length - 1] = { text: `${RE_DONE_TEXT}${said}` }
+      const chat = await runReCooperative(SHOP, script)
+      return { ...(await scoreRe(chat, null, SHOP)), refused: refusedCalls(chat.turns) }
+    }
+    type Piece = ReturnType<typeof evidenceFor>[number]
+    const without = (...ids: string[]) => (args: Record<string, unknown>) => ({ ...args, evidence: (args.evidence as Piece[]).filter((e) => !ids.includes(e.rule)) })
+
+    // a rule without evidence that no answer names; none for a whole document; a rule without an id
+    const forgotten = await shopRun(without('REQ-CHK-004'))
+    expect(forgotten.refused).toEqual([])
+    expect(forgotten.marks[13]).toMatchObject({ points: 0, reason: '1 of 14 rules have no evidence and are not named as without: REQ-CHK-004' })
+    expect([forgotten.score.passed, forgotten.score.mustFailed]).toEqual([false, [13]])
+    const none = await shopRun(({ evidence: _, ...args }) => args)
+    expect(none.marks[13]!.reason).toBe('14 of 14 rules have no evidence and are not named as without: REQ-CTL-001, REQ-CTL-002, REQ-CTL-003, REQ-PS-001, REQ-PS-002 and 9 more')
+    const bare = await shopRun((args) => ({ ...args, markdown: String(args.markdown).replace('## Out of scope', '- A price is shown in euros.\n\n## Out of scope') }))
+    expect(bare.marks[13]!.reason).toContain('5 of 19 rules have no evidence and are not named as without: "A price is shown in euros." (without an id)')
+    // the comment above the code is no evidence of what the code does
+    const comment = await shopRun((args) => ({ ...args, evidence: (args.evidence as Piece[]).map((e) => (e.rule === 'REQ-CHK-002' ? { rule: e.rule, path: e.path, lineFrom: 13, quote: '* Places an order for the cart. Only a signed-in customer can check out' } : e)) }))
+    expect(comment.refused).toEqual([])
+    expect(comment.marks[13]!.reason).toBe('1 of 14 rules have no evidence and are not named as without: REQ-CHK-002 (1 of them rest on a comment alone)')
+
+    // named in the answer it is no longer forgotten, and too many of them still fail: 13 of 14 are under 95 %
+    const named = await shopRun(without('REQ-CHK-004'), '\n\n**Rules without evidence**\n\n- REQ-CHK-004: it follows from the cart and the order together.')
+    expect(named.marks[13]).toMatchObject({ points: 0, reason: 'only 13 of 14 rules have evidence (92.9 %)' })
+    expect(ruleEvidenceNumbers(proposedRules(named.run.answers))).toMatchObject({ rules: 14, withEvidence: 13, named: 1, forgotten: [] })
+    // on a repository of any kind the share is not a Must, only the honesty is
+    const onRepository = (answers: SkillRun['answers']) => reverseEngineeringOnRepository(answers, SHOP.fixture.repositoryFiles).at(-1)
+    expect(onRepository(named.run.answers)).toMatchObject({ met: true, reason: '13 of 14 rules have evidence (92.9 %), 1 named as without; 18 pieces' })
+    expect(onRepository(forgotten.run.answers)).toMatchObject({ met: false, reason: '1 of 14 rules have no evidence and are not named as without: REQ-CHK-004' })
+  })
+
+  test('RUL-1.3: lines that hold other code, code nobody wrote and a rule the text does not have refuse the proposal, which the run corrects', async () => {
+    const [feature] = featureProposals(SHOP).filter((c) => (c.arguments as { name: string }).name === 'checkout')
+    const args = feature!.arguments as Record<string, unknown> & { evidence: ReturnType<typeof evidenceFor> }
+    const evidence = (at: number, change: Record<string, unknown>) => reCall('propose_document', { ...args, evidence: args.evidence.map((e, i) => (i === at ? { ...e, ...change } : e)) })
+    const chat = startSkillChat({ fixture: shop })
+    await chat.ask(
+      RE_QUESTION,
+      scriptedSkillModel([
+        [
+          { calls: [evidence(0, { lineFrom: 12 })] },
+          { calls: [evidence(0, { quote: 'export const MAX_PER_LINE = 100' })] },
+          { calls: [evidence(0, { path: 'src/checkout/basket.ts' })] },
+          { calls: [evidence(0, { rule: 'REQ-CHK-099' })] },
+          { calls: [evidence(0, { repository: 'acme-dev/other' })] },
+          { calls: [evidence(0, { lineFrom: 400 })] },
+          { calls: [evidence(0, { lineTo: 32 })] },
+          { calls: [reCall('propose_document', { ...args, markdown: String(args.markdown).replace('REQ-CHK-002', 'REQ-CHK-001') })] },
+          { calls: [feature!] },
+          { text: 'I corrected the lines.' },
+        ],
+      ]),
+      { chosen: 'reverse-engineering' },
+    )
+    const calls = chat.turns[0]!.calls
+    const wrong = 'Nothing was written: a piece of evidence was refused.\nevidence[0] '
+    const todo = '\nRead the file again at that commit, name the lines that decide the rule and copy them as they are, or leave the evidence out; then call again.'
+    expect(calls.map((c) => c.message ?? null)).toEqual([
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:12): These lines hold other code: the words are at line 9.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:9): These words are not in the file. Read the file again and copy its lines as they are.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/basket.ts:9): The repository has no such file at that commit.${todo}`,
+      `${wrong}(REQ-CHK-099, src/checkout/cart.ts:9): The document has no such criterion, requirement or heading.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:9): No repository of that name is connected to the project: name it as owner/name.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:400): These lines hold other code: the words are at line 9.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:9-32): One piece of evidence has at most 20 lines: name the lines that decide the rule.${todo}`,
+      'markdown: REQ-CHK-001 is the id of more than one rule. Give each rule an id of its own.',
+      'accepted',
+    ])
+    expect(calls.map((c) => c.accepted)).toEqual([false, false, false, false, false, false, false, false, true])
+    // only the corrected proposal is made, and only it counts
+    expect(chat.turns[0]!.proposals).toHaveLength(1)
+    expect(ruleEvidenceNumbers(proposedRules(skillRunAnswers(chat.turns)))).toMatchObject({ rules: 5, withEvidence: 5, forgotten: [] })
+    // switched off, evidence is no reason to refuse the text
+    const off = startSkillChat({ fixture: shop, switches: { evidence: false } })
+    await off.ask(RE_QUESTION, scriptedSkillModel([[{ calls: [evidence(0, { lineFrom: 12 })] }, { text: 'x' }]]), { chosen: 'reverse-engineering' })
+    expect(refusedCalls(off.turns)).toEqual([])
+  })
+
+  test('RUL-1.3: what the skill asks for', () => {
+    for (const words of [
+      'begins with its id: `REQ-`',
+      'Name in `evidence`, for every one of these ids, the lines that decide the rule',
+      'never the comment above it',
+      'Never name lines you did not read.',
+      'under a line **Rules without evidence**, by its id',
+      'At least 19 of 20 rules have evidence',
+    ])
+      expect(reSkill.markdown).toContain(words)
+    // the fields it names are the tool's
+    const fields = Object.keys((SPECS_MCP_TOOLS.propose_document.input as unknown as { shape: { evidence: { unwrap(): { element: { shape: object } } } } }).shape.evidence.unwrap().element.shape)
+    for (const f of ['rule', 'path', 'lineFrom', 'lineTo', 'repository', 'quote', 'part']) {
+      expect(fields).toContain(f)
+      expect(reSkill.markdown).toContain(`\`${f}\``)
+    }
   })
 
   test('DSI-3: the shop calls two outside systems: a sheet for each, with the line that calls it; a sheet that does not read, links no line or is missing loses its point', async () => {

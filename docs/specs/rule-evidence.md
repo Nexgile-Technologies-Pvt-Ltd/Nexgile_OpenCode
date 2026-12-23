@@ -72,6 +72,8 @@ evidence says so and stays, so that a person sees what was claimed.
   [`suggest_spec_change`](mcp.md#suggest_spec_change) and [`propose_document`](mcp.md#propose_document), up to 200
   pieces a call, each for the rule's id. One that is wrong refuses the whole call and is named with the reason and the
   right lines, so that the agent corrects it. The answer also counts the rules that have none.
+  [Reverse engineering](reverse-engineering.md) names the lines of every rule it writes, and lists in its answer those
+  that no lines say.
 - **A person** who may edit the document, through the sources API (`target.kind` `code`).
 
 ### What is seen

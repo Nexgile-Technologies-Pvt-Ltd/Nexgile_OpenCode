@@ -22,6 +22,8 @@ import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { loadSkillFixture, repositoryFileText } from '../../../../test/skill-harness/fixtures.ts'
+import { evidenceFor, featureMarkdown, SHOP_FEATURES } from '../../../../test/skill-harness/reverse-engineering.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
@@ -36,6 +38,9 @@ const ALPHA = 'octo-org/alpha'
 const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issues: 'write', metadata: 'read', pull_requests: 'write', statuses: 'read' }
 const SECRET_LINE = 'const approvalLimitInEuros = 500'
 const REFUND = ['export function refund(amount: number): string {', `  ${SECRET_LINE}`, '  if (amount > approvalLimitInEuros) {', "    return 'approval'", '  }', "  return 'paid'", '}', ''].join('\n')
+
+const SHOP = loadSkillFixture('brownfield-shop')
+const SHOP_FILES = Object.fromEntries(SHOP.repositoryFiles.filter((f) => f.startsWith('src/')).map((f) => [f, repositoryFileText(SHOP, SHOP.repository!, f)!]))
 
 let gh: FakeGitHub
 let w: OrgsWorld
@@ -103,7 +108,7 @@ beforeAll(async () => {
   await w.t.admin`
     insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
     values (${git.alpha}, ${A}, ${installation}, 'github', '50001', ${ALPHA}, 'main', true, ${`${gh.webUrl}/${ALPHA}`}, ${`${gh.webUrl}/${ALPHA}.git`}, ${now})`
-  head = await pushFiles({ 'src/billing/refund.ts': REFUND, 'src/billing/fee.ts': 'export const lateFeePercent = 5\n' })
+  head = await pushFiles({ 'src/billing/refund.ts': REFUND, 'src/billing/fee.ts': 'export const lateFeePercent = 5\n', ...SHOP_FILES })
 }, 120_000)
 
 afterAll(async () => {
@@ -113,7 +118,7 @@ afterAll(async () => {
   await w?.close()
   await gh?.stop()
   // no code and no path of a repository in a log line or an audit entry
-  for (const text of ['approvalLimitInEuros', 'src/billing', 'lateFeePercent']) for (const place of [lines, audits]) expect(place).not.toContain(text)
+  for (const text of ['approvalLimitInEuros', 'src/billing', 'lateFeePercent', 'src/checkout', 'MAX_PER_LINE']) for (const place of [lines, audits]) expect(place).not.toContain(text)
 }, 60_000)
 
 beforeEach(() => {
@@ -350,6 +355,27 @@ describe('propose_document', () => {
     // another feature of the chat may not have them
     const other = await tool(next, 'propose_document', proposal({ title: 'Refunds', markdown: '## Requirements\n\n- REQ-BIL-008: Something else.\n', evidence: [] }))
     expect(said(other)).toContain('REQ-BIL-008 is now REQ-BIL-009')
+  })
+
+  test('RUL-1.3: what Reverse engineering writes of the shop: every rule keeps its id and its lines, through Create and accepting', async () => {
+    const projectId = await aProject()
+    const turn = await aTurn(projectId)
+    for (const f of SHOP_FEATURES) {
+      const made = await tool(turn, 'propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), summary: `The ${f.title} feature, from the code`, markdown: featureMarkdown(f), evidence: evidenceFor(SHOP, f) })
+      expect([f.name, made.isError, said(made)]).toEqual([f.name, undefined, expect.stringMatching(/ pieces of evidence go with the suggestions that hold their rules\.$/)])
+    }
+    const proposals = await proposalsOf(turn)
+    const pieces = proposals.flatMap((p) => p.sources as Array<{ anchor: string; code: { state: string; commit: string } }>)
+    expect(pieces).toHaveLength(19)
+    expect(pieces.every((s) => s.code.state === 'checked' && s.code.commit === head)).toBe(true)
+    expect(new Set(pieces.map((s) => s.anchor)).size).toBe(14)
+
+    // the checkout, created and accepted: the reader of the document sees the lines behind each rule
+    const { documentId, suggestionIds } = await create(turn, `p${SHOP_FEATURES.findIndex((f) => f.name === 'checkout') + 1}`)
+    for (const id of suggestionIds) expect((await accept(id)).status).toBe(200)
+    const active = await list(P.viewer, documentId, '?state=active')
+    expect([...new Set(active.map((s) => s.anchor))].sort()).toEqual(ruleIdsOf(await markdownOf(documentId)).sort())
+    expect(active.filter((s) => s.anchor === 'REQ-CHK-001').map((s) => [s.code?.part, s.code?.lineFrom, s.code?.text])).toEqual([['the limit', 9, 'export const MAX_PER_LINE = 10'], ['the check', 17, "    const next = (line?.quantity ?? 0) + quantity\n    if (next > MAX_PER_LINE) throw new Error('too_many')"]])
   })
 
   test('an id written twice is refused; a note has no evidence; more than 200 pieces', async () => {
