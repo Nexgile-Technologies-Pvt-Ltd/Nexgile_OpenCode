@@ -8,12 +8,14 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
 import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { estimateToolDefinitionTokens, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTools } from '@nexgile/shared/mcp-config/tool-settings'
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
+import { toolError } from '../errors.ts'
 import { shortDefinition, shortList, type McpToolContext, type McpToolDeps } from '../tools/define.ts'
 import { registerSpecsMcpTools } from '../tools/index.ts'
 import { principal } from './helpers.ts'
@@ -76,6 +78,15 @@ describe('the tools clients see', () => {
     expect(found).toEqual([])
     // an answer's schema is checked by clients, and keeps its draft
     expect(tools.filter((t) => t.outputSchema && !(t.outputSchema as { $schema?: string }).$schema)).toEqual([])
+  })
+
+  test('a client that checks answers takes a refusal of every tool, and still nothing that is neither an answer nor a refusal', async () => {
+    const checks = new AjvJsonSchemaValidator()
+    const refusals = [toolError('not_found'), toolError('limit_reached', 'x'.repeat(1000), { limit: 5 })].map((r) => r.structuredContent)
+    for (const t of await listedTools(true, SPECS_AGENT_CLIENT_ID)) {
+      const valid = checks.getValidator(t.outputSchema as never)
+      expect([t.name, ...[...refusals, { neither: 'nor' }].map((r) => valid(r).valid)]).toEqual([t.name, true, true, false])
+    }
   })
 
   test('a definition says nothing twice: no pattern that a format or its description says in words, no text that is only "not empty"', async () => {

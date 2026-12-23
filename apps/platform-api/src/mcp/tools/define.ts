@@ -456,12 +456,26 @@ export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation =
       const { organisation: _organisation, ...properties } = inputSchema.properties
       inputSchema.properties = properties
     }
-    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), saidInList) : inputSchema }
+    const { outputSchema, ...said } = shortDefinition(tool)
+    return { ...said, ...(outputSchema && { outputSchema: orRefusal(outputSchema) }), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), saidInList) : inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
 }
 
 type Listing = (request: unknown, extra: unknown) => Promise<ListToolsResult>
+
+/** A refusal as `toolError` answers it, with no more than a client needs to tell it from a tool's own answer. */
+const REFUSAL = { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' }, details: { type: 'object' } }, required: ['code', 'message'], additionalProperties: false }
+
+/**
+ * What a tool answers, or a refusal. A client that listed the tools checks `structuredContent` against the schema also
+ * when `isError` is set (the TypeScript SDK's `callTool` does): with the answer alone it throws "Structured content does
+ * not match the tool's output schema", and the agent never reads why it was refused.
+ */
+function orRefusal(answer: NonNullable<ListToolsResult['tools'][number]['outputSchema']>): typeof answer {
+  const { $schema, ...own } = answer
+  return { $schema, type: 'object', anyOf: [own, REFUSAL] }
+}
 /** Answer `tools/list` with the SDK's own list, made shorter (`shortList`). Call it after the tools are registered. */
 export function installToolList(server: McpServer, oneOrganisation = false): void {
   // the SDK has no public way to its own list; without it the list stays as the SDK answers it

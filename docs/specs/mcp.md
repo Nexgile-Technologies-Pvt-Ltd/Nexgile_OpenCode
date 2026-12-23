@@ -94,7 +94,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
 
 A tool's answer has `structuredContent` (matching the tool's output schema, which `tools/list` publishes) and a short
 Markdown summary in `content`. A refusal is also an answer, with `isError: true` and
-`structuredContent: { code, message, details? }`, so the agent can read it and act:
+`structuredContent: { code, message, details? }` (which the output schema names too), so the agent can read it and act:
 
 | Code | Meaning |
 |---|---|
@@ -2339,6 +2339,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SCP-10):** `suggest_from_copy`, a write tool of the Ask the agent chat: what a copy of a document for one country or
   customer says otherwise, and these differences as suggestions with marks in the common document. `read_spec_document` takes an
   optional `variant` and answers `variants` and `variant`: the text that holds for one of them.
+- **2026-12:** the output schema of every tool is its answer **or** a refusal (`anyOf`). A client that lists the tools checks
+  `structuredContent` against the schema also when `isError` is set, as the TypeScript SDK does, and so threw "Structured content
+  does not match the tool's output schema" in place of the reason of a refusal. The refusals themselves are as before.
 - **2026-12 (SRC-16):** each hit of `search_knowledge` and the answer of `read_knowledge_file` have `trust`: `approved`, `working` or
   `conversation`, how much the file counts when another one says something else. Their descriptions say so. Words of a file that
   speak to an AI, or that nobody who opens it sees, are no longer in the text: `[left out 1: …]` stands in their place.
