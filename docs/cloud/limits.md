@@ -628,6 +628,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.get` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.list` (GET /api/v1/orgs/:orgId/knowledge-connections) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.lookAfter` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/look-after) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.originals.set` (PUT /api/v1/orgs/:orgId/knowledge-sources/:sourceId/originals) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.owner.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/owner) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
 | `specs.knowledgeConnections.pause` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.places` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |

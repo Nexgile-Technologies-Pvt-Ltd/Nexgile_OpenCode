@@ -5,7 +5,7 @@
  *
  * The server decides everything: it looks up the choice once more when it counts, and refuses what is over a limit.
  */
-import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, roleAllows, type ConfluenceChoice, type KnowledgeChosen, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type OrgRole, type PlaceChoice } from '@nexgile/platform-client'
+import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, roleAllows, type ConfluenceChoice, type KnowledgeOriginals, type KnowledgeChosen, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type OrgRole, type PlaceChoice } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
@@ -228,6 +228,19 @@ export function countedOf(preview: Pick<KnowledgeSourcePreview, 'files' | 'leftO
     leftOut: preview.leftOut.reduce((n, f) => n + f.files, 0),
   }
 }
+
+/**
+ * SRC-11: whether the files of a counted source are copied. A source that is copied already stays as it is; a new one that
+ * has more bytes than fit is offered as text and links, until the person chooses.
+ */
+export function originalsOf(preview: Pick<KnowledgeSourcePreview, 'first' | 'originals' | 'textOnly' | 'limits'>, chosen: KnowledgeOriginals | null): KnowledgeOriginals {
+  if (!preview.first || !preview.textOnly) return preview.originals
+  return chosen ?? (preview.limits.over === 'bytes' || preview.limits.over === 'storage' ? 'at_source' : 'copied')
+}
+
+/** The limit it is over that way: the bytes of files that stay at their source count toward none here. */
+export const overAs = (preview: Pick<KnowledgeSourcePreview, 'limits'>, originals: KnowledgeOriginals): KnowledgeSourcePreview['limits']['over'] =>
+  originals === 'at_source' && preview.limits.over !== 'files' ? null : preview.limits.over
 
 const OVER: Readonly<Record<NonNullable<KnowledgeSourcePreview['limits']['over']>, string>> = {
   files: 'specs.knowledge.choose.over.files',

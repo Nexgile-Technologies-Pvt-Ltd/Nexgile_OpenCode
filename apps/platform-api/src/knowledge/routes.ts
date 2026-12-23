@@ -62,7 +62,7 @@ import { createNote, createUploads, deleteFile, fileDetail, fileJson, findFile, 
 import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
 import { recognisedText } from './file-pages.ts'
-import { conversionPlaces, readAll } from './ingest.ts'
+import { conversionPlaces } from './ingest.ts'
 import { longFilesOf, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { createLink, deleteLink, documentProject, linksNotShared, listLinks, registerKnowledgeBriefSection } from './links.ts'
@@ -78,6 +78,8 @@ import { validityHandlers } from './validity/routes.ts'
 import { withdrawalHandlers } from './withdrawals/routes.ts'
 import { knowledgeText } from './passages/read.ts'
 import { pageHandlers } from './page-routes.ts'
+import { OriginalAway, readOriginal } from './originals.ts'
+import { ANSWER_MS } from './pictures/bytes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { hasRestrictedReaders } from './readers/store.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
@@ -366,9 +368,9 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
             if (!file || !found || found.state === 'refused') return null
             if (file.documentId) return { markdown: await noteMarkdown(tx, file.documentId) }
             const rows = await tx.named('knowledge.personal_data.examples_object')<{ objectId: string | null }>`
-              select object_id as "objectId" from knowledge_versions where file_id = ${file.id} and version = ${file.currentVersion} and org_id = ${params.orgId}`
-            const objectId = rows[0]?.objectId
-            return objectId ? { objectId, contentType: file.contentType as string, recognised: recognisedText(await pagesOf(tx, { fileId: file.id, version: file.currentVersion })), markdown: undefined } : null
+              select object_id as "objectId" from knowledge_versions where file_id = ${file.id} and version = ${file.currentVersion} and org_id = ${params.orgId} and (object_id is not null or original_ref is not null)`
+            const [bytes] = rows
+            return bytes ? { objectId: bytes.objectId, version: file.currentVersion, contentType: file.contentType as string, recognised: recognisedText(await pagesOf(tx, { fileId: file.id, version: file.currentVersion })), markdown: undefined } : null
           },
           { name: 'knowledge.personal_data.examples', files: fileReaderOf(ctx.principal) },
         )
@@ -380,12 +382,13 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         if (isKnowledgeImageType(source.contentType)) return { examples: exampleList(recognised) }
         const release = await places.take()
         try {
-          const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), storedLimit({ config: deps.config.knowledge, long }))
+          const at = { orgId: params.orgId, fileId: params.fileId, version: source.version, objectId: source.objectId }
+          const bytes = await readOriginal(deps, deps.db, at, { maxBytes: storedLimit({ config: deps.config.knowledge, long }), timeoutMs: ANSWER_MS })
           const own = await extractor().examples(bytes, source.contentType)
           return { examples: exampleList(Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, [...new Set([...(own[kind] ?? []), ...(recognised[kind] ?? [])])].slice(0, 5)]))) }
         } catch (err) {
           // the dialog works without them: a file whose text cannot be read, or a converter that does not answer
-          if (err instanceof ExtractError || err instanceof ExtractUnavailable) return { examples: exampleList(recognised) }
+          if (err instanceof ExtractError || err instanceof ExtractUnavailable || err instanceof OriginalAway) return { examples: exampleList(recognised) }
           throw err
         } finally {
           release()

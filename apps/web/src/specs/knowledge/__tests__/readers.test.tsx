@@ -112,7 +112,7 @@ describe('what an Admin chooses', () => {
 
 function source(readers: KnowledgeSource['readers'], overrides: Partial<ConnectedSource> = {}): ConnectedSource {
   return {
-    id: id(1), projectId: id(8), shared: false, sharedWith: null, kind: 'sharepoint', name: 'Team site', state: 'active', fileCount: 3, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'SharePoint', connectionAt: null, deleteAfterDays: null, filterable: true, readers,
+    id: id(1), projectId: id(8), shared: false, sharedWith: null, kind: 'sharepoint', name: 'Team site', state: 'active', fileCount: 3, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'SharePoint', connectionAt: null, deleteAfterDays: null, originals: 'copied', size: null, filterable: true, readers,
     createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(),
     sync: { everyMinutes: 60, nextAt: null, syncedAt: new Date(NOW).toISOString(), waitUntil: null, failedRuns: 0, notCopied: null, withdrawal: null, run: { id: id(2), kind: 'full', state: 'done', startedAt: new Date(NOW).toISOString(), finishedAt: new Date(NOW).toISOString(), errorCode: null, counts: null, bytes: null } },
     ...overrides,

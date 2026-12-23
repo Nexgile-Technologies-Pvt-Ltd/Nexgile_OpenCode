@@ -392,6 +392,7 @@ describe('the quota', () => {
         { class: 'dev_demo', bytes: 10, objects: 1 },
         { class: 'test_counted', bytes: 7, objects: 1 },
       ],
+      atSource: { files: 0, bytes: 0, textBytes: 0 },
     })
     noBucketNames(res)
     // Owners and admins only (usage.read); another organisation's members get 404.

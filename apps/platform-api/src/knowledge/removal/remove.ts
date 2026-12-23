@@ -54,7 +54,7 @@ async function goingWith(tx: OrgTx, fileIds: readonly string[], own: boolean): P
     deepest as (select id, max(depth) as depth from going group by id)
     select f.id, f.project_id as "projectId", f.source_id as "sourceId", f.external_id as "externalId", f.source_gone_at as "goneAt", f.attached_to as "attachedTo", f.document_id is not null as "isDocument", d.depth,
       (select count(*)::int from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as versions,
-      (select coalesce(sum(v.size_bytes), 0)::float8 from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id and v.object_id is not null) as bytes
+      (select coalesce(sum(case when v.object_id is not null then v.size_bytes else v.text_bytes end), 0)::float8 from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id) as bytes
     from deepest d join knowledge_files f on f.id = d.id and f.org_id = ${tx.orgId}
     order by d.depth desc, f.id
     for update of f`

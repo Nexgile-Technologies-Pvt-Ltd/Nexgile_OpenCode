@@ -197,6 +197,7 @@ import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
+import { registerLetGoJob } from './knowledge/source-originals.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerCompareJob } from './knowledge/copies/compare-job.ts'
@@ -781,6 +782,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const knowledgePlaces = conversionPlaces(() => config.knowledge.ingestConcurrency)
     const knowledgeDeps = {
       objects: deps.objects,
+      originals: deps.originals,
       extractor: knowledgeExtractor,
       config: config.knowledge,
       enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }),
@@ -801,6 +803,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSyncJobs(registry, {
       connectors: deps.knowledgeConnectors,
       objects: deps.objects,
+      originals: deps.originals,
       keys: deps.keys,
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
@@ -827,6 +830,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SRC-19: files that are gone at their source go when its rule says so, and what is left of a removed file with them
     registerRemoveGoneJobs(registry, { audit: deps.auditSink })
     registerRemovalJob(registry, { objects: deps.objects })
+    // SRC-11: the copies of a source of which only the text is kept from now on
+    registerLetGoJob(registry, { objects: deps.objects })
     // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
     const trackerMetrics = { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns }
     const trackerComments = commentsOnOf(deps)

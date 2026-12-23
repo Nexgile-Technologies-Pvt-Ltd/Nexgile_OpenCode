@@ -128,6 +128,7 @@ const REFUSED_KEYS: Readonly<Record<DemandSourceProblem, string>> = {
   number_not_found: 'specs.demands.errors.numberNotFound',
   not_excel: 'specs.demands.errors.notExcel',
   too_large: 'specs.demands.errors.tooLarge',
+  source_away: 'specs.demands.errors.sourceAway',
   file_shared: 'specs.demands.errors.fileShared',
   file_limited: 'specs.demands.errors.fileLimited',
   organisations_list: 'specs.controls.errors.organisationsList',

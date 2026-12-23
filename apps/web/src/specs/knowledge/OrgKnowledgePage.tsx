@@ -63,7 +63,7 @@ export default function OrgKnowledgePage() {
         {t('specs.standards.fromKnowledge')} <ShellLink href={standardsPath(org.slug)} className="underline underline-offset-2" data-standards-link="">{t('specs.standards.title')}</ShellLink>
       </p>
       {canConnect && <SourceAsks key={`${org.orgId}:asks`} orgId={org.orgId} sources={sources} round={reread} client={platform} onShared={() => setSharedRound((round) => round + 1)} />}
-      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={platform} onReadersChanged={() => setReread((n) => n + 1)} onRead={(answer) => setSources(answer.sources)} round={sharedRound} />
+      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={platform} onFilesChanged={() => setReread((n) => n + 1)} onRead={(answer) => setSources(answer.sources)} round={sharedRound} />
       <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} canErase={canErase} canApprove={canApprove} onErased={() => setRemovedRound((round) => round + 1)} onShowRemoved={showRemoved} reread={reread} />
       {canErase && (
         <SettingsCard icon={FileX2} id={REMOVED_ANCHOR} title={t('specs.knowledge.removal.report.title')} subtitle={t('specs.knowledge.removal.report.intro')}>

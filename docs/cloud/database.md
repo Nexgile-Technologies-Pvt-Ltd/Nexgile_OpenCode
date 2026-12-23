@@ -1353,6 +1353,9 @@ The base tables:
   is the rule, and with a project it names the sources that are not shared with this one too. `attached_in_sources()` finds what is
   attached to the emails of a source. The functions of the search and of near-copies are made again with both. A database without a
   shared source pays one look at an index a statement. Expand only.
+- `0321_knowledge_originals.sql` (SRC-11, [../specs/knowledge.md](../specs/knowledge.md#only-the-text-and-a-link)) adds `originals` (`copied` or
+  `at_source`) and `originals_at` to `knowledge_sources`, and `original_ref` and `text_bytes` to `knowledge_versions`: a version of a source
+  that keeps only the text has the id of its original instead of an object. `knowledge_files.failed_reason` gets `source_unavailable`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

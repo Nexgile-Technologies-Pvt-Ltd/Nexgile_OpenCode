@@ -1851,6 +1851,7 @@
                                   "too_large",
                                   "convert_error",
                                   "upload_rejected",
+                                  "source_unavailable",
                                   "needs_password",
                                   "wrong_password",
                                   "rights_protected"
@@ -2182,6 +2183,26 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "atSource": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2048
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ],
+                            "additionalProperties": false
                           },
                           "personalData": {
                             "anyOf": [
@@ -3030,6 +3051,7 @@
                                   "too_large",
                                   "convert_error",
                                   "upload_rejected",
+                                  "source_unavailable",
                                   "needs_password",
                                   "wrong_password",
                                   "rights_protected"
@@ -3361,6 +3383,26 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "atSource": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2048
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ],
+                            "additionalProperties": false
                           },
                           "personalData": {
                             "anyOf": [
@@ -5299,6 +5341,46 @@
                               "conversation"
                             ]
                           },
+                          "originals": {
+                            "type": "string",
+                            "enum": [
+                              "copied",
+                              "at_source"
+                            ]
+                          },
+                          "size": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "originals": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "text": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "stored": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "originals",
+                                  "text",
+                                  "stored"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -5339,6 +5421,8 @@
                           "deleteAfterDays",
                           "filterable",
                           "readers",
+                          "originals",
+                          "size",
                           "createdBy",
                           "createdAt",
                           "updatedAt"
@@ -5980,6 +6064,46 @@
                             "conversation"
                           ]
                         },
+                        "originals": {
+                          "type": "string",
+                          "enum": [
+                            "copied",
+                            "at_source"
+                          ]
+                        },
+                        "size": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "originals": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "text": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "stored": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "originals",
+                                "text",
+                                "stored"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -6020,6 +6144,8 @@
                         "deleteAfterDays",
                         "filterable",
                         "readers",
+                        "originals",
+                        "size",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -6653,6 +6779,46 @@
                             "conversation"
                           ]
                         },
+                        "originals": {
+                          "type": "string",
+                          "enum": [
+                            "copied",
+                            "at_source"
+                          ]
+                        },
+                        "size": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "originals": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "text": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "stored": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "originals",
+                                "text",
+                                "stored"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -6693,6 +6859,8 @@
                         "deleteAfterDays",
                         "filterable",
                         "readers",
+                        "originals",
+                        "size",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -7510,6 +7678,46 @@
                             "conversation"
                           ]
                         },
+                        "originals": {
+                          "type": "string",
+                          "enum": [
+                            "copied",
+                            "at_source"
+                          ]
+                        },
+                        "size": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "originals": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "text": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "stored": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "originals",
+                                "text",
+                                "stored"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -7550,6 +7758,8 @@
                         "deleteAfterDays",
                         "filterable",
                         "readers",
+                        "originals",
+                        "size",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -8089,6 +8299,46 @@
                             "conversation"
                           ]
                         },
+                        "originals": {
+                          "type": "string",
+                          "enum": [
+                            "copied",
+                            "at_source"
+                          ]
+                        },
+                        "size": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "originals": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "text": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "stored": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "originals",
+                                "text",
+                                "stored"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -8129,6 +8379,8 @@
                         "deleteAfterDays",
                         "filterable",
                         "readers",
+                        "originals",
+                        "size",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -8711,6 +8963,46 @@
                             "conversation"
                           ]
                         },
+                        "originals": {
+                          "type": "string",
+                          "enum": [
+                            "copied",
+                            "at_source"
+                          ]
+                        },
+                        "size": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "originals": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "text": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "stored": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "originals",
+                                "text",
+                                "stored"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -8751,6 +9043,8 @@
                         "deleteAfterDays",
                         "filterable",
                         "readers",
+                        "originals",
+                        "size",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -9025,6 +9319,7 @@
                                 "too_large",
                                 "convert_error",
                                 "upload_rejected",
+                                "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
                                 "rights_protected"
@@ -9356,6 +9651,26 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "atSource": {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "url"
+                          ],
+                          "additionalProperties": false
                         },
                         "personalData": {
                           "anyOf": [
@@ -10125,6 +10440,10 @@
                           "downloadable": {
                             "type": "boolean"
                           },
+                          "atSource": {
+                            "type": "boolean",
+                            "const": true
+                          },
                           "comparable": {
                             "type": "boolean"
                           },
@@ -10423,6 +10742,7 @@
                                 "too_large",
                                 "convert_error",
                                 "upload_rejected",
+                                "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
                                 "rights_protected"
@@ -10754,6 +11074,26 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "atSource": {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "url"
+                          ],
+                          "additionalProperties": false
                         },
                         "personalData": {
                           "anyOf": [
@@ -11798,6 +12138,7 @@
                                 "too_large",
                                 "convert_error",
                                 "upload_rejected",
+                                "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
                                 "rights_protected"
@@ -12129,6 +12470,26 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "atSource": {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "url"
+                          ],
+                          "additionalProperties": false
                         },
                         "personalData": {
                           "anyOf": [
@@ -13153,6 +13514,7 @@
                                 "too_large",
                                 "convert_error",
                                 "upload_rejected",
+                                "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
                                 "rights_protected"
@@ -13484,6 +13846,26 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "atSource": {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "url"
+                          ],
+                          "additionalProperties": false
                         },
                         "personalData": {
                           "anyOf": [
@@ -16829,6 +17211,7 @@
                                   "too_large",
                                   "convert_error",
                                   "upload_rejected",
+                                  "source_unavailable",
                                   "needs_password",
                                   "wrong_password",
                                   "rights_protected"
@@ -17160,6 +17543,26 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "atSource": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2048
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ],
+                            "additionalProperties": false
                           },
                           "personalData": {
                             "anyOf": [
@@ -18018,6 +18421,7 @@
                                   "too_large",
                                   "convert_error",
                                   "upload_rejected",
+                                  "source_unavailable",
                                   "needs_password",
                                   "wrong_password",
                                   "rights_protected"
@@ -18349,6 +18753,26 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "atSource": {
+                            "type": "object",
+                            "properties": {
+                              "url": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2048
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "url"
+                            ],
+                            "additionalProperties": false
                           },
                           "personalData": {
                             "anyOf": [
@@ -20071,6 +20495,46 @@
                               "conversation"
                             ]
                           },
+                          "originals": {
+                            "type": "string",
+                            "enum": [
+                              "copied",
+                              "at_source"
+                            ]
+                          },
+                          "size": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "originals": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "text": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "stored": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "originals",
+                                  "text",
+                                  "stored"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -20111,6 +20575,8 @@
                           "deleteAfterDays",
                           "filterable",
                           "readers",
+                          "originals",
+                          "size",
                           "createdBy",
                           "createdAt",
                           "updatedAt"
@@ -20762,6 +21228,46 @@
                             "conversation"
                           ]
                         },
+                        "originals": {
+                          "type": "string",
+                          "enum": [
+                            "copied",
+                            "at_source"
+                          ]
+                        },
+                        "size": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "originals": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "text": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "stored": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "originals",
+                                "text",
+                                "stored"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -20802,6 +21308,8 @@
                         "deleteAfterDays",
                         "filterable",
                         "readers",
+                        "originals",
+                        "size",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -21036,6 +21544,7 @@
                                 "too_large",
                                 "convert_error",
                                 "upload_rejected",
+                                "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
                                 "rights_protected"
@@ -21367,6 +21876,26 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "atSource": {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "url"
+                          ],
+                          "additionalProperties": false
                         },
                         "personalData": {
                           "anyOf": [
@@ -33402,12 +33931,39 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "atSource": {
+                      "type": "object",
+                      "properties": {
+                        "files": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "textBytes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "files",
+                        "bytes",
+                        "textBytes"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "bytes",
                     "limit",
-                    "byClass"
+                    "byClass",
+                    "atSource"
                   ],
                   "additionalProperties": false
                 }

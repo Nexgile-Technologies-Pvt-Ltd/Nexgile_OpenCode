@@ -90,6 +90,7 @@ export const FLAG_KEYS = [
   'specs.knowledge_folders',
   'specs.knowledge_sources',
   'specs.knowledge_sync',
+  'specs.knowledge_text_only',
   'specs.knowledge_connections',
   'specs.trackers',
   'specs.tracker_sync',

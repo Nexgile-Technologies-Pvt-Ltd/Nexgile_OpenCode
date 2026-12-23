@@ -90,6 +90,8 @@ export const DEMAND_SOURCE_PROBLEMS = [
   'not_excel',
   /** The Excel file is too large to be filled in. */
   'too_large',
+  /** Its document system, where the Excel file stays (SRC-11), does not give it now. */
+  'source_away',
   /** The list cannot be kept to named people: a file of it is the organisation's, and somebody else manages that. */
   'file_shared',
   /** The list cannot be opened to everybody: another list for named people is read from the same file. */

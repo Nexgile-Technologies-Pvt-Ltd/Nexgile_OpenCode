@@ -1548,6 +1548,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   goes on where it stopped within 10 minutes, and every other source with its next hour.
   Runbook: [knowledge-sync.md](knowledge-sync.md).
 
+### specs.knowledge_text_only
+
+- **When**: keeping only the text and a link of a source's files (SRC-11) misbehaves: files cannot be opened or read at their source, or
+  their document system is asked too often.
+- **What people see**: the choice **What is kept here** is gone from new sources, **Keep only the text** is gone from the sources that
+  copy, and both answer 403 `feature_disabled` (`details.flag`). **Keeps working**: the sources that keep only the text go on as they are,
+  because their files are nowhere else: search, the agents, **Open in** the document system, and reading an original for the agent. They
+  can still go back to copies.
+- **To stop reading originals at a document system**, use `specs.knowledge_sync`: then no source is synced, no new file is
+  read, and the agent says of an image that its source does not answer.
+- **Command and back on**: `kill specs.knowledge_text_only` (or `set specs.knowledge_text_only --deny-org <slug>` for one
+  organisation), then `set specs.knowledge_text_only --enabled true`.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#files-that-stay-at-their-source).
+
 ### specs.knowledge_connection_care
 
 - **When**: looking after connections (SRC-9) misbehaves: people are told too often or wrongly that a sign-in ends, or the

@@ -19,7 +19,8 @@ export interface FileNow {
   projectId: string | null
   name: string
   description: string | null
-  objectId: string
+  /** Null: its bytes are at its source (SRC-11). */
+  objectId: string | null
   contentType: string
   uploadedAt: Date
   /** The version's pictures (DRD-8). */
@@ -37,7 +38,7 @@ export async function fileNow(tx: OrgTx, at: VersionRef, opts: { lock: boolean }
     select f.project_id as "projectId", f.name, f.description, v.object_id as "objectId", v.content_type as "contentType", v.uploaded_at as "uploadedAt", v.pictures,
       v.reading_report as report, v.personal_data as "personalData", v.personal_data_decision as "personalDataDecision", v.personal_data_ask as "personalDataAsk"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
-    where f.id = ${at.fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' and f.current_version = ${at.version} and f.document_id is null and v.object_id is not null`
+    where f.id = ${at.fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' and f.current_version = ${at.version} and f.document_id is null and (v.object_id is not null or v.original_ref is not null)`
   return row ?? null
 }
 

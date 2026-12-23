@@ -65,7 +65,7 @@ describe('outcomeOf', () => {
   const item: ListedItem = { name: 'a.md', folders: [], url: null, version: '1', modifiedAt: null, contentType: 'text/markdown', size: 4, parent: '2026' }
   const { parent: _parent, ...plain } = item
   const placed: ListedItem = { ...plain, folders: ['HR', 'Pay', '2026'] }
-  const row = (over: Partial<Parameters<typeof outcomeOf>[0]> = {}) => ({ externalId: 'x', item, problem: null, heldListed: null, heldState: null, refused: false, ...over })
+  const row = (over: Partial<Parameters<typeof outcomeOf>[0]> = {}) => ({ externalId: 'x', item, problem: null, heldListed: null, heldState: null, wanted: false, ...over })
   const all = treeWith(LIBRARY)
 
   test('an original gets its folders, and is unchanged when the listing says what the copy has', () => {
@@ -75,7 +75,7 @@ describe('outcomeOf', () => {
     // in another folder, back from the source, or with refused personal data it is looked at again
     expect(outcomeOf(row({ ...held, item: { ...item, parent: 'it' } }), all, true)).toMatchObject({ state: 'pending', item: { folders: ['IT'] } })
     expect(outcomeOf(row({ ...held, heldState: 'withdrawn' }), all, true)).toMatchObject({ state: 'pending' })
-    expect(outcomeOf(row({ ...held, refused: true }), all, true)).toMatchObject({ state: 'pending' })
+    expect(outcomeOf(row({ ...held, wanted: true }), all, true)).toMatchObject({ state: 'pending' })
     // without a version only the bytes can tell
     expect(outcomeOf(row({ item: { ...item, version: null }, heldState: 'current' }), all, true)).toMatchObject({ state: 'pending' })
   })

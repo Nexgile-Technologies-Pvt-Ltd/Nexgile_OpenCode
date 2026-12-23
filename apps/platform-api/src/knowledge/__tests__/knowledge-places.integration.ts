@@ -17,6 +17,10 @@ import { FlagService, staticFlagSource, type FlagRules } from '../../flags/flags
 import { MemoryRateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG, type KnowledgeConfig } from '../config.ts'
 import { PREVIEWS_PER_ORG_HOUR } from '../connections/choose.ts'
+import { processExtractor } from '../extractor.ts'
+import { conversionPlaces, createIngestHandler } from '../ingest.ts'
+import { createOriginals } from '../originals.ts'
+import { SYNC_INGEST_JOB } from '../queue.ts'
 import { startDueSyncs } from '../sync.ts'
 import { APP, closeGraphWorld, connection, connections, connectionId, freshGraph, graph, graphDeps, library, listed, openGraphWorld, served, server, site } from './graph-world.ts'
 import { A, B, clearSources, converted, drain, files, log, MANY, nextJob, now, P, project, runJob, start, w } from './sync-world.ts'
@@ -715,5 +719,97 @@ describe('who may', () => {
     expect((await discard(c.sourceId, off)).status).toBe(204)
     const stopped = await serviceWith({ 'specs.knowledge_connections': { enabled: false } })
     for (const r of [await stopped.call(admin, 'GET', placesUrl()), await stopped.call(admin, 'POST', placesUrl(), { address: site.address }), await post(place.id, {}, admin, stopped)]) expect(flagOf(r)).toEqual([403, 'specs.knowledge_connections'])
+  })
+})
+
+describe('only the text of the files is kept (SRC-11)', () => {
+  const startAs = (sourceId: string, countId: string, originals: string, to = app) => to.call(admin, 'POST', sourceUrl(sourceId, '/start'), { countId, originals })
+
+  test('a library of 60 GB is too large to copy, and fits when only its text is kept: no object is stored, and the text is what counts', async () => {
+    library.fill({ files: 1300, size: 48 * MB })
+    const objects = () => w.t.admin`select count(*)::int as n from objects where org_id = ${A} and class = 'knowledge' and state <> 'deleted'`
+    const before = await objects()
+    const c = await counted()
+    expect([sum(c.files), sum(c.files, 'bytes')]).toEqual([1300, 1300 * 48 * MB])
+    expect(c).toMatchObject({ state: 'counted', limits: { over: 'bytes' }, originals: 'copied', textOnly: true })
+    for (const body of [{ countId: c.countId }, { countId: c.countId, originals: 'copied' }]) {
+      const r = await app.call(admin, 'POST', sourceUrl(c.sourceId, '/start'), body)
+      expect([r.status, (r.body as { error: { details: unknown } }).error.details]).toEqual([422, { limit: 'knowledge_source_bytes', max: DEFAULT_KNOWLEDGE_CONFIG.sourceMaxBytes }])
+    }
+    // the organisation has no room for one more file, and none is needed
+    const quotas = Object.assign(Object.create(app.deps.usage.quotas), { check: async () => ({ allowed: false, dimension: 'storage.bytes.max', limit: 100, used: 100, resetsAt: null }) })
+    const full = w.app({ deps: { ...app.deps, usage: { ...app.deps.usage, quotas } } })
+    expect(startedOf(await startAs(c.sourceId, c.countId, 'at_source', full))).toMatchObject({ state: 'active', originals: 'at_source' })
+    expect((await audits('specs.knowledge.source_created'))[0]).toMatchObject({ project_id: project, kind: 'sharepoint', originals: 'at_source' })
+
+    const connectors = graphDeps().connectors
+    const extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })
+    const kept = createOriginals({ objects: w.deps.objects, connectors, extractor: () => extractor, enabled: () => true, now: () => w.clock.now, logger: log.logger })
+    const deps = graphDeps({ originals: kept })
+    await drain(c.sourceId, { deps, options: { ...MANY, copiesPerSource: 10_000 } })
+    expect(await files(c.sourceId)).toHaveLength(1300)
+    const convert = createIngestHandler({ objects: w.deps.objects, originals: kept, extractor, config: DEFAULT_KNOWLEDGE_CONFIG, enabled: () => true, auditSink: w.deps.auditSink }, conversionPlaces(() => 8))
+    const waiting = (await w.t.admin`select j.payload from jobs j join knowledge_files f on f.id = (j.payload->>'fileId')::uuid where j.kind = ${SYNC_INGEST_JOB} and f.source_id = ${c.sourceId} and j.status = 'queued'`) as Array<{ payload: Record<string, unknown> }>
+    expect(waiting).toHaveLength(1300)
+    // a part of them is read here; all 1,300 with READ_ALL=1, which takes two minutes (65,431,142,400 bytes there, 110,118 bytes of text here)
+    const read = process.env.READ_ALL ? 1300 : 40
+    const work = waiting.slice(0, read).map((j) => j.payload)
+    await Promise.all(
+      Array.from({ length: 8 }, async () => {
+        for (let next = work.pop(); next; next = work.pop()) await convert(next, { orgId: A, db: w.t.db, log: log.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now })
+      }),
+    )
+    const source = await sourceOf(c.sourceId)
+    const texts = (await w.t.admin`select f.status, count(*)::int as n, sum(v.text_bytes)::int as bytes from knowledge_files f join knowledge_versions v on v.file_id = f.id where f.source_id = ${c.sourceId} and f.status = 'ready' group by f.status`) as Array<{ status: string; n: number; bytes: number }>
+    expect(texts.map((t) => [t.status, t.n])).toEqual([['ready', read]])
+    expect(source).toMatchObject({ originals: 'at_source', size: { text: texts[0]!.bytes, stored: 0 } })
+    expect(texts[0]!.bytes).toBeGreaterThan(read * 50)
+    expect(texts[0]!.bytes).toBeLessThan(read * 200)
+    expect(await objects()).toEqual(before)
+
+    // other filters later: how much there is does not stop it either
+    const again = previewOf(await recount(c.sourceId, { types: ['text/markdown', 'text/plain', 'text/csv'] }))
+    expect(again).toMatchObject({ originals: 'at_source', textOnly: true })
+    await drain(c.sourceId, { deps, options: MANY })
+    const changed = await get(c.sourceId)
+    expect(changed).toMatchObject({ state: 'counted', limits: { over: null } })
+    expect((await startAs(c.sourceId, changed.countId, 'copied')).status).toBe(400)
+    expect(startedOf(await confirm(c.sourceId, changed.countId)).originals).toBe('at_source')
+  }, 300_000)
+
+  test('a library with folders is copied again when a person goes back to copies, though nothing changed there', async () => {
+    library.addFile('HR/Pay/Bands.md', '# Bands\n\nThe quokka of pay.')
+    library.addFile('Rules.md', '# Rules')
+    const c = await counted()
+    startedOf(await startAs(c.sourceId, c.countId, 'at_source'))
+    await drain(c.sourceId, o())
+    await converted(c.sourceId)
+    const stored = async () => [...((await w.t.admin`select f.name, f.current_version as version, v.object_id is not null as stored from knowledge_files f join knowledge_versions v on v.file_id = f.id where f.source_id = ${c.sourceId} order by f.name`) as Array<{ name: string; version: number; stored: boolean }>)]
+    expect(await stored()).toEqual([{ name: 'Bands.md', version: 1, stored: false }, { name: 'Rules.md', version: 1, stored: false }])
+    server.forget()
+    const r = await app.call(admin, 'PUT', sourceUrl(c.sourceId, '/originals'), { originals: 'copied' })
+    expect([r.status, (r.body.source as KnowledgeSource).originals]).toEqual([200, 'copied'])
+    await start(c.sourceId)
+    await drain(c.sourceId, o())
+    expect(await stored()).toEqual([{ name: 'Bands.md', version: 1, stored: true }, { name: 'Rules.md', version: 1, stored: true }])
+    expect(served()).toHaveLength(2)
+    // and not once more
+    await start(c.sourceId)
+    await drain(c.sourceId, o())
+    expect(served()).toHaveLength(2)
+  })
+
+  test('more files than a source may have are too many in either form; switched off, it is not offered and not taken', async () => {
+    library.fill({ files: 10, size: 1000 })
+    const limited = await serviceWith({}, { sourceMaxFiles: 9 })
+    const c = await counted()
+    expect(await get(c.sourceId, limited)).toMatchObject({ limits: { over: 'files' }, textOnly: true })
+    expect((await startAs(c.sourceId, c.countId, 'at_source', limited)).status).toBe(422)
+    const off = await serviceWith({ 'specs.knowledge_text_only': { enabled: false } })
+    expect((await get(c.sourceId, off)).textOnly).toBe(false)
+    const r = await startAs(c.sourceId, c.countId, 'at_source', off)
+    expect([r.status, (r.body as { error: { code: string; details?: unknown } }).error]).toMatchObject([403, { code: 'feature_disabled', details: { flag: 'specs.knowledge_text_only' } }])
+    expect((await get(c.sourceId)).state).toBe('counted')
+    expect(startedOf(await startAs(c.sourceId, c.countId, 'copied', off)).originals).toBe('copied')
   })
 })

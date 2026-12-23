@@ -827,6 +827,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting what a person chose, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
+    key: 'specs.knowledge_text_only',
+    description:
+      'Keeping only the text and the address of the files of a connected source (SRC-11): while off, the choice is not offered when a place is connected, and starting a source that way or changing one to it answers 403 feature_disabled. A source that is like that goes on: its text is found, its new files are read for their text and not stored, and an Admin can have its files copied again. To stop the reading at the source too, use specs.knowledge_sync.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'knowledge/connections/choose.ts (the choice and the start) and knowledge/source-originals.ts (the change to it), each per organisation',
+  },
+  {
     key: 'specs.knowledge_connections',
     description:
       "Connections to SharePoint, Confluence, Jira and Azure DevOps Boards (SRC-2, JSY-1, JSY-4): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",

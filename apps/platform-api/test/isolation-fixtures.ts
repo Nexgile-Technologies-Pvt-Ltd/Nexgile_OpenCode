@@ -4539,6 +4539,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SRC-6: who reads what A's source copies, and the names of the files nobody reads
   'specs.knowledgeConnections.readers.get': countedSourceFixture(),
   'specs.knowledgeConnections.readers.set': countedSourceFixture({ body: { rule: 'everyone', confirmed: true } }),
+  'specs.knowledgeConnections.originals.set': countedSourceFixture({ body: { originals: 'at_source' } }),
   'specs.knowledgeConnections.closedFiles': countedSourceFixture(),
   // of a source with a file that nobody can read: the answer of A names both the source and its project
   'specs.knowledgeConnections.unreadFiles': {

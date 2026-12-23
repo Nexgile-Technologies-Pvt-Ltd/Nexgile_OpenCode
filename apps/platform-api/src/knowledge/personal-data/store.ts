@@ -100,7 +100,12 @@ export async function refuseVersion(tx: OrgTx, objects: Pick<ObjectsService, 'de
   const rows = await tx.named('knowledge.personal_data.object')<{ objectId: string | null }>`
     select object_id as "objectId" from knowledge_versions where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`
   const objectId = rows[0]?.objectId ?? null
-  if (!objectId) return null
+  if (!objectId) {
+    // SRC-11: nobody here looks at the original at its source any more either
+    await tx.named('knowledge.personal_data.forget_original')`
+      update knowledge_versions set original_ref = null where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId} and original_ref is not null`
+    return null
+  }
   // the version's row would go with its object
   await tx.named('knowledge.personal_data.forget_object')`
     update knowledge_versions set object_id = null where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`

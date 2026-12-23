@@ -9,6 +9,8 @@
  * - The image is the file's current version, read from PLT-17 once it is stored and checked (`ready`). An image larger
  *   than `SPECS_MCP_LIMITS.imageModelBytes` or `imageModelPixels` on a side, a file that is not an image, a version
  *   not stored yet, one that was refused or waits for a decision about its personal data, or the kill switch `specs.knowledge_images` off answer the facts with `shown: false` and why.
+ * - SRC-11: a file of a source that keeps the text only is read there for the call. When the source does not answer within
+ *   `ANSWER_MS`, or the file is another one there by now, the answer says so (`source_unavailable`, `source_changed`).
  * - DRD-8: `picture` names a picture inside a file, as its text does (`[Picture 2: not read]`). It is taken out of the
  *   file for the call (knowledge/pictures/bytes.ts), only where the organisation allows it (`specs.describePictures`, off
  *   at first) and `specs.knowledge_drawings` is on; otherwise `disabled`.
@@ -20,7 +22,8 @@ import { KNOWLEDGE_IMAGE_NOT_SHOWN, SPECS_MCP_LIMITS } from '@nexgile/platform-c
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { ExtractError } from '../../knowledge/extractor.ts'
 import { humanBytes, imageInfo, type ImageInfo } from '../../knowledge/image-info.ts'
-import { pictureReader, pictureSource } from '../../knowledge/pictures/bytes.ts'
+import { OriginalAway, readOriginal } from '../../knowledge/originals.ts'
+import { ANSWER_MS, pictureReader, pictureSource } from '../../knowledge/pictures/bytes.ts'
 import { describePicturesAllowed, pictureFile } from '../../knowledge/pictures/store.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { findOne, organisationsOf, requireScope } from './lookup.ts'
@@ -38,8 +41,13 @@ interface ImageRow {
   /** Null for a file whose bytes are gone (its personal data was refused). */
   objectId: string | null
   objectState: string | null
+  /** SRC-11: its bytes are at its source. */
+  isAtSource: boolean
   status: string
 }
+
+/** Why the source did not give the file. */
+const awayOf = (err: unknown): NotShown | null => (err instanceof OriginalAway ? (err.problem === 'changed' ? 'source_changed' : 'source_unavailable') : null)
 
 /** The whole stream, or null past `max` bytes. */
 async function readAtMost(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array | null> {
@@ -73,6 +81,8 @@ const WHY: Readonly<Record<NotShown, string>> = {
   disabled: 'images are turned off for this organisation',
   no_picture: 'the file has no picture with this number',
   cannot_show: 'its format cannot be shown',
+  source_unavailable: 'only its text is kept here, and the document system it is in did not answer. Its text can be read with read_knowledge_file',
+  source_changed: 'only its text is kept here, and the file is another one in its document system by now. It can be shown after the next sync',
 }
 
 const tooLarge = (bytes: Uint8Array, info: ImageInfo) =>
@@ -85,7 +95,7 @@ export const viewKnowledgeImageTool = defineSpecsTool('view_knowledge_image', as
     if (!(await mayOnKnowledgeFile(tx, ctx.principal.userId, input.fileId, 'knowledge.read'))) return null
     const rows = await tx.named('mcp.view_knowledge_image.file')<ImageRow>`
       select f.id as "fileId", f.project_id as "projectId", f.name, f.current_version as version, v.content_type as "contentType",
-        v.size_bytes::float8 as "sizeBytes", f.description, v.object_id as "objectId", o.state as "objectState", f.status
+        v.size_bytes::float8 as "sizeBytes", f.description, v.object_id as "objectId", o.state as "objectState", v.original_ref is not null as "isAtSource", f.status
       from knowledge_files f
         join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
         left join objects o on o.id = v.object_id and o.org_id = v.org_id
@@ -102,11 +112,18 @@ export const viewKnowledgeImageTool = defineSpecsTool('view_knowledge_image', as
   else if (!deps.app.flags.isEnabled('specs.knowledge_images', { orgId: found.org.id, userId: ctx.principal.userId })) notShown = 'disabled'
   else if (file.status === 'refused') notShown = 'refused'
   // `held`: nobody reads it before a person decides about its personal data (DSI-6)
-  else if (file.objectState !== 'ready' || !file.objectId || file.status === 'held') notShown = 'not_ready'
+  else if (file.status === 'held' || !(file.isAtSource || (file.objectId && file.objectState === 'ready'))) notShown = 'not_ready'
   else if (sizeBytes > SPECS_MCP_LIMITS.imageModelBytes) notShown = 'too_large'
   else {
-    bytes = await readAtMost(await deps.app.objects.read(found.org.id, file.objectId), SPECS_MCP_LIMITS.imageModelBytes)
-    if (!bytes) notShown = 'too_large'
+    try {
+      bytes = file.objectId
+        ? await readAtMost(await deps.app.objects.read(found.org.id, file.objectId), SPECS_MCP_LIMITS.imageModelBytes)
+        : await readOriginal(deps.app, deps.app.db, { orgId: found.org.id, fileId: file.fileId, version: file.version, objectId: null }, { maxBytes: SPECS_MCP_LIMITS.imageModelBytes, size: sizeBytes, timeoutMs: ANSWER_MS })
+      if (!bytes) notShown = 'too_large'
+    } catch (err) {
+      notShown = err instanceof ExtractError ? 'too_large' : awayOf(err)
+      if (!notShown) throw err
+    }
   }
   const info = bytes ? imageInfo(bytes) : null
   if (bytes && (!info || info.contentType !== file.contentType)) {
@@ -166,10 +183,11 @@ async function insideFile(deps: McpToolDeps, orgId: string, userId: string, file
   const picture =
     at.source &&
     (await pictureReader(deps.app)(orgId, at.source).catch((err: unknown) => {
-      if (err instanceof ExtractError) return null
+      const why = err instanceof ExtractError ? 'cannot_show' : awayOf(err)
+      if (why) return why
       throw err
     }))
-  if (!picture) return none('cannot_show')
+  if (!picture || typeof picture === 'string') return none(picture || 'cannot_show')
   const { bytes, info } = picture
   if (tooLarge(bytes, info)) return none('too_large')
   const pixels = info.width && info.height ? `, ${info.width} × ${info.height} pixels` : ''

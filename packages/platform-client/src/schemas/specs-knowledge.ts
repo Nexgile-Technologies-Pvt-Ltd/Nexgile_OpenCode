@@ -303,8 +303,11 @@ export type KnowledgePersonalDataDecision = z.infer<typeof KnowledgePersonalData
 export const KNOWLEDGE_LOCKED_REASONS = ['needs_password', 'wrong_password', 'rights_protected'] as const
 export type KnowledgeLockedReason = (typeof KNOWLEDGE_LOCKED_REASONS)[number]
 
-/** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, an upload PLT-17 refused, or a locked file. */
-export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected', ...KNOWLEDGE_LOCKED_REASONS] as const
+/**
+ * Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, an upload PLT-17 refused, a locked
+ * file, or (SRC-11) an original that its source did not give, which the next sync asks for again.
+ */
+export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected', 'source_unavailable', ...KNOWLEDGE_LOCKED_REASONS] as const
 export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
 
 /** DRD-13: the types whose password a person can enter; an old Office or OpenDocument file is only said to have one. */
@@ -610,6 +613,8 @@ export const KnowledgeFile = z.strictObject({
   folderId: Id.nullable(),
   /** SRC-1: where it comes from, or null for a file a person added. */
   source: KnowledgeFileSource.nullable(),
+  /** SRC-11: only the text of the current version is kept. The file is at its source, or in the email there it was attached to, at `url`. */
+  atSource: z.strictObject({ url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable() }).optional(),
   /** DSI-6: the personal data found in the current version, or null: none was found, or nobody looked yet. */
   personalData: KnowledgePersonalDataSummary.nullable(),
   /** DRD-11: the saved email it was attached to, while that is in Knowledge. */
@@ -688,6 +693,10 @@ export type KnowledgeNotCopied = z.infer<typeof KnowledgeNotCopied>
  * SRC-6: who may read the files of a source that a connection keeps, besides having a role where they are.
  * `source`: the people who may open the file there; `people`: the ones an Admin chose; `everyone`: who may read the place.
  */
+/** SRC-11: whether the files of a connected source are copied, or stay there and only their text and address are kept. */
+export const KNOWLEDGE_ORIGINALS = ['copied', 'at_source'] as const
+export type KnowledgeOriginals = (typeof KNOWLEDGE_ORIGINALS)[number]
+
 export const KNOWLEDGE_READERS_RULES = ['source', 'people', 'everyone'] as const
 export type KnowledgeReadersRule = (typeof KNOWLEDGE_READERS_RULES)[number]
 /** People one can choose for a source. */
@@ -780,6 +789,13 @@ export const KnowledgeSource = z.strictObject({
   readers: KnowledgeSourceReaders.nullable(),
   /** SRC-16: the level its files have, unless a person gave one of them another. Absent while the capability is switched off. */
   trust: KnowledgeTrustLevel.optional(),
+  /** SRC-11: `copied`: its files are stored here; `at_source`: only their text and their address are. */
+  originals: z.enum(KNOWLEDGE_ORIGINALS),
+  /**
+   * SRC-11, of a source whose originals are not copied: the bytes of its files there, those of their text here, and those of
+   * copies that are still here from before and are being deleted. Null for any other, and for who may not know of every file.
+   */
+  size: z.strictObject({ originals: z.number().int().min(0), text: z.number().int().min(0), stored: z.number().int().min(0) }).nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -864,6 +880,8 @@ export const KnowledgeVersion = z.strictObject({
   uploadedAt: Timestamp,
   /** Whether its bytes are stored and checked, so the download route can hand out a link. */
   downloadable: z.boolean(),
+  /** SRC-11: only its text is kept: people open the original at its source. */
+  atSource: z.literal(true).optional(),
   /** TRC-2: its text is kept, so it can be compared with another version. */
   comparable: z.boolean(),
   /** DSI-6: the personal data found in this version, or null. */

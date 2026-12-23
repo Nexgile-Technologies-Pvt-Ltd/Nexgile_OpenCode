@@ -132,6 +132,7 @@ Drive, Notion and Confluence can be connected, where Nexgile has turned it on fo
   rule that is with its next change, or with the next sync that lists everything.
 - They do not count in the files of the project or the bytes of the organisation. A source has its own limits
   ([limits.md](../cloud/limits.md)).
+- A source can keep [only the text and a link](#only-the-text-and-a-link) instead of a copy of each file.
 - A deleted file comes back when its original changes, or with the next sync that lists everything. One that was
   [deleted for legal reasons](removed-files.md#delete-for-legal-reasons) never does.
 - **Files that are gone there** says at each source what happens to copies whose original was deleted: they stay, which is how
@@ -307,21 +308,55 @@ are described below ([SharePoint](#choose-what-is-copied-from-sharepoint), [Goog
    see who will be able to read the copies. Large places take a few minutes; you can close the window, and the count stands
    under **Connected sources** as **Not started**. Only Owners and Admins see it there. Nobody has to start it: after a day it
    is deleted.
-4. Give the source a name, which stands next to each file, and press **Start copying**. From then on it is a connected source
-   like every other one.
+4. Choose **What is kept here**: a copy of every file, or only its text ([below](#only-the-text-and-a-link)).
+5. Give the source a name, which stands next to each file, and press **Start copying** (**Start reading** when only the text is
+   kept). From then on it is a connected source like every other one.
 
 On the organisation's page you also say **for whom the source is**: everyone in the organisation, or only people of the projects you
 choose. So six projects share one library that is stored once ([One source for several projects](share-a-source.md)). There an
 Admin of a project also asks for documents they need.
 
 A source that is over a limit cannot be started: it has at most 50,000 files and 20 GB ([limits.md](../cloud/limits.md)), and
-the storage of the organisation must have room for it. Choose one page or a label instead, in SharePoint and Google Drive a smaller
+the storage of the organisation must have room for it. When it is too large but not too many files, keep only the text. Otherwise
+choose one page or a label instead, in SharePoint and Google Drive a smaller
 folder, in Notion a page further down, or leave more out. Nothing was copied then. When a source grows past the limit later, its next sync ends before it copies
 anything, and the source says so. The same choice can be made once in a place.
 
 **Remove** at a source stops this source only and asks what happens to its copies: **Keep the copies**, or delete them with
 all their versions. The connection and its other sources go on. For a source whose connection is gone it takes the entry
 out of the list.
+
+#### Only the text and a link
+
+A library with many large files needs a lot of space here, and mostly for bytes that nobody opens here (SRC-11). With **Only the
+text, and a link to each file** the service reads each file, keeps its text for search and the agent, and stores nothing else of it. A
+library of 60 GB that is too large to copy fits this way, because only the text counts: of a source it may be 20 GB. The number of files
+has the same limit in both forms. Only an Owner or Admin chooses it, for each source. Files that you upload, and those that a
+script pushes, are always stored here.
+
+- **Search, the text of a page, citations, the reading report** and everything the agent does with a text work as with copies.
+- **To see a file itself**, press **Open in SharePoint** (or the other system) on its row, its page or in the preview. The document
+  system decides whether you may open it: we hand on no access. Whoever may not read the file here does not see its name or address.
+- **An image or a picture in a file** that the agent is asked about is read at the source for that moment. If the source does not
+  answer, or has another version by now, the agent says so.
+- **A customer's Excel file** that Nexgile fills in with the answers of a list, and a table of earlier versions, are read at the source
+  in the same way.
+- **The first reading** needs the source to answer. A file that it did not give for hours says **It could not be read**, and the next
+  sync tries it again.
+- **After we improve how files are read**, the files of such a source are read once more by themselves after a sync, at most 5,000 a
+  day, so that the document system is not asked for everything at once.
+- **The sizes** stand on the source's row: what the text takes here, and what the files take there. **Settings, Usage** shows both
+  for the organisation. They count neither in the files of the project nor in the bytes of the organisation, like those of every connected source.
+
+**Change it later** on the source's row, at any time:
+
+| Button | What happens |
+| --- | --- |
+| **Keep only the text** | After one more question the copies are deleted, also those of earlier versions. The text of every version stays, so nothing is read again and nobody finds less. |
+| **Copy the files again** | The next sync, which starts now, reads every file once more and stores it. It is refused when the copies would not fit. A file that did not change is not converted again. |
+
+An export of the organisation's data holds the files that are stored here. It says how many are not in it because they stay at
+their source.
 
 What a person may not know: drafts, archived pages, and pages the connection's account cannot read are not in the numbers,
 because Confluence does not show them to the account.

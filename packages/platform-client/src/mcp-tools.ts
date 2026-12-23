@@ -2995,7 +2995,7 @@ const ListKnowledgeFoldersOutput = z.strictObject({
 })
 
 /** Why `view_knowledge_image` did not put the image in its answer. */
-export const KNOWLEDGE_IMAGE_NOT_SHOWN = ['not_image', 'not_ready', 'refused', 'too_large', 'disabled', 'no_picture', 'cannot_show'] as const
+export const KNOWLEDGE_IMAGE_NOT_SHOWN = ['not_image', 'not_ready', 'refused', 'too_large', 'disabled', 'no_picture', 'cannot_show', 'source_unavailable', 'source_changed'] as const
 
 const ViewKnowledgeImageOutput = z.strictObject({
   fileId: Id,
@@ -3017,7 +3017,8 @@ const ViewKnowledgeImageOutput = z.strictObject({
    * Why it is not: not an image (read it with read_knowledge_file), not stored yet, refused (its text or its description
    * looks like it holds a secret, or personal data), too large for a model, or turned off (for pictures inside files, also by
    * the organisation); a file without a picture of that number, or one in a
-   * format that cannot be shown.
+   * format that cannot be shown; or (SRC-11) an original that is not stored here, which its source did not give now, or
+   * which is another one there since it was read.
    */
   notShown: z.enum(KNOWLEDGE_IMAGE_NOT_SHOWN).nullable(),
 })

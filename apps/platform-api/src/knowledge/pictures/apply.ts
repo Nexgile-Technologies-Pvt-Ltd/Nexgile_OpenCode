@@ -10,12 +10,13 @@
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { ExtractError } from '../extractor.ts'
 import { hideInFile, SecretsRefused } from '../hide-secrets.ts'
-import { LARGE_FILE_BYTES, readAll, storeConversion, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { LARGE_FILE_BYTES, storeConversion, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
 import { readAgain, storedLimit } from '../long-files.ts'
+import { OriginalAway, readOriginal } from '../originals.ts'
 import { INGEST_MAX_ATTEMPTS, PICTURES_JOB } from '../queue.ts'
 import { pictureFile } from './store.ts'
 
-export interface PicturesDeps extends Pick<IngestDeps, 'extractor' | 'scans' | 'long'> {
+export interface PicturesDeps extends Pick<IngestDeps, 'extractor' | 'scans' | 'long' | 'originals'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
 }
@@ -35,16 +36,17 @@ export function createPicturesHandler(deps: PicturesDeps | (() => PicturesDeps),
       async (tx) => {
         const now = await pictureFile(tx, fileId)
         if (now?.status !== 'ready' || now.pictures.length === 0) return null
-        const rows = await tx.named('knowledge.pictures.object')<{ objectId: string | null; sizeBytes: number }>`
-          select object_id as "objectId", size_bytes::float8 as "sizeBytes" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and version = ${now.version}`
-        return rows[0]?.objectId ? { ...now, objectId: rows[0].objectId, sizeBytes: rows[0].sizeBytes } : null
+        const rows = await tx.named('knowledge.pictures.object')<{ objectId: string | null; isAtSource: boolean; sizeBytes: number }>`
+          select object_id as "objectId", original_ref is not null as "isAtSource", size_bytes::float8 as "sizeBytes" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and version = ${now.version}`
+        const [stored] = rows
+        return stored && (stored.objectId || stored.isAtSource) ? { ...now, objectId: stored.objectId, sizeBytes: stored.sizeBytes } : null
       },
       { name: 'knowledge.pictures.load', files: 'platform' },
     )
     if (!file) return 'skipped'
     const release = await places.take({ large: file.sizeBytes > LARGE_FILE_BYTES })
     try {
-      const bytes = await readAll(await d.objects.read(orgId, file.objectId), storedLimit(d), file.sizeBytes)
+      const bytes = await readOriginal(d, ctx.db, { orgId, fileId, version: file.version, objectId: file.objectId }, { maxBytes: storedLimit(d), size: file.sizeBytes, signal: ctx.signal })
       const own = hideInFile(await readAgain(d, orgId, bytes, file.contentType, ctx.signal))
       if (own.refuse) throw new SecretsRefused(own.refuse)
       const stored = await ctx.db.withOrg(
@@ -61,8 +63,10 @@ export function createPicturesHandler(deps: PicturesDeps | (() => PicturesDeps),
       ctx.log.info('Descriptions of pictures are in the text of a knowledge file', { event: 'knowledge.pictures_stored', file_id: fileId, version: file.version, described: stored.described, chunks: stored.chunks })
       return 'stored'
     } catch (err) {
-      if (!(err instanceof ExtractError || err instanceof SecretsRefused)) throw err
-      ctx.log.warn('A knowledge file could not be read again for its pictures and keeps its text', { event: 'knowledge.pictures_kept', file_id: fileId, version: file.version, reason: err instanceof SecretsRefused ? 'refused' : err.reason })
+      // SRC-11: the next sync reads an original that changed, with the descriptions as they are then
+      const isOther = err instanceof OriginalAway && (err.problem === 'changed' || err.problem === 'gone')
+      if (!(err instanceof ExtractError || err instanceof SecretsRefused || isOther)) throw err
+      ctx.log.warn('A knowledge file could not be read again for its pictures and keeps its text', { event: 'knowledge.pictures_kept', file_id: fileId, version: file.version, reason: err instanceof SecretsRefused ? 'refused' : err instanceof OriginalAway ? err.problem : err.reason })
       return 'kept'
     } finally {
       release()

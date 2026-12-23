@@ -50,7 +50,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
           <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
         </div>
-        {!part && <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={client} onReadersChanged={() => setReread((n) => n + 1)} onRead={setOthers} />}
+        {!part && <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={client} onFilesChanged={() => setReread((n) => n + 1)} onRead={setOthers} />}
         {!part && <SharedSources orgId={org.orgId} projectId={project.id} shared={others?.shared ?? null} ask={others?.ask ?? null} canAsk={canAsk} client={client} onAsk={(ask) => setOthers((now) => (now ? { ...now, ask } : now))} />}
         <KnowledgePanel part={part} guest={project.guest === true} scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} client={client} orgSlug={org.slug} canErase={canEraseKnowledge(org.role)} canApprove={canApprove} reread={reread} />
       </section>

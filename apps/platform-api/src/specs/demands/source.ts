@@ -23,6 +23,7 @@ export const DEMAND_PROBLEM_TEXT: Readonly<Record<DemandSourceProblem, string>> 
   number_not_found: 'The section has these words, but not this number.',
   not_excel: 'Only an Excel file (.xlsx) without a password can be filled in.',
   too_large: 'This Excel file is too large to be filled in.',
+  source_away: 'The file could not be read at its source.',
   file_shared: 'A file of this list is not yours to keep from others: only people who may manage it can keep it to named people.',
   file_limited: 'Another list for named people is read from the same file: ask its people to open that one.',
   organisations_list: "A list of the organisation is made from a file of this list, and every member reads that one: it cannot be kept to named people.",

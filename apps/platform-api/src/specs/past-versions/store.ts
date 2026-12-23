@@ -144,7 +144,8 @@ export interface ProofFile {
   fileVersion: number
   fileName: string
   sha256: string
-  objectId: string
+  /** Null: the bytes stay at the file's source (SRC-11). */
+  objectId: string | null
   contentType: string
   sizeBytes: number
   /** The connected source the file comes from. */
@@ -159,17 +160,17 @@ export interface ProofFile {
 export async function proofFile(tx: OrgTx, who: { userId: string; projectId: string }, fileId: string): Promise<ProofFile> {
   if (!(await mayOnKnowledgeFile(tx, who.userId, fileId, 'knowledge.read'))) throw new ApiError('not_found')
   const [row] = await tx.named('specs.past_versions.proof')<
-    Omit<ProofFile, 'source'> & { status: string; ours: boolean; note: boolean; sourceId: string | null; sourceKind: string | null; sourceName: string | null; externalId: string | null; sourceUrl: string | null }
+    Omit<ProofFile, 'source'> & { status: string; ours: boolean; note: boolean; hasOriginal: boolean; sourceId: string | null; sourceKind: string | null; sourceName: string | null; externalId: string | null; sourceUrl: string | null }
   >`
     select f.id as "fileId", f.status, f.name as "fileName", ${ofProject(tx, who.projectId)} as ours, f.document_id is not null as note,
-      v.version as "fileVersion", v.sha256, v.object_id as "objectId", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
+      v.version as "fileVersion", v.sha256, v.object_id as "objectId", (v.object_id is not null or v.original_ref is not null) as "hasOriginal", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.source_id as "sourceId", s.kind as "sourceKind", s.name as "sourceName", f.external_id as "externalId", f.source_url as "sourceUrl"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.org_id = f.org_id and s.id = f.source_id
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted' for share of f`
   if (!row?.ours) throw new ApiError('not_found')
-  if (row.status !== 'ready' || row.note || row.objectId === null) throw refused('file_not_usable', 'Only a file that was read can be a proof, and no note.', { fileId })
-  const { status: _status, ours: _ours, note: _note, sourceId, sourceKind, sourceName, externalId, sourceUrl, ...file } = row
+  if (row.status !== 'ready' || row.note || !row.hasOriginal) throw refused('file_not_usable', 'Only a file that was read can be a proof, and no note.', { fileId })
+  const { status: _status, ours: _ours, note: _note, hasOriginal: _hasOriginal, sourceId, sourceKind, sourceName, externalId, sourceUrl, ...file } = row
   return { ...file, source: sourceId && sourceKind && externalId ? { id: sourceId, kind: sourceKind, name: sourceName ?? '', externalId, url: sourceUrl } : null }
 }
 

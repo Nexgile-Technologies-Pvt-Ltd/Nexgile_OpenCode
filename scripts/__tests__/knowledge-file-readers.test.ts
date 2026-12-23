@@ -22,6 +22,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/embed/fill.ts': 'job: makes vectors of passages; the search checks its reader',
   'knowledge/ingest.ts': 'job: converts a file',
   'knowledge/languages.ts': 'job: finds the language of a file',
+  'knowledge/source-originals.ts': 'job: deletes the copies of a source that keeps the text of its files only',
   'knowledge/owners/look-up.ts': 'job: asks a source who keeps its files; the owner is shown with the file',
   'knowledge/page-corrections.ts': 'job: puts corrected pages into the text',
   'knowledge/personal-data/jobs.ts': 'job: looks for personal data, and ends a hold',
@@ -48,6 +49,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/folders.ts': 'whether a folder is empty, before it is deleted',
   'knowledge/links.ts': 'how many links a target has, for the limit',
   'knowledge/object-class.ts': 'the class of an object whose upload ends; nothing of it is answered',
+  'knowledge/originals.ts': 'where the original of a version is; who asks for its bytes was let through to the file before, and jobs convert it',
   'knowledge/passwords.ts': 'gives a file its state back after a password that nobody could use; it was read by who typed it',
   'knowledge/outline/reads.ts': 'deletes what was kept of a file\'s chapters, and which parts an answer or a job read',
   'knowledge/readers/asking.ts': 'which originals a source is asked about, and what it said of who reads them',
@@ -70,6 +72,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/source-changes/rows.ts': 'which places have a source that changed, and how many: the same for everyone, so nobody approves past one; `sourcesFor` leaves the words and names out',
   'specs/source-changes/validity.ts': 'whether a place is asked about because its file ends, the same for everyone; `sourcesFor` leaves the days out',
   'specs/work-items/context-count.ts': 'how much context an item has, the same number for everyone',
+  'modules/storage/handlers.ts': 'how many files of the organisation stay at their source, with their size, for its Owners and Admins',
   'standards/routes.ts': 'how many standards a project has, for the limit',
 }
 

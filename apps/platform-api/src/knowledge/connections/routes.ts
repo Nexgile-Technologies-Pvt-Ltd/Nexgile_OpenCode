@@ -25,6 +25,7 @@ import type { KnowledgeContext } from '../files.ts'
 import { choiceOf, countSource, discardPreview, findPlaces, PLACE_REQUESTS_PER_ORG_HOUR, previewOf, PREVIEWS_PER_ORG_HOUR, recountSource, startSource, type ChooseDeps } from './choose.ts'
 import { changeSourceReaders, readersOf } from '../readers/rules.ts'
 import { closedFiles, unreadFiles } from '../readers/closed.ts'
+import { setOriginals } from '../source-originals.ts'
 import {
   changeCredential,
   checkNow,
@@ -56,7 +57,7 @@ const OWN_ROWS = 'connections/service.ts writes its own audit rows (specs.knowle
 
 export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOWLEDGE_CONNECTION_ROUTES> {
   const connections = deps.knowledgeConnections
-  const choosing: ChooseDeps = { connections, config: deps.config.knowledge, quotas: deps.usage.quotas }
+  const choosing: ChooseDeps = { connections, config: deps.config.knowledge, quotas: deps.usage.quotas, textOnly: (orgId) => deps.flags.isEnabled('specs.knowledge_text_only', { orgId }) }
   const context = (ctx: RequestContext): KnowledgeContext => ({
     audit: deps.auditSink,
     config: deps.config.knowledge,
@@ -285,6 +286,18 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       async handle(ctx, { params, body }) {
         const { source, changed, files } = await changeSourceReaders(orgScope(ctx).tx, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body)
         if (changed) ctx.log.info('Readers of a knowledge source set', { event: 'knowledge.source_readers_set', source_id: source.id, project_id: source.projectId, rule: body.rule, files })
+        return { source }
+      },
+    },
+
+    // SRC-11: also while its switch is off, which refuses `at_source` only, so that a source can always be copied again
+    'specs.knowledgeConnections.originals.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: 'source-originals.ts writes specs.knowledge.source_originals_set in the transaction of the change' },
+      async handle(ctx, { params, body }) {
+        const { source, changed, files, bytes } = await setOriginals(orgScope(ctx).tx, choosing, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body.originals, new Date(deps.now()))
+        if (changed) ctx.log.info('A knowledge source keeps other bytes', { event: 'knowledge.source_originals_set', source_id: source.id, project_id: source.projectId, originals: body.originals, files, bytes })
         return { source }
       },
     },

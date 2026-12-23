@@ -13,7 +13,7 @@
  *   version is read anew and says that it does not have them (`corrections_dropped`).
  * - Audit rows, logs and jobs hold ids, numbers and booleans, never the text.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_PAGE_TEXT_MAX_CHARS, type KnowledgeScan, type KnowledgeScanBody, type KnowledgeScans, type KnowledgeScanText } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { findPersonalData } from '@nexgile/shared/personal-data'
@@ -22,8 +22,9 @@ import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { ExtractError } from './extractor.ts'
 import { isUnsure, recognisedText, wordsOf, type KnowledgePage } from './file-pages.ts'
 import { changeAuditActor, requireFile, type FileRow } from './files.ts'
-import { checkImage, isUnsettled, readAll, type IngestDeps } from './ingest.ts'
+import { checkImage, isUnsettled, type IngestDeps } from './ingest.ts'
 import { isKnowledgeImageType } from './limits.ts'
+import { OriginalAway, readOriginal, type VersionAt } from './originals.ts'
 import type { VersionRef } from './page-store.ts'
 import { fileNow, pagesNow, storePages, type FileNow, type PagesNow } from './page-text.ts'
 import { countsOf, lookedFor, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
@@ -119,7 +120,7 @@ export async function correctScan(tx: OrgTx, change: PictureChange, fileId: stri
   return textJson(at.version, await scanOf(tx, at, page))
 }
 
-export type PageTextsDeps = Pick<IngestDeps, 'auditSink'> & { objects: Pick<IngestDeps['objects'], 'read'>; config: Pick<IngestDeps['config'], 'fileMaxBytes'> }
+export type PageTextsDeps = Pick<IngestDeps, 'auditSink' | 'originals'> & { objects: Pick<IngestDeps['objects'], 'read'>; config: Pick<IngestDeps['config'], 'fileMaxBytes'> }
 
 /** What a person wrote may hold personal data the policy asks about, or be without what was found before: the file's list says what there is now. */
 async function relist(tx: OrgTx, deps: PageTextsDeps, at: VersionRef, file: FileNow, { pages, text }: PagesNow): Promise<void> {
@@ -145,7 +146,7 @@ export function createPageTextsHandler(deps: PageTextsDeps | (() => PageTextsDep
     const at = { fileId, version }
     const seen = await ctx.db.withOrg(orgId, (tx) => fileNow(tx, at, { lock: false }), { name: 'knowledge.page_texts.load', files: 'platform' })
     // the text of an image begins with its size
-    const image = seen && isKnowledgeImageType(seen.contentType) ? await imageOf(d, orgId, seen) : null
+    const image = seen && isKnowledgeImageType(seen.contentType) ? await imageOf(d, ctx.db, { orgId, ...at, objectId: seen.objectId }, seen.contentType) : null
     const stored = await ctx.db.withOrg(
       orgId,
       async (tx) => {
@@ -165,11 +166,11 @@ export function createPageTextsHandler(deps: PageTextsDeps | (() => PageTextsDep
   }
 }
 
-async function imageOf(d: PageTextsDeps, orgId: string, file: FileNow) {
+async function imageOf(d: PageTextsDeps, db: Db, at: VersionAt, contentType: string) {
   try {
-    return checkImage(await readAll(await d.objects.read(orgId, file.objectId), d.config.fileMaxBytes), file.contentType)
+    return checkImage(await readOriginal(d, db, at, { maxBytes: d.config.fileMaxBytes }), contentType)
   } catch (err) {
-    if (err instanceof ExtractError) return null
+    if (err instanceof ExtractError || (err instanceof OriginalAway && (err.problem === 'changed' || err.problem === 'gone'))) return null
     throw err
   }
 }

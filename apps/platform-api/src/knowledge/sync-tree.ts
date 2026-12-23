@@ -156,7 +156,8 @@ interface PlacingRow {
   /** The file that is here, if one is. */
   heldListed: string | null
   heldState: string | null
-  refused: boolean
+  /** Its bytes are read even when it is the one that was listed before (`bytesWanted`). */
+  wanted: boolean
 }
 
 export interface Placed {
@@ -169,6 +170,13 @@ export interface Placed {
 }
 
 type Outcome = { external_id: string; action: 'copy' | 'withdraw' | 'drop'; state: 'pending' | 'unchanged' | 'left_out'; item: ListedItem; code: string | null }
+
+/**
+ * Whether the bytes of a file `f`, whose version now is `v`, are wanted though its original did not change: the policy refused
+ * them, or SRC-11 they stayed at the source and are copied from now on.
+ */
+export const bytesWanted = (tx: OrgTx) =>
+  tx.fragment`(v.personal_data is not distinct from 'refused' or (v.original_ref is not null and exists (select 1 from knowledge_sources s where s.org_id = f.org_id and s.id = f.source_id and s.originals = 'copied')))`
 
 /** What becomes of one original once its folder is known. Pure. */
 export function outcomeOf(row: PlacingRow, tree: FolderTree, full: boolean): Outcome | 'lost' {
@@ -183,7 +191,7 @@ export function outcomeOf(row: PlacingRow, tree: FolderTree, full: boolean): Out
     return { ...base, action: row.heldState === 'current' ? 'withdraw' : 'drop', state: 'pending', code: place.zone === 'outside' ? null : code }
   }
   if (code !== null) return { ...base, action: 'copy', state: 'left_out', code }
-  const unchanged = row.heldState === 'current' && !row.refused && row.heldListed !== null && row.heldListed === listedDigest(base.item)
+  const unchanged = row.heldState === 'current' && !row.wanted && row.heldListed !== null && row.heldListed === listedDigest(base.item)
   return { ...base, action: 'copy', state: unchanged ? 'unchanged' : 'pending', code: null }
 }
 
@@ -191,7 +199,7 @@ export function outcomeOf(row: PlacingRow, tree: FolderTree, full: boolean): Out
 export async function placeOriginals(tx: OrgTx, run: TreeRun, tree: FolderTree): Promise<Placed> {
   const rows = await tx.named('knowledge.sync.placing')<PlacingRow>`
     select i.external_id as "externalId", i.item, i.error_code as problem, f.source_listed as "heldListed", f.source_state as "heldState",
-      v.personal_data is not distinct from 'refused' as refused
+      ${bytesWanted(tx)} as wanted
     from (
       select external_id, item, error_code from knowledge_sync_items
       where org_id = ${tx.orgId} and run_id = ${run.runId} and state = 'placing' order by external_id limit ${PLACE_BATCH}

@@ -20,6 +20,10 @@
  *   stops. The next one waits 10 minutes, then twice as long each time; after `RECONVERT_TRIES` such
  *   runs without a file converted in between, the job gives up (`knowledge.reconvert_gave_up`) and the operator starts it again.
  * - While the kill switch `specs.knowledge` is off the job waits, as an upload's does.
+ * - **Files whose bytes stay at their source** (SRC-11) are not part of the operator's run. The end of a sync queues the job
+ *   for them, once a day for a source (`source-files.ts`), with how many files it may read (`left`). One that changed there, or
+ *   is gone, is left for the next sync; a source that asks for time is asked again then, and one that does not answer is
+ *   left alone until the next day.
  *
  * Logs hold ids, counts and codes, never a file's name or text.
  */
@@ -32,14 +36,16 @@ import { nameLeftOut } from './attachments.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
 import { IMAGE_PAGE } from './file-pages.ts'
 import { findingOf, hideInFile, recordHidden, refusesSecretFiles, SecretsRefused } from './hide-secrets.ts'
-import { LARGE_FILE_BYTES, readAll, storeConversion, SWITCH_OFF_WAIT_MS, withPages, withRecognised, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import { LARGE_FILE_BYTES, storeConversion, SWITCH_OFF_WAIT_MS, withPages, withRecognised, type ConversionPlaces, type IngestDeps } from './ingest.ts'
 import { readAgain, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
+import { OriginalAway, readOriginal, type Originals } from './originals.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { listFound } from './personal-data/store.ts'
 import { enqueueReconvert, INGEST_MAX_ATTEMPTS, RECONVERT_JOB } from './queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION, parseReadingReport } from './reading-report.ts'
 import { storeReadingReport } from './report-store.ts'
+import { filesOfSource } from './source-files.ts'
 
 /** Files of one run. */
 export const RECONVERT_BATCH = 50
@@ -59,6 +65,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export interface ReconvertDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'auditSink' | 'long'> {
   objects: Pick<IngestDeps['objects'], 'read'>
+  originals?: Originals
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
   metrics?: {
     /** `knowledge_reconvert_total{result}`. */
@@ -77,7 +84,8 @@ export interface ReconvertRun extends ReconvertCounts {
 interface Candidate {
   fileId: string
   version: number
-  objectId: string
+  /** Null: its bytes are at its source (SRC-11). */
+  objectId: string | null
   contentType: string
   sizeBytes: number
 }
@@ -86,12 +94,21 @@ interface Candidate {
 const toReadAgain = (tx: Pick<Tx, 'fragment'>) => tx.fragment`
   f.status = 'ready' and f.document_id is null and coalesce(v.converter_version, 0) < ${KNOWLEDGE_CONVERTER_VERSION}`
 
-/** The next of them after `after`, in the order of their ids. */
-async function candidates(tx: OrgTx, after: string, limit: number): Promise<Candidate[]> {
+/** The next of them after `after`, in the order of their ids: of one source that keeps the text only, or all that are stored. */
+async function candidates(tx: OrgTx, after: string, limit: number, sourceId: string | undefined): Promise<Candidate[]> {
+  if (sourceId !== undefined) {
+    return tx.named('knowledge.reconvert.next_at_source')<Candidate>`
+      with recursive ${filesOfSource(tx, sourceId)}
+      select f.id as "fileId", v.version, v.object_id as "objectId", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes"
+      from mine join knowledge_files f on f.id = mine.id and f.org_id = ${tx.orgId}
+        join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
+      where f.id > ${after}::uuid and ${toReadAgain(tx)} and v.original_ref is not null
+      order by f.id limit ${limit}`
+  }
   return tx.named('knowledge.reconvert.next')<Candidate>`
     select f.id as "fileId", v.version, v.object_id as "objectId", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes"
     from knowledge_files f join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
-    where f.org_id = ${tx.orgId} and f.id > ${after}::uuid and ${toReadAgain(tx)}
+    where f.org_id = ${tx.orgId} and f.id > ${after}::uuid and ${toReadAgain(tx)} and v.original_ref is null
     order by f.id limit ${limit}`
 }
 
@@ -116,13 +133,18 @@ interface Payload {
   after: string
   /** Runs before this one, in a row, that converted nothing. */
   tries: number
+  /** SRC-11: only files of this source, whose bytes are there, and at most `left` of them. */
+  sourceId?: string
+  left?: number
 }
 
 function parsePayload(payload: Record<string, unknown>): Payload {
   const after = payload.after ?? FIRST_ID
   const tries = payload.tries ?? 0
+  const { sourceId, left } = payload
+  if (sourceId !== undefined && (typeof sourceId !== 'string' || !UUID.test(sourceId) || typeof left !== 'number' || !Number.isInteger(left))) throw new TypeError(`${RECONVERT_JOB}: payload needs sourceId and left`)
   if (typeof after !== 'string' || !UUID.test(after) || typeof tries !== 'number' || !Number.isInteger(tries) || tries < 0) throw new TypeError(`${RECONVERT_JOB}: payload needs after and tries`)
-  return { after, tries }
+  return { after, tries, ...(sourceId === undefined ? {} : { sourceId: sourceId as string, left: left as number }) }
 }
 
 type ReconvertContext = Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'now'>
@@ -137,14 +159,15 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     const d = get()
     if (!ctx.orgId) throw new TypeError(`${RECONVERT_JOB}: the job has no organisation`)
     const orgId = ctx.orgId
-    const { after, tries } = parsePayload(payload)
+    const { after, tries, sourceId, left = Number.POSITIVE_INFINITY } = parsePayload(payload)
+    const ofSource = (used: number) => (sourceId === undefined ? {} : { sourceId, left: left - used })
     const counts: ReconvertCounts = { converted: 0, kept: 0, skipped: 0, postponed: 0 }
 
     const again = async (next: Payload, waitMs: number): Promise<void> => {
       await ctx.db.withOrg(orgId, (tx) => enqueueReconvert(tx, { orgId, ...next, ...(waitMs > 0 ? { runAt: new Date(ctx.now().getTime() + waitMs) } : {}) }), { name: 'knowledge.reconvert.again', files: 'platform' })
     }
     const wait = async (reason: 'switch_off' | 'busy', waitMs: number): Promise<ReconvertRun> => {
-      await again({ after, tries }, waitMs)
+      await again({ after, tries, ...ofSource(0) }, waitMs)
       ctx.log.info('Reading knowledge files again waits', { event: 'knowledge.reconvert_waiting', reason })
       return { status: 'waiting', ...counts }
     }
@@ -154,11 +177,14 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     running = true
     const started = performance.now()
     try {
-      const files = await ctx.db.withOrg(orgId, (tx) => candidates(tx, after, batch), { name: 'knowledge.reconvert.next', files: 'platform' })
+      const files = await ctx.db.withOrg(orgId, (tx) => candidates(tx, after, Math.min(batch, left), sourceId), { name: 'knowledge.reconvert.next', files: 'platform' })
       let reached = after
       /** The last file before the ones in a row that could not be read. */
       let resumeAt = after
       let inARow = 0
+      let read = 0
+      /** SRC-11: until when the source wants no further request. */
+      let until: Date | null = null
       let out = files.length < batch
       for (const file of files) {
         ctx.signal.throwIfAborted()
@@ -167,6 +193,11 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
           break
         }
         const result = await one(d, ctx, orgId, file)
+        if (result instanceof Date) {
+          until = result
+          break
+        }
+        read += 1
         counts[result] += 1
         d.metrics?.files.inc({ result })
         reached = file.fileId
@@ -185,14 +216,20 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         ctx.log.info('Knowledge files read again', { event: 'knowledge.reconvert_finished', status, ...counts, duration_ms: Math.round(performance.now() - started) })
         return { status, ...counts }
       }
+      if (sourceId !== undefined) {
+        // what is left after this, or after a source that did not answer, comes on another day
+        if (stopped || (out && !until) || read >= left) return finish(stopped ? 'gave_up' : 'finished')
+        await again({ after: reached, tries: 0, ...ofSource(read) }, until ? Math.max(0, until.getTime() - ctx.now().getTime()) : 0)
+        return finish(until ? 'waiting' : 'continues')
+      }
       if (!stopped && !out) {
         // more after the last file: at once, with the postponed ones left for a later pass
         await again({ after: reached, tries: progress ? 0 : tries }, 0)
         return finish('continues')
       }
       // Stopped, or at the end of the list: are any left that could not be read?
-      const left = stopped || (await ctx.db.withOrg(orgId, (tx) => candidates(tx, FIRST_ID, 1), { name: 'knowledge.reconvert.next', files: 'platform' })).length > 0
-      if (!left) return finish('finished')
+      const isLeft = stopped || (await ctx.db.withOrg(orgId, (tx) => candidates(tx, FIRST_ID, 1, undefined), { name: 'knowledge.reconvert.next', files: 'platform' })).length > 0
+      if (!isLeft) return finish('finished')
       const failed = progress ? 1 : tries + 1
       if (failed >= RECONVERT_TRIES) {
         ctx.log.warn('Knowledge files could not be read again; start the command again once the converter answers', { event: 'knowledge.reconvert_gave_up', tries })
@@ -205,16 +242,19 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     }
   }
 
-  async function one(d: ReconvertDeps, ctx: ReconvertContext, orgId: string, file: Candidate): Promise<ReconvertResult> {
+  /** A date: the source of the file wants no request before then (SRC-11). */
+  async function one(d: ReconvertDeps, ctx: ReconvertContext, orgId: string, file: Candidate): Promise<ReconvertResult | Date> {
     const fields = { file_id: file.fileId, version: file.version }
     if (isKnowledgeImageType(file.contentType)) return image(d, ctx, orgId, file)
     let read: ExtractResult
     const release = await places.take({ large: file.sizeBytes > LARGE_FILE_BYTES })
     try {
-      const bytes = await readAll(await d.objects.read(orgId, file.objectId), storedLimit(d), file.sizeBytes)
+      const bytes = await readOriginal(d, ctx.db, { orgId, ...file }, { maxBytes: storedLimit(d), size: file.sizeBytes, signal: ctx.signal })
       read = await readAgain(d, orgId, bytes, file.contentType, ctx.signal)
     } catch (err) {
       if (err instanceof ExtractError) return keep(ctx, orgId, file, { reason: err.reason })
+      if (err instanceof OriginalAway && err.until) return err.until
+      if (err instanceof OriginalAway && err.problem !== 'unavailable') return 'skipped'
       ctx.signal.throwIfAborted()
       ctx.log.warn('A knowledge file could not be read again for now', { event: 'knowledge.reconvert_postponed', ...fields, error: err instanceof Error ? err.name : 'error' })
       return 'postponed'
@@ -338,7 +378,7 @@ export async function planReconvert(db: Db, slug: string | null): Promise<Reconv
         from knowledge_files f
         join organizations o on o.id = f.org_id and o.deleted_at is null
         join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
-        where (${only}::uuid is null or f.org_id = ${only}::uuid) and ${toReadAgain(tx)}
+        where (${only}::uuid is null or f.org_id = ${only}::uuid) and ${toReadAgain(tx)} and v.original_ref is null
         group by f.org_id order by f.org_id`
     },
     { name: 'knowledge.reconvert.count' },

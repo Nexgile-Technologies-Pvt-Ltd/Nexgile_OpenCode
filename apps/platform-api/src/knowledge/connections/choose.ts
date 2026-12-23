@@ -14,6 +14,8 @@
  *   Every original the run listed is in one of the two (sync-preview.ts).
  * - **Starting** (`startSource`): refused while it is over a limit, so a sync does not stop in the middle. The same run then
  *   copies what it listed.
+ *   SRC-11: it says whether the files are copied or stay there. The bytes of files that stay are not ours, so only their number
+ *   is limited.
  *   SRC-6: it says who reads the copies (readers/rules.ts), and without a word those who may open the originals. SRC-12: of a
  *   document system that does not tell who may, somebody has to say it.
  * - **Removing** one source of a connection (`removeSource`), with its copies or without.
@@ -26,6 +28,7 @@ import {
   KNOWLEDGE_SOURCES_PER_PLACE,
   type KnowledgeChosen,
   type KnowledgeConnectionKind,
+  type KnowledgeOriginals,
   type KnowledgePlaces,
   type KnowledgePlacesQuery,
   type KnowledgeSource,
@@ -46,6 +49,7 @@ import { filtersJson, filtersOf } from '../connectors/folder-picker.ts'
 import { pickerOf, placeRulesOf } from '../connectors/registry.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { cutTo } from '../limits.ts'
+import { AT_SOURCE, COPIED } from '../originals.ts'
 import { requireToldReaders, setSourceReaders } from '../readers/rules.ts'
 import { changeSharing } from '../shared/store.ts'
 import { API_SOURCE, deleteSource, getSource, listSources, nameSource, recordSource, requireApiSource } from '../sources.ts'
@@ -70,6 +74,8 @@ export interface ChooseDeps {
   connections: ConnectionDeps
   config: Pick<KnowledgeConfig, 'sourceMaxFiles' | 'sourceMaxBytes'>
   quotas: Pick<QuotaService, 'check' | 'refusal'>
+  /** SRC-11: whether a source may keep the text only (`specs.knowledge_text_only`). */
+  textOnly(orgId: string): boolean
 }
 
 // ── asking the document system ───────────────────────────────────────────────
@@ -293,6 +299,7 @@ interface PreviewRow {
   state: string
   settings: unknown
   place: ChosenPlaceRow | null
+  originals: KnowledgeOriginals
   createdAt: Date
   waitUntil: Date | null
   runId: string
@@ -309,7 +316,7 @@ interface PreviewRow {
 /** The source and its count: a source nobody started, or other filters nobody confirmed. Null for any other, also once it was started. */
 async function previewRow(tx: OrgTx, sourceId: string, opts: { lock?: boolean } = {}): Promise<PreviewRow | null> {
   const [row] = await tx.named('knowledge.choose.preview')<PreviewRow>`
-    select s.project_id as "projectId", s.connection_id as "connectionId", s.kind, s.name, s.state, s.settings, s.place, s.created_at as "createdAt", s.wait_until as "waitUntil",
+    select s.project_id as "projectId", s.connection_id as "connectionId", s.kind, s.name, s.state, s.settings, s.place, s.originals, s.created_at as "createdAt", s.wait_until as "waitUntil",
       r.id as "runId", r.state as "runState", r.error_code as "errorCode", r.finished_at is not null as finished, r.listed, r.filters, r.found, r.started_at as "startedAt", r.counted_at as "countedAt"
     from knowledge_sources s cross join lateral (select * from knowledge_sync_runs l where l.org_id = s.org_id and l.source_id = s.id order by l.started_at desc, l.id desc limit 1) r
     where s.id = ${sourceId} and s.org_id = ${tx.orgId} and s.connection_id is not null and s.state in (${SOURCE_PREVIEW}, 'active')
@@ -318,13 +325,13 @@ async function previewRow(tx: OrgTx, sourceId: string, opts: { lock?: boolean } 
 }
 
 /** The limit the source would be over once it copied what was counted. */
-async function overOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'quotas'>, room: Room): Promise<KnowledgeSourcePreview['limits']['over']> {
-  const [over] = overLimits(room, deps.config)
+async function overOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'quotas'>, room: Room, originals: KnowledgeOriginals): Promise<KnowledgeSourcePreview['limits']['over']> {
+  const [over] = overLimits(room, deps.config, originals)
   if (over) return over
-  return room.newBytes <= 0 || (await deps.quotas.check(tx, 'storage.bytes.max', { adding: room.newBytes })).allowed ? null : 'storage'
+  return originals === AT_SOURCE || room.newBytes <= 0 || (await deps.quotas.check(tx, 'storage.bytes.max', { adding: room.newBytes })).allowed ? null : 'storage'
 }
 
-export async function previewOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'quotas'>, sourceId: string): Promise<KnowledgeSourcePreview> {
+export async function previewOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'quotas' | 'textOnly'>, sourceId: string): Promise<KnowledgeSourcePreview> {
   const row = await previewRow(tx, sourceId)
   const choice = row && chosenJson(row)
   if (!row || !choice) throw new ApiError('not_found')
@@ -352,7 +359,9 @@ export async function previewOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'qu
     sizeUnknown: found?.sizeUnknown ?? 0,
     gone: found?.gone ?? 0,
     wouldHold: { files: found?.room.files ?? 0, bytes: found?.room.bytes ?? 0 },
-    limits: { files: deps.config.sourceMaxFiles, bytes: deps.config.sourceMaxBytes, over: found && (await overOf(tx, deps, found.room)) },
+    limits: { files: deps.config.sourceMaxFiles, bytes: deps.config.sourceMaxBytes, over: found && (await overOf(tx, deps, found.room, row.originals)) },
+    originals: row.originals,
+    textOnly: row.originals === AT_SOURCE || (first && deps.textOnly(tx.orgId)),
     expiresAt: new Date((first ? row.createdAt : (row.countedAt ?? row.startedAt)).getTime() + COUNT_KEPT_MS).toISOString(),
   }
 }
@@ -379,20 +388,24 @@ export async function startSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeCon
   if (body.countId && body.countId.toLowerCase() !== row.runId) throw changed()
   if (row.finished || row.runState !== RUN_COUNTED || !row.found) throw new ApiError('conflict', 'The files are not counted yet.', { details: { reason: row.finished ? 'preview_failed' : 'preview_not_ready' } })
   const { room, files, leftOut, gone } = row.found
-  const over = await overOf(tx, deps, room)
+  const first = row.state === SOURCE_PREVIEW
+  const originals = body.originals ?? (first ? COPIED : row.originals)
+  if (!first && originals !== row.originals) throw new ApiError('validation_failed', undefined, { details: [{ path: 'originals', message: 'is only for a source that starts: change it with /originals' }] })
+  if (first && originals === AT_SOURCE && !deps.textOnly(tx.orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.knowledge_text_only' } })
+  const over = await overOf(tx, deps, room, originals)
   if (over === 'storage') throw await deps.quotas.refusal(tx, 'storage.bytes.max', await deps.quotas.check(tx, 'storage.bytes.max', { adding: room.newBytes }), { requestId: caller.meta?.requestId ?? null })
   if (over) {
     const [limit, max] = over === 'files' ? (['knowledge_source_files', deps.config.sourceMaxFiles] as const) : (['knowledge_source_bytes', deps.config.sourceMaxBytes] as const)
     ctx.onLimit?.(limit)
     throw new ApiError('limit_reached', `The limit ${limit} (${max}) is reached. Choose less.`, { details: { limit, max } })
   }
-  const first = row.state === SOURCE_PREVIEW
   if (first) requireToldReaders(row.kind, body.readers?.rule)
   if (first && body.name !== undefined && body.name !== row.name) await nameSource(tx, sourceId, body.name)
+  if (first && originals === AT_SOURCE) await tx.named('knowledge.choose.originals')`update knowledge_sources set originals = ${originals} where id = ${sourceId} and org_id = ${tx.orgId}`
   if (!(await startCounted(tx, sourceId, caller.userId, new Date(deps.connections.now())))) throw new Error('knowledge source: its counted run is gone')
   const { kind } = await getSource(tx, sourceId)
   const at = { id: sourceId, projectId: row.projectId }
-  if (first) await recordSource(tx, ctx, caller, 'specs.knowledge.source_created', at, { project_id: row.projectId, kind })
+  if (first) await recordSource(tx, ctx, caller, 'specs.knowledge.source_created', at, { project_id: row.projectId, kind, ...(originals === AT_SOURCE ? { originals } : {}) })
   else {
     const total = (rows: ReadonlyArray<{ files: number; bytes: number }>, of: 'files' | 'bytes') => rows.reduce((n, r) => n + r[of], 0)
     await recordSource(tx, ctx, caller, 'specs.knowledge.source_filters_changed', at, {

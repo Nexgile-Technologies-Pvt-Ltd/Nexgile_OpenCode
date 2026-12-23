@@ -210,6 +210,7 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledgeConnections.start': { none: BEFORE_FILES },
   'specs.knowledgeConnections.readers.get': { quiet: () => ['GET', ofSource('/readers')] },
   'specs.knowledgeConnections.readers.set': { quiet: () => ['PUT', ofSource('/readers'), { rule: 'source' }] },
+  'specs.knowledgeConnections.originals.set': { quiet: () => ['PUT', ofSource('/originals'), { originals: 'copied' }] },
   'specs.knowledgeConnections.closedFiles': { quiet: () => ['GET', ofSource('/closed-files')] },
   'specs.knowledgeConnections.unreadFiles': { quiet: () => ['GET', `${org()}/knowledge-unread-files`] },
   'specs.knowledgeConnections.states.get': { quiet: () => ['GET', ofConnection('/states')] },

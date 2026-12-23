@@ -22,8 +22,9 @@ import { noteMarkdown } from '../documents.ts'
 import { ExtractError } from '../extractor.ts'
 import { recognisedText } from '../file-pages.ts'
 import { deleteFile, findFile } from '../files.ts'
-import { LARGE_FILE_BYTES, readAll, withRecognised, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { LARGE_FILE_BYTES, withRecognised, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
 import { readAgain, storedLimit } from '../long-files.ts'
+import { OriginalAway, readOriginal } from '../originals.ts'
 import { pagesOf } from '../page-store.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './policy.ts'
 import { discardVersion, listFound, setPersonalData } from './store.ts'
@@ -94,13 +95,14 @@ export async function sweepHeld(deps: SweepDeps, ctx: JobCtx): Promise<number> {
 
 interface Unchecked extends Found {
   objectId: string | null
+  isAtSource: boolean
   contentType: string
   sizeBytes: number
   /** The text of a note written in the editor (its current version). */
   isNote: boolean
 }
 
-export interface ReviewDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'auditSink' | 'long'> {
+export interface ReviewDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'auditSink' | 'long' | 'originals'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
 }
@@ -162,11 +164,11 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
 
   /** What is in a stored file; null when it cannot be read. */
   async function fileFindings(d: ReviewDeps, ctx: JobCtx, v: Unchecked): Promise<PersonalDataFinding[] | null | 'postponed'> {
-    if (!v.objectId) return null
+    if (!v.objectId && !v.isAtSource) return null
     const key = `${v.fileId}:${v.version}`
     const release = await places.take({ large: v.sizeBytes > LARGE_FILE_BYTES })
     try {
-      const bytes = await readAll(await d.objects.read(v.orgId, v.objectId), storedLimit(d), v.sizeBytes)
+      const bytes = await readOriginal(d, ctx.db, v, { maxBytes: storedLimit(d), size: v.sizeBytes, signal: ctx.signal })
       const { personalData } = await readAgain(d, v.orgId, bytes, v.contentType, ctx.signal)
       crashes.delete(key)
       const found = withRecognised(personalData, await recognisedOf(ctx.db, v))
@@ -175,6 +177,7 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
       return 'postponed'
     } catch (err) {
       if (err instanceof ExtractError) return err.personalData
+      if (err instanceof OriginalAway && (err.problem === 'changed' || err.problem === 'gone')) return null
       ctx.signal.throwIfAborted()
       const times = (crashes.get(key) ?? 0) + 1
       ctx.log.warn('A knowledge file could not be checked for personal data', { event: 'knowledge.personal_data_postponed', org_id: v.orgId, file_id: v.fileId, version: v.version, times, error: err instanceof Error ? err.name : 'error' })
@@ -211,7 +214,7 @@ async function unchecked(db: Db, after: { fileId: string; version: number }, lim
   return db.system(
     'knowledge.personal_data',
     (tx) => tx.named('knowledge.personal_data.unchecked')<Unchecked>`
-      select v.org_id as "orgId", v.file_id as "fileId", v.version, v.object_id as "objectId", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
+      select v.org_id as "orgId", v.file_id as "fileId", v.version, v.object_id as "objectId", v.original_ref is not null as "isAtSource", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
         f.document_id is not null and v.version = f.current_version as "isNote"
       from knowledge_versions v
       join knowledge_files f on f.org_id = v.org_id and f.id = v.file_id

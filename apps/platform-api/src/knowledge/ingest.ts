@@ -57,6 +57,7 @@ import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import { MiB, type KnowledgeConfig } from './config.ts'
 import { isMessageType } from './convert/file-types.ts'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
+import { OriginalAway, readOriginal, type ChangedOriginal, type Originals } from './originals.ts'
 import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import type { FilePicture } from './convert/pictures.ts'
@@ -84,8 +85,13 @@ import { provenVersions } from './proofs.ts'
 import { storeReadingReport } from './report-store.ts'
 import { keepText, replacedDue, sourcesDue, tellChanged } from './version-texts.ts'
 
+export { readAll } from './bytes.ts'
+
 /** While the kill switch is off, a file waits this long before the job looks again. */
 export const SWITCH_OFF_WAIT_MS = 10 * 60_000
+
+/** SRC-11: a new file whose source keeps asking for time is `source_unavailable` after this long, as a sync gives up then. */
+export const SOURCE_WAITS_MS = 8 * 3_600_000
 
 /** Chunks per insert statement. */
 const INSERT_BATCH = 400
@@ -99,6 +105,8 @@ export interface IngestMetrics {
 
 export interface IngestDeps {
   objects: Pick<ObjectsService, 'read' | 'delete' | 'purge' | 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload'>
+  /** SRC-11: reads what is stored at its source only; absent: such a file cannot be read. */
+  originals?: Originals
   extractor: KnowledgeExtractor
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'versionsKept' | 'ingestConcurrency'>
   /** The kill switch `specs.knowledge` for the organisation. */
@@ -125,8 +133,9 @@ export type IngestOutcome = 'ready' | 'held' | 'refused' | 'failed' | 'skipped' 
 interface VersionRow {
   status: string
   currentVersion: number
-  /** Null for a version whose bytes are gone (refused for its personal data). */
+  /** Null for a version whose bytes are at its source (SRC-11), or gone (refused for its personal data). */
   objectId: string | null
+  isAtSource: boolean
   contentType: string
   sizeBytes: number
   name: string
@@ -137,6 +146,7 @@ interface VersionRow {
   personalDataDecision: unknown
   /** Whether a person is there to ask about personal data. */
   personalDataAsk: boolean
+  uploadedAt: Date
 }
 
 /** A file that was read, and whether nothing was found that the policy looks for. */
@@ -181,9 +191,9 @@ export function imageText(image: CheckedImage, name: string, description: string
 
 async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<VersionRow | null> {
   const rows = await tx.named('knowledge.ingest.load')<VersionRow>`
-    select f.status, f.current_version as "currentVersion", v.object_id as "objectId", v.content_type as "contentType",
+    select f.status, f.current_version as "currentVersion", v.object_id as "objectId", v.original_ref is not null as "isAtSource", v.content_type as "contentType",
       v.size_bytes::float8 as "sizeBytes", f.name, f.description, v.uploaded_by as "uploadedBy", v.personal_data as "personalData", v.personal_data_found as "personalDataFound",
-      v.personal_data_decision as "personalDataDecision", v.personal_data_ask as "personalDataAsk"
+      v.personal_data_decision as "personalDataDecision", v.personal_data_ask as "personalDataAsk", v.uploaded_at as "uploadedAt"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = ${version}
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
   return rows[0] ?? null
@@ -200,29 +210,6 @@ async function stillProcessing(tx: OrgTx, fileId: string, version: number): Prom
     select status, current_version as "currentVersion", document_id as "documentId", project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update`
   const row = rows[0]
   return row?.status === 'processing' && row.currentVersion === version && row.documentId === null ? { projectId: row.projectId } : null
-}
-
-/** The whole stream, refused past `max` bytes (`too_large`). With its `size` known, a large file is in memory only once. */
-export async function readAll(stream: ReadableStream<Uint8Array>, max: number, size = 0): Promise<Uint8Array> {
-  let out = new Uint8Array(Math.min(size, max))
-  let total = 0
-  const reader = stream.getReader()
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    if (total + value.byteLength > max) {
-      await reader.cancel().catch(() => undefined)
-      throw new ExtractError('too_large')
-    }
-    if (total + value.byteLength > out.length) {
-      const larger = new Uint8Array(Math.min(max, Math.max(total + value.byteLength, 2 * out.length)))
-      larger.set(out.subarray(0, total))
-      out = larger
-    }
-    out.set(value, total)
-    total += value.byteLength
-  }
-  return total === out.length ? out : out.slice(0, total)
 }
 
 /**
@@ -254,6 +241,10 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
         as r(ordinal int, heading_path jsonb, heading_text text, text text, configs jsonb, words text, runs text, page int, left_out jsonb)
       cross join lateral (select array(select jsonb_array_elements_text(r.configs)) as configs) c`
   }
+  // SRC-11: all that is kept of a file whose bytes are at its source
+  const textBytes = stored.reduce((n, c) => n + Buffer.byteLength(c.headingText) + Buffer.byteLength(c.text), 0)
+  await tx.named('knowledge.versions.text_bytes')`
+    update knowledge_versions set text_bytes = ${textBytes} where file_id = ${input.fileId} and version = ${input.version} and org_id = ${tx.orgId} and original_ref is not null`
   await storeLanguages(tx, input.fileId, languages, ctx.org, readings)
   await keepVectors(tx, input.fileId, vectors)
   await compareAgain(tx, input.fileId)
@@ -452,11 +443,16 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       ctx.log.info('Knowledge ingest started', { event: 'knowledge.ingest_started', file_id: fileId, version, content_type: row.contentType, attempt: ctx.attempt })
       let read: ReadFile | IngestOutcome
       try {
-        const bytes = await readAll(await d.objects.read(orgId, row.objectId ?? ''), storedLimit(d), row.sizeBytes)
+        const bytes = await readOriginal(d, db, { orgId, fileId, version, objectId: row.isAtSource ? null : (row.objectId ?? '') }, { maxBytes: storedLimit(d), size: row.sizeBytes, signal: ctx.signal, onChanged })
         if (isKnowledgeImageType(row.contentType)) return await finishImage(checkImage(bytes, row.contentType))
         read = await readChecked(bytes)
       } catch (err) {
         if (err instanceof ExtractError) return await finishFailed(err.reason)
+        if (err instanceof OriginalAway) {
+          if (err.until && ctx.now().getTime() - row.uploadedAt.getTime() < SOURCE_WAITS_MS) return await waitForSource(err.until)
+          // it will not come by asking again: the next sync finds the new version, or that there is none
+          if (err.problem !== 'unavailable' || ctx.attempt >= Math.min(ctx.maxAttempts, INGEST_MAX_ATTEMPTS)) return await finishFailed('source_unavailable')
+        }
         // A crash or an extract service that does not answer: PLT-02 retries; the last attempt fails the file.
         if (ctx.attempt >= Math.min(ctx.maxAttempts, INGEST_MAX_ATTEMPTS)) {
           ctx.log.warn('Knowledge ingest gave up after its last attempt', { event: 'knowledge.ingest_gave_up', file_id: fileId, version, error: err instanceof Error ? err.name : 'error' })
@@ -494,6 +490,25 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       return finished('ready', { chars: done.chars, chunks: done.chunks, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
     } finally {
       release()
+    }
+
+    /** SRC-11: the source asked for time, so nothing is asked of it before then; no try of this job is lost. */
+    async function waitForSource(until: Date): Promise<IngestOutcome> {
+      await db.withOrg(orgId, (tx) => enqueueIngest(tx, { orgId, fileId, version, suffix: `source-${until.getTime()}`, runAt: until, synced: opts.synced }), { name: 'knowledge.ingest.wait_source', files: 'platform' })
+      ctx.log.info('Knowledge ingest waits for the source', { event: 'knowledge.ingest_waiting', file_id: fileId, version })
+      return 'waiting'
+    }
+
+    /** SRC-11: the original changed since the sync named it. Its text is not stored yet, so the version is what it is now. */
+    async function onChanged(now: ChangedOriginal): Promise<void> {
+      await db.withOrg(
+        orgId,
+        (tx) => tx.named('knowledge.ingest.changed')`
+          update knowledge_versions v set sha256 = ${now.sha256}, sent_sha256 = null, size_bytes = ${now.sizeBytes}, source_version = ${now.version}::text, source_modified_at = ${now.modifiedAt}::timestamptz
+          from knowledge_files f
+          where v.file_id = ${fileId} and v.version = ${version} and v.org_id = ${orgId} and v.original_ref is not null and f.id = v.file_id and f.org_id = v.org_id and f.status = 'processing' and f.current_version = v.version`,
+        { name: 'knowledge.ingest.changed', files: 'platform' },
+      )
     }
 
     /** Before the transaction that ends the ingest: null when the file is no longer this run's. What was kept of its parts goes. */
@@ -640,6 +655,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
      * the file changed meanwhile.
      */
     async function storeHidden(bytes: Uint8Array, choice: PersonalDataDecision, found: readonly PersonalDataFinding[]): Promise<boolean> {
+      if (row!.isAtSource) return keepHidden(choice, found)
       const ref = await d.objects.beginServerUpload({ orgId, class: 'knowledge', contentType: row!.contentType })
       const sha256 = createHash('sha256').update(bytes).digest('hex')
       let gone: string[] = []
@@ -669,6 +685,24 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         if (err instanceof FileChanged) return false
         throw err
       }
+      for (const id of gone) await d.objects.purge(orgId, id)
+      ctx.log.info('Personal data hidden in a knowledge file', { event: 'knowledge.personal_data_hidden', file_id: fileId, version, kinds: choice.hide, columns_left_out: choice.leaveOut.length, objects_deleted: gone.length })
+      return true
+    }
+
+    /** SRC-11: as `storeHidden`, of a file whose bytes stay at its source: what is hidden is hidden each time they are read. */
+    async function keepHidden(choice: PersonalDataDecision, found: readonly PersonalDataFinding[]): Promise<boolean> {
+      const gone = await db.withOrg(
+        orgId,
+        async (tx) => {
+          if (!(await settle(tx))) return null
+          await setPersonalData(tx, { fileId, version }, { state: 'hidden', found, decision: choice })
+          await hideInQuotes(tx, fileId, choice, found)
+          return removeEarlierUndecided(tx, d.objects, { fileId, version })
+        },
+        { name: 'knowledge.ingest.keep_hidden', files: 'platform' },
+      )
+      if (!gone) return false
       for (const id of gone) await d.objects.purge(orgId, id)
       ctx.log.info('Personal data hidden in a knowledge file', { event: 'knowledge.personal_data_hidden', file_id: fileId, version, kinds: choice.hide, columns_left_out: choice.leaveOut.length, objects_deleted: gone.length })
       return true
@@ -770,7 +804,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       return status
     }
 
-    async function finishFailed(reason: ExtractFailure, clear = false): Promise<IngestOutcome> {
+    async function finishFailed(reason: ExtractFailure | 'source_unavailable', clear = false): Promise<IngestOutcome> {
       const done = await db.withOrg(
         orgId,
         async (tx) => {
@@ -794,7 +828,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       if (!done) return 'skipped'
       // a locked file is no fault of the converter, which the alert on failed files is about
       const isLocked = (KNOWLEDGE_LOCKED_REASONS as readonly string[]).includes(reason)
-      return finished('failed', { reason, chars: 0, chunks: 0 }, isLocked ? 'locked' : 'failed')
+      return finished('failed', { reason, chars: 0, chunks: 0 }, isLocked ? 'locked' : reason === 'source_unavailable' ? 'source' : 'failed')
     }
   }
 }

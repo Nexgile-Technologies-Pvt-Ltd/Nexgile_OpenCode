@@ -63,7 +63,9 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
   /** SCP-7: the state of a control is worked out, not said. */
   const worksOut = (orgId: string, userId: string) => controlsOn(deps.flags, orgId, userId)
   const workbookEnv = (ctx: RequestContext, orgId: string, name: string): WorkbookEnv => ({
+    db: deps.db,
     objects: deps.objects,
+    originals: deps.originals,
     withOrg: (fn) => deps.db.withOrg(orgId, fn, { userId: actorOf(ctx).userId, name }),
   })
   const asFile = (ctx: RequestContext) => {

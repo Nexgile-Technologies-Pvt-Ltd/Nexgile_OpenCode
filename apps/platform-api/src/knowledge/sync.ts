@@ -71,9 +71,11 @@ import type { KnowledgeConfig } from './config.ts'
 import { ConnectorError, ITEM_ERRORS, type ConnectorErrorCode, type ConnectorRegistry, type SourceReader } from './connectors/connector.ts'
 import type { ReadersFound } from './connectors/readers.ts'
 import { insertVersion, lockKnowledge, nextVersion, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
+import { isMessageType } from './convert/file-types.ts'
 import { conversionPlaces, type ConversionPlaces } from './ingest.ts'
 import { ownerRefOf } from './object-ref.ts'
-import { enqueueIngest, enqueueSyncStep, SYNC_COPY_JOB, SYNC_DUE_JOB, SYNC_LIST_JOB } from './queue.ts'
+import { AT_SOURCE, MEMORY_FILE_BYTES, type Originals } from './originals.ts'
+import { enqueueAttachments, enqueueIngest, enqueueSyncStep, SYNC_COPY_JOB, SYNC_DUE_JOB, SYNC_LIST_JOB } from './queue.ts'
 import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { lookUpOwners } from './owners/look-up.ts'
 import { storeSourceOwner } from './owners/store.ts'
@@ -83,15 +85,16 @@ import { gonesDue } from './removal/gone.ts'
 import { neverCopied } from './removal/never-copied.ts'
 import { forgetListed } from './removal/remove.ts'
 import { API_SOURCE, ensureFolderPath, filePushed, followOriginal, freeName, getSource, recordSource, refusedStill, type PushedRow, type SourceRights } from './sources.ts'
+import { readAfterSync, storeOriginal } from './source-files.ts'
 import { storeSourceWords } from './states/store.ts'
 import { cleanWords } from './states/words.ts'
 import { cleanDays } from './validity/source-days.ts'
 import { storeSourceDays } from './validity/store.ts'
-import { orAborted, receive, storeRest, type SyncObjects } from './sync-bytes.ts'
+import { orAborted, readPast, receive, storeRest, type Received, type SyncObjects } from './sync-bytes.ts'
 import { SYNC_FAILED_RUNS_TOLD, tellFailing, tellWithdrawal } from './sync-health.ts'
-import { countFound, overLimits, roomAfter, RUN_COUNTED, SOURCE_PREVIEW, storeCount } from './sync-preview.ts'
+import { bytesHere, countFound, overLimits, roomAfter, RUN_COUNTED, SOURCE_PREVIEW, storeCount } from './sync-preview.ts'
 import { askAgainIn, cleanOwner, cleanPage, cleanPerson, cleanVersion, FILTER_CODES, growingWaitMs, isFiltered, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type CleanChange, type FileLimits, type ListedItem, type SourceFilters } from './sync-rules.ts'
-import { hasTree, PLACE_BATCH, placeOriginals, storeFolders, treeOf, type TreeRun } from './sync-tree.ts'
+import { bytesWanted, hasTree, PLACE_BATCH, placeOriginals, storeFolders, treeOf, type TreeRun } from './sync-tree.ts'
 import { goneOriginals, withdrawGone } from './sync-withdrawal.ts'
 import { ASKED_FILES, whyGone } from './withdrawals/ask-source.ts'
 
@@ -152,6 +155,8 @@ export type SyncErrorCode = ConnectorErrorCode | 'connector_missing' | 'folders_
 export interface SyncDeps {
   connectors: ConnectorRegistry
   objects: SyncObjects
+  /** SRC-11: is given what was just read of an original that stays at its source. */
+  originals?: Pick<Originals, 'keep'>
   keys: { encryptForOrg: EncryptForOrg; decryptForOrg: DecryptForOrg }
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'sourceMaxFiles' | 'sourceMaxBytes' | 'projectMaxFiles' | 'orgMaxBytes'>
   /** The kill switch `specs.knowledge_sync` for the organisation. */
@@ -243,7 +248,7 @@ interface Step {
   progressedAt: Date
   /** The originals it has listed so far, without the ones left out that have their place. */
   toCopy: number
-  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number; topFolder: string | null; filters: SourceFilters | null; /** SRC-6.3: its files are read by who may open them there. */ asksReaders: boolean }
+  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number; topFolder: string | null; filters: SourceFilters | null; /** SRC-11: whether the originals are copied, or stay there. */ originals: string; /** SRC-6.3: its files are read by who may open them there. */ asksReaders: boolean }
 }
 
 // ---- starting a run ----
@@ -494,7 +499,7 @@ async function takeStep(tx: OrgTx, runId: string, step: number, holder: string, 
       coalesce(progressed_at, started_at) as "progressedAt", listed, left_out as "leftOut"`
   if (!run) return null
   const [source] = await tx.named('knowledge.sync.step_source')<Step['source']>`
-    select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount", top_folder as "topFolder", filters, ${asksSource(tx)} as "asksReaders"
+    select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount", top_folder as "topFolder", filters, originals, ${asksSource(tx)} as "asksReaders"
     from knowledge_sources s where id = ${run.sourceId} and org_id = ${tx.orgId}`
   if (!source) return null
   const { kind, state, placing, counting, confirmed, marker, progressedAt } = run
@@ -732,7 +737,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       await storeCount(tx, step.runId, await countFound(tx, { ...run, filters: step.source.filters ?? {} }, limitsOf(d, tx.orgId)), now)
       return 'counted'
     }
-    const [over] = overLimits(await roomAfter(tx, run), d.config)
+    const [over] = overLimits(await roomAfter(tx, run), d.config, step.source.originals)
     if (over) throw new SyncError(`source_max_${over}`)
     await goOn(tx, step, 'copying', now, { progress: true })
     return 'went_on'
@@ -995,12 +1000,12 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         await lockKnowledge(tx)
         if (await deletedForGood(tx, step, externalId)) return { state: 'left_out' as const }
         const held = await filePushed(tx, step.source.id, externalId)
-        if (held && item.version !== null && held.sourceVersion === item.version && (await isKept(tx, held)) && held.contentType === item.contentType) {
+        if (held && item.version !== null && held.sourceVersion === item.version && (await isKept(tx, step, held)) && held.contentType === item.contentType) {
           const state = (await follow(tx, tctx, step, held, item)) ? ('updated' as const) : ('unchanged' as const)
           await settle(tx, step, externalId, state)
           return { state }
         }
-        return (await convertingFiles(tx, step.source.id)) >= convertingMax ? ('busy' as const) : { held, kept: held !== null && (await isKept(tx, held)) }
+        return (await convertingFiles(tx, step.source.id)) >= convertingMax ? ('busy' as const) : { held, kept: held !== null && (await isKept(tx, step, held)) }
       },
       { name: 'knowledge.sync.before', files: 'platform' },
     )
@@ -1008,12 +1013,11 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     if (before.state) return { state: before.state }
     const { held, kept } = before
 
+    const isCopied = step.source.originals !== AT_SOURCE
+    // Counted before the bytes come, so that the originals read beside this one see it. SRC-11: a text, once it was read
+    const reserved = isCopied ? (item.size ?? 0) - (held && !held.isAtSource ? (held.sizeBytes ?? 0) : 0) : 0
     // Checked before the run began to copy, with the sizes the listing said (`allListed`)
-    if (usage.bytes + (item.size ?? 0) - (held?.sizeBytes ?? 0) > d.config.sourceMaxBytes) {
-      return settleNow('failed', 'source_max_bytes')
-    }
-    // Counted before the bytes come, so that the originals read beside this one see it
-    const reserved = (item.size ?? 0) - (held?.sizeBytes ?? 0)
+    if (usage.bytes + reserved > d.config.sourceMaxBytes) return settleNow('failed', 'source_max_bytes')
     usage.bytes += reserved
     let stored = false
     try {
@@ -1036,10 +1040,14 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         await file.body.cancel().catch(() => undefined)
         throw new ConnectorError(problem)
       }
-      const got = await receive(d.objects, file.body, { orgId, contentType: now.contentType, maxBytes: maxBytesOf(now.contentType, limits), signal }).catch((err: unknown) => {
+      const notRead = (err: unknown): never => {
         if (ctx.signal.aborted) throw new StepLost()
         throw err instanceof ConnectorError || err instanceof ApiError ? err : new ConnectorError('unavailable')
-      })
+      }
+      const maxBytes = maxBytesOf(now.contentType, limits)
+      const got: Received & { bytes?: Uint8Array | null } = isCopied
+        ? await receive(d.objects, file.body, { orgId, contentType: now.contentType, maxBytes, signal }).catch(notRead)
+        : { ...(await readPast(file.body, { maxBytes, signal, keepBytes: MEMORY_FILE_BYTES }).catch(notRead)), rest: new Uint8Array(), upload: null }
       if (got.sizeBytes === 0) throw new ConnectorError('empty_file')
       const who = await readersNow(step, reader, externalId, now, orgId, d, ctx, signal).catch(async (err: unknown) => {
         if (got.upload) await d.objects.abortServerUpload(got.upload.ref).catch(() => undefined)
@@ -1062,19 +1070,50 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
           { name: 'knowledge.sync.same', files: 'platform' },
         )
       }
+      let state: ItemState = 'added'
+      if (!isCopied) {
+        await ctx.db.withOrg(
+          orgId,
+          async (tx) => {
+            await lockKnowledge(tx)
+            await requireMode(tx, step)
+            if ((await neverCopied(tx, step.source.id, [externalId])).size > 0) throw new DeletedForGood()
+            const row = await filePushed(tx, step.source.id, externalId)
+            const at = await storeVersion(tx, tctx, step, row, externalId, now, { objectId: null, originalRef: item.id ?? externalId, sizeBytes: got.sizeBytes, sha256: got.sha256 })
+            await storeReaders(tx, step, { fileId: at.fileId, externalId, attachedTo: now.attachedTo ?? null }, who, ctx.now())
+            state = row ? 'changed' : 'added'
+            await settle(tx, step, externalId, state, { bytes: got.sizeBytes })
+            // before the commit, which lets its conversion begin
+            if (got.bytes) d.originals?.keep({ ...at, sha256: got.sha256 }, got.bytes)
+          },
+          { name: 'knowledge.sync.at_source', files: 'platform' },
+        )
+        return { state, bytes: got.sizeBytes }
+      }
       const upload = await storeRest(d.objects, got, { orgId, contentType: now.contentType }).catch(async (err: unknown) => {
         if (got.upload) await d.objects.abortServerUpload(got.upload.ref).catch(() => undefined)
         throw err
       })
-      let state: ItemState = 'added'
       try {
         await d.objects.finishServerUpload(
           { ...upload.ref, partCount: upload.parts, sizeBytes: got.sizeBytes, sha256: got.sha256, fileName: now.name, contentType: now.contentType, createdBy: null, ownerRef: ownerRefOf(held?.id ?? upload.ref.objectId), files: 'platform' },
           async (tx, object) => {
             await lockKnowledge(tx)
+            await requireMode(tx, step)
             if ((await neverCopied(tx, step.source.id, [externalId])).size > 0) throw new DeletedForGood()
             const row = await filePushed(tx, step.source.id, externalId)
-            const fileId = await storeVersion(tx, tctx, step, row, externalId, now, { objectId: object.id, sizeBytes: got.sizeBytes, sha256: got.sha256 })
+            if (row && isOriginalOf(row, now, got.sha256)) {
+              const at = { fileId: row.id, version: row.currentVersion }
+              await storeOriginal(tx, at, { objectId: object.id, sizeBytes: got.sizeBytes, sha256: got.sha256 })
+              // what is attached to an email is stored with it
+              if (isMessageType(now.contentType)) await enqueueAttachments(tx, at)
+              await follow(tx, tctx, step, row, now)
+              await storeReaders(tx, step, { fileId: row.id, externalId, attachedTo: now.attachedTo ?? null }, who, ctx.now())
+              state = 'updated'
+              await settle(tx, step, externalId, state, { bytes: got.sizeBytes })
+              return
+            }
+            const { fileId } = await storeVersion(tx, tctx, step, row, externalId, now, { objectId: object.id, sizeBytes: got.sizeBytes, sha256: got.sha256 })
             await storeReaders(tx, step, { fileId, externalId, attachedTo: now.attachedTo ?? null }, who, ctx.now())
             state = row ? 'changed' : 'added'
             await settle(tx, step, externalId, state, { bytes: got.sizeBytes })
@@ -1108,10 +1147,12 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
 // ---- the rows of a step ----
 
 /**
- * Whether the bytes the source sent are known here and need not come again: they are stored (perhaps without the
- * personal data they had), or the organisation's policy refused them and would again (DSI-6).
+ * Whether the bytes the source sent are known here and need not come again: they are stored (perhaps without the personal
+ * data they had), or stay at a source of which only the text is kept (SRC-11), or the organisation's policy refused them and
+ * would again (DSI-6).
  */
-async function isKept(tx: OrgTx, row: PushedRow): Promise<boolean> {
+async function isKept(tx: OrgTx, step: Step, row: PushedRow): Promise<boolean> {
+  if (row.isAtSource) return step.source.originals === AT_SOURCE
   if (row.objectState === 'ready' || row.objectState === 'verifying') return true
   return row.personalData === 'refused' && refusedStill(row, personalDataOn(tx.orgId) ? await personalDataPolicy(tx) : null)
 }
@@ -1119,7 +1160,8 @@ async function isKept(tx: OrgTx, row: PushedRow): Promise<boolean> {
 /**
  * Stores what a page says and answers the counts it adds. A line about an original that an earlier page named replaces it.
  * A file whose personal data was refused (DSI-6) is looked at again even when nothing of it changed: the policy may have.
- * One that is here and that a filter leaves out now goes as one that is gone.
+ * One that is here and that a filter leaves out now goes as one that is gone. SRC-11: one whose original was not stored
+ * before is copied when its source keeps copies now.
  */
 async function storePage(tx: OrgTx, step: Step, changes: readonly CleanChange[]): Promise<Counts> {
   const rows = changes.map((c) =>
@@ -1132,7 +1174,7 @@ async function storePage(tx: OrgTx, step: Step, changes: readonly CleanChange[])
       select * from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as g (external_id text, action text, item jsonb, listed text, problem text, to_place boolean, filtered boolean)
     ),
     held as materialized (
-      select f.external_id, f.source_listed, f.source_state, v.personal_data is not distinct from 'refused' as refused
+      select f.external_id, f.source_listed, f.source_state, ${bytesWanted(tx)} as wanted
       from knowledge_files f join given g on g.external_id = f.external_id
         left join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
       where f.org_id = ${tx.orgId} and f.source_id = ${step.source.id} and f.status <> 'deleted'
@@ -1144,7 +1186,7 @@ async function storePage(tx: OrgTx, step: Step, changes: readonly CleanChange[])
     stored as (
       insert into knowledge_sync_items as i (org_id, source_id, external_id, run_id, action, state, item, error_code)
       select ${tx.orgId}, ${step.source.id}, g.external_id, ${step.runId}, case when g.filtered and not g.to_place and h.source_state = 'current' then 'withdraw' else g.action end,
-        case when g.to_place then 'placing' when g.filtered and h.source_state = 'current' then 'pending' when g.problem is not null then 'left_out' when g.action = 'copy' and h.source_listed = g.listed and h.source_state = 'current' and not h.refused then 'unchanged' else 'pending' end,
+        case when g.to_place then 'placing' when g.filtered and h.source_state = 'current' then 'pending' when g.problem is not null then 'left_out' when g.action = 'copy' and h.source_listed = g.listed and h.source_state = 'current' and not h.wanted then 'unchanged' else 'pending' end,
         g.item, g.problem
       from given g left join held h on h.external_id = g.external_id left join earlier e on e.external_id = g.external_id
       where g.action = 'copy' or h.external_id is not null or e.external_id is not null
@@ -1175,11 +1217,11 @@ interface SourceUsage {
   bytes: number
 }
 
-/** The bytes of the current versions of the source's files: only this run adds to them. */
+/** The bytes of the current versions of the source's files here, or of their texts (SRC-11): only this run adds to them. */
 async function sourceUsage(tx: OrgTx, sourceId: string): Promise<SourceUsage> {
   const [row] = await tx.named('knowledge.sync.usage')<SourceUsage>`
-    select coalesce(sum(v.size_bytes), 0)::float8 as bytes
-    from knowledge_files f join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version and v.object_id is not null
+    select coalesce(sum(${bytesHere(tx)}), 0)::float8 as bytes
+    from knowledge_files f join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
     where f.org_id = ${tx.orgId} and f.source_id = ${sourceId} and f.status <> 'deleted'`
   return { bytes: Number(row?.bytes ?? 0) }
 }
@@ -1277,13 +1319,29 @@ async function noteListed(tx: OrgTx, fileId: string, item: ListedItem): Promise<
   await tx.named('knowledge.sync.listed')`update knowledge_files set source_listed = ${listedDigest(item)}::text where id = ${fileId} and org_id = ${tx.orgId}`
 }
 
-/** A new file of the source, or the next version of `row`, whose bytes are stored: it goes straight to its conversion. */
-async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedRow | null, externalId: string, item: ListedItem, object: { objectId: string; sizeBytes: number; sha256: string }): Promise<string> {
+/** SRC-11: somebody changed meanwhile whether the source's originals are copied: this one is read again in the next turn. */
+async function requireMode(tx: OrgTx, step: Step): Promise<void> {
+  const [now] = await tx.named('knowledge.sync.mode')<{ originals: string }>`select originals from knowledge_sources where id = ${step.source.id} and org_id = ${tx.orgId}`
+  if (now?.originals !== step.source.originals) throw new SyncError('internal')
+}
+
+/**
+ * SRC-11: whether these bytes are the ones the current version was read from while its original stayed at the source. One
+ * with hidden values is read anew instead: what is stored of a file has them hidden.
+ */
+const isOriginalOf = (row: PushedRow, now: ListedItem, sha256: string): boolean =>
+  row.isAtSource && row.personalData !== 'hidden' && row.contentType === now.contentType && (row.sha256 === sha256 || (now.version !== null && row.sourceVersion === now.version))
+
+/** What a version's bytes are, and where: in the store, or at the source (`originalRef`, SRC-11). */
+type VersionBytes = { sizeBytes: number; sha256: string } & ({ objectId: string } | { objectId: null; originalRef: string })
+
+/** A new file of the source, or the next version of `row`, whose bytes are there: it goes straight to its conversion. */
+async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedRow | null, externalId: string, item: ListedItem, object: VersionBytes): Promise<{ fileId: string; version: number }> {
   const { id: sourceId, projectId } = step.source
   const name = await freeName(tx, projectId, item.name, row)
   const folder = await ensureFolderPath(tx, ctx, SYNC, projectId, item.folders, { orNearest: true })
   const { fileId, version } = await nextVersion(tx, SYNC, projectId, name, 'file', row, null, folder, { sourceId, externalId, url: item.url })
-  await tx.named('knowledge.sync.owner')`update objects set owner_ref = ${ownerRefOf(fileId)} where id = ${object.objectId} and org_id = ${tx.orgId}`
+  if (object.objectId) await tx.named('knowledge.sync.owner')`update objects set owner_ref = ${ownerRefOf(fileId)} where id = ${object.objectId} and org_id = ${tx.orgId}`
   await insertVersion(tx, SYNC, { fileId, version, ...object, contentType: item.contentType, uploadedBy: null, ask: false, sourceVersion: item.version, sourceModifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null, sourceModifiedBy: item.by ?? null })
   if (row) await followOriginal(tx, ctx, SYNC, row, { name, folder, url: item.url, version: item.version, modifiedAt: item.modifiedAt }, { newVersion: true })
   await storeSourceWords(tx, fileId, item.stateWords)
@@ -1291,8 +1349,8 @@ async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: P
   await storeSourceOwner(tx, fileId, item.owner)
   await noteListed(tx, fileId, item)
   await tx.named('knowledge.sync.processing')`update knowledge_files set status = 'processing', updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
-  await enqueueIngest(tx, { orgId: tx.orgId, fileId, version, synced: true, suffix: object.objectId })
-  return fileId
+  await enqueueIngest(tx, { orgId: tx.orgId, fileId, version, synced: true, suffix: object.objectId ?? Bun.randomUUIDv7() })
+  return { fileId, version }
 }
 
 interface Ended {
@@ -1319,14 +1377,16 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
       const now = ctx.now()
       const { withdrawn, asked } = await withdrawGone(tx, { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id, confirmed: step.confirmed }, why, now)
       await hold(tx, step, { withdrawn })
-      // TRC-4, TRC-5: the columns with a file's days or its owner were chosen while it listed: the next run lists everything with them
+      // TRC-4, TRC-5: the columns with a file's days or its owner were chosen while it listed: the next run lists everything with them.
+      // SRC-11: so it does when somebody wanted copies meanwhile
       await tx.named('knowledge.sync.marker')`
-        update knowledge_sources s set change_marker = case when exists (select 1 from knowledge_connections c where c.id = s.connection_id and c.org_id = s.org_id and greatest(c.valid_columns_at, c.owner_column_at) > r.started_at) then null else r.page_marker end, synced_at = ${now}, failed_runs = 0, last_full_run_at = case when r.kind = 'full' then ${now} else s.last_full_run_at end
+        update knowledge_sources s set change_marker = case when s.originals_at > r.started_at or exists (select 1 from knowledge_connections c where c.id = s.connection_id and c.org_id = s.org_id and greatest(c.valid_columns_at, c.owner_column_at) > r.started_at) then null else r.page_marker end, synced_at = ${now}, failed_runs = 0, last_full_run_at = case when r.kind = 'full' then ${now} else s.last_full_run_at end
         from knowledge_sync_runs r
         where s.id = ${step.source.id} and s.org_id = ${orgId} and r.id = ${step.runId} and r.org_id = s.org_id`
       const ended = asked ? ({ state: 'stopped', code: 'mass_withdrawal' } as const) : ({ state: 'done', code: null } as const)
       await endRun(tx, step, ended.state, ended.code, now)
       await gonesDue(tx, step.source.id)
+      if (step.source.originals === AT_SOURCE) await readAfterSync(tx, step.source.id, now)
       const [run] = await tx.named('knowledge.sync.counts')<Record<ItemState | 'listed', number>>`
         select listed, added, changed, updated, unchanged, withdrawn, left_out, failed from knowledge_sync_runs where id = ${step.runId} and org_id = ${orgId}`
       const counts = Object.fromEntries((['listed', ...ITEM_STATES] as const).map((name) => [name, Number(run![name])])) as Record<ItemState | 'listed', number>

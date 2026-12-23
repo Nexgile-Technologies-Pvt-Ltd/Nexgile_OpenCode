@@ -3516,6 +3516,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "disabled",
                 "no_picture",
                 "cannot_show",
+                "source_unavailable",
+                "source_changed",
               ],
               "type": "string",
             },

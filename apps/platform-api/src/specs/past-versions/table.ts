@@ -19,7 +19,8 @@ import { PastDay, PAST_VERSION_LIMITS, type PastVersionFacts, type PastVersionRo
 import { ApiError } from '../../http/errors.ts'
 import { csvRows } from '../../knowledge/convert/csv.ts'
 import { decodeText } from '../../knowledge/convert/encoding.ts'
-import { readAll } from '../../knowledge/ingest.ts'
+import { awayRefusal, OriginalAway, readOriginal, type Originals } from '../../knowledge/originals.ts'
+import { ANSWER_MS } from '../../knowledge/pictures/bytes.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { checkedFacts, dayOf, factsProblem, insertEntry, knownPastVersions, proofFile, recordTakenOver, refused, type KnownPastVersions, type PastDocument, type PastVersionsEnv } from './store.ts'
@@ -241,6 +242,8 @@ async function knownInProject(tx: OrgTx, projectId: string): Promise<Map<string,
 export interface PastVersionTableEnv extends PastVersionsEnv {
   db: Db
   objects: Pick<ObjectsService, 'read'>
+  /** SRC-11: reads a table that stays at its source. */
+  originals: Pick<Originals, 'read'>
 }
 
 /** Reads the table, and with `confirm` (the sum of the file the person saw) takes its new rows over. */
@@ -252,7 +255,10 @@ export async function pastVersionTable(env: PastVersionTableEnv, actor: SpecsCha
   if (file.sizeBytes > PAST_VERSION_LIMITS.tableBytes) {
     throw new ApiError('limit_reached', 'A table is at most 1 MB.', { details: { limit: 'past_versions_table_bytes', max: PAST_VERSION_LIMITS.tableBytes } })
   }
-  const bytes = await readAll(await env.objects.read(at.orgId, file.objectId), PAST_VERSION_LIMITS.tableBytes)
+  const maxBytes = PAST_VERSION_LIMITS.tableBytes
+  const bytes = await readOriginal(env, env.db, { orgId: at.orgId, fileId: file.fileId, version: file.fileVersion, objectId: file.objectId }, { maxBytes, size: file.sizeBytes, timeoutMs: ANSWER_MS }).catch((err: unknown) => {
+    throw err instanceof OriginalAway ? awayRefusal(err) : err
+  })
   let text: string
   try {
     text = decodeText(bytes).text

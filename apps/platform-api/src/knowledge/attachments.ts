@@ -15,17 +15,20 @@ import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_ATTACHMENTS_DEPTH, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import type { ServerUploadRef } from '../modules/storage/objects-service.ts'
 import type { AttachedFile } from './attached-files.ts'
 import { ExtractError } from './extractor.ts'
 import { checkLimits, insertVersion, lockKnowledge, nextVersion, recordAdded, usageOf, type KnowledgeContext, type SourceActor } from './files.ts'
-import { readAll, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import type { ConversionPlaces, IngestDeps } from './ingest.ts'
 import { cutTo } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
+import { ATTACHED, OriginalAway, readOriginal } from './originals.ts'
 import { ATTACHMENTS_JOB, enqueueIngest, INGEST_MAX_ATTEMPTS } from './queue.ts'
 import { parseReadingReport } from './reading-report.ts'
+import { storeOriginal } from './source-files.ts'
 import { freeName } from './sources.ts'
 
-export interface AttachmentsDeps extends Pick<IngestDeps, 'objects' | 'extractor' | 'enabled'> {
+export interface AttachmentsDeps extends Pick<IngestDeps, 'objects' | 'originals' | 'extractor' | 'enabled'> {
   config: Pick<IngestDeps['config'], 'fileMaxBytes'> & KnowledgeContext['config']
   audit: KnowledgeContext['audit']
   onActivityJob?: KnowledgeContext['onActivityJob']
@@ -46,7 +49,9 @@ export interface AttachmentsRun {
 interface Email {
   name: string
   version: number
-  objectId: string
+  /** Null: its bytes are at its source (SRC-11). */
+  objectId: string | null
+  isAtSource: boolean
   contentType: string
   projectId: string | null
   folderId: string | null
@@ -58,17 +63,17 @@ interface Email {
 
 /** The email as it is now, or null when this job is not about it any more. */
 async function readyEmail(tx: OrgTx, fileId: string, version: number): Promise<Email | null> {
-  const [row] = await tx.named('knowledge.attachments.email')<Email & { objectId: string | null }>`
+  const [row] = await tx.named('knowledge.attachments.email')<Email>`
     with recursive above as (
       select f.attached_to as id, 0 as depth from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId}
       union all
       select f.attached_to, a.depth + 1 from above a join knowledge_files f on f.id = a.id and f.org_id = ${tx.orgId} where a.depth <= ${KNOWLEDGE_ATTACHMENTS_DEPTH}
     )
-    select f.name, v.version, v.object_id as "objectId", v.content_type as "contentType", f.project_id as "projectId", f.folder_id as "folderId",
+    select f.name, v.version, v.object_id as "objectId", v.original_ref is not null as "isAtSource", v.content_type as "contentType", f.project_id as "projectId", f.folder_id as "folderId",
       v.uploaded_by as "uploadedBy", v.personal_data_ask as ask, (select max(depth) from above) as depth
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' and v.version = ${version}`
-  return row?.objectId ? row : null
+  return row?.objectId || row?.isAtSource ? row : null
 }
 
 const EXTENSION = /\.[^.\s]{1,10}$/
@@ -92,11 +97,11 @@ interface AttachedRow {
 }
 
 /** The live file of the email that has these bytes in one of its versions, as they were sent or as they are stored. */
-async function hasBytes(tx: OrgTx, emailId: string, sha256: string): Promise<boolean> {
-  const rows = await tx.named('knowledge.attachments.same')`
-    select 1 from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and f.attached_to = ${emailId} and f.status <> 'deleted' and (v.sha256 = ${sha256} or v.sent_sha256 = ${sha256}) limit 1`
-  return rows.length > 0
+async function sameBytes(tx: OrgTx, emailId: string, sha256: string): Promise<{ fileId: string; version: number; isAtSource: boolean } | null> {
+  const [row] = await tx.named('knowledge.attachments.same')<{ fileId: string; version: number; isAtSource: boolean }>`
+    select f.id as "fileId", v.version, v.original_ref is not null as "isAtSource" from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id
+    where f.org_id = ${tx.orgId} and f.attached_to = ${emailId} and f.status <> 'deleted' and (v.sha256 = ${sha256} or v.sent_sha256 = ${sha256}) order by v.version = f.current_version desc limit 1`
+  return row ?? null
 }
 
 /** The email was deleted, moved to another version or is converted again: this job is not about it any more. */
@@ -115,10 +120,11 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
     const release = await places.take()
     let files: AttachedFile[]
     try {
-      files = await d.extractor.attachments(await readAll(await d.objects.read(orgId, email.objectId), d.config.fileMaxBytes), email.contentType, { signal: ctx.signal })
+      const bytes = await readOriginal(d, ctx.db, { orgId, fileId, version, objectId: email.objectId }, { maxBytes: d.config.fileMaxBytes, signal: ctx.signal })
+      files = await d.extractor.attachments(bytes, email.contentType, { signal: ctx.signal })
     } catch (err) {
       // its text could be read, so the next try may do; a file that never gives them back has none for us
-      if (err instanceof ExtractError) return 'skipped'
+      if (err instanceof ExtractError || (err instanceof OriginalAway && (err.problem === 'changed' || err.problem === 'gone'))) return 'skipped'
       throw err
     } finally {
       release()
@@ -142,40 +148,55 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
     async function store(from: Email, file: AttachedFile): Promise<keyof AttachmentsRun> {
       const sha256 = createHash('sha256').update(file.bytes).digest('hex')
       const sizeBytes = file.bytes.byteLength
-      if (await ctx.db.withOrg(orgId!, (tx) => hasBytes(tx, fileId as string, sha256), { name: 'knowledge.attachments.same', files: 'platform' })) return 'same'
+      const same = await ctx.db.withOrg(orgId!, (tx) => sameBytes(tx, fileId as string, sha256), { name: 'knowledge.attachments.same', files: 'platform' })
+      if (same && (from.isAtSource || !same.isAtSource)) return 'same'
       if (sizeBytes > d.config.fileMaxBytes) return 'leftOut'
-      const ref = await d.objects.beginServerUpload({ orgId: orgId!, class: 'knowledge', contentType: file.contentType })
       const wanted = attachedName(from.name, file.name)
-      let result: 'added' | 'changed' = 'added'
+      /** Its file, in the caller's transaction. `object`: its stored bytes; null: they stay in the email at its source (SRC-11). */
+      const add = async (tx: OrgTx, object: { id: string } | null): Promise<keyof AttachmentsRun> => {
+        await lockKnowledge(tx)
+        const now = await readyEmail(tx, fileId as string, version as number)
+        // copied, or not any more, since these bytes were read
+        if (!now || now.isAtSource !== (object === null)) throw new EmailChanged()
+        const had = object && (await sameBytes(tx, fileId as string, sha256))
+        if (had?.isAtSource) {
+          await storeOriginal(tx, had, { objectId: object!.id, sizeBytes, sha256 })
+          return 'same'
+        }
+        const [existing = null] = await tx.named('knowledge.attachments.named')<AttachedRow>`
+          select id, kind, name, current_version as "currentVersion" from knowledge_files
+          where org_id = ${tx.orgId} and attached_to = ${fileId as string} and name = ${wanted} and status <> 'deleted' for update`
+        const kctx: KnowledgeContext = { audit: d.audit, config: d.config, ...(d.onActivityJob ? { onActivityJob: d.onActivityJob } : {}), ...(d.onLimit ? { onLimit: d.onLimit } : {}) }
+        checkLimits(kctx, await usageOf(tx, now.projectId), { newFiles: existing ? 0 : 1, addBytes: object ? sizeBytes : 0 })
+        const actor: SourceActor = { userId: now.uploadedBy }
+        const name = existing ? existing.name : await freeName(tx, now.projectId, wanted, null)
+        const next = await nextVersion(tx, actor, now.projectId, name, 'file', existing, null, now.folderId, { attachedTo: fileId as string })
+        if (object) await tx.named('knowledge.attachments.owner')`update objects set owner_ref = ${ownerRefOf(next.fileId)} where id = ${object.id} and org_id = ${tx.orgId}`
+        const bytes = object ? { objectId: object.id } : { objectId: null, originalRef: ATTACHED }
+        await insertVersion(tx, actor, { fileId: next.fileId, version: next.version, ...bytes, contentType: file.contentType, sizeBytes, sha256, uploadedBy: now.uploadedBy, ask: now.ask })
+        // the server has the bytes, so the file goes straight to the ingest job
+        await tx.named('knowledge.attachments.attached')`
+          update knowledge_files set attached_to = ${fileId as string}, status = 'processing', updated_at = now() where id = ${next.fileId} and org_id = ${tx.orgId}`
+        if (!object) d.originals?.keep({ fileId: next.fileId, version: next.version, sha256 }, file.bytes)
+        await enqueueIngest(tx, { orgId: tx.orgId, fileId: next.fileId, version: next.version })
+        await recordAdded(tx, kctx, actor, { fileId: next.fileId, projectId: now.projectId, version: next.version, kind: 'file', sizeBytes, contentType: file.contentType, attachedTo: fileId as string })
+        return next.created ? 'added' : 'changed'
+      }
+      let ref: ServerUploadRef | null = null
       try {
+        if (from.isAtSource) return await ctx.db.withOrg(orgId!, (tx) => add(tx, null), { name: 'knowledge.attachments.at_source', files: 'platform' })
+        ref = await d.objects.beginServerUpload({ orgId: orgId!, class: 'knowledge', contentType: file.contentType })
+        let result: keyof AttachmentsRun = 'added'
         await d.objects.putServerPart(ref, 1, file.bytes, sizeBytes)
         await d.objects.finishServerUpload(
           { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType: file.contentType, createdBy: from.uploadedBy, ownerRef: ownerRefOf(ref.objectId), files: 'platform' },
           async (tx, object) => {
-            await lockKnowledge(tx)
-            const now = await readyEmail(tx, fileId as string, version as number)
-            if (!now) throw new EmailChanged()
-            const [existing = null] = await tx.named('knowledge.attachments.named')<AttachedRow>`
-              select id, kind, name, current_version as "currentVersion" from knowledge_files
-              where org_id = ${tx.orgId} and attached_to = ${fileId as string} and name = ${wanted} and status <> 'deleted' for update`
-            const kctx: KnowledgeContext = { audit: d.audit, config: d.config, ...(d.onActivityJob ? { onActivityJob: d.onActivityJob } : {}), ...(d.onLimit ? { onLimit: d.onLimit } : {}) }
-            checkLimits(kctx, await usageOf(tx, now.projectId), { newFiles: existing ? 0 : 1, addBytes: sizeBytes })
-            const actor: SourceActor = { userId: now.uploadedBy }
-            const name = existing ? existing.name : await freeName(tx, now.projectId, wanted, null)
-            const next = await nextVersion(tx, actor, now.projectId, name, 'file', existing, null, now.folderId, { attachedTo: fileId as string })
-            await tx.named('knowledge.attachments.owner')`update objects set owner_ref = ${ownerRefOf(next.fileId)} where id = ${object.id} and org_id = ${tx.orgId}`
-            await insertVersion(tx, actor, { fileId: next.fileId, version: next.version, objectId: object.id, contentType: file.contentType, sizeBytes, sha256, uploadedBy: now.uploadedBy, ask: now.ask })
-            // the server wrote the bytes, so the file goes straight to the ingest job
-            await tx.named('knowledge.attachments.attached')`
-              update knowledge_files set attached_to = ${fileId as string}, status = 'processing', updated_at = now() where id = ${next.fileId} and org_id = ${tx.orgId}`
-            await enqueueIngest(tx, { orgId: tx.orgId, fileId: next.fileId, version: next.version })
-            await recordAdded(tx, kctx, actor, { fileId: next.fileId, projectId: now.projectId, version: next.version, kind: 'file', sizeBytes, contentType: file.contentType, attachedTo: fileId as string })
-            result = next.created ? 'added' : 'changed'
+            result = await add(tx, object)
           },
         )
         return result
       } catch (err) {
-        await d.objects.abortServerUpload(ref).catch(() => undefined)
+        if (ref) await d.objects.abortServerUpload(ref).catch(() => undefined)
         // full: the project, the organisation's knowledge or its storage
         if (err instanceof ApiError && (err.code === 'limit_reached' || err.code === 'quota_exceeded')) return 'leftOut'
         throw err

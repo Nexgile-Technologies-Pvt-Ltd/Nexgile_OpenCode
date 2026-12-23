@@ -130,5 +130,9 @@ export function pastVersionProblem(error: unknown): SpecsProblem {
     const limit = detailString(error, 'limit') ?? ''
     if (Object.hasOwn(LIMIT_KEYS, limit)) return { key: LIMIT_KEYS[limit]! }
   }
+  // SRC-11: a table that stays in its document system
+  const reason = detailString(error, 'reason')
+  if (reason === 'source_changed') return { key: 'specs.pastVersions.errors.originalChanged' }
+  if (reason === 'source_unavailable') return { key: 'specs.pastVersions.errors.originalAway' }
   return specsProblem(error)
 }

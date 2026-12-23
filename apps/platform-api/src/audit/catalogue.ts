@@ -4544,7 +4544,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.file_failed': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', ...KNOWLEDGE_LOCKED_REASONS]) }),
+    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', 'source_unavailable', ...KNOWLEDGE_LOCKED_REASONS]) }),
     description: 'A version could not be converted: it took too long, its text or memory was over the limit, the converter could not read it, or it is locked (it needs a password, the one entered is wrong, or it is under rights management). The file stays downloadable.',
     sample: { version: 1, reason: 'timeout' },
   },
@@ -4588,8 +4588,8 @@ export const AUDIT_ACTIONS = {
   // SRC-1: sources of knowledge files (ids, kinds and counts, never a source's name, an original's id or its address).
   'specs.knowledge.source_created': {
     targetType: 'knowledge_source',
-    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code }),
-    description: "SRC-1: a source of knowledge files was made in a project (or for the organisation's own files when `project_id` is null). `api`: a script pushes the files; another kind: a connection copies them (SRC-4). Its name is not recorded.",
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, originals: z.enum(['at_source']).optional() }),
+    description: "SRC-1: a source of knowledge files was made in a project (or for the organisation's own files when `project_id` is null). `api`: a script pushes the files; another kind: a connection copies them (SRC-4), or reads them for their text only (`originals`, SRC-11). Its name is not recorded.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'api' },
   },
   'specs.knowledge.source_counted': {
@@ -4767,6 +4767,13 @@ export const AUDIT_ACTIONS = {
     description:
       'SRC-8: an Owner or Admin said for which projects a source of the organisation\'s own files is: `only` for the ones it is shared with, or (false) for everyone in the organisation; `was` is the same before. `added` and `removed` are the ids of the projects that changed, and `projects` is how many it is shared with now.',
     sample: { only: true, was: false, added: ['01a2273d-97a2-7000-9e62-918f72541c90'], removed: [], projects: 1 },
+  },
+  'specs.knowledge.source_originals_set': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, originals: z.enum(['copied', 'at_source']), files: Count, bytes: Bytes }),
+    description:
+      'SRC-11: an Admin changed what is kept of the files of a connected source: `at_source`, only their text and address, so that the stored copies of `files` files with `bytes` bytes are deleted; `copied`, their copies too, so that the next sync reads `files` files with `bytes` bytes again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', originals: 'at_source', files: 412, bytes: 73400320 },
   },
   'specs.knowledge.file_language_set': {
     targetType: 'knowledge_file',

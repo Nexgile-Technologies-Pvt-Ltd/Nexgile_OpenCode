@@ -4932,6 +4932,20 @@ anyone else gets 404, signed out 401.
   - Switch `specs.knowledge_shared_sources` (default on). Tests: `__tests__/knowledge-shared.integration.ts`; and
     `__tests__/knowledge-access.integration.ts` asks every route and tool once more about a source that is shared with another project.
     How long a search takes among 200 shared sources: `scripts/knowledge-bench.ts --readers 2000 --shared 200`.
+- **Only the text and a link** (SRC-11, `originals.ts`, `source-originals.ts`, `source-files.ts`, migration
+  `0321_knowledge_originals.sql`). An Admin chooses for a connected source whether its files are copied or stay there
+  (`knowledge_sources.originals`), with the numbers of the count and at any time later.
+  - *Nothing but text is stored*: such a version has no object but `original_ref`, the id of its original, with the SHA-256 and size of
+    the bytes that were read. `readOriginal` is the one way to the bytes of a version, stored or not: it asks the connector, compares what
+    came with the version we hold, hides personal data as the stored bytes had it hidden, and answers `OriginalAway` with a code when that fails.
+    What was read stays in memory for 5 minutes (64 MB in an instance), so the sync's bytes are the conversion's.
+  - *Files attached to an email* have `original_ref` `attached`: they are taken out of the email again.
+  - *Download and preview* answer 409 `conflict` with `reason: at_source` and the original's address, never a redirect: a program that follows
+    one would end on a sign-in page.
+  - *Read again*: after a sync (`readAfterSync`) the files that the source did not give for their first reading, and up to 5,000 a day that
+    an older converter read.
+  - *Change*: `knowledge.let_originals_go` deletes the copies; back to copies the next full sync stores each original
+    (`storeOriginal`), and converts none whose bytes are the same.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
   `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.

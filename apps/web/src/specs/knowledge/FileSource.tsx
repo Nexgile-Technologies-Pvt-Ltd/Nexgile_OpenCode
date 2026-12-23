@@ -52,8 +52,8 @@ function Withdrawn() {
   return <span className={CHIP} data-knowledge-source-withdrawn="">{t('specs.knowledge.source.withdrawn')}</span>
 }
 
-/** Under a file's name on the Knowledge page; nothing for a file without a source. */
-export function FileSource({ name, source, withdrawn = false, canManage, locale, now = Date.now() }: { name: string; source: KnowledgeFileSource | null; withdrawn?: boolean; canManage: boolean; locale: string; now?: number }) {
+/** Under a file's name on the Knowledge page; nothing for a file without a source. `openedElsewhere`: only its text is kept, and OpenAtSource.tsx leads to it (SRC-11). */
+export function FileSource({ name, source, withdrawn = false, openedElsewhere = false, canManage, locale, now = Date.now() }: { name: string; source: KnowledgeFileSource | null; withdrawn?: boolean; openedElsewhere?: boolean; canManage: boolean; locale: string; now?: number }) {
   const { t } = useTranslation()
   if (!source) return null
   const through = throughWords(source)
@@ -74,7 +74,7 @@ export function FileSource({ name, source, withdrawn = false, canManage, locale,
         {source.state === 'withdrawn' && !withdrawn && <Withdrawn />}
         {source.notCheckedSince && <NotCheckedSince since={source.notCheckedSince} />}
         {source.disconnected && <span className={CHIP} data-knowledge-source-disconnected="">{t('specs.knowledge.source.disconnected')}</span>}
-        <OriginalLink name={name} url={source.url} />
+        {openedElsewhere ? <span data-knowledge-text-only="">{t('specs.knowledge.originals.file.textOnly')}</span> : <OriginalLink name={name} url={source.url} />}
       </div>
       {canManage && (
         <p data-knowledge-source-managed="">{t(source.deletesAt ? 'specs.knowledge.source.managed' : source.state === 'withdrawn' || source.disconnected ? 'specs.knowledge.source.managedWithdrawn' : 'specs.knowledge.source.managed')}</p>

@@ -4,19 +4,21 @@
  *
  * The CSV is UTF-8 with a byte order mark, a header row and CRLF line ends, as the other exports. Each cell goes through
  * `csvCell`, so none can start a formula, whatever the source or an answer begins with. A file's name is there only for
- * who may open it. The Excel file is read with the person's own right to open it, in the version the list was made from.
+ * who may open it. The Excel file is read with the person's own right to open it, in the version the list was made from; one
+ * that stays in its document system (SRC-11) is read there, while it is still that version.
  * Nothing is stored; each export is an audit entry.
  *
  * SCP-7: for a regulation the CSV has the title of each control and the state Nexgile worked out, in the project that asks.
  * What an auditor gets is another file, made from a frozen release (`../controls/auditor-export.ts`).
  */
-import type { OrgTx } from '@nexgile/db'
+import type { Db, OrgTx } from '@nexgile/db'
 import { DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type ClauseDelivery, type Demand, type DemandState, type DemandWorkbook, type FillDemandWorkbookBody } from '@nexgile/platform-client'
 import { csvCell } from '@nexgile/shared/audit/csv'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { versionObject } from '../../knowledge/files.ts'
-import { readAll } from '../../knowledge/ingest.ts'
+import { OriginalAway, readOriginal, type Originals } from '../../knowledge/originals.ts'
+import { ANSWER_MS } from '../../knowledge/pictures/bytes.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { loadControls } from '../controls/chain.ts'
@@ -142,7 +144,9 @@ export async function exportCsv(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsC
 }
 
 export interface WorkbookEnv {
+  db: Db
   objects: Pick<ObjectsService, 'read'>
+  originals: Pick<Originals, 'read'>
   withOrg: <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>
 }
 
@@ -164,12 +168,16 @@ async function customerFile(env: WorkbookEnv, orgId: string, userId: string, pro
     const demands = (await allDemands(tx, list)).filter((d) => d.fileId === fileId)
     const version = Math.max(...demands.map((d) => d.fileVersion ?? 0))
     if (version < 1 || !(await readableKnowledgeFiles(tx, userId, [fileId], { countingIn: projectId, whenUnchecked: 'refuse' })).has(fileId)) throw new DemandsRefused('not_found')
-    const object = await versionObject(tx, fileId, version)
+    const object = await versionObject(tx, fileId, version, { atSource: true })
     if (object.contentType !== DEMAND_WORKBOOK_MEDIA_TYPE) throw new DemandsRefused('not_excel')
     if (object.sizeBytes > DEMAND_LIMITS.workbookBytes) throw new DemandsRefused('too_large', { max: DEMAND_LIMITS.workbookBytes })
     return { list, demands, object, version }
   })
-  return { list, demands, version, name: object.name, bytes: await readAll(await env.objects.read(orgId, object.objectId), DEMAND_LIMITS.workbookBytes) }
+  const limits = { maxBytes: DEMAND_LIMITS.workbookBytes, size: object.sizeBytes, timeoutMs: ANSWER_MS }
+  const bytes = await readOriginal(env, env.db, { orgId, fileId, version, objectId: object.objectId }, limits).catch((err: unknown) => {
+    throw err instanceof OriginalAway ? new DemandsRefused(err.problem === 'changed' ? 'changed' : 'source_away') : err
+  })
+  return { list, demands, version, name: object.name, bytes }
 }
 
 /** What an answer is called in the file when the file says nothing about it: what is open or no demand is left empty. */

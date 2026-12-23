@@ -21,7 +21,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, type KnowledgeConnection, type KnowledgePlace, type KnowledgeSource, type KnowledgeSourcePreview, type KnowledgeStoredFilters, type PlatformClient } from '@nexgile/platform-client'
+import { createIdempotencyKey, KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SOURCE_NAME_MAX_CHARS, type KnowledgeConnection, type KnowledgeOriginals, type KnowledgePlace, type KnowledgeSource, type KnowledgeSourcePreview, type KnowledgeStoredFilters, type PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -31,7 +31,7 @@ import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { projectsStore } from '../hooks/useSpecsProject'
-import { becomesKey, browserWords, byName, canLeaveOut, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, isBrowsed, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
+import { becomesKey, browserWords, byName, canLeaveOut, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, isBrowsed, labelFault, LOOK_AFTER_MS, matching, originalsOf, overAs, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
 import { countSentence } from './counted-model'
 import { CountedFiles } from './CountedFiles'
 import { EVERYTHING, filtersOf, formOf, formProblems, type FiltersForm } from './filters-model'
@@ -109,6 +109,8 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   /** Null: the name the source has. */
   const [name, setName] = useState<string | null>(null)
   const [chosenReaders, setReaders] = useState<ReadersDraft>(NEW_READERS)
+  /** SRC-11: what the person chose to keep; null: what fits. */
+  const [chosenOriginals, setOriginals] = useState<KnowledgeOriginals | null>(null)
   const [readersAsked, setReadersAsked] = useState(false)
   /** SRC-8: for whom a new source of the organisation's own files is. */
   const [sharing, setSharing] = useState<SharingDraft>(FOR_EVERYONE)
@@ -327,6 +329,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     setCounting(next.sourceId)
     setName(null)
     setReaders(NEW_READERS)
+    setOriginals(null)
     setReadersAsked(false)
     setAsked(false)
     onChanged()
@@ -364,7 +367,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   const start = (counted: KnowledgeSourcePreview) =>
     run('start', async () => {
       const wantedName = name?.trim()
-      const answer = await client.call('specs.knowledgeConnections.start', { params: { orgId, sourceId: counted.sourceId }, body: { countId: counted.countId, ...(counted.first ? { readers: readersBody(readers), ...(some ? { projects: [...sharing.projects] } : {}) } : {}), ...(counted.first && wantedName !== undefined && wantedName !== counted.name ? { name: wantedName } : {}) } })
+      const answer = await client.call('specs.knowledgeConnections.start', { params: { orgId, sourceId: counted.sourceId }, body: { countId: counted.countId, ...(counted.first && originalsOf(counted, chosenOriginals) === 'at_source' ? { originals: 'at_source' as const } : {}), ...(counted.first ? { readers: readersBody(readers), ...(some ? { projects: [...sharing.projects] } : {}) } : {}), ...(counted.first && wantedName !== undefined && wantedName !== counted.name ? { name: wantedName } : {}) } })
       onStarted(answer.source, counted.first)
     })
   /** The count is given up: another place is chosen then, or a source that is copied already stays as it is. */
@@ -391,7 +394,8 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     setPreview(null)
   }
 
-  const canStart = shownPreview?.state === 'counted' && shownPreview.limits.over === null
+  const originals = shownPreview ? originalsOf(shownPreview, chosenOriginals) : 'copied'
+  const canStart = shownPreview?.state === 'counted' && overAs(shownPreview, originals) === null
   /** A refused space is said under its field, but the count that is made again shows no such field. */
   const atField = problem?.about !== undefined && problem.about !== 'leaveOut' && (choosing ? problem.about !== 'name' : problem.about === 'name' && canStart)
   const close = () => {
@@ -419,7 +423,9 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
       : shownPreview.state === 'counted'
         ? keeps
           ? 'specs.knowledge.choose.changedTitle'
-          : 'specs.knowledge.choose.countedTitle'
+          : originals === 'at_source'
+            ? 'specs.knowledge.originals.countedTitle'
+            : 'specs.knowledge.choose.countedTitle'
         : shownPreview.state === 'failed'
           ? 'specs.knowledge.choose.failedTitle'
           : 'specs.knowledge.choose.countingTitle'
@@ -466,7 +472,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
             )}
             {canStart && (
               <PrimaryButton type="submit" disabled={busy !== null} data-choose-start="">
-                {t(busy === 'start' ? 'specs.knowledge.choose.starting' : keeps ? 'specs.knowledge.choose.startChange' : 'specs.knowledge.choose.start')}
+                {t(busy === 'start' ? 'specs.knowledge.choose.starting' : keeps ? 'specs.knowledge.choose.startChange' : originals === 'at_source' ? 'specs.knowledge.originals.start' : 'specs.knowledge.choose.start')}
               </PrimaryButton>
             )}
           </>
@@ -691,7 +697,23 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
             )}
             {shownPreview?.state === 'counted' && (
               <>
-                <CountedFiles preview={shownPreview} locale={locale} deleteAfter={deleteAfter} />
+                {shownPreview.first && shownPreview.textOnly && (
+                  <Choice
+                    legend={t('specs.knowledge.originals.legend')}
+                    name="originals"
+                    value={originals}
+                    busy={busy !== null}
+                    onPick={(next: KnowledgeOriginals) => {
+                      setOriginals(next)
+                      setProblem(null)
+                    }}
+                    options={[
+                      { value: 'copied', label: t('specs.knowledge.originals.copied'), hint: t('specs.knowledge.originals.copiedHint', { system }) },
+                      { value: 'at_source', label: t('specs.knowledge.originals.textOnly'), hint: t('specs.knowledge.originals.textOnlyHint', { system }) },
+                    ]}
+                  />
+                )}
+                <CountedFiles preview={shownPreview} locale={locale} originals={originals} deleteAfter={deleteAfter} />
                 {canStart && !keeps && (
                   <TextField
                     id={`${id}-name`}

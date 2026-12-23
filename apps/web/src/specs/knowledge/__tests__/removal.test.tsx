@@ -38,6 +38,8 @@ function source(overrides: Partial<KnowledgeSource> = {}): ConnectedSource {
     shared: false,
     sharedWith: null,
     deleteAfterDays: null,
+    originals: 'copied',
+    size: null,
     filterable: true,
     readers: null,
     createdAt: at(-9000),
@@ -182,6 +184,8 @@ function preview(overrides: Partial<KnowledgeSourcePreview> = {}): KnowledgeSour
     gone: 0,
     wouldHold: { files: 0, bytes: 0 },
     limits: { files: 50_000, bytes: 50 * 1024 ** 3, over: null },
+    originals: 'copied',
+    textOnly: false,
     expiresAt: new Date(NOW + 86_400_000).toISOString(),
     ...overrides,
   }

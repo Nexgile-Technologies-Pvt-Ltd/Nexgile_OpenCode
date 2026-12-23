@@ -8,6 +8,9 @@
  * - `knowledge.purge` `{ fileId }`: after a delete, the file's objects and then its rows;
  * - DRD-1's `knowledge.reconvert` `{ after, tries }`: files an older converter read, read again (`reconvert.ts`); each run
  *   queues the next one with a key of its own;
+ *   SRC-11: with a `sourceId` the files of a source that keeps the text only, at most `left` of them, queued once a day at
+ *   the end of its syncs;
+ * - SRC-11's `knowledge.let_originals_go` `{ sourceId }`: the stored copies of such a source are deleted (`source-originals.ts`);
  * - KB-3's `knowledge.document_index` `{ fileId }`: a note's chunks from its document's Markdown (`documents.ts`), at
  *   most once per INDEX_BUCKET_MS: dedupe key `knowledge-doc-index:<fileId>:<bucket>`, run at the bucket's end, so the
  *   run reads every edit of its bucket;
@@ -39,6 +42,7 @@ export const SYNC_COPY_JOB = 'knowledge.sync_copy'
 export const SYNC_DUE_JOB = 'knowledge.sync_due'
 export const PURGE_JOB = 'knowledge.purge'
 export const RECONVERT_JOB = 'knowledge.reconvert'
+export const LET_GO_JOB = 'knowledge.let_originals_go'
 export const RECOGNISE_JOB = 'knowledge.recognise'
 export const PAGE_TEXTS_JOB = 'knowledge.page_texts'
 export const INGEST_MAX_ATTEMPTS = 3
@@ -111,6 +115,19 @@ export async function enqueueAttachments(tx: OrgTx, input: { fileId: string; ver
   await IN_TX.enqueue({ kind: ATTACHMENTS_JOB, orgId: tx.orgId, payload: { fileId: input.fileId, version: input.version }, dedupeKey: `knowledge-attachments:${input.fileId}:${Bun.randomUUIDv7()}`, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
 }
 
+/** SRC-11: each change to "text and link only" queues one; it deletes nothing when the source keeps copies again by then. */
+export async function enqueueLetGo(tx: OrgTx, sourceId: string): Promise<void> {
+  await IN_TX.enqueue({ kind: LET_GO_JOB, orgId: tx.orgId, payload: { sourceId }, dedupeKey: `knowledge-let-go:${sourceId}:${Bun.randomUUIDv7()}`, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
+}
+
+/** SRC-11: the files of the source that an older converter read, once on that day. */
+export async function enqueueReadAgain(tx: OrgTx, input: { sourceId: string; day: string; left: number }): Promise<void> {
+  await IN_TX.enqueue(
+    { kind: RECONVERT_JOB, orgId: tx.orgId, payload: { sourceId: input.sourceId, left: input.left }, dedupeKey: `knowledge-read-again:${input.sourceId}:${input.day}`, maxAttempts: INGEST_MAX_ATTEMPTS },
+    tx,
+  )
+}
+
 /** LNG-2: queues the file to be read again in the language chosen now (each choice, even two in one second). */
 export async function enqueueLanguage(tx: OrgTx, fileId: string): Promise<void> {
   await IN_TX.enqueue({ kind: LANGUAGE_JOB, orgId: tx.orgId, payload: { fileId }, dedupeKey: `knowledge-language:${fileId}:${Bun.randomUUIDv7()}` }, tx)
@@ -170,12 +187,12 @@ export async function enqueueDocumentIndex(tx: OrgTx | (Tx & { orgId?: string })
 }
 
 /** DRD-1: queues the next run of an organisation's `knowledge.reconvert`, after the file `after`. */
-export async function enqueueReconvert(tx: OrgTx, input: { orgId: string; after: string; tries: number; runAt?: Date }): Promise<void> {
+export async function enqueueReconvert(tx: OrgTx, input: { orgId: string; after: string; tries: number; sourceId?: string | undefined; left?: number | undefined; runAt?: Date }): Promise<void> {
   await IN_TX.enqueue(
     {
       kind: RECONVERT_JOB,
       orgId: input.orgId,
-      payload: { after: input.after, tries: input.tries },
+      payload: { after: input.after, tries: input.tries, ...(input.sourceId === undefined ? {} : { sourceId: input.sourceId, left: input.left }) },
       dedupeKey: `knowledge-reconvert:${input.orgId}:${Bun.randomUUIDv7()}`,
       maxAttempts: INGEST_MAX_ATTEMPTS,
       ...(input.runAt ? { runAt: input.runAt } : {}),

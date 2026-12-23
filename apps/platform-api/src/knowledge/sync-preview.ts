@@ -10,11 +10,15 @@
  *   changed at the source meanwhile comes with the next run, from the marker of this listing. It waits for
  *   `COUNT_KEPT_MS`; then it ends, and its list goes.
  *
+ * SRC-11: of a source that keeps the text only (`at_source`) the bytes are those of the texts that were read. How long the text of
+ * a file is nobody knows before it is read, so such a run is not refused for them; copying stops when the limit is reached.
+ *
  * The numbers add up: each original is counted once, to be copied or with the one reason it is left out for.
  */
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_PLACE_LIMITS, type KnowledgeSourcePreview } from '@nexgile/platform-client'
 import type { KnowledgeConfig } from './config.ts'
+import { AT_SOURCE } from './originals.ts'
 import { maxBytesOf, type FileLimits, type SourceFilters } from './sync-rules.ts'
 
 /** The state of a source nobody confirmed yet (`knowledge_sources.state`), and of a run that waits for it. */
@@ -35,11 +39,14 @@ export interface Room {
   newBytes: number
 }
 
+/** The bytes that a file of a source (`f`, with its current version `v`) takes here: its stored original, or its text only. */
+export const bytesHere = (tx: OrgTx) => tx.fragment`case when v.original_ref is not null then case when f.status in ('failed', 'refused') then 0 else coalesce(v.text_bytes, 0) end when v.object_id is null then 0 else v.size_bytes end`
+
 export async function roomAfter(tx: OrgTx, run: ListedRun): Promise<Room> {
   const [row] = await tx.named('knowledge.sync.room_after')<{ files: number; bytes: number; newFiles: number; newBytes: number }>`
     select here.files, here.bytes, coming.files as "newFiles", coming.bytes as "newBytes"
     from (
-      select count(*)::int as files, coalesce(sum(v.size_bytes) filter (where v.object_id is not null), 0)::float8 as bytes
+      select count(*)::int as files, coalesce(sum(${bytesHere(tx)}), 0)::float8 as bytes
       from knowledge_files f left join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
       where f.org_id = ${tx.orgId} and f.source_id = ${run.sourceId} and f.status <> 'deleted'
     ) here cross join (
@@ -53,10 +60,10 @@ export async function roomAfter(tx: OrgTx, run: ListedRun): Promise<Room> {
   return { files: Number(files) + Number(newFiles), bytes: Number(bytes) + Number(newBytes), newFiles: Number(newFiles), newBytes: Number(newBytes) }
 }
 
-/** The limits a source would be over. */
-export const overLimits = (room: Room, config: Pick<KnowledgeConfig, 'sourceMaxFiles' | 'sourceMaxBytes'>): Array<'files' | 'bytes'> => [
+/** The limits a source would be over. `originals`: whether they are copied, or stay at the source (SRC-11). */
+export const overLimits = (room: Room, config: Pick<KnowledgeConfig, 'sourceMaxFiles' | 'sourceMaxBytes'>, originals: string): Array<'files' | 'bytes'> => [
   ...(room.newFiles > 0 && room.files > config.sourceMaxFiles ? ['files' as const] : []),
-  ...(room.newBytes > 0 && room.bytes > config.sourceMaxBytes ? ['bytes' as const] : []),
+  ...(originals !== AT_SOURCE && room.newBytes > 0 && room.bytes > config.sourceMaxBytes ? ['bytes' as const] : []),
 ]
 
 /** What `knowledge_sync_runs.found` keeps of a count. */
