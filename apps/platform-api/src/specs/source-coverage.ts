@@ -71,7 +71,8 @@ export function forgetRequirementPlaces(): void {
   kept = 0
 }
 
-async function requirementsOf(tx: OrgTx, documents: ReadonlyArray<{ id: string; revision: number }>): Promise<Map<string, readonly RequirementPlaces[]>> {
+/** The requirements of these requirements documents, by document; one that was deleted meanwhile has none. */
+export async function requirementsOf(tx: OrgTx, documents: ReadonlyArray<{ id: string; revision: number }>): Promise<Map<string, readonly RequirementPlaces[]>> {
   const out = new Map<string, readonly RequirementPlaces[]>()
   const unread: string[] = []
   for (const { id, revision } of documents) {
