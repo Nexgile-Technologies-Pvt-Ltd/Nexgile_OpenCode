@@ -25,7 +25,7 @@ describe('codeUrl', () => {
   })
 
   test('a file of an imported database opens in the web app, its path in the query (DBR-1.2)', () => {
-    const imported = { fullName: 'database/shop', htmlUrl: 'https://app.test/o/acme/specs/NC/database/7', defaultBranch: 'main', provider: 'import' }
+    const imported = { fullName: 'database/shop', htmlUrl: 'https://app.test/o/acme/specs/NC/database/7', defaultBranch: 'main', provider: 'import' as const }
     expect(codeUrl(imported, 'sales/a b&c.sql', 4, COMMIT)).toBe(`https://app.test/o/acme/specs/NC/database/7?file=sales%2Fa+b%26c.sql&commit=${COMMIT}#L4`)
     expect(codeUrl(imported, 'sales/orders.sql', null, null)).toBe('https://app.test/o/acme/specs/NC/database/7?file=sales%2Forders.sql')
   })
