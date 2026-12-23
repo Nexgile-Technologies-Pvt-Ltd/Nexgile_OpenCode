@@ -1376,6 +1376,17 @@ export const FLAGS = [
     enforcedIn: 'specs/quality.ts (`qualityOn`, which the checks and the agent tools read)',
   },
   {
+    key: 'specs.missing_topics',
+    description:
+      "Missing topics (SCP-12): while off, the page Topics of a project and the organisation's list of topics are not offered and nothing on them can be changed (403 feature_disabled; reading answers enabled: false), the Approve dialog names no missing topic, and the agent is not offered list_topics and record_topics. What was found and what people called not relevant stays.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.ownTopics.create', 'specs.ownTopics.put', 'specs.ownTopics.delete', 'specs.topics.setSystems', 'specs.topics.exclude', 'specs.topics.include', 'specs.topics.setPoint'] },
+    enforcedIn: 'specs/topics/routes.ts (`topicsOn`, which the agent tools read)',
+  },
+  {
     key: 'specs.past_versions',
     description:
       "The history a document had before Nexgile (JSY-5): while off, nobody takes an earlier version or approval over (403 feature_disabled): not by hand, from a file, a table or a connected source, and a job that waits to read a file ends feature_disabled. What was taken over stays readable, also in an export, and can still be removed.",
@@ -1434,7 +1445,7 @@ export const FLAGS = [
     gates: {
       routes: ['specs.controls.check', 'specs.controlProofs.create', 'specs.controlProofs.update', 'specs.controlProofs.delete', 'specs.controlLists.use', 'specs.controlLists.leave', 'specs.controlLists.create', 'specs.controlLists.delete'],
     },
-    enforcedIn: 'also specs/demands/answers.ts (which states a person may set), specs/attachments.ts (the file of a proof) and specs/controls/follow.ts (the job, by organisation)',
+    enforcedIn: 'also specs/demands/answers.ts (which states a person may set), specs/attachments.ts (the file of a proof), specs/releases/freeze.ts (a release frozen meanwhile holds no controls) and specs/controls/follow.ts (the job, by organisation)',
   },
   {
     key: 'specs.integration_sheets',
@@ -1556,6 +1567,7 @@ export const FLAGS = [
         'specs.releases.compare',
         'specs.releases.compareDocument',
         'specs.releases.export',
+        'specs.releases.exportControls',
       ],
     },
   },

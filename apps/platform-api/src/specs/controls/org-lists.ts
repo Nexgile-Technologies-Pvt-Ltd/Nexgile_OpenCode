@@ -16,7 +16,7 @@ import { listJson, readDemands, requireList } from '../demands/store.ts'
 import { ensureOrgKnowledgeProject, findOrgKnowledgeProject } from '../org-knowledge-project.ts'
 import { limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { loadControls } from './chain.ts'
-import { countStates, foundControls, organisationsReasons, pageOf } from './page.ts'
+import { asksFor, countStates, foundControls, organisationsReasons, pageOf } from './page.ts'
 import { weakest } from './state.ts'
 
 interface UsingProject {
@@ -123,8 +123,7 @@ export async function orgControlPage(tx: OrgTx, userId: string, orgRole: OrgRole
     return { demandId: c.demandId, position: c.position, each, state, reasons: each.length === 0 ? ['no_requirement' as const] : [...reasons] }
   })
   const found = await foundControls(tx, list, query)
-  const { state, reason } = query
-  const page = pageOf(all.filter((c) => (found?.has(c.demandId) ?? true) && (!state || c.state === state) && (!reason || c.reasons.includes(reason))), query)
+  const page = pageOf(all.filter(asksFor(query, found)), query)
   const ids = page.items.map((c) => c.demandId)
   const rows = new Map((await readDemands(tx, list, ids)).map((d) => [d.id, d]))
   const said = await organisationsReasons(tx, ids)

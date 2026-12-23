@@ -54,7 +54,7 @@ export async function runReadDays(ctx: Pick<JobContext, 'db' | 'signal' | 'log'>
       continue
     }
     try {
-      await ctx.db.withOrg(next.orgId, (tx) => readDays(tx, next.fileId), { name: 'knowledge.validity.read' })
+      await ctx.db.withOrg(next.orgId, (tx) => readDays(tx, next.fileId), { name: 'knowledge.validity.read', files: 'platform' })
       read++
     } catch (err) {
       leaveOut.files.push(next.fileId)

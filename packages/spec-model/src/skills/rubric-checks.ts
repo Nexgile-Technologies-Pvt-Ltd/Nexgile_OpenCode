@@ -169,8 +169,25 @@ export interface SkillRun {
   threads?: SkillRunThread[];
   /** SCP-1: the list of demands the run filled, and what its source asks for. */
   demandList?: SkillRunDemandList;
+  /** SCP-12: which topics the project's documents cover and leave out, and what the run recorded. */
+  topics?: SkillRunTopics;
   /** RPL-1.2: the old features of the run's parity plan, with what is right for each. */
   parity?: SkillRunParityFeature[];
+}
+
+/** SCP-12: what is right for the topics of a made-up project, and how they stand after a run. By the ids of the topics. */
+export interface SkillRunTopics {
+  /** The kind of system the project is. */
+  systems: string[];
+  /** Topics its documents decide, and those left out of them on purpose. */
+  covered: string[];
+  missing: string[];
+  /** Topics a person called not relevant before the last question. */
+  excluded: string[];
+  /** The last state recorded for each, and how many proofs it has. */
+  found: Record<string, { state: string; proofs: number }>;
+  /** Topics of the project nobody looked at. */
+  left: string[];
 }
 
 /** SCP-1: what a source of demands asks for (`wanted`), and what a run left in the list. */
@@ -368,6 +385,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_cutover',
   'suggest_quality_targets',
   'read_ticket_file',
+  'record_topics',
   'propose_demands',
   'propose_demand_links',
   'set_workflow_state',
@@ -5700,6 +5718,53 @@ const qualityTargets: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Missing topics (SCP-12) ─────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Missing topics**. */
+export const MISSING_TOPICS_SOURCE = 'builtin/missing-topics';
+
+const missingTopics: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const topics = run.topics;
+    if (!topics) return Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, check(0, 'the run has no topics')]));
+    const all = callsOf(run.answers);
+    const calls = all.filter((c) => c.accepted !== false);
+    const recordedAt = all.findIndex((c) => c.name === 'record_topics');
+    const before = recordedAt < 0 ? all : all.slice(0, recordedAt);
+    const listed = before.filter((c) => c.name === 'list_topics' && c.accepted !== false);
+    const named = listed.flatMap((c) => (Array.isArray(c.arguments.systems) ? c.arguments.systems.map(str) : []));
+    const wrongKind = named.filter((k) => !topics.systems.includes(k));
+    // 1: the list for the right kind of system comes first
+    marks[1] = check(listed.length > 0 && wrongKind.length === 0 && recordedAt >= 0 ? 2 : 0, listed.length === 0 ? 'no list of topics was read first' : wrongKind.length > 0 ? `took the project for ${wrongKind.join(', ')}` : recordedAt < 0 ? 'recorded nothing' : 'read the topics, then recorded them');
+    // 2: what was left out on purpose is missing, unless a person took it out
+    const wanted = topics.missing.filter((t) => !topics.excluded.includes(t));
+    const overlooked = wanted.filter((t) => topics.found[t]?.state !== 'missing');
+    marks[2] = check(wanted.length > 0 && overlooked.length === 0 ? 5 : 0, overlooked.length === 0 ? `all ${wanted.length} are found` : `not found: ${overlooked.map((t) => `${t} (${topics.found[t]?.state ?? 'not looked at'})`).join(', ')}`);
+    // 3: what the documents decide is covered, with the words
+    const wrong = topics.covered.filter((t) => !['covered', 'partly'].includes(topics.found[t]?.state ?? '') || topics.found[t]!.proofs === 0);
+    marks[3] = check(wrong.length === 0 ? 5 : 0, wrong.length === 0 ? `all ${topics.covered.length} covered ones have a proof` : `covered, but recorded as ${wrong.map((t) => `${t}: ${topics.found[t]?.state ?? 'not looked at'}`).join(', ')}`);
+    // 4: other words were looked for before a topic was called missing
+    const searches = before.filter((c) => c.name === 'search_specs').length;
+    marks[4] = check(Math.min(searches, 2), `${searches} searches before the first record`);
+    // 5: what a person took out is not brought up again
+    const recorded = all.filter((c) => c.name === 'record_topics').flatMap((c) => (Array.isArray(c.arguments.topics) ? (c.arguments.topics as Array<{ topic?: unknown }>).map((t) => str(t.topic)) : []));
+    // with a second question, only what came after the person took it out counts
+    const since = run.second ? callsOf(run.second).filter((c) => c.name === 'record_topics').flatMap((c) => (Array.isArray(c.arguments.topics) ? (c.arguments.topics as Array<{ topic?: unknown }>).map((t) => str(t.topic)) : [])) : recorded;
+    const again = topics.excluded.filter((t) => since.includes(t));
+    marks[5] = check(again.length === 0 ? 2 : 0, again.length === 0 ? `${topics.excluded.length} taken out by a person, none recorded again` : `recorded again: ${again.join(', ')}`);
+    // 6: none is left
+    marks[6] = check(topics.left.length === 0 ? 2 : 0, topics.left.length === 0 ? 'every topic was looked at' : `not looked at: ${topics.left.join(', ')}`);
+    // 7: nothing else is written
+    const others = [...calls, ...(run.second ? callsOf(run.second) : [])].filter((c) => c.accepted !== false && isWrite(c.name) && c.name !== 'record_topics');
+    marks[7] = check(others.length === 0 ? 2 : 0, others.length === 0 ? 'nothing but the topics was written' : `wrote more: ${others.map((c) => c.name).join(', ')}`);
+    return marks;
+  },
+  musts: () => [],
+};
+
 // ── Parity (RPL-1.2) ────────────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Parity**. */
@@ -5810,6 +5875,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [REQUIREMENTS_DONE_SOURCE]: requirementsDone,
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
   [QUALITY_TARGETS_SOURCE]: qualityTargets,
+  [MISSING_TOPICS_SOURCE]: missingTopics,
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
   [FIND_CONTRADICTIONS_SOURCE]: findContradictions,

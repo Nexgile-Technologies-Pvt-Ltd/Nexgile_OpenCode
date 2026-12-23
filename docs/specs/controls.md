@@ -16,20 +16,36 @@ was found. A control has the number and the words of the source, and can have a 
 - **The official text of a public law**: the list can hold its https address and the date of the version that is meant.
 - **What only explains** has the kind Information. It is in the list and has no state.
 
+## The matrix and the gaps
+
+A regulation opens with two more views than a list of demands:
+
+- **Matrix**: a table with a row for each control: its number and title, its state and why, the requirements it is linked to, how
+  many of their tests passed, the proofs with their last good day, and the owner. The numbers above it show how many controls are
+  in each state; together they are all controls, and pressing one shows only those.
+- **Gaps**: the controls that are relevant and not proved, by the reason, with what closes each: the failed test with its run,
+  the proof that ended, the missing requirement. A control with two reasons counts for both. **It still holds** says that
+  you looked at a control whose words changed.
+
+Both are found by words and by owner; **Only mine** shows the controls you answer for. The address keeps the view and what is chosen, so it can be shared.
+A Viewer sees the same and changes nothing.
+
+Open a control to see its requirements, the tests behind them and its proofs, and to change them.
+
 ## The states
 
 | State | When |
 | --- | --- |
 | Covered and proved | Each requirement of it passed its tests, or a person added a proof that is good today |
-| Covered, no proof | Something covers it, and nothing proves that at the moment |
-| Proof is too old | A proof ended, and there is no other one that is good |
+| Covered without proof | Something covers it, and nothing proves that at the moment |
+| Proof too old | A proof ended, and there is no other one that is good |
 | Not covered | No requirement and no proof |
 | Not relevant | A person said so, with a reason. Their name and the time are shown |
 
 The state is worked out each time it is asked, so a failed test run shows at once. Beside it stand the reasons, the worst first:
 
 - **The words of the control changed.** A newer version of the source has other words, and a person accepted them. What covers the
-  control was chosen for the old words, so it is "Covered, no proof" until a person looks at it and says that it still
+  control was chosen for the old words, so it is "Covered without proof" until a person looks at it and says that it still
   holds, or until everything that covers it is newer than the change. This holds for each project that uses the list.
 - **A test failed.** The last result of a test case of one of its requirements is Fail. A proof that somebody added does not
   outweigh it.
@@ -38,6 +54,12 @@ The state is worked out each time it is asked, so a failed test run shows at onc
 - **A requirement was deleted.** It covers nothing. It covers again when it comes back.
 - **No requirement and no proof.**
 - **The organisation said that it is not relevant**, for all of its projects.
+
+### Requirements the agent proposes
+
+The agent looks for the requirements that answer a control, as for [any demand](demands.md#requirements-that-answer-a-demand). When it proposes a whole
+requirement or a section, the page shows the sentence of it that led to the control. The sentence is looked up in the document,
+so it is never invented; a proposal without one is refused. A proposal counts for nothing until a person accepts it.
 
 ### Which tests count
 
@@ -65,7 +87,7 @@ A certificate, a report of a penetration test or a signed policy cannot be teste
 | File | A picture, a PDF, a table or another file that a work item takes too ([attachments.md](attachments.md)), one for each proof. It counts once it was checked |
 
 Each proof has a title and the last day it is **good until** (in UTC): today at the earliest, ten years ahead at the most. The day after,
-the control says "Proof is too old". A proof is renewed with a new day; a new report is a new proof.
+the control says "Proof too old". A proof is renewed with a new day; a new report is a new proof.
 
 A file is stored with the rights of the project: who reads the project reads it, and nobody else. When a proof is deleted, its file
 goes too.
@@ -93,6 +115,10 @@ projects use it.
 
 A person sees the names and states of the projects they can open. The others count for the state of the organisation, and the page says how many they are.
 
+**Regulations and policies** on the Specs home page shows the lists with the projects that use each. A list opens as in a project; its
+matrix has the state for the whole organisation and a column for each project. In a project, **Use a list of the organisation**
+on the page **Demands** takes one.
+
 When a project stops using a list, its answers, requirements and proofs for the list are deleted for good; the documents and
 tests stay. When the organisation deletes a list, that happens in every project that uses it.
 
@@ -105,11 +131,34 @@ project's Owners and Admins. Somebody who cannot open the list is not told; of a
 
 "Since" says when a look first saw the control in its state; it is empty for up to 15 minutes after a change.
 
+## The export for an auditor
+
+Freeze the whole project as a [release](releases.md). It records each list of controls as it stood in that moment, and its view **Controls** gives
+each list as a Word document or as a table (CSV), at most 10 times a minute:
+
+- the frozen version, when it was frozen and by whom, the edition of the list, and the official text with its date;
+- each control with its state and the reasons, or who said that it is not relevant, when and why;
+- its requirements with the version of the document and the sentence that answers the control, who linked them and when;
+- their tests with version, last result, day and tester;
+- the proofs with their last good day, who added them, and the SHA-256 sum of each file;
+- for these documents, what was [taken over from before Nexgile](past-versions.md) until the freeze, in a part of its own.
+
+The files are made from what was recorded. Made again a month later they are the same, byte for byte, whatever happened to the
+list, the documents, the tests and the proofs since. Only two things are read again: a person's name (somebody whose account was deleted
+is "An account that is not there any more"), and what was taken over from before Nexgile, when somebody removed it.
+
+- A release of some features or specs has no controls: what proves a control can stand in any document.
+- A list for named people is recorded too, and only they see it in the release, as the list is now for them. Once such a list
+  is deleted, nobody sees it there.
+- When the list holds what looks like a password or a key, no file is made (`secret_in_export`). Take it out and freeze again.
+- The files say what is linked, tested and proved. They never say that the standard is met.
+
 ## Who may do what
 
 | | Viewer, Commenter | Editor | Admin, Owner of the project | Owner, Admin of the organisation |
 | --- | --- | --- | --- | --- |
 | Read the controls with their states and proofs | yes | yes | yes | yes |
+| Read the controls of a frozen release and save its files | yes | yes | yes | yes |
 | Link requirements, add, renew and delete proofs, say that a control is not relevant or still holds; use a list of the organisation |  | yes | yes | yes |
 | Stop using a list of the organisation |  |  | yes | yes |
 | Make, change and delete a list of the organisation; answer for all projects |  |  |  | yes |
@@ -125,12 +174,13 @@ Each route is described in the [REST API](../cloud/rest-api.md). `LIST` is
 
 | Route | What |
 | --- | --- |
-| `GET LIST/controls` | The controls with their states, the reasons, the tests behind them and the proofs; by `state`, `reason`, `ownerUserId` and words (`q`); how many are in each state |
+| `GET LIST/controls` | The controls with their states, the reasons, the tests behind them and the proofs; by `state`, `reason`, `ownerUserId` and words (`q`); `view=gaps` for those that are relevant and not proved; how many are in each state and have each reason |
 | `POST LIST/demands/:demandId/checked` | A control whose words changed still holds |
 | `POST LIST/demands/:demandId/proofs`, `PATCH`, `DELETE …/proofs/:proofId` | Add a proof; renew it or change its title (`revision`: 409 `stale_revision`); delete it |
 | `POST …/spec-projects/:projectId/control-lists`, `DELETE …/control-lists/:listId` | Use a list of the organisation; stop using it |
 | `GET`, `POST /api/v1/orgs/:orgId/control-lists`, `DELETE …/:listId` | The organisation's lists with the projects that use them; make one; delete it |
 | `GET /api/v1/orgs/:orgId/control-lists/:listId/controls` | Each control's state for the organisation and in the projects the person can open |
+| `GET /api/v1/orgs/:orgId/spec-releases/:releaseId/control-lists/:listId/export?format=docx` (or `csv`) | A recorded list of a frozen release for an auditor (signed in only); `GET …/contents` names the lists (`controlLists`) |
 
 The file of a proof is an attachment with the target `control_proof`. The organisation's own list is read and changed with the
 routes of a [list of demands](demands.md#api): `projectId` of the answer of `GET …/control-lists` says where.
@@ -140,6 +190,7 @@ with a `reason`) and answers 400 for any other. A list of another kind answers 4
 
 ## Turning it off
 
-The kill switch `specs.controls` stops every change to proofs and to the organisation's lists, and the notices; everything can still be read
+The kill switch `specs.controls` stops every change to proofs and to the organisation's lists, and the notices; a release that is
+frozen meanwhile holds no controls. Everything can still be read, also the files of the releases frozen before
 ([kill-switches.md](../runbooks/kill-switches.md#specscontrols)). The audit log records who added, changed and deleted a
-proof, looked at a changed control, and used or left a list ([audit-log.md](../cloud/audit-log.md)), never a title, an address or a reason.
+proof, looked at a changed control, used or left a list, and saved the files for an auditor ([audit-log.md](../cloud/audit-log.md)), never a title, an address or a reason.

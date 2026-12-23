@@ -43,6 +43,17 @@ describe('activityWords', () => {
     expect(words('specs.open_point.created', { point: '<b>' })).not.toContain('<b>')
   })
 
+  test('SCP-12: what happened to the topics of a project, without the topic', () => {
+    const words = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb, data: { project_id: 'p', topic: 'undo' }, ...over }))
+    expect(['specs.topics.systems_set', 'specs.topic.excluded', 'specs.topic.included', 'specs.topic.point_set'].map((verb) => words(verb))).toEqual([
+      'Alice chose the kinds of system the project is',
+      'Alice said that a topic does not matter in this project',
+      'Alice said that a topic matters after all',
+      'Alice changed which open point belongs to a topic',
+    ])
+    expect(words('specs.topics.checked', { source: 'agent' })).toBe('An agent checked the documents for missing topics')
+  })
+
   test('RUL-3: rules sent to people who know them, without a rule, a number or a name', () => {
     const words = (verb: string) => say(entry({ verb: `specs.rule_check.${verb}`, objectType: 'spec_project', data: { project_id: 'p', rules: 3 } }))
     expect(['sent', 'answered', 'passed_on', 'taken_back'].map(words)).toEqual([

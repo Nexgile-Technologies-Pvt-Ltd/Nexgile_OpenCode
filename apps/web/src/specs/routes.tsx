@@ -85,6 +85,9 @@ const ParityPage = lazy(() => import('./parity/ParityPage'))
 const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
+const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
+const TopicsPage = lazy(() => import('./topics/TopicsPage'))
+const OrgControlsPage = lazy(() => import('./controls/OrgControlsPage'))
 const KnowledgeFilePage = lazy(() => import('./knowledge/KnowledgeFilePage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
@@ -97,7 +100,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
   const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
-    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || 'key' in route
+    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="flex min-h-full min-w-0" data-specs-area="">
@@ -142,6 +145,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <StandardsPage />
     case 'qualityQuestions':
       return <Suspense fallback={null}><QualityEntriesPage /></Suspense>
+    case 'orgTopics':
+      return <Suspense fallback={null}><OwnTopicsPage /></Suspense>
+    case 'orgControls':
+      return <Suspense fallback={null}><OrgControlsPage /></Suspense>
     case 'librarySkill':
       return <LibrarySkillPage key={route.skillId} skillId={route.skillId} />
     case 'sharedDocument':
@@ -236,6 +243,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <Suspense fallback={null}><CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} /></Suspense>
     case 'places':
       return <Suspense fallback={null}><PlacesPage key={`${route.key}/places`} projectKey={route.key} /></Suspense>
+    case 'topics':
+      return <Suspense fallback={null}><TopicsPage key={`${route.key}/topics`} projectKey={route.key} /></Suspense>
     case 'demands':
       return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':

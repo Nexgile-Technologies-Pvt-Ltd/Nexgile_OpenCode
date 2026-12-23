@@ -1606,10 +1606,11 @@ for everyone who reads the project, whoever may open the original: do not turn i
   give, working the states out loads the database, people get many notices about controls that went back, or somebody sees a
   project or a proof they may not open (then also tell the security contact).
 - **What stops**: nobody adds, renews or deletes a proof or uploads its file, says that a changed control still holds, makes or
-  deletes a list of the organisation, or begins or stops using one (403 `feature_disabled`). The job
+  deletes a list of the organisation, or begins or stops using one (403 `feature_disabled`). A release that is frozen meanwhile holds no controls, for good. The job
   `specs.controls.follow` looks at no list, so nobody is told. The list of demands works as for a tender: "met" and the other
   states can be typed again.
-- **What stays**: every list, state, requirement and proof can be read. A state that was typed meanwhile does not count once
+- **What stays**: every list, state, requirement and proof can be read, and the controls of a release that was frozen before,
+  with their files for an auditor. A state that was typed meanwhile does not count once
   the switch is back. The first look after that tells about everything that went back meanwhile, one notice for a person and a
   list. While `specs.demands` is off, this is off too.
 - **Command and back on**: `kill specs.controls` (or `set specs.controls --deny-org <slug>` for one organisation), then
@@ -1749,7 +1750,7 @@ for everyone who reads the project, whoever may open the original: do not turn i
   or spec is set to publish (403 `feature_disabled`).
 - **What people see**: a spec's page still says where it is published and in which version, and that publishing is turned off.
 - **What stays**: the pages that are there; people read them on. An Owner or Admin can still remove a place, an Admin of a project
-  can still stop publishing, and approvals are remembered.
+  can still stop publishing a spec on its page, and approvals are remembered. The project settings page is hidden meanwhile.
 - **Command and back on**: `kill specs.publishing`, then `set specs.publishing --enabled true`. What was approved meanwhile is
   published within a minute. Guide: [../specs/publishing.md](../specs/publishing.md).
 
@@ -1820,6 +1821,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
   acceptance criteria with a note), their test cases, and suggestions already made. No entry is deleted.
 - **Command and back on**: `kill specs.quality_targets`, then `set specs.quality_targets --enabled true`. An open
   document reads it again within 30 seconds of the next change. Guide: [../specs/quality-targets.md](../specs/quality-targets.md).
+
+### specs.missing_topics
+
+- **When**: the check for missing topics (SCP-12) misbehaves: the page **Topics** of a project fails or is slow, the agent
+  records findings that make no sense, or the Approve dialog names topics that nobody checked.
+- **What people see**: no project has the tab **Topics**, and its address answers that topics are turned off for now, above
+  what was found before. The organisation's page **Topics to check** still shows its own topics; adding, changing and
+  deleting one answers 403 `feature_disabled`, as does every change on the page of a project. The Approve dialog of
+  requirements says nothing about topics. The MCP tools `list_topics` and `record_topics` are not listed and answer
+  `feature_disabled`, so the built-in skill **Missing topics** gives its table in the chat instead. **Keeps working**:
+  everything else, open points and suggestions made from a missing topic too. Findings, reasons and own topics are kept.
+- **Command and back on**: `kill specs.missing_topics`, then `set specs.missing_topics --enabled true`. An open page reads
+  it again within 30 seconds of the next change. Guide: [../specs/missing-topics.md](../specs/missing-topics.md).
 
 ### specs.hosted_model
 

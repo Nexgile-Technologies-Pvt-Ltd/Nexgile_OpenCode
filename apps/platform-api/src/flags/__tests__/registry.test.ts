@@ -242,7 +242,7 @@ describe('the registry', () => {
       // RPO-1: looking up missing links in the project's other repositories
       'specs.designDocs.elsewhere': 'specs.repo_sync',
       // TST-1: every test case route is behind the Tests kill switch
-      ...Object.fromEntries(['list', 'create', 'check', 'setPolicy', 'get', 'update', 'freeze', 'delete', 'contents', 'document', 'states', 'compare', 'compareDocument', 'export'].map((r) => [`specs.releases.${r}`, 'specs.releases'])),
+      ...Object.fromEntries(['list', 'create', 'check', 'setPolicy', 'get', 'update', 'freeze', 'delete', 'contents', 'document', 'states', 'compare', 'compareDocument', 'export', 'exportControls'].map((r) => [`specs.releases.${r}`, 'specs.releases'])),
       'specs.testCases.list': 'specs.tests',
       'specs.testCases.create': 'specs.tests',
       'specs.testCases.bulk': 'specs.tests',
@@ -379,6 +379,14 @@ describe('the registry', () => {
       'specs.controlLists.leave': 'specs.controls',
       'specs.controlLists.create': 'specs.controls',
       'specs.controlLists.delete': 'specs.controls',
+      // SCP-12: the two lists answer enabled: false instead
+      'specs.ownTopics.create': 'specs.missing_topics',
+      'specs.ownTopics.put': 'specs.missing_topics',
+      'specs.ownTopics.delete': 'specs.missing_topics',
+      'specs.topics.setSystems': 'specs.missing_topics',
+      'specs.topics.exclude': 'specs.missing_topics',
+      'specs.topics.include': 'specs.missing_topics',
+      'specs.topics.setPoint': 'specs.missing_topics',
       'specs.demandLists.create': 'specs.demands',
       'specs.demandLists.update': 'specs.demands',
       'specs.demandLists.delete': 'specs.demands',

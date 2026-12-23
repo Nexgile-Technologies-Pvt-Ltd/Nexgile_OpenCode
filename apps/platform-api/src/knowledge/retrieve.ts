@@ -162,7 +162,7 @@ interface AskInput {
 /** The hits by words, those of preferred files first, then the best of each file by rank. */
 async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, aside, standing }: AskInput, limit: number): Promise<HitRow[]> {
   if (!questions) return []
-  // A function (migration 0269_knowledge_readers, after SCP-2's 0257, TRC-3's 0249, SRC-3.2's 0230, REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
+  // A function (migration 0274_knowledge_search_once, after SRC-6's 0269, SCP-2's 0257, TRC-3's 0249, SRC-3.2's 0230, REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
   // this transaction's organisation (app.org_id), and the scopes say which files.
   return tx.named('knowledge.search')<HitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score

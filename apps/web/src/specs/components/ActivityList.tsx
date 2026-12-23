@@ -159,6 +159,12 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_kept': 'specs.project.activity.skillLibraryKept',
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
   // REG-1: open points, by their key
+  // SCP-12: the topics of a project; the entry has the topic's id, not its name
+  'specs.topics.systems_set': 'specs.project.activity.topicsSystemsSet',
+  'specs.topics.checked': 'specs.project.activity.topicsChecked',
+  'specs.topic.excluded': 'specs.project.activity.topicExcluded',
+  'specs.topic.included': 'specs.project.activity.topicIncluded',
+  'specs.topic.point_set': 'specs.project.activity.topicPointSet',
   'specs.open_point.created': 'specs.project.activity.openPointCreated',
   'specs.open_point.updated': 'specs.project.activity.openPointUpdated',
   'specs.open_point.decided': 'specs.project.activity.openPointDecided',

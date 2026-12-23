@@ -2,10 +2,13 @@
  * What the page of a project's demands shows (SCP-1), without React: what the address says (which list, which view, the
  * filters, the demand that is open), the words of a failed call, what an answer still needs, a change of many demands
  * with what takes it back, and the form for the customer's Excel file. SCP-2: how far a clause of a contract is, and what
- * stands outside the contract.
+ * stands outside the contract. SCP-7: the matrix and the gaps of a regulation (`../controls`).
  */
 import {
   CLAUSE_DELIVERIES,
+  CONTROL_GAP_REASONS,
+  CONTROL_LIMITS,
+  CONTROL_STATES,
   CONTRACT_SCOPE_MARKS,
   CONTRACT_SCOPE_TYPES,
   DEMAND_FILL_FIELDS,
@@ -19,6 +22,9 @@ import {
   type ContractScopeItem,
   type ContractScopeMark,
   type ContractScopeType,
+  type ControlGapReason,
+  type ControlQuery,
+  type ControlState,
   type Demand,
   type DemandFillField,
   type DemandList,
@@ -131,6 +137,9 @@ const LIMIT_KEYS: Readonly<Record<string, string>> = {
   demand_lists_per_project: 'specs.demands.errors.lists',
   demands_per_list: 'specs.demands.errors.demands',
   requirements_per_demand: 'specs.demands.errors.requirements',
+  proofs_per_control: 'specs.controls.errors.proofs',
+  control_lists_per_project: 'specs.controls.errors.usedLists',
+  projects_per_control_list: 'specs.controls.errors.usingProjects',
 }
 
 export interface DemandsProblem extends SpecsProblem {
@@ -152,7 +161,8 @@ export function demandsProblem(error: unknown): DemandsProblem {
   }
   if (code === 'stale_revision') return { key: 'specs.demands.errors.stale', stale: true }
   if (code === 'name_taken' && reasonOf(error) === 'demand_taken') return { key: 'specs.demands.errors.taken' }
-  if (code === 'feature_disabled') return { key: 'specs.demands.errors.turnedOff' }
+  if (code === 'feature_disabled') return { key: details?.flag === 'specs.controls' ? 'specs.controls.errors.turnedOff' : 'specs.demands.errors.turnedOff' }
+  if (code === 'conflict' && reasonOf(error) === 'not_a_control') return { key: 'specs.controls.errors.notAControl', stale: true }
   if (code === 'limit_reached') {
     const limit = String(details?.limit ?? '')
     if (Object.hasOwn(LIMIT_KEYS, limit)) return { key: LIMIT_KEYS[limit]!, values: { max } }
@@ -162,6 +172,8 @@ export function demandsProblem(error: unknown): DemandsProblem {
     if (fields.includes('reason')) return { key: 'specs.demands.errors.needsReason', needsReason: true }
     if (fields.includes('ownerUserId')) return { key: 'specs.demands.errors.owner' }
     if (fields.some((f) => f === 'anchor' || f === 'documentId')) return { key: 'specs.demands.errors.place' }
+    if (fields.includes('goodUntil')) return { key: 'specs.controls.errors.goodUntil', values: { years: CONTROL_LIMITS.proofYears } }
+    if (fields.includes('url') || fields.includes('sourceUrl')) return { key: 'specs.controls.errors.url' }
     if (fields.includes('accepted')) return { key: 'specs.demands.errors.acceptedLater' }
     if (fields.some((f) => f.startsWith('people'))) return { key: 'specs.demands.errors.people' }
     if (fields.includes('changeRequest')) return { key: 'specs.demands.errors.changeRequest' }
@@ -173,8 +185,20 @@ export function demandsProblem(error: unknown): DemandsProblem {
 
 // ---- the address ----
 
-export const LIST_VIEWS = ['demands', 'waiting', 'sections', 'declined', 'dropped'] as const
+export const LIST_VIEWS = ['demands', 'matrix', 'gaps', 'waiting', 'sections', 'declined', 'dropped'] as const
 export type ListView = (typeof LIST_VIEWS)[number]
+/** SCP-7: the views of a regulation that show the state of each control. */
+export type ControlView = 'matrix' | 'gaps'
+export const isControlView = (view: ListView): view is ControlView => view === 'matrix' || view === 'gaps'
+export type RowsView = Exclude<ListView, ControlView | 'sections'>
+
+/**
+ * The views a list has: the matrix and the gaps only for a regulation (SCP-7); on the organisation's page no gaps, since
+ * they belong to the projects. What a later version left out is a view once there is one, or when the address asks for it.
+ */
+export function viewsOf({ isControls, isOrganisations, edition, asked }: { isControls: boolean; isOrganisations: boolean; edition: number; asked: ListView }): ListView[] {
+  return LIST_VIEWS.filter((v) => (v === 'matrix' ? isControls : v === 'gaps' ? isControls && !isOrganisations : v !== 'dropped' || v === asked || edition > 1))
+}
 
 export interface DemandFilters {
   q: string
@@ -188,6 +212,10 @@ export interface DemandFilters {
   section: string | null
   /** Clauses of a contract that hand something over, how far they are; `named`: all of them. */
   delivery: DeliveryFilter | null
+  /** Of the matrix: the state Nexgile worked out. */
+  control: ControlState | null
+  /** Of the gaps: why a control is not proved. */
+  gap: ControlGapReason | null
 }
 export interface DemandsPlace {
   /** Null: the project's lists, or with `outside` what no clause of its contracts asks for. */
@@ -201,7 +229,7 @@ export interface DemandsPlace {
   demand: string | null
 }
 
-export const NO_FILTERS: DemandFilters = { q: '', state: null, kind: null, requirement: null, change: null, owner: null, section: null, delivery: null }
+export const NO_FILTERS: DemandFilters = { q: '', state: null, kind: null, requirement: null, change: null, owner: null, section: null, delivery: null, control: null, gap: null }
 export const DELIVERY_FILTERS = ['named', ...CLAUSE_DELIVERIES] as const
 export type DeliveryFilter = (typeof DELIVERY_FILTERS)[number]
 /** What stands outside the contract: what nobody marked yet, then by its mark. */
@@ -234,6 +262,8 @@ export function placeOf(search: string): DemandsPlace {
       owner: idOf(p.get('owner')),
       section: idOf(p.get('section')),
       delivery: oneOf(DELIVERY_FILTERS, p.get('delivery')),
+      control: oneOf(CONTROL_STATES, p.get('control')),
+      gap: oneOf(CONTROL_GAP_REASONS, p.get('gap')),
     },
     demand: idOf(p.get('demand')),
   }
@@ -258,7 +288,7 @@ export const demandsHref = (orgSlug: string, key: string, place: Parameters<type
 export const hasFilters = (f: DemandFilters): boolean => Object.values(f).some((v) => (typeof v === 'string' ? v.trim() !== '' : v !== null))
 
 /** The demands of a view, as the API is asked for them. */
-export function demandQuery(view: Exclude<ListView, 'sections'>, f: DemandFilters, cursor?: string | null): Partial<DemandQuery> {
+export function demandQuery(view: RowsView, f: DemandFilters, cursor?: string | null): Partial<DemandQuery> {
   const q = f.q.trim()
   return {
     view: view === 'demands' ? 'listed' : view,
@@ -273,6 +303,19 @@ export function demandQuery(view: Exclude<ListView, 'sections'>, f: DemandFilter
     ...(view === 'demands' && f.delivery ? { deliverable: 'named' as const, ...(f.delivery === 'named' ? {} : { delivery: f.delivery }) } : {}),
     ...(f.kind ? { kind: f.kind } : {}),
     ...(f.section ? { sectionId: f.section } : {}),
+    ...(cursor ? { cursor } : {}),
+  }
+}
+
+/** The controls of the matrix or the gaps, as the API is asked for them (SCP-7). */
+export function controlQuery(view: ControlView, f: DemandFilters, cursor?: string | null): Partial<ControlQuery> {
+  const q = f.q.trim()
+  return {
+    view: view === 'gaps' ? 'gaps' : 'all',
+    ...(q ? { q } : {}),
+    ...(f.owner ? { ownerUserId: f.owner } : {}),
+    ...(view === 'matrix' && f.control ? { state: f.control } : {}),
+    ...(view === 'gaps' && f.gap ? { reason: f.gap } : {}),
     ...(cursor ? { cursor } : {}),
   }
 }

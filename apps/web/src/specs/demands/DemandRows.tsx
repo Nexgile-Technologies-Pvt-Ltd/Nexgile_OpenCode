@@ -151,7 +151,7 @@ export function BulkBar({ count, proposed, people, busy, isControls, mayEditList
 /** Requirements a row names; the rest are counted, and the demand's dialog has them all. */
 const ROW_REQUIREMENTS = 3
 
-export function DemandRow({ demand: d, orgSlug, projectKey, href, isControl, ticked, onTick }: { demand: Demand; orgSlug: string; projectKey: string; href: string; isControl: boolean; ticked: boolean; onTick: ((on: boolean) => void) | null }) {
+export function DemandRow({ demand: d, orgSlug, projectKey, href, isControl, ticked, onTick }: { demand: Demand; orgSlug: string; projectKey: string | null; href: string; isControl: boolean; ticked: boolean; onTick: ((on: boolean) => void) | null }) {
   const { t } = useTranslation()
   const { day } = useVersionTimes()
   return (
@@ -170,7 +170,7 @@ export function DemandRow({ demand: d, orgSlug, projectKey, href, isControl, tic
           <span className="line-clamp-3 whitespace-pre-line wrap-anywhere" dir="auto">{d.text}</span>
         </ShellLink>
         <ClauseLine demand={d} />
-        {d.requirements.length > 0 && (
+        {projectKey !== null && d.requirements.length > 0 && (
           <ul className="flex min-w-0 flex-col gap-0.5 text-label-sm text-foreground/70" aria-label={t('specs.demands.requirement.title')}>
             {d.requirements.slice(0, ROW_REQUIREMENTS).map((r) => (
               <li key={r.id} className="line-clamp-2 min-w-0" data-row-requirement={r.anchor} data-status={r.status}>

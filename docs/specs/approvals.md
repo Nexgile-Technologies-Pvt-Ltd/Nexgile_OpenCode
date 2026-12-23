@@ -54,6 +54,9 @@ leads to the spec's work items.
 - A project can ask for more once a version is frozen: a phase of it is then reopened only for an accepted
   [change request](change-requests.md#reopening-after-a-frozen-version) or an open urgent fix. The history names it.
 
+**People without Nexgile** can read each approved version in Confluence or SharePoint, when an Admin of the project sets it up:
+[Publish approved specs](publishing.md).
+
 ## Who may approve
 
 Each spec has an approval policy, which its project's Owners and Admins can change:
@@ -148,6 +151,9 @@ A design whose review is requested is checked against the company's standards at
 
 For requirements with [quality targets](quality-targets.md#proof) the dialog says how many there are, which have no proof
 yet, and what the document calls not relevant, with each reason. It keeps nobody from approving.
+
+For requirements it also names the [topics nobody spoke of](missing-topics.md) in the project's documents, once somebody
+checked for them, with the day of that check. That keeps nobody from approving either.
 
 ## History
 

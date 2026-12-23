@@ -18,6 +18,7 @@
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
+import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { isDbUnavailable } from '@nexgile/db'
 import type { z } from 'zod'
@@ -345,11 +346,14 @@ export function installToolCalls(
 
 /** Patterns that the description of their argument says in words: of an organisation's slug and of a request id. */
 const SAID_IN_WORDS: readonly unknown[] = ['^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$', '^[A-Za-z0-9_-]+$']
+const saidInWords = ({ pattern, description }: Record<string, unknown>): boolean =>
+  // a work item's key or id: only where the description shows such a key
+  typeof description === 'string' && (SAID_IN_WORDS.includes(pattern) || (pattern === WORK_ITEM_REF_PATTERN.source && description.includes('NEX-12')))
 
 /**
  * A definition without what tells a model nothing: the pattern zod writes for each UUID and each date (190 characters
  * next to `"format": "uuid"`, which says the same), a pattern that the description says in words, and `"minLength": 1`,
- * which says that a text is not empty. The last two were 1,400 of the 32,000 tokens that the tools of one chat may take.
+ * which says that a text is not empty. The last two were 1,600 of the 32,000 tokens that the tools of one chat may take.
  * The arguments are checked by the tool's own schema all the same.
  */
 export function shortDefinition<T>(value: T): T {
@@ -357,17 +361,23 @@ export function shortDefinition<T>(value: T): T {
   if (value === null || typeof value !== 'object') return value
   const definition = value as Record<string, unknown>
   const saidTwice = (k: string) =>
-    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || (typeof definition.description === 'string' && SAID_IN_WORDS.includes(definition.pattern)))) || (k === 'minLength' && definition.minLength === 1)
+    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || saidInWords(definition))) || (k === 'minLength' && definition.minLength === 1)
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (saidTwice(k) ? [] : [[k, shortDefinition(v)]]))) as T
 }
 
 /**
  * A list as clients get it: short definitions, and arguments without `$schema`. Its address is 50 characters in each of
  * eighty tools and tells a model nothing; the keywords the arguments use mean the same in every draft (tools-snapshot.test.ts).
+ * `oneOrganisation`: the caller's token sees one organisation only, as a turn of the agent does, so no tool asks for
+ * `organisation` (1,500 tokens in fifty tools). A call that names it is answered as before.
  */
-export function shortList({ tools, ...rest }: ListToolsResult): ListToolsResult {
+export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false): ListToolsResult {
   const short = (tool: ListToolsResult['tools'][number]) => {
     const { $schema: _, ...inputSchema } = shortDefinition(tool.inputSchema)
+    if (oneOrganisation && inputSchema.properties && !inputSchema.required?.includes('organisation')) {
+      const { organisation: _organisation, ...properties } = inputSchema.properties
+      inputSchema.properties = properties
+    }
     return { ...shortDefinition(tool), inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
@@ -375,8 +385,8 @@ export function shortList({ tools, ...rest }: ListToolsResult): ListToolsResult 
 
 type Listing = (request: unknown, extra: unknown) => Promise<ListToolsResult>
 /** Answer `tools/list` with the SDK's own list, made shorter (`shortList`). Call it after the tools are registered. */
-export function installToolList(server: McpServer): void {
+export function installToolList(server: McpServer, oneOrganisation = false): void {
   // the SDK has no public way to its own list; without it the list stays as the SDK answers it
   const list = (server.server as unknown as { _requestHandlers?: Map<string, Listing> })._requestHandlers?.get('tools/list')
-  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortList(await list(request, extra)))
+  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortList(await list(request, extra), oneOrganisation))
 }

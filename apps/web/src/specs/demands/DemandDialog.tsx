@@ -5,12 +5,16 @@
  *
  * Requirements are linked and taken away at once; the answer is stored by **Save**, from the revision that was shown. When
  * somebody else changed the demand meanwhile, the dialog shows what they stored and lets the person decide.
+ *
+ * SCP-7: a control of a regulation shows the state Nexgile worked out, its tests and its proofs (`../controls`). On the
+ * organisation's page (`projectKey` null) it has none of its own: the answer there holds for all projects.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, DEMAND_LIMITS, type Demand, type DemandList, type DemandState, type UpdateDemandBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { ControlSection } from '../controls/ControlSection'
 import { useFlag } from '../../shell/flags'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
@@ -27,6 +31,7 @@ export interface Person {
 }
 
 interface Form extends ClauseForm {
+  title: string
   state: DemandState
   kind: DemandKind
   reason: string
@@ -34,16 +39,17 @@ interface Form extends ClauseForm {
   ownerUserId: string
   dueOn: string
 }
-const formOf = (d: Demand): Form => ({ state: d.state, kind: d.kind, reason: d.reason, answer: d.answer, ownerUserId: d.ownerUserId ?? '', dueOn: d.dueOn ?? '', ...clauseFormOf(d.clause) })
-const FIELDS = ['state', 'kind', 'reason', 'answer', 'ownerUserId', 'dueOn', ...CLAUSE_FIELDS] as const satisfies ReadonlyArray<keyof Form>
+const formOf = (d: Demand): Form => ({ title: d.title ?? '', state: d.state, kind: d.kind, reason: d.reason, answer: d.answer, ownerUserId: d.ownerUserId ?? '', dueOn: d.dueOn ?? '', ...clauseFormOf(d.clause) })
+const FIELDS = ['title', 'state', 'kind', 'reason', 'answer', 'ownerUserId', 'dueOn', ...CLAUSE_FIELDS] as const satisfies ReadonlyArray<keyof Form>
 
 /** What the person changed, as the API takes it. */
 export function answerBody(d: Demand, form: Form): UpdateDemandBody | null {
   const before = formOf(d)
-  const now = { ...form, reason: form.reason.trim(), answer: form.answer.trim(), deliverable: form.deliverable.trim(), acceptance: form.acceptance.trim(), proof: form.proof.trim() }
+  const now = { ...form, title: form.title.trim(), reason: form.reason.trim(), answer: form.answer.trim(), deliverable: form.deliverable.trim(), acceptance: form.acceptance.trim(), proof: form.proof.trim() }
   if (FIELDS.every((f) => now[f] === before[f])) return null
   return {
     revision: d.revision,
+    ...(now.title !== before.title ? { title: now.title || null } : {}),
     ...(now.state !== before.state ? { state: now.state } : {}),
     ...(now.kind !== before.kind ? { kind: now.kind } : {}),
     ...(now.reason !== before.reason ? { reason: now.reason } : {}),
@@ -79,7 +85,8 @@ export interface DemandDialogProps {
   orgId: string
   orgSlug: string
   projectId: string
-  projectKey: string
+  /** Null on the organisation's page: only a project links requirements and adds proofs. */
+  projectKey: string | null
   list: Pick<DemandList, 'id' | 'files'>
   demandId: string
   /** The demand as the page has it; else it is read. */
@@ -110,6 +117,7 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
   const [theirs, setTheirs] = useState<Demand | null>(null)
   const [said, setSaid] = useState('')
   const { busy, problem, setProblem, run } = useOneAction(demandsProblem)
+  const controlParams = useMemo(() => ({ ...params, demandId }), [params, demandId])
   const clauseOn = useFlag('specs.contract_scope', orgId)
 
   const read = useCallback(async (): Promise<Demand | null> => (await client.call('specs.demands.list', { params, query: { view: 'listed', demandId, limit: 1 } })).items[0] ?? null, [client, params, demandId])
@@ -224,7 +232,8 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
       <section className="flex min-w-0 flex-col gap-2" aria-label={t('specs.demands.demand.words')}>
         <div className="flex flex-wrap items-center gap-2">
           <KindBadge kind={demand.kind} />
-          <StateBadge state={demand.state} isControl={isControls} />
+          {/* the state of a control is worked out: its own section says it */}
+          {(!isControls || projectKey === null) && <StateBadge state={demand.state} isControl={isControls} />}
           {demand.change && <span className="rounded border border-accent/40 px-1.5 py-0.5 text-label-sm text-accent">{t(CHANGE_KEYS[demand.change])}</span>}
         </div>
         {demand.title !== null && <p className="font-semibold wrap-anywhere" dir="auto" data-demand-title="">{demand.title}</p>}
@@ -244,7 +253,18 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
         )}
       </section>
 
-      <section className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-requirements`} data-demand-requirements={accepted.length} data-demand-proposed={proposed.length}>
+      {isControls && projectKey !== null && demand.status === 'listed' && (
+        <ControlSection
+          client={client}
+          params={controlParams}
+          at={{ orgSlug, projectKey }}
+          mayEdit={mayEdit}
+          changeKey={[demand.revision, demand.state, ...demand.requirements.map((r) => `${r.id}${r.status}${r.isGone}`)].join(' ')}
+          onChanged={(now) => (now ? take(now.demand) : onChanged(demand))}
+        />
+      )}
+
+      {projectKey !== null && <section className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-requirements`} data-demand-requirements={accepted.length} data-demand-proposed={proposed.length}>
         <h3 id={`${id}-requirements`} tabIndex={-1} className="text-label-sm font-semibold outline-none">{t('specs.demands.requirement.title')}</h3>
         <p role="status" className="sr-only">{said}</p>
         {demand.requirements.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.demands.requirement.none')}</p>}
@@ -263,6 +283,13 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
                 <li key={r.id} className="flex min-w-0 flex-col gap-1 rounded-md border border-border px-2 py-1.5 text-label-sm" data-demand-requirement={r.anchor} data-status={r.status}>
                   <RequirementName orgSlug={orgSlug} projectKey={projectKey} requirement={r} />
                   {r.status === 'proposed' && <span className="text-foreground/70">{t('specs.demands.requirement.proposed')}{r.reason && <span dir="auto"> {r.reason}</span>}</span>}
+                  {/* a criterion or a rule is the sentence itself, and stands above with its words */}
+                  {r.quote !== null && (
+                    <span className="flex min-w-0 flex-col gap-1" data-requirement-sentence="">
+                      <span className="text-foreground/70">{t('specs.demands.requirement.sentence')}</span>
+                      <Quote>{r.quote}</Quote>
+                    </span>
+                  )}
                   {mayEdit && (
                     <span className="flex flex-wrap gap-2">
                       {r.status === 'proposed' ? (
@@ -309,14 +336,15 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
             }
           />
         )}
-      </section>
+      </section>}
 
       <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-answer-title`}>
-        <h3 id={`${id}-answer-title`} className="text-label-sm font-semibold">{t('specs.demands.answer.title')}</h3>
+        <h3 id={`${id}-answer-title`} className="text-label-sm font-semibold">{t(projectKey === null ? 'specs.controls.org.answer' : 'specs.demands.answer.title')}</h3>
+        {projectKey === null && <p className="text-label-sm text-foreground/70">{t('specs.controls.org.answerHint')}</p>}
         {theirs && (
           <div role="alert" className="flex min-w-0 flex-col items-start gap-2 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-demand-stale="">
             <p>{t('specs.demands.answer.stale')}</p>
-            <p className="flex min-w-0 flex-wrap items-center gap-2"><StateBadge state={theirs.state} isControl={isControls} /><span className="min-w-0 whitespace-pre-wrap wrap-anywhere" dir="auto">{[theirs.reason, theirs.answer].filter(Boolean).join('\n')}</span></p>
+            <p className="flex min-w-0 flex-wrap items-center gap-2"><StateBadge state={theirs.state} isControl={isControls} /><span className="min-w-0 whitespace-pre-wrap wrap-anywhere" dir="auto">{[theirs.title === demand.title ? null : theirs.title, theirs.reason, theirs.answer].filter(Boolean).join('\n')}</span></p>
             {clauseSays(theirs) && <ClauseFacts demand={theirs} />}
             {theirs.clause?.accepted && <DeliveryState clause={theirs.clause} />}
             <div className="flex flex-wrap gap-2">
@@ -370,6 +398,11 @@ function AnswerFields({ id, form, demand, mayEditList, isControls, people, busy,
   const answerHint = t('specs.demands.answer.textHint')
   return (
     <>
+      {isControls && mayEditList && (
+        <Labelled id={`${id}-title`} label={t('specs.demands.add.ownTitle')}>
+          <input id={`${id}-title`} dir="auto" autoComplete="off" maxLength={DEMAND_LIMITS.titleChars} className={FIELD} value={form.title} disabled={busy} onChange={(event) => onChange({ title: event.target.value })} data-demand-field="title" />
+        </Labelled>
+      )}
       <div className="flex min-w-0 flex-wrap gap-3">
         <Labelled id={`${id}-state`} label={t('specs.demands.field.state')}>
           <select id={`${id}-state`} autoFocus className={SELECT} value={form.state} disabled={busy} onChange={(event) => onChange({ state: event.target.value as DemandState })} data-demand-field="state">

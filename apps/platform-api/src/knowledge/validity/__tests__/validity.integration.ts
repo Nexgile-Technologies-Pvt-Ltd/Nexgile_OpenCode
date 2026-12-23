@@ -11,7 +11,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { KnowledgeFileDetail, KnowledgeSearchResult, RequirementSource, SourcesToCheck, type KnowledgeFile, type SourceToCheck } from '@nexgile/platform-client'
-import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
+import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { createSpecsNotifier } from '../../../notifications/producers.ts'
 import { checkSourceTarget, insertSources } from '../../../specs/requirement-sources.ts'
@@ -20,6 +20,7 @@ import { changedSourcesNote, changedSourcesText } from '../../../specs/source-ch
 import { createSpec, DEFAULT_SPECS_LIMITS } from '../../../specs/store.ts'
 import { A, B, log, openSyncWorld, P, project, w } from '../../__tests__/sync-world.ts'
 import { chunkMarkdown } from '../../chunker.ts'
+import { storeValidityColumns } from '../../connections/store.ts'
 import { replaceChunks } from '../../ingest.ts'
 import { forgetOwnWords, readOwnWords } from '../../own-words.ts'
 import { readDays, runReadDays } from '../read.ts'
@@ -361,6 +362,44 @@ describe("a passage's own days", () => {
     expect(RequirementSource.parse((await own(P.editor, doc, sources[0]!, { from: '2027-07-01', to: null })).body).validity).toMatchObject({ from: '2027-07-01', holds: 'not_yet', own: true, found: null })
     isOn = false
     expect((await w.call(P.viewer, 'GET', orgPath(`/documents/${doc.id}/sources`))).body.items[0].validity).toBeUndefined()
+  })
+})
+
+describe('a file that not everyone may read', () => {
+  test('is read for its days by the job; who may not open it hears that a place is asked about, and no day', async () => {
+    const id = await uploaded('Valid until 31 December 2027.')
+    const { doc } = await resting([id], 'Valid until 31 December 2027.')
+    await readByOnly(w.t.admin, { orgId: A, projectId: project, fileId: id, people: [P.editor.userId] })
+    await w.t.admin`update knowledge_files set valid_read = 0, valid_found_from = null, valid_found_to = null, valid_found_words = null where id = ${id}`
+    await runReadDays({ db: w.t.db, signal: new AbortController().signal, log: log.logger })
+    expect((await file(id)).validity!.found).toMatchObject({ to: '2027-12-31' })
+
+    expect((await say(P.owner, id, { from: null, to: '2027-06-30' })).status).toBe(404)
+    expect((await say(P.editor, id, { from: null, to: '2027-06-30' })).status).toBe(200)
+    at('2027-07-01')
+    expect(await tell()).toEqual({ ending: 0, ended: 1 })
+    expect(await activity(doc)).toEqual(['ended 1 system'])
+    const [mine, theirs] = [(await toCheck()).items, (await toCheck(P.owner)).items]
+    expect(mine.map((i) => [i.source.readable, i.source.validity])).toEqual([[true, expect.objectContaining({ to: '2027-06-30', holds: 'ended', asks: { step: 'ended', since: '2027-07-01T00:00:00.000Z' } })]])
+    expect(theirs.map((i) => [i.source.readable, i.source.validity])).toEqual([[false, { from: null, to: null, holds: 'now', own: false, asks: { step: 'ended', since: '2027-07-01T00:00:00.000Z' }, found: null }]])
+    expect(JSON.stringify(theirs)).not.toContain('2027-06-30')
+    // and only who may open it answers, or gives the passage days of its own
+    const dated = (who: Person) => w.call(who, 'PUT', orgPath(`/documents/${doc.id}/sources/${mine[0]!.source.id}/validity`), { validity: { from: null, to: '2028-12-31' } })
+    expect([(await confirm(P.owner, mine[0]!)).status, (await dated(P.owner)).status]).toEqual([403, 403])
+    expect((await dated(P.editor)).status).toBe(200)
+    expect([await asked(), await asked(P.owner)]).toEqual([[], []])
+  })
+
+  test('forgets the days its source gave when the columns with them are no longer read, whoever says so', async () => {
+    const id = await uploaded()
+    await readByOnly(w.t.admin, { orgId: A, projectId: project, fileId: id, people: [P.editor.userId] })
+    const connectionId = crypto.randomUUID()
+    await w.t.admin`insert into knowledge_connections (id, org_id, kind, name, config, credential_encrypted, valid_to_column) values (${connectionId}, ${A}, 'sharepoint', 'Closed library', '{}', ''::bytea, 'ValidTo')`
+    await w.t.admin`update knowledge_sources set connection_id = ${connectionId} where id = (select source_id from knowledge_files where id = ${id})`
+    await w.t.db.withOrg(A, (tx) => storeSourceDays(tx, id, { from: null, to: '2027-06-30' }), { files: 'platform' })
+    expect(await period(id)).toEqual([null, '2027-06-30', 'now', 'source'])
+    expect(await inA((tx) => storeValidityColumns(tx, connectionId, null, new Date()), P.owner)).toBe(true)
+    expect(await period(id)).toBeNull()
   })
 })
 

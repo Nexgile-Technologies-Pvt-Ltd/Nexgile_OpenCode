@@ -11,7 +11,7 @@ export const EDDIE = { userId: id(6), name: 'Eddie Editor' }
 export const AT = '2026-12-22T10:00:00.000Z'
 
 export const requirement = (over: Partial<DemandRequirement> = {}): DemandRequirement => ({
-  id: id(20), documentId: DOCUMENT, documentKind: 'requirements', title: 'Invoices', specSlug: 'invoices', documentName: null, anchor: '1.2', text: 'THE SYSTEM SHALL keep an invoice for 10 years.', status: 'accepted', reason: '', source: 'person', isGone: false, ...over,
+  id: id(20), documentId: DOCUMENT, documentKind: 'requirements', title: 'Invoices', specSlug: 'invoices', documentName: null, anchor: '1.2', text: 'THE SYSTEM SHALL keep an invoice for 10 years.', status: 'accepted', reason: '', source: 'person', quote: null, isGone: false, ...over,
 })
 export const demand = (over: Partial<Demand> = {}): Demand =>
   Demand.parse({

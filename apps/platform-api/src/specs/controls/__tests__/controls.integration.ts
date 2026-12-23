@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
+import { strFromU8, unzipSync } from 'fflate'
 import {
   CONTROL_LIMITS,
   Control,
@@ -18,6 +19,7 @@ import {
   DocumentDemandList,
   OrgControlLists,
   OrgControlPage,
+  ReleaseContents,
   type ControlState,
 } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
@@ -31,6 +33,8 @@ import { png } from '../../__tests__/attachment-fixtures.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, deleteSpec, putMember, removeMember, restoreSpec, type SpecsContext } from '../../store.ts'
 import { dayOf, loadControls } from '../chain.ts'
+import { proposeRequirements } from '../../demands/links.ts'
+import { requireList } from '../../demands/store.ts'
 import { followControls, followControlsEnv } from '../follow.ts'
 
 setDefaultTimeout(60_000)
@@ -707,7 +711,32 @@ test('the page is read in parts, and found by state, reason, owner and words', a
   expect(await found('q=a.7')).toEqual([6])
   expect(await found('q=backups&state=covered_proved')).toEqual([])
   expect((await page(at, 'q=backups')).counts).toMatchObject({ covered_proved: 1, not_covered: 6 })
-  for (const query of ['state=met', 'cursor=x', 'limit=101', 'reason=x']) expect({ query, status: (await w.call(P.viewer, 'GET', `${at.path}/controls?${query}`)).status }).toEqual({ query, status: 400 })
+  // the gaps: relevant and not proved, by the reason for it
+  expect((await answer(at, ids[0]!, { revision: 0, state: 'not_a_demand', reason: 'We hold no cards.' })).status).toBe(200)
+  expect(await found('view=gaps')).toEqual([1, 3, 4, 5, 6])
+  expect(await found(`view=gaps&ownerUserId=${P.second.userId}`)).toEqual([3])
+  expect(await found('view=gaps&state=covered_proved')).toEqual([])
+  expect((await page(at, 'view=gaps')).gaps).toEqual({ test_failed: 0, control_changed: 0, proof_ended: 0, not_tested: 0, requirement_gone: 0, no_requirement: 5 })
+  for (const query of ['state=met', 'cursor=x', 'limit=101', 'reason=x', 'view=mine']) expect({ query, status: (await w.call(P.viewer, 'GET', `${at.path}/controls?${query}`)).status }).toEqual({ query, status: 400 })
+})
+
+test('the CSV of a list has the title of a control and the state that was worked out; of a list of the organisation, only whether it is relevant', async () => {
+  const projectId = await aProject()
+  const { at, ids } = await aList(projectId)
+  await proved(at, ids[0]!)
+  expect((await answer(at, ids[0]!, { revision: 0, title: '=Backups' })).status).toBe(200)
+  expect((await answer(at, ids[1]!, { revision: 0, state: 'not_a_demand', reason: 'We hold no cards.' })).status).toBe(200)
+  const csv = async (who: Person, path: string) => (await (await w.fetch(`${BASE}${path}/export.csv`, { headers: { Cookie: who.cookie } })).text()).replace(/^\uFEFF/, '').split('\r\n')
+  const rows = await csv(P.viewer, at.path)
+  expect(rows[0]).toStartWith('Number,Title,')
+  expect(rows[1]).toContain(",'=Backups,")
+  expect(rows[1]).toContain(',Covered and proved,')
+  expect(rows[2]).toContain(',Not relevant,')
+  expect(rows[2]).toContain('We hold no cards.')
+  expect(rows[3]).toContain(',Not covered,')
+  const shared = await orgList([projectId])
+  expect((await answer(shared.at, shared.ids[1]!, { revision: 0, state: 'not_a_demand', reason: 'No cards.' }, P.orgAdmin)).status).toBe(200)
+  expect((await csv(P.orgEditor, shared.at.path)).slice(1, 3).map((r) => /,(Relevant|Not relevant),/.exec(r)?.[1])).toEqual(['Relevant', 'Not relevant'])
 })
 
 test('who may not read tests sees how many there are and what they say, not which', async () => {
@@ -836,6 +865,206 @@ describe('a regulation for named people', () => {
 })
 
 // ── the job ─────────────────────────────────────────────────────────────────
+
+// SCP-7.2
+describe('the export of a frozen version for an auditor', () => {
+  const releases = (projectId: string) => `${base(projectId)}/releases`
+  const freeze = async (projectId: string, body: Record<string, unknown> = {}): Promise<string> => {
+    const res = await w.call(P.admin, 'POST', releases(projectId), { name: `Audit ${++keys}`, kind: 'baseline', freeze: true, ...body })
+    expect({ status: res.status, error: res.body.error }).toEqual({ status: 201, error: undefined })
+    return res.body.release.id
+  }
+  const held = async (releaseId: string, who: Person = P.viewer) => {
+    const res = await w.call(who, 'GET', `${org()}/spec-releases/${releaseId}/contents`)
+    expect({ status: res.status, error: res.body.error }).toEqual({ status: 200, error: undefined })
+    return ReleaseContents.parse(res.body).controlLists
+  }
+  const exported = async (releaseId: string, listId: string, format: 'csv' | 'docx', who: Person | null = P.viewer) => {
+    const res = await w.fetch(`${BASE}${org()}/spec-releases/${releaseId}/control-lists/${listId}/export?format=${format}`, { headers: who ? { cookie: who.cookie } : {} })
+    return { status: res.status, name: decodeURIComponent(res.headers.get('content-disposition') ?? ''), type: res.headers.get('content-type'), bytes: new Uint8Array(await res.arrayBuffer()) }
+  }
+  const wordsOf = (docx: Uint8Array) =>
+    strFromU8(unzipSync(docx)['word/document.xml']!)
+      .replace(/<\/w:p>/g, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replaceAll('&amp;', '&')
+
+  test('60 made-up controls have one state each, and the file of a version is the same a month later, whatever changed', async () => {
+    const projectId = await aProject()
+    const { at, ids } = await aList(projectId, Array.from({ length: 60 }, (_, i) => `Made-up control ${i + 1} asks for something.`))
+    const spec = await aSpec(projectId)
+    // ten of each kind: proved by a test, a failed test, no test, a proof, a proof that ends, not relevant; the last ones nothing
+    const [good, bad] = [await aCase(projectId, spec, ['1.1']), await aCase(projectId, spec, ['1.2'])]
+    const runId = await aRun(projectId, { [good]: 'pass', [bad]: 'fail' })
+    for (let i = 0; i < 8; i++) {
+      await link(at, ids[i]!, spec, '1.1')
+      await link(at, ids[8 + i]!, spec, '1.2')
+      await link(at, ids[16 + i]!, spec, '1.3')
+      await proved(at, ids[24 + i]!)
+      await proved(at, ids[32 + i]!, { goodUntil: today(), title: 'Certificate of the year' })
+      expect((await answer(at, ids[40 + i]!, { revision: 0, state: 'not_a_demand', reason: 'We hold no cards.' })).status).toBe(200)
+      w.clock.now += 61_000
+    }
+    expect((await answer(at, ids[0]!, { revision: 0, ownerUserId: P.second.userId })).status).toBe(200)
+    w.clock.now += DAY
+    const counts = { covered_proved: 16, covered_no_proof: 16, proof_too_old: 8, not_covered: 12, not_relevant: 8 }
+    const now = await page(at)
+    expect(now.counts).toEqual(counts)
+    expect(Object.values(now.counts).reduce((a, b) => a + b, 0)).toBe(60)
+    expect(now.gaps).toEqual({ test_failed: 8, control_changed: 0, proof_ended: 8, not_tested: 8, requirement_gone: 0, no_requirement: 12 })
+
+    const releaseId = await freeze(projectId, { name: 'Audit 2027' })
+    expect(await held(releaseId)).toEqual([{ listId: at.listId, name: 'ISO 27001', edition: 1, isOrganisations: false, counts }])
+    const [csv, docx] = [await exported(releaseId, at.listId, 'csv'), await exported(releaseId, at.listId, 'docx')]
+    expect([csv.status, csv.type, docx.status, docx.type]).toEqual([200, 'text/csv', 200, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
+    expect(csv.name).toMatch(/ct[0-9a-z]+-audit-2027-iso-27001\.csv$/)
+    const rows = strFromU8(csv.bytes).split('\r\n')
+    expect(rows).toHaveLength(62)
+    // a byte order mark, so that Excel reads the letters right
+    expect([...csv.bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf])
+    expect(rows[0]).toContain('Number,Control,Kind,State,')
+    const [frozenAt] = (await w.t.admin`select to_char(frozen_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC' as at from spec_releases where id = ${releaseId}`) as Array<{ at: string }>
+    for (const row of rows.slice(1, 61)) expect(row).toContain(`,Audit 2027,${frozenAt!.at},"ISO 27001, edition 1 of `)
+    const states = (state: string) => rows.filter((r) => r.includes(`,${state},`)).length
+    expect(['Covered and proved', 'Covered without proof', 'Proof too old', 'Not covered', 'Not relevant'].map(states)).toEqual([16, 16, 8, 12, 8])
+    expect(rows[1]).toMatch(/Access \d+ 1\.1: WHEN a person signs in THE SYSTEM SHALL ask for a second factor\. \(/)
+    expect(rows[1]).toMatch(/TC-\d+ Checks 1\.1 \(version 1\): Passed \(/)
+    expect(rows[33]).toContain('Certificate of the year: https://pentest.example/2026, good until ')
+    const words = wordsOf(docx.bytes)
+    for (const text of ['Audit 2027', frozenAt!.at, 'ISO 27001', 'Control 60', 'Failed', 'We hold no cards.', 'All controls', 'THE SYSTEM SHALL record each sign-in.', 'Whether that is enough is for the auditor to say.']) expect(words).toContain(text)
+    expect(words).toContain(`Frozen at\n${frozenAt!.at}\n`)
+    expect(`${words}\n${strFromU8(csv.bytes)}`).not.toMatch(/complian|complies/i)
+
+    // everything it was made from changes: the list, an answer, a test, a proof, the requirement
+    await record(runId, good, 'fail')
+    expect((await w.call(P.editor, 'DELETE', `${at.path}/demands/${ids[24]}/proofs/${now.items[24]!.proofs[0]!.id}`)).status).toBe(200)
+    await w.t.admin`update demands set body = 'Other words.', title = 'Renamed' where list_id = ${at.listId}`
+    await inA((tx) => deleteSpec(tx, sctx, ownerActor(), spec.specId))
+    expect((await page(at)).counts).not.toEqual(counts)
+    // a month later, when everybody has signed in again
+    const before = w.clock.now
+    w.clock.now += 31 * DAY
+    const viewer = await w.signIn(P.viewer.email)
+    expect((await exported(releaseId, at.listId, 'csv', viewer)).bytes).toEqual(csv.bytes)
+    expect((await exported(releaseId, at.listId, 'docx', viewer)).bytes).toEqual(docx.bytes)
+    w.clock.now = before
+    // a new version says what is so now
+    const later = await freeze(projectId)
+    expect((await held(later))[0]!.counts).not.toEqual(counts)
+    // the list itself is deleted: the version keeps it
+    expect((await w.call(P.admin, 'DELETE', at.path)).status).toBe(204)
+    expect((await exported(releaseId, at.listId, 'csv')).bytes).toEqual(csv.bytes)
+    const audit = (await auditRows(w.t.admin, A, 'specs.release.controls_exported')).filter((r) => JSON.stringify(r).includes(releaseId))
+    expect(audit).toHaveLength(5)
+    expect(JSON.stringify(audit)).toContain('"controls":60')
+  })
+
+  test('names the sentence that led to a requirement, and the file of a proof with its sum', async () => {
+    const projectId = await aProject()
+    const { at, ids } = await aList(projectId)
+    const spec = await aSpec(projectId)
+    await inA(async (tx) =>
+      expect(
+        await proposeRequirements(tx, sctx, { userId: P.editor.userId, source: 'agent' }, await requireList(tx, projectId, at.listId), [
+          { demandId: ids[1]!, documentId: spec.id, anchor: '1', reason: 'It records them.', quote: 'the system shall record each sign-in' },
+          { demandId: ids[2]!, documentId: spec.id, anchor: '1', reason: 'It locks them.' },
+          { demandId: ids[2]!, documentId: spec.id, anchor: '1', reason: 'It locks them.', quote: 'It never locks anything.' },
+        ]),
+      ).toEqual([
+        { result: 'added', problem: null },
+        { result: 'refused', problem: 'quote_missing' },
+        { result: 'refused', problem: 'quote_not_found' },
+      ]),
+    )
+    const [proposed] = (await control(at, ids[1]!)).demand.requirements
+    expect(proposed).toMatchObject({ status: 'proposed', anchor: '1', text: 'Access', quote: 'THE SYSTEM SHALL record each sign-in' })
+    expect((await w.call(P.editor, 'POST', `${at.path}/requirements/decisions`, { decision: 'accept', linkIds: [proposed!.id] })).status).toBe(200)
+    // a person needs no sentence
+    await link(at, ids[0]!, spec, '1')
+    expect((await control(at, ids[0]!)).demand.requirements[0]!.quote).toBeNull()
+    const { proofId } = await proved(at, ids[0]!, { kind: 'file', url: undefined, title: 'The certificate' })
+    expect(await inspectAttachmentJob(jobsEnv(), quiet.logger, A, await uploadFile(projectId, proofId))).toBe('ready')
+    await proved(at, ids[0]!, { kind: 'document', url: undefined, documentId: spec.id, title: 'Our rules' })
+    const releaseId = await freeze(projectId)
+    const csv = strFromU8((await exported(releaseId, at.listId, 'csv')).bytes)
+    expect(csv).toMatch(/Access \d+ 1: THE SYSTEM SHALL record each sign-in \(/)
+    expect(csv).toContain(`The certificate: certificate.png (SHA-256 ${sha(file)}), good until `)
+    const [document] = (await w.t.admin`select revision::int as revision from spec_documents where id = ${spec.id}`) as Array<{ revision: number }>
+    expect(document!.revision).toBeGreaterThan(0)
+    expect(csv).toMatch(new RegExp(`Our rules: Access \\d+, version ${document!.revision}, good until `))
+    // each of the two requirements and the proof names the document with its version
+    const words = wordsOf((await exported(releaseId, at.listId, 'docx')).bytes).split('\n')
+    expect(words.filter((line) => new RegExp(`^Access \\d+, version ${document!.revision}$`).test(line))).toHaveLength(3)
+  })
+
+  test('no file is made of a list that holds what looks like a key', async () => {
+    const projectId = await aProject()
+    const { at } = await aList(projectId, ['Every sign-in is recorded.', `Use the key ${['AKIA', 'QWERTYUIOPASDFGH'].join('')}.`])
+    const releaseId = await freeze(projectId)
+    for (const format of ['csv', 'docx'] as const) {
+      const res = await exported(releaseId, at.listId, format)
+      expect(res.status).toBe(422)
+      expect(strFromU8(res.bytes)).toContain('secret_in_export')
+      expect(strFromU8(res.bytes)).not.toContain('QWERTY')
+    }
+  })
+
+  test('only a release of the whole project has it, and only while the controls are on', async () => {
+    const projectId = await aProject()
+    const { at } = await aList(projectId)
+    const spec = await aSpec(projectId)
+    expect(await held(await freeze(projectId, { scope: { type: 'specs', specIds: [spec.specId] } }))).toEqual([])
+    await setFlag('specs.controls', false)
+    const without = await freeze(projectId)
+    await setFlag('specs.controls', true)
+    expect(await held(without)).toEqual([])
+    expect((await exported(without, at.listId, 'csv')).status).toBe(404)
+    const none = await freeze(await aProject())
+    expect(await held(none)).toEqual([])
+    expect((await exported(none, at.listId, 'csv')).status).toBe(404)
+    const planned = await w.call(P.admin, 'POST', releases(projectId), { name: 'Planned', kind: 'release' })
+    expect((await exported(planned.body.release.id, at.listId, 'csv')).status).toBe(409)
+    // what a release holds is read while the switch is off
+    const releaseId = await freeze(projectId)
+    await setFlag('specs.controls', false)
+    expect((await exported(releaseId, at.listId, 'csv')).status).toBe(200)
+    await setFlag('specs.controls', true)
+  })
+
+  test("a project's version holds the organisation's lists it uses; nobody outside the project reads it", async () => {
+    const [projectId, other] = [await aProject(), await aProject()]
+    const { at, ids } = await orgList([projectId, other])
+    await proved(usedBy(at, other), ids[0]!)
+    await proved(usedBy(at, projectId), ids[1]!)
+    const releaseId = await freeze(projectId)
+    expect(await held(releaseId)).toMatchObject([{ listId: at.listId, name: 'Rules of the bank', isOrganisations: true, counts: { covered_proved: 1, not_covered: 2 } }])
+    const docx = await exported(releaseId, at.listId, 'docx')
+    expect(wordsOf(docx.bytes)).toContain('https://law.example/27001, as of 2026-01-15')
+    for (const who of [P.orgEditor, P.outsider]) expect((await exported(releaseId, at.listId, 'csv', who)).status).toBe(404)
+    expect((await exported(releaseId, at.listId, 'csv', null)).status).toBe(401)
+  })
+
+  test('a list for named people is held whoever freezes, and shown to its people alone', async () => {
+    const projectId = await aProject()
+    const { at } = await aList(projectId)
+    const before = await freeze(projectId)
+    expect((await forPeople(at, [P.editor, P.owner])).status).toBe(200)
+    // P.admin freezes and may not open the list
+    const releaseId = await freeze(projectId)
+    for (const id of [before, releaseId]) {
+      expect(await held(id, P.admin)).toEqual([])
+      expect((await exported(id, at.listId, 'csv', P.admin)).status).toBe(404)
+      expect((await held(id, P.editor)).map((l) => l.listId)).toEqual([at.listId])
+      expect((await exported(id, at.listId, 'csv', P.editor)).status).toBe(200)
+    }
+    // the freeze reads on as the person who asked for it
+    expect((await w.t.admin`select frozen_by from spec_releases where id = ${releaseId}`)[0]).toEqual({ frozen_by: P.admin.userId })
+    expect((await w.call(P.owner, 'DELETE', at.path)).status).toBe(204)
+    // its people are not known any more: what was limited stays closed, what was open before stays open
+    expect(await held(releaseId, P.editor)).toEqual([])
+    expect((await held(before, P.admin)).map((l) => l.listId)).toEqual([at.listId])
+  })
+})
 
 describe('the job that looks at the controls', () => {
   let lastActivity = 0
@@ -975,6 +1204,8 @@ test('1,000 controls with 5,000 links are worked out in under 2 seconds', async 
     select gen_random_uuid(), ${A}, ${projectId}, r.id, c.id, c.number, 1, c.title, c.steps, 'pass', now() from r cross join test_cases c where c.project_id = ${projectId}`
   const [n] = (await w.t.admin`select count(*)::int as links from demand_requirements where project_id = ${projectId}`) as Array<{ links: number }>
   expect(n!.links).toBe(5_000)
+  // as the database does by itself within a minute of so many new rows
+  await w.t.admin`analyze demand_requirements, demands, test_cases, test_case_criteria, test_executions, test_runs, specs, spec_documents`
   const started = performance.now()
   const controls = (await inA((tx) => loadControls(tx, { listId: at.listId, projectIds: [projectId] }, today()))).get(projectId)!
   const took = performance.now() - started

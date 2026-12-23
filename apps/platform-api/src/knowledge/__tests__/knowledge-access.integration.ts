@@ -138,6 +138,7 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledge.state.set': { about: 'plan', ask: (t) => ['PUT', `${org()}/knowledge/${open.twin}/state`, { state: 'replaced', replacedBy: t.id }], reader: 200, names: true },
   // of a file that has a source, the source says it
   'specs.knowledge.withdrawal.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/withdrawal'), { withdrawn: { reason: 'archived' } }], reader: 409 },
+  'specs.knowledge.validity.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/validity'), { validity: { from: null, to: '2099-12-31' } }], reader: 200, names: true },
   'specs.knowledge.update': { about: 'plan', ask: (t) => ['PATCH', ofFile(t), { language: 'en' }], reader: 200, names: true },
   'specs.knowledge.delete': { about: 'spare', ask: (t) => ['DELETE', ofFile(t)], reader: 204 },
   'specs.knowledge.retry': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/retry')], reader: 409 },
@@ -201,6 +202,7 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledgeConnections.closedFiles': { quiet: () => ['GET', ofSource('/closed-files')] },
   'specs.knowledgeConnections.states.get': { quiet: () => ['GET', ofConnection('/states')] },
   'specs.knowledgeConnections.states.set': { quiet: () => ['PUT', ofConnection('/states'), { words: [] }] },
+  'specs.knowledgeConnections.validity.set': { none: "answers the connection, whose shape `get` has; validity/__tests__/validity.integration.ts has what becomes of a restricted file's days" },
 }
 
 type Args = Record<string, unknown>
@@ -254,6 +256,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   read_parity_folder: { none: MADE_HERE },
   list_parity: { none: MADE_HERE },
   list_tracker_items: { none: 'tickets of a tracker, copied by another connection' },
+  read_tracker_item: { none: "a ticket with its comments, and which of its files are in Knowledge: those are the project's own, like an upload" },
+  read_ticket_file: { none: "brings a file of a ticket into Knowledge, where it is the project's own, like an upload" },
   list_repository_templates: { none: NO_KNOWLEDGE },
   read_demand_section: { none: MADE_HERE },
   list_demands: { none: MADE_HERE },
@@ -589,8 +593,8 @@ describe('the tables', () => {
     }
     const withFiles = Object.keys(TOOLS).filter((name) => ['fileId', 'knowledgeFile', 'knowledgeFolder'].some((f) => said(name).has(f)))
     expect(withFiles.length).toBeGreaterThan(5)
-    // the note tools' files are notes, and a chat has neither tool
-    expect(withFiles.filter((name) => 'none' in TOOLS[name]!)).toEqual(['create_knowledge_note'])
+    // the note tools' files are notes, and a chat has neither tool; a ticket's files are the project's own
+    expect(withFiles.filter((name) => 'none' in TOOLS[name]!).sort()).toEqual(['create_knowledge_note', 'read_ticket_file', 'read_tracker_item'])
   })
 })
 

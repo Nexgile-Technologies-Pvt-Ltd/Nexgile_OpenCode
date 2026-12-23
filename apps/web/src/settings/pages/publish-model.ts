@@ -97,7 +97,9 @@ export function targetProblem(error: unknown, form?: Pick<ConnectionForm, 'kind'
       if (!field || fieldProblems[field]) continue
       const reason = typeof issue.reason === 'string' ? issue.reason : null
       const rights = words(issue.rights)
-      if (reason === 'place_invalid') fieldProblems[field] = { key: form.kind === 'sharepoint' ? 'web.settings.publishing.form.folderInvalid' : 'web.settings.publishing.form.spaceInvalid' }
+      const what = form.kind === 'sharepoint' ? 'folder' : 'space'
+      if (reason === 'place_invalid') fieldProblems[field] = { key: `web.settings.publishing.form.${what}Invalid` }
+      else if (reason === 'places_closed' && field === 'places') fieldProblems[field] = { key: `web.settings.publishing.form.${what}Closed` }
       else if (reason === 'rights_missing' && rights.length > 0) fieldProblems[field] = { key: 'web.settings.connections.problem.rightsMissingNamed', values: { rights: rights.join(', ') } }
       else fieldProblems[field] = reason ? publishProblem(reason, words(issue.places)) : { key: 'web.settings.connections.form.refused' }
     }

@@ -160,7 +160,7 @@ export const SCANS: readonly Scan[] = [
       select d.id::text as id, d.list_id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(d.title, d.body, d.deliverable, d.acceptance,
         (select jsonb_agg(p.title) from control_proofs p where p.org_id = d.org_id and p.demand_id = d.id),
         (select jsonb_agg(jsonb_build_array(a.answer, a.reason, a.note, a.note_detail, a.accepted_proof)) from demand_answers a where a.org_id = d.org_id and a.demand_id = d.id),
-        (select jsonb_agg(jsonb_build_array(r.anchor_text, r.reason)) from demand_requirements r where r.org_id = d.org_id and r.demand_id = d.id)) as text, to_jsonb(d.previous_body) as old
+        (select jsonb_agg(jsonb_build_array(r.anchor_text, r.reason, r.quote)) from demand_requirements r where r.org_id = d.org_id and r.demand_id = d.id)) as text, to_jsonb(d.previous_body) as old
       from demands d join demand_lists l on l.id = d.list_id and l.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,
   },
@@ -195,10 +195,11 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'ticket',
-    tables: ['tracker_items'],
-    rows: 100,
+    tables: ['tracker_items', 'tracker_comments'],
+    rows: 20,
     read: (tx, after, limit) => tx.named('knowledge.places.tickets')<ScanRow>`
-      select i.id::text as id, i.id::text as object, t.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(i.title, i.body, i.fields, i.facts) as text, i.history as old
+      select i.id::text as id, i.id::text as object, t.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(i.title, i.body, i.fields, i.facts, i.files,
+        (select jsonb_agg(c.body) from tracker_comments c where c.org_id = i.org_id and c.item_id = i.id)) as text, i.history as old
       from tracker_items i join tracker_projects t on t.id = i.tracker_id and t.org_id = i.org_id
       where i.org_id = ${tx.orgId} and i.id > ${after}::uuid order by i.id limit ${limit}`,
   },
@@ -270,7 +271,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
@@ -281,8 +282,17 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(a.reason) from recovery_areas a where a.org_id = p.org_id and a.project_id = p.id and a.reason is not null),
         (select jsonb_agg(jsonb_build_array(e.name, e.note, (select jsonb_agg(x.listed) from programme_release_projects x where x.org_id = e.org_id and x.release_id = e.id)))
           from programme_releases e where e.org_id = p.org_id and e.programme_id = p.id),
-        (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id)) as text
+        (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id),
+        (select jsonb_agg(jsonb_build_array(t.note, t.places, t.excluded_reason)) from project_topics t where t.org_id = p.org_id and t.project_id = p.id)) as text
       from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
+    kind: 'topic',
+    tables: ['organization_topics'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.topics')<ScanRow>`
+      select t.id::text as id, t.id::text as object, null::uuid as "projectId", null::uuid as "documentId", t.content as text
+      from organization_topics t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
   {
     kind: 'skill',

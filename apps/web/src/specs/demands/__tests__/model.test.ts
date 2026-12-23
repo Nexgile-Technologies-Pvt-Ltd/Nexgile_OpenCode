@@ -62,7 +62,7 @@ describe('failed calls', () => {
 })
 
 describe('the address', () => {
-  const all: DemandFilters = { q: 'ten years', state: 'refused', kind: 'must', requirement: 'none', change: 'changed', owner: id(6), section: id(11), delivery: 'in_work' }
+  const all: DemandFilters = { q: 'ten years', state: 'refused', kind: 'must', requirement: 'none', change: 'changed', owner: id(6), section: id(11), delivery: 'in_work', control: 'proof_too_old', gap: 'proof_ended' }
   test('holds the list, the view, the filters and the open demand; what is not one of them is left out', () => {
     expect(placeOf('')).toEqual({ list: null, outside: null, type: null, view: 'demands', filters: NO_FILTERS, demand: null })
     const place = { list: LIST, outside: null, type: null, view: 'waiting' as const, filters: all, demand: id(10) }
@@ -109,11 +109,14 @@ describe('an answer', () => {
     expect(DEMAND_STATES.map((s) => en(stateKey(s, true)))).toEqual(['Relevant', 'Met', 'Partly met', 'Refused', 'Not relevant'])
   })
   const before = demand({ state: 'refused', reason: 'Old', ownerUserId: id(6), dueOn: '2026-12-31', revision: 4 })
-  const form = { state: 'refused' as const, kind: 'must' as const, reason: 'Old', answer: '', ownerUserId: id(6), dueOn: '2026-12-31', ...clauseFormOf(null) }
+  const form = { title: '', state: 'refused' as const, kind: 'must' as const, reason: 'Old', answer: '', ownerUserId: id(6), dueOn: '2026-12-31', ...clauseFormOf(null) }
   test('only what changed is sent, from the revision that was shown', () => {
     expect(answerBody(before, form)).toBeNull()
     expect(answerBody(before, { ...form, reason: ' Old \n' })).toBeNull()
     expect(answerBody(before, { ...form, answer: ' Yes ', ownerUserId: '', dueOn: '' })).toEqual({ revision: 4, answer: 'Yes', ownerUserId: null, dueOn: null })
+    // SCP-7: the title of a control; an empty one takes it away
+    expect(answerBody(before, { ...form, title: ' Backups ' })).toEqual({ revision: 4, title: 'Backups' })
+    expect(answerBody({ ...before, title: 'Backups' }, form)).toEqual({ revision: 4, title: null })
   })
   test('what the person did not touch follows a newer demand; what they wrote stays', () => {
     const now = { ...before, state: 'open' as const, reason: 'New', answer: 'Theirs', revision: 5 }
@@ -124,7 +127,7 @@ describe('an answer', () => {
 describe('a clause of a contract', () => {
   const signed = clause({ acceptance: 'By a test', hasPenalty: true, accepted: { on: '2026-12-01', proof: 'Record 12', byName: null } })
   const before = demand({ clause: signed, revision: 3 })
-  const form = { state: 'open' as const, kind: 'must' as const, reason: '', answer: '', ownerUserId: '', dueOn: '', ...clauseFormOf(signed) }
+  const form = { title: '', state: 'open' as const, kind: 'must' as const, reason: '', answer: '', ownerUserId: '', dueOn: '', ...clauseFormOf(signed) }
   test('what it says is sent when it changed, and an empty field takes it away', () => {
     expect(answerBody(before, form)).toBeNull()
     expect(answerBody(before, { ...form, deliverable: ' ', acceptance: 'By use ', penalty: '' })).toEqual({ revision: 3, deliverable: null, acceptance: 'By use', hasPenalty: null })

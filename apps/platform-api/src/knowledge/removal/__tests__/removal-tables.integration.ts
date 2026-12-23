@@ -81,7 +81,7 @@ const HOLDS_NONE: Record<string, string> = {
   'settings and names that people choose': `approval_policy_templates feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
-    project_places feature_place_states`,
+    project_places feature_place_states project_topic_checks`,
   'keys and secrets, encrypted': `tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
@@ -284,7 +284,8 @@ describe('what the report reads', () => {
     feedback_themes: 'status type priority',
     feedback_theme_cases: 'state figures result',
     feedback_theme_decisions: 'decision',
-    tracker_items: 'key type_id status_id type status category parent_key left_out digest state',
+    tracker_items: 'key type_id status_id type status category parent_key left_out digest state comments_out',
+    tracker_comments: 'author',
     spec_terms: 'term_key language allowed avoid code_name state source',
     spec_templates: 'template_type markdown_sha256',
     parity_items: 'level old_ref old_digest old_gone state decision look_again',
@@ -320,6 +321,7 @@ describe('what the report reads', () => {
     programme_releases: 'state',
     programme_release_projects: 'project_name project_release_name numbers',
     programme_weeks: 'numbers written_by',
+    project_topics: 'topic finding',
   }
 
   /** Tables that a query needs for the project of a row; they hold none of the words. */

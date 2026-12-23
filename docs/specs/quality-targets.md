@@ -68,6 +68,8 @@ the constraints document, whose rules have no test cases, only a measurement cou
 Under a vague word that has questions in the catalogue ("fast", "always available", "secure") the Checks tab has **Set a
 target**, which opens the window with that topic.
 
+Whether anybody thought of quality targets at all is one of the [topics](missing-topics.md) a project is checked for.
+
 **Approving.** For requirements with quality targets the Approve dialog says how many there are, which have no proof
 yet, and lists each **Not relevant** with its reason: whoever approves agrees to that too. It never keeps anyone from
 approving.

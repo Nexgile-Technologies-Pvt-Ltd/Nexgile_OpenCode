@@ -7,7 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { documentTree, parseSpecMarkdown, type SpecDocumentKind, type TreeBlockType } from '@nexgile/spec-editor'
-import { parseXml } from '../../knowledge/convert/xml.ts'
+import { descendants, parseXml } from '../../knowledge/convert/xml.ts'
 import { fileWords, translator } from '../../specs/doc-files/words.ts'
 import type { DocFileDocument, PageBanner, PagesJob, PagesMade } from '../content.ts'
 import { DiagramDrawer } from '../diagrams.ts'
@@ -23,6 +23,7 @@ const NONE: DocumentParts = { comments: [], changes: null, pictures: new Map(), 
 const blocksOf = (markdown: string, kind: SpecDocumentKind = 'design') => documentTree(parseSpecMarkdown(markdown, kind).doc)
 /** Storage format is XML without its namespaces. */
 const wellFormed = (storage: string) => parseXml(`<page xmlns:ac="urn:ac" xmlns:ri="urn:ri">${storage}</page>`).documentElement
+const elements = (storage: string, name: string) => descendants(wellFormed(storage)).filter((e) => e.localName === name).length
 
 async function page(markdown: string, { kind, pages = {}, ...parts }: Partial<DocumentParts> & { kind?: SpecDocumentKind; pages?: Record<string, string> } = {}) {
   const drawer = new DiagramDrawer()
@@ -136,9 +137,9 @@ test('a text stays text: no macro, element or end of a part comes from a documen
   const { body } = await page(`${nasty.replaceAll('<', '\\<')}\n\n\`${nasty}\`\n\n| ${nasty.replaceAll('<', '\\<')} |\n| --- |\n\n\`\`\`${'x"><script>'}\n${nasty}\n\`\`\``)
   const macros = [...body.matchAll(/<ac:structured-macro ac:name="(\w+)"/g)].map((m) => m[1])
   // the ones in the code's text are inside its CDATA part
-  expect(wellFormed(body).getElementsByTagName('ac:structured-macro').length).toBe(1)
+  expect(elements(body, 'structured-macro')).toBe(1)
   expect(macros[0]).toBe('code')
-  expect(wellFormed(body).getElementsByTagName('script').length).toBe(0)
+  expect(elements(body, 'script')).toBe(0)
   // characters that XML cannot hold are left out, and other scripts and emoji stay
   const { body: words } = await page('a\u0001b \u{1F680} ضريبة 税 \uFFFE.')
   expect(words).toBe('<p>ab \u{1F680} ضريبة 税 .</p>')

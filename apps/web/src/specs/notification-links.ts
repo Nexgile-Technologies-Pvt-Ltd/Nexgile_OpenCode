@@ -18,7 +18,7 @@
  * - open point types (REG-1, `specs.open_point.*`): the point, `/o/<slug>/specs/<KEY>/open-points/<OP-n>`, or the
  *   project's open points without a usable key;
  * - a file that changed under requirements (TRC-2, `specs.source.changed`): the project's sources to check;
- * - controls that went back (SCP-7, `specs.controls.went_back`): their list, `/o/<slug>/specs/<KEY>/demands?list=<id>`, or
+ * - controls that went back (SCP-7, `specs.controls.went_back`): the gaps of their list, `/o/<slug>/specs/<KEY>/demands?list=<id>&view=gaps`, or
  *   the project's lists without a usable id;
  * - rules to check (RUL-3, `specs.rule_checks.*`): the person's queue, `/o/<slug>/specs/<KEY>/checks`;
  * - a drop of a parity plan to agree to (RPL-1, `specs.parity.asked`): the plan with what waits, `/o/<slug>/specs/<KEY>/
@@ -107,7 +107,7 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // SCP-7: controls of a regulation that went back
   if (item.type.startsWith('specs.controls.')) {
     const listId = payloadString(item, 'listId')
-    return demandsPath(org.slug, key, listId && isDocumentId(listId) ? `?list=${listId.toLowerCase()}` : '')
+    return demandsPath(org.slug, key, listId && isDocumentId(listId) ? `?list=${listId.toLowerCase()}&view=gaps` : '')
   }
   // RUL-3: rules that wait for the recipient
   if (item.type.startsWith('specs.rule_checks.')) return ruleChecksPath(org.slug, key)

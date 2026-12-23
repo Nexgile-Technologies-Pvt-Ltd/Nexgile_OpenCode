@@ -2103,7 +2103,8 @@ the same as a chat that is not there, to project members, admins and other organ
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
-  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list` or `builtin/parity`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list`, `builtin/parity` or
+  `builtin/missing-topics`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
@@ -3022,7 +3023,7 @@ nothing that restores, compares or approves can find one. Forced row-level secur
   (`knowledge/connectors/connector.ts`); `knowledge/connectors/versions.ts` reads the lists of Microsoft Graph
   (`driveItem` versions) and Confluence Cloud (REST v2). The source is asked between two transactions, never inside one.
 - **What reads the entries.** `takenOverUntil(tx, documentIds, until)`: a release's export (`releases/export.ts`), and
-  the auditor's export once it is there (SCP-7). When a document that a release holds is purged, its entries move to the
+  the auditor's export (SCP-7, `controls/auditor-export.ts`). When a document that a release holds is purged, its entries move to the
   kept document (`releases/hold.ts`).
 - **Activity and audit.** `specs.past_version.taken_over` (origin, how many, whether names were left out) and
   `specs.past_version.removed`, through `recordSpecsEvent`; the project event `document.past_versions_changed`. Never a
@@ -3367,7 +3368,7 @@ of a project come from `demand_list_heads`. Tests: `contract-scope.integration.t
 
 ### Controls of a regulation
 
-`src/specs/controls/` (SCP-7, #1057; migration `0263_controls.sql`; guide [docs/specs/controls.md](../../docs/specs/controls.md)):
+`src/specs/controls/` (SCP-7, #1057, #1058; migrations `0263_controls.sql`, `0276_control_matrix.sql`; guide [docs/specs/controls.md](../../docs/specs/controls.md)):
 the state of each demand of a list of the kind `regulation`, worked out when it is asked and stored nowhere as the truth.
 Routes `SPECS_CONTROL_ROUTES`; kill switch `specs.controls`.
 
@@ -3380,6 +3381,11 @@ Routes `SPECS_CONTROL_ROUTES`; kill switch `specs.controls`.
   `requireOwnList`**, which refuses a project that only uses it.
 - `follow.ts` is the job `specs.controls.follow` (every 15 minutes): what a control was last seen in (`control_states`), and one
   notice `specs.controls.went_back` for a person and a list.
+- `frozen.ts` records the lists and their controls when a whole project is frozen (`spec_release_records`); `auditor-export.ts` makes
+  the Word file and the CSV from that record alone, so the same release always gives the same bytes: the Word file has the time of the
+  freeze as its own (`DocFileHead.madeAt`). **What the files need must be recorded at the freeze**, never read when they are made.
+- `demands/links.ts` `sentenceOf` looks up the sentence an agent quotes for a whole requirement or a section, and refuses one that does
+  not stand there.
 
 ### Change requests
 
@@ -3814,6 +3820,28 @@ in the app's form and here.
 The targets of a document are only in its text (`@nexgile/spec-model/quality-targets` reads them), so there is no second
 copy to keep in step. The MCP tools are `src/mcp/tools/{list-quality-questions,suggest-quality-targets}.ts`; both write
 and read through `@nexgile/spec-editor/quality-section`, as the app does.
+
+## Missing topics
+
+`src/specs/topics/` (SCP-12, #1063; migration `0275_missing_topics.sql`): which topics a project's documents speak of
+([docs/specs/missing-topics.md](../../docs/specs/missing-topics.md)). The product's topics are
+`@nexgile/spec-model/topic-catalogue`; the tables hold what the agent found and people said of a project's
+(`project_topics`, `project_topic_checks`) and the topics an organisation added (`organization_topics`).
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/topics` | `specs.document.read` | Where the words of a covered topic stand is worked out at each read |
+| `PUT …/topics` | `specs.document.edit` | The kinds of system; the agent keeps to them |
+| `PUT` and `DELETE …/topics/:topic/excluded` | `specs.document.edit` | Not relevant and why (409 `stale_revision` when somebody gave another reason first); back again |
+| `PUT …/topics/:topic/point` | `specs.document.edit` | 400 `validation_failed` for a number that is no open point of the project |
+| `GET /api/v1/orgs/:orgId/spec-topics` | member | `enabled` is the kill switch `specs.missing_topics` |
+| `POST …/spec-topics`, `PUT` and `DELETE …/:topicId` | `org.update` | 422 `limit_reached` past 50; 409 `stale_revision` |
+
+- **The agent finds, the server checks** (`judge.ts`, without a database, so the skill harness runs the same code):
+  `list_topics` gives it each topic with the passages that have its words, and `record_topics` refuses a covered topic whose
+  words are not in the document, one that a person took out, and one that is none of the project's kind.
+- **Events**: `specs.topics.checked` (counts), `specs.topics.systems_set`, `specs.topic.{excluded,included,point_set}`, all sent
+  as `topics.changed`; an organisation's own topics are in the audit log only (`specs.own_topic.*`).
 
 ## Terms
 
@@ -4793,6 +4821,36 @@ requirement. Nexgile only reads in Figma, but for the webhook that it makes ther
   webhook), `frames-agent.integration.ts`, `test/skill-harness/frames.test.ts` (a missing state, a field nobody names), and in the
   browser `apps/web/e2e/specs/specs-figma-frames.e2e.ts`. `test/fakes/fake-figma.ts` answers in Figma's published shapes
   (`test/fake-documents-shapes.test.ts`).
+
+## Publishing approved specs
+
+SRC-17 (#920): `src/specs/publishing`, migration `0277_publishing.sql`. The approved version of a spec as pages in one space of Confluence, or as
+PDFs in one folder of SharePoint. It is the only code here that writes documents at a customer's. For people:
+[docs/specs/publishing.md](../../docs/specs/publishing.md).
+
+- **A place to publish to** (`publish_targets`, in the API a target; `target-store.ts`, `targets.ts`) is no connection. Its credential is encrypted with the
+  organisation's key as a connection's is, under a label of its own, and is used through the same session, address rules and made-up hosts
+  (`knowledge/connections/`). `specs.publishTargets.*` need `knowledge.connect`.
+- **It may write there and nowhere else** (`check.ts`): Confluence Cloud answers what an account may do in each space; a Data Center is asked for
+  a page without a title in each space, which it never makes; an app of SharePoint is refused with a permission for every site, and tried on
+  the sites that the organisation's connections know, since nobody can ask which sites an app was let into. A credential that sees more than
+  500 spaces is refused, because nothing could be said about the rest. The check runs before anything is stored, on **Check now**, and before the
+  first publication of a day.
+- **What is due** (`job.ts`, `spec_publications`): `onSpecsActivity` marks a spec after an approval or a reopened phase; `specs.publish.run` (every
+  15 seconds) takes what is due under a lease. What may pass is tried 6 times; a 429 makes the whole target wait.
+- **What is written** (`content.ts`): for each phase the revision of its newest approval, never the text of now, with the pictures of the project's own
+  attachments, through the file maker (`src/doc-files`, operation `pages`: `storage.ts` for Confluence's storage format, or a PDF). A page contains no
+  comment, suggestion or name of a person. Nothing a document says becomes an element or a macro there: each text is escaped.
+- **Pages** (`publish.ts`, `published_pages`): a page is made with its first lines, its id is stored, then the texts are written with their links.
+  Only what changed is written (`content_hash`, `external_version`), and only by an id that was stored. A page that is gone fails with
+  `page_deleted`, until somebody asks for a new one. A title that is taken there gets a number.
+- **Limited sources** (`limitedSources` in `store.ts`): a spec with a source that only some people can read asks an Admin first. The yes is stored as a
+  digest of exactly these sources.
+- **Not copied back**: `knowledge/connectors/source-nodes.ts` leaves out what `published_pages` names, on the same system (`systemOf`).
+- **Kill switch** `specs.publishing` (default on; nothing is published before a place is added). Audit: `specs.publishing.*`. Metric: `spec_publications_total{result}`.
+  No title, name, address or text is in a log line, an audit row or a label.
+- **Tests**: `publishing/__tests__/places.test.ts` (the checks), `publishing.integration.ts` (routes, roles, the job, on the made-up systems of
+  `test/fakes/`), `doc-files/__tests__/storage.test.ts` (the storage format), and in the browser `apps/web/e2e/specs/specs-publishing.e2e.ts`.
 
 ## Search
 

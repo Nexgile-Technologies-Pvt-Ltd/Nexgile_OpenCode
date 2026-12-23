@@ -20,6 +20,7 @@ import {
   AGENT_CHAT_REPOSITORY_TEMPLATES_LINE,
   AGENT_CHAT_TERMS_READ_LINE,
   AGENT_CHAT_TERMS_TOOL_LINE,
+  AGENT_CHAT_TOPICS_TOOL_LINE,
   AGENT_CHAT_ASK_FIRST_DOCUMENTS,
   AGENT_CHAT_WRITE_LIMITS,
   AGENT_CHAT_ANSWER_QUOTE_CHARS,
@@ -638,6 +639,13 @@ describe('buildAgentChatInstructions', () => {
     for (const on of [input({ ruleFilesAvailable: true, repositories }), input({ writesAvailable: true, ruleFilesAvailable: true, repositories })]) expect(buildAgentChatInstructions(on)).toContain(AGENT_CHAT_RULE_FILES_LINE);
     expect(AGENT_CHAT_RULE_FILES_LINE).toContain('instead of reading the XML with your file tools');
     for (const off of [input({ repositories }), input({ ruleFilesAvailable: false, repositories }), input({ ruleFilesAvailable: true, repositories: [] }), input({ ruleFilesAvailable: true, repositories, toolsAvailable: false })]) expect(buildAgentChatInstructions(off)).not.toContain('read_code_file_as_rules');
+  });
+
+  it('SCP-12: the check for missing topics is named in a turn that may write, while it is on; nothing missing is made up, and nothing a person took out is asked again', () => {
+    expect(buildAgentChatInstructions(input({ writesAvailable: true, topicsAvailable: true }))).toContain(AGENT_CHAT_TOPICS_TOOL_LINE);
+    expect(AGENT_CHAT_TOPICS_TOOL_LINE).toContain('Never ask again about a topic that a person called not relevant');
+    expect(AGENT_CHAT_TOPICS_TOOL_LINE).toContain('never fill a missing one with a rule of your own');
+    for (const off of [input({ writesAvailable: true }), input({ topicsAvailable: true }), input({ writesAvailable: true, topicsAvailable: true, toolsAvailable: false })]) expect(buildAgentChatInstructions(off)).not.toContain('list_topics');
   });
 
   it('IMP-1: what a spec touches is read while it is on, in every turn with tools; the agent explains, and never adds, removes or marks', () => {
