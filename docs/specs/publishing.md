@@ -70,11 +70,43 @@ these sources. When another limited source is added later, Nexgile asks again.
 | "Somebody has the file open there.", "It did not answer.", "It asked Nexgile to wait." | Nothing: it is tried again by itself, and the page says when. |
 | "A document is too large for a page there." | Confluence takes 5 MB of text. Split the document. |
 
-**Somebody edited a page there.** The next approval writes over it. The history of the page in Confluence, or of the file in SharePoint,
-keeps what they wrote.
+**Somebody edited a page there.** In Confluence, what they changed comes back ([below](#when-somebody-edits-a-page-in-confluence)). A
+PDF in SharePoint is written over at the next approval; the history of the file keeps what they had.
 
 **A connection to the same space** does not copy these pages back into Nexgile: they are not offered as knowledge, and an agent does not take
 them for a source.
+
+## When somebody edits a page in Confluence
+
+A page says "Do not edit here", and people do it all the same: they mend a number where they read it. Nexgile brings what they changed
+back to the document, where it can be decided (SRC-18). It looks before each publication and once a day.
+
+- **A change is a suggestion** at its paragraph, line of a list or cell of a table, with the note "Edited in Confluence, by someone in
+  Confluence" and a link to the page. Confluence knows who it was; Nexgile does not take the name over.
+- **In an approved document it is a comment** at the paragraph, because people agreed to that text. It says what the page said and what
+  it says now. Open the phase again, and the comment becomes a suggestion within a minute. Or resolve it, and the approved text stays.
+- **What has no place in the document is one comment on it** that quotes the changes: the paragraph is gone from the document, or somebody
+  changed the title, the lines above the text, or the page of the spec.
+- **Only text counts.** Bold, panels, moved or split paragraphs, pictures and comments in Confluence bring nothing back.
+
+Until all of it is decided, nothing of the spec is published, and the page of the spec says how many changes wait. Then:
+
+| You | The page in Confluence |
+| --- | --- |
+| accept the suggestion | keeps what they wrote. The next approval publishes the document with the change in it. |
+| reject it, or resolve the comment | goes back to the approved text within a minute |
+| accept some and reject others | goes back to the approved text; the next approval brings what you accepted |
+| do nothing for 14 days | goes back to the approved text. The suggestions and comments stay in the document. |
+
+When they take their change back in Confluence, the suggestion or comment goes, too. When they make the same change again after you
+rejected it, you are asked again.
+
+At most 50 changes of a page become suggestions at once, and 20 get a comment at their paragraph. One more comment quotes 8 of the others, and
+says how many there are. A text that looks like a password, a key or personal data that your organisation wants nowhere is not shown in
+a comment: it says to look into the history of the page.
+
+The suggestions and comments need a person behind them, whom Nexgile keeps in its records but does not show as their author: whoever chose where the project
+publishes, or else who made the project, or an Owner of the organisation.
 
 ## Stopping it
 
@@ -94,7 +126,7 @@ The pages stay in all three cases. Nexgile never deletes a page there; whoever l
 | `PUT …/publish-targets/:targetId/credential` | another credential, which is tried first |
 | `DELETE …/publish-targets/:targetId` | the credential goes, and the projects publish nowhere |
 | `GET`, `PUT /api/v1/orgs/:orgId/spec-projects/:projectId/publishing` | `{ targetId, specs: "all" or "chosen", timeZone }`; the answer has the specs that somebody should look at |
-| `GET /api/v1/orgs/:orgId/specs/:specId/publication` | the state, the pages with their versions, and `allowed` |
+| `GET /api/v1/orgs/:orgId/specs/:specId/publication` | the state, the pages with their versions, and `allowed`. State `edited`: `edits` has how many changes in Confluence wait for a decision (`open`), and until when (`until`) |
 | `POST …/publication` | **Publish**, **Try again**; `{ acceptLimitedSources }` with the number that the person read. 409 `conflict` with `details.reason`: `no_target`, `nothing_approved`, `sources_changed` |
 | `DELETE …/publication` | **Stop publishing** |
 
@@ -107,12 +139,19 @@ These take a session, not an API token. A place is tried at most 60 times an hou
   may pass is tried up to 6 times, later each time. A 429 stops everything to that place for as long as `Retry-After` says.
 - **Only what changed is written.** Each page's id and a digest of what was written are stored in `published_pages`; Nexgile changes a page
   only by an id that the document system answered when Nexgile made it. It never looks for a page by its title to write into it.
-- **The rights are looked at again** once a day, before the first publication to a place.
-- **Look at the specs**, as the organisation: `select spec_id, state, problem, due_at, failures from spec_publications;`. Do not copy titles
-  or addresses into a ticket.
+- **The rights are looked at again** once a day, before the first publication to a place, or before its pages are looked at.
+- **What was changed there** (SRC-18): before each publication, and once a day (`look_at`), the job reads the version of each page. When
+  it is another one than ours, it reads both versions and compares their text in the file maker's process (60 seconds and 768 MB at most).
+  `published_page_edits` has one row for each change, with a hash and the id of its suggestion or comment, and no text. A version with our
+  own message ("Version 12 from Specs") is ours, also when its answer never came. A page that somebody changes in the moment that it is written
+  is not written: Confluence refuses the second of two versions with the same number, and the job looks again.
+- **Look at the specs**, as the organisation: `select spec_id, state, problem, due_at, look_at, failures from spec_publications;`. Do not copy
+  titles or addresses into a ticket. In the state `edited`, `due_at` is the end of the 14 days.
 - **Metric**: `spec_publications_total{result}`. **Log events**: `specs.published`, `specs.publish_failed`, `specs.publish_waiting`,
-  `specs.publish_target_failing`, `specs.publish_target_added`, `specs.publish_target_refused`, `specs.publish_check_failed`, `specs.publish_run`. They
+  `specs.publish_target_failing`, `specs.published_page_edited`, `specs.published_page_overdue` (written over after 14 days),
+  `specs.published_pages_unread` (the daily look failed; it is made again the next day), `specs.publish_target_added`, `specs.publish_target_refused`, `specs.publish_check_failed`, `specs.publish_run`. They
   hold ids, counts and words of ours only.
-- **The kill switch** is `specs.publishing` ([kill-switches.md](../runbooks/kill-switches.md#specspublishing)).
+- **The kill switches** are `specs.publishing` ([kill-switches.md](../runbooks/kill-switches.md#specspublishing)), and
+  `specs.published_edits` for what comes back from Confluence alone ([kill-switches.md](../runbooks/kill-switches.md#specspublished_edits)).
 - **Try it on your machine**: the local stack has a made-up Confluence and SharePoint ([local-stack.md](../cloud/local-stack.md)).
   `curl http://127.0.0.1:4140/_dev` says under `publisher` which token and space, or which app and folder, to enter.

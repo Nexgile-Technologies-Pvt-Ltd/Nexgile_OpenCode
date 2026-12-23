@@ -97,14 +97,16 @@ export async function specPublication(tx: OrgTx, spec: Spec, { manage, enabled, 
   if (!(row?.wanted ?? set.specs === 'all')) return { ...about, state: 'off', ...nothing, publishedAt: row?.publishedAt?.toISOString() ?? null }
   // the approval is there before the job that marks the spec
   if (!row) return { ...about, state: (await wasApproved(tx, spec.id)) ? 'waiting' : 'nothing', ...nothing }
+  const open = row.state === 'edited' ? await openEditsOf(tx, target.id, spec.id) : 0
   return {
     ...about,
-    state: row.state,
+    // everything was decided, and the job comes by soon
+    state: row.state === 'edited' && open === 0 ? 'waiting' : row.state,
     problem: row.problem,
     targetProblem: row.targetProblem,
     nextTryAt: row.state === 'failed' ? (row.dueAt?.toISOString() ?? null) : null,
     limitedSources: row.state === 'asks' ? Number(row.limitedSources) : 0,
-    edits: row.state === 'edited' && row.dueAt ? { open: await openEditsOf(tx, target.id, spec.id), until: row.dueAt.toISOString() } : null,
+    edits: open > 0 && row.dueAt ? { open, until: row.dueAt.toISOString() } : null,
     publishedAt: row.publishedAt?.toISOString() ?? null,
   }
 }

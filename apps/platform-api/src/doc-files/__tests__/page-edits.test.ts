@@ -104,6 +104,16 @@ describe('a change of the text', () => {
     expect(told(pageEdits('<p>One</p>', '<p>Zero</p><p>One</p>'))).toEqual([' + Zero'])
   })
 
+  test('one that shares only a word or two with the old one is another paragraph, told as one change', () => {
+    const page = '<p>First.</p><p>A refund is paid within 5 days, to the same card.</p><p>Last.</p>'
+    expect(between(page, ['<p>A refund is paid within 5 days, to the same card.</p>', '<p>Nobody pays for the parcel.</p><p>Not in July.</p>'])).toEqual([
+      'A refund is paid within 5 days, to the same card.: A refund is paid within 5 days, to the same card. > Nobody pays for the parcel.',
+      'A refund is paid within 5 days, to the same card. + Not in July.',
+    ])
+    // cut short, most of what is left was there before
+    expect(between(page, ['A refund is paid within 5 days, to the same card.', 'A refund is paid.'])).toEqual(['A refund is paid within 5 days, to the same card.: paid within 5 days, to the same card. > paid.'])
+  })
+
   test('a changed paragraph beside new ones and beside ones that are gone', () => {
     expect(between(SHOP, ['<p>A customer pays within 30 days.</p>', '<p>First of all.</p><p>A customer pays within 45 days.</p>'])).toEqual(['Payments + First of all.', 'A customer pays within 30 days.: 30 > 45'])
     expect(between(SHOP, ['<p>A customer pays within 30 days.</p><p>Reminders go out by email. The second one names a fee of 5 EUR.</p>', '<p>Reminders go out by email. The second one names a fee of 9 EUR.</p>'])).toEqual([

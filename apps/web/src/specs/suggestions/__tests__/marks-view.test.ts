@@ -72,6 +72,8 @@ describe('who a suggestion is from', () => {
     expect(suggestionAuthorLabel(record('a', { sourceRef: { wordAuthor: 'Bob' } }), t)).toBe('Ben, from Bob in Word')
     expect(suggestionAuthorLabel(record('a', { source: 'agent' }), t)).toBe('the spec agent')
     expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { automationName: 'Nightly' } }), t)).toBe('automation Nightly')
+    // SRC-18: nobody of the organisation wrote it
+    expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { automationName: 'Confluence', publishedPage: true } }), t)).toBe('someone in Confluence')
     // SAG-06: a drift check names its pull request
     expect(suggestionAuthorLabel(record('a', { source: 'automation', sourceRef: { automationName: 'Drift check', driftCheckId: 'd1', prNumber: '12' } }), t)).toBe('the drift check on #12')
     expect(suggestionAuthorLabel(record('a', { source: 'automation' }), t)).toBe('an automation')

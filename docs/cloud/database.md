@@ -1300,6 +1300,12 @@ The base tables:
   connected repository that are watched with the commit of the last look, and `release_fixes`, the changes on them that the default branch does not
   have: one row for each change of a repository (`change_key`), with hashes of the changed lines and never the code. Both are on the tenant
   convention and have `area_limit`: a person with a part of the project sees none of them. Expand only.
+- `0308_published_page_edits.sql` (SRC-18, [../specs/publishing.md](../specs/publishing.md#when-somebody-edits-a-page-in-confluence)) adds
+  `published_page_edits` on the tenant convention: one row for each change that somebody made in the text of a published page, with a hash of it
+  and the suggestion or comment that it became; never the text. It adds `published_pages.seen_version`, `spec_publications.look_at` (when the pages are
+  looked at next) and the state `edited`. Specs that are published already are looked at in the course of a day. Expand only.
+- `0309_published_page_looks_index.sql` (SRC-18) builds the index over `look_at`, and the one over the specs that wait for a decision,
+  concurrently.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

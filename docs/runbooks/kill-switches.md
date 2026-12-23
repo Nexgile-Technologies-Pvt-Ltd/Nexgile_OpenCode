@@ -1976,6 +1976,17 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.publishing`, then `set specs.publishing --enabled true`. What was approved meanwhile is
   published within a minute. Guide: [../specs/publishing.md](../specs/publishing.md).
 
+### specs.published_edits
+
+- **When**: bringing back what people change in published pages of Confluence (SRC-18) misbehaves: it suggests what nobody changed, floods
+  documents with suggestions or comments, holds publications back for no reason, or reads the customer's Confluence too often.
+- **What stops**: nobody looks for changes there, and no spec waits for a decision. **The next publication writes over what people
+  changed there**, as it did before SRC-18. The history of the page in Confluence keeps it. Publishing itself goes on.
+- **What people see**: a spec that waited for a decision is published when the last change is decided, or its 14 days are over.
+- **What stays**: the suggestions and comments that were made. People decide them like any others.
+- **Command and back on**: `kill specs.published_edits`, then `set specs.published_edits --enabled true`. Changes that were not
+  written over meanwhile are found within a day. Guide: [../specs/publishing.md](../specs/publishing.md#when-somebody-edits-a-page-in-confluence).
+
 ### specs.config_tables
 
 - **When**: configuration tables (DBR-2) misbehave: an import marks rules that nothing changed for, a file that is read

@@ -159,6 +159,30 @@ function hunksOf(a: readonly Word[], b: readonly Word[]): Hunk[] | null {
   return hunks
 }
 
+/**
+ * Two paragraphs that share only a few words here and there are two different paragraphs: those words do not count as
+ * unchanged. A paragraph that was cut short, split or joined keeps most of its words in one of the two texts.
+ */
+function plain(a: readonly Word[], b: readonly Word[], hunks: readonly Hunk[]): Hunk[] {
+  const kept: Array<[i: number, j: number]> = []
+  let [i, j] = [0, 0]
+  for (const [i1, i2, , j2] of [...hunks, [a.length, a.length, b.length, b.length] as const]) {
+    for (; i < i1; i++, j++) kept.push([i, j])
+    ;[i, j] = [i2, j2]
+  }
+  const count = (blocks: readonly number[]) => blocks.reduce((n, block) => n.set(block, (n.get(block) ?? 0) + 1), new Map<number, number>())
+  const [allA, allB] = [count(a.map((w) => w.block)), count(b.map((w) => w.block))]
+  const [keptA, keptB] = [count(kept.map(([x]) => a[x]!.block)), count(kept.map(([, y]) => b[y]!.block))]
+  const share = (part: Map<number, number>, all: Map<number, number>, block: number) => part.get(block)! / all.get(block)!
+  const out: Hunk[] = []
+  let [x, y] = [0, 0]
+  for (const [i1, j1] of [...kept.filter(([p, q]) => Math.max(share(keptA, allA, a[p]!.block), share(keptB, allB, b[q]!.block)) >= LIKE), [a.length, b.length] as const]) {
+    if (i1 > x || j1 > y) out.push([x, i1, y, j1])
+    ;[x, y] = [i1 + 1, j1 + 1]
+  }
+  return out
+}
+
 /** Whether two changes, and what lies between them, are in one block of each text. */
 function together(a: readonly Word[], b: readonly Word[], x: Hunk, y: Hunk): boolean {
   const same = (words: readonly Word[], from: number, to: number) => words[from]!.block === words[to - 1]!.block
@@ -220,7 +244,7 @@ class Comparison {
       this.more += Math.max(before.length, after.length)
       return
     }
-    for (const hunk of joined(a, b, hunks)) this.hunk(a, b, hunk, behind)
+    for (const hunk of joined(a, b, plain(a, b, hunks))) this.hunk(a, b, hunk, behind)
   }
 
   private hunk(a: readonly Word[], b: readonly Word[], [i1, i2, j1, j2]: Hunk, behind: number): void {

@@ -15,7 +15,7 @@ const PLACE = { id: '00000000-0000-4000-8000-000000000001', kind: 'confluence_cl
 const DOCUMENT = { kind: 'requirements', title: 'Pay by card: Requirements', url: 'https://fabrikam.atlassian.net/wiki/spaces/SPECS/pages/7', version: 12, approvedAt: '2026-12-22T09:00:00.000Z', approvals: 2, newerVersion: false } as const
 const publication = (over: Partial<SpecPublication> = {}) => {
   const value = SpecPublication.parse({
-    enabled: true, target: PLACE, state: 'published', problem: null, targetProblem: null, nextTryAt: null, limitedSources: 0, url: 'https://fabrikam.atlassian.net/wiki/spaces/SPECS/pages/6', publishedAt: '2026-12-22T09:01:00.000Z',
+    enabled: true, target: PLACE, state: 'published', problem: null, targetProblem: null, nextTryAt: null, limitedSources: 0, edits: null, url: 'https://fabrikam.atlassian.net/wiki/spaces/SPECS/pages/6', publishedAt: '2026-12-22T09:01:00.000Z',
     documents: [DOCUMENT], allowed: ['publish'], ...over,
   })
   if (!isShown(value)) throw new Error('nothing is shown')
@@ -65,6 +65,14 @@ describe('the line on the page of a spec', () => {
     expect(textOf(line({ state: 'asks', limitedSources: 3 }))).toContain('3 sources of this spec')
   })
 
+  test('SRC-18: somebody changed a page there: how many changes wait, and until when', () => {
+    const one = line({ state: 'edited', edits: { open: 1, until: '2027-01-06T09:00:00.000Z' } })
+    expect(textOf(one)).toContain('Somebody changed a page in Approved specs. Nothing is published before that is decided.')
+    expect(textOf(one)).toContain('1 change waits as a suggestion or a comment in the documents of this spec. Without a decision, the page goes back to the approved text on Jan 6, 2027.')
+    expect(textOf(line({ state: 'edited', edits: { open: 1200, until: '2027-01-06T09:00:00.000Z' } }))).toContain('1,200 changes wait as suggestions or comments')
+    expect(line()).not.toContain('data-publication-edits')
+  })
+
   test('the buttons of an Admin in each state; nobody else has one; with the switch off only stopping is left', () => {
     const of = (state: PublicationState, over: Partial<SpecPublication> = {}) => buttons(line({ state, ...(state === 'failed' ? { problem: 'refused' } : {}), ...over }))
     expect(Object.fromEntries(PUBLICATION_STATES.map((state) => [state, of(state)]))).toEqual({
@@ -72,6 +80,7 @@ describe('the line on the page of a spec', () => {
       nothing: ['stop: Stop publishing'],
       waiting: ['stop: Stop publishing'],
       published: ['publish: Publish now', 'stop: Stop publishing'],
+      edited: ['stop: Stop publishing'],
       asks: ['publish: Publish it anyway', 'stop: Stop publishing'],
       failed: ['publish: Try again', 'stop: Stop publishing'],
     })
@@ -105,8 +114,8 @@ describe('the settings of a project', () => {
   })
 
   test('name the specs that somebody should look at, with a link to each', () => {
-    const html = now({ toLookAt: 25, attention: [{ slug: 'pay', title: '<b>Pay</b>', state: 'failed' }, { slug: 'refund', title: 'Refunds', state: 'asks' }] })
-    for (const part of ['25 specs to look at', 'Refunds', en(ATTENTION_KEYS.failed), en(ATTENTION_KEYS.asks), 'These are the newest 2.']) expect(textOf(html)).toContain(part)
+    const html = now({ toLookAt: 25, attention: [{ slug: 'pay', title: '<b>Pay</b>', state: 'failed' }, { slug: 'refund', title: 'Refunds', state: 'asks' }, { slug: 'post', title: 'Post', state: 'edited' }] })
+    for (const part of ['25 specs to look at', 'Refunds', en(ATTENTION_KEYS.failed), en(ATTENTION_KEYS.asks), en(ATTENTION_KEYS.edited), 'These are the newest 3.']) expect(textOf(html)).toContain(part)
     expect(html).toContain('href="/s/pay"')
     expect(html).not.toContain('<b>Pay')
   })

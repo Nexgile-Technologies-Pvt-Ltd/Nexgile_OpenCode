@@ -27,7 +27,7 @@ import type { ReturnedBlock, ReturnedChange } from '../../doc-files/word-returne
 import { ApiError } from '../../http/errors.ts'
 import { readLiveDocument } from '../collab/service.ts'
 import { checkBody, insertThread, resolveAnsweredThread, type CommentsEnv } from '../comments.ts'
-import { anchorOf, ownSuggestionId, quotable, suggestChange, textRange, type ChangeTarget, type NewBlock, type PlacedAnchor, type PlacedChange } from '../doc-files/placed-changes.ts'
+import { anchorOf, atEdge, ownSuggestionId, quotable, suggestChange, textRange, type ChangeTarget, type NewBlock, type PlacedAnchor, type PlacedChange } from '../doc-files/placed-changes.ts'
 import { Places } from '../doc-files/returned-places.ts'
 import type { Translate } from '../doc-files/words.ts'
 import { withdrawSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
@@ -65,11 +65,8 @@ export interface Looked {
   comments: number
 }
 
-/** Changes of one page that become suggestions of their own, or comments at their paragraph; the rest is one comment. */
-const SUGGESTIONS = 50
-const COMMENTS = 20
-/** Changes that one comment quotes, and the characters of each. */
-const QUOTES = 8
+/** Changes of one page that become suggestions of their own, or comments at their paragraph, in one look; the rest is one comment, which quotes some. */
+export const PAGE_EDITS_TOLD = { suggestions: 50, comments: 20, quotes: 8 } as const
 const QUOTE_CHARS = 200
 const DAY_MS = 86_400_000
 
@@ -112,7 +109,9 @@ export class PublishedEdits {
     const { inTx } = this
     const changed = pages.filter(({ row, there }) => row.contentHash !== null && row.externalVersion !== String(there.version) && !isOurs(this.t, there.message))
     const keep = new Set<string>()
-    let [waits, decided, overdue]: [Date | null, boolean, number] = [null, false, 0]
+    let waits = null as Date | null
+    let decided = false
+    let overdue = 0
     for (const page of changed) {
       const { row, phase } = page
       const { known, approved } = await inTx('edits', async (tx) => ({ known: await editsOf(tx, [row.id]), approved: phase === null || (await isApproved(tx, phase.documentId)) }))
@@ -213,19 +212,20 @@ export class PublishedEdits {
   private async place(documentId: string, published: readonly string[], edits: readonly Edit[]): Promise<(Spot | null)[]> {
     const read = this.env.edits.suggestions.readLiveDocument ?? readLiveDocument
     const found = await read(this.task.orgId, documentId, ({ doc, adapter, kind }) => {
-      const own = placedTexts(adapter.read(doc, kind))
+      const written = adapter.read(doc, kind)
+      const own = placedTexts(written)
       const live = own.map(squashedPlace)
       const texts = ownTexts(published, live)
       const marks = texts.map(({ text }, place) => ({ document: 0, place, fingerprint: placeFingerprint(text), changed: false }))
       const places = new Places(live, { marks }, 0)
-      const placed = edits.map(({ change }) => change && spotOf(change, places, live, texts, marks))
+      const placed = edits.map(({ change }) => change && spotOf(change, places, live, texts, marks, (index, beside) => atEdge(written, own, index, beside)))
       const anchors = adapter.anchorsAt(doc, kind, placed.flatMap((p) => (p ? [p.range, p.words, p.whole] : [])))
       let next = 0
       return placed.map((p): Spot | null => {
         if (!p) return null
         const [range, words, whole] = [anchors[next++]!, anchors[next++]!, anchors[next++]!]
         const { index } = p
-        const target = { block: { text: own[index]!.text, index, topLevel: own[index]!.topLevel }, around: anchorOf(whole) }
+        const target = { block: { text: own[index]!.text, index, topLevel: own[index]!.topLevel }, around: anchorOf(whole), outside: true }
         return { at: anchorOf(words), suggestion: p.change && { change: { ...p.change, anchor: anchorOf(range) }, target } }
       })
     })
@@ -237,7 +237,7 @@ export class PublishedEdits {
     const loose: Edit[] = []
     let [suggested, commented] = [0, 0]
     for (const { edit, spot } of edits) {
-      if (!approved && spot?.suggestion && suggested < SUGGESTIONS) {
+      if (!approved && spot?.suggestion && suggested < PAGE_EDITS_TOLD.suggestions) {
         const suggestionId = await this.suggest(page, url, edit, spot.suggestion)
         if (suggestionId) {
           await this.inTx('edit_found', (tx) => insertEdits(tx, page.row.id, [{ key: edit.key, suggestionId, threadId: null }], new Date(this.env.now())))
@@ -245,7 +245,7 @@ export class PublishedEdits {
           continue
         }
       }
-      if (spot && commented < COMMENTS) {
+      if (spot && commented < PAGE_EDITS_TOLD.comments) {
         await this.comment(page, url, [edit], spot.at, approved && spot.suggestion !== null)
         commented++
       } else loose.push(edit)
@@ -277,10 +277,10 @@ export class PublishedEdits {
     const actor = await this.actor(page.row)
     const documentId = this.documentOf(page)
     const date = dayOf(new Date(found.getTime() + PUBLISHING_LIMITS.editDays * DAY_MS), this.task.subject)
-    const quoted = edits.filter((e) => e.said.what !== 'more').slice(0, QUOTES)
+    const quoted = edits.filter((e) => e.said.what !== 'more').slice(0, PAGE_EDITS_TOLD.quotes)
     const more = edits.length - quoted.length + edits.reduce((n, e) => n + (e.said.what === 'more' ? e.said.count - 1 : 0), 0)
     const bodyOf = (quotes: readonly string[]) =>
-      [t('specs.publishing.edits.note'), ...quotes, ...(more > 0 ? [t('specs.publishing.edits.more', { count: more, number: String(more) })] : []), t(reopen ? 'specs.publishing.edits.reopen' : 'specs.publishing.edits.byHand', { date }), ...(url ? [url] : [])]
+      [t('specs.publishing.edits.note'), ...quotes, ...(more > 0 ? [t(quotes.length > 0 ? 'specs.publishing.edits.more' : 'specs.publishing.edits.many', { count: more, number: more.toLocaleString('en-GB') })] : []), t(reopen ? 'specs.publishing.edits.reopen' : 'specs.publishing.edits.byHand', { date }), ...(url ? [`[${t('specs.publishing.edits.open')}](${url.replaceAll('(', '%28').replaceAll(')', '%29')})`] : [])]
         .join('\n')
         .replace(COMMENT_MENTION, '@$1')
     const write = (body: string) =>
@@ -422,7 +422,7 @@ interface PlacedEdit {
 }
 type Range = { from: number; to: number }
 
-function spotOf(edit: NonNullable<Edit['change']>, places: Places, live: readonly PlacedText[], texts: ReadonlyArray<{ text: string; before: number }>, marks: readonly Mark[]): PlacedEdit | null {
+function spotOf(edit: NonNullable<Edit['change']>, places: Places, live: readonly PlacedText[], texts: ReadonlyArray<{ text: string; before: number }>, marks: readonly Mark[], edge: (index: number, beside: 'after' | 'before') => boolean): PlacedEdit | null {
   const at = (block: number, change: Pick<ReturnedChange, 'kind' | 'paragraph'>, from: number, to: number) => {
     const text = texts[block]?.text
     if (text === undefined || from < 0 || to > text.length) return null
@@ -434,12 +434,12 @@ function spotOf(edit: NonNullable<Edit['change']>, places: Places, live: readonl
   }
   const { kind, block } = edit
   if (kind === 'added') {
-    // beside a paragraph that says the same as on the page, and where a paragraph can stand
+    // beside a paragraph that says the same as on the page: behind the whole list or table that ends with it, and not in it
     for (const [beside, paragraph] of [[block, 'after'], [block + 1, 'before']] as const) {
       const near = at(beside, { kind: 'insert', paragraph }, 0, 0)
       if (near?.place !== 'found') continue
       const { index, whole } = near
-      const change = edit.top && near.block.topLevel ? { kind: 'insert' as const, paragraph, text: edit.text, blocks: edit.blocks } : null
+      const change = edit.top && edge(index, paragraph) ? { kind: 'insert' as const, paragraph, text: edit.text, blocks: edit.blocks } : null
       if (change || !edit.top) return { index, range: whole, words: whole, whole, change }
     }
     return null

@@ -106,6 +106,9 @@ describe('who wrote it', () => {
     expect(commentAuthor(comment({ source: 'automation', sourceRef: { automationName: 'Nightly' }, authorUserId: null, authorName: null }), t)).toBe('Automation "Nightly" (runs as Deleted user)')
     expect(commentAuthor(comment({ source: 'automation', sourceRef: { automationName: '夜間 <b>チェック</b> 🚀' } }), t)).toBe('Automation "夜間 <b>チェック</b> 🚀" (runs as Ana Silva)')
     expect(commentAuthor(comment({ source: 'agent' }), t)).toBe("Ana Silva's agent")
+    // SRC-18: a change of the published page; whom the comment stands under did not write it
+    expect(commentAuthor(comment({ source: 'automation', sourceRef: { automationName: 'Confluence', publishedPage: true } }), t)).toBe('Someone in Confluence')
+    expect(commentAuthor(comment({ source: 'person', sourceRef: { publishedPage: true } as never }), t)).toBe('Ana Silva')
     // SGN-3.3: the person who brought it back, and the name in the file as text
     expect(commentAuthor(comment({ sourceRef: { wordAuthor: 'Ben <b>Miller</b>', wordAt: '2026-12-12T23:30:00.000Z' } }), t)).toBe('Ana Silva, from Ben <b>Miller</b> in Word')
     expect(commentAuthor(comment({ sourceRef: { wordAuthor: '' } }), t)).toBe('Ana Silva, from a Word file')

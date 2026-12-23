@@ -22,6 +22,14 @@ export interface ChangeTarget {
   block: { text: string; index: number; topLevel: boolean }
   /** All of its text. */
   around: PlacedAnchor | null
+  /** New paragraphs stand beside the list, the table or the quote that the block is at the end of, and not in it. */
+  outside?: boolean
+}
+
+/** Whether a block is the last, or the first, of the list, the table or the quote that it stands in: `beside` is a place of its own there. */
+export function atEdge(doc: Parameters<typeof placedTexts>[0], blocks: readonly PlacedText[], index: number, beside: 'after' | 'before'): boolean {
+  const top = (i: number) => (blocks[i] ? doc.resolve(blocks[i].positions[0]!).index(0) : null)
+  return top(index) !== top(beside === 'after' ? index + 1 : index - 1)
 }
 
 export interface NewBlock {
@@ -54,15 +62,16 @@ export async function suggestChange(env: SuggestionsEnv, orgId: string, author: 
   const { id, paragraph, text, anchor } = change
   const note = change.note === undefined ? {} : { note: change.note }
   try {
-    if (paragraph && target.block.topLevel) {
+    const outside = target.outside === true && (paragraph === 'after' || paragraph === 'before') ? paragraph : null
+    if (paragraph && (target.block.topLevel || outside)) {
       const made = await createBlockSuggestion(env, author, orgId, documentId, {
         id,
         ...note,
         place: (doc) => {
           // the block, wherever the items before this one moved it
           const near = placedTexts(doc)
-            .map((b, i) => ({ b, away: Math.abs(i - target.block.index) }))
-            .filter(({ b }) => b.topLevel && b.text === target.block.text)
+            .map((b, i, all) => ({ b, away: Math.abs(i - target.block.index), there: b.topLevel || (outside !== null && atEdge(doc, all, i, outside)) }))
+            .filter(({ b, there }) => there && b.text === target.block.text)
             .sort((a, b) => a.away - b.away)[0]
           if (!near) return null
           const at = doc.resolve(near.b.positions[0]!)

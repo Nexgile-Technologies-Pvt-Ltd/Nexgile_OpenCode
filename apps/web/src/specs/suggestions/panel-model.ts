@@ -5,6 +5,7 @@
  */
 import { SUGGESTION_LIMITS, type DecideSuggestionsBody, type DecideSuggestionsResult, type Suggestion, type SuggestionSource } from '@nexgile/platform-client'
 import { fromWord, isFromPage } from '@nexgile/shared/specs/comment-author'
+import { isSafeHref } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 
 /** The badge's word for each source: Person, Spec agent, Automation, MCP, API. */
@@ -34,7 +35,9 @@ export interface SourceBadge {
 export function sourceBadge(record: Pick<Suggestion, 'source' | 'sourceRef'>, t: Translate): SourceBadge {
   const ref = record.sourceRef
   let name: string | null = null
-  if (record.source === 'agent') name = ref.model ?? null
+  // the author says it already: "Someone in Confluence"
+  if (isFromPage(record)) name = null
+  else if (record.source === 'agent') name = ref.model ?? null
   else if (record.source === 'automation') {
     name = driftCheckName(record, t) ?? ref.automationName ?? null
     // AUTO-3: a Test run's suggestion says so beside the automation's name
@@ -194,6 +197,13 @@ export function decidedWords(record: Pick<Suggestion, 'status' | 'decidedByName'
     default:
       return t('specs.suggestions.panel.pending')
   }
+}
+
+/** The note of a suggestion; the address of the published page that it came from (SRC-18), on a line of its own, is a link. */
+export function noteOf(record: Pick<Suggestion, 'source' | 'sourceRef' | 'note'>): { note: string; pageHref: string | null } {
+  const note = record.note ?? ''
+  const address = isFromPage(record) ? /\n(https?:\/\/\S+)$/.exec(note) : null
+  return address && isSafeHref(address[1]!) ? { note: note.slice(0, address.index), pageHref: address[1]! } : { note, pageHref: null }
 }
 
 /** Texts longer than this are cut in the list (the document holds them whole). */

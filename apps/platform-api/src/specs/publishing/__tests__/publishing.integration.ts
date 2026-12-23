@@ -145,7 +145,10 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect(await publication(spec)).toMatchObject({ state: 'failed', problem: 'page_deleted', nextTryAt: null })
     expect(writes()).toEqual([])
     w.clock.now += 24 * HOUR
-    expect(await run()).toEqual({})
+    // its other pages are looked at once a day all the same (SRC-18)
+    expect(await run()).toEqual({ looked: 1 })
+    expect(await publication(spec)).toMatchObject({ state: 'failed', problem: 'page_deleted', nextTryAt: null })
+    expect(writes()).toEqual([])
 
     for (const who of [P.editor, P.viewer]) expect(errorOf(await call(who, 'POST', publicationPath(spec), {}))[0]).toBe(403)
     expect(good(await call(P.admin, 'POST', publicationPath(spec), {}), 202).body).toMatchObject({ state: 'waiting', problem: null })
@@ -224,7 +227,8 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect((await pages(spec))[1]!.title).toBe(`Pay by card: Requirements (${key})`)
   })
 
-  test('what somebody changed there is written over with the approved text at the next approval', async () => {
+  test('while what is changed there is not brought back, it is written over with the approved text at the next approval', async () => {
+    jobs.edits = false
     await publishing(kind)
     const spec = await newSpec()
     await approve(spec)
@@ -238,6 +242,7 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
   })
 
   test('only a page that says something else now is written, and one that somebody changed there', async () => {
+    jobs.edits = false
     await publishing(kind)
     const spec = await newSpec('Fees', { requirements: TEXT, design: '# Design: Pay\n\n## Overview\n\nThe gate opens at six.\n' })
     await approve(spec)

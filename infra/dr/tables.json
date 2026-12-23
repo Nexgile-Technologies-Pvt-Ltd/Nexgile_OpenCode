@@ -605,6 +605,9 @@
   "publish_targets": {
     "optional": true
   },
+  "published_page_edits": {
+    "optional": true
+  },
   "published_pages": {
     "optional": true
   },

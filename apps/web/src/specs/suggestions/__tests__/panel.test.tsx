@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, NO_FILTER, ofAgentChat, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
+import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, noteOf, NO_FILTER, ofAgentChat, ofDriftCheck, shortText, sourceBadge, type PanelFilter } from '../panel-model'
 import { SuggestionsPanelView, withMarks, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
 const BEN = '01a2273d-97a2-7000-9e62-0000000000b1'
@@ -185,6 +185,27 @@ describe('the pending list', () => {
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [] })} />))).toContain('No pending suggestions.')
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [], status: 'loading' })} />))).toContain('Loading suggestions…')
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [record(1)] })} />))).toContain('1 pending suggestion ')
+  })
+})
+
+describe('SRC-18: a change that somebody made in the published page', () => {
+  const page = 'https://fabrikam.atlassian.net/wiki/spaces/SPECS/pages/7'
+  const changed = (note: string | null) => record(1, { source: 'automation', sourceRef: { automationName: 'Confluence', publishedPage: true }, note })
+
+  test('names nobody of the organisation, and leads to the page', () => {
+    const markup = render(<SuggestionsPanelView {...props({ pending: [changed(`Edited in Confluence, by someone in Confluence.\n${page}`)] })} />)
+    expect(textOf(markup)).toContain('Someone in Confluence')
+    expect(textOf(markup)).toContain('Edited in Confluence, by someone in Confluence. Open the page in Confluence')
+    expect(textOf([...items(markup).values()].join())).not.toContain(record(1).authorName!)
+    expect(textOf(markup)).not.toContain(page)
+    expect(markup).toContain(`<a href="${page}" target="_blank" rel="noopener noreferrer nofollow"`)
+  })
+
+  test('without an address, with one that is no web address, and in the note of anybody else: text', () => {
+    expect(noteOf(changed(null))).toEqual({ note: '', pageHref: null })
+    expect(noteOf(changed('Edited in Confluence.'))).toEqual({ note: 'Edited in Confluence.', pageHref: null })
+    expect(noteOf(changed('Edited.\njavascript:alert(1)'))).toEqual({ note: 'Edited.\njavascript:alert(1)', pageHref: null })
+    expect(noteOf(record(1, { note: `See\n${page}` }))).toEqual({ note: `See\n${page}`, pageHref: null })
   })
 })
 

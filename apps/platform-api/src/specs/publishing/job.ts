@@ -80,6 +80,8 @@ interface Due {
   specId: string
   targetId: string
   checkedAt: Date
+  /** Nothing is to be published: its pages are looked at (SRC-18). */
+  look: boolean
 }
 
 interface Task {
@@ -230,7 +232,7 @@ async function dueSpecs(db: Db, now: Date, leaveOut: readonly string[]): Promise
   return db.system(
     'specs.publications_due',
     (tx) => tx.named('specs.publishing.due')<Due>`
-      select u.org_id as "orgId", u.spec_id as "specId", p.target_id as "targetId", t.last_checked_at as "checkedAt"
+      select u.org_id as "orgId", u.spec_id as "specId", p.target_id as "targetId", t.last_checked_at as "checkedAt", (u.due_at is null or u.due_at > ${now}) as look
       from spec_publications u join publish_projects p on p.org_id = u.org_id and p.project_id = u.project_id join publish_targets t on t.org_id = p.org_id and t.id = p.target_id
         join specs s on s.org_id = u.org_id and s.id = u.spec_id join spec_projects j on j.org_id = u.org_id and j.id = u.project_id join organizations o on o.id = u.org_id
       where (u.due_at <= ${now} or u.look_at <= ${now}) and (u.lease_until is null or u.lease_until <= ${now}) and s.deleted_at is null and j.archived_at is null and o.deleted_at is null and o.suspended_at is null
@@ -267,7 +269,7 @@ export async function publishDueSpecs(deps: PublishJobDeps, ctx: RunContext, run
     for (let specs = targets.shift(); specs; specs = targets.shift()) {
       const [{ orgId, targetId, checkedAt }] = specs as [Due]
       if (ctx.signal.aborted || performance.now() > until) return
-      if (ctx.now().getTime() - checkedAt.getTime() > CHECK_AGAIN_MS) {
+      if (ctx.now().getTime() - checkedAt.getTime() > CHECK_AGAIN_MS && (deps.edits.enabled(orgId) || specs.some((d) => !d.look))) {
         // what it found is stored, and each spec looks there; a place that was removed meanwhile has no specs any more
         await recheck(deps.targets, orgId, targetId).catch((err: unknown) => ctx.log.warn('A place to publish to could not be checked', { event: 'specs.publish_check_failed', org_id: orgId, target_id: targetId, err }))
       }

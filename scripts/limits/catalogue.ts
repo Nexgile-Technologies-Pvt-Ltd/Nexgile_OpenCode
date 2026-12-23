@@ -220,6 +220,8 @@ import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/clas
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
 import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/routes.ts'
+import { PAGE_EDIT_LIMITS } from '../../apps/platform-api/src/doc-files/page-edits.ts'
+import { PAGE_EDITS_TOLD } from '../../apps/platform-api/src/specs/publishing/edits.ts'
 import { PUBLISH_TARGET_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/publishing/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
@@ -1544,6 +1546,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there', key: 'place to publish to', limit: num(PUBLISHING_LIMITS.spacesLookedAt), window: '—', over: 'the credential is refused (`too_many_places`)', owner: 'SRC-17' },
     { what: 'A page that is published in Confluence', key: 'document', limit: bytes(PUBLISHING_LIMITS.pageBytes), window: '—', over: 'it is not published, and the spec says so (`too_large`)', owner: 'SRC-17' },
     { what: 'A PDF that is published in SharePoint', key: 'document', limit: bytes(PUBLISHING_LIMITS.fileBytes), window: '—', over: 'it is not published, and the spec says so (`too_large`)', owner: 'SRC-17' },
+    { what: 'Days in which somebody decides what was changed in a published page of Confluence', key: 'published page', limit: num(PUBLISHING_LIMITS.editDays), window: '—', over: 'the page is written with the approved text; the suggestions and comments stay', owner: 'SRC-18' },
+    { what: 'Changes of a published page that become suggestions, and comments at their paragraph', key: 'published page', limit: `${num(PAGE_EDITS_TOLD.suggestions)} and ${num(PAGE_EDITS_TOLD.comments)}`, window: 'per look', over: `one comment quotes ${num(PAGE_EDITS_TOLD.quotes)} of the others and counts the rest`, owner: 'SRC-18' },
+    { what: 'Changes that are found in a published page', key: 'published page', limit: `${num(PAGE_EDIT_LIMITS.edits)}, each with ${num(PAGE_EDIT_LIMITS.textChars)} characters of new text`, window: 'per look', over: 'the rest is only counted', owner: 'SRC-18' },
+    { what: 'Comparing a published page with what it says now', key: 'published page', limit: `${duration(MAKER_LIMITS.edits.timeoutMs / 1000)} and ${num(MAKER_LIMITS.edits.maxRssMb)} MB of memory, in a process of its own`, window: '—', over: 'one comment says that something was changed', owner: 'SRC-18' },
     { what: 'Configuration tables of a project', key: 'project', limit: num(CONFIG_TABLE_LIMITS.perProject), window: '—', over: reachedAt('config_tables_per_project'), owner: 'DBR-2' },
     { what: 'Rows, columns and size of the file of a configuration table', key: 'file', limit: `${num(CONFIG_TABLE_LIMITS.rows)} rows, ${num(CONFIG_TABLE_LIMITS.columns)} columns and ${bytes(CONFIG_TABLE_LIMITS.fileBytes)}`, window: '—', over: '422 `config_table_refused` with the reason and the counts (a larger body is 413)', owner: 'DBR-2' },
     { what: 'Characters of one cell, and of all cells of a configuration table', key: 'file', limit: `${num(CONFIG_TABLE_LIMITS.cellChars)} and ${num(CONFIG_TABLE_LIMITS.tableChars)}`, window: '—', over: '422 `config_table_refused` with the reason', owner: 'DBR-2' },

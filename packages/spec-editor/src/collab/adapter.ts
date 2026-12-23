@@ -737,9 +737,10 @@ function anchorAll(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray
     let after = indexAt(t, to)
     while (after > first && t.pos[after - 1] === -1) after--
     const quote = {
-      exact: t.text.slice(first, after),
-      prefix: t.text.slice(Math.max(0, first - SPEC_QUOTE_LIMITS.prefix), first),
-      suffix: t.text.slice(after, after + SPEC_QUOTE_LIMITS.suffix),
+      // a cut in the middle of an emoji leaves half a character, which no database takes as JSON
+      exact: t.text.slice(first, after).replace(/[\uD800-\uDBFF]$/, ''),
+      prefix: t.text.slice(Math.max(0, first - SPEC_QUOTE_LIMITS.prefix), first).replace(/^[\uDC00-\uDFFF]/, ''),
+      suffix: t.text.slice(after, after + SPEC_QUOTE_LIMITS.suffix).replace(/[\uD800-\uDBFF]$/, ''),
     }
     checkQuote(quote)
     return {

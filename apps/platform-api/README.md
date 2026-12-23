@@ -5276,13 +5276,20 @@ PDFs in one folder of SharePoint. It is the only code here that writes documents
 - **Pages** (`publish.ts`, `published_pages`): a page is made with its first lines, its id is stored, then the texts are written with their links.
   Only what changed is written (`content_hash`, `external_version`), and only by an id that was stored. A page that is gone fails with
   `page_deleted`, until somebody asks for a new one. A title that is taken there gets the project's key, then a number.
+- **What somebody changed there** (SRC-18, `edits.ts`, `edit-store.ts`; Confluence only) is looked for before each publication and once a day
+  (`spec_publications.look_at`). `doc-files/page-edits.ts` compares the text of our version with that of the newest one, word by word, in the file maker's
+  process; `specs/doc-files/placed-changes.ts` and `returned-places.ts` (SGN-3.3) say where a change is in the document of now and make the suggestion.
+  An approved document gets a comment, which becomes a suggestion once the phase is open. `published_page_edits` keeps a hash of each change of a
+  version of ours, so none is told twice. While one is open the spec is `edited` and nothing of it is written, until `due_at` (14 days) at the latest. A
+  page of which everything was accepted stays as it is until the next approval. The record's person only stands in
+  (`standsFor`); `sourceRef.publishedPage` makes the web app say "Someone in Confluence".
 - **Limited sources** (`limitedSources` in `store.ts`): a spec with a source that only some people can read asks an Admin first. The yes is stored as a
   digest of exactly these sources.
 - **Not copied back**: `knowledge/connectors/source-nodes.ts` leaves out what `published_pages` names, on the same system (`systemOf`).
-- **Kill switch** `specs.publishing` (default on; nothing is published before a place is added). Audit: `specs.publishing.*`. Metric: `spec_publications_total{result}`.
+- **Kill switches** `specs.publishing` (default on; nothing is published before a place is added) and `specs.published_edits` (SRC-18; off: written over, as before). Audit: `specs.publishing.*`. Metric: `spec_publications_total{result}`.
   No title, name, address or text is in a log line, an audit row or a label.
 - **Tests**: `publishing/__tests__/places.test.ts` (the checks), `publishing.integration.ts` (routes, roles, the job, on the made-up systems of
-  `test/fakes/`), `doc-files/__tests__/storage.test.ts` (the storage format), and in the browser `apps/web/e2e/specs/specs-publishing.e2e.ts`.
+  `test/fakes/`), `edits.integration.ts`, `edits.test.ts` and `doc-files/__tests__/page-edits.test.ts` (SRC-18), `doc-files/__tests__/storage.test.ts` (the storage format), and in the browser `apps/web/e2e/specs/specs-publishing.e2e.ts`.
 
 ## Configuration tables
 
