@@ -273,7 +273,7 @@ describe('what agents are told', () => {
       await set(P.editor, id, { state: 'draft' })
       const read = await ask('read_knowledge_file', { fileId: id })
       expect(read.structuredContent.documentState).toEqual({ state: 'draft', likely: false })
-      expect(read.content[0]!.text).toStartWith('[This file is a draft.]')
+      expect(read.content[0]!.text).toStartWith('[trust: working]\n\n[This file is a draft.]')
       await set(P.editor, id, { state: 'valid' })
       expect((await ask('read_knowledge_file', { fileId: id })).content[0]!.text).not.toContain('[This file')
     } finally {

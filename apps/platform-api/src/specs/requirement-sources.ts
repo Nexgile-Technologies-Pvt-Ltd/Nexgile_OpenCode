@@ -64,6 +64,7 @@ import {
   type RequirementSourceKind,
   type RequirementSourceOrigin,
   type RequirementSourceProblem,
+  type RequirementSourceShared,
   type RequirementSourceTarget,
   type RequirementSourceMeasurement,
   type RequirementSourceTicket,
@@ -103,6 +104,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
 import { stateMarksOf } from '../knowledge/states/read.ts'
+import { trustOf } from '../knowledge/trust/read.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
 import { sourcesDue } from '../knowledge/version-texts.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
@@ -116,6 +118,8 @@ import { documentCodeFiles } from './rule-evidence/coverage.ts'
 import { codeCheckEnv } from './rule-evidence/env.ts'
 import { enqueueEvidenceCheck } from './rule-evidence/jobs.ts'
 import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode, takeLinesOfNow } from './rule-evidence/rows.ts'
+import { enqueueFollowUp } from './shared-requirements/queue.ts'
+import { confirmShared, insertSourceShared, sharedOf, usedIdentity, usedLabel, type UsedRequirement } from './shared-requirements/store.ts'
 import { chosenCell, CONFIG_TABLES_FLAG, namedCell, type CellByName } from './config-tables/service.ts'
 import { cellIdentity, cellLabel, cellsOfSources, insertSourceCell, takeValueOfNow, type NamedCell } from './config-tables/store.ts'
 import { FIGMA_FRAMES_FLAG } from './frames/read.ts'
@@ -125,7 +129,7 @@ import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame }
 import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
 import { wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
-import { configChangesShown, frameChangesShown, measurementChangesShown } from './source-changes/switch.ts'
+import { configChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown } from './source-changes/switch.ts'
 import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
@@ -242,6 +246,8 @@ export interface CheckedSource {
   day?: string | null
   /** IMP-8: the measurement a target was set with, and its limit. */
   measured?: MeasuredLimit
+  /** SGN-6: the requirement of another project whose text the place has, and its version. */
+  shared?: UsedRequirement
   /** TRC-5: who wrote the words of a statement, and when, in the comment `refId`; RUL-5: in an interview. */
   said?: { by: string | null; at: Date }
 }
@@ -274,6 +280,9 @@ export const conclusionSource = (reason: string): CheckedSource => ({ ...EMPTY, 
 
 /** IMP-8: what was measured of today's system, as the source of the target that was set from it; `quote` says it in words. */
 export const measurementSource = ({ series, limit, share }: { series: MeasuredLimit['seen'] } & Omit<MeasuredLimit, 'seen'>, quote: string): CheckedSource => ({ ...EMPTY, kind: 'measurement', label: cutChars(series.name, L.labelChars), quote, measured: { seen: series, limit, share } })
+
+/** SGN-6: a requirement of another project as the source of the place that has its text; `refId` is the shared requirement. */
+export const sharedSource = (used: UsedRequirement): CheckedSource => ({ ...EMPTY, kind: 'shared', refId: used.sharedId, label: usedLabel(used), shared: used })
 
 /** DBR-3.2: the words that say why the code of a rule was changed: where they stand (`name`), and the day of the change. */
 export const changeSource = (c: { connectionId: string | null; name: string; date: string; url: string | null; quote: string }): CheckedSource => ({
@@ -670,7 +679,7 @@ export async function insertSources(
       out.push({ problem: 'not_found' })
       continue
     }
-    const sha = c.code ? codeIdentity(c.code) : c.cell ? cellIdentity(c.cell) : c.quote === null ? null : sha256Hex(c.quote)
+    const sha = c.code ? codeIdentity(c.code) : c.cell ? cellIdentity(c.cell) : c.shared ? usedIdentity(c.shared) : c.quote === null ? null : sha256Hex(c.quote)
     const key = keyOf(s.anchor.id, { ...c, fileId: c.fileId ?? s.missingFileId ?? null }, sha, wordings[i]!)
     if (keys.has(key)) {
       out.push({ problem: 'already_there' })
@@ -693,6 +702,7 @@ export async function insertSources(
     if (c.kind === 'frame' && c.refId) await insertSourceFrame(tx, id, doc.projectId, c.refId, now)
     if (c.cell) await insertSourceCell(tx, id, doc.projectId, c.cell, now)
     if (c.measured) await insertSourceMeasurement(tx, id, doc.projectId, c.measured, now)
+    if (c.shared) await insertSourceShared(tx, id, doc.projectId, c.shared)
     if (c.fileId) named.add(c.fileId)
     keys.add(key)
     total++
@@ -728,7 +738,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const validity = at ? new Map<string, SourceValidity>() : await validityOfSources(tx, rows.filter((r) => r.kind === 'knowledge' && !r.removedAt))
   const named = [...rows.flatMap((r) => (r.fileId ? [r.fileId] : [])), ...[...changes.values()].flatMap((c) => (c.now ? [c.now.fileId] : []))]
   const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, named) : new Map<string, ReadableKnowledgeFile>()
-  const states = await tx.readFilesAs({ userId: reader.userId }, () => stateMarksOf(tx, [...files.keys()]))
+  const [states, levels] = await tx.readFilesAs({ userId: reader.userId }, async () => [await stateMarksOf(tx, [...files.keys()]), await trustOf(tx, [...files.keys()])] as const)
   const refs = (kind: RequirementSourceKind) => [...new Set(rows.flatMap((r) => (r.kind === kind && r.refId ? [r.refId] : [])))]
   const items = new Map<string, { key: string; title: string }>()
   const itemIds = role ? refs('work_item') : []
@@ -763,6 +773,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const cells = role ? await cellsOfSources(tx, rows.flatMap((r) => (r.kind === 'config_row' ? [r.id] : [])), !at && configChangesShown(tx.orgId)) : new Map<string, RequirementSourceConfigRow>()
   // so is what was measured: the page of the project shows the same values
   const measurements = role ? await measurementsOf(tx, rows.flatMap((r) => (r.kind === 'measurement' ? [r.id] : [])), !at && measurementChangesShown(tx.orgId)) : new Map<string, RequirementSourceMeasurement>()
+  // whoever reads the text reads where it came from, whether they may open that project or not
+  const shared = role ? await sharedOf(tx, reader.userId, rows.flatMap((r) => (r.kind === 'shared' ? [r.id] : [])), !at && sharedChangesShown(tx.orgId)) : new Map<string, RequirementSourceShared>()
   const points = new Map<string, { title: string; number: number; kind: OpenPointKind; state: OpenPointState }>()
   const pointIds = role ? refs('open_point') : []
   if (pointIds.length > 0) {
@@ -820,7 +832,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     switch (r.kind) {
       case 'knowledge': {
         const file = r.fileId ? files.get(r.fileId) : undefined
-        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}) })
+        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}), ...(levels.has(file.id) ? { trust: levels.get(file.id)! } : {}) })
         // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
         // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
         // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
@@ -870,6 +882,11 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       case 'measurement': {
         const measurement = measurements.get(r.id)
         if (role) return full(measurement ? { measurement } : {})
+        break
+      }
+      case 'shared': {
+        const from = shared.get(r.id)
+        if (role) return full(from ? { shared: from } : {})
         break
       }
       case 'ticket': {
@@ -1261,6 +1278,7 @@ const CONFIRM_WORDS = {
   validity: { again: 'Another last day counts now, or it has passed meanwhile. Look at it once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   measurement: { again: 'Newer values were imported meanwhile. Look at them once more.', gone: 'There are no new values to take over.', reason: 'no_measurement' },
   frame: { again: 'The frame changed again. Look at it once more.', gone: 'There is nothing new to take over: the frame is no longer in the file.', reason: 'no_frame' },
+  shared: { again: 'The project it came from changed it again, or withdrew it. Look at it once more.', gone: 'There is nothing new to take over.', reason: 'no_version' },
   config_row: { again: 'The table was imported again. Look at the value once more.', gone: 'There is nothing new to take over: the table no longer has this row or column.', reason: 'no_row' },
 } as const
 
@@ -1268,8 +1286,16 @@ const CONFIRM_WORDS = {
 const askedOf = (s: Pick<RequirementSource, 'change' | 'withdrawn' | 'validity'>): 'file' | 'withdrawn' | 'validity' =>
   s.change ? 'file' : s.withdrawn?.toCheck ? 'withdrawn' : s.validity?.asks ? 'validity' : s.withdrawn ? 'withdrawn' : 'file'
 
+/** SGN-6: the text of the place says it already, or it stays after a withdrawal; a suggestion of the new words that waits goes in the job. */
+async function confirmSharedSource(tx: OrgTx, sourceId: string, changedAt: Date, at: Date): Promise<'taken' | 'again' | 'as_it_was'> {
+  if (!sharedChangesShown(tx.orgId)) return 'as_it_was'
+  const { said, sharedId } = await confirmShared(tx, sourceId, changedAt)
+  if (said === 'taken' && sharedId) await enqueueFollowUp(tx, sharedId, at.getTime())
+  return said
+}
+
 /**
- * RUL-1.2, TRC-2, DSI-5, DBR-2, IMP-8: a person looked at lines that a push changed, at the passage of a new version of the file, at
+ * RUL-1.2, TRC-2, DSI-5, DBR-2, IMP-8, SGN-6: a person looked at lines that a push changed, at the passage of a new version of the file, at
  * what the frame shows now, at the value that a table has now or at what was measured since, and the place rests on them still; or the file was withdrawn, and what the place takes from it
  * still holds (TRC-3), or although its last day is near or over (TRC-4). Saying it twice is fine: the second answer has who said it first (`confirmed`).
  */
@@ -1293,12 +1319,13 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       if (!before!.readable || (before!.change?.state === 'changed' && !before!.change.now)) throw new ApiError('forbidden', 'You cannot open the file of this source.')
       const at = new Date(env.now())
       const changedAt = new Date(body.changedAt)
-      const about = isCode ? 'code' : row.kind === 'frame' || row.kind === 'config_row' || row.kind === 'measurement' ? row.kind : row.kind === 'knowledge' ? askedOf(before!) : 'file'
+      const about = isCode ? 'code' : row.kind === 'frame' || row.kind === 'config_row' || row.kind === 'measurement' || row.kind === 'shared' ? row.kind : row.kind === 'knowledge' ? askedOf(before!) : 'file'
       const words = CONFIRM_WORDS[about]
       const said = isCode ? await takeLinesOfNow(tx, sourceId, changedAt, at)
         : row.kind === 'frame' ? await takeFrameOfNow(tx, sourceId, changedAt)
         : row.kind === 'config_row' ? (configChangesShown(tx.orgId) ? await takeValueOfNow(tx, sourceId, changedAt) : 'as_it_was')
         : row.kind === 'measurement' ? await takeMeasurementOfNow(tx, sourceId, changedAt)
+        : row.kind === 'shared' ? await confirmSharedSource(tx, sourceId, changedAt, at)
         : row.kind !== 'knowledge' ? 'gone'
         : about === 'withdrawn' ? await stillHolds(tx, sourceId, changedAt)
         : about === 'validity' ? await holdsOn(tx, sourceId, changedAt) : await takePassageOfNow(tx, sourceId, changedAt)

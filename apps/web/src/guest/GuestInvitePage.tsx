@@ -25,9 +25,10 @@ import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
 import { projectPath } from '../specs/paths'
+import { useShellTitle } from '../shell/titles'
 import { GUEST_MAY_KEYS, guestInviteRefusal, guestInviteTitleKey, lastDay } from './model'
 import { guestOrgs } from './orgs'
-import { GUEST_INVITE_PATH, guestDocumentPath, guestHomePath } from './paths'
+import { GUEST_INVITE_PATH, guestDocumentPath, guestHomePath, guestQuestionsPath } from './paths'
 import { setGuestWelcome } from './welcome'
 
 /** The token of this page load, and whether it waited through a sign-in this page asked for. */
@@ -82,11 +83,12 @@ export default function GuestInvitePage() {
     try {
       const accepted = await platform.call('guest.invitations.accept', { body: { token } })
       clearPendingInvitation(undefined, PENDING_GUEST_INVITATION_KEY)
-      setGuestWelcome({ orgId: accepted.orgId, orgName: invitation.orgName, inviterName: invitation.inviterName, message: invitation.message })
+      if (!accepted.questionSetId) setGuestWelcome({ orgId: accepted.orgId, orgName: invitation.orgName, inviterName: invitation.inviterName, message: invitation.message })
       await guestOrgs.refresh()
       // SGN-10: which projects are theirs now is not what the tab knew
       if (accepted.projectKey) await guestOrgs.refresh()
-      navigateShell(accepted.projectKey ? projectPath(accepted.orgSlug, accepted.projectKey) : accepted.documentId ? guestDocumentPath(accepted.orgSlug, accepted.documentId) : guestHomePath(accepted.orgSlug), { replace: true })
+      const { orgSlug, documentId, questionSetId } = accepted
+      navigateShell(accepted.projectKey ? projectPath(accepted.orgSlug, accepted.projectKey) : questionSetId ? guestQuestionsPath(orgSlug, questionSetId) : documentId ? guestDocumentPath(orgSlug, documentId) : guestHomePath(orgSlug), { replace: true })
       return
     } catch (failure) {
       const own = guestInviteRefusal(failure)
@@ -128,7 +130,9 @@ export default function GuestInvitePage() {
     await sessionStore.signOut({ next: signInStartUrl(GUEST_INVITE_PATH, 'select_account') })
   }
 
-  const title = <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t(guestInviteTitleKey(look.status === 'done' ? look.invitation : null))}</h1>
+  const asks = look.status === 'done' && look.invitation.questions !== null
+  useShellTitle(asks ? 'web.titles.questions' : null)
+  const title = <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t(asks ? 'web.guest.invite.questionsTitle' : guestInviteTitleKey(look.status === 'done' ? look.invitation : null))}</h1>
   const words = (problem: Problem) => t(guestProblemKey(problem), problem.kind === 'rateLimited' ? { seconds: problem.seconds } : problem.kind === 'unexpected' ? { requestId: problem.requestId } : undefined)
 
   if (!wellFormed) {
@@ -178,8 +182,8 @@ export default function GuestInvitePage() {
       ) : (
         <>
           <p className="text-label" data-guest-invitation="">
-            {invitation.inviterName ? t('web.guest.invite.by', { name: invitation.inviterName, org: invitation.orgName }) : t('web.guest.invite.bySomeone', { org: invitation.orgName })}{' '}
-            {t(GUEST_MAY_KEYS[invitation.role])} {t('web.guest.until', { date: lastDay(invitation.endsOn, i18n.language || 'en') })}
+            {invitation.inviterName ? t(asks ? 'web.guest.invite.askedBy' : 'web.guest.invite.by', { name: invitation.inviterName, org: invitation.orgName }) : t(asks ? 'web.guest.invite.askedBySomeone' : 'web.guest.invite.bySomeone', { org: invitation.orgName })}{' '}
+            {invitation.questions === null ? t(GUEST_MAY_KEYS[invitation.role]) : t('web.guest.may.questions', { count: invitation.questions })} {t('web.guest.until', { date: lastDay(invitation.endsOn, i18n.language || 'en') })}
           </p>
           {invitation.titles.length > 0 && (
             <ul className="flex flex-col gap-1 rounded-md border border-border p-3 text-label-sm" data-guest-invitation-titles={invitation.titles.length}>

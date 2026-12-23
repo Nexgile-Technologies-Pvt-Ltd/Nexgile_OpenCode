@@ -33,6 +33,8 @@ export function suggestionAuthorLabel(record: Pick<Suggestion, 'source' | 'sourc
     case 'agent':
       return t('specs.suggestions.source.agent')
     case 'automation':
+      // SGN-6: the words of a newer version of a requirement that several projects use
+      if (record.sourceRef.sharedRequirement) return t('specs.suggestions.source.sharedRequirement', { name: record.sourceRef.sharedRequirement })
       // SAG-06: "the drift check on #12"
       if (record.sourceRef.driftCheckId && record.sourceRef.prNumber) return t('specs.suggestions.source.driftCheck', { number: record.sourceRef.prNumber })
       // AUTO-3: a Test run's suggestion says so

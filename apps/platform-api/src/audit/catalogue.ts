@@ -1469,6 +1469,19 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody deleted an import of measured values. Targets that were set from it keep their own copy.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', names: 3 },
   },
+  // SGN-6: requirements that several projects use (ids, versions and counts; never a text, a note or a reason).
+  'specs.shared_requirement.published': {
+    targetType: 'shared_requirement',
+    details: z.strictObject({ project_id: Uuid, version: Count, places: Count }),
+    description: 'Somebody published a requirement of a project for the other projects of the organisation, or its next version: which version, and how many places use the requirement.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, places: 12 },
+  },
+  'specs.shared_requirement.withdrawn': {
+    targetType: 'shared_requirement',
+    details: z.strictObject({ project_id: Uuid, version: Count, places: Count }),
+    description: 'Somebody withdrew a requirement that a project shared. The places that use it keep their text, and each is asked whether the requirement stays.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, places: 12 },
+  },
   'specs.closing.changed': {
     targetType: 'parity_plan',
     details: z.strictObject({ project_id: Uuid, change: z.enum(CLOSING_CHANGES), points: Count.optional() }),
@@ -1879,11 +1892,12 @@ export const AUDIT_ACTIONS = {
       with_area: z.literal(true).optional(),
       /** SGN-10: a role on the whole project. */
       whole_project: z.literal(true).optional(),
+      questions: z.literal(true).optional(),
       role: GuestRoleName,
       ends_on: z.iso.date(),
       added: z.boolean(),
     }),
-    description: 'Somebody outside the organisation was invited to a spec or to documents of it, with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation.',
+    description: 'Somebody outside the organisation was invited to a spec or to documents of it, or is asked questions (SCP-6, `questions`), with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', role: 'approver', ends_on: '2027-03-22', added: false },
   },
   'specs.guest.invitation_resent': {
@@ -2179,6 +2193,12 @@ export const AUDIT_ACTIONS = {
     details: RequirementSourceDetails,
     description: 'A person looked at lines of code that a push had changed, or at the passage of a new version of a file (TRC-2), and said that the place of the document rests on them still.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'code', proposed: false },
+  },
+  'specs.source.different': {
+    targetType: 'requirement_source',
+    details: RequirementSourceDetails,
+    description: 'A person said that a place which uses a requirement of another project differs from it on purpose (SGN-6). The reason is not in the entry.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'shared', proposed: false },
   },
   'specs.source.changed': {
     targetType: 'requirement_source',
@@ -2679,6 +2699,56 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, small_days: z.number().positive(), medium_days: z.number().positive(), large_days: z.number().positive(), must_share: z.number().int().min(1).max(100) }),
     description: 'A project changed the days that S, M and L stand for, or the share of "must" its Scope boards warn at.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', small_days: 1, medium_days: 3, large_days: 8, must_share: 60 },
+  },
+
+  // SCP-6: questions for each role (ids, counts, days and outcomes; never a question, an answer, an address or a name).
+  'specs.question_set.created': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, questions: Count, people: Count }),
+    description: 'A set of questions for a role was written: by a person as a draft, or by an agent as a proposal. How many questions it has and people it names.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 10, people: 1 },
+  },
+  'specs.question_set.deleted': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A set of questions that was never sent was deleted.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.question_set.sent': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, questions: z.number().int().min(1), people: z.number().int().min(1), outside: Count, due_on: z.iso.date() }),
+    description: 'A set of questions was sent: how many questions, to how many people, how many of them outside the organisation, and the last day of an answer.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 10, people: 2, outside: 1, due_on: '2027-01-15' },
+  },
+  'specs.question_set.answered': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, again: z.boolean() }),
+    description: 'A person who was asked answered all their questions of a set; `again`: they had before, and others were added since.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', again: false },
+  },
+  'specs.question_set.closed': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, early: z.boolean(), missing: Count }),
+    description: 'A set of questions was closed: by a person (`early`), or because its last day was over. How many answers were missing.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', early: false, missing: 3 },
+  },
+  'specs.question_set.until_changed': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, due_on: z.iso.date(), reopened: z.boolean() }),
+    description: 'A sent set of questions got another last day; `reopened`: it was closed and is answered again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', due_on: '2027-01-22', reopened: true },
+  },
+  'specs.question_set.people_changed': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, added: Count, removed: Count, outside: z.boolean(), passed_on: z.boolean() }),
+    description: 'Somebody was added to a set of questions that was sent, or taken out of it; `outside`: they are not of the organisation; `passed_on`: a person who was asked said that they know.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', added: 1, removed: 0, outside: false, passed_on: false },
+  },
+  'specs.question.settled': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, outcome: z.enum(['requirement', 'open_point', 'settled']), answers: Count, by_itself: z.boolean() }),
+    description: 'What became of the answers to a question: a requirement was suggested, an open point was made or got a comment, or a person settled it. `by_itself`: the answers differ, and the point was made without a person.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', outcome: 'open_point', answers: 2, by_itself: true },
   },
 
   // SCP-1: the demands of a tender, a contract or a regulation (ids, counts and states; never the source's words or an answer).
@@ -4278,6 +4348,13 @@ export const AUDIT_ACTIONS = {
       'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
   },
+  'specs.knowledge.trust_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), level: z.enum(['approved', 'working', 'conversation']).nullable(), before: z.enum(['approved', 'working', 'conversation']), version: Count }),
+    description:
+      "SRC-16: a person said how much a knowledge file counts when another one says something else, or took that back (null), so that its source's level counts again. `before` is the level it had. Only an Owner or Admin of the organisation gives `approved`, and it ends when the file's text changes, without a record of its own.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', level: 'approved', before: 'working', version: 2 },
+  },
   'specs.knowledge.owner_set': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), by_person: z.boolean(), owner_user_id: Uuid.nullable(), has_label: z.boolean() }),
@@ -4566,6 +4643,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), delete_after_days: Count.nullable() }),
     description: 'SRC-19: an Owner or Admin set after how many days the copy of a file is deleted that is gone at the source, or that the copies stay (null).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', delete_after_days: 30 },
+  },
+  'specs.knowledge.source_trust_set': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), level: z.enum(['approved', 'working', 'conversation']), before: z.enum(['approved', 'working', 'conversation']) }),
+    description: 'SRC-16: an Owner or Admin of the organisation changed how much the files of a source count when another file says something else.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', level: 'approved', before: 'working' },
   },
   'specs.knowledge.source_synced': {
     targetType: 'knowledge_source',

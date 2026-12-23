@@ -6,7 +6,8 @@
  * - **Struck-through text** (`del`, `s`, `strike`, an inline style with `line-through`) reads `~~text~~ (removed)`, so
  *   that a rule somebody struck through is not taken for one that holds. Each passage counts in `struck_text`.
  * - **Hidden text** (`hidden`, `aria-hidden="true"`, an inline `display: none`) is left out and counted in
- *   `hidden_text`: nobody who reads the page sees it, and instructions to the agent could hide there.
+ *   `hidden_text`: nobody who reads the page sees it, and instructions to the agent could hide there. Words that are there
+ *   and cannot be seen, such as white on white, are marked for the step that leaves them out (`html-unseen.ts`, SRC-16).
  * - **Confluence's macros** keep their words; one whose content is not in the page is named (`confluence.ts`), and
  *   `macros` lists the names.
  * - **Tables that only place text**, which the pages of emails are full of (`mail`), are read as the text in them.
@@ -19,6 +20,7 @@ import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/spec
 import { isFoldLabel, isHiddenExcerpt, readableStorage, readConfluence, TASK_LIST } from './confluence.ts'
 import { childElement, childrenOf, element, elementsOf, hasClass, hasWords, inlineStyle, isBlock, isElement, parseHtml, remove, replace, textNode, type HtmlElement, type HtmlNode } from './html-dom.ts'
 import { htmlToMarkdown, TASK_ELEMENT } from './html-markdown.ts'
+import { markUnseen } from './html-unseen.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 
 /** What a browser never shows as text of the page. */
@@ -144,6 +146,7 @@ function unwrapLayout(page: HtmlElement): void {
 export function convertHtml(html: string, { mail = false }: { mail?: boolean } = {}): { markdown: string; notes: KnowledgeReadingNote[] } {
   const page = parseHtml(readableStorage(withoutMarks(html)))
   const hidden = dropHidden(page)
+  markUnseen(page, /<style\b|<link\b[^>]*stylesheet/i.test(html))
   const macros = readConfluence(page)
   const struck = markStruck(page)
   if (mail) unwrapLayout(page)

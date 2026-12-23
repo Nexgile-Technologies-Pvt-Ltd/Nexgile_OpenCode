@@ -72,11 +72,14 @@
  *   `agent-chat/recovery-turn.ts` (the skill, the places of the area and the run's common list) and an area's few tools,
  *   and what it proposes goes into the store's list (`recovery`), where a name or a title that another area has is refused.
  *
+ * SRC-16: a note's text and an attached file's go through the platform's own `leaveOut` before the model gets them, and the
+ * reads answer a note's level (`trust`) once a note of the fixture has one.
+ *
  * The person answers a card with `chat.answer` (by question number and option number or label, checked by GRN-2's
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeTrustLevel, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -115,6 +118,7 @@ import { sameFinding } from '@nexgile/spec-model/skills/review'
 import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunParityFeature, SkillRunProposal, SkillRunTopics } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
+import { leaveOut, withoutUnseenMarks } from '../../src/knowledge/left-out/leave-out.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { sourcesRefusedText, type NamedEvidence, type NamedRuleState } from '../../src/mcp/tools/named-sources.ts'
 import type { FrameBeside } from '../../src/specs/frames/agent.ts'
@@ -134,6 +138,8 @@ import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswe
 import { measuredEntry, whatToMeasure } from '../../src/mcp/tools/list-measurements.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
 import { matchFound, type FoundClause, type KnownDemand } from '../../src/specs/demands/finds.ts'
+import { knownAnswer, proposedSetsAnswer, QUESTION_SETS_FORBIDDEN, setsToMake, type ProposedSet } from '../../src/mcp/tools/question-sets.ts'
+import { leftOutOf, type KnownQuestions, type LeftOutQuestion } from '../../src/specs/question-sets/known.ts'
 import { isTopicTool, NO_SYSTEMS, recordedAnswer, topicsAnswer, TOPICS_FORBIDDEN } from '../../src/mcp/tools/topics.ts'
 import { judgeTopics, TOPIC_DOCUMENT_KINDS, topicsLeft, topicsWithPassages, type FoundTopic, type TakenTopic } from '../../src/specs/topics/judge.ts'
 import type { KnownTopic } from '../../src/specs/topics/own.ts'
@@ -243,6 +249,8 @@ export interface SkillChatSwitches {
   demands?: boolean
   /** SCP-12: `specs.missing_topics`, `list_topics` and `record_topics` (absent: on). */
   topics?: boolean
+  /** SCP-6: `specs.question_sets`, `propose_question_sets` (absent: on). */
+  questionSets?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
   /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
@@ -277,6 +285,8 @@ export interface SkillChatSwitches {
   configTables?: boolean
   /** RPO-10: `specs.code_releases`, `open_code_release` and `compare_code_releases` (absent: on). */
   codeReleases?: boolean
+  /** SRC-16: `specs.knowledge_left_out` (absent: on): off, words of a note or an attached file that speak to an AI, or that its file does not show, stay in it. */
+  leftOut?: boolean
 }
 
 /** DBR-2: a configuration table that somebody imported in the fixture's project. */
@@ -323,6 +333,8 @@ export interface SkillProjectStore {
   demands: SkillDemandList | null
   /** SCP-12: how the project's topics stand (`skillTopics`); null: nobody checked them. */
   topics: SkillTopics | null
+  /** SCP-6: what people were asked and what is open, and the sets the chats proposed with what was left out of them. */
+  questionSets?: { known: KnownQuestions; proposed: ProposedSet[]; leftOut: LeftOutQuestion[] }
   /** JSY-1.2: what a person kept on the mapping page of the copied Jira project (the fixture's `jira/`); null: Nexgile's proposal counts. */
   mapping: TrackerMapping | null
   /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
@@ -985,7 +997,18 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     return { release: found.release, code: found.code[0]! }
   }
   const releaseOut = (r: FixtureRelease, code: ReturnType<typeof releaseCode>) => ({ release: { id: r.id, name: r.name }, repository: { id: code.repositoryId, fullName: code.fullName }, ref: code.ref, name: code.name, state: 'open' as const, folder: `${CODE_RELEASES_FOLDER}/${code.name}`, commit: r.commit, error: null })
-  const allNotes = () => [...fixture.knowledge, ...store.notes]
+  /** SRC-16: a file's text as the platform keeps it for agents (knowledge/left-out/). */
+  const kept = (text: string) => (switches.leftOut === false ? withoutUnseenMarks(text) : leaveOut(text).text)
+  const keptNotes = new Map<string, string>()
+  const keptNote = (note: FixtureNote): FixtureNote => {
+    let markdown = keptNotes.get(note.markdown)
+    if (markdown === undefined) keptNotes.set(note.markdown, (markdown = kept(note.markdown)))
+    return markdown === note.markdown ? note : { ...note, markdown }
+  }
+  const allNotes = () => [...fixture.knowledge, ...store.notes].map(keptNote)
+  /** SRC-16: levels are told once a note of the fixture has one; a note without is working material, as on the platform. */
+  const hasTrust = () => allNotes().some((n) => n.trust)
+  const trustOf = (note: FixtureNote | undefined): { trust?: KnowledgeTrustLevel } => (hasTrust() ? { trust: note?.trust ?? 'working' } : {})
   const configTables = (options.configTables?.imported ?? []).map((t) => ({
     rows: t.rows,
     table: {
@@ -1140,6 +1163,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         knowledgeAvailable: switches.tools && switches.knowledge,
         outlineAvailable: switches.tools && switches.knowledge,
         ...(switches.tools && switches.knowledge && allNotes().some((n) => n.validity) ? { validityAvailable: true } : {}),
+        ...(switches.tools && switches.knowledge && hasTrust() ? { trustAvailable: true } : {}),
         // TRC-1: a note the person may read (turns.ts)
         ...(switches.tools && switches.knowledge && allNotes().length > 0 ? { namedSourcesAvailable: true } : {}),
         // AGT-4.2: once a question of the chat attached a file (turns.ts)
@@ -1173,6 +1197,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       quality: switches.tools && switches.quality !== false,
       demands: switches.tools && switches.demands !== false,
       topics: switches.tools && switches.topics !== false,
+      questionSets: switches.tools && switches.questionSets !== false,
       openPoints: switches.tools && switches.points !== false,
       messages: conversation(),
       skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
@@ -1399,7 +1424,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         project(str('project'))
         const hits = str('project') === undefined ? [] : searchNotes(allNotes(), str('query')!, now.toISOString().slice(0, 10)).slice(0, typeof input.limit === 'number' ? input.limit : 8)
         // BRN-7: a note's folder path (KB-2; a fixture's notes are at the top or in a folder of one level)
-        return { hits: hits.map((h) => ({ ...h, organisation: fixture.org.slug, projectId: fixture.projectId })) }
+        return { hits: hits.map((h) => ({ ...h, ...trustOf(allNotes().find((n) => n.id === h.fileId)), organisation: fixture.org.slug, projectId: fixture.projectId })) }
       }
       case 'read_knowledge_outline': {
         const note = allNotes().find((n) => n.id === str('fileId'))
@@ -1427,7 +1452,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)), ...(from === 0 && !str('section') ? exportSaid(note.markdown) : {}) }
+        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)), ...trustOf(note), ...(from === 0 && !str('section') ? exportSaid(note.markdown) : {}) }
       }
       case 'list_skills':
         project(str('project'))
@@ -2766,6 +2791,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}&view=closing`,
         }
       }
+      case 'propose_question_sets': {
+        // SCP-6 (mcp/tools/question-sets.ts): what is known, what is left out and the answers are the tool's own
+        if (!may('document.edit')) throw new Refusal('forbidden', QUESTION_SETS_FORBIDDEN)
+        const url = `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/question-sets`
+        const kept = (store.questionSets ??= { known: { questions: [], points: [], topics: [] }, proposed: [], leftOut: [] })
+        const sets = input.sets as ProposedSet[] | undefined
+        if (!sets) return knownAnswer(kept.known, url).result
+        const leftOut = leftOutOf(sets, kept.known)
+        const made = setsToMake(sets, leftOut)
+        kept.leftOut.push(...leftOut)
+        kept.proposed.push(...made)
+        // another call of the chat finds them in a set that nobody sent
+        kept.known.questions.push(...made.flatMap((s) => s.questions.map((q) => ({ text: q.text, state: 'not_sent' as const, set: s.title, answers: [], point: q.openPoint ?? null }))))
+        return proposedSetsAnswer(sets, made.map((s, n) => ({ id: fixtureId('question-set', String(kept.proposed.length + n)), title: s.title, forRole: s.role, questions: s.questions.length })), leftOut, url).result
+      }
       case 'propose_merge': {
         // RPL-8 (mcp/tools/propose-merge.ts): the pages and the checks are the service's own
         const { merge } = store
@@ -3123,10 +3163,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const chosen = opts.chosen ? skillOf(opts.chosen) : null
       if (opts.chosen && !chosen) throw new Error(`no skill ${opts.chosen} in the fixture ${fixture.folder}`)
       const attachments = (opts.attachments ?? []).map((name) => {
-        if (typeof name !== 'string') return name
-        const a = fixture.attachments.find((x) => x.name === name)
+        const a = typeof name === 'string' ? fixture.attachments.find((x) => x.name === name) : name
         if (!a) throw new Error(`no attachment ${name} in the fixture ${fixture.folder}`)
-        return a
+        return a.text === null ? a : { ...a, text: kept(a.text) }
       })
       return run({ role: 'person', text: question, chosen: chosen ?? null, attachments }, model, opts.maxSteps ?? 40)
     },
@@ -3390,6 +3429,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.merge === true || t !== 'propose_merge') &&
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
+      (switches.questionSets !== false || t !== 'propose_question_sets') &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&

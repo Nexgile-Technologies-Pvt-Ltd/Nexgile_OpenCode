@@ -209,7 +209,9 @@ export function planSuggestions(input: { base: string; reply: string; kind: Spec
   return { suggestions, skipped, baseKeys: base.map(blockKey) }
 }
 
-interface LiveBlock {
+/** A top-level block of a live document. */
+export interface LiveBlock {
+  node: ReturnType<LiveDoc['child']>
   from: number
   to: number
   /** Its text as the Markdown has it, or null when it is not in the Markdown (a pending inserted block, an empty paragraph). */
@@ -217,7 +219,7 @@ interface LiveBlock {
   pendingInsertOf: string | null
 }
 
-function liveBlocks(doc: LiveDoc): LiveBlock[] {
+export function liveBlocks(doc: LiveDoc): LiveBlock[] {
   const out: LiveBlock[] = []
   doc.forEach((block, offset) => {
     const s = blockSuggestionOf(block)
@@ -227,7 +229,7 @@ function liveBlocks(doc: LiveDoc): LiveBlock[] {
       const text = serializeSpecDoc({ type: 'doc', content: [block.toJSON()] }, { eol: '\n', finalNewline: true })
       key = text.trim() === '' ? null : blockKey(text)
     }
-    out.push({ from: offset, to: offset + block.nodeSize, key, pendingInsertOf })
+    out.push({ node: block, from: offset, to: offset + block.nodeSize, key, pendingInsertOf })
   })
   return out
 }

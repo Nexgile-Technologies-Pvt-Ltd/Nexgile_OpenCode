@@ -15,7 +15,8 @@ an answer in the document, not only in the note of an old suggestion.
   work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), a ticket copied from Jira or Azure
   DevOps or a comment of it ([jira.md](jira.md#comments-and-attached-files)), a frame in Figma
   ([figma-frames.md](figma-frames.md)), a row of a configuration table ([config-tables.md](config-tables.md)), what was
-  measured of the system that runs today, for a target that was set from it ([measurements.md](measurements.md)), or lines
+  measured of the system that runs today, for a target that was set from it ([measurements.md](measurements.md)), a
+  requirement that another project shares ([shared-requirements.md](shared-requirements.md)), or lines
   of code of a connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
   **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
   confirmed, its decision stands there instead. An assumption that was wrong stays named until the text is changed. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
@@ -50,6 +51,8 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
 - a web page or a statement: everyone who reads the document;
 - lines of code, a frame in Figma with its pictures, a copied ticket with its comments, what was measured, and an open point: a role on the
   project;
+- a requirement of another project: everyone who reads the document, because its text stands there. The link to that project
+  is only for who can open it;
 - the reason of a change: a role on the project, and where the organisation lets agents read only what a person can open at
   the Git host, only who can open the repository.
 
@@ -70,6 +73,8 @@ Each source shows the file with its version, the headings and the quote, who nam
 - somebody looked at it after a change: who, when, and their note;
 - the file is a draft or was replaced, or looks like it ([knowledge.md](knowledge.md#draft-valid-or-replaced)). The mark in the text has
   a dashed line then and says it to a screen reader, and the Approve dialog counts these places;
+- how much the file counts, **Approved**, **Working material** or **Conversation**, as it is now
+  ([knowledge.md](knowledge.md#how-much-a-source-counts));
 - the text of the place was changed after a suggestion's source was named;
 - the source was found in the note of an old suggestion, or came with an import;
 - lines of code are not checked yet, or are not what the file says, or a push changed them or took them away: the old and
@@ -81,6 +86,8 @@ Each source shows the file with its version, the headings and the quote, who nam
   exports ([config-tables.md](config-tables.md#when-the-values-change));
 - what a target rests on was measured again and got worse, or is beyond the limit: the values of then and those since, with
   **Still right** ([measurements.md](measurements.md#a-second-file));
+- the project that shares a requirement published a newer version, or withdrew it: what was and what is now, with the
+  [answers](shared-requirements.md#when-it-changes) in place of **Still right**;
 - a ticket, or the comment, does not say the words any more, or is no longer in the copy. The source keeps the words, and its
   link still leads to the comment in Jira;
 - the reader may not open it: "A source you cannot open", with its kind and its date only.

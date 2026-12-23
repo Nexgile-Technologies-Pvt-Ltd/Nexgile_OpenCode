@@ -1,13 +1,14 @@
 /**
- * RPO-4 (#973): what is read of Bitbucket Cloud's events ("Event payloads" of Atlassian's documentation): the branches and tags
+ * RPO-4 (#973): what is read of the events of both products ("Event payloads" of Atlassian's documentation): the branches and tags
  * of a push, a pull request, and nothing of an event that is another one or came without its details; the signature of a
  * request; and the whole ids of a pull request's commits. `test/bitbucket-webhooks.integration.ts` has the route and the job.
  */
 import { describe, expect, test } from 'bun:test'
-import { bitbucketDelivery } from '../../../../../test/fakes/bitbucket-webhook.ts'
+import { bitbucketDelivery, bitbucketServerDelivery } from '../../../../../test/fakes/bitbucket-webhook.ts'
+import { createFakeBitbucketServer } from '../../../../../test/fakes/fake-bitbucket-server.ts'
 import { createFakeBitbucketCloud, type FakeRefChange } from '../../../../../test/fakes/fake-bitbucket-cloud.ts'
 import { REFS_MAX, refPushes } from '../../ref-updates.ts'
-import { BITBUCKET_EVENTS, BITBUCKET_PULL_REQUEST_EVENTS, BITBUCKET_REVIEW_EVENTS, bitbucketEventOf, bitbucketPullRequestOf, type BitbucketEvent } from '../events.ts'
+import { BITBUCKET_CLOUD_EVENTS, BITBUCKET_SERVER_EVENTS, bitbucketEventOf, bitbucketPullRequestOf, type BitbucketEvent } from '../events.ts'
 import { BITBUCKET_WEBHOOKS, checkHubSignature, completeEvent } from '../webhooks.ts'
 
 const [A, B, C] = ['a', 'b', 'c'].map((c) => c.repeat(40)) as [string, string, string]
@@ -72,7 +73,7 @@ describe('a pull request', () => {
   }
 
   test('its number, state, source branch and the beginning of its commits; the merge commit only once it is merged', () => {
-    for (const key of [...BITBUCKET_PULL_REQUEST_EVENTS, ...BITBUCKET_REVIEW_EVENTS]) {
+    for (const key of BITBUCKET_CLOUD_EVENTS.filter((k) => k !== 'repo:push')) {
       expect(read(key)).toEqual({ repositoryId: repository.id, defaultBranch: null, pullRequest: { number: pr.id, state: 'open', branch: 'feature/x', headSha: head.slice(0, 12), mergeCommitSha: null } })
     }
     expect(read('pullrequest:updated', { merge_commit: { hash: A.slice(0, 12) } })?.pullRequest?.mergeCommitSha).toBeNull()
@@ -116,7 +117,48 @@ describe('a pull request', () => {
 test('an event of another kind, or without a repository, is not read', () => {
   const body = repository.event({ changes: [{ name: 'refs/heads/main', before: A, after: B }] })
   for (const key of ['repo:fork', 'repo:commit_status_created', 'issue:created', 'pullrequest:comment_deleted', 'REPO:PUSH', '']) expect(bitbucketEventOf(key, body)).toBeNull()
-  for (const over of [{ repository: undefined }, { repository: null }, { repository: { uuid: 'x' } }, { repository: { uuid: repository.id } }, { repository: [] }]) for (const key of BITBUCKET_EVENTS) expect(bitbucketEventOf(key, { ...body, ...over })).toBeNull()
+  for (const over of [{ repository: undefined }, { repository: null }, { repository: { uuid: 'x' } }, { repository: { uuid: repository.id } }, { repository: [] }]) for (const key of BITBUCKET_CLOUD_EVENTS) expect(bitbucketEventOf(key, { ...body, ...over })).toBeNull()
+})
+
+describe('Bitbucket Data Center', () => {
+  const server = createFakeBitbucketServer().repository('SHOP/order-service')
+  const head = server.write('main', { 'a.txt': '1' })
+  const feature = server.write('feature/x', { 'a.txt': '2' })
+  const pr = server.pullRequest({ source: 'feature/x' })
+  const read = (key: string, over: object = {}) => {
+    const body = server.event({ pullRequest: pr.id, key }) as { pullRequest: Record<string, unknown> }
+    return bitbucketEventOf(key, { ...body, pullRequest: { ...body.pullRequest, ...over } })
+  }
+
+  test('a push: its branches and tags with both commits; whether it was forced is not known, nor the default branch; nothing of its commits is kept', () => {
+    const event = bitbucketEventOf('repo:refs_changed', server.event({ changes: [{ name: 'refs/tags/v1', before: null, after: A }, { name: 'refs/heads/main', before: A, after: B }, { name: 'refs/heads/old', before: B, after: null }] }))!
+    expect(event).toEqual({ repositoryId: String(server.id), defaultBranch: null, refs: [{ name: 'refs/tags/v1', before: null, after: A }, { name: 'refs/heads/main', before: A, after: B }, { name: 'refs/heads/old', before: B, after: null }] })
+    expect(refPushes(event, 'main').map((p) => [p.branch, p.tag, p.change, p.forced])).toEqual([['main', null, 'updated', null], [null, 'v1', 'created', false], ['old', null, 'deleted', false]])
+    expect(JSON.stringify(event)).not.toContain('secret plan')
+    const body = server.event({ changes: [{ name: 'refs/heads/main', before: A, after: B }] })
+    for (const changes of [undefined, {}, [], [null, 3, {}, { refId: 'refs/notes/x', fromHash: A, toHash: B }, { refId: 'refs/heads/x', fromHash: 'short', toHash: null }]]) expect([changes, bitbucketEventOf('repo:refs_changed', { ...body, changes })]).toEqual([changes, null])
+  })
+
+  test('a pull request: its number, state, branch and whole commits; one that was deleted is closed', () => {
+    const open = { number: pr.id, state: 'open' as const, branch: 'feature/x', headSha: feature, mergeCommitSha: null }
+    for (const key of BITBUCKET_SERVER_EVENTS.filter((k) => k.startsWith('pr:') && k !== 'pr:deleted')) expect([key, read(key)]).toEqual([key, { repositoryId: String(server.id), defaultBranch: null, pullRequest: open }])
+    expect(read('pr:deleted')?.pullRequest).toEqual({ ...open, state: 'closed' })
+    expect(read('pr:declined', { state: 'DECLINED' })?.pullRequest?.state).toBe('closed')
+    expect(read('pr:merged', { state: 'MERGED', properties: { mergeCommit: { id: head } } })?.pullRequest).toEqual({ ...open, state: 'merged', mergeCommitSha: head })
+    // from a fork: the repository is the one that it goes to
+    expect(read('pr:opened', { fromRef: { id: 'refs/heads/feature/x', latestCommit: C, repository: { id: 9 } } })).toMatchObject({ repositoryId: String(server.id), pullRequest: { headSha: C } })
+    for (const over of [{ id: 0 }, { id: '1' }, { state: 'NEW' }, { fromRef: null }, { fromRef: { id: 'feature/x' } }, { toRef: null }, { toRef: { repository: { id: 'x' } } }]) expect([over, read('pr:modified', over)]).toEqual([over, null])
+    expect(bitbucketPullRequestOf({ provider: 'bitbucket', event: 'pr:opened', payload: read('pr:opened') as unknown as Record<string, unknown> })?.number).toBe(pr.id)
+    expect(bitbucketPullRequestOf({ provider: 'bitbucket', event: 'repo:refs_changed', payload: read('pr:opened') as unknown as Record<string, unknown> })).toBeNull()
+  })
+
+  test('its request is named by X-Request-Id; the test of a connection, and what is not asked for, is taken and not read', () => {
+    const body = server.event({ changes: [{ name: 'refs/heads/main', before: A, after: B }] })
+    const of = (key: string, content: Record<string, unknown> = body) => BITBUCKET_WEBHOOKS.read(new Headers(bitbucketServerDelivery('s', key, content, { id: '5f3c0f0e-9b0d-4a51-9c0a-1d2e3f405060' }).headers), content)
+    expect(of('repo:refs_changed')).toMatchObject({ id: '5f3c0f0e-9b0d-4a51-9c0a-1d2e3f405060', event: 'repo:refs_changed', content: { repositoryId: String(server.id) } })
+    expect(of('diagnostics:ping', { test: true })).toMatchObject({ event: 'diagnostics:ping', content: null })
+    for (const key of ['repo:modified', 'repo:forked', 'pr:comment:deleted', 'mirror:repo_synchronized']) expect(of(key)).toMatchObject({ event: key, content: null })
+  })
 })
 
 describe('the signature', () => {

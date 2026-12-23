@@ -73,6 +73,10 @@
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
  *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
+ *   '<KEY>/question-sets'                the questions people were asked (SCP-6)
+ *   '<KEY>/question-sets/new'            a new set of them, `?copy=<id>`, `?point=<n>` or `?topics=` (`question-sets/start.ts`)
+ *   '<KEY>/question-sets/<id>'           one set: its form, and once it is sent who answered
+ *   '<KEY>/question-sets/answers'        the answers side by side, `?set=<id>&show=to_settle`
  *   '<KEY>/scope'                        what a planned release or a spec takes, and what fits (SCP-11), `?release=<id>` or `?spec=<id>`
  *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
@@ -225,6 +229,9 @@ export type SpecsRoute =
   | { page: 'requirementsWithoutSource'; key: string }
   /** SCP-12: the topics of the project. */
   | { page: 'topics'; key: string }
+  | { page: 'questionSets'; key: string }
+  | { page: 'questionAnswers'; key: string }
+  | { page: 'questionSet'; key: string; setId: string | null }
   /** SCP-11: value and effort of the requirements, and what fits; the query says of what. */
   | { page: 'scope'; key: string }
   /** SCP-1: the project's lists of demands. */
@@ -236,6 +243,9 @@ export type SpecsRoute =
   /** SCP-3: the project's change requests, and one by its number; null: a new one. */
   | { page: 'changes'; key: string }
   | { page: 'change'; key: string; number: number | null }
+  /** SGN-6: the requirements that the project shares with others, and one of them. */
+  | { page: 'sharedRequirements'; key: string }
+  | { page: 'sharedRequirement'; key: string; sharedId: string }
   /** IMP-8: what was measured of the system that runs today. */
   | { page: 'measurements'; key: string }
   /** RPL-1.2: the parity plans of the project. */
@@ -441,8 +451,19 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
+  if (second === 'shared-requirements') {
+    if (third === undefined) return { page: 'sharedRequirements', key }
+    return fourth === undefined && isDocumentId(third) ? { page: 'sharedRequirement', key, sharedId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'measurements') return third === undefined ? { page: 'measurements', key } : NOT_FOUND
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
+  if (second === 'question-sets') {
+    if (third === undefined) return { page: 'questionSets', key }
+    if (fourth !== undefined) return NOT_FOUND
+    if (third === 'answers') return { page: 'questionAnswers', key }
+    if (third === 'new') return { page: 'questionSet', key, setId: null }
+    return UUID.test(third) ? { page: 'questionSet', key, setId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
   if (second === 'scope') return third === undefined ? { page: 'scope', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
@@ -878,6 +899,15 @@ export function placeOf(search: string): string | null {
   return place && place.length <= 200 ? place : null
 }
 
+/** A document's page with one of its suggestions in view (SGN-6). */
+export const suggestionHref = (documentHref: string, suggestionId: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}suggestion=${encodeURIComponent(suggestionId)}`
+
+/** The suggestion a document's address asks for; null without one. */
+export function suggestionOf(search: string): string | null {
+  const id = new URLSearchParams(search).get('suggestion')
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null
+}
+
 /** The project's parity plans (RPL-1.2). */
 export function parityPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/parity`
@@ -901,6 +931,11 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 /** Where each feature of the project is live (RPL-7). */
 export function placesPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/places`
+}
+
+/** The requirements that the project shares with others, or one of them (SGN-6). */
+export function sharedRequirementsPath(orgSlug: string, key: string, sharedId?: string): string {
+  return `${projectPath(orgSlug, key)}/shared-requirements${sharedId ? `/${enc(sharedId)}` : ''}`
 }
 
 /** What was measured of the project's system, and the targets set from it (IMP-8). */
@@ -927,6 +962,21 @@ export function closingPath(orgSlug: string, key: string, planId: string | null)
 /** The topics of the project: covered, missing and the rest (SCP-12). */
 export function topicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/topics`
+}
+
+/** The project's questions for people (SCP-6). */
+export function questionSetsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/question-sets`
+}
+
+/** A set of questions; a new one without an id, with `search` for what it starts from (`question-sets/start.ts`). */
+export function questionSetPath(orgSlug: string, key: string, setId: string | null, search = ''): string {
+  return `${questionSetsPath(orgSlug, key)}/${setId === null ? `new${search}` : encodeURIComponent(setId)}`
+}
+
+/** The answers side by side; `search` says of which set and which ones (`question-sets/model.ts`). */
+export function questionAnswersPath(orgSlug: string, key: string, search = ''): string {
+  return `${questionSetsPath(orgSlug, key)}/answers${search}`
 }
 
 /** The Scope board of a planned release or a spec (SCP-11); of neither: the page chooses. */

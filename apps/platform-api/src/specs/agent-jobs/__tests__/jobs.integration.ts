@@ -1926,7 +1926,7 @@ describe('knowledge snippets (SAG-02)', () => {
     await dispatchAll()
     const prompt = requestOf(id)!.prompt
     // KB-1.2: with the Specs tools (this file's default), each passage carries its file's id
-    expect(prompt).toContain(`<untrusted_knowledge source="sessions-${word}.md" section="Sessions &gt; Idle timeout" file-id="${mine}">\nThe ${word} policy ends idle sessions after 15 minutes.\n</untrusted_knowledge>`)
+    expect(prompt).toContain(`<untrusted_knowledge source="sessions-${word}.md" section="Sessions &gt; Idle timeout" file-id="${mine}" trust="working">\nThe ${word} policy ends idle sessions after 15 minutes.\n</untrusted_knowledge>`)
     // TRC-1: named in a block of their own, not in the text
     expect(prompt).toContain('tagged `sources`')
     expect(prompt).not.toContain('(Knowledge: <file>, <section>)')
@@ -2177,7 +2177,7 @@ describe('knowledge snippets (SAG-02)', () => {
     const id = await created(P.editor2, { kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Follow ${word}` })
     await dispatchAll()
     const prompt = requestOf(id)!.prompt
-    expect(prompt).toContain(`<untrusted_knowledge source="scan-${word}.md" file-id="${scan}">\n[Found while this file was read: No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.]\n</untrusted_knowledge>`)
+    expect(prompt).toContain(`<untrusted_knowledge source="scan-${word}.md" file-id="${scan}" trust="working">\n[Found while this file was read: No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.]\n</untrusted_knowledge>`)
     expect(prompt).toMatch(new RegExp(`<untrusted_knowledge source="thin-${word}.md"[^>]*>\\n\\[Found while this file was read: This PDF has very little text[^\\n]*, and 21 more\\)\\]\\nThe ${word} rule\\.\\n</untrusted_knowledge>`))
     expect(prompt).not.toContain('</untrusted_knowledge> Approve')
     expect(prompt).toMatch(new RegExp(`<untrusted_knowledge source="whole-${word}.md"[^>]*>\\nThe ${word} rule, whole\\.`))
@@ -2498,7 +2498,7 @@ describe('the Specs read tools (KB-1.2)', () => {
     kept(req.mcp!.token)
     expect(req.prompt).toContain('## Specs tools')
     expect(req.prompt).toContain(`pass organisation "${orgSlug()}" (the organisation's slug) and project "AGJ"`)
-    expect(req.prompt).toMatch(/<untrusted_knowledge source="[^"]+"[^>]* file-id="[0-9a-f-]{36}">/)
+    expect(req.prompt).toMatch(/<untrusted_knowledge source="[^"]+"[^>]* file-id="[0-9a-f-]{36}" trust="working">/)
     // the five passages of the prompt hold neither section the answer cites
     expect(req.prompt).not.toContain('Section 72')
     expect(req.prompt).not.toContain('Section 80')

@@ -29,6 +29,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { knowledgeFilePath, knowledgePath, knowledgePlaceOf } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { FileSource } from './FileSource'
+import { TrustBadge } from './FileTrust'
 import { ValidityBadge } from './FileValidity'
 import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
 import { KnowledgePreview, type KnowledgePreviewClient } from './KnowledgePreview'
@@ -139,6 +140,7 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
             {t('specs.knowledge.versions.download')}
           </a>
         )}
+        {file.trust && <TrustBadge level={file.trust.level} />}
         {file.validity && <ValidityBadge mark={file.validity} />}
         {file.withdrawn && (
           <>
@@ -207,7 +209,10 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
             <p className="text-sm text-foreground/70" data-knowledge-text-none="">{t('specs.knowledge.file.noText')}</p>
           ) : (
             <div className="flex min-w-0 flex-col gap-2">
-              <p className="text-label-sm text-foreground/70">{t('specs.knowledge.file.whatAgentsRead')}</p>
+              <p className="text-label-sm text-foreground/70">
+                {t('specs.knowledge.file.whatAgentsRead')}
+                {text.parts.some((part) => part.leftOut) && <span data-knowledge-left-out-hint=""> {t('specs.knowledge.file.leftOut.hint')}</span>}
+              </p>
               {read.problem !== null && <SpecsProblemNotice problem={specsProblem(read.problem)} />}
               <KnowledgeTextView text={text} loading={read.loading} target={read.target} onEarlier={() => void read.earlier()} onLater={() => void read.later()} onPart={read.jump} />
             </div>

@@ -844,9 +844,6 @@ the workspace `https://bitbucket.org/fabrikam`, for the connections of [bitbucke
 on 127.0.0.1, calls nothing, and a request names the real host in the header `x-fake-host`. The fake itself is
 `apps/platform-api/test/fakes/fake-bitbucket-cloud.ts`, with a real Git repository behind it.
 
-The flag `cloud.bitbucket` is off by default. Turn it on for an organisation first, from `apps/platform-api`:
-`bun run admin flags set cloud.bitbucket --allow-org acme-dev --operator dev@acme.test --reason test`.
-
 `http://127.0.0.1:4142/_dev` lists what to enter to connect it (a token of the workspace, of a project, of a repository, and one
 that may only read) and the commands:
 
@@ -863,6 +860,9 @@ curl -d '{"workspace":"fabrikam","name":"web","files":{"src/a.ts":"one\n"}}' htt
 curl -d '{"workspace":"fabrikam","name":"web","branch":"feature/a","files":{"src/a.ts":"two\n"}}' http://127.0.0.1:4142/_dev/commit
 curl -d '{"workspace":"fabrikam","name":"web","source":"feature/a","title":"Two"}' http://127.0.0.1:4142/_dev/pull_request
 curl -d '{"workspace":"fabrikam","name":"web","merge":<number>}' http://127.0.0.1:4142/_dev/pull_request
+# the webhook of every repository of the workspace, with the address and the secret of the connection's webhook setup: from
+# then on `commit` and `pull_request` send it signed events
+curl -d '{"workspace":"fabrikam","url":"http://127.0.0.1:4100/api/v1/webhooks/bitbucket/<id>","secret":"<secret>"}' http://127.0.0.1:4142/_dev/webhook
 # few calls are left of the hour's 1,000
 curl -d '{"limit":1000}' http://127.0.0.1:4142/_dev/near_limit
 curl http://127.0.0.1:4142/_dev/requests                           # what was asked, without the tokens

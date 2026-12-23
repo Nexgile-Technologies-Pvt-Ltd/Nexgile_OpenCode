@@ -18,7 +18,7 @@
  *   with a checkout is fetched (`git fetch --prune origin`). At start every leftover `*.partial-*` folder is deleted
  *   first, so a runner killed during a clone never leaves a half checkout behind.
  * - Git gets its token only from the credential helper; after each clone `.git/config` is checked for
- *   `x-access-token`, `ghs_`, `glpat-` and any URL with a user name.
+ *   `x-access-token`, `ghs_`, `glpat-`, Bitbucket's `ATCTT` and `ATATT`, and any URL with a user name.
  * - DBR-1.2: an imported database (`readOnlyCopy`) removed from the connected list loses its checkout.
  * - A repository removed from the connected list keeps its checkout and shows as `disconnected` (the list of every
  *   repository seen is kept in `<config>/cloud-repositories.json`); nothing is deleted (OPS-07 decides retention).
@@ -71,7 +71,7 @@ const PARTIAL = /\.partial-[A-Za-z0-9_-]+$/
  */
 const PARTIAL_SWEEP_DEPTH = 24
 /** A token or a user name in a URL, in a clone's `.git/config` (only the credential helper may hold one). */
-const TOKEN_IN_CONFIG = /x-access-token|ghs_|glpat-|https?:\/\/[^\s/@]+@/
+const TOKEN_IN_CONFIG = /x-access-token|ghs_|glpat-|AT[AC]TT3xFf|https?:\/\/[^\s/@]+@/
 
 export type RepositoryProvider = NonNullable<RunnerRepository['provider']>
 

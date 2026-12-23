@@ -903,7 +903,7 @@ The base tables:
   the ones from before stay and answer as they did. Rows go with their files. Expand only.
 - `0211_guests.sql` (SGN-2, [../specs/guests.md](../specs/guests.md), [ADR 0025](../adr/0025-guests.md)) adds five tables
   on the tenant convention. `org_guests`: one row for each stay of a person as a guest of an organisation, which is no
-  membership; `org_guest_grants`: the documents and specs given to them, with a role and an end; `guest_invitations`: like
+  membership; `org_guest_grants`: the documents, specs and questions given to them, with a role and an end; `guest_invitations`: like
   `invitations`; `org_guest_settings`: the organisation's rules for guests; `org_guest_reads`: that a guest read a document on
   a day, so the audit log gets one entry. `spec_phase_approvals` keeps the mail domain and the signed name of a guest's
   approval. **A guest's transaction** (`Db.withGuest`) sets `app.guest_org_id` and `app.guest_user_id` and not `app.org_id`,
@@ -1300,7 +1300,28 @@ The base tables:
   connected repository that are watched with the commit of the last look, and `release_fixes`, the changes on them that the default branch does not
   have: one row for each change of a repository (`change_key`), with hashes of the changed lines and never the code. Both are on the tenant
   convention and have `area_limit`: a person with a part of the project sees none of them. Expand only.
-- `0308_bitbucket.sql` (RPO-4, [bitbucket.md](bitbucket.md)) lets `git_installations`, `repositories` and `webhook_deliveries` have the
+- `0308_question_sets.sql` (SCP-6, [../specs/question-sets.md](../specs/question-sets.md)) adds five tables on the tenant
+  convention. `question_sets`: what one role is asked, with the last day of an answer. `question_set_questions`: its questions;
+  `same_key` makes the same question in two sets one when the answers are compared. `question_set_people`: who is asked, a
+  member of the organisation or an address outside it. `question_asks`: a row for each question and person with the newest
+  answer; `value_key` is the same for two answers that say the same. `question_outcomes`: what became of the answers.
+  They go with their project; people, documents, suggestions and open points are set to null. `org_guest_grants` gets
+  `question_person_id`: a guest may see one person's questions. The functions that take an access without a spec and a document
+  for one to the whole project (`guest_projects_of`, `guests_of_project`, `guest_open` of `0301_guest_projects.sql`) leave it
+  out, and the two checks of the table are written again (`not valid`, then validated). `0309_question_sets_index.sql` builds
+  the index of that column and the unique one of accesses to a whole project concurrently. Expand only.
+- `0310_knowledge_trust.sql` (SRC-16, [../specs/knowledge.md](../specs/knowledge.md#how-much-a-source-counts)) adds how much a source and a
+  file count when two of them differ: `knowledge_sources.trust` (`approved`, `working`, `conversation`; `working` for the sources
+  that are there), and on `knowledge_files` what a person said, of which version, who and when. `knowledge_chunks.left_out` has the
+  words of a passage that agents do not get. The checks on new columns read no row, and the foreign key is added `not valid` and
+  then validated. `0311_knowledge_trust_indexes.sql` builds one index concurrently. Expand only.
+- `0312_shared_requirements.sql` (SGN-6, [../specs/shared-requirements.md](../specs/shared-requirements.md)) adds three tables on
+  the tenant convention for requirements that several projects use. `shared_requirements`: what a project published, and its place
+  in its document. `shared_requirement_versions`: the text of each version. `requirement_source_shared`: the version a place of use
+  has, and what its project decided. How a place stands is not stored: it follows from the two. `shared_requirement_places()` runs
+  with its owner's rights and counts the places of use for the publishing project, also in projects the reader may not open. Two
+  checks of `requirement_sources` are replaced by ones that allow the kind `shared` (added `not valid`, then validated). Expand only.
+- `0313_bitbucket.sql` (RPO-4, [bitbucket.md](bitbucket.md)) lets `git_installations`, `repositories` and `webhook_deliveries` have the
   provider `bitbucket`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:

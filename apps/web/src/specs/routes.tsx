@@ -95,12 +95,17 @@ const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const CompareSystemsPage = lazy(() => import('./compare-systems/CompareSystemsPage'))
 const ComparisonPage = lazy(() => import('./compare-systems/ComparisonPage'))
+const SharedRequirementsPage = lazy(() => import('./shared-requirements/SharedRequirementsPage'))
+const SharedRequirementPage = lazy(() => import('./shared-requirements/SharedRequirementPage'))
 const MeasurementsPage = lazy(() => import('./measurements/MeasurementsPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
 const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
 const TopicsPage = lazy(() => import('./topics/TopicsPage'))
+const QuestionSetsPage = lazy(() => import('./question-sets/QuestionSetsPage'))
+const QuestionSetPage = lazy(() => import('./question-sets/QuestionSetPage'))
+const AnswersPage = lazy(() => import('./question-sets/AnswersPage'))
 const OrgControlsPage = lazy(() => import('./controls/OrgControlsPage'))
 const ScopePage = lazy(() => import('./scope/ScopePage'))
 const KnowledgeFilePage = lazy(() => import('./knowledge/KnowledgeFilePage'))
@@ -276,12 +281,23 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} />
     case 'recovery':
       return <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
+    case 'sharedRequirements':
+      return <SharedRequirementsPage key={`${route.key}/shared-requirements`} projectKey={route.key} />
+    case 'sharedRequirement':
+      return <SharedRequirementPage key={`${route.key}/shared-requirements/${route.sharedId}`} projectKey={route.key} sharedId={route.sharedId} />
     case 'measurements':
       return <MeasurementsPage key={`${route.key}/measurements`} projectKey={route.key} />
     case 'places':
       return <PlacesPage key={`${route.key}/places`} projectKey={route.key} />
     case 'topics':
       return <TopicsPage key={`${route.key}/topics`} projectKey={route.key} />
+    case 'questionSets':
+      return <QuestionSetsPage key={`${route.key}/question-sets`} projectKey={route.key} />
+    case 'questionAnswers':
+      return <AnswersPage key={`${route.key}/question-sets/answers`} projectKey={route.key} />
+    // one key for all of them: a new set that is stored gets its own address and keeps the form
+    case 'questionSet':
+      return <QuestionSetPage key={`${route.key}/question-set`} projectKey={route.key} setId={route.setId} />
     case 'whatChanged':
       return <WhatChangedPage key={`${route.key}/what-changed`} projectKey={route.key} />
     case 'scope':

@@ -13,6 +13,9 @@
  * - **Reopen and change** for an approved phase: the reopen dialog of the spec page, then the document at the place;
  * - **Remove the source** where nothing stands in its place any more, or its file was withdrawn.
  *
+ * A requirement of another project that has a newer version, or was withdrawn, has answers of its own (SGN-6,
+ * `shared-requirements/SharedLines.tsx`).
+ *
  * **Ask the owner** (TRC-5) sends a question about a file's passage to who keeps the file; what waits for an answer is one
  * link away.
  *
@@ -44,6 +47,8 @@ import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { configTablesPath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
+import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
+import { SharedLines, type SharedAnswering, type SharedOutcome } from '../shared-requirements/SharedLines'
 import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
 import { CodeLines } from '../sources/CodeLines'
 import { ConfigCellView } from '../sources/ConfigCellView'
@@ -61,7 +66,7 @@ import { SourceEnds } from '../sources/SourceValidity'
 import { SourceWithdrawn } from '../sources/SourceWithdrawn'
 import type { SpecsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import { actionsOf, askedOfWords, CONFIRM_KEYS, confirmedWords, countWords, documentThreadHref, placeOfItem, REQUEST_KEYS, without, type Words } from './model'
+import { actionsOf, askedOfWords, CONFIRM_KEYS, confirmedWords, countWords, documentSuggestionHref, documentThreadHref, placeOfItem, REQUEST_KEYS, without, type Words } from './model'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 
@@ -92,17 +97,21 @@ export interface SourceRowProps {
   onAction(action: SourceCheckAction, item: SourceToCheck, from: HTMLElement): void
   /** TRC-5: asks who keeps the file; absent for who may not comment, and while that is switched off. */
   onAsk?: ((item: SourceToCheck) => void) | undefined
+  /** SGN-6: how a requirement of another project is answered; absent while that is switched off. */
+  sharedAnswering?: ((item: SourceToCheck) => SharedAnswering) | undefined
 }
 
-export function SourceRow({ item, at, agent, busy, onAction, onAsk }: SourceRowProps) {
+export function SourceRow({ item, at, agent, busy, onAction, onAsk, sharedAnswering }: SourceRowProps) {
   const { t } = useTranslation()
   const { source, document } = item
   const where = placeOfItem(item, at, t)
   const title = `${where.document}, ${where.place}`
-  const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt ?? source.configRow?.changedAt ?? source.measurement?.changedAt
+  const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt ?? source.configRow?.changedAt ?? source.measurement?.changedAt ?? source.shared?.changedAt
   const { withdrawn, validity } = source
   const pathname = useShellPath()
   const passage = passageHref(source, pathname)
+  const { shared } = source
+  const actions = shared ? [] : actionsOf(item, agent)
   const asks = onAsk !== undefined && source.readable && source.kind === 'knowledge' && source.fileState === 'here'
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-check-source={source.id} data-check-approved={document.approved} data-check-readable={source.readable}>
@@ -145,6 +154,7 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk }: SourceRowP
           {source.frame && <FrameView orgId={at.orgId} projectId={at.projectId} source={source} name={source.name ?? ''} frame={source.frame} />}
           {source.configRow && <ConfigCellView name={source.name ?? ''} cell={source.configRow} href={configTablesPath(at.orgSlug, at.projectKey, source.configRow.tableId)} />}
           {source.measurement && <MeasurementLines measurement={source.measurement} name={source.name ?? ''} pathname={pathname} />}
+          {shared && <SharedLines source={{ ...source, shared }} orgSlug={at.orgSlug} isOn={sharedAnswering !== undefined} answering={sharedAnswering?.(item) ?? null} />}
         </div>
       ) : (
         <p data-check-hidden="">
@@ -156,9 +166,9 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk }: SourceRowP
         {changedAt && !source.readable && <span>{t('specs.sourcesToCheck.changedOn', { date: formatDate(changedAt) })}</span>}
         {withdrawn && !source.readable && <span>{t('specs.knowledge.withdrawn.badge', { date: formatDate(withdrawn.at) })}</span>}
       </p>
-      {(asks || actionsOf(item, agent).length > 0) && (
+      {(asks || actions.length > 0) && (
         <div className="flex flex-wrap gap-2">
-          {actionsOf(item, agent).map((action) => (
+          {actions.map((action) => (
             <SecondaryButton
               key={action}
               disabled={busy}
@@ -288,6 +298,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const chat = useFlag('specs.agent_chat', org.orgId)
   const writes = useFlag('specs.agent_writes', org.orgId)
   const owners = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
+  const sharedOn = useFlag(SHARED_REQUIREMENTS_FLAG, org.orgId)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }
 
   const page = useCallback(
@@ -395,6 +406,26 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
     }
   }
 
+  /** SGN-6: the entry goes once it is decided; a suggestion waits in the document. */
+  function answered(item: SourceToCheck, { words, isDecided }: SharedOutcome) {
+    if (isDecided) drop(item.source.id)
+    say(words)
+    void read(true)
+  }
+  const sharedAnswering = (item: SourceToCheck): SharedAnswering => ({
+    client,
+    orgId: org.orgId,
+    documentId: item.document.id,
+    maySuggest: item.allowed.includes('suggest'),
+    mayConfirm: item.allowed.includes('confirm'),
+    onShow: (suggestionId) => {
+      const href = documentSuggestionHref(item, at, suggestionId)
+      if (href) navigateShell(href)
+    },
+    onDone: (outcome) => answered(item, outcome),
+    onStale: () => void read(true),
+  })
+
   function act(action: SourceCheckAction, item: SourceToCheck, from: HTMLElement) {
     setProblem(null)
     if (action === 'confirm' || action === 'replace' || action === 'remove') setOpen({ action, item })
@@ -427,7 +458,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
           {said ? t(said.words.key, said.words.values) : ''}
         </p>
         {!open && <SpecsProblemNotice problem={problem} />}
-        <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} {...(owners && project.allowed.includes('document.comment') ? { onAsk: (item: SourceToCheck) => setOpen({ action: 'ask', item }) } : {})} />
+        <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} {...(sharedOn ? { sharedAnswering } : {})} {...(owners && project.allowed.includes('document.comment') ? { onAsk: (item: SourceToCheck) => setOpen({ action: 'ask', item }) } : {})} />
       </section>
       {open?.action === 'confirm' && <StillRightDialog title={`${title!.document}, ${title!.place}`} asked={askedOf(open.item.source)} busy={busy} problem={problem} onClose={close} onConfirm={(note) => void confirm(open.item, note)} />}
       {open?.action === 'ask' && (

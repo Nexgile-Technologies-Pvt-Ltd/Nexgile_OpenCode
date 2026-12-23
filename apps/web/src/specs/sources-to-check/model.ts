@@ -5,7 +5,7 @@
 import type { RequirementSource, SourceCheckAction, SourcesToCheck, SourceToCheck, SpecCommentThread } from '@nexgile/platform-client'
 import type { ChatPlace } from '../agent/chat/answer'
 import { documentPath } from '../agent/chat/answer-changes'
-import { placeHref, threadHref } from '../paths'
+import { placeHref, suggestionHref, threadHref } from '../paths'
 import { askedOf, placeName, placeOfSource, type Asked } from '../sources/model'
 
 export interface Words {
@@ -45,6 +45,12 @@ const hrefOfItem = ({ document }: Pick<SourceToCheck, 'document'>, at: ChatPlace
 export function documentThreadHref(item: Pick<SourceToCheck, 'document'>, at: ChatPlace, threadId: string): string | null {
   const href = hrefOfItem(item, at)
   return href && threadHref(href, threadId)
+}
+
+/** SGN-6: the document's page with one of its suggestions in view. */
+export function documentSuggestionHref(item: Pick<SourceToCheck, 'document'>, at: ChatPlace, suggestionId: string): string | null {
+  const href = hrefOfItem(item, at)
+  return href && suggestionHref(href, suggestionId)
 }
 
 /** TRC-5: what "Ask the owner" came to. */

@@ -54,6 +54,7 @@ import { AzurePullRequests } from '../azure-devops/pull-requests.ts'
 import { BitbucketRest } from '../bitbucket/client.ts'
 import { BitbucketCloudClient } from '../bitbucket/cloud-client.ts'
 import { BitbucketPullRequests } from '../bitbucket/pull-requests.ts'
+import { BitbucketServerClient } from '../bitbucket/server-client.ts'
 import { ThreadPullRequests } from '../host-pull-requests.ts'
 
 /** How often the connected list is read again while the runner runs. */
@@ -188,7 +189,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     const entry = await hostTokens.forApi('azure_devops', webBase, fullName)
     return entry && { token: entry.token, authScheme: entry.authScheme }
   }, { onRefused: () => hostTokens.invalidate() })
-  const bitbucketCloud = new BitbucketCloudClient(new BitbucketRest(async r => (await hostTokens.forApi('bitbucket', r.apiBase, r.fullName))?.token ?? null, { onRefused: () => hostTokens.invalidate() }))
+  const bitbucket = new BitbucketRest(async r => (await hostTokens.forApi('bitbucket', r.apiBase, r.fullName))?.token ?? null, { onRefused: () => hostTokens.invalidate() })
   /** Who a connection signs in as (GitLab's bot, Azure DevOps' app), by API base and token, so a replaced token is asked again. */
   const bots = new Map<string, Promise<{ name: string; email: string } | null>>()
   const identityFor = async (repo: RunnerRepository): Promise<{ name: string; email: string } | null> => {
@@ -395,7 +396,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       const git = { run: next.runCommand, branchOnRemote: (cwd: string, branch: string) => github.branchOnRemote(cwd, branch) }
       const gitlab = new ThreadGitLab({ ...git, client: gitLab, projectOf: url => gitLabProjectOf(url, hostTokens.current()) })
       const azurePulls = new AzurePullRequests(azureDevOps)
-      const bitbucketPulls = new BitbucketPullRequests({ cloud: bitbucketCloud })
+      const bitbucketPulls = new BitbucketPullRequests({ cloud: new BitbucketCloudClient(bitbucket), data_center: new BitbucketServerClient(bitbucket) })
       next.setThreadGitHost(new RunnerThreadGitHost({
         github,
         gitlab,

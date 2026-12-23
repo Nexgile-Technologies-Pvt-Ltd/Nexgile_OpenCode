@@ -897,6 +897,22 @@
  * the ready mappings of its four processes, the app that writes), which the Connections page and a project's Tickets
  * page read, add 2,030 bytes minified and 606 gzip (859,534 and 201,165 on Linux before them, with RPO-14; 861,564 and
  * 201,771 with them), past 840 KB by 1,404 bytes. The budget is now 842 KB minified and 198 KB gzip.
+ *
+ * SCP-6 (2026-12-23): questions for each role (schemas/specs-question-sets.ts: 18 routes, the limits, a set as it is
+ * written, sent and answered, the answers side by side and what becomes of them), their notifications and the switch
+ * `specs.question_sets`, which the web app read, add 12,893 bytes minified and 2,987 gzip (861,564 and 201,771 on
+ * Linux before them, with JSY-4; 874,457 and 204,758 with them). The budget is now 855 KB minified and 201 KB gzip
+ * (842 and 198 before).
+ *
+ * SRC-16 (2026-12-23): how much a file and a source count (schemas/knowledge-trust.ts: three levels, the word of a
+ * person, the route that sets it), and the words that were left out of a file for the agent, which the Knowledge pages,
+ * the Suggestions panel and the Sources tab read, add 1,328 bytes minified and 395 gzip (874,457 and 204,758 on Linux
+ * before them, with SCP-6; 875,785 and 205,153 with them), past 855 KB by 265 bytes. The budget is now 856 KB minified
+ * and 201 KB gzip.
+ *
+ * SGN-6 (2026-12-23): requirements shared between projects (seven routes, their versions, places and answers) adds
+ * 6,251 bytes minified and 1,297 gzip (875,785 and 205,153 on Linux before it; 882,036 and 206,450 with it). The budget
+ * is now 863 KB minified and 202 KB gzip (856 and 201 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -912,7 +928,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 842 * 1024, gzipBytes: 198 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 863 * 1024, gzipBytes: 202 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

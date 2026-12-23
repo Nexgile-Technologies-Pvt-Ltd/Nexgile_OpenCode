@@ -1,11 +1,11 @@
 /**
- * RPO-3.2 (#971): what every Git host does alike (`GitHostClient`), on GitHub, GitLab, Azure DevOps and Bitbucket with the
- * same cases: each over its fake and a real repository. What only one of them does is in its own test
+ * RPO-3.2 (#971): what every Git host does alike (`GitHostClient`), on GitHub, GitLab, Azure DevOps, Bitbucket Cloud and
+ * Bitbucket Data Center with the same cases: each over its fake and a real repository. What only one of them does is in its own test
  * (`export.test.ts`, `gitlab-host-client.test.ts`, `azure-host-client.test.ts`, `bitbucket-host-client.test.ts`).
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { FileContent } from '../../../../test/fakes/git-repository.ts'
-import { azureUnderTest, bitbucketUnderTest, githubUnderTest, gitlabUnderTest, type HostUnderTest } from '../../../../test/helpers/host-clients.ts'
+import { azureUnderTest, bitbucketServerUnderTest, bitbucketUnderTest, githubUnderTest, gitlabUnderTest, type HostUnderTest } from '../../../../test/helpers/host-clients.ts'
 import { blobUpTo, gitBlobSha, GitHostBranchMovedError, type GitFileChange } from '../git-host.ts'
 import { pathsOfPush } from '../push-files.ts'
 
@@ -29,7 +29,7 @@ const FILES: Record<string, FileContent> = {
   [ODD]: 'Ä\n',
 }
 
-for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucketUnderTest]) {
+for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucketUnderTest, bitbucketServerUnderTest]) {
   describe(start.name.replace('UnderTest', ''), () => {
     let h: HostUnderTest
     let first = ''

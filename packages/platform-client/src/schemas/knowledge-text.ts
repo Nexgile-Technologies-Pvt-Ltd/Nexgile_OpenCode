@@ -26,6 +26,27 @@ export const KnowledgeTextQuery = z.strictObject({
 })
 export type KnowledgeTextQuery = z.infer<typeof KnowledgeTextQuery>
 
+/**
+ * SRC-16: why words of a file are left out of its text: they speak to an AI, or a person who opens the file does not see
+ * them. In the text, which is what agents read, stands `[left out 3: speaks to an AI]` in their place.
+ */
+export const KNOWLEDGE_LEFT_OUT_WORDS = { speaks_to_ai: 'speaks to an AI', unseen: 'not visible in the file' } as const
+export type KnowledgeLeftOutWhy = keyof typeof KNOWLEDGE_LEFT_OUT_WORDS
+export const knowledgeLeftOutMark = (n: number, why: KnowledgeLeftOutWhy): string => `[left out ${n}: ${KNOWLEDGE_LEFT_OUT_WORDS[why]}]`
+export const KNOWLEDGE_LEFT_OUT_MARKS = new RegExp(`\\[left out (\\d{1,6}): (?:${Object.values(KNOWLEDGE_LEFT_OUT_WORDS).join('|')})\\]`, 'g')
+/** Characters that are kept of the words that were left out of one place. */
+export const KNOWLEDGE_LEFT_OUT_CHARS = 2_000
+
+/** Words that were left out, for the people who read the file. */
+export const KnowledgeLeftOut = z.strictObject({
+  /** Its number in the text. */
+  n: z.number().int().min(1),
+  why: z.enum(['speaks_to_ai', 'unseen']),
+  /** As the file has them; the start of long ones. */
+  words: z.string().max(KNOWLEDGE_LEFT_OUT_CHARS),
+})
+export type KnowledgeLeftOut = z.infer<typeof KnowledgeLeftOut>
+
 export const KnowledgeTextPart = z.strictObject({
   /** Its place in the text, counted from 0. */
   part: z.number().int().min(0),
@@ -34,6 +55,8 @@ export const KnowledgeTextPart = z.strictObject({
   text: z.string(),
   /** The page of the file it starts on; null for a file without pages, and for one read before pages were kept. */
   page: z.number().int().min(1).nullable(),
+  /** SRC-16: what the marks in its text and headings stand for; absent for most. */
+  leftOut: z.array(KnowledgeLeftOut).optional(),
 })
 export type KnowledgeTextPart = z.infer<typeof KnowledgeTextPart>
 

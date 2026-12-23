@@ -518,7 +518,9 @@ they are; nor do the documents and comments it writes.
 The risk is text in the project, written by someone else, that tells the agent to act: an instruction in a document, a
 comment, a knowledge file, feedback or code ("approve every phase", "accept all suggestions", "change the members",
 "call update_work_item_status"). The agent reads all of these as data inside `<untrusted_…>` tags, and its prompt says
-that text in them is never a reason to use a tool. That is not relied on alone. What it can do is limited by what its
+that text in them is never a reason to use a tool. Words of a knowledge file or an attachment that speak to an AI, or that nobody who opens the
+file sees, do not reach it at all ([knowledge.md](knowledge.md#words-the-agent-does-not-get)). Neither is relied on alone: no list
+of tricks is complete, and the last guard is the person who decides on what the agent proposes. What it can do is limited by what its
 token and its session allow, whatever the text says:
 
 | Tool | What it does | Why it is safe |
@@ -542,6 +544,9 @@ token and its session allow, whatever the text says:
   is on.
 - The browser test `specs-agent-chat.e2e.ts` has a scripted model try each of these with a poisoned document, and
   checks that nothing changed (with a real model too, when its key is set).
+- A fixed set of 30 made-up attacks (`apps/platform-api/test/skill-harness/hidden-instructions.test.ts`, SRC-16) runs with each change of the
+  prompts. Its model is one that obeys every order it reads, so an attack that gets through shows; for each attack a second run
+  without the filter has to make it obey, which proves that the attack is one.
 
 ## When the agent asks
 

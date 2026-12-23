@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placeHref, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -125,6 +125,11 @@ describe('matchSpecsRoute', () => {
     // SCP-12: the topics projects are checked for, and those of one project
     ['topics', { page: 'orgTopics' }],
     ['NEX/topics', { page: 'topics', key: 'NEX' }],
+    // SCP-6: the questions people were asked, one set, a new one, and the answers
+    ['NEX/question-sets', { page: 'questionSets', key: 'NEX' }],
+    ['NEX/question-sets/new', { page: 'questionSet', key: 'NEX', setId: null }],
+    ['NEX/question-sets/answers', { page: 'questionAnswers', key: 'NEX' }],
+    ['NEX/question-sets/00000000-0000-4000-8000-0000000000AB', { page: 'questionSet', key: 'NEX', setId: '00000000-0000-4000-8000-0000000000ab' }],
     // SCP-7: the organisation's lists of controls; the list and its view are in the query
     ['regulations', { page: 'orgControls' }],
     // RPO-16: the same capability in several projects; the projects are in the query
@@ -169,7 +174,7 @@ describe('matchSpecsRoute', () => {
     'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'regulations/x', 'regulations/', 'NEX/regulations', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/parity/', 'NEX/parity/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/parity', 'NEX/switch-over/', 'NEX/switch-over/x', 'nex/switch-over', 'NEX/merge/', 'NEX/merge/x', 'nex/merge', 'NEX/recovery/', 'NEX/recovery/x', 'nex/recovery', 'NEX/places/', 'NEX/places/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/places', 'NEX/measurements/', 'NEX/measurements/x', 'nex/measurements',
     'NEX/checks/', 'NEX/checks/me', 'NEX/checks/progress/x', 'nex/checks',
-    'topics/x', 'topics/', 'NEX/topics/', 'NEX/topics/undo', 'nex/topics',
+    'topics/x', 'topics/', 'NEX/topics/', 'NEX/topics/undo', 'nex/topics', 'NEX/question-sets/', 'NEX/question-sets/x', 'NEX/question-sets/new/x', 'NEX/question-sets/answers/x',
     'NEX/demands/', 'NEX/demands/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/demands',
     'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
     'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
@@ -207,6 +212,7 @@ describe('paths', () => {
     expect([compareSystemsPath('acme dev'), compareSystemsPath('acme dev', ['SHOP', '', 'TILL']), compareSystemsPath('acme dev', ['', 'TILL', '']), compareSystemsPath('acme dev', ['', '', ''])]).toEqual(['/o/acme%20dev/specs/compare', '/o/acme%20dev/specs/compare?projects=SHOP,,TILL', '/o/acme%20dev/specs/compare?projects=,TILL', '/o/acme%20dev/specs/compare'])
     expect(comparisonPath('acme dev', 'x/1')).toBe('/o/acme%20dev/specs/compare/x%2F1')
     expect(topicsPath('acme dev', 'NEX')).toBe('/o/acme%20dev/specs/NEX/topics')
+    expect([questionSetsPath('acme dev', 'NEX'), questionSetPath('a', 'NEX', null, '?point=3'), questionSetPath('a', 'NEX', 'x1', '?point=3'), questionAnswersPath('a', 'NEX', '?set=x1')]).toEqual(['/o/acme%20dev/specs/NEX/question-sets', '/o/a/specs/NEX/question-sets/new?point=3', '/o/a/specs/NEX/question-sets/x1', '/o/a/specs/NEX/question-sets/answers?set=x1'])
     expect(openPointsPath('acme dev', 'NEX', '?state=all')).toBe('/o/acme%20dev/specs/NEX/open-points?state=all')
     expect(openPointPath('acme-dev', 'NEX', 12)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
   })
@@ -268,6 +274,10 @@ describe('paths', () => {
     expect(recoveryPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0')).toBe('/o/acme-dev/specs/NEX/recovery?run=01a2273d-97a2-7000-9e62-918f72541cb0')
     expect(placesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/places')
     expect(measurementsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/measurements')
+    expect(sharedRequirementsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/shared-requirements')
+    expect(sharedRequirementsPath('acme-dev', 'NEX', 'r1')).toBe('/o/acme-dev/specs/NEX/shared-requirements/r1')
+    expect(matchSpecsRoute('NEX/shared-requirements')).toEqual({ page: 'sharedRequirements', key: 'NEX' })
+    expect(matchSpecsRoute('NEX/shared-requirements/01a2273d-97a2-7000-9e62-918f72541cb0')).toEqual({ page: 'sharedRequirement', key: 'NEX', sharedId: '01a2273d-97a2-7000-9e62-918f72541cb0' })
     expect(releasesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/releases')
     expect(releasePath('acme-dev', 'NEX', 'r1')).toBe('/o/acme-dev/specs/NEX/releases/r1')
     expect(releasePath('acme-dev', 'NEX', 'r1', 'items', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/releases/r1?view=items&item=NEX-7')
@@ -317,4 +327,11 @@ describe('paths', () => {
     expect(new URL(odd, 'https://app.example.test').pathname.startsWith('/o/a%2Fb/specs/')).toBe(true)
     expect(specPath('acme-dev', 'NEX', 'demo', 'tasks', 'a&b=c')).toBe('/o/acme-dev/specs/NEX/s/demo/tasks?thread=a%26b%3Dc')
   })
+})
+
+test('SGN-6: the address of a document with one of its suggestions in view', () => {
+  const id = '01a2273d-97a2-7000-9e62-918f72541cb0'
+  expect(suggestionHref('/o/a/specs/NEX/s/x/requirements', id)).toBe(`/o/a/specs/NEX/s/x/requirements?suggestion=${id}`)
+  expect(suggestionHref(placeHref('/o/a/specs/NEX/s/x/requirements', '1.2'), id)).toBe(`/o/a/specs/NEX/s/x/requirements?place=1.2&suggestion=${id}`)
+  expect([suggestionOf(`?place=1&suggestion=${id.toUpperCase()}`), suggestionOf(''), suggestionOf('?suggestion=<b>'), suggestionOf('?suggestion=')]).toEqual([id, null, null, null])
 })

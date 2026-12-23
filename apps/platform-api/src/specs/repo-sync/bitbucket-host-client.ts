@@ -150,6 +150,42 @@ export interface PullRequestText {
   body: string
 }
 
+/** A pull request as an export and a drift check read it. */
+export interface BitbucketPullRequest {
+  number: number
+  state: 'open' | 'closed' | 'merged'
+  draft: boolean
+  title: string
+  description: string
+  sourceBranch: string
+  targetBranch: string
+  /** The beginning of the head commit's id, as Bitbucket Cloud gives it. */
+  head: string | null
+  /** The source branch is in another repository. */
+  fork: boolean
+  author: { id: string; login: string } | null
+  mergedAt: Date | null
+  mergeCommit: string | null
+}
+
+/** The build status of the drift check. Bitbucket keeps one of this key for each commit. */
+export const BITBUCKET_DRIFT_KEY = 'nexgile-drift-check'
+/** Of a build status' description: what Data Center keeps; Cloud does not say. */
+const STATUS_DESCRIPTION_MAX = 255
+export type BitbucketBuildState = 'INPROGRESS' | 'SUCCESSFUL' | 'FAILED' | 'STOPPED'
+export interface BuildStatus {
+  state: BitbucketBuildState
+  name: string
+  description: string
+  url: string
+  /** The source branch of the pull request it is shown with. */
+  branch: string | null
+}
+export const statusJson = (s: BuildStatus) => ({ key: BITBUCKET_DRIFT_KEY, state: s.state, name: s.name, description: [...s.description].slice(0, STATUS_DESCRIPTION_MAX).join(''), url: s.url })
+
+/** The beginning of the first line of a comment that this platform wrote; nobody sees it on the page. */
+export const NEXGILE_MARK = '[//]: # (nexgile-'
+
 /** What a call of the REST API needs of the token, by Bitbucket Cloud's name for it. */
 export type BitbucketCall = BitbucketRequest & { scope?: string }
 
@@ -189,10 +225,10 @@ export abstract class BitbucketHostClient implements GitHostClient {
   // ── calls ────────────────────────────────────────────────────────────────
 
   /** Below the repository, or below the API when `path` starts with `//`. */
-  protected abstract addressOf(access: BitbucketAccess, path: string): string
+  abstract addressOf(access: BitbucketAccess, path: string): string
 
   /** What Bitbucket says about the repository, for a refusal of Git that does not say why. */
-  protected abstract assertReadable(): Promise<void>
+  abstract assertReadable(): Promise<void>
 
   private failure(op: string, err: unknown): Error {
     if (err instanceof BitbucketRefusedError) return new BitbucketHostAccessError('token_refused')
@@ -261,8 +297,8 @@ export abstract class BitbucketHostClient implements GitHostClient {
     return { items, more: false }
   }
 
-  /** One request of Git. `missing` is what is answered when the repository has no such object. */
-  private async git<T>(op: string, run: (remote: GitRemote) => Promise<T>, missing?: () => T): Promise<T> {
+  /** One request of Git. `missing` is what is answered when the repository has no such object; `writes`: the permission that a push needs. */
+  protected async git<T>(op: string, run: (remote: GitRemote) => Promise<T>, { missing, writes, tries = GIT_TRIES }: { missing?: () => T; writes?: string; tries?: number } = {}): Promise<T> {
     const { api, cloneUrl } = await this.connection()
     const remote: GitRemote = { cloneUrl, authorization: api.authorization, rules: api.rules }
     for (let attempt = 1; ; attempt++) {
@@ -274,14 +310,14 @@ export abstract class BitbucketHostClient implements GitHostClient {
         if (err.reason === 'no_object' && missing) return missing()
         if (err.reason === 'busy') {
           const until = api.note(err.status!, err.headers!, true)!
-          if (attempt < GIT_TRIES) continue
+          if (attempt < tries) continue
           throw new HostRateLimitError('bitbucket', op, 429, until)
         }
         if (err.reason === 'too_large') throw new BitbucketTooLargeError(op)
         if (err.reason === 'refused' || err.reason === 'not_found') {
           await this.assertReadable()
-          // the API shows the repository, and Git does not
-          throw new BitbucketHostScopeError(op, 'repository', false)
+          // the API shows the repository, and Git does not, or takes no push
+          throw new BitbucketHostScopeError(op, writes ?? 'repository', writes !== undefined)
         }
         throw new BitbucketHostRequestError(op, err.status, err.message, err.reason === 'unavailable')
       }
@@ -307,7 +343,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   private async commit(commitSha: string): Promise<{ treeSha: string; parents: string[] } | null> {
     let known = this.commits.get(commitSha)
     if (!known) {
-      const objects = await this.git('git.commit', (remote) => fetchObjects(remote, [commitSha], { filter: 'tree:0', maxBytes: ANSWER_MAX_BYTES }), () => new Map<string, GitObjectRead>())
+      const objects = await this.git('git.commit', (remote) => fetchObjects(remote, [commitSha], { filter: 'tree:0', maxBytes: ANSWER_MAX_BYTES }), { missing: () => new Map<string, GitObjectRead>() })
       const commit = objects.get(commitSha)
       // an id of something else, such as a file
       if (commit?.type !== 'commit') return null
@@ -329,7 +365,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   }
 
   /** The last commit that both have; null when they have none, or when either is not there. */
-  protected abstract commonCommit(a: string, b: string): Promise<string | null>
+  abstract commonCommit(a: string, b: string): Promise<string | null>
 
   async mergeBaseOf(_repo: RepoRef, a: string, b: string): Promise<string | null> {
     if (!isSha(a) || !isSha(b)) throw new TypeError('mergeBaseOf takes two commit ids')
@@ -456,7 +492,7 @@ export abstract class BitbucketHostClient implements GitHostClient {
   }
 
   /** The files from the merge base of the two to `head`, with the diffs of the first `diffs`; null when a commit is not there. */
-  protected abstract filesBetween(base: string, head: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null>
+  abstract filesBetween(base: string, head: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null>
 
   async compareCommits(repo: RepoRef, base: string, head: string, opts: { diffs?: number } = {}): Promise<CommitChanges | null> {
     if (!isSha(base) || !isSha(head)) throw new TypeError('A comparison takes two commit ids')
@@ -487,4 +523,23 @@ export abstract class BitbucketHostClient implements GitHostClient {
   abstract readPullRequest(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null>
   abstract pullRequestsOf(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]>
   abstract readIssue(repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null>
+
+  // ── what a drift check reads and shows ───────────────────────────────────
+
+  /** The pull request; null when there is none with this number. */
+  abstract pullRequest(number: number): Promise<BitbucketPullRequest | null>
+  /** The whole id of a pull request's newest commit; null when this repository does not have it. */
+  abstract headOf(pr: BitbucketPullRequest): Promise<string | null>
+  abstract listPullRequestFiles(number: number, max: number, diffs?: boolean): Promise<{ files: ComparedFileChanges[]; truncated: boolean }>
+  /** Refuses a token that may not say anything about a pull request. */
+  abstract assertCanReport(): Promise<void>
+  /** Puts the drift check's build status on a commit, in the place of the one that is there. */
+  abstract setBuildStatus(commitSha: string, status: BuildStatus): Promise<void>
+  /** The page of a pull request, for a status that has no other address. */
+  abstract pullRequestUrl(number: number): Promise<string>
+  /** The comments of a pull request that begin with `mark`, the oldest first. */
+  abstract commentsWith(number: number, mark: string): Promise<number[]>
+  abstract createComment(number: number, body: string): Promise<void>
+  /** `not_ours`: somebody else wrote it, or it was deleted. */
+  abstract updateComment(number: number, commentId: number, body: string): Promise<'updated' | 'not_ours'>
 }

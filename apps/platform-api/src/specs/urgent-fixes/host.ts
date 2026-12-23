@@ -10,7 +10,7 @@ import { RetryJobAt } from '../../jobs/registry.ts'
 import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError, type GitHubClient } from '../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError, type InstallationTokenService } from '../../modules/git/github/tokens.ts'
 import type { AzureDevOpsHostClient } from '../repo-sync/azure-host-client.ts'
-import type { BitbucketCloudHostClient } from '../repo-sync/bitbucket-cloud-client.ts'
+import type { BitbucketHostClient } from '../repo-sync/bitbucket-host-client.ts'
 import type { GitLabHostClient } from '../repo-sync/gitlab-host-client.ts'
 import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError } from '../repo-sync/host-error-types.ts'
 import type { HostProvider } from '../repo-sync/host-errors.ts'
@@ -24,7 +24,7 @@ export interface UrgentFixHost {
   github: { client: GitHubClient; tokens: Pick<InstallationTokenService, 'installationToken'> | null }
   gitlab: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<GitLabHostClient, 'driftMergeRequest' | 'listMergeRequestFiles'>) | null
   azure?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<AzureDevOpsHostClient, 'pullRequest' | 'listPullRequestFiles'>) | null
-  bitbucket?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<BitbucketCloudHostClient, 'pullRequest' | 'headOf' | 'listPullRequestFiles'>) | null
+  bitbucket?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<BitbucketHostClient, 'pullRequest' | 'headOf' | 'listPullRequestFiles'>) | null
 }
 
 export const urgentFixHost = (deps: AppDeps): UrgentFixHost => ({ github: { client: deps.git.client, tokens: deps.git.tokens }, gitlab: gitlabHost(deps), azure: azureHost(deps), bitbucket: bitbucketHost(deps) })

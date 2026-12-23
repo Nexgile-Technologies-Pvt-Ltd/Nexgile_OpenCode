@@ -607,6 +607,27 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_trust',
+    description:
+      'How much a source and its files count when two of them differ (SRC-16): while off, no list, search, prompt, tool or source of a requirement names a level, suggestions do not say what they are based on, and setting a level answers 403 feature_disabled. The levels that people gave stay and show again with the switch.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.trust.set'] },
+    enforcedIn: 'the route gate, and knowledge/trust/switch.ts (trustOn: the lists, the search, the prompts and the change of a source ask it), per organisation',
+  },
+  {
+    key: 'specs.knowledge_left_out',
+    description:
+      'Taking out of a knowledge file what speaks to an AI and what nobody who opens the file sees (SRC-16): while off, a file that is read keeps these words in the text the agent gets, without a note. What was taken out before stays out until the file is read again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'knowledge/left-out/leave-out.ts (leaveOutFor: whatever stores the text of a file or hands an attachment of a chat to the agent asks it), per organisation',
+  },
+  {
     key: 'specs.knowledge_outline',
     description:
       'The map of a long knowledge file for agents (TRC-8): while off, the tool read_knowledge_outline is not offered (403 feature_disabled), a search says nothing of further passages of a file, and neither an answer of the agent nor a suggestion says which chapters were not read. Searching and reading go on as before, also by a section that was named already.',
@@ -1219,7 +1240,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack', 'guest.changeRequests.list', 'guest.changeRequests.get', 'guest.changeRequests.decide'] },
+    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack', 'guest.changeRequests.list', 'guest.changeRequests.get', 'guest.changeRequests.decide', 'guest.questionSets.list', 'guest.questionSets.get', 'guest.questionSets.answer'] },
     enforcedIn: 'also authz/authorize.ts (every request of a guest) and specs/guests/routes.ts (an invitation link), per organisation',
   },
   {
@@ -1463,6 +1484,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/measurements/routes.ts (the answers say that nothing may be changed), specs/source-changes/switch.ts (the marks) and mcp/tools/index.ts',
   },
   {
+    key: 'specs.shared_requirements',
+    description:
+      'Requirements that several projects use (SGN-6): publishing one for other projects, putting it into a document, and what happens in the places that use it when a new version comes or it is withdrawn. While off, everything there is can be read, nobody publishes, withdraws, inserts or answers (403 feature_disabled), and no place is one to check. The texts in the documents stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.shared.publish', 'specs.shared.withdraw', 'specs.shared.insert', 'specs.shared.answer'] },
+    enforcedIn: 'the route gates above, specs/shared-requirements/routes.ts (the answers say that nothing may be changed), specs/shared-requirements/job.ts and specs/source-changes/switch.ts (the marks)',
+  },
+  {
     key: 'specs.closing',
     description:
       'Closing the old system of a parity plan (RPL-9): its list, the proofs and the later dates. While off, everything there is can be read, nobody changes it or closes a system (403 feature_disabled), and nobody is reminded of a date; a system that is closed stays closed, its project can only be read, and an Admin can open it again.',
@@ -1578,6 +1610,38 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.scope.set', 'specs.scope.setPlan', 'specs.scope.cut', 'specs.scope.setSettings'] },
     enforcedIn: 'the route gate of the four changes, and `scopeOn` in specs/scope/flag.ts, which the board, the work items, the checks and read_spec_document read',
+  },
+  {
+    key: 'specs.question_sets',
+    description:
+      'Questions for each role (SCP-6): while off, no set is written, sent or answered and no answer is read (403 feature_disabled), the link of somebody who is asked opens nothing, the agent proposes none, nobody is reminded, and no set is closed. What was asked and answered stays, as do the suggestions and open points made from it; a set whose last day passed meanwhile is closed within the hour after the flag is on again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.questionSets.list',
+        'specs.questionSets.create',
+        'specs.questionSets.send',
+        'specs.questionSets.get',
+        'specs.questionSets.save',
+        'specs.questionSets.delete',
+        'specs.questionSets.close',
+        'specs.questionSets.until',
+        'specs.questionSets.addPerson',
+        'specs.questionSets.removePerson',
+        'specs.questionSets.remind',
+        'specs.questionAnswers.list',
+        'specs.questionAnswers.settle',
+        'specs.questionSets.mine',
+        'specs.questionSets.answer',
+        'guest.questionSets.list',
+        'guest.questionSets.get',
+        'guest.questionSets.answer',
+      ],
+    },
+    enforcedIn: 'the route gate, and `questionSetsOn` in specs/question-sets/flag.ts, which the hourly job and the agent tools read',
   },
   {
     key: 'specs.past_versions',

@@ -13,7 +13,7 @@ import { ADMIN_URL, databaseUrl, emptyDatabase, migrateCli, migrationsWith, test
 const cleanups: Array<() => Promise<void> | void> = []
 afterAll(async () => {
   for (const c of cleanups.reverse()) await c()
-})
+}, 60_000)
 
 const fileCount = readMigrationFiles().length
 /** Numbers for the extra files the tests add after the real migrations (the next one, and one that leaves a gap). */
@@ -245,6 +245,11 @@ describe('bun run db:migrate', () => {
       'publish_targets',
       'published_pages',
       'quality_entries',
+      'question_asks',
+      'question_outcomes',
+      'question_set_people',
+      'question_set_questions',
+      'question_sets',
       'quota_notices',
       'rate_limit_windows',
       'recovery_areas',
@@ -264,6 +269,7 @@ describe('bun run db:migrate', () => {
       'requirement_source_files',
       'requirement_source_frames',
       'requirement_source_measurements',
+      'requirement_source_shared',
       'requirement_sources',
       'restricted_finding_people',
       'restricted_findings',
@@ -279,6 +285,8 @@ describe('bun run db:migrate', () => {
       'schema_migrations',
       'scope_plans',
       'secrets',
+      'shared_requirement_versions',
+      'shared_requirements',
       'sign_in_attempts',
       'signing_keys',
       'source_questions',

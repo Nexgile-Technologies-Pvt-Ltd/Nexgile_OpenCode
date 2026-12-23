@@ -38,7 +38,7 @@
  */
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
-import { escapeUntrustedData, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
+import { escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentTrustLevel } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -583,6 +583,8 @@ export interface AgentChatPromptKnowledgeFile {
   state?: SpecAgentFileState;
   /** JSY-4: what Nexgile knows about an export of tickets, in its own words; it stands above the tag. */
   ticketExport?: string;
+  /** SRC-16: its level. */
+  trust?: SpecAgentTrustLevel;
 }
 
 /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
@@ -691,6 +693,8 @@ export interface AgentChatPromptInput {
   outlineAvailable?: boolean;
   /** TRC-4: the knowledge tools say from which and until which day a file holds. */
   validityAvailable?: boolean;
+  /** SRC-16: files have a level, which the knowledge tools and the tags of files give. */
+  trustAvailable?: boolean;
   /**
    * AGT-2: the turn's token may write (`specs.agent_writes`): the agent suggests changes, comments and proposes with its
    * tools, always for a person to accept. Only with `toolsAvailable`.
@@ -756,6 +760,8 @@ export interface AgentChatPromptInput {
    * a product of this kind must say something about (`list_topics`) and records what is missing (`record_topics`).
    */
   topicsAvailable?: boolean;
+  /** SCP-6: `specs.question_sets` is on: with `writesAvailable` the agent proposes questions for the roles that know (`propose_question_sets`); a person sends them. */
+  questionSetsAvailable?: boolean;
   /**
    * RPL-1: the project has a parity plan (and `specs.parity` is on): the agent reads the numbers with `list_parity`, and
    * with `writesAvailable` goes through the old system by folder (`read_parity_folder`) and proposes what stands for each
@@ -997,6 +1003,10 @@ export const AGENT_CHAT_DEMANDS_TOOL_LINE =
 /** SCP-12: the line of the instructions on topics that no document speaks of, while `specs.missing_topics` is on. */
 export const AGENT_CHAT_TOPICS_TOOL_LINE =
   '- list_topics and record_topics: when the person asks what is missing altogether, not what is written badly: the topics a product of this kind must say something about, each with the passages that have its words. Read whether a passage answers the question of its topic, search with other words before you call one missing, and record all of them: covered with the words that decide it, partly, missing, or not relevant with why. Then name the missing ones first, with the question of each. Never ask again about a topic that a person called not relevant, and never fill a missing one with a rule of your own.';
+
+/** SCP-6: the line of the instructions on questions for people who are not in the chat, while `specs.question_sets` is on. */
+export const AGENT_CHAT_QUESTION_SETS_TOOL_LINE =
+  "- propose_question_sets: when the person asks you to ask others, or to prepare questions for a workshop or an interview: one set for each role, with questions that role can answer alone and in minutes. Read what was asked and answered first (no sets), then ask only what is open and what no document says. A question the person in this chat can answer belongs into your answer or its card instead. Nobody gets a question before the person sends the set.";
 
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
@@ -1275,6 +1285,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
     if (input.knowledgeAvailable && input.validityAvailable === true) lines.push(`- ${KNOWLEDGE_VALIDITY_RULES}`);
+    if (input.knowledgeAvailable && input.trustAvailable === true) lines.push(`- ${KNOWLEDGE_TRUST_RULES}`);
     if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
@@ -1360,6 +1371,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.topicsAvailable === true ? [AGENT_CHAT_TOPICS_TOOL_LINE] : []),
+      ...(input.questionSetsAvailable === true ? [AGENT_CHAT_QUESTION_SETS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
       ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
@@ -1534,7 +1546,7 @@ function knowledgeFileLines(k: AgentChatPromptKnowledgeFile): string | null {
 }
 
 function knowledgeFileAttrs(k: AgentChatPromptKnowledgeFile): string[] {
-  return [`id="${untrustedAttr(k.id)}"`, `name="${untrustedAttr(oneLine(k.name))}"`];
+  return [`id="${untrustedAttr(k.id)}"`, `name="${untrustedAttr(oneLine(k.name))}"`, ...knowledgeTrustAttrs(k.trust)];
 }
 
 /**

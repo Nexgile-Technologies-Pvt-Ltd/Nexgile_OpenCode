@@ -19,7 +19,7 @@ export async function leaveProjects(env: { audit: AuditSink }, tx: OrgTx, over: 
   for (const { guestId, projectId } of over) {
     const [guest] = await tx.named('guests.leaving')<{ userId: string; name: string | null; stays: boolean }>`
       select g.user_id::text as "userId", left(u.display_name, 200) as name, exists (
-        select 1 from org_guest_grants gr where gr.org_id = g.org_id and gr.guest_id = g.id and gr.ended_at is null and gr.spec_id is null and gr.document_id is null) as stays
+        select 1 from org_guest_grants gr where gr.org_id = g.org_id and gr.guest_id = g.id and gr.ended_at is null and gr.spec_id is null and gr.document_id is null and gr.question_person_id is null) as stays
       from org_guests g left join users u on u.id = g.user_id where g.org_id = ${tx.orgId} and g.id = ${guestId}`
     // an account that was deleted: its own job dealt with it
     if (!guest?.userId) continue

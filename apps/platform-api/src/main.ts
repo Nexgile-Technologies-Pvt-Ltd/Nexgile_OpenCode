@@ -106,6 +106,8 @@ import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { codeCheckEnv } from './specs/rule-evidence/env.ts'
 import { registerEvidenceJobs } from './specs/rule-evidence/jobs.ts'
+import { registerSharedRequirementJobs } from './specs/shared-requirements/job.ts'
+import { SHARED_REQUIREMENTS_FLAG } from './specs/shared-requirements/store.ts'
 import { registerEvidencePushes, registerEvidencePushJobs } from './specs/rule-evidence/pushes.ts'
 import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
@@ -131,6 +133,8 @@ import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { followControlsEnv, registerControlsJob } from './specs/controls/follow.ts'
+import { registerQuestionSetsJob } from './specs/question-sets/daily.ts'
+import { questionSetsEnv } from './specs/question-sets/env.ts'
 import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
@@ -712,6 +716,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerControlsJob(registry, () => followControlsEnv(deps))
     // RUL-3: the people for whom rules wait, after 5 and after 10 working days
     registerRuleChecksJob(registry, () => ruleChecksEnv(deps))
+    // SCP-6: closes question sets with their last day, and reminds who still has questions
+    registerQuestionSetsJob(registry, () => questionSetsEnv(deps))
     // TRC-5: whoever was asked about a source and did not answer, after 5 and after 10 working days
     registerSourceQuestionsJob(registry, () => questionRemindersEnv(deps))
     // DBR-3.2: the agent job behind "Why?" beside a rule, also where this process answers no request
@@ -993,6 +999,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerEvidencePushJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     const removeEvidencePushes = registerEvidencePushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     deps.lifecycle.onShutdown('specs.rule_evidence.pushes', async () => removeEvidencePushes())
+    // SGN-6: a new version of a shared requirement is told of and suggested where it is used
+    registerSharedRequirementJobs(registry, () => {
+      const { notifier, ...suggestions } = suggestionsEnv(deps)
+      return { suggestions, notifier, enabled: (orgId) => deps.flags.isEnabled(SHARED_REQUIREMENTS_FLAG, { orgId }) }
+    })
     // IMP-1: what a spec touches, from the code graph and from Nexgile; a push makes the reports of its repository old
     registerImpactJobs(registry, () => impactEnv(deps))
     const impactOn = (orgId: string) => deps.flags.isEnabled(IMPACT_FLAG, { orgId })

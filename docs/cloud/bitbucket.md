@@ -34,9 +34,9 @@ leave.
 | Permission in Bitbucket | Its scope | Why it is needed |
 | --- | --- | --- |
 | Repositories: **Read** | `repository` | To list the repositories and to read files and branches. Nothing works without it. |
-| Pull requests: **Read** | `pullrequest` | To read a pull request that an urgent fix or a spec names |
-| Repositories: **Write** | `repository:write` | To push the branch of an export |
-| Pull requests: **Write** | `pullrequest:write` | To open and update the pull request of an export |
+| Pull requests: **Read** | `pullrequest` | To read pull requests, and to write the result of a drift check on them: Bitbucket needs no other permission for a build status and a comment |
+| Repositories: **Write** | `repository:write` | To push the branch of an export, and what a workspace commits |
+| Pull requests: **Write** | `pullrequest:write` | To open, update and merge the pull requests of exports and workspaces |
 
 Give no more than these. Nexgile never needs **Admin**, **Delete**, **Pipelines** or **Runners**. An API token has other names
 for the same: `read:repository:bitbucket`, `read:pullrequest:bitbucket`, `write:repository:bitbucket` and
@@ -78,6 +78,68 @@ An Owner or Admin opens **Settings**, **Git**, **Connect Bitbucket** and enters
 Nexgile tries it at once and says what does not work yet. The address says how much is listed: with a token of the workspace
 and the address of a project, only the project's repositories are.
 
+## Let Bitbucket tell Nexgile what happens
+
+Without this step, Nexgile looks every 15 minutes whether somebody pushed to a default branch. With it, Nexgile knows at once,
+for every branch, and it can check pull requests against the specs.
+
+In Nexgile, an Owner or Admin opens **Settings**, **Git**, chooses **Webhook** at the connection and then **Make a secret**.
+Nexgile shows an address and a secret. The secret is shown only this once. Then add the webhook in Bitbucket, in one of two ways.
+
+### In each repository
+
+It needs an administrator of the repository.
+
+1. Open the repository, then its **Settings** and, under **Workflow**, **Webhooks**, and select **Add webhook**.
+2. Enter the title `Nexgile`, and the **URL** and the **Secret** that Nexgile shows.
+3. Under **Triggers**, choose from the full list: under **Repository**, **Push**; under **Pull request**, **Created**, **Updated**,
+   **Merged** and **Declined**.
+4. If you use Nexgile's workspaces, choose **Approved**, **Changes Request created** and **Comment created** as well: a workspace
+   that waits for a review then goes on at once.
+5. Select **Save**, and do the same in each repository that you use in Nexgile.
+
+Atlassian describes the form in [Manage webhooks](https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/).
+
+### For all repositories of the workspace at once
+
+Bitbucket has no page for this, only its API. It needs an administrator of the workspace, with an API token of their own that has
+the scopes `read:webhook:bitbucket`, `write:webhook:bitbucket`, `read:repository:bitbucket` and `read:pullrequest:bitbucket`. The
+token is used for this one command and can be revoked afterwards. Nexgile does not get it.
+
+Write this into a file `webhook.json`, with the URL and the secret that Nexgile shows:
+
+```json
+{
+  "description": "Nexgile",
+  "url": "<the URL>",
+  "secret": "<the secret>",
+  "active": true,
+  "events": [
+    "repo:push",
+    "pullrequest:created",
+    "pullrequest:updated",
+    "pullrequest:fulfilled",
+    "pullrequest:rejected",
+    "pullrequest:approved",
+    "pullrequest:changes_request_created",
+    "pullrequest:comment_created"
+  ]
+}
+```
+
+Then run this with your address and the name of your workspace. It asks for the password: enter the API token.
+
+```sh
+curl --user you@example.com --header "Content-Type: application/json" --data @webhook.json \
+  https://api.bitbucket.org/2.0/workspaces/<workspace>/hooks
+```
+
+Delete the file afterwards. Events of repositories that the connection does not list are answered and thrown away.
+
+### When you lose the secret
+
+Choose **Webhook** in Nexgile again and make a new one. The old one stops working at once, so enter the new one in every webhook.
+
 ## What works
 
 - Nexgile lists the repositories with their branches, and you can add them to a project in Specs.
@@ -88,9 +150,32 @@ and the address of a project, only the project's repositories are.
   an import.
 - Links from design documents to code are checked against the default branch, with the lines they name. When a file moved, its
   new place is suggested. The path search, the code coverage and the evidence of rules work as well.
+- An urgent fix can be recorded with the address of its pull request, and the spec's draft is written after the merge.
+- A workspace opens these repositories: the agent and the people in it clone, pull, commit and push. The thread shows its pull
+  request with its state, its builds and its reviews. It opens one, and merges it when a person selects **Merge it**. Branch
+  restrictions and merge checks count as they do for everybody. Git works over HTTPS there, not over SSH; submodules whose address
+  is one for SSH are read as well, when their repository is in this connection too.
+- A push refreshes the code search, checks the links to code again and starts the automations that wait for it: at once with the
+  [webhook](#let-bitbucket-tell-nexgile-what-happens), and within 15 minutes without it, then only for the default branch.
+- Drift checks compare a pull request with the specs that it is linked to. The result is a build status with the name **Nexgile
+  drift check** on the pull request's newest commit, and one comment. They need the webhook. Pull requests from forks are not
+  checked.
 
 An export never pushes to an existing branch of yours: branch restrictions on `main` stay as they are, and a person merges the
 pull request. When a restriction covers the names `nexgile/specs/*`, allow the token there.
+
+A workspace works with the connection's own access token: Bitbucket has no shorter one to give for a single workspace. Whoever may
+use the workspace can therefore reach every repository that the token can reach. When a team must not, connect only its
+repositories, with a token for its project or for one repository. In a workspace the token is never written to a file, and the
+agent does not see it; Git gets it from Nexgile when it asks.
+
+### What each part needs
+
+| Part | The token needs |
+| --- | --- |
+| Links to code, the path search, coverage, imports, and workspaces that only read | Repositories: **Read** |
+| Exports, and workspaces that push and open pull requests | Repositories: **Write** and Pull requests: **Write** |
+| Drift checks on pull requests | Pull requests: **Read**, and the webhook |
 
 ## What the check does
 
@@ -132,25 +217,32 @@ the token no longer works. To replace it, make a new token in Bitbucket and choo
 - **The address, the scopes of the token and the day it ends**, until the connection is removed.
 - **The list of the repositories**: their names, the default branch, whether a repository is private, and when it was last
   changed.
+- **The secret of the webhook**, encrypted like the token.
+- **What a webhook sends** (who pushed what, the pull request with its title and description), until it is processed, at most 7
+  days.
+- **The repositories that a workspace has open**, on its own disk, until the workspace is deleted.
 - Backups hold what was deleted for 35 days more.
 
 Everybody in your organisation in Nexgile sees the list of the repositories, also people who cannot open them in Bitbucket.
 
 ## How to stop it
 
-Revoke the token in Bitbucket, on the page where it was made. Nexgile can then read nothing more. This does not need Nexgile.
+Revoke the token in Bitbucket, on the page where it was made. Nexgile and its workspaces can then read nothing more. This does not
+need Nexgile. Delete the webhook as well: Bitbucket goes on sending events until you do.
 
 In Nexgile, an Owner or Admin can remove the connection under **Settings**, **Git**. That deletes the token there. Revoke it in
 Bitbucket as well: Nexgile shows the page for it.
 
 ## For your firewall and your logs
 
-The Nexgile service calls two hosts, both with HTTPS on port 443:
+The Nexgile service, and the workspaces that have a repository of Bitbucket, call two hosts, both with HTTPS on port 443:
 
 | Host | What for |
 | --- | --- |
-| `api.bitbucket.org` | The list of the repositories, pull requests and commits |
-| `bitbucket.org` | Files and branches, with Git |
+| `api.bitbucket.org` | The list of the repositories, pull requests, commits and build statuses |
+| `bitbucket.org` | Git: files and branches |
 
-- Nothing in Bitbucket calls Nexgile.
-- The requests carry the `User-Agent` `nexgile-platform`.
+- With the webhook, Bitbucket calls Nexgile, at the address that Nexgile showed for it, and signs each call with the secret
+  (`X-Hub-Signature`). Nothing else in Bitbucket calls Nexgile.
+- The requests of the service carry the `User-Agent` `nexgile-platform`. Those of a workspace carry `nexgile-runner`, or `git/` with
+  its version when they come from Git.

@@ -17,7 +17,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
+import { WithStatus, type HandlerDef, type RouteInput } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -34,6 +34,7 @@ import { getInstallation, repositoriesByIds } from './github/store.ts'
 import { enqueueRepositoriesRemoved } from './github/sync.ts'
 import { installationJson, repositoryContext, repositoryJson } from './handlers.ts'
 import { receiveHostWebhook, type HostReceiveResult, type WebhookHost } from './host-webhooks.ts'
+import { enqueueTokenSync } from './token-jobs.ts'
 import { credentialOf, setWebhookSecret, WEBHOOK_KEY_LABEL } from './token-store.ts'
 
 type Routes = typeof ROUTES
@@ -84,6 +85,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
     deps.db.withOrg(
       orgId,
       async (tx) => {
+        if (result.unfinished) await enqueueTokenSync(deps.git.queue, tx, result.installationId, `connected:${deps.now()}`)
         const installation = await getInstallation(tx, result.installationId)
         const credential = await credentialOf(tx, result.installationId)
         if (!installation || !credential) throw new ApiError('not_found')
@@ -97,11 +99,11 @@ export function gitConnectionHandlers(deps: AppDeps): {
   /** One `git.webhook.rejected` row per connection and minute, however many refusals. */
   const mayAuditRejection = async (id: string) => (await deps.rateLimitStore.hit(`git.webhook.rejected:${id}:${Math.floor(deps.now() / 60_000)}`, 1, 60)).allowed
 
-  const hostWebhook = (host: WebhookHost): HandlerDef<Routes['webhooks.azure_devops' | 'webhooks.bitbucket']> => ({
-    authz: async () => 'allow',
-    rateLimit: { key: 'global', limit: 300, windowSeconds: 1 },
+  const hostWebhook = (host: WebhookHost) => ({
+    authz: async () => 'allow' as const,
+    rateLimit: { key: 'global', limit: 300, windowSeconds: 1 } as const,
     audit: { none: `the ${host.job} job publishes what it accepts; refusals are audited git.webhook.rejected by the handler` },
-    async handle(ctx, { params, bodyStream }) {
+    async handle(ctx: RequestContext, { params, bodyStream }: Pick<RouteInput<Routes['webhooks.azure_devops']>, 'params' | 'bodyStream'>) {
       return webhookAnswer(
         await receiveHostWebhook(host, {
           deps: deps.gitTokens,

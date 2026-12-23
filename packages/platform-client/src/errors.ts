@@ -154,6 +154,9 @@ export const ERROR_CODES = {
   // TRC-1: the sources of a requirement.
   /** A source that cannot be attached (`details.problem`, one of `REQUIREMENT_SOURCE_PROBLEMS`): no such place in the document, or words that are not in the file. */
   source_refused: { status: 422, i18nKey: 'specs.sources.errors.refused' },
+  // SGN-6: requirements that several projects use.
+  /** A requirement that cannot be published for other projects (`details.problem`, one of `SHARING_PROBLEMS`): no such one in the document, or a text with a picture or a link into its project. */
+  requirement_not_shareable: { status: 422, i18nKey: 'specs.shared.errors.notShareable' },
   // SCP-1: the demands of a tender.
   /** A source or a demand that cannot be taken (`details.problem`, one of `DEMAND_SOURCE_PROBLEMS`): a file without text, one with too many demands, words that are not in it. */
   demands_refused: { status: 422, i18nKey: 'specs.demands.errors.refused' },

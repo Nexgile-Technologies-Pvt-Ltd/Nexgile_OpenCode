@@ -105,6 +105,10 @@ export type SpecsLimitName =
   // RPL-6: the expected differences of a plan (`PARITY_RUN_LIMITS`)
   | 'parity_run_rules'
   | 'measurement_imports'
+  // SGN-6: the requirements a project shares, the versions of one, and the places that use one (`SHARED_REQUIREMENT_LIMITS`)
+  | 'shared_requirements'
+  | 'shared_requirement_versions'
+  | 'shared_requirement_places'
   | 'transition_records'
   | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
@@ -121,6 +125,10 @@ export type SpecsLimitName =
   | 'guests_per_document'
   // SGN-10: with a role on one whole project
   | 'guests_per_project'
+  // SCP-6: a project's question sets, those an agent proposed, and the people of one
+  | 'question_sets'
+  | 'question_sets_proposed'
+  | 'question_set_people'
   // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)
   | 'skills_per_project'
   // DOC-1: a project's feature documents (`MAX_FEATURES_PER_PROJECT`), and the features one spec changes (`MAX_FEATURES_PER_SPEC`)

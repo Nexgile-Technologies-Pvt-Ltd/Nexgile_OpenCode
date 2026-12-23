@@ -121,6 +121,8 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   test_case: (tx, ids) => tx.named('knowledge.removals.cases')<Named>`select id::text as id, title, 'tests/cases/' || number as path, deleted_at is not null as gone from test_cases where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   test_run: (tx, ids) => tx.named('knowledge.removals.runs')<Named>`select id::text as id, name as title, 'tests/runs/' || id as path, deleted_at is not null as gone from test_runs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   test_bug: (tx, ids) => tx.named('knowledge.removals.bugs')<Named>`select id::text as id, title, 'tests/bugs/' || number as path, deleted_at is not null as gone from test_bugs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  shared_requirement: (tx, ids) => tx.named('knowledge.removals.shared')<Named>`
+    select id::text as id, title, 'shared-requirements/' || id as path from shared_requirements where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   // SCP-2: a list for named people, and a file of it, say only that they are there to who is not one of them
   demand_list: (tx, ids) => tx.named('knowledge.removals.demands')<Named>`
     select l.id::text as id, l.name as title, case when p.kind = 'org_knowledge' then '/specs/regulations?list=' else 'demands?list=' end || l.id as path from demand_lists l join spec_projects p on p.org_id = l.org_id and p.id = l.project_id

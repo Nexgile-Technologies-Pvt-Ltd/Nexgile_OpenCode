@@ -34,22 +34,21 @@ import {
   COMMIT_TIMEOUT_MS,
   enc,
   LONG_TIMEOUT_MS,
+  NEXGILE_MARK,
   obj,
   shortened,
+  statusJson,
   text,
   whole,
   wholeSha,
   type BitbucketAccess,
   type BitbucketCall,
+  type BitbucketPullRequest,
+  type BuildStatus,
   type PullRequestText,
 } from './bitbucket-host-client.ts'
 import { rootsOf } from './gitlab-host-client.ts'
 
-/** The build status of the drift check. Bitbucket keeps one of this key for each commit. */
-export const BITBUCKET_DRIFT_KEY = 'nexgile-drift-check'
-/** Of a build status' description: what Data Center keeps; Cloud does not say. */
-const STATUS_DESCRIPTION_MAX = 255
-export type BitbucketBuildState = 'INPROGRESS' | 'SUCCESSFUL' | 'FAILED' | 'STOPPED'
 /** Comments read of one pull request to find the drift check's: a pull request with more gets a new one. */
 const COMMENTS_MAX = 1_000
 
@@ -61,26 +60,8 @@ const DAY = (v: unknown): Date | null => {
 }
 const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0)
 
-/** A pull request as an export and a drift check read it. */
-export interface BitbucketPullRequest {
-  number: number
-  state: 'open' | 'closed' | 'merged'
-  draft: boolean
-  title: string
-  description: string
-  sourceBranch: string
-  targetBranch: string
-  /** The beginning of the head commit's id, as Bitbucket Cloud gives it. */
-  head: string | null
-  /** The source branch is in another repository. */
-  fork: boolean
-  author: { id: string; login: string } | null
-  mergedAt: Date | null
-  mergeCommit: string | null
-}
-
 export class BitbucketCloudHostClient extends BitbucketHostClient {
-  protected addressOf({ address }: BitbucketAccess, path: string): string {
+  addressOf({ address }: BitbucketAccess, path: string): string {
     return path.startsWith('//') ? path.slice(1) : `/repositories/${address.split('/').map(enc).join('/')}${path}`
   }
 
@@ -90,7 +71,7 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     return this.ok('repositories.get', res)
   }
 
-  protected async assertReadable(): Promise<void> {
+  async assertReadable(): Promise<void> {
     await this.repository()
   }
 
@@ -107,11 +88,11 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
 
   // ── comparisons ──────────────────────────────────────────────────────────
 
-  protected async commonCommit(a: string, b: string): Promise<string | null> {
+  async commonCommit(a: string, b: string): Promise<string | null> {
     return wholeSha((await this.find('merge_base.get', `/merge-base/${a}..${b}?fields=hash`, { scope: CLOUD_SCOPES.read, timeoutMs: LONG_TIMEOUT_MS }))?.hash)
   }
 
-  protected async filesBetween(base: string, head: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null> {
+  async filesBetween(base: string, head: string, max: number, diffs: number): Promise<{ files: ComparedFileChanges[]; truncated: boolean } | null> {
     return this.comparison(`/diffstat/${head}..${base}?topic=true&`, `/diff/${head}..${base}?topic=true&`, max, diffs)
   }
 
@@ -244,7 +225,6 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     this.ok('pull_requests.update', await this.send('pull_requests.update', `/pullrequests/${number}`, { method: 'PUT', json: { title: pr.title, description: shortened(body, BITBUCKET_DESCRIPTION_MAX), reviewers }, scope: CLOUD_SCOPES.writeRequests }))
   }
 
-  /** The pull request; null when there is none with this number. */
   async pullRequest(number: number): Promise<BitbucketPullRequest | null> {
     const found = await this.find('pull_requests.get', `/pullrequests/${number}`, { scope: CLOUD_SCOPES.readRequests })
     if (!found) return null
@@ -287,19 +267,16 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     if (scopes !== null && !scopes.includes(CLOUD_SCOPES.readRequests)) throw new BitbucketHostScopeError('repositories.get', CLOUD_SCOPES.readRequests, true)
   }
 
-  /** Puts the drift check's build status on a commit, in the place of the one that is there. `branch`: the pull request it is shown with. */
-  async setBuildStatus(commitSha: string, s: { state: BitbucketBuildState; name: string; description: string; url: string; branch: string | null }): Promise<void> {
+  async setBuildStatus(commitSha: string, s: BuildStatus): Promise<void> {
     if (!wholeSha(commitSha)) throw new TypeError('setBuildStatus takes a commit id')
-    const json = { key: BITBUCKET_DRIFT_KEY, state: s.state, name: s.name, description: [...s.description].slice(0, STATUS_DESCRIPTION_MAX).join(''), url: s.url, ...(s.branch ? { refname: s.branch } : {}) }
+    const json = { ...statusJson(s), ...(s.branch ? { refname: s.branch } : {}) }
     this.ok('statuses.create', await this.send('statuses.create', `/commit/${commitSha}/statuses/build`, { method: 'POST', json, scope: CLOUD_SCOPES.read }))
   }
 
-  /** The page of a pull request, for a status that has no other address. */
   async pullRequestUrl(number: number): Promise<string> {
     return (await this.pageOf(number)).url
   }
 
-  /** The comments of a pull request that begin with `mark`, the oldest first. */
   async commentsWith(number: number, mark: string): Promise<number[]> {
     const fields = ['next', 'values.id', 'values.deleted', 'values.content.raw'].map(enc).join(',')
     const list = await this.pages('comments.list', `/pullrequests/${number}/comments?pagelen=100&sort=created_on&fields=${fields}`, COMMENTS_MAX, { scope: CLOUD_SCOPES.readRequests })
@@ -310,7 +287,6 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
     this.ok('comments.create', await this.send('comments.create', `/pullrequests/${number}/comments`, { method: 'POST', json: { content: { raw: body } }, scope: CLOUD_SCOPES.readRequests }))
   }
 
-  /** `not_ours`: somebody else wrote it, or it was deleted. */
   async updateComment(number: number, commentId: number, body: string): Promise<'updated' | 'not_ours'> {
     // without a scope: a refusal here is about the comment, not about the token
     const res = await this.send('comments.update', `/pullrequests/${number}/comments/${commentId}`, { method: 'PUT', json: { content: { raw: body } } })
@@ -346,7 +322,6 @@ const quoted = (value: string) => value.replace(/["\\]/g, '\\$&')
 const MENTION = /@\{[^{}\s]{1,128}\}/g
 const withoutIds = (v: unknown) => changeText(v).replace(MENTION, '@somebody')
 /** What an access token or an app wrote, or this platform with a person's token. */
-export const NEXGILE_MARK = '[//]: # (nexgile-'
 const byProgram = (comment: Record<string, unknown>) => obj(comment.user).type !== 'user' || String(obj(comment.content).raw).includes(NEXGILE_MARK)
 const namesOf = (person: unknown) => [obj(person).display_name, obj(person).nickname].flatMap((name) => text(name) ?? [])
 

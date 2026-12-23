@@ -14,7 +14,7 @@
  * Every error is one of `host-error-types.ts`.
  */
 import type { AzureDevOpsHostClient, AzurePullRequest, AzureStatusState } from '../specs/repo-sync/azure-host-client.ts'
-import type { BitbucketBuildState, BitbucketCloudHostClient, BitbucketPullRequest } from '../specs/repo-sync/bitbucket-cloud-client.ts'
+import type { BitbucketBuildState, BitbucketHostClient, BitbucketPullRequest } from '../specs/repo-sync/bitbucket-host-client.ts'
 import type { GitLabCommitState, GitLabDriftMergeRequest, GitLabHostClient, GitLabNote } from '../specs/repo-sync/gitlab-host-client.ts'
 import { HostRequestError, type ConnectedHost } from '../specs/repo-sync/host-error-types.ts'
 import type { ComparedFileChanges } from '../modules/git/github/client.ts'
@@ -40,7 +40,7 @@ export type DriftAzure = Pick<AzureDevOpsHostClient, 'listPullRequestFiles' | 'a
 
 /** And on Bitbucket. */
 export type DriftBitbucket = Pick<
-  BitbucketCloudHostClient,
+  BitbucketHostClient,
   'listPullRequestFiles' | 'assertCanReport' | 'pullRequest' | 'headOf' | 'setBuildStatus' | 'pullRequestUrl' | 'commentsWith' | 'createComment' | 'updateComment'
 >
 

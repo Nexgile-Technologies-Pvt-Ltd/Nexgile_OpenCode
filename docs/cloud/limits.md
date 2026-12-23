@@ -66,6 +66,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `guest.invitations.lookup` (POST /api/v1/guest-invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.invitations.lookup` (POST /api/v1/guest-invitations/lookup) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.orgs` (GET /api/v1/me/guest-orgs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.questionSets.answer` (PUT /api/v1/orgs/:orgId/guest/question-asks/:askId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `guest.questionSets.get` (GET /api/v1/orgs/:orgId/guest/question-sets/:setId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `guest.questionSets.list` (GET /api/v1/orgs/:orgId/guest/question-sets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
 | `guests.end` (POST /api/v1/orgs/:orgId/guests/end) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guests.list` (GET /api/v1/orgs/:orgId/guests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guests.settings` (GET /api/v1/orgs/:orgId/guest-settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
@@ -608,6 +611,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.sources.withdrawal` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/withdrawal) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.state.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.text` (GET /api/v1/orgs/:orgId/knowledge/:fileId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-6 |
+| `specs.knowledge.trust.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/trust) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.unlock` (POST /api/v1/orgs/:orgId/knowledge/:fileId/password) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DRD-13 |
 | `specs.knowledge.update` (PATCH /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.validity.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/validity) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
@@ -819,6 +823,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.quality.list` (GET /api/v1/orgs/:orgId/quality-entries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.put` (PUT /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.reset` (DELETE /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
+| `specs.questionAnswers.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/question-answers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionAnswers.settle` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-answers/outcomes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.addPerson` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.answer` (PUT /api/v1/orgs/:orgId/question-asks/:askId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.close` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.mine` (GET /api/v1/orgs/:orgId/question-sets/:setId/mine) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.remind` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/people/:personId/reminders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.removePerson` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/people/:personId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.save` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/send) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.until` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/until) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
 | `specs.rechecks.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
 | `specs.rechecks.latest` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
 | `specs.rechecks.settle` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks/:recheckId/features/:documentId/settle) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
@@ -906,6 +925,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.secondLook.take` (POST /api/v1/orgs/:orgId/documents/:documentId/second-look/take) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.securityContacts.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.shared.answer` (POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/shared-answer) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.available` (GET /api/v1/orgs/:orgId/documents/:documentId/shared-requirements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements/:sharedId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.insert` (POST /api/v1/orgs/:orgId/documents/:documentId/shared-requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.publish` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.withdraw` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements/:sharedId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
 | `specs.shares.list` (GET /api/v1/orgs/:orgId/documents/:documentId/shares) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.mine` (GET /api/v1/orgs/:orgId/shared-documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.mineGet` (GET /api/v1/orgs/:orgId/shared-documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
@@ -1172,6 +1198,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `waitlist.join` (POST /api/v1/waitlist) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `webhooks.azure_boards` (POST /api/v1/webhooks/azure-boards/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
 | `webhooks.azure_devops` (POST /api/v1/webhooks/azure-devops/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.bitbucket` (POST /api/v1/webhooks/bitbucket/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.figma` (POST /api/v1/webhooks/figma/:hookId) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | DSI-5 |
 | `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -1228,9 +1255,10 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `git.install`: GitHub App installations started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.create`: connections to GitLab, Azure DevOps, Bitbucket and generic servers created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.rotate`: connection token rotations, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `git.connections.webhook`: webhook setups of GitLab and Azure DevOps connections (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.webhook`: webhook setups of GitLab, Azure DevOps and Bitbucket connections (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good | PLT-05 |
 | `webhooks.azure_devops`: events of one Azure DevOps connection | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `azure_devops_webhook_dropped` (Azure DevOps turns off a service hook that keeps failing); counted once the password is good | PLT-05 |
+| `webhooks.bitbucket`: events of one Bitbucket connection | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `bitbucket_webhook_dropped` (Bitbucket sends what fails again); counted once the signature is good | PLT-05 |
 | `git.connections.repositories.add`: clone URLs added to generic connections (each request probes up to 50) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.github`: deliveries of one GitHub App installation | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
 | `webhooks.jira`: messages of one Jira project's webhook | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-2 |
@@ -1346,6 +1374,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.azure_boards` | request | 5 MiB | — | 413 `payload_too_large` | JSY-4 |
 | A request body of `webhooks.azure_devops` | request | 5 MiB | — | 413 `payload_too_large` | PLT-05 |
+| A request body of `webhooks.bitbucket` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.figma` | request | 256 KiB | — | 413 `payload_too_large` | DSI-5 |
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
@@ -1591,8 +1620,19 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Names in one file of measurements | file | 200 | — | 400 `validation_failed`, `too_many_names` | IMP-8 |
 | Imported files of measurements | project | 200 | — | 422 `limit_reached` (`details.limit`: `measurement_imports`) | IMP-8 |
 | Targets suggested from measurements at once | request | 20 | — | 400 `validation_failed` | IMP-8 |
+| Requirements shared with other projects, the withdrawn ones included | project | 200 | — | 422 `limit_reached` (`details.limit`: `shared_requirements`) | SGN-6 |
+| Characters of a shared requirement | requirement | 20,000 | — | 422 `requirement_not_shareable` (`details.problem`: `too_long`) | SGN-6 |
+| Versions of a shared requirement | requirement | 200 | — | 422 `limit_reached` (`details.limit`: `shared_requirement_versions`) | SGN-6 |
+| Places that use a shared requirement | requirement | 500 | — | 422 `limit_reached` (`details.limit`: `shared_requirement_places`) | SGN-6 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
+| Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |
+| Question sets that an agent proposed and nobody sent | project | 50 | — | 422 `limit_reached` (`details.limit`: `question_sets_proposed`) | SCP-6 |
+| Questions of a set (of one that an agent proposes) | set | 30 (15) | — | 400 `validation_failed` | SCP-6 |
+| People of a set | set | 30 | — | 400 `validation_failed`, or 422 `limit_reached` (`details.limit`: `question_set_people`) | SCP-6 |
+| Question sets sent in one step | request | 30 | — | 400 `validation_failed` | SCP-6 |
+| Questions whose answers are compared | project | 500 | — | those of older sets are left out, and the page says so | SCP-6 |
+| Reminders of one person about a set | person and set | 1 a day | 1 day | 409 `conflict` (`reminded_today`) | SCP-6 |
 | Lists of demands (of tenders, contracts, regulations) | project | 50 | — | 422 `limit_reached` (`details.limit`: `demand_lists_per_project`) | SCP-1 |
 | Demands | version of the source of a list | 2,000 | — | 422 `limit_reached` (`details.limit`: `demands_per_list`); a source with more places that look like one: 422 `demands_refused` before it is read | SCP-1 |
 | Knowledge files a list of demands is read from | version of its source | 10 | — | 400 `validation_failed` | SCP-1 |

@@ -140,8 +140,9 @@ export function extendTo(grant: Pick<GuestGrant, 'endsOn'>, now: number): string
 }
 
 /** What an access is to. */
-export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'document' | 'withArea' | 'wholeProject'>): string {
+export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'document' | 'withArea' | 'wholeProject' | 'questions'>): string {
   if (grant.wholeProject) return t('specs.guests.grant.project')
+  if (grant.questions) return t('specs.guests.grant.questions', { title: grant.questions.title })
   if (grant.spec) return t('specs.guests.grant.spec', { title: grant.spec.title })
   const document = grant.document
   if (!document) return ''

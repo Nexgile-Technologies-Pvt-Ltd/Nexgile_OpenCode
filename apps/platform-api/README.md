@@ -3533,7 +3533,7 @@ real Git repository behind it (`fake-azure-git.ts`), for a suite with a database
 
 ### Bitbucket
 
-`src/modules/git/bitbucket/` (RPO-4, #973; migration `0308_bitbucket.sql`;
+`src/modules/git/bitbucket/` (RPO-4, #973; migration `0313_bitbucket.sql`;
 [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#bitbucket), for a customer's administrator
 [docs/cloud/bitbucket.md](../../docs/cloud/bitbucket.md)): a workspace, a project or a repository of Bitbucket Cloud as a
 connection beside GitLab's, through the same routes, table, jobs and audit actions (`connections.ts`).
@@ -3547,14 +3547,22 @@ connection beside GitLab's, through the same routes, table, jobs and audit actio
   field and one of `BITBUCKET_PROBLEMS`.
 - **Inside a repository** (`src/specs/repo-sync/`): `bitbucket-host-client.ts` reads branches, commits, trees and files over Git
   (`git-fetch.ts`: one request of protocol version 2 for the objects that are needed), and `bitbucket-cloud-client.ts` compares, makes
-  commits and pull requests over the REST API. `diff-text.ts` takes one diff apart into its files.
+  commits and pull requests over the REST API. `diff-text.ts` takes one diff apart into its files. `src/drift/connected-host.ts`
+  writes the drift check's build status and comment.
+- **Events** (`webhooks.ts`, `events.ts`): `POST /api/v1/webhooks/bitbucket/:installationId` takes pushes and pull requests, signed
+  with the connection's secret; the job `bitbucket.webhook` publishes them on the Git event bus. What it shares with Azure DevOps is in
+  `src/modules/git/host-webhooks.ts`, `host-pull-requests.ts` and `ref-updates.ts`. Without a webhook `push-look.ts` looks as for GitLab.
+- **Runners** (`src/modules/git/token-credentials.ts`): `git-credentials` hands out the connection's token
+  ([the runner's side](../cloud-runner/README.md#bitbucket-rpo-4)).
 
-Flag `cloud.bitbucket`, off by default until events, drift checks and workspaces work too. The fake is
-`test/fakes/fake-bitbucket-cloud.ts` with a real Git repository behind it (`git-repository.ts`), for a suite with a database
-`test/helpers/bitbucket.ts`, in the local stack `infra/dev/fake-bitbucket.ts` (`BITBUCKET_FAKE_URL`). Tests: `place.test.ts`,
-`cloud.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`, `bitbucket-host-client.test.ts`, `host-contract.test.ts`,
-`test/bitbucket.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and
-`apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
+Kill switch `cloud.bitbucket` ([kill switches](../../docs/runbooks/kill-switches.md#cloudbitbucket)): off, connecting, exports, imports and the path
+search are 403 `feature_disabled`, link checks and the coverage are paused, events end `ignored`, workspaces get no token, and the jobs
+skip these connections. The fake is `test/fakes/fake-bitbucket-cloud.ts` with a real Git repository behind it (`git-repository.ts`),
+for a suite with a database `test/helpers/bitbucket.ts`, in the local stack `infra/dev/fake-bitbucket.ts` (`BITBUCKET_FAKE_URL`).
+Tests: `place.test.ts`, `cloud.test.ts`, `events.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`, `bitbucket-host-client.test.ts`,
+`host-contract.test.ts`, `test/bitbucket.integration.ts`, `test/bitbucket-webhooks.integration.ts`, `test/bitbucket-pushes.integration.ts`,
+`test/bitbucket-workspaces.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`,
+`drift-bitbucket.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and `apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
 
 ### Demands
 
@@ -4144,6 +4152,34 @@ database, which the web app and the skill harness use too. Kill switch `specs.me
   the sources to check, and the people who follow the document are told once (`specs/source-changes`).
 - **Events**: `specs.measurement.imported` (rows and names, as numbers) and `.deleted`, both sent as `measurements.changed`.
 
+## Shared requirements
+
+`src/specs/shared-requirements/` (SGN-6, #1080; migration `0312_shared_requirements.sql`): one requirement that several projects use,
+each with the text in its own document ([docs/specs/shared-requirements.md](../../docs/specs/shared-requirements.md)). What can be
+shared, and which ID and level it gets where it is put in, is `@nexgile/spec-model/shared-requirements`; a change of one text made
+in another one is `@nexgile/spec-editor/block-changes`. Kill switch `specs.shared_requirements`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements` | `specs.project.view` | With `counts` over every place, and `draft`: what the live document says now. Also with the switch off |
+| `GET …/shared-requirements/:sharedId` | `specs.project.view` | The text, the 50 newest versions and the places; those in projects the reader cannot open are in `hidden`, as numbers |
+| `POST …/shared-requirements` | `specs.project.manage` | Shares one, or publishes its next version. `digest` is the text the person read: 409 `conflict` with `changed_again` when it is another one by now, `no_change` when nothing is new; 422 `requirement_not_shareable` with `problem` |
+| `POST …/shared-requirements/:sharedId/withdraw` | `specs.project.manage` | Publishing again takes it back |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/shared-requirements?query=` | `specs.document.suggest` | What other projects share that the person can open, 50 at once, those of a programme of theirs first |
+| `POST …/documents/:documentId/shared-requirements` | `specs.document.suggest`, and to open the project that shares it | Puts it in as a suggestion that is accepted at once where the person may edit (not with `asSuggestion`) |
+| `POST …/documents/:documentId/sources/:sourceId/shared-answer` | `suggest` and `remove`: `specs.document.suggest`; `different`: `specs.document.edit`, on an approved document too | `different` needs a `reason`. That the text is right as it is, or stays after a withdrawal, is said with `…/sources/:sourceId/confirm`, as for every source |
+
+- **How a place stands is never stored**: `stateOf` works it out from the version the place has, the last version and the answers,
+  and the SQL function `shared_requirement_places` says the same for all places at once, with ids and states only. A
+  new version therefore writes one row, and is one of the sources to check everywhere at the same moment.
+- `suggest.ts` writes the suggestion of a place: the blocks that differ between the two versions, found in the place's own text. A
+  block that the project worded itself is suggested as a whole. Without anything to suggest, the place has the newest version.
+- **Job** `specs.shared_requirement.follow` (`job.ts`), after a version, a withdrawal and an answer: tells the people of each document
+  once, then suggests at 40 places a run.
+- A suggestion of the platform has `source: 'automation'` and `sourceRef.sharedRequirement`, the name for people.
+- **Events**: `specs.shared_requirement.published` and `.withdrawn`, and `specs.source.different` (ids, versions and numbers), all sent as
+  `shared_requirements.changed`.
+
 ## Missing topics
 
 `src/specs/topics/` (SCP-12, #1063; migration `0275_missing_topics.sql`): which topics a project's documents speak of
@@ -4194,6 +4230,38 @@ database, which the web app uses too. Kill switch `specs.scope`.
   request, and compares two of them.
 - **Events**: `specs.scope.changed` (which fields, from which column to which), `.plan_set`, `.cut_taken`, `.cut_undone` (counts) and
   `.settings_changed`, all sent as `scope.changed`; never a title or who said so. Log line `specs.scope.cut`.
+
+## Questions for people
+
+`src/specs/question-sets/` (SCP-6, #1055; migrations `0308_question_sets.sql` and `0309_question_sets_index.sql`): what people of
+each role are asked, their answers side by side, and what becomes of them
+([docs/specs/question-sets.md](../../docs/specs/question-sets.md)).
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET` and `POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets` | `specs.document.edit` | The list; a new set, 422 `limit_reached` past 500 |
+| `POST …/question-sets/send` | `specs.document.edit` | Up to 30 sets in one step or none of them: 409 `conflict` `not_ready` names what a set lacks |
+| `GET`, `PUT` and `DELETE …/question-sets/:setId` | `specs.document.edit` | `PUT` with `updatedAt` (409 `version_conflict`); neither once it is sent |
+| `POST …/:setId/close`, `PUT …/:setId/until` | `specs.document.edit` | Another last day opens a closed one again |
+| `POST …/:setId/people`, `DELETE …/people/:personId`, `POST …/reminders` | `specs.document.edit` | An address outside the organisation needs `specs.members.manage`; one reminder a day |
+| `GET …/question-answers`, `POST …/question-answers/outcomes` | `specs.document.edit` | 409 `stale_revision` when an answer came after the `answersKey` that is settled |
+| `GET /api/v1/orgs/:orgId/question-sets/:setId/mine`, `PUT …/question-asks/:askId` | member | Their own only; anybody else's is 404 |
+| `GET …/guest/question-sets`, `GET …/:setId`, `PUT …/guest/question-asks/:askId` | guest | The same for a guest; a member gets 404 |
+
+- **What a person sees** is `answers.ts` alone: their questions, their answers, the introduction, who asked. The requirement an
+  answer makes, the open point, the document and everybody else are in no answer of these routes. Somebody with a role on a
+  part of the project, or a guest with a role on it, is shown no more by the database either (`area_limit`,
+  `area_asked_sets()`), so an answer is stored for the platform (`asPlatform`): whether all have answered, and whether two
+  differ, needs everybody's.
+- **An access is a guest's grant** with `question_person_id` (`src/specs/guests/`), so the rules for guests hold: mail domains,
+  counts, emails a day, the organisation's own sign-in. The end of the last day ends it. Such a grant names neither a spec nor
+  a document, as one to a whole project does (SGN-10): whoever asks for those must ask for `question_person_id is null` too.
+- **The same question, the same answer** (`same.ts`): a hash over what a person reads, without capitals, spaces and the mark at
+  the end. Two texts that differ are never called a contradiction; a person says so.
+- `settle.ts` makes the open points of answers that differ in a transaction of its own, after the answer is stored: an
+  answer is never lost because a point could not be made. It runs again with the hourly job `specs.question_sets.daily`.
+- A suggested requirement goes through `proposeBlockSuggestion` and has the people as its source.
+- **Events**: `question_set.changed` for the project; activity and audit log hold ids and counts, never words or addresses.
 
 ## Terms
 
@@ -4416,6 +4484,22 @@ anyone else gets 404, signed out 401.
   `specs.sourceQuestions.takeReply` makes a reply a `statement` (`said_by`, `said_at` of `requirement_sources`). Whether a question waits is
   read from its thread (`store.ts`) and stored nowhere; the hourly job `specs.source_questions.remind` reminds twice. Kill switch:
   `specs.knowledge_owners`.
+- **How much a file counts** (`trust/`, SRC-16, migrations `0310_knowledge_trust.sql` and `0311_knowledge_trust_indexes.sql`).
+  `read.ts` is the one place that says which level counts: a person's word while it holds, else the source's, else `working`. `approved`
+  given to one file holds for one text: `trust_set_version` is the version somebody looked at, and `textChanged` empties it when the
+  text of that version changes (a note, a corrected page, the words for a picture); a file that is read anew and says the
+  same keeps it (`approvedText`). `store.ts` has the rules: `PUT …/knowledge/:fileId/trust` needs `knowledge.manage`, and what is
+  `approved`, or above the source's level, needs `knowledge.connect`, as the field `trust` of a source does; both answer 403 with
+  `details.reason` `level_needs_admin`. The level travels as an attribute of the data tag (`knowledgeTrustAttrs` of `@nexgile/spec-model`)
+  or in front of a tool's text, never inside what the file says, with one rule in the prompt (`KNOWLEDGE_TRUST_RULES`). Kill switch:
+  `specs.knowledge_trust`.
+- **Words that agents do not get** (`left-out/`, SRC-16). The converters put two marks around words that nobody who opens the file sees
+  (`convert/unseen.ts` and `*-unseen.ts`: the colour of what is behind them, under two points, hidden in Word), and only where both colours are
+  known. `leaveOutFor` (`leave-out.ts`), after the checks for secrets and personal data, takes these out, and each line or cell that
+  speaks to an AI (`patterns.ts`), and leaves `[left out N: …]`. `knowledge_chunks.left_out` keeps the words for the page with the file's text
+  (`specs.knowledge.text`), nothing else reads them; the note is `addresses_ai`. Attachments of a chat go through it too. The fixed set of
+  attacks is `test/skill-harness/hidden-instructions.test.ts`. A new way to hide words needs a new `KNOWLEDGE_CONVERTER_VERSION`, a new
+  pattern does too. Kill switch: `specs.knowledge_left_out`.
 - **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
   `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
   first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and

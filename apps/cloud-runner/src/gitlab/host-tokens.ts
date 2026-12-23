@@ -110,7 +110,7 @@ const BITBUCKET_CLOUD_API = 'https://api.bitbucket.org/2.0'
 function apiBaseOf(provider: HostTokenProvider, host: string, webBase: string): string | null {
   if (provider === 'gitlab') return `${webBase}/api/v4`
   if (provider === 'azure_devops') return webBase
-  if (provider === 'bitbucket') return host === BITBUCKET_CLOUD_HOST ? BITBUCKET_CLOUD_API : `${webBase}/rest/api/latest`
+  if (provider === 'bitbucket') return host === BITBUCKET_CLOUD_HOST ? BITBUCKET_CLOUD_API : `${webBase}/rest`
   return null
 }
 

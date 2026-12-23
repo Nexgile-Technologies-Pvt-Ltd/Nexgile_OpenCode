@@ -40,6 +40,11 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 
 - A suggestion your own agent made in an [Ask the agent](ask-the-agent.md) chat shows **Open the chat**, which opens
   that chat on the Agent page (only you see it: chats are yours alone).
+- A suggestion of the spec agent says what it rests on (SRC-16): "Based on working material: Team wiki, Refunds", "Based on a conversation: …"
+  or "Based on an approved source: …", with up to three files and how many more there are. The name of a file opens the passage. A suggestion
+  that rests on files of several levels has a line for each, the one that counts least first. The level is the one the file has now
+  ([knowledge.md](knowledge.md#how-much-a-source-counts)); a file you may not read is not named. What the agent named as its source is
+  checked when it suggests ([sources.md](sources.md)); a suggestion without a source has no such line.
 - A suggestion that answers a comment (SYNC-4: the [Fix design from drift](drift-checks.md#fix-design-from-drift)
   skill links each of its suggestions to the drift comment it fixes) says "Accepting it resolves the comment it
   answers." with **Open the comment**, which opens the thread in the Comments tab. Accepting it resolves that comment

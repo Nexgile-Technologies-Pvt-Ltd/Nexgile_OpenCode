@@ -71,6 +71,8 @@ import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { beginUnlock, createUnlocker } from './passwords.ts'
 import { copyHandlers } from './copies/routes.ts'
 import { stateHandlers } from './states/routes.ts'
+import { trustHandlers } from './trust/routes.ts'
+import { setSourceTrust } from './trust/store.ts'
 import { ownerHandlers } from './owners/routes.ts'
 import { validityHandlers } from './validity/routes.ts'
 import { withdrawalHandlers } from './withdrawals/routes.ts'
@@ -425,6 +427,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     ...pageHandlers(deps),
     ...copyHandlers(deps),
     ...stateHandlers(deps),
+    ...trustHandlers(deps),
     ...withdrawalHandlers(deps),
     ...validityHandlers(deps),
     ...ownerHandlers(deps),
@@ -681,6 +684,10 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
           // SRC-19: files go for good by this rule, so it is the place's Owners and Admins who set it, and no token
           if (!(await authorize(ctx, 'knowledge.decide', { orgId: params.orgId, resource: oneSource({ params }) })).allow) throw new ApiError('forbidden', 'Only an Owner or Admin sets whether files are deleted that are gone at the source.')
           source = await setDeleteAfter(tx, context(ctx), knowledgeActor(ctx), params.sourceId, body.deleteAfterDays, await sourceRights(ctx, params.orgId, oneSource({ params })))
+        }
+        if (body.trust !== undefined) {
+          const may = await sourceRights(ctx, params.orgId, oneSource({ params }))
+          source = await setSourceTrust(tx, context(ctx), knowledgeActor(ctx), params.sourceId, body.trust, may.connects === true, may)
         }
         return { source: source! }
       },

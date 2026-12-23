@@ -63,6 +63,7 @@ import type {
   SPECS_RECOVERY_ROUTES,
   SPECS_PARITY_RUN_ROUTES,
   SPECS_MEASUREMENT_ROUTES,
+  SPECS_SHARED_REQUIREMENT_ROUTES,
   SPECS_CLOSING_ROUTES,
   SPECS_RECHECK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
@@ -74,6 +75,7 @@ import type {
   SPECS_CONTROL_ROUTES,
   SPECS_DEMAND_ROUTES,
   SPECS_TOPIC_ROUTES,
+  SPECS_QUESTION_SET_ROUTES,
   SPECS_SCOPE_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
@@ -154,6 +156,7 @@ import { closingHandlers } from './parity/closing/routes.ts'
 import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { measurementHandlers } from './measurements/routes.ts'
+import { sharedRequirementHandlers } from './shared-requirements/routes.ts'
 import { placeHandlers } from './places/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
@@ -161,6 +164,7 @@ import { qualityHandlers } from './quality.ts'
 import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
 import { topicHandlers } from './topics/routes.ts'
+import { questionSetHandlers } from './question-sets/routes.ts'
 import { scopeHandlers } from './scope/routes.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
@@ -219,6 +223,7 @@ export function specsHandlers(
     typeof SPECS_RECOVERY_ROUTES &
     typeof SPECS_PARITY_RUN_ROUTES &
     typeof SPECS_MEASUREMENT_ROUTES &
+    typeof SPECS_SHARED_REQUIREMENT_ROUTES &
     typeof SPECS_CLOSING_ROUTES &
     typeof SPECS_RECHECK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
@@ -230,6 +235,7 @@ export function specsHandlers(
     typeof SPECS_CONTROL_ROUTES &
     typeof SPECS_TOPIC_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
+    typeof SPECS_QUESTION_SET_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_AREA_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
@@ -304,6 +310,7 @@ export function specsHandlers(
     ...recoveryHandlers(deps),
     ...parityRunHandlers(deps),
     ...measurementHandlers(deps),
+    ...sharedRequirementHandlers(deps),
     ...closingHandlers(deps),
     ...recheckHandlers(deps),
     ...productMergeHandlers(deps),
@@ -315,6 +322,7 @@ export function specsHandlers(
     ...controlHandlers(deps),
     ...topicHandlers(deps),
     ...scopeHandlers(deps),
+    ...questionSetHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),

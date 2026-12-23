@@ -11,12 +11,14 @@
  * **Ask the owner** sends a question about a file's passage to who keeps the file (TRC-5, `source-questions/`); a reply that
  * became a source says who wrote it and when.
  * What was measured of today's system (IMP-8, `MeasurementLines.tsx`) shows the limit it was set with, and the values since.
+ * A requirement of another project (SGN-6, `shared-requirements/SharedLines.tsx`) says which one, and what is new there.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_KEY_PATTERN, type KnowledgeValidityBody, type RequirementSource, type RequirementSourceCode, type RequirementSourceTicket } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
+import { TrustBadge } from '../knowledge/FileTrust'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { configTablesPath, knowledgeFileHref, openPointPath, projectOfPath, workItemPath } from '../paths'
@@ -58,6 +60,10 @@ export function configTableHref(source: Pick<RequirementSource, 'configRow'>, pa
   return page && source.configRow ? configTablesPath(page.orgSlug, page.key, source.configRow.tableId) : null
 }
 
+/** SGN-6: a source that is a requirement of another project. */
+export type SharedSource = RequirementSource & { shared: NonNullable<RequirementSource['shared']> }
+const isShared = (source: RequirementSource): source is SharedSource => source.shared !== undefined
+
 export interface SourceItemProps {
   orgId: string
   /** The project of the document, whose people see the pictures of frames; null on a document that is only shared. */
@@ -89,13 +95,15 @@ export interface SourceItemProps {
   confirming?: string | null
   /** Why the last "still right" was refused, and of which source. */
   confirmProblem?: { sourceId: string; problem: SpecsProblem } | null
+  /** SGN-6: what is said, and can be answered, of a requirement of another project. */
+  sharedLines?: ((source: SharedSource) => ReactNode) | null
   /** DBR-4: what else uses the code that a source names; null when this person may not ask. */
   usesOf?: ((code: RequirementSourceCode) => ReactNode) | null
 }
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
+export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, sharedLines = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -155,6 +163,11 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           <StateBadge mark={source.documentState} />
         </p>
       )}
+      {source.trust && (
+        <p>
+          <TrustBadge level={source.trust} />
+        </p>
+      )}
       {source.kind === 'knowledge' && <SourceValidity name={name} validity={source.validity} busy={dating !== null} {...(onDays && source.fileState === 'here' ? { onSet: (body: KnowledgeValidityBody) => onDays(source, body) } : {})} />}
       {source.fileState === 'deleted' && <p className="text-foreground/70" data-source-file="deleted">{t('specs.sources.fileDeleted')}</p>}
       {source.passageRemovedAt && <p className="text-foreground/70" data-source-file="removed">{t('specs.sources.passageRemoved', { date: formatDate(source.passageRemovedAt) })}</p>}
@@ -170,6 +183,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       {source.frame && <FrameView orgId={orgId} projectId={projectId} source={source} name={name} frame={source.frame} onStillRight={onStillRight && framesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {source.configRow && <ConfigCellView name={name} cell={source.configRow} href={configTablesOn ? configTableHref(source, pathname) : null} onStillRight={onStillRight && configTablesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {source.measurement && <MeasurementLines measurement={source.measurement} name={name} pathname={pathname} onStillRight={onStillRight ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {isShared(source) && sharedLines?.(source)}
       {/* what was read of the frame is no longer kept: its address is */}
       {source.kind === 'frame' && !source.frame && source.url && (
         <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} w-fit`} data-frame-open="">

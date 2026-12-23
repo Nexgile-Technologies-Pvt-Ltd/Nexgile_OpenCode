@@ -75,7 +75,7 @@ export async function clear(): Promise<void> {
   await w.t.admin`delete from notifications`
   limits = new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => w.clock.now })
   useSourceChangesSwitch(() => true)
-  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: true, measurements: true }))
+  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: true, measurements: true, shared: true }))
 }
 
 // ── the API ──────────────────────────────────────────────────────────────────
@@ -163,12 +163,12 @@ export async function switchedOff(flag: string, work: () => Promise<void>): Prom
   await flags.start()
   const on = app
   app = w.app({ config: { port: 0, internalPort: 0 }, deps: { rateLimitStore, logger: capture.logger, flags } })
-  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: false, measurements: true }))
+  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: false, measurements: true, shared: true }))
   try {
     await work()
   } finally {
     app = on
-    useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: true, measurements: true }))
+    useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: true, measurements: true, shared: true }))
     await flags.stop?.()
   }
 }

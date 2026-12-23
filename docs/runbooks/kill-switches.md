@@ -1364,6 +1364,27 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_validity`, then `set specs.knowledge_validity --enabled true`. Everything counts again at once, and people
   are told of what ends or ended within the hour. Runbook: [specs-knowledge.md](specs-knowledge.md#files-that-hold-for-a-time).
 
+### specs.knowledge_trust
+
+- **When**: the levels of sources (SRC-16) misbehave: the agent goes by the wrong file, files count as approved that are not, or a
+  level cannot be set.
+- **What people see**: no level on sources, files, search hits, a requirement's sources and suggestions, and no way to set one (403
+  `feature_disabled`). Agents hear of no level: when two files differ, they say so and choose neither. **Keeps working**: the files,
+  their search and the syncs, and the words that agents do not get (`specs.knowledge_left_out`). What people said stays stored.
+- **Command and back on**: `kill specs.knowledge_trust`, then `set specs.knowledge_trust --enabled true`. What people said counts again at
+  once; an approval of a text that changed meanwhile has ended. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#levels-and-words-the-agent-does-not-get).
+
+### specs.knowledge_left_out
+
+- **When**: leaving words out of files (SRC-16) misbehaves: ordinary sentences are left out of many files, or reading files got slow because of it.
+- **What people see**: files that are read from now on, and attachments of a chat, keep all their words: agents get what speaks to an AI, and
+  what nobody sees, marked as data like everything else. **Agents are then less protected** against orders hidden in a file; they still
+  only propose. What was left out before stays out until the file is read again. **Keeps working**: everything else.
+- **Command and back on**: `kill specs.knowledge_left_out`, then `set specs.knowledge_left_out --enabled true`. Files that were read meanwhile keep their
+  words until they are read again: their next version, or `bun run admin knowledge reconvert` after the next release that raises the converter's
+  version. Runbook: [specs-knowledge.md](specs-knowledge.md#levels-and-words-the-agent-does-not-get).
+
 ### specs.knowledge_owners
 
 - **When**: who keeps a file (TRC-5) misbehaves: files get the wrong owner, a source is slow because its people are looked up, or
@@ -2114,6 +2135,31 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **What stays**: the imports, and the measurements that requirements have as their source, with the values of then.
 - **Command and back on**: `kill specs.measurements`, then `set specs.measurements --enabled true`. What was marked before is
   shown again. Guide: [../specs/measurements.md](../specs/measurements.md).
+
+### specs.question_sets
+
+- **When**: the questions for each role (SCP-6) misbehave: sets go to the wrong people, reminders come too often, answers are
+  compared wrongly, or open points are made from answers that say the same.
+- **What people see**: no project has the tab **Questions for people**, and neither an open point nor the page **Topics** offers
+  to ask somebody. The link of somebody who is asked says that the questions cannot be answered now, for members and for
+  people outside the organisation. The MCP tool `propose_question_sets` answers `feature_disabled`, and every request 403
+  `feature_disabled`. Nobody is reminded, and no set is closed. **Keeps working**: everything else, the open points and
+  suggestions made from answers too. Guests keep their accesses; the days run on.
+- **Command and back on**: `kill specs.question_sets`, then `set specs.question_sets --enabled true`. A set whose last day
+  passed meanwhile is closed within the hour: move the last day first where people should still answer. Guide:
+  [../specs/question-sets.md](../specs/question-sets.md).
+### specs.shared_requirements
+
+- **When**: requirements that several projects use (SGN-6) misbehave: a new version puts wrong words into its suggestions, the
+  job that prepares them loads the database, or people of one project read of another what they should not.
+- **What stops**: nothing is published, withdrawn or inserted, and no place is answered (403 `feature_disabled`). The job
+  `specs.shared_requirement.follow` prepares no suggestion and tells nobody.
+- **What people see**: the page **Shared requirements** by its address with everything that is published, and that it is turned
+  off; **Features** and the documents have no link to it. No requirement is shown as one to check because of a newer version.
+- **What stays**: the text in every project, and where it came from. Suggestions that wait can be accepted or rejected.
+- **Command and back on**: `kill specs.shared_requirements`, then `set specs.shared_requirements --enabled true`. Places with an
+  older version are shown as ones to check again; suggestions for them come with the next version, or when a person asks for one.
+  Guide: [../specs/shared-requirements.md](../specs/shared-requirements.md).
 
 ### specs.hosted_model
 

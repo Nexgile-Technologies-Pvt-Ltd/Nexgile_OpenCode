@@ -27,7 +27,7 @@ import { checkCredential, credentialOfStored } from './azure-devops/entra.ts'
 import { inspectOrganisation } from './azure-devops/organisation.ts'
 import { bitbucketApi, bitbucketProblem, inspectPlace } from './bitbucket/connection.ts'
 import { placeOfConnection } from './bitbucket/place.ts'
-import { isTokenProvider, isTurnedOff, onlyRepositoryId, probeAll, rulesOf, TOKEN_PROVIDERS, type GitTokenDeps, type TokenProvider } from './connections.ts'
+import { isTokenProvider, isTurnedOff, knownAtBitbucket, probeAll, rulesOf, TOKEN_PROVIDERS, type GitTokenDeps, type TokenProvider } from './connections.ts'
 import { allAttachedInstallations, getInstallation } from './github/store.ts'
 import { ConnectionInputError, HostUnavailableError, validateGitLabToken } from './gitlab.ts'
 import { credentialOf, recordValidation, tokenOf, type CredentialState } from './token-store.ts'
@@ -68,7 +68,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
       const credential = await credentialOf(tx, installationId)
       if (!credential) return null
       const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
-      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), repositoryId: await onlyRepositoryId(tx, installation) }
+      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), atBitbucket: await knownAtBitbucket(tx, installation) }
     },
     { name: 'git_tokens.validate_read' },
   )
@@ -93,7 +93,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
         verdict = { state: 'valid', result: 'valid', lastError: null, canPush: info.canPush }
       } else if (provider === 'bitbucket') {
         const at = { baseUrl: credential.baseUrl, host: credential.host }
-        const info = await inspectPlace(bitbucketApi(deps, rulesOf(deps), at, read.token, 'job'), placeOfConnection({ ...at, ...read.installation }), read.repositoryId)
+        const info = await inspectPlace(bitbucketApi(deps, rulesOf(deps), at, read.token, 'job'), placeOfConnection({ ...at, ...read.installation }), read.atBitbucket, now.getTime(), null)
         verdict = { state: 'valid', result: 'valid', lastError: null, scopes: info.scopes, canPush: info.canPush }
       } else {
         const probes = read.cloneUrls.length > 0 ? await probeAll(read.cloneUrls, { baseUrl: credential.baseUrl, host: credential.host }, { username: credential.username, token: read.token }, rulesOf(deps)) : []

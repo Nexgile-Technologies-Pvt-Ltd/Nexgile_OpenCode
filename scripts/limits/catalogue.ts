@@ -99,6 +99,7 @@ import {
   SPEC_QUALITY_LIMITS,
   CONTROL_LIMITS,
   TOPIC_LIMITS,
+  QUESTION_SET_LIMITS,
   SCOPE_LIMITS,
   DEMAND_LIMITS,
   PARITY_LIMITS,
@@ -111,6 +112,7 @@ import {
   CLOSING_LIMITS,
   PARITY_RUN_LIMITS,
   MEASUREMENT_LIMITS,
+  SHARED_REQUIREMENT_LIMITS,
   PLACE_LIMITS,
   TRANSITION_LIMITS,
   REPOSITORY_TEMPLATE_LIMITS,
@@ -219,7 +221,7 @@ import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
-import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/routes.ts'
+import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/invitation-quota.ts'
 import { PUBLISH_TARGET_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/publishing/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
@@ -475,6 +477,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.controlLists.*', 'SCP-7'],
   ['specs.scope.*', 'SCP-11'],
   ['specs.measurements.*', 'IMP-8'],
+  ['specs.questionSets.*', 'SCP-6'],
+  ['specs.questionAnswers.*', 'SCP-6'],
+  ['guest.questionSets.*', 'SCP-6'],
+  ['specs.shared.*', 'SGN-6'],
   ['specs.demandLists.*', 'SCP-1'],
   ['specs.demandSections.*', 'SCP-1'],
   ['specs.demands.*', 'SCP-1'],
@@ -1110,8 +1116,19 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Names in one file of measurements', key: 'file', limit: num(MEASUREMENT_LIMITS.names), window: '—', over: '400 `validation_failed`, `too_many_names`', owner: 'IMP-8' },
       { what: 'Imported files of measurements', key: 'project', limit: num(MEASUREMENT_LIMITS.imports), window: '—', over: reached('measurement_imports'), owner: 'IMP-8' },
       { what: 'Targets suggested from measurements at once', key: 'request', limit: num(MEASUREMENT_LIMITS.targets), window: '—', over: '400 `validation_failed`', owner: 'IMP-8' },
+      { what: 'Requirements shared with other projects, the withdrawn ones included', key: 'project', limit: num(SHARED_REQUIREMENT_LIMITS.perProject), window: '—', over: reached('shared_requirements'), owner: 'SGN-6' },
+      { what: 'Characters of a shared requirement', key: 'requirement', limit: num(SHARED_REQUIREMENT_LIMITS.textChars), window: '—', over: '422 `requirement_not_shareable` (`details.problem`: `too_long`)', owner: 'SGN-6' },
+      { what: 'Versions of a shared requirement', key: 'requirement', limit: num(SHARED_REQUIREMENT_LIMITS.versions), window: '—', over: reached('shared_requirement_versions'), owner: 'SGN-6' },
+      { what: 'Places that use a shared requirement', key: 'requirement', limit: num(SHARED_REQUIREMENT_LIMITS.places), window: '—', over: reached('shared_requirement_places'), owner: 'SGN-6' },
       { what: 'Requirements a Scope board shows', key: 'spec or planned release', limit: num(SCOPE_LIMITS.requirements), window: '—', over: reached('requirements_per_scope'), owner: 'SCP-11' },
       { what: 'Requirements that one requirement needs', key: 'requirement', limit: num(SCOPE_LIMITS.needs), window: '—', over: reached('needs_per_requirement'), owner: 'SCP-11' },
+      { what: 'Question sets', key: 'project', limit: num(QUESTION_SET_LIMITS.perProject), window: '—', over: reached('question_sets'), owner: 'SCP-6' },
+      { what: 'Question sets that an agent proposed and nobody sent', key: 'project', limit: num(QUESTION_SET_LIMITS.proposed), window: '—', over: reached('question_sets_proposed'), owner: 'SCP-6' },
+      { what: 'Questions of a set (of one that an agent proposes)', key: 'set', limit: `${num(QUESTION_SET_LIMITS.questions)} (${num(QUESTION_SET_LIMITS.agentQuestions)})`, window: '—', over: '400 `validation_failed`', owner: 'SCP-6' },
+      { what: 'People of a set', key: 'set', limit: num(QUESTION_SET_LIMITS.people), window: '—', over: `400 \`validation_failed\`, or ${reached('question_set_people')}`, owner: 'SCP-6' },
+      { what: 'Question sets sent in one step', key: 'request', limit: num(QUESTION_SET_LIMITS.sendAtOnce), window: '—', over: '400 `validation_failed`', owner: 'SCP-6' },
+      { what: 'Questions whose answers are compared', key: 'project', limit: num(QUESTION_SET_LIMITS.answersListed), window: '—', over: 'those of older sets are left out, and the page says so', owner: 'SCP-6' },
+      { what: 'Reminders of one person about a set', key: 'person and set', limit: '1 a day', window: '1 day', over: '409 `conflict` (`reminded_today`)', owner: 'SCP-6' },
       { what: 'Lists of demands (of tenders, contracts, regulations)', key: 'project', limit: num(DEMAND_LIMITS.listsPerProject), window: '—', over: reached('demand_lists_per_project'), owner: 'SCP-1' },
       { what: 'Demands', key: 'version of the source of a list', limit: num(DEMAND_LIMITS.perList), window: '—', over: `${reached('demands_per_list')}; a source with more places that look like one: 422 \`demands_refused\` before it is read`, owner: 'SCP-1' },
       { what: 'Knowledge files a list of demands is read from', key: 'version of its source', limit: num(DEMAND_LIMITS.filesPerList), window: '—', over: '400 `validation_failed`', owner: 'SCP-1' },

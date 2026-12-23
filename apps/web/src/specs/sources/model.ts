@@ -5,6 +5,7 @@
 import type { CodeSourceState, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket } from '@nexgile/platform-client'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
+import { sharedToCheck } from '../shared-requirements/to-check'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -124,6 +125,7 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   change: 'specs.sources.kind.change',
   conclusion: 'specs.sources.kind.conclusion',
   measurement: 'specs.sources.kind.measurement',
+  shared: 'specs.sources.kind.shared',
 }
 /** The kinds a form asks for, a document of the project among them (REG-1). */
 export const TARGET_KIND_KEYS = { ...SOURCE_KIND_KEYS, document: 'specs.sources.kind.document' } as const
@@ -161,9 +163,9 @@ export function assumptionOf(source: Pick<RequirementSource, 'point'>): 'open' |
 }
 export const ASSUMPTION_KEYS = { open: 'specs.sources.assumption.open', wrong: 'specs.sources.assumption.wrong' } as const
 
-/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame; DBR-2: of a cell; IMP-8: of what was measured), was withdrawn (TRC-3), ends soon or is over (TRC-4), or was an assumption that turned out wrong (REG-4). */
+/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame; DBR-2: of a cell; IMP-8: of what was measured; SGN-6: of another project's requirement), was withdrawn (TRC-3), ends soon or is over (TRC-4), or was an assumption that turned out wrong (REG-4). */
 export const toCheck = (source: RequirementSource): boolean =>
-  source.change !== null || source.withdrawn?.toCheck === true || source.validity?.asks != null || [source.frame?.state, source.configRow?.state, source.measurement?.state].some((state) => state === 'changed' || state === 'gone') || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
+  source.change !== null || source.withdrawn?.toCheck === true || source.validity?.asks != null || [source.frame?.state, source.configRow?.state, source.measurement?.state].some((state) => state === 'changed' || state === 'gone') || sharedToCheck(source) || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
 
 /** Since when a source has to be looked at, as "Still right" sends it; null when there is nothing new to take over. */
 export function changedAtOf({ code, change, frame, configRow, measurement, withdrawn, validity }: Pick<RequirementSource, 'change' | 'code' | 'frame' | 'configRow' | 'measurement' | 'withdrawn' | 'validity'>): string | null {

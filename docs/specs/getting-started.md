@@ -278,8 +278,14 @@ writes the answers as criteria with a number ([quality-targets.md](quality-targe
 Does the new system replace one that runs today? **What was measured** under **Features** takes a file with how long it takes
 and how much it works through, and makes targets of it with a margin you choose ([measurements.md](measurements.md)).
 
+Does another project have a requirement that holds here too, such as one of the security team? **Insert a shared requirement**
+puts its text into the requirements, and you hear of it when it changes ([shared-requirements.md](shared-requirements.md)).
+
 The project's page **Topics** goes through what a product of this kind needs an answer to, such as undo, export or support,
 and says which questions no document answers yet ([missing-topics.md](missing-topics.md)).
+
+The project's page **Questions for people** asks those who know, in the team and outside it, and puts their answers side by
+side ([question-sets.md](question-sets.md)).
 
 The project's page **Scope** is where the team says how important each requirement is and what it takes, and sees what fits
 before the date ([scope.md](scope.md)).

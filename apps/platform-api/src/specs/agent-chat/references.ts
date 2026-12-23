@@ -230,7 +230,7 @@ async function promptReference(tx: OrgTx, who: ContextReader, ref: StoredReferen
       if (!(await readableContext(tx, who, { kind: 'knowledgeFile', fileId: ref.id }))) return null
       const file = await tx.readFilesAs({ userId: who.userId }, () => knowledgeFileText(tx, ref.id))
       if (!file) return null
-      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_SOURCE_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}), ...(file.state ? { state: file.state } : {}), ...ticketExportField(file.markdown) } }
+      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_SOURCE_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}), ...(file.state ? { state: file.state } : {}), ...(file.trust ? { trust: file.trust } : {}), ...ticketExportField(file.markdown) } }
     }
     case 'member': {
       const member = await projectMember(tx, who, ref.id)

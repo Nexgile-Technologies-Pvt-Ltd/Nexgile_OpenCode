@@ -2,7 +2,7 @@
  * RPO-4 (#973): the runner's calls to Bitbucket for the pull requests of threads, with the token of the repository's
  * connection from `GitHostTokens` (the runner's memory; never asked of the credential socket).
  *
- * Bitbucket Cloud (`cloud-client.ts`) and Bitbucket Data Center answer under other paths and in other forms:
+ * Bitbucket Cloud (`cloud-client.ts`) and Bitbucket Data Center (`server-client.ts`) answer under other paths and in other forms:
  * `BitbucketClient` is what a thread needs of either, `BitbucketRest` what their calls have in common.
  *
  * - Every token is sent as `Bearer`.
@@ -28,7 +28,7 @@ export const BITBUCKET_PAUSE_MS = 60_000
 /** A repository as the clients address it. */
 export interface BitbucketRepoRef {
   product: 'cloud' | 'data_center'
-  /** `https://api.bitbucket.org/2.0`, or a server's `<address>/rest/api/latest`. */
+  /** `https://api.bitbucket.org/2.0`, or a server's `<address>/rest`. */
   apiBase: string
   /** `https://bitbucket.org/<workspace>`, or the server's address. */
   webBase: string
@@ -66,6 +66,8 @@ export interface BitbucketPr {
   reviewers: string[]
   /** Another value whenever its comments may be others. */
   commentsAt: string
+  /** Data Center: what a change of it names, another one after each change of the pull request or its branches. */
+  version?: number
 }
 
 /** A build status of the newest commit. */
@@ -157,8 +159,11 @@ export const RULES: HostRules<BitbucketApiError> = {
     }
     // Data Center answers 401 too for what an account may not do
     if ((status === 401 && !String(first.exceptionName).endsWith('AuthorisationException')) || (status >= 300 && status < 400)) return { message: SIGN_IN_REFUSED, code: 'sign_in' }
-    const said = text(first.message) ?? ([cloud.message, cloud.detail].filter(t => text(t) !== null).join(' ') || `Bitbucket answered ${status}`)
-    return { message: said.slice(0, 500), ...(status === 409 ? { code: 'moved' } : {}) }
+    const vetoes = Array.isArray(first.vetoes) ? first.vetoes.flatMap(v => text(obj(v).summaryMessage) ?? []) : []
+    const said = [text(first.message) ?? ([cloud.message, cloud.detail].filter(t => text(t) !== null).join(' ') || `Bitbucket answered ${status}`), ...vetoes].join(' ')
+    // a server says with the same status that a merge check is in the way, or that there is such a pull request
+    const moved = status === 409 && (first.exceptionName === undefined || String(first.exceptionName).endsWith('OutOfDateException'))
+    return { message: said.slice(0, 500), ...(moved ? { code: 'moved' } : {}) }
   },
 }
 

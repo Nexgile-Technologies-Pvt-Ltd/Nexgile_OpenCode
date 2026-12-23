@@ -140,6 +140,9 @@ describe('logger', () => {
     expect(redactText(`token glpat-${'x1Y2z3'.repeat(4)} here`)).toBe('token glpat-[REDACTED] here')
     expect(redactText(`glpat-${'Ab12'.repeat(7)}.01.0w1b2c3d4`)).toBe('glpat-[REDACTED]')
     expect(redactText(`https://nexgile:gldt-${'q'.repeat(20)}@gitlab.example.com/a.git`)).not.toContain('q'.repeat(20))
+    // RPO-4: Bitbucket's access tokens and Atlassian's API tokens
+    expect(redactText(`token ATCTT3xFf${'x1Y2_-z3'.repeat(4)}=1A2B3C4D here`)).toBe('token ATCTT[REDACTED] here')
+    expect(redactText(`ATATT3xFf${'x1Y2z3'.repeat(4)}`)).toBe('ATATT[REDACTED]')
     expect(redactText('id nrb_abcdef12')).toBe('id nrb_[REDACTED]')
   })
 
