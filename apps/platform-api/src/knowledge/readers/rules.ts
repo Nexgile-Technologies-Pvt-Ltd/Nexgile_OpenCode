@@ -4,12 +4,13 @@
  *
  * - `source` (as at the source) is the start and needs nothing: the files stay closed until their permissions were read. It
  *   cannot be chosen for a source whose connection was removed, because nobody can ask there any more.
+ *   Nor for one of Notion (`KNOWLEDGE_KINDS_WITHOUT_READERS`), whose interface tells nobody who may read a page.
  * - `people` names members of this organisation. One who leaves it reads nothing any more, and stays on the list for nobody.
  * - `everyone` opens files that may be closed at the source, so the body says that a person confirmed it, and the change is
  *   in the audit log like every other.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { KnowledgeReadersBody, KnowledgeReadersResult, KnowledgeReadersRule, KnowledgeSource } from '@nexgile/platform-client'
+import { KNOWLEDGE_KINDS_WITHOUT_READERS, type KnowledgeReadersBody, type KnowledgeReadersResult, type KnowledgeReadersRule, type KnowledgeSource } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED } from '../connections/kinds.ts'
@@ -50,6 +51,12 @@ async function requireMembers(tx: OrgTx, people: readonly string[]): Promise<str
   return wanted
 }
 
+/** SRC-12: of some document systems nobody can say who may open the originals, so an Admin has to. `rule`: undefined when nothing was said. */
+export function requireToldReaders(kind: string, rule: KnowledgeReadersRule | undefined): void {
+  if ((rule ?? 'source') !== 'source' || !(KNOWLEDGE_KINDS_WITHOUT_READERS as readonly string[]).includes(kind)) return
+  throw new ApiError('conflict', 'This document system does not tell who may open its pages. Choose people, or everyone.', { details: { reason: 'readers_not_told' } })
+}
+
 /** Sets the rule for the files that are here and those that come. The same rule again changes and records nothing. */
 export async function setSourceReaders(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: KnowledgeReadersBody): Promise<{ changed: boolean; files: number }> {
   await lockKnowledge(tx)
@@ -58,6 +65,7 @@ export async function setSourceReaders(tx: OrgTx, ctx: KnowledgeContext, actor: 
   if (source.state === SOURCE_DISCONNECTED && body.rule === 'source') {
     throw new ApiError('conflict', 'The connection was removed, so nobody can say any more who may open the files there. Choose people, or everyone.', { details: { reason: 'source_disconnected' } })
   }
+  requireToldReaders(source.kind, body.rule)
   const people = body.rule === 'people' ? await requireMembers(tx, body.people) : []
   const from = ruleOf(source.rule)
   if (from === body.rule) {

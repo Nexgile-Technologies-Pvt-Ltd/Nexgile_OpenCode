@@ -14,7 +14,8 @@
  *   Every original the run listed is in one of the two (sync-preview.ts).
  * - **Starting** (`startSource`): refused while it is over a limit, so a sync does not stop in the middle. The same run then
  *   copies what it listed.
- *   SRC-6: it says who reads the copies (readers/rules.ts), and without a word those who may open the originals.
+ *   SRC-6: it says who reads the copies (readers/rules.ts), and without a word those who may open the originals. SRC-12: of a
+ *   document system that does not tell who may, somebody has to say it.
  * - **Removing** one source of a connection (`removeSource`), with its copies or without.
  *
  * Names of spaces, sites and folders, titles, keys and what a person looked for are in no log line and no audit row.
@@ -45,7 +46,7 @@ import { filtersJson, filtersOf } from '../connectors/folder-picker.ts'
 import { pickerOf, placeRulesOf } from '../connectors/registry.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { cutTo } from '../limits.ts'
-import { setSourceReaders } from '../readers/rules.ts'
+import { requireToldReaders, setSourceReaders } from '../readers/rules.ts'
 import { API_SOURCE, deleteSource, getSource, listSources, nameSource, recordSource, requireApiSource } from '../sources.ts'
 import { COUNT_KEPT_MS, overLimits, RUN_COUNTED, SOURCE_PREVIEW, type FoundNumbers, type Room } from '../sync-preview.ts'
 import type { SourceFilters } from '../sync-rules.ts'
@@ -384,6 +385,7 @@ export async function startSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeCon
     throw new ApiError('limit_reached', `The limit ${limit} (${max}) is reached. Choose less.`, { details: { limit, max } })
   }
   const first = row.state === SOURCE_PREVIEW
+  if (first) requireToldReaders(row.kind, body.readers?.rule)
   if (first && body.name !== undefined && body.name !== row.name) await nameSource(tx, sourceId, body.name)
   if (!(await startCounted(tx, sourceId, caller.userId, new Date(deps.connections.now())))) throw new Error('knowledge source: its counted run is gone')
   const { kind } = await getSource(tx, sourceId)

@@ -118,7 +118,7 @@ A script can push documents in every night, with the address of each original
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
 the organisation's files, asks for it (at most every 5 minutes). SharePoint, OneDrive for work, the shared drives of Google
-Drive and Confluence can be connected, where Nexgile has turned it on for your organisation ([Connect a place](#connect-a-place)). For these files:
+Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation ([Connect a place](#connect-a-place)). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
 - Another version comes when the original has other bytes. A new name, folder or address changes the row only. Where the
@@ -156,22 +156,23 @@ goes on by itself after that.
   After three failed ones in a row the organisation's Owners and Admins get one notice, and another only after it has worked
   again meanwhile.
 
-### Connections to SharePoint, Google Drive and Confluence
+### Connections to SharePoint, Google Drive, Notion and Confluence
 
 An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira is connected
 on the same page, for its tickets: [Tickets from Jira](jira.md). Nobody at Nexgile gets access by itself: your own IT makes
-an app or an account that only reads, chooses its sites, shared drives or spaces, and can take it back at any time.
+an app or an account that only reads, chooses its sites, shared drives, pages or spaces, and can take it back at any time.
 
 1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and
    send it to your IT: [SharePoint](connect-sharepoint.md), [Google Drive](connect-google-drive.md),
-   [Confluence](connect-confluence.md). It opens without an account.
+   [Notion](connect-notion.md), [Confluence](connect-confluence.md). It opens without an account.
 2. Enter what they send you, and the sites or spaces. For Google Drive this is one file, and the shared drives are found by
-   themselves: every drive that the account is a member of. Nexgile signs in at once. What is refused is said at its field, and
+   themselves: every drive that the account is a member of. For Notion it is one token, and the pages and databases that are
+   shared with it are found the same way. Nexgile signs in at once. What is refused is said at its field, and
    nothing is stored then.
 3. When the app or account could do more than read, Nexgile names what is too much and asks before it stores it. It is
    better to go back and ask your IT for one that only reads. If you connect anyway, the card keeps the warning.
 
-Each connection has a card: whether it works, each site, drive or space with **Can be read** or **No access to site (name)**, when
+Each connection has a card: whether it works, each site, drive, page or space with **Can be read** or **No access to site (name)**, when
 the sign-in ends (with a warning 30 days before), and how many files came through it. **Check now** looks again, **Change**
 is for the name and the places, and **Replace sign-in** takes a new secret, certificate, token or key file, which must read what the
 old one read. **Pause** stops everything until **Resume**.
@@ -194,6 +195,9 @@ copies here (SRC-6), and can change it later with **Change** on the row of the s
 | **Only people you choose** | The people on your list, at most 500, read every file of this source, and nobody else does. |
 | **Everyone who can open this project**, or everyone in the organisation | Also people who cannot open the files at their origin. You confirm this, and it is written to the audit log. |
 
+**Notion** tells no other program who can open a page, so its permissions cannot be copied. This is said before the connection
+is made and before anything is copied, the first answer is not offered, and you choose one of the other two.
+
 - It holds everywhere and at once: in lists and their numbers, search, previews and downloads, for the agent and its answers, in
   exports, and for scripts and MCP clients. Who may not read a file gets the same answer as when it was never there.
 - **Also for Owners and Admins.** They see how many files a source has and which of them nobody can read, with the reason and
@@ -214,8 +218,9 @@ copies here (SRC-6), and can change it later with **Change** on the row of the s
 
 A connection alone copies nothing. An Owner or Admin chooses what is copied, on the page where the copies shall be:
 **Knowledge** of a project, or **Knowledge** of the organisation (SRC-4.2, SRC-3). This is there for SharePoint, Google
-Drive and Confluence, and only where Nexgile has turned it on for your organisation. For SharePoint and Google Drive, steps 1
-and 2 are described below ([SharePoint](#choose-what-is-copied-from-sharepoint), [Google Drive](#choose-what-is-copied-from-google-drive)).
+Drive, Notion and Confluence, and only where Nexgile has turned it on for your organisation. For all but Confluence, steps 1 and 2
+are described below ([SharePoint](#choose-what-is-copied-from-sharepoint), [Google Drive](#choose-what-is-copied-from-google-drive),
+[Notion](#choose-what-is-copied-from-notion)).
 
 1. **Connect a place** opens the choice. Choose the connection, then the **space**: type a part of its name or its key, or
    paste its address. The list has every space the connection's account can read. An archived space and a person's own
@@ -226,7 +231,7 @@ and 2 are described below ([SharePoint](#choose-what-is-copied-from-sharepoint),
      **Share**. In a space with very many pages, **Search on** looks further.
    - **The pages with a label**, also those that get it later.
 3. **Count the files** counts first and copies nothing. You see how many files would be copied and how large they are (the
-   pages of Confluence have no size), and every reason why some are left out: "4,000 files, 3.1 GB, 120 left out (90 pictures
+   pages of Confluence and Notion have no size), and every reason why some are left out: "4,000 files, 3.1 GB, 120 left out (90 pictures
    of an unknown type, 30 over 50 MB)". The files that are copied and the ones left out add up to the first number. You also
    see who will be able to read the copies. Large places take a few minutes; you can close the window, and the count stands
    under **Connected sources** as **Not started**. Only Owners and Admins see it there. Nobody has to start it: after a day it
@@ -236,7 +241,7 @@ and 2 are described below ([SharePoint](#choose-what-is-copied-from-sharepoint),
 
 A source that is over a limit cannot be started: it has at most 50,000 files and 20 GB ([limits.md](../cloud/limits.md)), and
 the storage of the organisation must have room for it. Choose one page or a label instead, in SharePoint and Google Drive a smaller
-folder, or leave more out. Nothing was copied then. When a source grows past the limit later, its next sync ends before it copies
+folder, in Notion a page further down, or leave more out. Nothing was copied then. When a source grows past the limit later, its next sync ends before it copies
 anything, and the source says so. The same choice can be made once in a place.
 
 **Remove** at a source stops this source only and asks what happens to its copies: **Keep the copies**, or delete them with
@@ -306,6 +311,29 @@ rows there are. Press **Choose** at one. It is copied as a whole, so there is no
   the next sync. A file that only moved or got another name stays the same file.
 - **Change what is copied** works as it does for SharePoint.
 
+#### Choose what is copied from Notion
+
+1. The list has the pages and databases that are shared with the connection. Open a page to see what is in it, or type words of a
+   title into **Find a page or a database by its title**. **Choose** takes a page with everything below it, or one database.
+2. Say who can read the copies: people you name, or everybody here ([Who reads the copies](#who-reads-the-copies)).
+
+| What you choose | What it becomes |
+| --- | --- |
+| A page | One file for the page and one for each page below it, with headings, lists, tables, code and links. The folders follow the pages in Notion. |
+| A database, also one below a page | One file with a table: a column for each property, a line for each page of the database. Beside it one file for each of these pages, with its values at the top and its text below them. A database of 200 pages makes 201 files. More than 2,000 pages make several tables. |
+
+- Of a person only the initials are copied, or "somebody" when the connection may not read names. A day reads as `2026-03-31`,
+  a moment is in UTC. At most 60 columns are copied; the table names the ones that are missing.
+- **Not copied:** comments, and the files and pictures of a page. The text names each where it was. A page that is closed to the
+  connection is named as not included.
+- A database with more than 20,000 pages is left out, and the numbers say why. If one that is copied grows over that, its copy stays as it is.
+- A page in the trash, moved out of the chosen place or closed to the connection is marked **No longer at the source** with the next
+  sync. A page that only moved below the same place or got another name stays the same file.
+- Notion answers a few questions in a second, so the first copying takes longer than elsewhere: about half an hour for a
+  thousand pages. The count says before how many files there are.
+- **Notion's search does not always know a new page at once.** If a page is missing in the list, open the page it is in, or try again a few minutes
+  later.
+
 #### What the words of SharePoint and Confluence mean
 
 **States** on a connection's card (Owners and Admins) lists the words its files carry, how many files each is on, and what it
@@ -352,7 +380,8 @@ If your SharePoint libraries have a column that names who is responsible for a f
   people said stays.
 - For a list and for the pages of a site it is always the team.
 - The app needs no other right for this. If Microsoft refuses to say who a person is, the file has no owner until it does.
-- A file of a shared drive in Google Drive belongs to the drive and to no person, so it gets no owner from there. Name one here.
+- A file of a shared drive in Google Drive belongs to the drive and to no person, so it gets no owner from there. Name one here. A page of
+  Notion gets none either.
 
 For Confluence Cloud the token needs one scope more to know the people
 ([connect-confluence.md](connect-confluence.md#what-the-token-of-confluence-cloud-may-do)). Without it the pages have no owner.
