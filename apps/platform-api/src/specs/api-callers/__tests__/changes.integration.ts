@@ -7,7 +7,7 @@
  * - a log: its callers by route and day, the days it covers, a route that nobody called for 13 months; a column of people is
  *   refused by its name; each other fault;
  * - callers by hand, whose contact stands beside a caller of a log; the plan of a change, and the approval that asks for one;
- * - rights, another organisation, a person with a part of the project, code a person cannot open, the kill switch.
+ * - rights, another organisation, code a person cannot open, the kill switch (guests and people with a part of a project: areas.integration.ts).
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */

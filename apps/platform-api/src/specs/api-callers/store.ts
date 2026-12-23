@@ -1,8 +1,11 @@
-/** The rows of who calls an API (IMP-4, migration 0326): looks in code, imported logs, callers added by hand and plans. */
+/** The rows of who calls an API (IMP-4, migration 0331): looks in code, imported logs, callers added by hand and plans. */
 import type { OrgTx } from '@nexgile/db'
 import type { ApiCallWay, ApiLogColumns, ApiLookMissing } from '@nexgile/platform-client'
 import { API_CALLER_LIMITS } from '@nexgile/platform-client'
 import type { LoggedCaller } from './log-rows.ts'
+
+/** The kill switch. Here, where nothing else is loaded with it: the approvals ask for it too. */
+export const API_CALLERS_FLAG = 'specs.api_callers'
 
 const L = API_CALLER_LIMITS
 

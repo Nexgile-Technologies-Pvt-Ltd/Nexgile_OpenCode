@@ -80,7 +80,7 @@ async function aProject(team: SpecsTeam) {
   const approveDesign = async (specId: string) => {
     const { phases } = await client.call('specs.approvals.get', { params: { orgId: team.orgId, specId } })
     const design = phases.find((p) => p.phase === 'design')!
-    await client.call('specs.phases.approve', { params: { orgId: team.orgId, specId, phase: 'design' }, body: { revision: design.revision, contracts: (design.contracts ?? []).map((c) => ({ documentId: c.documentId, revision: c.revision })) } })
+    await client.call('specs.phases.approve', { params: { orgId: team.orgId, specId, phase: 'design' }, body: { revision: design.revision!, contracts: (design.contracts ?? []).map((c) => ({ documentId: c.documentId, revision: c.revision })) } })
   }
   return { project, spec, approveDesign }
 }

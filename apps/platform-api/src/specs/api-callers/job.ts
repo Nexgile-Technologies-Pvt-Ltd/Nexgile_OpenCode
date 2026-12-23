@@ -21,7 +21,6 @@ import { callsAnswer, type CallsAnswer } from './answer.ts'
 import { questionFor, type Question } from './question.ts'
 import { openLook, setLookStatus, writeLook, type LookMissing, type LookRepository } from './store.ts'
 
-export const API_CALLERS_FLAG = 'specs.api_callers'
 export const API_LOOK_JOB = 'specs.api_callers.look'
 /** The runner reads for 45 s at most, after a wait of 5. */
 const LOOK_TIMEOUT_MS = 60_000

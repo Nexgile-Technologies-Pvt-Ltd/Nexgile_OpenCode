@@ -19,10 +19,10 @@ import { onDemandFor, startAgent } from '../code-uses/machine.ts'
 import { contractsEnv, requireContractEditor } from '../contracts/routes.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { importLog } from './import.ts'
-import { API_CALLERS_FLAG, API_LOOK_ATTEMPTS, API_LOOK_JOB, LOOK_WAIT_MS, type ApiLookEnv } from './job.ts'
+import { API_LOOK_ATTEMPTS, API_LOOK_JOB, LOOK_WAIT_MS, type ApiLookEnv } from './job.ts'
 import { ApiLogRefused } from './log-file.ts'
 import { contractOf, readCallers, removeHandCaller, removeLog, removePlan, setHandCaller, setPlan, type ApiCallersEnv, type ApiReadEnv } from './service.ts'
-import { holdApi, insertLook, looksOf, setLookStatus } from './store.ts'
+import { API_CALLERS_FLAG, holdApi, insertLook, looksOf, setLookStatus } from './store.ts'
 
 const LOOKS: RateLimitRule = { key: 'user', limit: API_CALLER_LIMITS.looksPerMinute, windowSeconds: 60 }
 /** Each reads a file of up to 10 MB. */
