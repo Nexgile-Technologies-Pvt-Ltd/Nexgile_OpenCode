@@ -48,6 +48,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_terms: { organisation: 'acme', project: 'NEX', query: 'client', meanings: true },
   list_quality_questions: { organisation: 'acme', project: 'NEX', system: 'web_shop', language: 'de', document: DOC },
   list_parity: { project: 'NEX', plan: 'The old shop', show: 'open', query: 'refund' },
+  list_tracker_items: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', groupBy: 'component', group: 'Kasse & Zahlung', show: 'open', cursor: '10042' },
   list_repository_templates: { organisation: 'acme', project: 'NEX', template: 'acme/service-template', name: 'shop-api' },
   read_shared_chats: { organisation: 'acme', item: ITEM, cursor: '100000' },
   search_web: { query: 'GDPR data retention period ⏳' },
@@ -120,7 +121,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("sixty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's two, SCP-9's one and RPL-1's one), snake_case, each read or write, with a title and a description", () => {
+  test("sixty-nine tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's two, SCP-9's one, RPL-1's one and JSY-1's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -141,6 +142,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_terms',
       'list_quality_questions',
       'list_parity',
+      'list_tracker_items',
       'list_repository_templates',
       'read_demand_section',
       'read_shared_chats',
@@ -191,7 +193,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(68)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(69)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -801,6 +803,23 @@ describe('SPECS_MCP_TOOLS', () => {
     for (const over of [{}, { plan: DOC }, { feature: DOC, show: 'look_again' }, { level: 'rule', show: 'not_proved' }]) expect({ over, takes: takes(over) }).toEqual({ over, takes: true })
     for (const over of [{ plan: '' }, { plan: 'a\nb' }, { feature: 'Orders' }, { show: 'done' }, { level: 'spec' }, { query: 'x'.repeat(201) }, { decision: 'kept' }]) expect({ over, takes: takes(over) }).toEqual({ over, takes: false })
     expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /parity/.test(name))).toEqual(['list_parity'])
+  })
+
+  test('JSY-1: list_tracker_items reads for every client; nothing writes to a tracker', () => {
+    expect([...SPECS_MCP_CHAT_ONLY_TOOLS, ...SPECS_MCP_AGENT_ONLY_TOOLS]).not.toContain('list_tracker_items')
+    const def = SPECS_MCP_TOOLS.list_tracker_items
+    expect(def.access).toBe('read')
+    const takes = (over: Record<string, unknown>) => def.input.safeParse({ project: 'NEX', ...over }).success
+    for (const over of [{}, { group: '(none)' }, { group: ' Kasse ' }, { ticket: 'SHOP-12' }, { show: 'done', group: 'SHOP-1' }]) expect({ over, takes: takes(over) }).toEqual({ over, takes: true })
+    for (const over of [{ tracker: '' }, { group: 'a\nb' }, { groupBy: 'sprint' }, { show: 'left_out' }, { ticket: 'x'.repeat(256) }, { status: 'done' }]) expect({ over, takes: takes(over) }).toEqual({ over, takes: false })
+    expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /tracker|jira/.test(name))).toEqual(['list_tracker_items'])
+  })
+
+  test('JSY-1.2: a proposed work item may say the status it starts in, but none that ends it', () => {
+    const takes = (item: Record<string, unknown>) => SPECS_MCP_TOOLS.propose_work_items.input.safeParse({ items: [{ title: 'Pay by card', ...item }], summary: 's' }).success
+    for (const status of ['backlog', 'ready', 'in_progress', 'in_review']) expect([status, takes({ status })]).toEqual([status, true])
+    expect(takes({ status: 'blocked', blockedReason: 'Waits for the bank' })).toBe(true)
+    for (const item of [{ status: 'done' }, { status: 'canceled' }, { status: 'open' }, { blockedReason: '' }, { blockedReason: 'x'.repeat(301) }, { blockedReason: 'a\nb' }]) expect({ item, takes: takes(item) }).toEqual({ item, takes: false })
   })
 
   test('UX-1: propose_wireframe takes a page of at most 1 MB, a one-line label of at most 200 characters, and where it goes or which wireframe it changes', () => {

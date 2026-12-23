@@ -53,6 +53,7 @@ import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
+import { STATUS_KEYS } from '../../items/model'
 import { automationRunPath, workItemPath } from '../../paths'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
@@ -321,12 +322,19 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
   return (
     <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-items="">
       {proposal.items.map((item, i) => {
-        const described = Boolean(item.purpose) || Boolean(item.acceptance?.length) || Boolean(item.outOfScope)
+        const described = Boolean(item.purpose) || Boolean(item.acceptance?.length) || Boolean(item.outOfScope) || Boolean(item.blockedReason)
         // GRN-1.3: who the person chose to take it
         const assignee = item.assignee && (
           <span className="text-foreground/70" data-proposal-assignee={item.assignee.id}>
             {' '}
             {t('specs.agent.chat.proposal.assignee', { name: item.assignee.name })}
+          </span>
+        )
+        // JSY-1.2: the state it starts in, for work that is under way already
+        const status = item.status && (
+          <span className="text-foreground/70" data-proposal-item-status={item.status}>
+            {' '}
+            {t('specs.agent.chat.proposal.itemStatus', { status: t(STATUS_KEYS[item.status]) })}
           </span>
         )
         const host = item.link ? externalUrlHost(item.link.url) : null
@@ -356,7 +364,14 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                 <summary className="cursor-pointer break-words">
                   {item.title}
                   {assignee}
+                  {status}
                 </summary>
+                {item.blockedReason && (
+                  <div className="mt-1" data-proposal-item-blocked="">
+                    <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemBlocked')}</p>
+                    <p className="break-words">{item.blockedReason}</p>
+                  </div>
+                )}
                 {item.purpose && (
                   <div className="mt-1" data-proposal-item-purpose="">
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemPurpose')}</p>
@@ -386,6 +401,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
               <>
                 {item.title}
                 {assignee}
+                {status}
               </>
             )}
             {ticket}
