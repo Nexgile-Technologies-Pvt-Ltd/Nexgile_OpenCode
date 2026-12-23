@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
+  AGENT_CHAT_PARITY_READ_LINE,
+  AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_DEMANDS_READ_LINE,
   AGENT_CHAT_DEMANDS_TOOL_LINE,
   AGENT_CHAT_QUALITY_READ_LINE,
@@ -477,6 +479,20 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_quality_questions');
       expect(p).not.toContain('suggest_quality_targets');
+    }
+  });
+
+  it('RPL-1.2: a parity plan is named where the project has one: reading in every turn with tools, proposing in one that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, parityAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_PARITY_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_PARITY_TOOL_LINE);
+    const read = buildAgentChatInstructions(input({ parityAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_PARITY_READ_LINE);
+    expect(read).not.toContain('propose_parity');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, parityAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('list_parity');
+      expect(p).not.toContain('propose_parity');
     }
   });
 

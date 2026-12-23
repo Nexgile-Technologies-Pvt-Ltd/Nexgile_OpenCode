@@ -1303,6 +1303,24 @@ export const AUDIT_ACTIONS = {
     description: 'A test case, and the runs in which it passed on the old and on the new system, were named as the proof of a feature or rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', old: true, new: true },
   },
+  'specs.parity.proposed': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, features: z.number().int().min(1), without_partner: z.number().int().min(0) }),
+    description: 'The agent looked at features of the old system for the person of the entry and proposed what stands for them in the new one; for `without_partner` of them it found nothing. The entry does not hold a name or a rule.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', features: 12, without_partner: 2 },
+  },
+  'specs.parity.proposals_answered': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, answer: z.enum(['accept', 'reject', 'look_again']), items: z.number().int().min(1), accepted: z.number().int().min(0), decided: z.number().int().min(0) }),
+    description: "A person answered the agent's proposals for features of the old system. `accepted`: features paired by it; `decided`: features and rules decided as the comparison suggested.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', answer: 'accept', items: 20, accepted: 20, decided: 0 },
+  },
+  'specs.parity.undone': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, items: z.number().int().min(1) }),
+    description: 'What one earlier request paired and decided in a parity plan was taken back.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', items: 20 },
+  },
   'specs.parity.exported': {
     targetType: 'parity_plan',
     details: z.strictObject({ project_id: Uuid, rows: z.number().int().min(0), old_words: z.boolean() }),

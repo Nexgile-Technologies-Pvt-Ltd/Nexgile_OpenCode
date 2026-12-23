@@ -249,6 +249,8 @@ describe('the registry', () => {
       'specs.parity.prove': 'specs.parity',
       'specs.parity.decide': 'specs.parity',
       'specs.parity.second': 'specs.parity',
+      'specs.parity.proposals': 'specs.parity',
+      'specs.parity.undo': 'specs.parity',
       'specs.orgTerms.create': 'specs.terms',
       'specs.orgTerms.update': 'specs.terms',
       'specs.orgTerms.delete': 'specs.terms',

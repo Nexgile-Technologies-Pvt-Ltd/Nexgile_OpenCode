@@ -155,6 +155,7 @@ describe('bun run db:migrate', () => {
       'parity_events',
       'parity_items',
       'parity_plans',
+      'parity_proposals',
       'parity_targets',
       'plans',
       'platform_settings',

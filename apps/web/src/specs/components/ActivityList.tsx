@@ -49,6 +49,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.decided': 'specs.project.activity.parityDecided',
   'specs.parity.answered': 'specs.project.activity.parityAnswered',
   'specs.parity.proved': 'specs.project.activity.parityProved',
+  'specs.parity.proposed': 'specs.project.activity.parityProposed',
+  'specs.parity.proposals_answered': 'specs.project.activity.parityProposalsAnswered',
+  'specs.parity.undone': 'specs.project.activity.parityUndone',
   'specs.parity.exported': 'specs.project.activity.parityExported',
   // SCP-9: a repository a person makes on the host from one of the organisation's templates
   'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',

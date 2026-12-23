@@ -63,6 +63,7 @@
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
+ *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/requests'                     what the project needs from others, and others from it (SGN-5), `?side=…&show=…`
@@ -162,6 +163,8 @@ export type SpecsRoute =
   | { page: 'releases'; key: string }
   | { page: 'release'; key: string; releaseId: string; documentId: string | null }
   | { page: 'releaseCompare'; key: string; releaseId: string }
+  /** RPL-1.2: the parity plans of the project. */
+  | { page: 'parity'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
@@ -316,6 +319,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
+  if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
     if (!UUID.test(third)) return NOT_FOUND
@@ -554,6 +558,11 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
 /** One open point: the same address as the emails, the agent and the search give. */
 export function openPointPath(orgSlug: string, key: string, number: number): string {
   return `${openPointsPath(orgSlug, key)}/OP-${number}`
+}
+
+/** The project's parity plans (RPL-1.2). */
+export function parityPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/parity`
 }
 
 /** The project's releases and baselines (SCP-4). */

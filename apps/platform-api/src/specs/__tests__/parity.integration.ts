@@ -450,7 +450,8 @@ describe('a drop needs a second person', () => {
     const ask = (secondId: string) => decide(p, [stock], 'dropped', { reason: 'Nobody uses it', secondId }, P.owner)
     for (const who of [P.owner, P.newOnly, P.outsider]) expect((await ask(who.userId)).status).toBe(400)
     const waiting = await decided(p, stock, 'dropped', { reason: 'Nobody uses it' }, P.owner)
-    expect(waiting.waiting).toBe(true)
+    // an owner agrees to what others ask, and is not offered to agree to their own
+    expect(waiting).toMatchObject({ waiting: true, mayAgree: false })
     expect(reasonOf(await call(P.owner, 'specs.parity.second', p, { items: [ref(waiting)], agree: true }))).toEqual([403, 'second_person_needed'])
     // the wording changes while it waits: it is open for another look, not for agreement
     await rewrite(s.f.stock, 'Stock', ['REQ-STK-001 The system shall count the stock.'])
@@ -633,6 +634,8 @@ describe('rights over two projects', () => {
       ['specs.parity.prove', { ...p, itemId: stock.id }, { version: stock.version, testCaseId: null }],
       ['specs.parity.decide', p, { items: [ref(stock)], decision: 'open' }],
       ['specs.parity.second', p, { items: [ref(stock)], agree: true }],
+      ['specs.parity.proposals', p, { items: [ref(stock)], answer: 'accept' }],
+      ['specs.parity.undo', p, { batchId: crypto.randomUUID() }],
       ['specs.parity.export', p],
       ['specs.parity.delete', p],
     ]

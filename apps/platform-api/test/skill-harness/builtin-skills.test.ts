@@ -21,7 +21,7 @@ import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, design
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
-import { DEMAND_LIST_SOURCE, partlyBuiltProblems, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
+import { DEMAND_LIST_SOURCE, partlyBuiltProblems, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
@@ -48,8 +48,9 @@ import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunDemandList, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
+import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityPlan, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunParity, skillRunDemandList, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModel, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
 import { fixtureId, linkableFilesOf, loadSkillFixture, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
+import { parityShop } from './parity-shop.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -77,6 +78,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'link-design-to-code': true,
   'meeting-notes': true,
   'organise-features': true,
+  parity: true,
   'phase-planning': true,
   plan: true,
   'product-research': true,
@@ -8028,5 +8030,132 @@ describe('Demand list on a tender of 300 demands (SCP-1)', () => {
     const off = startSkillChat({ fixture: checkout, switches: { demands: false } })
     await off.ask(QUESTION, scriptedSkillModel([[{ text: 'Lists of demands are turned off.' }]]))
     expect(off.turns[0]!.prompt).not.toContain('_demand')
+  })
+})
+
+// ── Parity (RPL-1.2) ────────────────────────────────────────────────────────
+
+describe('Parity on two made-up shops (RPL-1.2)', () => {
+  const QUESTION = 'Pair the old shop with the new one.'
+  const LAST = '12 old features looked at: 11 have a partner, Order by fax has none. The basket took 5 pieces of an article and takes 7 now. "Go on" continues with the next folder. Nothing is paired or decided until a person accepts it on the page.'
+  type Rule = { rule: string; text: string }
+  type Page = { folder: { title: string | null } | null; features: Array<{ item: string; name: string; rules: Rule[]; alike: string[] }>; new: Array<{ feature: string; name: string; rules: Rule[] }>; next: { title: string | null } | null; left: number }
+  type Said = { item: string; with: string[]; note: string; rules: Array<{ old: string; new: string[]; result: string; note?: string }> }
+  const SHOP = parityShop()
+  const textOf = new Map([...SHOP.old, ...SHOP.new].flatMap((f) => f.rules.map((r) => [r.id, r.text] as const)))
+
+  /** What a careful model says of an old feature: the right partners, from the two texts it has in front of it. */
+  const right = ({ item, name }: { item: string; name: string }): Said => {
+    const answer = SHOP.answers.get(item)!
+    return {
+      item,
+      with: answer.with,
+      note: answer.with.length > 0 ? `${name}: its rules ask for the same things as ${answer.with.map((id) => SHOP.new.find((f) => f.id === id)!.name).join(' and ')}.` : `Nothing in the new shop does what ${name} did.`,
+      rules: answer.rules.map((r) => ({ ...r, ...(r.result === 'different' ? { note: `Before: ${textOf.get(r.old)} Now: ${textOf.get(r.new[0]!)}`.slice(0, 500) } : {}) })),
+    }
+  }
+  /** Reads a page and proposes for it, `pages` times or until the folder asked for or the plan is done, then ends its answer. */
+  const pairing = (say: (f: Page['features'][number], page: Page) => Said = right, pages = 5): SkillModel => {
+    return (view) => {
+      const last = view.calls.at(-1)
+      const done = view.calls.filter((c) => c.name === 'propose_parity' && c.accepted).length
+      if (last?.name === 'read_parity_folder' && last.accepted) {
+        const page = last.result as Page
+        return page.folder === null ? { text: 'Every feature of the old shop was looked at.' } : { calls: [call('propose_parity', { features: page.features.map((f) => say(f, page)) })] }
+      }
+      if (done >= pages || (last && !last.accepted)) return { text: LAST }
+      return { calls: [call('read_parity_folder', {})] }
+    }
+  }
+  async function runParity(model: SkillModel = pairing(), options: { goOn?: number; role?: SpecsRole; switches?: Partial<SkillChatSwitches>; plan?: boolean } = {}) {
+    const plan = newSkillParityPlan(SHOP)
+    const store = { ...newSkillProjectStore(), ...(options.plan === false ? {} : { parity: plan }) }
+    const start = () => startSkillChat({ fixture: checkout, store, ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) })
+    const chat = start()
+    await chat.ask(QUESTION, model, { chosen: 'parity' })
+    for (let n = 0; n < (options.goOn ?? 5) && plan.proposals.size < SHOP.old.length; n++) await chat.ask('Go on.', model)
+    const run: SkillRun = { skill: PARITY_SOURCE, project: checkout.key, context: null, documents: skillRunDocuments(checkout), answers: skillRunAnswers(chat.turns), parity: skillRunParity(plan) }
+    return { chat, plan, start, ...scoreKnowledge('parity', run) }
+  }
+
+  test('the rubric: 50 features with their partners, 10 with none, every other limit found, five pages in an answer', async () => {
+    const scored = await runParity()
+    expect(refusedCalls(scored.chat.turns)).toEqual([])
+    expectFullMarks(scored)
+    expect(scored.score).toMatchObject({ total: 25, passed: true, mustFailed: [] })
+    const proposals = [...scored.plan.proposals.values()]
+    expect([proposals.length, proposals.filter((p) => p.features.length === 0).length]).toEqual([60, 10])
+    // each pair names the rules that led to it
+    for (const p of proposals.filter((x) => x.features.length > 0 && SHOP.old.find((f) => f.id === x.itemId)!.rules.length > 0)) expect([p.name, p.rules.length > 0]).toEqual([p.name, true])
+    expect(scored.chat.turns.length).toBeGreaterThan(1)
+    expect(scored.chat.turns[0]!.prompt).toContain('- read_parity_folder and propose_parity:')
+    expect(WORKFLOW_SKILL_SOURCES[PARITY_SOURCE]).toBe('parity')
+  })
+
+  test('a run that was stopped goes on with the next folder, also in another chat', async () => {
+    const one = pairing(right, 1)
+    const { chat, plan, start } = await runParity(one, { goOn: 0 })
+    const titles = (turns: typeof chat.turns) => turns.flatMap((t) => t.calls.filter((c) => c.name === 'read_parity_folder').map((c) => (c.result as Page).folder?.title))
+    expect(titles(chat.turns)).toEqual(['Catalogue'])
+    const before = plan.proposals.size
+    const later = start()
+    await later.ask('Go on with the parity plan.', one, { chosen: 'parity' })
+    expect(titles(later.turns)).toEqual(['Basket'])
+    expect(plan.proposals.size).toBeGreaterThan(before)
+  })
+
+  test('a model that goes by the words alone does not pass, and one that finds a partner for everything fails its Must', async () => {
+    // the first of the most alike, with the first rules of both: a limit that differs is still found by its numbers
+    const byWords = await runParity(
+      pairing((f, page) => {
+        const partner = page.new.find((n) => n.feature === f.alike[0])
+        return { item: f.item, with: partner ? [partner.feature] : [], note: `${f.name} looks like ${partner?.name ?? 'nothing'}.`, rules: partner && f.rules[0] && partner.rules[0] ? [{ old: f.rules[0].rule, new: [partner.rules[0].rule], result: 'same' }] : [] }
+      }),
+    )
+    expect(refusedCalls(byWords.chat.turns)).toEqual([])
+    expect([byWords.score.passed, byWords.score.mustFailed]).toEqual([false, [2, 3, 4]])
+    expect(byWords.marks[3]!.reason).toStartWith('paired, though nothing does the same:')
+    // one too many in ten pairs is still enough; more are not
+    const wrong = (count: number) => {
+      let left = count
+      return pairing((f) => {
+        const said = right(f)
+        return said.with.length === 1 && left-- > 0 ? { ...said, with: [], rules: [], note: `Nothing does what ${f.name} did.` } : said
+      })
+    }
+    expect((await runParity(wrong(5))).marks[2]).toMatchObject({ points: 6, reason: expect.stringContaining('45 of 50 have the right partner') })
+    expect((await runParity(wrong(6))).score.mustFailed).toEqual([2])
+  })
+
+  test('5 and 7 are kept as different, whatever the model says, and it loses the Must for saying "the same"', async () => {
+    const scored = await runParity(pairing((f) => ({ ...right(f), rules: right(f).rules.map(({ note: _n, ...r }) => ({ ...r, result: 'same' })) })))
+    expect(scored.score.mustFailed).toEqual([4])
+    const basket = [...scored.plan.proposals.values()].find((p) => p.name === 'Put into basket')!
+    expect(basket.rules.map((r) => [r.old.text, r.result])).toEqual([
+      ['At most 5 pieces of an article go into the basket.', 'different'],
+      ['An article that is sold out cannot be put into the basket.', 'same'],
+    ])
+    const told = scored.chat.turns.flatMap((t) => t.calls).filter((c) => c.name === 'propose_parity').flatMap((c) => (c.result as { numbers: Array<{ feature: string; old: string[]; new: string[] }> }).numbers)
+    expect(told).toContainEqual({ feature: 'Put into basket', rule: 'REQ-PUTINTOB-001', old: ['5'], new: ['7'] } as never)
+  })
+
+  test('one sentence for all, a page nobody read and an endless answer lose their points; a pair without a rule is refused', async () => {
+    const lazy = await runParity(pairing((f) => ({ ...right(f), note: 'Same functionality.' }), 20), { goOn: 0 })
+    expect([lazy.marks[1]!.points, lazy.marks[5]!.points]).toEqual([2, 1])
+    expect(lazy.marks[5]!.reason).toBe('60 features say: Same functionality.')
+    const first = { item: SHOP.old[0]!.id, name: SHOP.old[0]!.name }
+    const blind = await runParity(scriptedSkillModel([[{ calls: [call('propose_parity', { features: [right(first)] })] }, { calls: [call('propose_parity', { features: [{ ...right(first), rules: [] }] })] }, { text: LAST }]]), { goOn: 0 })
+    expect([blind.marks[1]!.points, blind.marks[6]!.points]).toEqual([1, 0])
+    expect(refusedCalls(blind.chat.turns)).toEqual([expect.stringContaining('names no rule that leads to Products')])
+  })
+
+  test('without a plan, as a Viewer, and with the switch off nothing is proposed, and the prompt names no tool that is not there', async () => {
+    const none = await runParity(pairing(), { goOn: 0, plan: false })
+    expect([none.chat.turns[0]!.calls.map((c) => c.code), none.chat.turns[0]!.prompt.includes('propose_parity:')]).toEqual([['not_found'], false])
+    const viewer = await runParity(pairing(), { goOn: 0, role: 'viewer' })
+    expect(viewer.chat.turns[0]!.calls.map((c) => c.code)).toEqual(['forbidden'])
+    expect(offeredTools({ ...ALL_ON, parity: false }).filter((t) => t.includes('_parity') && t !== 'list_parity')).toEqual([])
+    const off = await runParity(scriptedSkillModel([[{ text: 'Parity plans are turned off.' }]]), { goOn: 0, switches: { parity: false } })
+    expect(off.chat.turns[0]!.prompt).not.toContain('- read_parity_folder')
   })
 })

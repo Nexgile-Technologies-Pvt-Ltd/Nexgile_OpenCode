@@ -156,6 +156,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
 | Demand list | SCP-1 (#1046) | Yes, version 1 |
+| Parity | RPL-1 (#1037) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 10 (RPO-13, #987: the report says whether Detect code drift is on) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
@@ -1083,6 +1084,25 @@ agent:
   checks are `qualityTargets` in `rubric-checks.ts`. The scripted runs in `builtin-skills.test.ts` score it at full marks,
   and bad runs (a number nobody gave, a usual value without its source, a write before the card) fail its Musts. No
   run with a real model was made yet.
+
+### Parity
+
+`parity` (category Requirements, RPL-1, issue #1037) finds what became of an old system's features in the new one. A person
+starts a [parity plan](parity.md) first; then the agent:
+
+1. opens the next old features nobody looked at, from one folder (`read_parity_folder`), with the new features most like them;
+2. compares their rules by what they ask for, not by their words, and calls a rule with another limit, role or time different;
+3. proposes for each feature which new ones do the same, or that none does (`propose_parity`), with one sentence why;
+4. reads at most five pages in one answer, and says how many features have a partner, which have none, and which rules differ.
+
+It pairs and decides nothing, and never says that a feature can be dropped. An answer that runs it has the higher limits of a
+guided workflow; when it stops earlier, "Go on" continues at the next folder.
+
+- Its rubric is [`parity.rubric.md`](../../packages/spec-model/src/skills/rubrics/parity.rubric.md); the checks are `parity` in
+  `rubric-checks.ts`, from the proposals of the run (`SkillRun.parity`). The scripted runs in `builtin-skills.test.ts` use two
+  made-up shops (`apps/platform-api/test/skill-harness/parity-shop.ts`): 50 old features with a partner under other names, 10
+  without one, and rules whose limit is another one now. A careful run pairs all 50 and none of the 10; runs that pair by name,
+  force a partner or call another limit the same fail its Musts. No run with a real model was made yet.
 
 ### Demand list
 

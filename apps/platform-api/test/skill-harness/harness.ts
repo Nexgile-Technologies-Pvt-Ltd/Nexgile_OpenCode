@@ -88,7 +88,7 @@ import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/p
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
 import { sameFinding } from '@nexgile/spec-model/skills/review'
-import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
+import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunParityFeature, SkillRunProposal } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
@@ -121,6 +121,8 @@ import { QUALITY_SYSTEM_NAMES, type QualitySystem } from '@nexgile/spec-model/qu
 import { answerQuestions, exampleOfBlank, organisationCatalogue, qualityEntryNamed, questionsFor, usualFor } from '@nexgile/spec-model/quality-entries'
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
 import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
+import { checkProposals, featuresOfPage, folderPage, nextOf, type CheckedProposal, type NewFeature, type OldDetail, type OldFeature, type ProposedFeature } from '../../src/specs/parity/compare.ts'
+import type { ParityShop } from './parity-shop.ts'
 import { qualitySection } from '@nexgile/spec-editor/quality-section'
 import { specSchema } from '@nexgile/spec-editor/schema'
 import { compareWords, meaningKey, terminologyEntries, termKey, termsPromptLines, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
@@ -173,6 +175,8 @@ export interface SkillChatSwitches {
   quality?: boolean
   /** SCP-1: `specs.demands`, `read_demand_section` and `propose_demands`. */
   demands?: boolean
+  /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
+  parity?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -187,7 +191,7 @@ export interface SkillChatSwitches {
   trackerItems?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, demands: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -218,6 +222,8 @@ export interface SkillProjectStore {
   demands: SkillDemandList | null
   /** JSY-1.2: what a person kept on the mapping page of the copied Jira project (the fixture's `jira/`); null: Nexgile's proposal counts. */
   mapping: TrackerMapping | null
+  /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
+  parity?: SkillParityPlan
 }
 
 /** SCP-1: a list of demands and what the chats found in the sections of its source. */
@@ -252,6 +258,25 @@ export function skillRunDemandList(list: SkillDemandList, wanted: readonly Skill
     proposed: list.proposed,
     refused: list.refused,
   }
+}
+
+/** RPL-1.2: a parity plan: both sides, and the proposals by the old feature's item, which wait for a person. */
+export interface SkillParityPlan {
+  id: string
+  name: string
+  oldProject: string
+  shop: ParityShop
+  proposals: Map<string, CheckedProposal>
+}
+
+export const newSkillParityPlan = (shop: ParityShop): SkillParityPlan => ({ id: fixtureId('parity-plan', 'shop'), name: 'Old shop to new shop', oldProject: 'Old shop', shop, proposals: new Map() })
+
+/** RPL-1.2: what is right for each old feature of a plan, for the rubric's checks. */
+export function skillRunParity(plan: SkillParityPlan): SkillRunParityFeature[] {
+  return plan.shop.old.map((f) => {
+    const answer = plan.shop.answers.get(f.id)!
+    return { item: f.id, name: f.name, with: answer.with, differ: answer.rules.filter((r) => r.result === 'different').map((r) => r.old) }
+  })
 }
 
 /** IMP-10: a weakness reported with `report_security_finding`, which only the project's security contacts see. */
@@ -823,6 +848,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         feedbackAvailable: switches.tools && switches.writes && switches.feedback,
         // IMP-10: the tool only reads for the token's scopes, so a turn without writes has it too (turns.ts)
         securityFindingsAvailable: switches.tools && switches.security !== false,
+        // RPL-1: a project with a parity plan (turns.ts)
+        ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
       },
       writes: switches.tools && switches.writes,
       writeLimits: AGENT_CHAT_WRITE_LIMITS,
@@ -1968,8 +1995,57 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         turn.findings.push(report)
         return { reported: true }
       }
+      case 'read_parity_folder': {
+        // RPL-1.2 (mcp/tools/propose-parity.ts): the page of the plan as specs/parity/compare.ts makes it
+        const plan = parityPlan()
+        const { old, details, side } = paritySides(plan)
+        const named = ((input.with as string[] | undefined) ?? []).map((id) => id.toLowerCase())
+        const found = featuresOfPage(old, { ...(input.folder === undefined ? {} : { folder: input.folder as string | null }), again: input.again === true, ...(str('after') ? { after: str('after')! } : {}) })
+        const head = { id: plan.id, name: plan.name, oldProject: plan.oldProject }
+        const url = `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}`
+        if (!found) return { plan: head, folder: null, features: [], new: [], others: [], next: null, left: 0, url }
+        const page = 'missing' in found ? found : folderPage(old, found, details, side, named)
+        if ('missing' in page) throw new Refusal('not_found', `${page.missing}: is not in the plan.`)
+        return { plan: head, ...page, url }
+      }
+      case 'propose_parity': {
+        const plan = parityPlan()
+        const { old, details, side } = paritySides(plan)
+        const checked = checkProposals(old, new Map([...details].map(([id, d]) => [id, d.rules])), side, input.features as ProposedFeature[])
+        if (checked.issues.length > 0) throw new Refusal('invalid_input', `Nothing was proposed. ${checked.issues.map((i) => `${i.at} ${i.what}`).join('; ')}.`)
+        for (const p of checked.proposals) plan.proposals.set(p.itemId, p)
+        const then = paritySides(plan).old
+        return {
+          plan: { id: plan.id, name: plan.name },
+          proposed: checked.proposals.map((p) => {
+            const count = (result: 'same' | 'different') => p.rules.filter((r) => r.result === result).length
+            return { item: p.itemId, name: p.name, with: p.features.map((f) => f.name), same: count('same'), different: count('different'), onlyOld: p.onlyOld, onlyNew: p.onlyNew }
+          }),
+          skipped: [],
+          numbers: checked.numbers.map(({ item: _item, ...n }) => n),
+          left: then.filter((f) => f.left).length,
+          next: nextOf(then),
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}`,
+        }
+      }
       default:
         return NOT_SIMULATED
+    }
+  }
+
+  // ── RPL-1.2: the parity plan ──
+
+  function parityPlan(): SkillParityPlan {
+    if (!store.parity) throw new Refusal('not_found', 'The project has no parity plan yet. A person starts one on its parity page.')
+    if (!may('document.edit')) throw new Refusal('forbidden', 'Only a person who may edit the documents of this project and read those of the old one pairs its features: say so, and answer from what you may read.')
+    return store.parity
+  }
+
+  function paritySides({ shop, proposals }: SkillParityPlan): { old: OldFeature[]; details: Map<string, OldDetail>; side: NewFeature[] } {
+    return {
+      old: shop.old.map((f) => ({ id: f.id, name: f.name, depth: f.depth, left: !proposals.has(f.id) })),
+      details: new Map(shop.old.map((f): [string, OldDetail] => [f.id, { rules: f.rules, code: [], before: proposals.has(f.id) ? { state: 'waiting', with: proposals.get(f.id)!.features.map((x) => x.name) } : null }])),
+      side: shop.new.map((f) => ({ id: f.id, name: f.name, rules: f.rules, code: [] })),
     }
   }
 
@@ -2437,6 +2513,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.contracts !== false || t !== 'propose_contract') &&
       (switches.terms !== false || (t !== 'list_terms' && t !== 'propose_terms')) &&
       (switches.quality !== false || (t !== 'list_quality_questions' && t !== 'suggest_quality_targets')) &&
+      (switches.parity !== false || (t !== 'read_parity_folder' && t !== 'propose_parity')) &&
       // SCP-9: the harness's organisation has no Git connection, so no templates
       t !== 'list_repository_templates' &&
       (switches.demands !== false || (t !== 'read_demand_section' && t !== 'propose_demands')) &&

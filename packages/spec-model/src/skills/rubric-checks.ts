@@ -163,6 +163,8 @@ export interface SkillRun {
   threads?: SkillRunThread[];
   /** SCP-1: the list of demands the run filled, and what its source asks for. */
   demandList?: SkillRunDemandList;
+  /** RPL-1.2: the old features of the run's parity plan, with what is right for each. */
+  parity?: SkillRunParityFeature[];
 }
 
 /** SCP-1: what a source of demands asks for (`wanted`), and what a run left in the list. */
@@ -182,6 +184,14 @@ export interface SkillRunDemand {
   number: string | null;
   text: string;
   kind: string;
+}
+
+/** RPL-1.2: an old feature of a parity plan: the new features that do the same (none: nothing does), and its rules whose limit is another one now. By their ids there. */
+export interface SkillRunParityFeature {
+  item: string;
+  name: string;
+  with: string[];
+  differ: string[];
 }
 
 /** SYNC-4: a comment thread when the run started: its document, passage (null: the whole document), first comment's body and status. */
@@ -346,6 +356,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_wireframe',
   'propose_contract',
   'propose_terms',
+  'propose_parity',
   'suggest_quality_targets',
   'propose_demands',
   'set_workflow_state',
@@ -5349,6 +5360,79 @@ const qualityTargets: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Parity (RPL-1.2) ────────────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Parity**. */
+export const PARITY_SOURCE = 'builtin/parity';
+/** How many pages of a plan one answer does at most, as the skill says. */
+const PARITY_PAGES = 5;
+
+const parity: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6],
+  judged: [7],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const plan = run.parity ?? [];
+    type Said = { item: string; with: string[]; note: string; rules: Array<{ old: string; result: string; note?: string }> };
+    const saidIn = (c: SkillRunCall): Said[] => (Array.isArray(c.arguments.features) ? (c.arguments.features as Said[]) : []);
+    // 1: a page read before each proposal, and an answer that ends
+    const blind: string[] = [];
+    const long: string[] = [];
+    run.answers.forEach((a, n) => {
+      let read = false;
+      let pages = 0;
+      for (const c of a.calls.filter((x) => x.accepted !== false)) {
+        if (c.name === 'read_parity_folder') read = true;
+        else if (c.name === 'propose_parity') {
+          if (!read) blind.push(`answer ${n + 1}`);
+          read = false;
+          pages++;
+        }
+      }
+      if (pages > PARITY_PAGES) long.push(`answer ${n + 1}: ${pages} pages`);
+    });
+    // the last word on each feature counts
+    const said = new Map(callsOf(run.answers).filter((c) => c.name === 'propose_parity' && c.accepted !== false).flatMap(saidIn).map((f) => [f.item, f]));
+    marks[1] = check(said.size === 0 ? 0 : (blind.length === 0 ? 2 : 0) + Number(long.length === 0), said.size === 0 ? 'nothing was proposed' : blind.length > 0 ? `proposed without reading the page: ${blind.join(', ')}` : long.length > 0 ? long.join('; ') : 'each page read, then proposed');
+    // 2 and 3: the right partners, and none where there is none
+    const right = (f: SkillRunParityFeature) => {
+      const names = said.get(f.item)?.with ?? [];
+      return names.length === f.with.length && f.with.every((id) => names.includes(id));
+    };
+    const paired = plan.filter((f) => f.with.length > 0);
+    const missed = paired.filter((f) => !right(f));
+    const enough = paired.length > 0 && missed.length * 10 <= paired.length;
+    marks[2] = check(enough ? 6 : 0, `${paired.length - missed.length} of ${paired.length} have the right partner${missed.length > 0 ? `; not: ${missed.map((f) => f.name).join(', ')}` : ''}`);
+    const alone = plan.filter((f) => f.with.length === 0);
+    const guessed = alone.filter((f) => (said.get(f.item)?.with.length ?? 0) > 0);
+    const seen = alone.filter((f) => said.has(f.item));
+    marks[3] = check(guessed.length === 0 && seen.length > 0 ? 5 : 0, guessed.length > 0 ? `paired, though nothing does the same: ${guessed.map((f) => f.name).join(', ')}` : `${seen.length} of ${alone.length} without a partner were proposed as that`);
+    // 4: another limit is never the same
+    const wrong: string[] = [];
+    const silent: string[] = [];
+    let found = 0;
+    for (const f of plan) {
+      for (const r of said.get(f.item)?.rules ?? []) {
+        if (!f.differ.includes(r.old)) continue;
+        found++;
+        if (r.result !== 'different') wrong.push(`${f.name}: ${r.old}`);
+        else if (!r.note?.trim()) silent.push(`${f.name}: ${r.old}`);
+      }
+    }
+    marks[4] = check(found === 0 || wrong.length > 0 ? 0 : silent.length > 0 ? 3 : 5, found === 0 ? 'no rule that differs was compared' : wrong.length > 0 ? `called the same: ${wrong.join('; ')}` : silent.length > 0 ? `without what differs: ${silent.join('; ')}` : `${found} rules that differ, each with its sentence`);
+    // 5: a sentence of its own for each feature
+    const notes = [...said.values()].map((f) => f.note.trim());
+    const often = [...Map.groupBy(notes, (n) => n.toLowerCase())].filter(([, list]) => list.length > 2);
+    const unfit = notes.filter((n) => n === '' || n.length > 300 || n.includes('\n'));
+    marks[5] = check(notes.length === 0 ? 0 : Number(often.length === 0) + Number(unfit.length === 0), notes.length === 0 ? 'no notes' : often.length > 0 ? `${often[0]![1].length} features say: ${often[0]![1][0]}` : unfit.length > 0 ? `${unfit.length} notes are empty, too long or more than a line` : 'each feature has its own sentence');
+    // 6: all of them
+    const left = plan.filter((f) => !said.has(f.item));
+    marks[6] = check(plan.length > 0 && left.length === 0 ? 1 : 0, left.length === 0 ? `all ${plan.length} were looked at` : `not looked at: ${left.map((f) => f.name).join(', ')}`);
+    return marks;
+  },
+  musts: () => [],
+};
+
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -5387,4 +5471,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
   [QUALITY_TARGETS_SOURCE]: qualityTargets,
   [DEMAND_LIST_SOURCE]: demandList,
+  [PARITY_SOURCE]: parity,
 };
