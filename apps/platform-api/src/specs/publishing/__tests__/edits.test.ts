@@ -68,4 +68,13 @@ describe('the document beside the page', () => {
       { text: 'Plain', before: 0 },
     ])
   })
+
+  test('a numbered line of a list with marks has its number before the text of the document (SCP-10)', () => {
+    const live = ['THE shop SHALL refund it', '7. is how this one begins'].map((text) => block(text))
+    expect(ownTexts(['12. THE shop SHALL refund it', '7. is how this one begins', '3) THE shop SHALL do what nobody has now'], live)).toEqual([
+      { text: 'THE shop SHALL refund it', before: 4 },
+      { text: '7. is how this one begins', before: 0 },
+      { text: 'THE shop SHALL do what nobody has now', before: 3 },
+    ])
+  })
 })

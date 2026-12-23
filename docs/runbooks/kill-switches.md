@@ -1054,6 +1054,23 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   upload again what was refused, and a sync looks at those originals when they change or with the next full listing.
   Runbook: [specs-knowledge.md](specs-knowledge.md#the-extract-service).
 
+### specs.knowledge_mail
+
+Not a kill switch: emails that people forward to a project (SRC-13, [ADR 0030](../adr/0030-incoming-mail.md)), off by default. While
+it is on for an organisation, its projects can have an address, and an email that an Editor or above sends there becomes a file.
+
+- **Before it is on for anybody**: the mail domain and the Worker are set up ([fly.md](../cloud/fly.md#emails-to-projects)),
+  `PLATFORM_INBOUND_MAIL_DOMAIN` and its secret are set, Cloudflare is named to customers as a subprocessor for emails
+  ([subprocessors.md](../privacy/subprocessors.md)), and the steps of SRC-13 in
+  [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with real mail servers.
+- **To offer it**: to one organisation, `set specs.knowledge_mail --allow-org <slug>`; to everyone,
+  `set specs.knowledge_mail --enabled true --percent 100`.
+- **When to take it away**: emails come in that nobody meant to send, or a forged sender got through (then for everyone, at once).
+  `kill specs.knowledge_mail`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: **Forwarded emails** is gone from the page after a reload, and every email is refused for good, so its sender
+  is told. **Keeps working**: the files that came by email, and saved emails that people upload. The addresses are kept: back on,
+  they work again.
+
 ### specs.knowledge_recordings
 
 Not a kill switch: recorded meetings as knowledge (DRD-14, [ADR 0029](../adr/0029-recorded-meetings.md)), off by default. While
@@ -1448,6 +1465,19 @@ down on our own servers and then deleted.
 - **Command and back on**: `kill specs.knowledge_trust`, then `set specs.knowledge_trust --enabled true`. What people said counts again at
   once; an approval of a text that changed meanwhile has ended. Runbook:
   [specs-knowledge.md](specs-knowledge.md#levels-and-words-the-agent-does-not-get).
+
+### specs.knowledge_labels
+
+- **When**: reading confidentiality labels (SRC-15) misbehaves: files get labels they do not have at their source, topics of a wiki count as
+  labels, a source is slow or fails because its labels are read, or files are left out that should be copied.
+- **What people see**: files that are read or synced from now on keep the labels they had, and get no new ones; nobody can add a label or give one
+  to a file (403 `feature_disabled`), and the page says "Labels are turned off for now". **Keeps working, on purpose**: every rule
+  that is in place, for the files that have the label. Owners and Admins can still change rules. Turning this off never hands
+  a file to a model. **But a new file with a strict label comes in without it meanwhile**, and the agent gets it: tell the organisation, or
+  stop the source.
+- **Command and back on**: `kill specs.knowledge_labels`, then `set specs.knowledge_labels --enabled true`. The labels of connected sources arrive with
+  their next full listing; the labels inside files that were read meanwhile with their next version. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#confidentiality-labels).
 
 ### specs.knowledge_left_out
 
@@ -2353,6 +2383,21 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.signatures` (or `set specs.signatures --deny-org <slug>` for one organisation), then
   `set specs.signatures --enabled true`. A signature that was begun can be finished until its 15 minutes are over.
   Guide: [../specs/signatures.md](../specs/signatures.md).
+
+### specs.variants
+
+- **When**: the variants of a project's text (SCP-10) misbehave: the text shown for a country lacks rules it should have or
+  has wrong values, a file for one variant is wrong, or the checks report marks that are right.
+- **What people see**: no project has the settings tab **Variants**, no document has **Show for**, and the toolbar's
+  **Variants and values**, **Text for** in the download dialogs and the choices for a variant on the pages of tests are gone.
+  A document, a file or a test run for one variant, and a change of the list, answer 403 `feature_disabled`. The checks say
+  nothing of the marks. The agent reads documents without `variants`, and `suggest_from_copy` is not listed. **Keeps
+  working**: everything else. The marks in the documents, the lists, what test cases are for and the results of runs stay;
+  in the text the marks are two lines such as `_Variants: DE_`, which people can read and change.
+- **While it is off**, nobody gets the text for one country from the app: whoever needs it reads the common text with its
+  marks.
+- **Command and back on**: `kill specs.variants`, then `set specs.variants --enabled true`. An open page has it again after a
+  reload. Guide: [../specs/variants.md](../specs/variants.md).
 
 ### specs.hosted_model
 

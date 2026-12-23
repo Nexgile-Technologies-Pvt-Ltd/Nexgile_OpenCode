@@ -223,6 +223,7 @@ Claude Code web session.
 | `PLATFORM_MASTER_KEY` | The local key provider's master key. It wraps every organisation's key: losing it loses every stored secret |
 | `PLATFORM_UNSUBSCRIBE_KEY` | Signs unsubscribe links, and seals the confirmed rules in exported `sources.json` files ([rule-evidence.md](../specs/rule-evidence.md#in-a-repository)) and [signatures](../specs/signatures.md) |
 | `PLATFORM_EDGE_SECRET` | What Cloudflare sends in `X-Nexgile-Edge-Secret` (below) |
+| `PLATFORM_INBOUND_MAIL_SECRET` | What the mail Worker sends in `X-Nexgile-Mail-Secret` ([Emails to projects](#emails-to-projects)); not set yet |
 | `PLATFORM_METRICS_TOKEN`, `PLATFORM_OPERATOR_TOKEN` | The internal listener's metrics and the operator routes |
 | `PLATFORM_SMTP_URL` | The mail server ([Email](#email) below) |
 | `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | The one Tigris key that may use both buckets ([Object storage](#object-storage) below) |
@@ -563,6 +564,37 @@ wrangler secret put EDGE_SECRET --config infra/cloudflare/staging/app/wrangler.j
 `wrangler dev --config <one of the two files> --local-protocol https` runs a Worker on this machine in Cloudflare's own
 runtime, against the build in `dist/`. Worth doing before a deploy: the runtime refuses things a test under Bun does
 not (an entry module that exports anything but the Worker, which is why `index.ts` is separate from `site.ts`).
+
+### Emails to projects
+
+Not set up yet (SRC-13, [ADR 0030](../adr/0030-incoming-mail.md)): until it is, no page shows an address. Cloudflare Email Routing
+receives the emails of a domain, checks who sent them (SPF, DKIM, DMARC), and gives each one to the Worker `nexgile-staging-mail`
+(`infra/cloudflare/worker/mail.ts`, no web address). It hands the email to platform-api, which takes or refuses it.
+
+1. A domain of its own in the Cloudflare account, with no mailboxes. Not a subdomain: Cloudflare has the catch-all rule for a whole
+   domain only, and every project has another address.
+2. `openssl rand -hex 32 > <file>` under umask 077, without the line end. Set it as `PLATFORM_INBOUND_MAIL_SECRET` of
+   `nexgile-staging-api` (`fly secrets import`), and the domain as `PLATFORM_INBOUND_MAIL_DOMAIN` in `infra/fly/staging/api/fly.toml`.
+3. Deploy the Worker, then give it its two secrets from files: `EDGE_SECRET`, as on the app's host, and `MAIL_SECRET`.
+
+   ```sh
+   wrangler deploy --config infra/cloudflare/staging/mail/wrangler.jsonc
+   wrangler secret put EDGE_SECRET --config infra/cloudflare/staging/mail/wrangler.jsonc < <file with the value and no line end>
+   wrangler secret put MAIL_SECRET --config infra/cloudflare/staging/mail/wrangler.jsonc < <file with the value and no line end>
+   ```
+
+4. In Cloudflare's dashboard, the domain → **Email Routing**: enable it (Cloudflare adds the MX and SPF records), then **Routing
+   rules → Catch-all**: *Send to a Worker*, `nexgile-staging-mail`.
+5. Turn `specs.knowledge_mail` on for one organisation ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_mail)) and try
+   the steps of SRC-13 in #1104 with a real mailbox.
+
+- **To rotate the secret**: the new value as `PLATFORM_INBOUND_MAIL_SECRET` and the old one as `PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS`,
+  then the Worker's copy, then unset the previous one.
+- **When platform-api is away** the Worker fails, and Cloudflare tells the sender's server to try again later. No email is lost by a
+  deploy.
+- **When emails are refused that should not be**: `knowledge_mails_total` counts them by reason
+  ([specs-knowledge.md](../runbooks/specs-knowledge.md#forwarded-emails)). On the free plan a Worker has 10 ms of processor time; if
+  Cloudflare's log says `EXCEEDED_CPU`, it needs the paid plan.
 
 ### What to know
 

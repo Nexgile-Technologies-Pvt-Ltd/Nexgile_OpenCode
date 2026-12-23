@@ -33,6 +33,7 @@ function run(extra: Partial<TestRun> = {}): TestRun {
     environment: 'staging',
     system: null,
     systemName: null,
+    variant: [],
     status: 'in_progress',
     owner: EDDIE,
     counts,

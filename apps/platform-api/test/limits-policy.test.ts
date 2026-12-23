@@ -178,7 +178,7 @@ describe('rate limit policy (OPS-13 step 2)', () => {
       'audit.export: data exports, per organisation: 5 per day or stricter; its rules: user 10 per 3600 s, org 5 per 3600 s (counted by the handler)',
     ])
     const noWebhookLimit = HAND_COUNTED_LIMITS.filter((c) => c.action !== 'webhook_deliveries')
-    expect(policyProblems(routes, noWebhookLimit, LIMIT_EXEMPTIONS)).toEqual(['webhooks.azure_boards: webhooks need a limit per installation; it has none', 'webhooks.azure_devops: webhooks need a limit per installation; it has none', 'webhooks.bitbucket: webhooks need a limit per installation; it has none', 'webhooks.figma: webhooks need a limit per installation; it has none', 'webhooks.github: webhooks need a limit per installation; it has none', 'webhooks.gitlab: webhooks need a limit per installation; it has none', 'webhooks.jira: webhooks need a limit per installation; it has none'])
+    expect(policyProblems(routes, noWebhookLimit, LIMIT_EXEMPTIONS)).toEqual(['webhooks.azure_boards: webhooks need a limit per installation; it has none', 'webhooks.azure_devops: webhooks need a limit per installation; it has none', 'webhooks.bitbucket: webhooks need a limit per installation; it has none', 'webhooks.figma: webhooks need a limit per installation; it has none', 'webhooks.github: webhooks need a limit per installation; it has none', 'webhooks.gitlab: webhooks need a limit per installation; it has none', 'webhooks.jira: webhooks need a limit per installation; it has none', 'webhooks.mail: webhooks need a limit per installation; it has none'])
     const refused = HAND_COUNTED_LIMITS.map((c) => (c.action === 'webhook_deliveries' ? { ...c, over: '429 `rate_limited`' } : c))
     expect(policyProblems(routes, refused, LIMIT_EXEMPTIONS)).toEqual([
       'webhooks.azure_boards: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
@@ -188,6 +188,7 @@ describe('rate limit policy (OPS-13 step 2)', () => {
       'webhooks.github: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
       'webhooks.gitlab: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
       'webhooks.jira: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
+      'webhooks.mail: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
     ])
   })
 

@@ -18,6 +18,8 @@
  *   checks that must hold of its requirements, as `MIGRATION_…`. A document without such a table has no such finding;
  * - SCP-5: the quality targets of a requirements or product document without a proof (`SPEC_QUALITY_NO_PROOF`, a hint):
  *   neither a named measurement nor, in a spec, an active test case (`tested`, when the caller knows them);
+ * - SCP-10: the marks that say for which variants of the project a rule holds, and the values that differ (`SPEC_VARIANT_…`,
+ *   `variant-checks.ts`), when the caller passes the project's `variants`; two criteria are then compared only where both hold;
  * - TRC-7: the requirements without a source (`SPEC_NO_SOURCE`, `source-coverage.ts`), when the caller passes the places
  *   that have one (`sourced`), which it does where the project wants a source for every requirement;
  * - `terms`, when the caller passes the project's list (DSI-4): the words it says not to use (`SPEC_TERM`) and the ones
@@ -52,6 +54,8 @@ import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, SKILL_CATEGORIES, SK
 import { noSourceMessage, requirementPlacesOf, SPEC_NO_SOURCE, withoutSource } from './source-coverage.ts';
 import { writtenAnchorId } from './source-anchors.ts';
 import { findTermUses, termMeaningDifferences, type Term } from './terms.ts';
+import { variantFindings } from './variant-checks.ts';
+import type { ProjectVariants } from './variant-marks.ts';
 import { bodyOfMarkdown, frontMatterFieldIssues, frontMatterOfMarkdown, readFrontMatter, type FrontMatterFieldIssue, type FrontMatterProblem } from './steering/front-matter-rules.ts';
 
 /** The documents the Specs product edits (`SpecDocumentKind` of `@nexgile/spec-editor`). */
@@ -67,9 +71,9 @@ export interface SpecCheckFile {
 export type SpecCheckSeverity = 'error' | 'warning' | 'info';
 
 /** Which check found it; the Checks tab groups findings by it. */
-export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'bugfix' | 'migration' | 'placeholder' | 'quality' | 'terms' | 'sources' | 'frontMatter' | 'secret' | 'contract';
+export type SpecCheckSource = 'grammar' | 'ears' | 'analysis' | 'variants' | 'bugfix' | 'migration' | 'placeholder' | 'quality' | 'terms' | 'sources' | 'frontMatter' | 'secret' | 'contract';
 
-export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'quality', 'terms', 'sources', 'frontMatter', 'secret', 'contract'];
+export const SPEC_CHECK_SOURCES: readonly SpecCheckSource[] = ['grammar', 'ears', 'analysis', 'variants', 'bugfix', 'migration', 'placeholder', 'quality', 'terms', 'sources', 'frontMatter', 'secret', 'contract'];
 
 export interface SpecCheckFinding {
   /** `EARS005`, `SPEC104`, `EARS_FORM`, `ANALYZE_AMBIGUITY`, `BUGFIX_MISSING`, `SPEC_PLACEHOLDER`, `SPEC_SECRET`, … */
@@ -130,6 +134,8 @@ export interface SpecChecksOptions {
   sourced?: readonly string[];
   /** SCP-11: the requirements that are "not now", by ID: no task has to cover their criteria. */
   notNow?: readonly string[];
+  /** SCP-10: the variants of the project. Without any, nothing is said about marks and criteria are compared as they stand. */
+  variants?: ProjectVariants;
 }
 
 export interface SpecFrontMatterCheck {
@@ -370,7 +376,7 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         criterionId: issue.criterionId,
       });
     }
-    const raw = analyzeRequirements(parsed, { earsIssues: issues });
+    const raw = analyzeRequirements(parsed, { earsIssues: issues, variants: options.variants });
     analysis = { ...raw, findings: raw.findings.map((f) => (f.line === undefined ? f : { ...f, line: f.line + 1 })) };
     for (const f of analysis.findings) {
       if (f.category === 'ears') continue;
@@ -384,6 +390,27 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
         ...(f.criterionId ? { criterionId: f.criterionId } : {}),
         ...(f.suggestion ? { suggestion: f.suggestion } : {}),
         ...(f.qualityTopic ? { qualityTopic: f.qualityTopic } : {}),
+      });
+    }
+  }
+
+  // SCP-10: for whom each rule holds, and the values that differ
+  for (const [file, markdown] of options.variants?.length ? byKind : []) {
+    if (file === 'skill') continue;
+    const lines = markdown.split(/\r?\n/);
+    for (const f of variantFindings(markdown, file, options.variants!, file === 'requirements' ? parsed : undefined)) {
+      const at = f.part === undefined ? -1 : lines[f.line]!.indexOf(f.part);
+      findings.push({
+        code: f.code,
+        source: 'variants',
+        severity: f.severity,
+        file,
+        line: f.line + 1,
+        message: f.message,
+        messageKey: `specs.variants.checks.${f.key}`,
+        values: f.values,
+        ...(at >= 0 ? { column: at + 1, length: f.part!.length } : {}),
+        ...(file === 'requirements' && f.rule ? { criterionId: f.rule } : {}),
       });
     }
   }

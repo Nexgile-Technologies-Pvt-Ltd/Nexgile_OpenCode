@@ -111,7 +111,8 @@ export type TreeTaskLine =
   /** `id` is its number as it is written, with its dot (`1.`, `1.2`). */
   | { type: 'task'; place: number; depth: number; state: TaskState; optional: boolean; id: string | null; inline: TreeInline[] }
   | { type: 'meta'; place: number; depth: number; key: string; value: string }
-  | { type: 'line'; place: number; depth: number; bullet: boolean; inline: TreeInline[] }
+  /** `mark` is what stands before it: a bullet, its number as it is written (`3.`), or nothing. */
+  | { type: 'line'; place: number; depth: number; mark: string | null; inline: TreeInline[] }
   | { type: 'code'; depth: number; block: TreeBlock }
 
 export type TreeBlock =
@@ -133,6 +134,9 @@ export type TreeBlock =
   | ({ type: 'raw'; text: string } & Placed)
 
 export type TreeBlockType = TreeBlock['type']
+
+/** What stands before a line of a list whose lines are kept one by one. */
+const lineMark = (marker: string): string | null => (marker === '' ? null : /^\d/.test(marker) ? marker : '•')
 
 const STATES: Record<string, TaskState> = { ' ': 'open', '~': 'queued', '-': 'doing', x: 'done', X: 'done' }
 
@@ -259,7 +263,7 @@ class TreeReader {
       if (node.type === N.specCodeBlock) return { type: 'code', depth, block: this.code(node) }
       const place = this.places++
       if (node.type === N.specMetaLine) return { type: 'meta', place, depth, key: textAttr(node, 'key'), value: textAttr(node, 'value') }
-      if (node.type === N.specListLine) return { type: 'line', place, depth, bullet: textAttr(node, 'marker') !== '', inline: inlineOf(node) }
+      if (node.type === N.specListLine) return { type: 'line', place, depth, mark: lineMark(textAttr(node, 'marker')), inline: inlineOf(node) }
       return {
         type: 'task',
         place,

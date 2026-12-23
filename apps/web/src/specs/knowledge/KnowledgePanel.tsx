@@ -45,6 +45,7 @@
  *   (SimilarFiles.tsx); a file that another one replaced says so here and in the search's results.
  * - SRC-16: a file says how much it counts beside others (FileTrust.tsx).
  * - TRC-4: a file says from which and until which day it holds (FileValidity.tsx).
+ * - SRC-15: a file shows its confidentiality labels and what they let happen to it (FileLabels.tsx).
  * - TRC-5: a file says who keeps it (FileOwner.tsx), and **No owner** lists the files that nobody is known to keep.
  * - TRC-3: a file that was withdrawn says since when and why, and an uploaded one is marked here (FileWithdrawn.tsx).
  *
@@ -56,7 +57,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, isKnowledgeRecordingType, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeTrustLevel, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, isKnowledgeRecordingType, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLabelList, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeTrustLevel, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName, formatList } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -77,6 +78,7 @@ import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
 import { FilePassword } from './FilePassword'
 import { FileState, StateBadge, type FindFiles } from './FileState'
+import { FileLabels, type FileLabelsProps, type LabelGiven } from './FileLabels'
 import { FileTrust, TrustBadge } from './FileTrust'
 import { FileOwner, type FileOwnerProps } from './FileOwner'
 import { FileValidity, ValidityBadge } from './FileValidity'
@@ -92,6 +94,7 @@ import { CompareVersionsDialog, CopyQuestionLine, ReplacedLine, SimilarFilesDial
 import { LegalDeletionDialog } from './LegalDeletionDialog'
 import { erasable, REMOVED_ANCHOR } from './removal-model'
 import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
+import { KNOWLEDGE_LABELS_FLAG, labelProblem, takesContents } from './label-model'
 import { KNOWLEDGE_TRUST_FLAG, LEVELS } from './trust-model'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
 import { hasOwner, KNOWLEDGE_OWNERS_FLAG, ownerRefused } from './owner-model'
@@ -181,6 +184,8 @@ export interface FileRowProps {
   /** REG-3: says what the file is; absent while that is switched off. */
   onState?(body: KnowledgeStateBody): Promise<string | null>
   findFiles?: FindFiles
+  /** SRC-15: reads the labels, and gives the file one; absent while that is switched off. */
+  label?: Required<Pick<FileLabelsProps, 'load' | 'onSet'>>
   /** SRC-16: says how much the file counts (null: as its source); absent while that is switched off. */
   onTrust?(level: KnowledgeTrustLevel | null): Promise<string | null>
   /** SRC-16: an Owner or Admin of the organisation, who gives Approved. */
@@ -325,6 +330,7 @@ export function FileRow(p: FileRowProps) {
       <FileValidity file={p.file} busy={p.busy} {...(p.canManage && p.onDays && p.file.status === 'ready' ? { onSet: p.onDays } : {})} />
       {p.owners && <FileOwner file={p.file} busy={p.busy} client={p.owners.client} orgId={p.owners.orgId} {...(p.canManage ? { onSet: p.owners.onSet } : {})} />}
       <FileState file={p.file} busy={p.busy} {...(p.canManage && p.onState && p.file.status === 'ready' ? { onSet: p.onState } : {})} {...(p.findFiles ? { findFiles: p.findFiles } : {})} />
+      <FileLabels file={p.file} busy={p.busy} locale={p.locale} {...(p.canManage ? p.label : {})} />
       <FileTrust file={p.file} busy={p.busy} locale={p.locale} isAdmin={p.canApprove ?? false} {...(p.canManage && p.onTrust && p.file.status === 'ready' ? { onSet: p.onTrust } : {})} />
       <ReplacedLine file={p.file} canManage={p.canManage} busy={p.busy} {...(p.onCountAgain ? { onCountAgain: p.onCountAgain } : {})} />
       {p.question && p.onAnswer && p.onCompareCopies && <CopyQuestionLine question={p.question} busy={p.busy} onAnswer={p.onAnswer} onCompare={p.onCompareCopies} />}
@@ -815,6 +821,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   // REG-2: read again when a file came, went, was read again or stopped counting
   const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId, !part)
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, orgId)
+  const labelsOn = useFlag(KNOWLEDGE_LABELS_FLAG, orgId)
   const trustOn = useFlag(KNOWLEDGE_TRUST_FLAG, orgId)
   const recordingsOn = useFlag(KNOWLEDGE_RECORDINGS_FLAG, orgId)
   const eraseOn = useFlag('specs.knowledge_removals', orgId) && canErase
@@ -1089,6 +1096,42 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
         refreshQuietly()
       }
       return t(problem.key, problem.values)
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
+  /** SRC-15: the labels a person can give a file. */
+  async function readLabels(): Promise<KnowledgeLabelList | { problem: string }> {
+    try {
+      return await client.call('specs.knowledgeLabels.list', { params: { orgId } })
+    } catch (error) {
+      const problem = labelProblem(error)
+      return { problem: t(problem.key, problem.values) }
+    }
+  }
+
+  /** SRC-15: gives a file a label, or takes away the one a person gave it. */
+  async function sayLabel(file: KnowledgeFile, labelId: string | null, takesContentsOf?: number): Promise<LabelGiven> {
+    if (busyFile) return 'done'
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      const { file: now } = await client.call('specs.knowledgeLabels.setOnFile', { params: { orgId, fileId: file.id }, body: { labelId, ...(takesContentsOf !== undefined ? { takesContentsOf } : {}) } })
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [now]) } : l))
+      setAnnouncement(t(labelId === null ? 'specs.knowledge.labels.done.taken' : 'specs.knowledge.labels.done.given', { name: file.name }))
+      // its text and the files attached to it go in a moment
+      if (takesContentsOf !== undefined) setTimeout(refreshQuietly, KNOWLEDGE_POLL_MS)
+      return 'done'
+    } catch (error) {
+      const takes = takesContents(error)
+      if (takes !== null) return { takes }
+      const problem = labelProblem(error)
+      if (problem.gone) {
+        setActionProblem(problem)
+        refreshQuietly()
+      }
+      return { problem: t(problem.key, problem.values) }
     } finally {
       setBusyFile(null)
     }
@@ -1810,6 +1853,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                     onLanguage={(language) => chooseLanguage(file, language)}
                     {...(statesOn ? { onState: (body: KnowledgeStateBody) => sayState(file, body), findFiles } : {})}
                     canApprove={canApprove}
+                    {...(labelsOn ? { label: { load: readLabels, onSet: (labelId: string | null, takesContentsOf?: number) => sayLabel(file, labelId, takesContentsOf) } } : {})}
                     {...(trustOn ? { onTrust: (level: KnowledgeTrustLevel | null) => sayTrust(file, level) } : {})}
                     {...(ownersOn ? { owners: { client, orgId, onSet: (body: KnowledgeOwnerBody) => sayOwner(file, body) } } : {})}
                     {...(validityOn ? { onDays: (body: KnowledgeValidityBody) => sayDays(file, body) } : {})}

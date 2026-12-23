@@ -30,6 +30,6 @@ it('asks for the names with the hidden files left out, and answers the places wi
   }
   expect(await ask(null)).toEqual({ state: 'answered', graph: { commit: 'c1', builtAt: 1_000, files: 2, newer: true }, ...FOUND })
   expect(asked).toEqual([{ tool: 'flags', args: { names: ['new-pricing'], hidden: [1] } }])
-  expect(await ask({ state: 'failed', code: 'off' })).toEqual({ state: 'failed', code: 'off' })
+  expect(await ask({ state: 'failed', code: 'too_large' })).toEqual({ state: 'failed', code: 'too_large' })
   expect(await ask({ state: 'error', code: 'timeout' })).toEqual({ state: 'error', code: 'timeout' })
 })

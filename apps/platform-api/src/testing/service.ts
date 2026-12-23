@@ -32,6 +32,7 @@ import {
   WORK_ITEM_REF_PATTERN,
   type BulkTestCasesBody,
   type CreateTestCaseBody,
+  type SpecVariantMark,
   type TestActorSource,
   type TestCaseField,
   type TestCaseStatus,
@@ -49,6 +50,7 @@ import { partRoleOn } from '../specs/areas/reach.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import { findItem } from '../specs/work-items/records.ts'
 import { COMMENT_RATE, labelIds } from '../specs/work-items/service.ts'
+import { markOf } from '../specs/variants/store.ts'
 import { mayOnTests } from './authz.ts'
 import type { RuleTestsEnv } from './rule-tests.ts'
 import { releaseUntestedExecutions } from './runs.ts'
@@ -96,6 +98,9 @@ interface Change {
   old: unknown
   new: unknown
 }
+
+/** A mark in the history: `DE, AT`, or `not DE` as the lines in documents have it. */
+const markWords = (mark: SpecVariantMark | null): string | null => (mark ? `${mark.kind === 'not' ? 'not ' : ''}${mark.codes.join(', ')}` : null)
 
 /** What the history keeps of a value: Markdown and steps without their text. */
 function historyValue(field: Change['field'], value: unknown): unknown {
@@ -275,6 +280,7 @@ export async function createTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
   const items = body.workItems?.length ? await workItemIds(tx, projectId, body.workItems, 'body.workItems') : []
   const criteria = body.criteria?.length ? await criteriaIds(tx, projectId, body.criteria, 'body.criteria') : []
   const labels = body.labels?.length ? await labelIds(tx, { audit: env.audit, now: env.now }, actor, projectId, body.labels) : []
+  const variants = body.variants ? await markOf(tx, projectId, body.variants, 'body.variants.codes') : null
 
   const number = await takeNumber(tx, projectId, 'case')
   const id = Bun.randomUUIDv7()
@@ -282,9 +288,9 @@ export async function createTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
   const status = body.status ?? 'draft'
   const steps = body.steps.map((s) => ({ action: s.action.trim(), expected: s.expected.trim() }))
   await tx.named('tests.case_insert')`
-    insert into test_cases (id, org_id, project_id, number, title, description, preconditions, steps, status, default_assignee_id, source, source_ref, created_by, created_at, updated_at)
+    insert into test_cases (id, org_id, project_id, number, title, description, preconditions, steps, status, default_assignee_id, variant_mark, source, source_ref, created_by, created_at, updated_at)
     values (${id}, ${tx.orgId}, ${projectId}, ${number}, ${body.title.trim()}, ${body.description ?? ''}, ${body.preconditions ?? ''}, ${JSON.stringify(steps)}::text::jsonb,
-            ${status}, ${body.defaultAssigneeId ?? null}::uuid, ${actor.source}, ${clientRefOf(actor)}, ${actor.userId}::uuid, ${at}, ${at})`
+            ${status}, ${body.defaultAssigneeId ?? null}::uuid, ${variants}::jsonb, ${actor.source}, ${clientRefOf(actor)}, ${actor.userId}::uuid, ${at}, ${at})`
   await setLabels(tx, id, labels)
   await setWorkItems(
     tx,
@@ -301,6 +307,7 @@ export async function createTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
   if (labels.length) fields.push('labels')
   if (items.length) fields.push('workItems')
   if (criteria.length) fields.push('criteria')
+  if (variants) fields.push('variants')
   await writeEvents(tx, row, { source: actor.source, userId: actor.userId, sourceRef: clientRefOf(actor) }, [{ field: 'created', old: null, new: { status, fields } }], at)
   await recordCase(tx, env, 'specs.test_case.created', row, actor, fields, { to: status })
   await notifyAssigned(tx, env, actor, row, null, body.defaultAssigneeId ?? null)
@@ -362,6 +369,11 @@ export async function updateTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
       changes.push({ field: 'criteria', old: links.criteria, new: resolved.map((c) => c.ref) })
     }
   }
+  let variants: SpecVariantMark | null | undefined
+  if (body.variants !== undefined) {
+    variants = body.variants && (await markOf(tx, row.projectId, body.variants, 'body.variants.codes'))
+    if (!Bun.deepEquals(variants, row.variants)) changes.push({ field: 'variants', old: markWords(row.variants), new: markWords(variants) })
+  }
   if (changes.length === 0) return { row, changed: [] }
 
   const at = new Date(env.now())
@@ -374,6 +386,7 @@ export async function updateTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
       steps = case when ${set('steps')}::boolean then ${steps ? JSON.stringify(steps) : null}::text::jsonb else steps end,
       status = case when ${set('status')}::boolean then ${body.status ?? null}::text else status end,
       default_assignee_id = case when ${set('defaultAssignee')}::boolean then ${body.defaultAssigneeId ?? null}::uuid else default_assignee_id end,
+      variant_mark = case when ${set('variants')}::boolean then ${variants ?? null}::jsonb else variant_mark end,
       version = version + 1,
       updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${row.id}`

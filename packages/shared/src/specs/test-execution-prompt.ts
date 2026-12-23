@@ -44,6 +44,8 @@ export interface TestExecutionPromptInput {
   browserEnvironment: string | null;
   /** The person's setup notes (test data, what to know about the environment); empty when none. */
   notes: string;
+  /** SCP-10: the country, customer or edition the test run is for, as the project calls it (`Germany (DE)`); null: for none. */
+  variant?: string | null;
   /** TST-5: the agent may file a bug for a Fail with `file_bug`. */
   fileBugs: boolean;
   /** The time limit of the turn, in minutes (said so the agent records before it). */
@@ -131,6 +133,11 @@ function taskLines(input: TestExecutionPromptInput): string[] {
     `## This turn: ${oneLine(e.caseKey)}`,
     '',
     `Run the case below against ${untrustedAttr(oneLine(input.environmentUrl))} (the browser has it open and is recording), then call \`record_test_result\` once with execution \`${e.id}\`, your result, your comment and the evidence files you want attached. That execution is the only one you may record: any other id is refused.`,
+    ...(input.variant
+      ? [
+          `This test run is for one variant of the product: "${untrustedAttr(oneLine(input.variant))}". Test what the app does for it, and name it under **Environment**. When the app shows another variant and you cannot choose this one, record **blocked** and say so: a result for another variant would be wrong here.`,
+        ]
+      : []),
     ...(input.fileBugs ? ['When the result is **fail**, also call `file_bug` with the same execution: what went wrong, the steps, what you expected and what happened.'] : []),
     `You have ${input.minutes} minutes: record a result before then. When you have recorded it, stop.`,
     '',

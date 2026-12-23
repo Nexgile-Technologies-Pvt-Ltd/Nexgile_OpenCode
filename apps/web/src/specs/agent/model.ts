@@ -207,6 +207,8 @@ export function agentProblem(error: unknown): AgentProblem {
   if (isHandledBySession(error)) return { key: 'specs.agent.errors.unexpected', silent: true }
   const code = codeOf(error)
   const status = statusOf(error)
+  // SRC-15: the file is not for AI, by its confidentiality label
+  if (code === 'invalid_target' && detailString(error, 'reason') === 'kept_by_label') return { key: 'specs.agent.errors.keptByLabel' }
   if (code && (CREATE_CODES as readonly string[]).includes(code)) return { key: ERROR_CODES[code as (typeof CREATE_CODES)[number]].i18nKey }
   // DSI-6: personal data in a question or in a change the agent proposed
   const personalData = personalDataErrorKey(error)

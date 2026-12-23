@@ -1808,3 +1808,39 @@ describe('long recovery runs (RPO-7.2)', () => {
     for (const value of ['0', '-1', 'much']) expect(problems({ SPECS_RECOVERY_AREA_MAX_COST_USD: value }).join('\n')).toContain('SPECS_RECOVERY_AREA_MAX_COST_USD')
   })
 })
+
+describe('emails to projects (SRC-13)', () => {
+  const secret = 's'.repeat(32)
+  const mail = { PLATFORM_INBOUND_MAIL_DOMAIN: 'In.Example.com ', PLATFORM_INBOUND_MAIL_SECRET: secret }
+
+  test('none without the settings; with them the domain, and the secret before a change as well', () => {
+    expect(loadConfig().inboundMail).toBeNull()
+    expect(loadConfig({ PLATFORM_INBOUND_MAIL_DOMAIN: '', PLATFORM_INBOUND_MAIL_SECRET: '' }).inboundMail).toBeNull()
+    expect(loadConfig(mail).inboundMail).toEqual({ domain: 'in.example.com', secrets: [secret] })
+    expect(loadConfig({ ...mail, PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS: 'o'.repeat(32) }).inboundMail?.secrets).toEqual([secret, 'o'.repeat(32)])
+  })
+
+  test('the startup line has the domain and no secret', () => {
+    const line = JSON.stringify(redactedConfig(loadConfig(mail)))
+    expect(line).toContain('in.example.com')
+    expect(line).not.toContain(secret)
+  })
+
+  test('each setting is checked, and a mistake is named by its setting', () => {
+    const cases: Array<[Record<string, string>, string]> = [
+      [{ PLATFORM_INBOUND_MAIL_DOMAIN: 'in.example.com' }, 'PLATFORM_INBOUND_MAIL_SECRET: required'],
+      [{ PLATFORM_INBOUND_MAIL_SECRET: secret }, 'PLATFORM_INBOUND_MAIL_DOMAIN: required'],
+      [{ PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS: secret }, 'PLATFORM_INBOUND_MAIL_SECRET: required'],
+      [{ ...mail, PLATFORM_INBOUND_MAIL_DOMAIN: 'shop@example.com' }, 'PLATFORM_INBOUND_MAIL_DOMAIN: must be a host name'],
+      [{ ...mail, PLATFORM_INBOUND_MAIL_DOMAIN: 'localhost' }, 'PLATFORM_INBOUND_MAIL_DOMAIN: must be a host name'],
+      [{ ...mail, PLATFORM_INBOUND_MAIL_SECRET: 'short' }, 'PLATFORM_INBOUND_MAIL_SECRET: must be at least 32'],
+      [{ ...mail, PLATFORM_INBOUND_MAIL_SECRET: `${secret} ä` }, 'PLATFORM_INBOUND_MAIL_SECRET: must be visible ASCII'],
+      [{ ...mail, PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS: secret }, 'PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS: is the same'],
+    ]
+    for (const [env, start] of cases) {
+      const found = problems(env)
+      expect({ start, found: found.some((p) => p.startsWith(start)) }).toEqual({ start, found: true })
+      expect(found.join('\n')).not.toContain(secret)
+    }
+  })
+})

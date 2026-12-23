@@ -240,11 +240,16 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.automations.editor.webhookAdminOnly': 'team',
   'specs.automations.errors.riskySetting': 'team',
   'specs.comments.errors.mentionNotMember': 'team',
+  'specs.knowledge.mail.whoChanges': 'team',
   // the customer's organisation at Microsoft
   'specs.knowledge.places.closed.rights': 'otherSpace',
   'specs.knowledge.sources.countedOther_one': 'team',
   'specs.knowledge.sources.countedOther_other': 'team',
   'specs.knowledge.sources.question.whoDecides': 'team',
+  'specs.knowledge.labels.defaultReadOnly': 'team',
+  'specs.knowledge.labels.errors.needsAdmin': 'team',
+  'specs.knowledge.labels.locked': 'team',
+  'specs.knowledge.labels.none': 'team',
   'specs.knowledge.trust.locked': 'team',
   'specs.knowledge.trust.refused': 'team',
   // SRC-8: with nobody else there, no source is shared with some projects, and nobody asks for one

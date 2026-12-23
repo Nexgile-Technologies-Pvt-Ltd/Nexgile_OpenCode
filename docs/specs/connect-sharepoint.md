@@ -188,6 +188,8 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
   the description are kept. Files that are attached to a row, and comments, are not read.
 - **The approval state of each copied file** (approved, pending, rejected, draft or scheduled) where a library asks for approval,
   so that a draft is shown as one. It is read with the same right and deleted with the copy.
+- **The sensitivity label of each copied file** (Microsoft Purview), when the library shows it. Your colleagues say what a label lets happen
+  here: a file can be copied and kept from every AI model, or not be copied at all. It is read with the same right and deleted with the copy.
 - **The names of all folders of a chosen library**, also when only one of its folders is copied. They are deleted when the
   connection is removed.
 - When a file is deleted in SharePoint, your colleagues choose per library whether its copy stays, or is deleted with the next

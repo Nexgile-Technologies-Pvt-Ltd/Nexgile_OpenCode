@@ -130,6 +130,8 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - **The address, and the names and keys of the chosen spaces**, until the connection is removed.
 - **Copies of the pages that your colleagues choose in these spaces**, with their attached files, titles, addresses,
   versions and labels, and the name of who keeps each page, until somebody deletes them or removes the connection with its copies.
+- **The labels of a page that say how confidential it is**, such as `confidential`. Your colleagues say what a label lets happen here: a page
+  can be copied and kept from every AI model, or not be copied at all.
 - **Who may open each copied page**, when the same people are to read the copies: the ids of people and groups, and the email address of
   each person. Nobody can look them up in Nexgile, where your colleagues see only how many people read a page. Nexgile reads them
   again at least once a day, and before a page is shown when they are older than 60 minutes. They are deleted when the space is no

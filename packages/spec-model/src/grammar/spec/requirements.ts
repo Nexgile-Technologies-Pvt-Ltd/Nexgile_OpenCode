@@ -16,6 +16,7 @@ import {
 	STABLE_REQUIREMENT_ID_SOURCE,
 } from "../../requirement-ids.ts"
 import { readQualityNote, type QualityNote } from "../../quality-note.ts"
+import { isVariantLine, LINE_BREAK } from "../../variant-marks.ts"
 
 /**
  * requirements.md and bugfix.md.
@@ -151,6 +152,11 @@ class CriterionReader {
 		if (this.current) this.current.quality ??= quality
 	}
 
+	/** SCP-10: a line about variants after a line break: the break in front of it stays out of the text too. */
+	endBreak(): void {
+		if (this.current && !this.sawBlank) this.current.text = this.current.text.replace(LINE_BREAK, "$1").trimEnd()
+	}
+
 	finish(): void {
 		if (this.current) this.onDone(this.current)
 		this.current = undefined
@@ -259,6 +265,11 @@ export function parseRequirements(text: string, options: SpecParseOptions = {}):
 		}
 		if (!requirement) continue
 		requirement.endLine = line.number
+		// SCP-10: for whom it holds and what differs is no part of a criterion's text (`variant-view.ts` reads it)
+		if (isVariantLine(line.text)) {
+			reader.endBreak()
+			continue
+		}
 		if (ACCEPTANCE_LABEL.test(line.text) || isTranslatedCriteriaLabel(line.text)) {
 			reader.finish()
 			inCriteria = true
@@ -399,6 +410,10 @@ export function parseBugfix(text: string, options: SpecParseOptions = {}): SpecB
 			continue
 		}
 		if (!section) continue
+		if (isVariantLine(line.text)) {
+			reader.endBreak()
+			continue
+		}
 		const letter = LETTER_OF_SECTION[section]
 		const explicit = BUGFIX_ITEM.exec(line.text)
 		if (explicit) {

@@ -1540,7 +1540,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_SCOPE_ROUTES } = await import('@nexgile/platform-client')
+    const { KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1580,6 +1580,8 @@ describe('the permission matrix over HTTP', () => {
             id !== 'specs.knowledge.state.set' &&
             // SRC-16: how much a file counts, with its own (src/knowledge/trust/__tests__/trust.integration.ts)
             id !== 'specs.knowledge.trust.set' &&
+            // SRC-15: the rules of confidentiality labels, and the label of a file, with their own (src/knowledge/labels/__tests__/labels.integration.ts)
+            !id.startsWith('specs.knowledgeLabels.') &&
             // TRC-3: a file is withdrawn by hand, with its own (src/knowledge/withdrawals/__tests__/withdrawals.integration.ts)
             id !== 'specs.knowledge.withdrawal.set' &&
             // TRC-5: who keeps a file, with its own (src/knowledge/owners/__tests__/owners.integration.ts)
@@ -1619,6 +1621,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_TOPIC_ROUTES) &&
             // SCP-11: what a requirement is worth and what fits, with their own (src/specs/scope/__tests__/scope.integration.ts)
             !(id in SPECS_SCOPE_ROUTES) &&
+            // SCP-10: the variants of a project, with their own (src/specs/variants/__tests__/variants.integration.ts)
+            !(id in SPECS_VARIANT_ROUTES) &&
             // SCP-6: questions for each role, with their own (src/specs/question-sets/__tests__/question-sets.integration.ts)
             !(id in SPECS_QUESTION_SET_ROUTES) &&
             // DSI-2: the company's standards, whose rules belong to people of the organisation (src/standards/__tests__/standards.integration.ts)
@@ -1654,6 +1658,7 @@ describe('the permission matrix over HTTP', () => {
             // SRC-19's are for the organisation's Owners and Admins (src/knowledge/removal/__tests__/removal.integration.ts)
             !(id in KNOWLEDGE_REMOVAL_ROUTES) &&
             !(id in KNOWLEDGE_SHARED_ROUTES) &&
+            !(id in KNOWLEDGE_MAIL_ROUTES) &&
             // RPL-6's have their own role test, with an API token's import (parity-runs.integration.ts)
             !(id in SPECS_PARITY_RUN_ROUTES) &&
             !(id in SPECS_MEASUREMENT_ROUTES) &&
@@ -1673,6 +1678,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_TRANSITION_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
+            // RUL-8: results from a file and what is still to try, with their own (src/testing/__tests__/rule-tests.integration.ts)
+            !(id in SPECS_RULE_TESTS_ROUTES) &&
             !(id in SPECS_RELEASES_ROUTES) &&
             !(id in SPECS_AGENT_CHAT_ROUTES),
         )

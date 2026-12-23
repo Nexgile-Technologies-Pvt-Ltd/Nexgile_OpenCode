@@ -671,6 +671,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.unreadFiles` (GET /api/v1/orgs/:orgId/knowledge-unread-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.update` (PATCH /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.validity.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
+| `specs.knowledgeLabels.create` (POST /api/v1/orgs/:orgId/knowledge-labels) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.delete` (DELETE /api/v1/orgs/:orgId/knowledge-labels/:labelId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.list` (GET /api/v1/orgs/:orgId/knowledge-labels) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.setOnFile` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/label) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.settings` (PUT /api/v1/orgs/:orgId/knowledge-label-settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.update` (PATCH /api/v1/orgs/:orgId/knowledge-labels/:labelId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeMail.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-mail-address) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `specs.knowledgeMail.make` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-mail-address) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `specs.knowledgeMail.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-mail-address) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `specs.knowledgeRemovals.create` (POST /api/v1/orgs/:orgId/knowledge/:fileId/legal-deletion) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.get` (GET /api/v1/orgs/:orgId/knowledge-removals/:removalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.list` (GET /api/v1/orgs/:orgId/knowledge-removals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1200,6 +1209,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.urgentFixes.reopen` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.settings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.update` (PATCH /api/v1/orgs/:orgId/urgent-fixes/:fixId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.variants.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/variants) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-10 |
+| `specs.variants.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/variants) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-10 |
+| `specs.variants.state` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/variants/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-10 |
 | `specs.versions.compare` (GET /api/v1/orgs/:orgId/documents/:documentId/compare) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.create` (POST /api/v1/orgs/:orgId/documents/:documentId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
 | `specs.versions.download` (GET /api/v1/orgs/:orgId/document-versions/:versionId/download) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-06 |
@@ -1287,6 +1299,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `workspaces.access.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.set` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1348,6 +1361,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `webhooks.jira`: messages of one Jira project's webhook | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-2 |
 | `webhooks.azure_boards`: messages of the service hooks of one project of Azure DevOps | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the secret is good | JSY-4 |
 | `webhooks.figma`: messages of the webhook of one file in Figma | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 10 | 1 s | 200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good | DSI-5 |
+| `webhooks.mail`: emails to the addresses of one organisation | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 60 | 1 min | 202 and dropped, with `later: true`: the mail service has the sender's server try again | SRC-13 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1457,6 +1471,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.testCases.import` | request | 10 MiB | — | 413 `payload_too_large` | DBR-7 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testRuns.importResults` | request | 2 MiB | — | 413 `payload_too_large` | RUL-8 |
+| A request body of `specs.variants.put` | request | 128 KiB | — | 413 `payload_too_large` | SCP-10 |
 | A request body of `specs.wordTemplate.put` | request | 10 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -1469,6 +1484,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.jira` | request | 5 MiB | — | 413 `payload_too_large` | JSY-2 |
+| A request body of `webhooks.mail` | request | 25 MiB | — | 413 `payload_too_large` | SRC-13 |
 | A request body of `workspaces.codeIndex.rebuild` | request | 1 KiB | — | 413 `payload_too_large` | SAG-07 |
 | Time to answer a request | request | 30 s (`PLATFORM_REQUEST_TIMEOUT_MS`) | — | 503 `unavailable` | PLT-01 |
 
@@ -1735,6 +1751,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Signatures the page of a document lists | document | 200 | — | the newest are there; the page says so | SGN-11 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
+| Variants of a project's text (countries, customers, editions), and the lists they are in | project | 50 and 2 | — | 400 `validation_failed` | SCP-10 |
 | Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |
 | Question sets that an agent proposed and nobody sent | project | 50 | — | 422 `limit_reached` (`details.limit`: `question_sets_proposed`) | SCP-6 |
 | Questions of a set (of one that an agent proposes) | set | 30 (15) | — | 400 `validation_failed` | SCP-6 |
@@ -1925,6 +1942,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pictures of a knowledge file that people and the agent can describe | file | 200 | — | the pictures after them are counted in the file's note, without a mark in its text | DRD-8 |
 | Pictures one Describe the drawings looks at | agent job | 20 | — | the others wait for the next time someone presses the button | DRD-8 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |
+| Confidentiality labels that people add | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `knowledge_labels`) | SRC-15 |
+| Confidentiality labels that sources and files send | organisation | 500 | — | what comes after them has the label **All other labels**, with a rule like any other | SRC-15 |
+| Name of a confidentiality label | label | 200 characters | — | 400 `validation_failed`; a longer one of a source is cut | SRC-15 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |
 | A knowledge folder's name | folder | 100 characters | — | 400 `validation_failed` | KB-2 |

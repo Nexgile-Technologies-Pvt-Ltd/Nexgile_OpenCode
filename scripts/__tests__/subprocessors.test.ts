@@ -46,9 +46,9 @@ describe(REGISTER, () => {
   })
 
   test('lists each role the issue names, the providers the owner chose (#383), and every row says where it waits when no provider is chosen', () => {
-    for (const role of ['Hosting', 'Email delivery', 'Telemetry', 'Error tracking, servers', 'Error tracking, web app', 'Status page', 'Paging', 'Git hosting', 'Payments']) expect({ role, listed: register.includes(`| ${role}`) }).toEqual({ role, listed: true })
+    for (const role of ['Hosting', 'Email delivery', 'Incoming email', 'Telemetry', 'Error tracking, servers', 'Error tracking, web app', 'Status page', 'Paging', 'Git hosting', 'Payments']) expect({ role, listed: register.includes(`| ${role}`) }).toEqual({ role, listed: true })
     const rows = register.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Role') && !l.startsWith('|---'))
-    expect(rows.length).toBe(9)
+    expect(rows.length).toBe(10)
     for (const row of rows) expect(row.split('|').length - 2).toBe(7)
     const provider = (role: string) => rows.find((r) => r.startsWith(`| ${role}`))!.split('|')[2]!.trim()
     expect(provider('Hosting')).toStartWith('AWS (Amazon Web Services)')

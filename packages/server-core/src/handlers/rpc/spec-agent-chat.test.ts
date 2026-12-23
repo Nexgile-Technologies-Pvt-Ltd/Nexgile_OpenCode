@@ -455,6 +455,20 @@ describe('specs:agentChatSend', () => {
     await Bun.sleep(SHORT_IDLE + 200)
   })
 
+  it('SRC-15: `fresh` ends the kept session, which read a file that its model may not have any more: a new one gets the whole conversation', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish('ok'), 5) })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    await h.ended(id.messageId)
+    const next = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: id.messageId2 }, { fresh: true, idleMs: SHORT_IDLE }))
+    expect(next).toEqual({ sessionId: 's2', continued: false, toolsReachable: true })
+    expect(h.deleted).toEqual(['s1'])
+    expect(h.sent.at(-1)).toEqual({ id: 's2', message: PROMPT })
+    await h.ended(id.messageId2)
+    await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(ids(), { fresh: false } as never))).rejects.toThrow('fresh must be true')
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
   it('stops a turn at its cost limit, at its timeout and on cancel, keeping the session for a follow-up', async () => {
     // long enough that no session idles out before the three turns ended (the timeout turn takes a second)
     const idleMs = 2500

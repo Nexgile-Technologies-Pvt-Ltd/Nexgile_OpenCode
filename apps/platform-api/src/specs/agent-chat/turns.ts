@@ -32,9 +32,7 @@
  * - AGT-9: in the conversation a new session gets, a message that waits or could not start is left out, and a steer
  *   comes right before the answer that read it.
  */
-import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
-import { agentReadiness } from '../agent-jobs/readiness.ts'
-import { asReader, type OrgTx } from '@nexgile/db'
+import { asReader, forModel, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
 import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -56,6 +54,7 @@ import {
   type AgentChatTurnMessage,
   agentChatLanguageLines,
   agentChatPartLines,
+  AGENT_CHAT_KEPT_ANSWER_NOTE,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
@@ -63,6 +62,7 @@ import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
+import { keptAmong, keptNotes, noteFiles } from '../../knowledge/labels/kept.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { todayOf } from '../../knowledge/validity/store.ts'
 import { trustOn } from '../../knowledge/trust/switch.ts'
@@ -83,13 +83,13 @@ import { inTreeOrder } from '../feature-tree.ts'
 import { openRuleSpecs, type OpenSpecState } from '../feature-rules-agent.ts'
 import { promptContextOf, sameContext, type ContextReader, type LoadedContext, type MessageContext } from './context.ts'
 import { questionAttachments } from './attachments.ts'
-import { promptReferencesOf, referenceLabelsOf } from './references.ts'
+import { promptReferencesOf, referenceLabelsOf, type StoredReference } from './references.ts'
 import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
-import { turnModelOf } from './models.ts'
+import { choiceOfChat, connectionOfTurn, type TurnConnection } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
-import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
+import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 import { LEASE_RENEW_MS, recoveryTurnOf, renewLease } from '../recovery/work-store.ts'
 import { readPlans as readCutoverPlans } from '../cutover/store.ts'
 import { hasPlaces } from '../places/store.ts'
@@ -100,6 +100,8 @@ import { hasOpenMerge } from '../product-merges/store.ts'
 import { hasCasesToLink } from '../../testing/rules.ts'
 import { hasOpenDifferences } from '../parity/runs/store.ts'
 import { countImports } from '../measurements/store.ts'
+import { VARIANTS_FLAG } from '../variants/flag.ts'
+import { projectVariants } from '../variants/store.ts'
 import { readPlans } from '../parity/sync.ts'
 import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
@@ -135,7 +137,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.open_points' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.open_points' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -342,7 +344,23 @@ type Prepared =
       chosenSkillId: string | null
       /** SSK-2.2: the skills whose whole text the prompt carries, at the revision read: the answer holds them as read. */
       skillReads: Array<{ id: string; revision: number }>
+      /** SRC-15: what the token's tools read, they read for this model. */
+      model: ModelReader
     }
+
+/** In a transaction of its own, so that all that is read for the prompt is read for that model (SRC-15). */
+async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<TurnConnection> {
+  return env.db.withOrg(
+    turn.orgId,
+    async (tx) =>
+      connectionOfTurn(tx, turn.projectId, turn.recovery ? null : choiceOfChat(await readChat(tx, turn.chatId)), {
+        modelsOn: env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId }),
+        hosted: env.hostedModel ?? null,
+        otherwise: { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) },
+      }),
+    { userId: turn.userId, name: 'specs.agent_chat.connection' },
+  )
+}
 
 /** Reads what the turn needs as the person who asks, and makes its prompts. */
 async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<Prepared> {
@@ -382,7 +400,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
   // BRN-4: before the transaction (it may ask GitHub, at most once per repository and 10 minutes)
   const scope = deps.personScope ? await deps.personScope({ orgId: turn.orgId, projectId: turn.projectId, userId: turn.userId }) : null
-  return env.db.withOrg(
+  const connection = await connectionOf(env, deps, turn)
+  const read = () => env.db.withOrg(
     turn.orgId,
     async (tx): Promise<Prepared> => {
       const answer = await readMessage(tx, turn.messageId)
@@ -401,11 +420,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
       const projectFacts = await projectRunnerFacts(tx, project.id, opensOnDemand(env.flagEnabled, turn.orgId))
       const facts = narrow ? withoutCode(projectFacts, turn.userId) : narrowFacts(projectFacts, scope)
-      // AGT-7: the chat's model, checked again now: one no longer offered gives way to the default, and the answer says so
-      const modelsOn = env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId })
-      const chatModel = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
-      const turnModel = await turnModelOf(tx, project.id, chatModel, modelsOn)
-      if (turnModel.fallback) {
+      // AGT-7: a model that is no longer offered gave way to the default, and the answer says so
+      if (connection.fallback) {
         await tx.named('specs.agent_chat.model_fallback')`
           update spec_agent_chat_messages set model_fallback = true where id = ${turn.messageId} and org_id = ${tx.orgId}`
       }
@@ -413,6 +429,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const all = (await readMessages(tx, chat.id)).filter((m) => m.role === 'agent' || m.status === 'done')
       const question = all.find((m) => m.id === turn.questionId)
       if (!question) return { kind: 'gone', detail: 'question_gone' }
+      // SRC-15: the files that people pointed at, or that earlier answers read, and that their label keeps from this model
+      const labels = await keptInChat(tx, all, chat.context)
       // GRN-7: a Plan first question's turn reads only (its token too: `specs:read`), whatever the skill
       const planOnly = question.planOnly
       const writes = writesOn && !planOnly
@@ -437,7 +455,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // AGT-4: what the question points the agent at, read again as the person (unless the kill switch is off); an
       // earlier question's references go by name into the conversation a new session gets
       const referencesOn = env.flagEnabled('specs.agent_chat_references', { orgId: turn.orgId, userId: turn.userId })
-      const refs = referencesOn && question.references.length > 0 ? await promptReferencesOf(tx, reader, question.references) : { references: [], unavailable: 0 }
+      const pointedAt = question.references.filter((r) => !labels.isKeptReference(r))
+      const refs = referencesOn && pointedAt.length > 0 ? await promptReferencesOf(tx, reader, pointedAt) : { references: [], unavailable: 0 }
+      const keptByLabel = new Set(labels.ofQuestion(question, asked).kept).size
       // AGT-4.2: the question's files (ready ones of the chat, text within the same budget), unless the kill switch is
       // off; an earlier question's files go by name into the conversation a new session gets
       const attachmentsOn = env.flagEnabled('specs.agent_chat_attachments', { orgId: turn.orgId, userId: turn.userId })
@@ -497,19 +517,19 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const followRules = contextRules.filter((k) => held[k.id] !== k.revision)
       const followUpLines = agentChatTurnSkillLines(skillInput, true, followRules.map(asRule)).lines
       const referenceLines = (withTools: boolean, budget: number) =>
-        agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, budget })
+        agentChatReferenceLines(added, { toolsAvailable: withTools, knowledgeAvailable: withTools && knowledge, unavailable: refs.unavailable + files.unavailable, keptByLabel, budget })
       // GRN-2: an answer that asked shows its Questions card after its text, so a new session knows what it asked
       const messages: AgentChatTurnMessage[] = steersBeforeTheirAnswers(
         all.filter((m) => m.id !== question.id && m.id !== answer.id && m.createdAt <= answer.createdAt && (m.role === 'person' || m.status === 'done' || m.status === 'canceled')),
       ).map((m) => {
-          const labels = [...(referencesOn ? referenceLabelsOf(m.references) : []), ...(attachmentsOn ? m.attachments.map((a) => ({ kind: 'attachment', id: a.id, label: a.name })) : [])]
+          const pointers = [...(referencesOn ? referenceLabelsOf(m.references.filter((r) => !labels.isKeptReference(r))) : []), ...(attachmentsOn ? m.attachments.map((a) => ({ kind: 'attachment', id: a.id, label: a.name })) : [])]
           // AGT-3: an earlier question's skill by name (a new session does not get its text again)
           const chose = m.role === 'person' && skillsOn ? m.skills.map((k) => agentChatSkillSummary(k)) : []
           // AGT-9: a steer says it was read by the answer that follows
-          const notes = [...(labels.length > 0 ? [agentChatReferenceSummary(labels)] : []), ...chose, ...(m.steeredInto ? [AGENT_CHAT_STEER_NOTE] : [])]
+          const notes = [...(pointers.length > 0 ? [agentChatReferenceSummary(pointers)] : []), ...chose, ...(m.steeredInto ? [AGENT_CHAT_STEER_NOTE] : [])]
           return {
             role: m.role,
-            text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text,
+            text: labels.isKeptAnswer(m) ? AGENT_CHAT_KEPT_ANSWER_NOTE : m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text,
             ...(notes.length > 0 ? { references: notes.join('\n') } : {}),
           }
         })
@@ -545,6 +565,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         writingRules,
         // SCP-9: the tool is named where there is something to propose
         ...(tools && deps.toolFlag('specs.repository_templates', { orgId: turn.orgId, userId: turn.userId }) && (await hasRepositoryTemplates(tx)) ? { repositoryTemplatesAvailable: true } : {}),
+        // SCP-10: the same with variants, whose marks it keeps
+        ...(tools && deps.toolFlag(VARIANTS_FLAG, { orgId: turn.orgId, userId: turn.userId }) && (await projectVariants(tx, project.id)).dimensions.length > 0 ? { variantsAvailable: true } : {}),
         // IMP-8: the same with what was measured of the system that runs today
         ...(tools && deps.toolFlag('specs.measurements', { orgId: turn.orgId, userId: turn.userId }) && (await countImports(tx, project.id)) > 0 ? { measurementsAvailable: true } : {}),
         // RPL-1: the same with a parity plan
@@ -623,9 +645,12 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
       })
-      // ACC-5: on Nexgile's own model the request names its connection (it is never the workspace's default), unless
-      // the chat's own model (AGT-7) answers
-      const onHostedModel = !turnModel.llmConnection && (await agentReadiness(tx, project.id, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })).hostedModel === 'in_use'
+      // SRC-15: on another connection, or once a file that an earlier answer read is kept from this one, the runner's session goes:
+      // it holds what was read
+      const last = [...all].reverse().find((m) => m.role === 'agent' && m.id !== answer.id && m.agentModel !== null)
+      const isFresh = (last !== undefined && last.agentModel !== connection.model) || all.some(labels.isKeptAnswer)
+      await tx.named('specs.agent_chat.agent_model')`update spec_agent_chat_messages set agent_model = ${connection.model} where id = ${answer.id} and org_id = ${tx.orgId}`
+      await noteFiles(tx, { messageId: answer.id }, labels.ofQuestion(question, asked))
       const request: Omit<SpecAgentChatRequest, 'mcp'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
@@ -634,12 +659,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         timeoutMs: turnTimeoutMs(env, turn),
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
         ...(facts.repositoryNames.length + facts.readingNames.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: facts.repositoryNames } : {}),
-        // AGT-7: the chat's model while it is offered; ACC-5: otherwise Nexgile's own model when the project is on it
-        ...(turnModel.llmConnection && turnModel.model
-          ? { llmConnection: turnModel.llmConnection, model: turnModel.model }
-          : onHostedModel
-            ? { llmConnection: HOSTED_RUNNER_SLUG }
-            : { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) }),
+        ...connection.named,
+        ...(isFresh ? { fresh: true } : {}),
         ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
       }
       return {
@@ -657,10 +678,36 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         notRead: facts.notRead,
         chosenSkillId: chosen?.id ?? planSkill?.id ?? null,
         skillReads,
+        model: connection.model,
       }
     },
     { userId: turn.userId, name: 'specs.agent_chat.prepare' },
   )
+  return forModel(connection.model, read)
+}
+
+/** What people pointed at in a chat, and what its answers read, that a label keeps from the model of `tx` (SRC-15). */
+async function keptInChat(tx: OrgTx, all: readonly AgentChatMessageRow[], ofChat: MessageContext | null) {
+  const named = (m: AgentChatMessageRow, context: MessageContext | null | undefined) => {
+    const files = [...(context?.kind === 'knowledgeFile' ? [context.fileId] : []), ...m.references.flatMap((r) => (r.kind === 'knowledgeFile' ? [r.id] : []))]
+    const documents = [...(context?.kind === 'document' ? [context.documentId] : []), ...m.references.flatMap((r) => (r.kind === 'document' ? [r.id] : []))]
+    return { files, documents }
+  }
+  const every = all.map((m) => named(m, m.context === undefined ? ofChat : m.context))
+  const files = new Set(await keptAmong(tx, [...all.flatMap((m) => m.givenFiles), ...every.flatMap((n) => n.files)]))
+  const notes = await keptNotes(tx, [...new Set(every.flatMap((n) => n.documents))])
+  return {
+    /** An answer that read such a file: what it said is not sent again. */
+    isKeptAnswer: (m: AgentChatMessageRow) => m.role === 'agent' && m.givenFiles.some((id) => files.has(id)),
+    isKeptReference: (r: StoredReference) => (r.kind === 'knowledgeFile' && files.has(r.id)) || (r.kind === 'document' && notes.has(r.id)),
+    ofQuestion(question: AgentChatMessageRow, context: MessageContext | null) {
+      const { files: ids, documents } = named(question, context)
+      return {
+        given: [...ids.filter((id) => !files.has(id)), ...documents.filter((id) => !notes.has(id))],
+        kept: [...ids.filter((id) => files.has(id)), ...documents.flatMap((id) => notes.get(id) ?? [])],
+      }
+    },
+  }
 }
 
 /** RPO-7.2: the same for an answer that works on a long recovery run: only its area, and nothing else of the project (recovery-turn.ts). */
@@ -668,7 +715,8 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
   const who = { orgId: turn.orgId, userId: turn.userId }
   const tools = deps.toolFlag('specs.mcp', who)
   const scope = deps.personScope ? await deps.personScope({ orgId: turn.orgId, projectId: turn.projectId, userId: turn.userId }) : null
-  return env.db.withOrg(
+  const connection = await connectionOf(env, deps, turn)
+  const read = () => env.db.withOrg(
     turn.orgId,
     async (tx): Promise<Prepared> => {
       const answer = await readMessage(tx, turn.messageId)
@@ -699,7 +747,6 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         maxChars: deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
       })
       if (!prompt) return { kind: 'gone', detail: 'repository_not_read' }
-      const hosted = (await agentReadiness(tx, project.id, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })).hostedModel === 'in_use'
       return {
         kind: 'go',
         request: {
@@ -708,7 +755,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
           ...prompt,
           maxCostUsd: turn.maxCostUsd,
           timeoutMs: turnTimeoutMs(env, turn),
-          ...(hosted ? { llmConnection: HOSTED_RUNNER_SLUG } : { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) }),
+          ...connection.named,
           ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
         },
         tools,
@@ -723,10 +770,12 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         notRead: [],
         chosenSkillId: null,
         skillReads: [],
+        model: connection.model,
       }
     },
     { userId: turn.userId, name: 'specs.recovery.prepare' },
   )
+  return forModel(connection.model, read)
 }
 
 // ── the turn ────────────────────────────────────────────────────────────────
@@ -904,7 +953,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const scopes = p.writes ? ['specs:read', 'specs:write'] : ['specs:read']
       // bound to the turn in every case: the turn's own tools (AGT-2.2's proposals, GRN-2's questions) are listed only
       // for a token bound to a turn, and each checks that turn's answer
-      token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes, ttlSeconds, now: new Date(env.now()), turn: { chatId: turn.chatId, messageId: turn.messageId } })).accessToken
+      token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes, ttlSeconds, now: new Date(env.now()), turn: { chatId: turn.chatId, messageId: turn.messageId }, model: p.model })).accessToken
     }
     const request: SpecAgentChatRequest = { ...p.request, ...(token ? { mcp: { url: deps.mcpUrl, token } } : {}) }
     // The subscription is opened before the call, so no event can come before it.

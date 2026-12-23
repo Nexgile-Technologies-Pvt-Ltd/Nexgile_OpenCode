@@ -42,6 +42,9 @@
  * read_skill; one on a design document answers rules_not_read until the scripted model reads the design rules); an
  * edited rules skill reaches the next turn as it is now; the instructions name the skills tied to each kind with the
  * write tools only; a product document carries none; the kill switch `specs.skill_rules` leaves both out.
+ * SRC-15: a file whose label nobody decided on, or that is "not for AI", is found by a person's search and reaches no
+ * prompt and no tool's answer, as a scripted model that records all it gets shows; "only with these AI connections" goes by
+ * the connection of the answer; a stricter rule holds for the next question, whose session starts anew.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -50,7 +53,7 @@ import { resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
-import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
+import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -3352,5 +3355,119 @@ describe('GRN-5.1: the feature tree in the prompt', () => {
     expect(req!.prompt).toContain(`<untrusted_document id="${F.saved}" kind="feature" title="Saved &quot;cards&quot;" name="saved-cards" parent="${F.checkout}">`)
     const listed = req!.prompt.slice(req!.prompt.indexOf("## The project's documents"))
     expect([...listed.matchAll(/kind="feature" title="[^"]+" name="([^"]+)"/g)].map((m) => m[1])).toEqual(['checkout', 'search'])
+  })
+})
+
+describe('SRC-15: files whose label keeps them from the model', () => {
+  const SAID = 'The narwhalterm bonus is 40 euros a month.'
+  const L = { fileId: '', label: '', main: '', other: { id: '', slug: '' } }
+  /** All that reached the model of a chat: its prompts, and what the tools answered. */
+  const reached = new Map<string, string[]>()
+
+  beforeAll(async () => {
+    kept(SAID)
+    const [main] = (await w.t.admin`select id from org_ai_connections where org_id = ${A} order by created_at limit 1`) as Array<{ id: string }>
+    L.main = main!.id
+    L.other = await shareAiConnection(api, P.owner, A, { asDefault: false })
+    L.fileId = Bun.randomUUIDv7()
+    L.label = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_labels (id, org_id, name, origin) values (${L.label}, ${A}, 'Highly Confidential', 'microsoft')`
+    await w.t.admin`
+      insert into knowledge_files (id, org_id, project_id, name, kind, status, current_version, created_by, source_label_ids)
+      values (${L.fileId}, ${A}, ${projectId}, 'Pay.md', 'note', 'ready', 1, ${P.owner.userId}, array[${L.label}::uuid])`
+    await w.t.admin`
+      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text)
+      values (${A}, ${L.fileId}, 1, ${projectId}, 0, ${['Pay']}, 'Pay', ${SAID})`
+  })
+  beforeEach(() => {
+    flags.knowledge = true
+    script = (t) => void answers(t)
+  })
+  afterAll(async () => {
+    await w.t.admin`delete from knowledge_files where id = ${L.fileId}`
+    await w.t.admin`delete from knowledge_labels where id = ${L.label}`
+  })
+
+  /** A scripted model that looks for the bonus with its tools, and says what it found. */
+  async function answers(t: RunnerTurn): Promise<void> {
+    const got = [t.req.prompt, t.req.followUp, t.req.promptWithoutTools]
+    const client = await mcpClient(t.req.mcp!.token)
+    try {
+      for (const call of [{ name: 'search_knowledge', arguments: { project: 'AGT', query: 'narwhalterm bonus' } }, { name: 'read_knowledge_file', arguments: { fileId: L.fileId } }]) got.push(JSON.stringify(await client.callTool(call)))
+    } finally {
+      await client.close()
+    }
+    reached.set(t.req.messageId, got)
+    t.push({ kind: 'done', text: got.some((text) => text.includes(SAID)) ? SAID : 'I do not know.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 2 } })
+  }
+  const rule = async (name: string | null, connections: string[] = []) => {
+    const res = await api.call(P.owner, 'PATCH', `/api/v1/orgs/${A}/knowledge-labels/${L.label}`, { rule: name, ...(name === 'connections' ? { connections } : {}) })
+    expect([res.status, res.body.error]).toEqual([200, undefined])
+  }
+  /** Asks, and answers with the request, what the model said, and whether the words of the file reached it. */
+  async function ask(chatId: string, text: string, extra: Record<string, unknown> = {}) {
+    const s = await sent(P.editor, chatId, text, api, extra)
+    expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
+    const got = reached.get(s.messageId)!
+    const answer = ((await api.call(P.editor, 'GET', chatPath(chatId))).body.messages as AgentChatMessage[]).find((m) => m.id === s.messageId)!
+    return { req: requests.find((r) => r.messageId === s.messageId)!, answer, prompt: got[0]!, read: got.at(-1)!, gotIt: got.some((part) => part.includes(SAID)) }
+  }
+  const onOther = async () => {
+    const chatId = await newChat(P.editor)
+    expect((await api.call(P.editor, 'PATCH', chatPath(chatId), { model: { connection: L.other.slug, model: 'deepseek-chat' } })).status).toBe(200)
+    return chatId
+  }
+
+  test('nobody decided on the label, or it says "not for AI": people find the file, the model gets nothing of it, and the answer says that a file was left out', async () => {
+    for (const name of [null, 'search_only']) {
+      await rule(name)
+      const found = await api.call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-projects/${projectId}/knowledge/search?q=narwhalterm`)
+      expect((found.body.hits as Array<{ fileId: string }>).map((h) => h.fileId)).toEqual([L.fileId])
+      const { answer, prompt, read, gotIt } = await ask(await newChat(P.editor), 'What is the bonus?', { references: [{ kind: 'knowledgeFile', id: L.fileId }] })
+      expect([name, gotIt, answer.text, answer.keptFiles]).toEqual([name, false, 'I do not know.', 1])
+      expect(prompt).toContain('1 file the person added is not available to you because of its label')
+      expect(prompt).not.toContain('Pay.md')
+      expect(read).toContain('kept_by_label')
+    }
+  })
+
+  test('a chat about the file itself is not told of it either', async () => {
+    await rule('search_only')
+    const { answer, prompt, gotIt } = await ask(await newChat(P.editor, { context: { kind: 'knowledgeFile', fileId: L.fileId } }), 'What does this say?')
+    expect([gotIt, prompt.includes('Pay.md'), answer.keptFiles]).toEqual([false, false, 1])
+  })
+
+  test('only with these AI connections: an answer on one gets the file, one on another does not', async () => {
+    await rule('connections', [L.main])
+    const own = await ask(await newChat(P.editor), 'What is the bonus?')
+    expect([own.gotIt, own.answer.text, own.answer.keptFiles, own.req.llmConnection]).toEqual([true, SAID, undefined, undefined])
+    const other = await ask(await onOther(), 'What is the bonus?')
+    expect([other.gotIt, other.answer.text, other.answer.keptFiles, other.req.llmConnection]).toEqual([false, 'I do not know.', 1, `org-${L.other.slug}`])
+    await rule('connections', [L.other.id])
+    expect([(await ask(await newChat(P.editor), 'And now?')).gotIt, (await ask(await onOther(), 'And now?')).gotIt]).toEqual([false, true])
+  })
+
+  test('a stricter rule holds for the next question: the session that read the file is not used again, and what it answered is not repeated', async () => {
+    await rule('allow')
+    const chatId = await newChat(P.editor)
+    const first = await ask(chatId, 'What is the bonus?')
+    expect([first.answer.text, first.req.fresh]).toEqual([SAID, undefined])
+    // the same rule and model: the session goes on
+    const second = await ask(chatId, 'Since when?')
+    expect([second.gotIt, second.req.fresh]).toEqual([true, undefined])
+    await rule('search_only')
+    const third = await ask(chatId, 'And for whom?')
+    expect([third.gotIt, third.req.fresh, third.prompt.includes(AGENT_CHAT_KEPT_ANSWER_NOTE)]).toEqual([false, true, true])
+    // people still read what was answered
+    expect(((await api.call(P.editor, 'GET', chatPath(chatId))).body.messages as AgentChatMessage[]).filter((m) => m.text === SAID)).toHaveLength(2)
+  })
+
+  test("another model in the same chat: it does not get what the one before read, and the first one's session ends", async () => {
+    await rule('connections', [L.main])
+    const chatId = await newChat(P.editor)
+    expect((await ask(chatId, 'What is the bonus?')).gotIt).toBe(true)
+    expect((await api.call(P.editor, 'PATCH', chatPath(chatId), { model: { connection: L.other.slug, model: 'deepseek-chat' } })).status).toBe(200)
+    const { gotIt, req, prompt } = await ask(chatId, 'Say it again')
+    expect([gotIt, req.fresh, prompt.includes(AGENT_CHAT_KEPT_ANSWER_NOTE)]).toEqual([false, true, true])
   })
 })

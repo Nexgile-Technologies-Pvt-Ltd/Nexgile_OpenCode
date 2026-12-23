@@ -3,6 +3,7 @@
  * who wrote to whom, when, which files were attached, and what was written; a table in it stays a table (`html.ts`).
  *
  * - An email address is in the text by its domain only (`email-addresses.ts`), wherever it stands.
+ * - A quoted reply that repeats what stands in the message anyway is left out (`quotes.ts`).
  * - The attached files become files of their own (`attachments.ts` in the parent folder); `attachedFiles` gives them.
  *   Pictures that stand in the text (a signature's logo) are no attachments. One that Knowledge cannot read is named in
  *   the note `attachments_left_out`.
@@ -17,6 +18,7 @@ import { personOf, withoutAddresses } from './email-addresses.ts'
 import { hasStream } from './file-kind.ts'
 import { convertHtml } from './html.ts'
 import type { Converted } from './pictures.ts'
+import { withoutRepeatedQuotes } from './quotes.ts'
 
 interface Person {
   name?: string | undefined
@@ -168,6 +170,7 @@ export async function convertMessage(bytes: Uint8Array, contentType: KnowledgeMe
   const plain = message.text?.replace(/\r\n?/g, '\n').trim() ?? ''
   // the page has the tables; a page that says less than the plain text beside it is a cover for programs that show no pages
   const own = page !== null && words(page.markdown) * 2 >= words(plain) ? page : { markdown: plain, notes: [] }
+  const text = withoutRepeatedQuotes([own.markdown])[0]!
   const { names, leftOut } = attachmentsOf(message)
   const people = (list: readonly Person[], write: (person: Person) => string | null) => list.map(write).filter((p) => p !== null && p !== '').join('; ')
   const written = (write: (person: Person) => string | null) => {
@@ -179,7 +182,7 @@ export async function convertMessage(bytes: Uint8Array, contentType: KnowledgeMe
       ['Attached', names.join('; ')],
     ]
     const facts = lines.filter(([, value]) => value !== '').map(([label, value]) => `- ${label}: ${oneLine(value)}`)
-    return [message.subject.trim() ? `# ${oneLine(message.subject)}` : '', facts.join('\n'), own.markdown].filter((part) => part !== '').join('\n\n')
+    return [message.subject.trim() ? `# ${oneLine(message.subject)}` : '', facts.join('\n'), text].filter((part) => part !== '').join('\n\n')
   }
   const notes = [...own.notes]
   if (leftOut.length > 0) notes.push({ code: 'attachments_left_out', count: leftOut.length, places: leftOut.slice(0, KNOWLEDGE_READING_PLACES_MAX) })

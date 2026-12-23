@@ -38,6 +38,7 @@
  * others are neither listed nor answered (`recoveryToolRefusal`), so that it reads nothing of the project beyond its
  * area and the common list in its prompt.
  */
+import type { ModelReader } from '@nexgile/db'
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import type { RecoveryTurn } from '../specs/recovery/work-store.ts'
@@ -71,6 +72,8 @@ export interface AgentTurnRef {
   recovery?: RecoveryTurn | null
   /** SGN-7: the person of the chat has a role on a part of its project only: the turn lists the tools of area-tools.ts. */
   areas?: true
+  /** SRC-15: the AI connection the answer runs on. Absent: nobody knows. */
+  model?: ModelReader
 }
 
 /** RPO-7.2: the tools of an answer that works on an area, and of the one that only compares the list of features in its prompt. */

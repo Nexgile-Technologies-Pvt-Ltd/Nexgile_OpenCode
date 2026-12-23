@@ -15,6 +15,7 @@
  * Folders have the names that people see there; the top of the listing and the chosen folder are not part of a path.
  */
 import type { OrgTx } from '@nexgile/db'
+import { LABEL_REASON } from './labels/read.ts'
 import { isFiltered, listedDigest, type CleanFolder, type ListedItem, type SourceFilters } from './sync-rules.ts'
 
 /** Deeper than any real library; a ring of folders ends here too. */
@@ -173,10 +174,10 @@ type Outcome = { external_id: string; action: 'copy' | 'withdraw' | 'drop'; stat
 
 /**
  * Whether the bytes of a file `f`, whose version now is `v`, are wanted though its original did not change: the policy refused
- * them, or SRC-11 they stayed at the source and are copied from now on.
+ * them, SRC-15 a label took them, or SRC-11 they stayed at the source and are copied from now on.
  */
 export const bytesWanted = (tx: OrgTx) =>
-  tx.fragment`(v.personal_data is not distinct from 'refused' or (v.original_ref is not null and exists (select 1 from knowledge_sources s where s.org_id = f.org_id and s.id = f.source_id and s.originals = 'copied')))`
+  tx.fragment`(v.personal_data is not distinct from 'refused' or f.refused_reason is not distinct from ${LABEL_REASON} or (v.original_ref is not null and exists (select 1 from knowledge_sources s where s.org_id = f.org_id and s.id = f.source_id and s.originals = 'copied')))`
 
 /** What becomes of one original once its folder is known. Pure. */
 export function outcomeOf(row: PlacingRow, tree: FolderTree, full: boolean): Outcome | 'lost' {

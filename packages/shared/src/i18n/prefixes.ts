@@ -354,6 +354,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   questionSets: 'specs',
   // Specs product: SCP-11 (value, effort and what fits before a date).
   scope: 'specs',
+  // Specs product: SCP-10 (one text with differences for each country, customer or edition).
+  variants: 'specs',
   // Specs product: SCP-3 (the change requests of a project).
   changes: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
@@ -422,6 +424,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // SCP-10: what is wrong with a mark, by the finding's `key`.
+  'specs.variants.checks.*': 'packages/spec-model/src/checks.ts',
   // DBR-10: the steps of the empty page, and the columns of the values that were tried.
   'specs.lostPrograms.none.steps.*': 'apps/web/src/specs/lost-programs/LostProgramsPage.tsx',
   'specs.lostPrograms.try.column.*': 'apps/web/src/specs/lost-programs/parts.tsx',

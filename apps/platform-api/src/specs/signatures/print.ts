@@ -53,33 +53,38 @@ export function signerWords(s: Pick<PrintedSignature, 'printedName' | 'guestDoma
 const columns = (t: Translate) => [t('specs.signatures.file.name'), t('specs.signatures.file.meaning'), t('specs.signatures.file.when')]
 const cells = (s: PrintedSignature, t: Translate) => [signerWords(s, t), s.meaning, printedMoment(s)]
 const withdrawnWords = (s: Pick<PrintedSignature, 'withdrawnAt'>, t: Translate) => (s.withdrawnAt ? [t('specs.signatures.file.withdrawn', { date: s.withdrawnAt.toISOString().slice(0, 10) })] : [])
-const textWords = (s: PrintedSignature, sha256: string | null, t: Translate) => [
+const textWords = (s: PrintedSignature, sha256: string | null, variant: string | null, t: Translate) => [
   t('specs.signatures.file.text', { revision: s.revision, sha256: s.sha256 }),
+  ...(variant === null ? [] : [t('specs.signatures.file.variant', { variant })]),
   ...(sha256 !== null && sha256 !== s.sha256 ? [t('specs.signatures.file.changed')] : []),
   ...s.contracts.map((c) => t('specs.signatures.file.with', { name: c.name, revision: c.revision, sha256: c.sha256 })),
   ...withdrawnWords(s, t),
 ]
 
-/** A table of an appendix; `sha256`: of the text in the file, null where it is not to be compared. */
-export const signatureGroup = (title: string | null, signatures: readonly PrintedSignature[], sha256: string | null, t: Translate): DocFileAppendix['groups'][number] => ({
+/**
+ * A table of an appendix; `sha256`: of the document's text, null where it is not to be compared. `variant`: the file shows
+ * the text of that variant (SCP-10), and what was signed is the text with every variant.
+ */
+export const signatureGroup = (title: string | null, signatures: readonly PrintedSignature[], sha256: string | null, t: Translate, variant: string | null = null): DocFileAppendix['groups'][number] => ({
   title,
   columns: [...columns(t), t('specs.signatures.file.signed')],
-  rows: signatures.map((s) => [...cells(s, t), textWords(s, sha256, t).join('\n')]),
+  rows: signatures.map((s) => [...cells(s, t), textWords(s, sha256, variant, t).join('\n')]),
   empty: '',
 })
 
 const sumOf = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
-/** `markdown` with its signatures in a section at the end; as it is without any. */
-export function withSignatures(markdown: string, signatures: readonly PrintedSignature[] | undefined, t: Translate): string {
-  if (!signatures?.length) return markdown
+/** `markdown` with its signatures in a section at the end; as it is without any. `variant`: what is shown of it (SCP-10). */
+export function withSignatures(markdown: string, signatures: readonly PrintedSignature[] | undefined, t: Translate, variant: { name: string; markdown: string } | null = null): string {
+  const shown = variant?.markdown ?? markdown
+  if (!signatures?.length) return shown
   const sha256 = sumOf(markdown)
   return [
-    markdown.replace(/\n*$/, ''),
+    shown.replace(/\n*$/, ''),
     '---',
     `## ${t('specs.signatures.file.title')}`,
     t('specs.signatures.file.intro'),
-    `${table([...columns(t), t('specs.signatures.file.signed')], signatures.map((s) => [...cells(s, t).map(words), textWords(s, sha256, t).map(words).join('<br>')]))}\n`,
+    `${table([...columns(t), t('specs.signatures.file.signed')], signatures.map((s) => [...cells(s, t).map(words), textWords(s, sha256, variant?.name ?? null, t).map(words).join('<br>')]))}\n`,
   ].join('\n\n')
 }
 

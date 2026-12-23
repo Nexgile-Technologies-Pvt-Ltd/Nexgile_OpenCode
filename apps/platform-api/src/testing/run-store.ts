@@ -47,6 +47,8 @@ export interface RunRow {
   /** RUL-8: null where nobody said which system the run tests. */
   system: TestSystem | null
   systemName: string | null
+  /** SCP-10: null for a run that is for no variant. */
+  variant: string[] | null
   status: TestRunStatus
   ownerId: string | null
   ownerName: string | null
@@ -62,7 +64,7 @@ export interface RunRow {
 }
 
 const RUN_COLUMNS = (tx: OrgTx) => tx.fragment`
-  r.id, r.project_id as "projectId", r.name, r.environment, r.system, r.system_name as "systemName", r.status, r.owner_id as "ownerId", o.display_name as "ownerName",
+  r.id, r.project_id as "projectId", r.name, r.environment, r.system, r.system_name as "systemName", r.variant, r.status, r.owner_id as "ownerId", o.display_name as "ownerName",
   r.version, r.created_by as "createdBy", cb.display_name as "createdByName", r.created_at as "createdAt", r.updated_at as "updatedAt",
   r.started_at as "startedAt", r.completed_at as "completedAt", r.completed_by as "completedBy", co.display_name as "completedByName"`
 
@@ -109,6 +111,7 @@ export function runJson(row: RunRow, counts: TestResultCounts): TestRun {
     environment: row.environment,
     system: row.system,
     systemName: row.systemName,
+    variant: row.variant ?? [],
     status: row.status,
     owner: person(row.ownerId, row.ownerName),
     counts,
@@ -364,13 +367,14 @@ export async function caseExecutions(tx: OrgTx, caseId: string, page: { limit: n
     runStatus: TestRunStatus
     runSystem: TestSystem | null
     runSystemName: string | null
+    variant: string[] | null
     result: TestResult
     testerId: string | null
     testerName: string | null
     finishedAt: Date | null
     createdAt: Date
   }>`
-    select e.id, e.run_id as "runId", r.name as "runName", r.status as "runStatus", r.system as "runSystem", r.system_name as "runSystemName", e.result, e.tester_id as "testerId", t.display_name as "testerName",
+    select e.id, e.run_id as "runId", r.name as "runName", r.status as "runStatus", r.system as "runSystem", r.system_name as "runSystemName", r.variant, e.result, e.tester_id as "testerId", t.display_name as "testerName",
       e.finished_at as "finishedAt", r.created_at as "createdAt"
     from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id left join users t on t.id = e.tester_id
     where e.org_id = ${tx.orgId} and e.case_id = ${caseId} and r.deleted_at is null
@@ -384,6 +388,7 @@ export async function caseExecutions(tx: OrgTx, caseId: string, page: { limit: n
       runStatus: r.runStatus,
       runSystem: r.runSystem,
       runSystemName: r.runSystemName,
+      variant: r.variant ?? [],
       result: r.result,
       tester: person(r.testerId, r.testerName),
       finishedAt: isoOrNull(r.finishedAt),

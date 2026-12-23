@@ -22,6 +22,8 @@
  *    asks about holds the file (`held`: nobody reads or finds it) until a person decides, or refuses it where nobody
  *    is there to ask; one it masks, or a person chose to hide, is hidden: the file without the values takes the
  *    original's place in the store, the original is deleted at once, and the new file is converted from the start.
+ *    SRC-15: a file with a label that says not to copy it is `refused` before its bytes are read, with all that is here of it.
+ *    The label can stand in the bytes: those are read then, and go at once (labels/contents.ts).
  * 4. The Markdown is chunked by headings (`chunker.ts`) and, in one transaction, the file's chunks are replaced by
  *    this version's, with what people confirmed about its pictures (DRD-8, pictures/), the version keeps its reading
  *    report, its converter's version (DRD-1, reading-report.ts) and its pictures, the
@@ -63,10 +65,15 @@ import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
+import { lockKnowledge } from './files.ts'
 import { hiddenOfPages, IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, textsOfPages, wordsOf, type OwnPage } from './file-pages.ts'
 import type { HiddenLines } from './hidden-lines.ts'
 import { findingOf, hideInFile, keptPart, recordHidden, refusesSecretFiles, secretIn, SecretsRefused, tooManyHidden } from './hide-secrets.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
+import { takeContents } from './labels/contents.ts'
+import { mustNotBeHere, storeInsideLabels } from './labels/found.ts'
+import { labelsInside, type InsideLabel } from './labels/inside.ts'
+import { LABEL_RULE } from './labels/read.ts'
 import { readChunks, readingContext, storeLanguages } from './languages.ts'
 import { leaveOutFor, wordsIn } from './left-out/leave-out.ts'
 import { isReadInParts, readInParts, storedLimit, type LongFileSettings } from './long-files.ts'
@@ -149,6 +156,8 @@ interface VersionRow {
   /** Whether a person is there to ask about personal data. */
   personalDataAsk: boolean
   uploadedAt: Date
+  /** SRC-15: a label says that nothing of it is kept here. */
+  noCopy: boolean
 }
 
 /** A file that was read, and whether nothing was found that the policy looks for. */
@@ -192,13 +201,13 @@ export function imageText(image: CheckedImage, name: string, description: string
 }
 
 async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<VersionRow | null> {
-  const rows = await tx.named('knowledge.ingest.load')<VersionRow>`
+  const rows = await tx.named('knowledge.ingest.load')<Omit<VersionRow, 'noCopy'>>`
     select f.status, f.current_version as "currentVersion", v.object_id as "objectId", v.original_ref is not null as "isAtSource", v.content_type as "contentType",
       v.size_bytes::float8 as "sizeBytes", f.name, f.description, v.uploaded_by as "uploadedBy", v.personal_data as "personalData", v.personal_data_found as "personalDataFound",
       v.personal_data_decision as "personalDataDecision", v.personal_data_ask as "personalDataAsk", v.uploaded_at as "uploadedAt"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = ${version}
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
-  return rows[0] ?? null
+  return rows[0] ? { ...rows[0], noCopy: rows[0].status === 'processing' && (await mustNotBeHere(tx, fileId)) } : null
 }
 
 /**
@@ -464,12 +473,15 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
     const refuseSecrets = await db.withOrg(orgId, refusesSecretFiles, { name: 'knowledge.ingest.secrets', files: 'platform' })
     const release = await slots.take({ last: opts.synced, large: row.sizeBytes > LARGE_FILE_BYTES })
     const started = performance.now()
+    let inside: InsideLabel[] = []
     const told = { audit: d.auditSink, ...(d.onActivityJob ? { onActivityJob: d.onActivityJob } : {}) }
     try {
       ctx.log.info('Knowledge ingest started', { event: 'knowledge.ingest_started', file_id: fileId, version, content_type: row.contentType, attempt: ctx.attempt })
+      if (row.noCopy) return await finishNotCopied()
       let read: ReadFile | IngestOutcome
       try {
         const bytes = await readOriginal(d, db, { orgId, fileId, version, objectId: row.isAtSource ? null : (row.objectId ?? '') }, { maxBytes: storedLimit(d), size: row.sizeBytes, signal: ctx.signal, onChanged })
+        if (await storeLabels(bytes)) return await finishNotCopied()
         if (isKnowledgeImageType(row.contentType)) return await finishImage(checkImage(bytes, row.contentType))
         read = await readChecked(bytes)
       } catch (err) {
@@ -495,6 +507,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           const now = await settle(tx)
           if (!now) return null
           await recordHidden(tx, d.auditSink, { fileId, version }, converted.hidden, INGEST_JOB)
+          await storeInsideLabels(tx, fileId, inside)
           const stored = await storeConversion(tx, { fileId, version, projectId: now.projectId, contentType: row.contentType }, converted, d.scans)
           if (converted.clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.ready')`
@@ -516,6 +529,29 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       return finished('ready', { chars: done.chars, chunks: done.chunks, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
     } finally {
       release()
+    }
+
+    /**
+     * SRC-15: the labels that these bytes carry; whether one of them says not to copy the file. An earlier version of which the
+     * text is still here keeps its labels too, until this one's text takes its place (`settle`).
+     */
+    async function storeLabels(bytes: Uint8Array): Promise<boolean> {
+      inside = labelsInside(bytes, row!.contentType)
+      return db.withOrg(orgId, async (tx) => ((await stillProcessing(tx, fileId, version)) ? (await storeInsideLabels(tx, fileId, inside, { whileOthersHaveText: true })).noCopy : false), { name: 'knowledge.ingest.labels', files: 'platform' })
+    }
+
+    async function finishNotCopied(): Promise<IngestOutcome> {
+      const gone = await db.withOrg(
+        orgId,
+        async (tx) => {
+          await lockKnowledge(tx)
+          return (await stillProcessing(tx, fileId, version)) ? takeContents(tx, { objects: d.objects, audit: d.auditSink }, fileId, ctx.now()) : null
+        },
+        { name: 'knowledge.ingest.not_copied', files: 'platform' },
+      )
+      if (!gone) return 'skipped'
+      for (const id of gone) await d.objects.purge(orgId, id)
+      return finished('refused', { rule: LABEL_RULE, chars: 0, chunks: 0 })
     }
 
     /** SRC-11: the source asked for time, so nothing is asked of it before then; no try of this job is lost. */
@@ -809,6 +845,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
             await refuseForSecret(tx, d.auditSink, { fileId, version }, secret, INGEST_JOB)
             return { status: 'refused' as const, chars: text.length, chunks: 0, rule: secret.rule, line: secret.line }
           }
+          await storeInsideLabels(tx, fileId, inside)
           const { chunks, notes } = await storeText(tx, { fileId, version, projectId: place.projectId }, text)
           await storeReadingReport(tx, { fileId, version, report: [...report, ...notes], converterVersion: KNOWLEDGE_CONVERTER_VERSION })
           await tx.named('knowledge.ingest.ready')`

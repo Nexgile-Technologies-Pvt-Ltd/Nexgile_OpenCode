@@ -45,6 +45,8 @@ export interface SourceNode {
   stateWords?: readonly string[]
   /** TRC-5: who keeps the page: an account there, or a name. */
   owner?: SourceOwner | null
+  /** SRC-15: its confidentiality labels, when its list says them (`markNodes` when another one does). */
+  labels?: readonly string[]
 }
 
 /** What of the tree a source has: everything, one page with all below it, or the pages with the label it chose. */
@@ -110,16 +112,16 @@ export async function storeNodes(tx: OrgTx, sourceId: string, listing: string, n
   const rows = [...byId.values()].map((n) => ({ n, owner: cleanOwner(n.owner ?? null) })).map(({ n, owner }) => ({
     node_id: n.id, kind: n.kind, parent_id: n.parentId, name: cutOf(n.name, 1000), url: cutOf(n.url, 4000), version: cutOf(n.version, 200), modified_at: dateOf(n.modifiedAt), made_at: dateOf(n.madeAt), asked: n.asked === true,
     media_type: cutOf(n.mediaType, 255), size_bytes: n.sizeBytes != null && n.sizeBytes >= 0 ? Math.trunc(n.sizeBytes) : null, labelled: n.labelled === true,
-    state_words: n.stateWords ? cleanWords(n.stateWords) : null, owner_ref: owner?.ref ?? null, owner_name: owner?.name ?? null,
+    state_words: n.stateWords ? cleanWords(n.stateWords) : null, owner_ref: owner?.ref ?? null, owner_name: owner?.name ?? null, labels: n.labels ? [...n.labels] : null,
   }))
   await tx.named('knowledge.nodes.store')`
-    insert into knowledge_source_nodes as n (org_id, source_id, node_id, kind, parent_id, name, url, version, modified_at, media_type, size_bytes, listing, labelled_in, state_words, owner_ref, owner_name, made_at, asked_in)
-    select ${tx.orgId}, ${sourceId}, g.node_id, g.kind, g.parent_id, g.name, g.url, g.version, g.modified_at, g.media_type, g.size_bytes, ${listing}::uuid, case when g.labelled then ${listing}::uuid end, g.state_words, g.owner_ref, g.owner_name, g.made_at, case when g.asked then ${listing}::uuid end
-    from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as g (node_id text, kind text, parent_id text, name text, url text, version text, modified_at timestamptz, media_type text, size_bytes bigint, labelled boolean, state_words text[], owner_ref text, owner_name text, made_at timestamptz, asked boolean)
+    insert into knowledge_source_nodes as n (org_id, source_id, node_id, kind, parent_id, name, url, version, modified_at, media_type, size_bytes, listing, labelled_in, state_words, owner_ref, owner_name, labels, made_at, asked_in)
+    select ${tx.orgId}, ${sourceId}, g.node_id, g.kind, g.parent_id, g.name, g.url, g.version, g.modified_at, g.media_type, g.size_bytes, ${listing}::uuid, case when g.labelled then ${listing}::uuid end, g.state_words, g.owner_ref, g.owner_name, g.labels, g.made_at, case when g.asked then ${listing}::uuid end
+    from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as g (node_id text, kind text, parent_id text, name text, url text, version text, modified_at timestamptz, media_type text, size_bytes bigint, labelled boolean, state_words text[], labels text[], owner_ref text, owner_name text, made_at timestamptz, asked boolean)
     on conflict (org_id, source_id, node_id) do update set kind = excluded.kind, parent_id = excluded.parent_id, name = excluded.name, url = excluded.url,
       version = case when excluded.version is null and n.asked_in is not null then n.version else excluded.version end,
       modified_at = case when excluded.version is null and n.asked_in is not null then coalesce(excluded.modified_at, n.modified_at) else excluded.modified_at end, media_type = excluded.media_type, size_bytes = excluded.size_bytes, listing = excluded.listing, labelled_in = coalesce(excluded.labelled_in, n.labelled_in), state_words = excluded.state_words,
-      owner_ref = excluded.owner_ref, owner_name = excluded.owner_name, made_at = coalesce(excluded.made_at, n.made_at),
+      owner_ref = excluded.owner_ref, owner_name = excluded.owner_name, labels = excluded.labels, made_at = coalesce(excluded.made_at, n.made_at),
       asked_in = case when excluded.asked_in is not null or (n.asked_in is not null and n.version = excluded.version) then excluded.listing else n.asked_in end
     where n.listing <= excluded.listing`
 }
@@ -130,6 +132,23 @@ export async function labelNodes(tx: OrgTx, sourceId: string, listing: string, i
   await tx.named('knowledge.nodes.label')`
     update knowledge_source_nodes set labelled_in = listing
     where org_id = ${tx.orgId} and source_id = ${sourceId} and listing = ${listing} and kind = 'page' and node_id in (select jsonb_array_elements_text((${{ ids }}::jsonb) -> 'ids'))`
+}
+
+/**
+ * SRC-15, for a list that tells the labels after the pages. `null`: they are being told from now on, so a page that nothing
+ * is said of has none.
+ */
+export async function markNodes(tx: OrgTx, sourceId: string, listing: string, marks: ReadonlyArray<{ id: string; label: string }> | null): Promise<void> {
+  if (marks === null) {
+    await tx.named('knowledge.nodes.unmark')`
+      update knowledge_source_nodes set labels = '{}' where org_id = ${tx.orgId} and source_id = ${sourceId} and listing = ${listing} and kind = 'page' and labels is distinct from '{}'`
+    return
+  }
+  if (marks.length === 0) return
+  await tx.named('knowledge.nodes.mark')`
+    update knowledge_source_nodes n set labels = array(select distinct l from unnest(coalesce(n.labels, '{}') || g.labels) l order by l)
+    from (select r.id, array_agg(r.label) as labels from jsonb_to_recordset((${{ rows: marks }}::jsonb) -> 'rows') as r (id text, label text) group by r.id) g
+    where n.org_id = ${tx.orgId} and n.source_id = ${sourceId} and n.listing = ${listing} and n.kind = 'page' and n.node_id = g.id`
 }
 
 /** Which of these nodes the listing has already. */
@@ -259,6 +278,8 @@ export interface ChosenNode {
   sizeBytes: number | null
   folders: string[]
   stateWords: string[] | null
+  /** SRC-15: the page's confidentiality labels, also of a file attached to it; null: nobody could say. */
+  labels: string[] | null
   /** The page's; a file attached to it has the same. */
   ownerRef: string | null
   ownerName: string | null
@@ -276,10 +297,10 @@ export interface ChosenNode {
 export async function chosenNodes(tx: OrgTx, sourceId: string, after: string, limit: number): Promise<ChosenNode[]> {
   const rows = await tx.named('knowledge.nodes.out')<Omit<ChosenNode, 'page'> & { pageId: string | null; pageName: string | null }>`
     select n.node_id as id, n.kind, n.name, n.url, n.version, n.modified_at as "modifiedAt", n.media_type as "mediaType", n.size_bytes::float8 as "sizeBytes",
-      coalesce(p.folders, n.folders) as folders, n.state_words as "stateWords", coalesce(n.owner_ref, p.owner_ref) as "ownerRef", coalesce(n.owner_name, p.owner_name) as "ownerName", p.node_id as "pageId", p.name as "pageName"
+      coalesce(p.folders, n.folders) as folders, n.state_words as "stateWords", coalesce(n.owner_ref, p.owner_ref) as "ownerRef", coalesce(n.owner_name, p.owner_name) as "ownerName", case when n.kind = 'attachment' then p.labels else n.labels end as labels, p.node_id as "pageId", p.name as "pageName"
     from knowledge_source_nodes n
       left join lateral (
-        select u.node_id, u.name, u.folders, u.owner_ref, u.owner_name from knowledge_source_nodes u
+        select u.node_id, u.name, u.folders, u.owner_ref, u.owner_name, u.labels from knowledge_source_nodes u
         where n.kind = 'attachment' and u.org_id = n.org_id and u.source_id = n.source_id and u.node_id = n.parent_id and u.kind = 'page' and u.chosen limit 1
       ) p on true
     where n.org_id = ${tx.orgId} and n.source_id = ${sourceId} and n.node_id > ${after} and ((n.kind = 'page' and n.chosen) or p.node_id is not null)

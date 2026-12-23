@@ -40,9 +40,14 @@ describe('the request', () => {
     expect(await file.blob.text()).toBe('# Ledger: System design\n')
     expect(file.fileName).toBe('led-design.md')
     await fetchCombined(c, { orgId: ORG_ID, projectId: PROJECT_ID, projectKey: 'LED', module: 'requirements', specIds: [A, B] })
+    // SCP-10: the text of one variant; without a choice the address is as before
+    await fetchCombined(c, { orgId: ORG_ID, projectId: PROJECT_ID, projectKey: 'LED', module: 'product', variant: ['DE', 'PRO'] })
+    await fetchCombined(c, { orgId: ORG_ID, projectId: PROJECT_ID, projectKey: 'LED', module: 'product', variant: [] })
     expect(paths).toEqual([
       `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/download/combined?module=design`,
       `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/download/combined?module=requirements&specIds=${A}%2C${B}`,
+      `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/download/combined?module=product&variant=DE%2CPRO`,
+      `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/download/combined?module=product`,
     ])
   })
 

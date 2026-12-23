@@ -338,6 +338,12 @@
   "knowledge_list_readers": {
     "optional": true
   },
+  "knowledge_mail_addresses": {
+    "optional": true
+  },
+  "knowledge_mails": {
+    "optional": true
+  },
   "knowledge_never_copied": {
     "optional": true
   },
@@ -347,6 +353,12 @@
   "knowledge_parts": {
     "optional": true,
     "counts": false
+  },
+  "knowledge_label_settings": {
+    "optional": true
+  },
+  "knowledge_labels": {
+    "optional": true
   },
   "knowledge_picture_descriptions": {
     "optional": true
@@ -910,6 +922,9 @@
     "optional": true
   },
   "spec_project_repositories": {
+    "optional": true
+  },
+  "spec_project_variants": {
     "optional": true
   },
   "spec_projects": {

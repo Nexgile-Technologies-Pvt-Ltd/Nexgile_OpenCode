@@ -10,6 +10,8 @@
  * 1. `pages`: every current page of the space (no drafts, archived or trashed ones), with what it is below. Both products
  *    give these lists with a cursor, so a page that goes away while they are read does not hide another.
  * 2. `labels` (Cloud, with a label): which of them carry it. Data Center says it in the first step.
+ *    `marks` (Cloud, SRC-15): the space's labels, and for each that says how confidential a page is, the pages with it. A
+ *    label is set without a new version of the page, and no list of pages names any.
  * 3. `choose`: the tree is complete. Before anything is dropped, the space is asked for once more: one that was closed to
  *    us meanwhile gives empty lists, and its copies must not all count as withdrawn.
  * 4. `files` (Cloud): the attached files, of each chosen page when they are few, else of all pages the account reads.
@@ -32,8 +34,9 @@ import type { ConnectionDeps } from '../connections/service.ts'
 import { listOf, momentOf, namedFile, openSourceConnection, recordOf, textOf, type Json, type SourceConnection } from './connection-reader.ts'
 import { ConnectorError, type CallOptions, type KnowledgeConnector, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type SyncedSource, type WentAway } from './connector.ts'
 import { ConfluenceReaders } from './confluence-readers.ts'
+import { confluenceLabelCounts, countingOf } from '../labels/found.ts'
 import type { ReadersAsked, ReadersFound, ReadersKnown } from './readers.ts'
-import { chooseNodes, chosenAmong, chosenNodes, chosenPages, dropOldAttachments, knownNodes, labelNodes, nodeOf, pageAddresses, storeNodes, type ChosenNode, type NodeChoice, type SourceNode } from './source-nodes.ts'
+import { chooseNodes, chosenAmong, chosenNodes, chosenPages, dropOldAttachments, knownNodes, labelNodes, markNodes, nodeOf, pageAddresses, storeNodes, type ChosenNode, type NodeChoice, type SourceNode } from './source-nodes.ts'
 import { systemOf } from '../../specs/publishing/store.ts'
 import { confluenceVersions } from './versions.ts'
 
@@ -53,6 +56,8 @@ export type ConfluenceSettings = z.infer<typeof ConfluenceSettings>
 /** Up to this many chosen pages, the attached files are asked for page by page. */
 const FILES_PAGE_BY_PAGE = 250
 const PAGES_PER_FILES_STEP = 50
+/** SRC-15: labels of a space whose pages one step asks for. */
+const LABELS_PER_STEP = 50
 const OUT_BATCH = 500
 /** Calls at the same time within one step. */
 const AT_ONCE = 4
@@ -64,6 +69,8 @@ type Step =
   | { at: 'pages'; next: string | null }
   /** `id`: the label's, once it is known; `looked`: it was looked up by name in this listing. */
   | { at: 'labels'; id: string | null; looked: boolean; next: string | null }
+  /** SRC-15: `next`: of the list of the space's labels. */
+  | { at: 'marks'; next: string | null }
   | { at: 'choose' }
   | { at: 'files'; next: string | null }
   | { at: 'files_of'; after: string }
@@ -76,6 +83,8 @@ interface PageBody {
   modifiedAt: Date | null
   /** REG-3: its status (Cloud) or its labels (Data Center); absent when the account may not see that. */
   stateWords?: string[]
+  /** SRC-15: Data Center: its labels. */
+  labels?: string[]
 }
 
 /** What Cloud and Data Center do each in their own way. */
@@ -86,7 +95,9 @@ interface Product {
   pages(next: string | null, listing: string): Promise<{ nodes: SourceNode[]; next: string | null }>
   /** Cloud: the steps between the pages and the tree, and between the tree and the end. */
   steps?: {
-    labels(step: Extract<Step, { at: 'labels' }>): Promise<{ ids: string[]; next: Step }>
+    labels(step: Extract<Step, { at: 'labels' }>): Promise<{ ids: string[]; next: Step | null }>
+    /** Which pages carry the labels of one answer that `counts`; null: the account may not see labels. */
+    marks(next: string | null, counts: (label: string) => boolean): Promise<{ marks: Array<{ id: string; label: string }>; next: string | null } | null>
     files(next: string | null): Promise<{ nodes: SourceNode[]; next: string | null }>
     filesOf(pageId: string): Promise<SourceNode[]>
   }
@@ -197,13 +208,32 @@ function confluenceCloud(connection: SourceConnection, settings: ConfluenceSetti
           const answer = recordOf(await get(step.next ?? '/api/v2/labels?prefix=global&limit=250'))
           const id = textOf(listOf(answer.results).find((l) => isGlobalLabel(l, settings.label!.name))?.id)
           const next = nextV2(answer)
-          return { ids: [], next: id ? { at: 'labels', id, looked: true, next: null } : next ? { ...step, next } : { at: 'choose' } }
+          return { ids: [], next: id ? { at: 'labels', id, looked: true, next: null } : next ? { ...step, next } : null }
         }
         const answer = await get(step.next ?? `/api/v2/labels/${encodeURIComponent(step.id)}/pages?space-id=${spaceId}&limit=250`)
         // a label that nothing carries any more can come back with another id
-        if (!answer) return { ids: [], next: step.looked ? { at: 'choose' } : { at: 'labels', id: null, looked: true, next: null } }
+        if (!answer) return { ids: [], next: step.looked ? null : { at: 'labels', id: null, looked: true, next: null } }
         const next = nextV2(answer)
-        return { ids: listOf(answer.results).map((p) => textOf(p.id)).filter((id) => id !== null), next: next ? { ...step, next } : { at: 'choose' } }
+        return { ids: listOf(answer.results).map((p) => textOf(p.id)).filter((id) => id !== null), next: next ? { ...step, next } : null }
+      },
+      async marks(next, counts) {
+        const answer = await connection.getIfAllowed(next ?? `/api/v2/spaces/${spaceId}/content/labels?limit=${LABELS_PER_STEP}`, opts)
+        if (!answer) return null
+        const labels = listOf(answer.results).flatMap((l) => {
+          const [id, name] = [textOf(l.id), textOf(l.name)]
+          return id && name && isGlobalLabel(l, name) && counts(name) ? [{ id, name }] : []
+        })
+        const marks = await eachOf(labels, async ({ id, name }) => {
+          const pages: string[] = []
+          for (let more: string | null = `/api/v2/labels/${encodeURIComponent(id)}/pages?space-id=${spaceId}&limit=250`; more; ) {
+            // one that nothing carries any more is not there
+            const found: Json = recordOf(await get(more))
+            pages.push(...listOf(found.results).map((p) => textOf(p.id)).filter((page) => page !== null))
+            more = nextV2(found)
+          }
+          return pages.map((page) => ({ id: page, label: name }))
+        })
+        return { marks: marks.flat(), next: nextV2(answer) }
       },
       async files(next) {
         const answer = recordOf(await get(next ?? '/api/v2/attachments?status=current&limit=250'))
@@ -277,7 +307,7 @@ function dataCenterAttachment(base: string, pageId: string, a: Json): SourceNode
   }
 }
 
-function confluenceDataCenter(connection: SourceConnection, settings: ConfluenceSettings, opts: CallOptions): Product {
+function confluenceDataCenter(connection: SourceConnection, settings: ConfluenceSettings, counts: ((label: string) => boolean) | null, opts: CallOptions): Product {
   const get: Get = (path) => connection.get(path, opts)
   const base = connection.session.config.address!
   const { key } = settings.space
@@ -318,6 +348,7 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
             labelled: settings.label !== undefined && listOf(recordOf(recordOf(p.metadata).labels).results).some((l) => isGlobalLabel(l, settings.label!.name)),
             // a label is set without a new version of the page, so the list has to say it
             stateWords: labelsOf(p),
+            ...(counts ? { labels: labelsOf(p).filter(counts) } : {}),
             // no page has an owner here: who made it is whom people ask, by name, because no address is told
             owner: { ref: null, name: textOf(recordOf(recordOf(p.history).createdBy).displayName) },
           },
@@ -330,7 +361,7 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
       const p = await get(`/rest/api/content/${encodeURIComponent(id)}?status=current&expand=body.storage,version,metadata.labels`)
       if (!p || p.status !== 'current') return null
       const version = recordOf(p.version)
-      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.when), stateWords: labelsOf(p) }
+      return { ...bodyOf(p.title, recordOf(recordOf(p.body).storage).value, version.number, version.when), stateWords: labelsOf(p), labels: labelsOf(p) }
     },
     async file(id) {
       // the address of its bytes, which has its version in it
@@ -350,9 +381,11 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
 
 // ── the connector ────────────────────────────────────────────────────────────
 
+const labelled = (names: readonly string[]) => names.map((name) => ({ origin: 'confluence' as const, name }))
+
 function itemOf(node: ChosenNode, owners: boolean): SourceItem {
   const owner = node.ownerRef || node.ownerName ? { ref: node.ownerRef, name: node.ownerName } : null
-  const common = { externalId: node.id, folderPath: node.folders, url: node.url, version: node.version, modifiedAt: node.modifiedAt, ...(owners ? { owner } : {}) }
+  const common = { externalId: node.id, folderPath: node.folders, url: node.url, version: node.version, modifiedAt: node.modifiedAt, ...(owners ? { owner } : {}), ...(node.labels ? { labels: labelled(node.labels) } : {}) }
   if (node.kind === 'page' || !node.page) return { ...common, name: `${node.name}.html`, contentType: 'text/html', sizeBytes: null, ...(node.stateWords ? { stateWords: node.stateWords } : {}) }
   const file = namedFile(node.name, node.mediaType)
   return { ...common, name: `${node.page.name} - ${file.name}`, contentType: file.contentType, sizeBytes: node.sizeBytes, attachedTo: node.page.id }
@@ -381,10 +414,11 @@ class ConfluenceReader implements SourceReader {
     return this.who.of(items, known, signal, wide)
   }
 
-  private product(opts: CallOptions): Product {
+  /** `counts`: which labels say how confidential a page is; null: nobody asks for them. */
+  private product(opts: CallOptions, counts: ((label: string) => boolean) | null = null): Product {
     return this.kind === 'confluence_cloud'
       ? confluenceCloud(this.connection, this.settings, (listing, ids) => this.stored('known', (tx) => knownNodes(tx, this.source.sourceId, listing, ids)), opts)
-      : confluenceDataCenter(this.connection, this.settings, opts)
+      : confluenceDataCenter(this.connection, this.settings, counts, opts)
   }
 
   private stored<T>(what: string, work: (tx: OrgTx) => Promise<T>): Promise<T> {
@@ -394,12 +428,15 @@ class ConfluenceReader implements SourceReader {
   async changes(marker: string | null, opts: ListOptions): Promise<SourcePage> {
     const step: Step = marker === null ? { at: 'pages', next: null } : JSON.parse(marker)
     if (step.at === 'out') return this.out(opts.runId, step.after)
-    return { items: [], marker: JSON.stringify(await this.listed(opts.runId, step, this.product(opts))), more: true }
+    const counting = await this.stored('counting', countingOf)
+    const counts = counting.on ? (name: string) => confluenceLabelCounts(counting, name) : null
+    return { items: [], marker: JSON.stringify(await this.listed(opts.runId, step, this.product(opts, counts), counts)), more: true }
   }
 
   /** One step before the end; the next one. */
-  private async listed(listing: string, step: Exclude<Step, { at: 'out' }>, product: Product): Promise<Step> {
+  private async listed(listing: string, step: Exclude<Step, { at: 'out' }>, product: Product, counts: ((label: string) => boolean) | null): Promise<Step> {
     const { sourceId } = this.source
+    const beforeChoice: Step = product.steps && counts ? { at: 'marks', next: null } : { at: 'choose' }
     const store = (nodes: readonly SourceNode[]) => this.stored('store', (tx) => storeNodes(tx, sourceId, listing, nodes))
     switch (step.at) {
       case 'pages': {
@@ -408,12 +445,21 @@ class ConfluenceReader implements SourceReader {
         await store(nodes)
         if (next) return { at: 'pages', next }
         const { label } = this.settings
-        return label && product.steps ? { at: 'labels', id: label.id ?? null, looked: label.id === undefined, next: null } : { at: 'choose' }
+        return label && product.steps ? { at: 'labels', id: label.id ?? null, looked: label.id === undefined, next: null } : beforeChoice
       }
       case 'labels': {
         const { ids, next } = await product.steps!.labels(step)
         await this.stored('label', (tx) => labelNodes(tx, sourceId, listing, ids))
-        return next
+        return next ?? beforeChoice
+      }
+      case 'marks': {
+        const found = counts && (await product.steps!.marks(step.next, counts))
+        if (!found) return { at: 'choose' }
+        await this.stored('mark', async (tx) => {
+          if (step.next === null) await markNodes(tx, sourceId, listing, null)
+          await markNodes(tx, sourceId, listing, found.marks)
+        })
+        return found.next ? { at: 'marks', next: found.next } : { at: 'choose' }
       }
       case 'choose': {
         if (!(await product.readsSpace())) throw new ConnectorError('unauthorized')
@@ -454,7 +500,7 @@ class ConfluenceReader implements SourceReader {
     const page = await product.page(item.externalId)
     if (!page) throw new ConnectorError('not_found')
     const storage = withPageAddresses(page.storage, await this.addresses(linkedPages(page.storage), product))
-    return { body: new Blob([storageDocument(page.title, storage)]).stream(), version: page.version, modifiedAt: page.modifiedAt, ...(page.stateWords ? { stateWords: page.stateWords } : {}) }
+    return { body: new Blob([storageDocument(page.title, storage)]).stream(), version: page.version, modifiedAt: page.modifiedAt, ...(page.stateWords ? { stateWords: page.stateWords } : {}), ...(page.labels ? { labels: labelled(page.labels) } : {}) }
   }
 
   /**

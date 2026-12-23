@@ -15,12 +15,12 @@
  * even forced row-level security and isolation bugs would stay hidden; `DATABASE_SYSTEM_URL` may be left unset.
  */
 import { SQL } from 'bun'
-import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader, type ListenOptions, type OrgTx, type SystemTask, type Tx, type TxOptions } from './db.ts'
+import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type OrgTx, type SystemTask, type Tx, type TxOptions } from './db.ts'
 import { DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { createListener } from './listen.ts'
 import { PoolGate } from './pool-gate.ts'
-import { currentReader } from './reader.ts'
+import { currentModel, currentReader } from './reader.ts'
 import { createFragmentTag, createSqlTag, QUERY_NAME } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
@@ -55,6 +55,14 @@ function readerSetting(reader: FileReader): string {
   if (typeof reader === 'string') return reader === 'platform' ? reader : ''
   assertUuid('userId', reader.userId)
   return reader.userId
+}
+
+/** `ModelReader` as the setting `app.model` has it. */
+const MODEL_READER = /^[a-z0-9-]{1,60}$/
+function modelSetting(model: ModelReader | null): string {
+  if (model === null) return ''
+  if (!MODEL_READER.test(model)) throw new TypeError('db: not a model reader')
+  return model
 }
 
 /** True when the URL's user is a PostgreSQL superuser. Throws DbUnavailableError when the server cannot be reached. */
@@ -99,8 +107,9 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     fragment: createFragmentTag(raw),
   })
 
-  const orgTx = (raw: SQL, name: string, orgId: string, reader?: FileReader, areasOf?: string): OrgTx => {
+  const orgTx = (raw: SQL, name: string, orgId: string, reader?: FileReader, areasOf?: string, model: ModelReader | null = null): OrgTx => {
     let current = reader ?? 'nobody'
+    let currentlyFor = model
     // `nobody` that was named stays: a service token's transaction opens no file for the person who made the token
     let held = reader === 'nobody'
     const readAs = async (next: FileReader) => {
@@ -130,6 +139,25 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
           if (!isSame) await readAs(before).catch(() => {})
         }
       },
+      get model() {
+        return currentlyFor
+      },
+      async readForModel(next, fn) {
+        const before = currentlyFor
+        if (next === before) return fn()
+        const readFor = async (to: ModelReader | null) => {
+          await raw`select set_config('app.model', ${modelSetting(to)}, true)`
+          currentlyFor = to
+        }
+        await readFor(next)
+        try {
+          return await fn()
+        } finally {
+          currentlyFor = before
+          // as `readFilesAs`
+          await readFor(before).catch(() => {})
+        }
+      },
     }
   }
 
@@ -139,11 +167,13 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     reader?: FileReader
     /** SGN-7: whose parts of a project the transaction keeps to, where `userId` does not say it (`app.reader_id`). */
     partsOf?: string
+    /** SRC-15: the model that gets what the transaction reads (`app.model`). */
+    model?: ModelReader | null
     guest?: { orgId: string; userId: string }
     isServiceToken?: boolean
   }
 
-  async function run<T>(pool: SQL, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', guest, isServiceToken }: RunAs, fn: (raw: SQL) => Promise<T>): Promise<T> {
+  async function run<T>(pool: SQL, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, guest, isServiceToken }: RunAs, fn: (raw: SQL) => Promise<T>): Promise<T> {
     if (closed) throw new DbUnavailableError('connection', 'The database client is closed', name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
@@ -151,7 +181,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       // Boxed: Bun's begin() treats an array returned by the callback as queries to await and rebuilds it, which
       // would drop a result's `count`.
       const box = (await pool.begin(async (raw) => {
-        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`
+        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`
         if (guest) await raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`
         if (isServiceToken) await raw`select set_config('app.service_token', 'on', true)`
         return { value: await fn(raw) }
@@ -171,14 +201,15 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       const name = opts.name ?? 'tx'
       const files = opts.files ?? (opts.userId ? { userId: opts.userId } : undefined)
       const reader = currentReader()
+      const model = currentModel()
       const person = opts.userId ?? reader?.userId
       const areas = person !== undefined && opts.isServiceToken !== true && (opts.areas ?? (reader?.areas === true && reader.userId === person))
       return run(
         appSql,
         appGate,
         name,
-        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, isServiceToken: opts.isServiceToken },
-        (raw) => fn(orgTx(raw, name, orgId, files, areas ? person : undefined)),
+        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, isServiceToken: opts.isServiceToken },
+        (raw) => fn(orgTx(raw, name, orgId, files, areas ? person : undefined, model)),
       )
     },
     withGuest(orgId, userId, fn, opts: TxOptions = {}) {

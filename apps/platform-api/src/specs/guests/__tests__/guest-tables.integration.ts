@@ -26,6 +26,8 @@ const WITHOUT: Record<string, string> = {
   activity_events: 'what happened in the organisation: written by a guest\'s changes too, read by its owners and admins',
   audit_events: 'the audit log: written by a guest\'s changes too, read by the organisation\'s owners and admins',
   email_outbox: 'emails to send: written in the transaction of what they tell of, read by the job that sends them',
+  knowledge_labels: 'names and rules of confidentiality labels (SRC-15): a file the guest sees names its labels, and they decide what its agent may read; no route open to a guest lists them',
+  knowledge_label_settings: 'the rule for labels nobody decided on, and whether every label of Confluence counts: the same',
   jobs: 'work to do: written in the transaction that asks for it, read by the worker',
   notifications: 'told in the transaction of what happened; the inbox reads the caller\'s own, by user',
   objects: 'stored files by address: read with the attachment or knowledge file that the guest sees',

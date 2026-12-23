@@ -1356,6 +1356,23 @@ function scopeFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoO
   }
 }
 
+/** SCP-10: the variants of A's project: names that can be A's customers. */
+function variantFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const dimensions = [{ name: 'A secret dimension', variants: [{ code: 'SECRET', name: 'A secret customer' }] }]
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => tx.named('test.variants')`insert into spec_project_variants (org_id, project_id, dimensions) values (${tx.orgId}, ${p.projectId}, (${{ v: dimensions }}::jsonb) -> 'v')`,
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make(p, ctx)
+      return { input, ids: [...p.ids, 'A secret dimension', 'A secret customer'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SCP-6: a question set of A's project with its editor and somebody outside, not sent yet or sent. */
 function questionSetFixture(
   state: 'draft' | 'open',
@@ -2711,6 +2728,19 @@ function knowledgeFixture(make: (f: { projectId: string; documentId: string; fil
   }
 }
 
+/** SRC-15: a fixture of a route on A's confidentiality labels: one of A's own, on no file yet. */
+function knowledgeLabelFixture(make: (l: { labelId: string; fileId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }, named = false): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aKnowledgeFile(ctx)
+      const l = { labelId: Bun.randomUUIDv7(), fileId: f.fileId }
+      await ctx.world.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule, added) values (${l.labelId}, ${A(ctx)}, ${`a-secret-label-${++n}`}, 'own', 'search_only', true)`
+      // With B's organisation, a route that names no label and no file is B's own: only the others have a mixed request.
+      return { input: make(l, A(ctx)), ids: [...f.ids, l.labelId], ...(named ? { mixed: make(l, B(ctx)) } : {}) }
+    },
+  }
+}
+
 /** SRC-19: a fixture of a route on what A removed: a file's row in the report, with a document of A that still quotes it. */
 function removalFixture(make: (r: { removalId: string }, orgId: string) => { params: Record<string, string> }): IsolationFixture {
   return {
@@ -3039,6 +3069,19 @@ function sharedSourceFixture(make: (s: { sourceId: string; projectId: string }, 
       await ctx.world.t.admin`insert into knowledge_source_projects (org_id, source_id, project_id, shared_by) values (${A(ctx)}, ${s.sourceId}, ${s.projectId}, ${ctx.members.A.owner.userId})`
       await ctx.world.t.admin`insert into knowledge_source_asks (org_id, project_id, note, asked_by) values (${A(ctx)}, ${s.projectId}, ${note}, ${ctx.members.A.owner.userId})`
       return { input: make(s, A(ctx)), ids: [...s.ids, ...c.ids, s.projectId, note], mixed: make(s, B(ctx)) }
+    },
+  }
+}
+
+/** SRC-13: a project of A with an address for forwarded emails. */
+function mailAddressFixture(over: { body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aKnowledgeSource(ctx)
+      const localPart = `sec-asecret${String(++n).padStart(6, '0')}`
+      await ctx.world.t.admin`insert into knowledge_mail_addresses (org_id, project_id, local_part, created_by) values (${A(ctx)}, ${s.projectId}, ${localPart}, ${ctx.members.A.owner.userId})`
+      const input = (orgId: string) => ({ params: { orgId, projectId: s.projectId }, ...over })
+      return { input: input(A(ctx)), ids: [...s.ids, s.projectId, localPart], mixed: input(B(ctx)) }
     },
   }
 }
@@ -3407,6 +3450,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     exempt: "Figma's webhook: carries the passcode of the one file it belongs to and takes no organisation id; an unknown id, a wrong passcode and none all answer 401 (specs/frames/__tests__/frames.integration.ts)",
     // the passcode is in the message, so one without a body is no message (400)
     signedOut: { request: { params: { hookId: '00000000-0000-7000-8000-000000000000' }, body: {} }, status: 401, code: 'unauthenticated' },
+  },
+  'webhooks.mail': {
+    exempt: "Emails to the addresses of projects: our mail service hands them in with a secret of the deployment and names no organisation; without the secret it answers 401, and who sent an email decides whether it is taken (knowledge/mail/__tests__/knowledge-mail.integration.ts)",
   },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
@@ -4379,6 +4425,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.scope.cut': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'undo', of: { specId: p.specId } } })),
   'specs.scope.setSettings': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { days: { S: 1, M: 2, L: 3 }, mustShare: 10 } })),
   'specs.scope.document': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  // SCP-10: the variants of A's project (B gets 404 for it)
+  'specs.variants.get': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.variants.put': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { dimensions: [{ name: 'Written by B', variants: [{ code: 'B', name: 'Written by B' }] }], version: 1 } })),
+  'specs.variants.state': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // SCP-1: A's list of demands, its sections and its demands
   'specs.demandLists.list': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.demandLists.create': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Written by B', kind: 'tender', fileIds: [crypto.randomUUID()] } })),
@@ -4635,6 +4685,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.copies.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'counts' } })),
   'specs.knowledge.state.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { state: 'draft' } })),
   'specs.knowledge.trust.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { level: 'conversation' } })),
+  // SRC-15: A's confidentiality labels, their rules, and the label of A's file
+  'specs.knowledgeLabels.list': knowledgeLabelFixture((l, orgId) => ({ params: { orgId } })),
+  'specs.knowledgeLabels.create': knowledgeLabelFixture((l, orgId) => ({ params: { orgId }, body: { name: 'Made by B', origin: 'own', rule: 'allow' } })),
+  'specs.knowledgeLabels.update': knowledgeLabelFixture((l, orgId) => ({ params: { orgId, labelId: l.labelId }, body: { rule: 'allow' } }), true),
+  'specs.knowledgeLabels.delete': knowledgeLabelFixture((l, orgId) => ({ params: { orgId, labelId: l.labelId } }), true),
+  'specs.knowledgeLabels.settings': knowledgeLabelFixture((l, orgId) => ({ params: { orgId }, body: { defaultRule: 'allow' } })),
+  'specs.knowledgeLabels.setOnFile': knowledgeLabelFixture((l, orgId) => ({ params: { orgId, fileId: l.fileId }, body: { labelId: l.labelId } }), true),
   'specs.knowledge.owner.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { owner: { label: 'Named by B' } } })),
   'specs.knowledge.validity.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { validity: { from: null, to: '2027-06-30' } } })),
   'specs.knowledge.withdrawal.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { withdrawn: { reason: 'archived' } } })),
@@ -4707,6 +4764,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeShared.projects.change': sharedSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId }, body: { only: false } })),
   'specs.knowledgeShared.asks': { setup: async (ctx) => { const { input, ids } = await sharedSourceFixture((_s, orgId) => ({ params: { orgId } })).setup!(ctx); return { input, ids } } },
   'specs.knowledgeShared.ask': sharedSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId }, body: { note: 'the policies' } })),
+  // SRC-13: the address of A's project for forwarded emails
+  'specs.knowledgeMail.get': mailAddressFixture(),
+  'specs.knowledgeMail.make': mailAddressFixture({ body: {} }),
+  'specs.knowledgeMail.remove': mailAddressFixture(),
   'specs.knowledgeShared.dropAsk': sharedSourceFixture((s, orgId) => ({ params: { orgId, projectId: s.projectId } })),
   // SRC-19: A's file, which a member of B wants gone, and the report of what A removed
   'specs.knowledgeRemovals.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),

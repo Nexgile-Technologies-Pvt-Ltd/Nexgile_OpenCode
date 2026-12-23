@@ -1563,7 +1563,7 @@ approval), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
 ### Who calls an API (IMP-4)
 
-`src/specs/api-callers/`, migration `0331_api_callers.sql`, guides [docs/specs/api-callers.md](../../docs/specs/api-callers.md) and
+`src/specs/api-callers/`, migration `0335_api_callers.sql`, guides [docs/specs/api-callers.md](../../docs/specs/api-callers.md) and
 [docs/specs/export-api-logs.md](../../docs/specs/export-api-logs.md) (shown at `/guides/api-logs`), kill switch `specs.api_callers`.
 
 | Method and path | Route id | Action |
@@ -4433,6 +4433,27 @@ each role are asked, their answers side by side, and what becomes of them
 - A suggested requirement goes through `proposeBlockSuggestion` and has the people as its source.
 - **Events**: `question_set.changed` for the project; activity and audit log hold ids and counts, never words or addresses.
 
+## Variants of a text
+
+`src/specs/variants/` (SCP-10, #1061; migration `0331_spec_variants.sql`): one text with differences for each country, customer or
+edition ([docs/specs/variants.md](../../docs/specs/variants.md)). The table `spec_project_variants` holds only which variants a
+project has. What is for which one is written in the documents, in two lines that `@nexgile/spec-model/variant-marks` reads.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/variants` | `specs.document.read` | `enabled` is the kill switch `specs.variants`; an empty list for somebody with a part of the project |
+| `PUT …/variants` | `specs.document.edit` | The whole list with its `version`; 409 `version_conflict` with the list as it is now |
+| `GET …/variants/state` | `specs.document.read` | Worked out at each read; 60 a minute a person |
+
+- **The text of one variant** is never kept. `chosenVariant` (`store.ts`) reads the list and gives a function that makes it from
+  a document's Markdown; a document's download, the combined file, Word and PDF files and `read_spec_document` all use it.
+- **Codes from outside** are written as the project writes them (`chooseVariant`, `markOf`), or refused: 400 `validation_failed`,
+  and 422 `invalid_test_case` where a test case names one.
+- **Tests**: `test_cases.variant_mark` and `test_runs.variant` (`src/testing/`). A run for a variant takes only cases that are for
+  it (`isFor`); what it leaves out is in `skipped` as `other_variant`.
+- **Copies** (`copies.ts`, the tool `suggest_from_copy`): `@nexgile/spec-model/variant-copies` compares, the agent judges, and
+  what it chose becomes suggestions in the common document through the same way as `suggest_spec_change`.
+
 ## Terms
 
 `src/specs/terms.ts` (DSI-4, #1098): one word for one thing, a list for each project and one for the organisation, which
@@ -4663,6 +4684,25 @@ anyone else gets 404, signed out 401.
   `details.reason` `level_needs_admin`. The level travels as an attribute of the data tag (`knowledgeTrustAttrs` of `@nexgile/spec-model`)
   or in front of a tool's text, never inside what the file says, with one rule in the prompt (`KNOWLEDGE_TRUST_RULES`). Kill switch:
   `specs.knowledge_trust`.
+- **Confidentiality labels** (`labels/`, SRC-15, migrations `0333_knowledge_labels.sql` and `0334_knowledge_labels_index.sql`,
+  [confidentiality-labels.md](../../docs/specs/confidentiality-labels.md) for people). A label takes a file away from a model, and never gives one.
+  - *One place decides*: the policy `kept_from_model` in the database. **Whoever reads for a model reads inside
+    `tx.readForModel(model, …)`** (`packages/db/src/reader.ts`): the id of an AI connection, `nexgile`, or `UNKNOWN_MODEL`. The tools of the MCP server do it
+    in `mcp/tools/define.ts` with the model of the session's token (`oauth_tokens.agent_model`), so a new tool does it too. Code that
+    builds a prompt has to do it itself (`specs/agent-chat/turns.ts`, `specs/agent-jobs/dispatcher.ts`, `agent-context.ts`). Without it a query
+    reads as for a person.
+  - *Which labels a file has*: `found.ts` turns what a source or a file says into rows of `knowledge_labels`; `inside.ts` reads Microsoft's
+    labels out of a file's bytes; `names.ts` says which labels of a wiki speak of confidentiality. A connector hands them on as `labels`
+    of an original.
+  - *Do not copy* (`contents.ts`): the file stays as a refused row without text, bytes, versions or quotes, as after a deletion for legal
+    reasons but without its list of hashes. The job `knowledge.label_contents` does it after a rule changed.
+  - *What was kept* (`kept.ts`, `mcp/kept-files.ts`): the ids of the files an answer or a job did not get. The API answers their number alone.
+  - *An answer's memory*: `turns.ts` asks the runner for a new session (`fresh`) when the last one read a file that is kept now, and
+    leaves out what such an answer said.
+  - *Routes* (`routes.ts`): `specs.knowledgeLabels.*`. A change that removes contents answers 409 `conflict` with `reason: takes_contents` and `files` until
+    the request says that number (`takesContentsOf`).
+  - Switch `specs.knowledge_labels` (default on): off, no label is read or given; the rules in place still hold. Tests:
+    `labels/__tests__/labels.integration.ts`, and `__tests__/knowledge-access.integration.ts` asks **every tool** about a labelled file.
 - **Words that agents do not get** (`left-out/`, SRC-16). The converters put two marks around words that nobody who opens the file sees
   (`convert/unseen.ts` and `*-unseen.ts`: the colour of what is behind them, under two points, hidden in Word), and only where both colours are
   known. `leaveOutFor` (`leave-out.ts`), after the checks for secrets and personal data, takes these out, and each line or cell that
@@ -4797,6 +4837,16 @@ anyone else gets 404, signed out 401.
   version (`speakers.ts`), `specs.knowledge.recording.*` downloads and deletes a kept recording, `orgs.keepRecordings.*` is the
   organisation's setting (`settings.specs.keepRecordings`). `__tests__/speech-models.test.ts` hears a real recording where
   `bun run models:fetch-speech` was run; the other tests use made-up models (`__tests__/meeting.ts`).
+- **Forwarded emails** (`mail/`, SRC-13, [ADR 0030](../../docs/adr/0030-incoming-mail.md)), behind the flag `specs.knowledge_mail` and
+  the settings `PLATFORM_INBOUND_MAIL_DOMAIN` and `_SECRET`. `specs.knowledgeMail.get|make|remove` is the address of a project
+  (`address.ts`, migration `0332_knowledge_mail.sql`): whoever may add files makes the first one, `knowledge.decide` changes it.
+  `webhooks.mail` takes the raw email from our mail Worker (`infra/cloudflare/worker/mail.ts`) and answers `{ taken }`, never why not.
+  `sender.ts` says who sent it, from the field that Cloudflare writes on top and nothing below it; `receive.ts` asks whether that
+  person may add files there now, stores the email through the same service as an upload, in the folder that `folder_id` names, with
+  the trust level `conversation` and the email's own date, and keeps a digest of its id for 7 days. `ingest.ts` then makes the attached
+  files as for any `.eml`.
+- **Quoted replies once** (`convert/quotes.ts`, SRC-13): a quote whose every sentence stands elsewhere in the conversation becomes
+  `> …`; one with an answer right below it stays.
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
   the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
   `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel

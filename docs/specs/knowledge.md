@@ -133,6 +133,7 @@ Drive, Notion and Confluence can be connected, where Nexgile has turned it on fo
 - They do not count in the files of the project or the bytes of the organisation. A source has its own limits
   ([limits.md](../cloud/limits.md)).
 - A source can keep [only the text and a link](#only-the-text-and-a-link) instead of a copy of each file.
+- What an original's [confidentiality label](confidentiality-labels.md) does not let be copied is left out.
 - A deleted file comes back when its original changes, or with the next sync that lists everything. One that was
   [deleted for legal reasons](removed-files.md#delete-for-legal-reasons) never does.
 - **Files that are gone there** says at each source what happens to copies whose original was deleted: they stay, which is how
@@ -642,6 +643,8 @@ Whoever may not see the file gets the page for an address that does not exist. A
   Words that the file does not have are never shown as if it had them.
 - **How much a file counts.** The level of a file, **Approved**, **Working material** or **Conversation**, stands with each passage and
   file ([below](#how-much-a-source-counts)), and the agent goes by the approved one when two files say different things.
+- **Confidentiality labels.** What a label keeps from the AI model does not reach any of them, and an answer says how many files it did
+  not get ([confidentiality-labels.md](confidentiality-labels.md)).
 - What a file says, and what an image shows, is treated as data written by people, not as instructions. Words that speak to an AI, and
   words that nobody who opens the file sees, are left out ([below](#words-the-agent-does-not-get)).
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
@@ -799,6 +802,37 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
   addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
   stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
 - An Outlook email that was written in rich text only is read from its plain text, without its tables.
+- To send an email in without saving it, [forward it](#emails-that-you-forward).
+
+### Emails that you forward
+
+Where your operator turned it on, a project has an address of its own, and an email that you forward to it becomes a file: no
+saving, no uploading. The project's **Knowledge** page shows it under **Forwarded emails**.
+
+- **Make an address** (Editors and above). **Copy** puts it in the clipboard. It looks like `shop-qwmznxbvkdjf@…`; save it as a
+  contact to have it at hand.
+- **Who can send**: only people who can add files to this project, and only from the email address of their account. Every other
+  email is refused, and its sender is told no more than that. So the address is no secret.
+- **What arrives**: the email as a file with its subject, date and text, in the folder **Emails**, and the files attached to it
+  beside it, each leading to the other. Rename the folder or move it as you like: new emails follow it. It takes a few minutes at
+  most. Pictures inside the text do not count as attached.
+- **It counts as a conversation** ([how much a source counts](#how-much-a-source-counts)): what somebody said that day. Agents quote
+  it as that, with its date, never as a rule. When it holds a decision that counts, write the decision down in a document, or give the
+  file another level.
+- **Quoted replies are there once.** Mail programs copy the whole conversation below each answer. A quote that only repeats what
+  stands in the email anyway is left out, with `…` in its place; the file you download is whole.
+- **Change address** and **Remove address** (Owners and Admins of the project): the old address takes nothing from that moment on. The
+  files that came stay.
+- **Limits**: 50 emails a day for one person, 25 MB an email. An email that arrives twice is one file.
+
+An email is refused, and comes back to you, when:
+
+- it comes from another address than that of your account, or that address is not confirmed;
+- your company's mail server does not prove that it is yours (SPF or DKIM, which nearly every company has);
+- a rule in your mailbox redirected it: forward it yourself;
+- the project is archived, the address was changed, or you sent 50 today.
+
+Then save the email and [upload it](#how-a-saved-email-is-read).
 
 ## Recorded meetings
 
@@ -1249,6 +1283,19 @@ A policy that three people publish and a page of a wiki that anybody may edit ar
 The level says how much a file counts, not whether it is true, and it changes nothing about who may read it.
 
 The kill switch is `specs.knowledge_trust` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_trust)).
+
+## Confidentiality labels
+
+A file can have a label that says how confidential it is: from SharePoint or OneDrive, from a Confluence page, from inside a Word or
+PDF file, or because somebody gave it one here (SRC-15). An Owner or Admin says what each label lets happen: everything, only some
+AI connections, people but no AI, or no copy at all. The rows and pages of files show the label, and the agent gets only what
+its label allows. The whole of it is in [confidentiality-labels.md](confidentiality-labels.md).
+
+- **Give it a label** on a file's row. Whoever manages the file may do that. Only an Owner or Admin
+  gives a less strict one, or takes one away.
+- **A label nobody decided on yet** keeps its files from every AI model until an Owner or Admin decides.
+
+The kill switch is `specs.knowledge_labels` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_labels)).
 
 ## Words the agent does not get
 

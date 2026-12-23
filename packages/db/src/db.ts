@@ -21,6 +21,14 @@ export interface Tx {
  */
 export type FileReader = { userId: string } | 'nobody' | 'platform'
 
+/**
+ * The model that gets what a transaction reads (SRC-15, the policy `kept_from_model`): the id of the organisation's AI connection
+ * it answers on, `nexgile` for Nexgile's own model, or `unknown` for the model behind a program of somebody else.
+ */
+export type ModelReader = string
+export const NEXGILE_MODEL: ModelReader = 'nexgile'
+export const UNKNOWN_MODEL: ModelReader = 'unknown'
+
 export interface OrgTx extends Tx {
   readonly orgId: string
   /** The guest this transaction reads as (`withGuest`); absent in an organisation's own transaction. */
@@ -34,6 +42,13 @@ export interface OrgTx extends Tx {
    * numbers reach nobody (the list in `scripts/__tests__/knowledge-file-readers.test.ts`).
    */
   readFilesAs<T>(reader: FileReader, fn: () => Promise<T>): Promise<T>
+  /** For which model this transaction reads now; null: for a person, or for work of the platform that sends no model anything. */
+  readonly model: ModelReader | null
+  /**
+   * Runs `fn` seeing the knowledge files that this model may get, then those of before again. One after the other, as
+   * `readFilesAs`. With null `fn` sees what the person sees: only to say how much a model does not get, never what.
+   */
+  readForModel<T>(model: ModelReader | null, fn: () => Promise<T>): Promise<T>
   /**
    * SGN-7: the person this transaction reads for, where the code is made for people who have a role on a part of a project only.
    * Without it such a person has no role on the project (`OrgTxOptions.areas`, `asReader`).

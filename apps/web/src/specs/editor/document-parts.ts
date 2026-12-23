@@ -14,6 +14,7 @@ import '../checks'
 import '../quality'
 // SGN-6: Insert a shared requirement, and For other projects
 import '../shared-requirements'
+import '../variants'
 import '../standards'
 // SPC-17: Insert image
 import './attachments'

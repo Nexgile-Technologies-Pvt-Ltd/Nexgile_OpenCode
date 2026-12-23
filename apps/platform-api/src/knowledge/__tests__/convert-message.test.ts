@@ -81,6 +81,17 @@ describe.each([...KINDS])('$type', ({ type, make }) => {
     expect(await text(make({ subject: 'Agreed', text: plain, html: '<p>See the text.</p>' }), type)).toBe(`# Agreed\n\n${plain}`)
   })
 
+  test('a quoted reply that the message holds twice stands in its text once (SRC-13)', async () => {
+    const asked = 'How long may a customer keep a parcel?'
+    const plain = `14 days, as in the contract.\n\nOn 3 December Ben wrote:\n> ${asked}\n>\n> On 2 December Ada wrote:\n>> The contract says 14 days, not more.\n>\n> Thank you.\n\nOn 2 December Ada wrote:\n> The contract says 14 days, not more.`
+    const got = await text(await make({ ...OLDER, attachments: [], text: plain }), type)
+    expect(got.match(/The contract says 14 days/g)).toHaveLength(1)
+    expect(got).toEndWith('On 2 December Ada wrote:\n> …')
+    expect(got).toContain(asked)
+    const page = `<p>Yes.</p><p>${asked}</p><div>Ben wrote:</div><blockquote><p>${asked}</p></blockquote>`
+    expect(await text(await make({ ...OLDER, attachments: [], text: '', html: page }), type)).toEndWith(`Yes.\n\n${asked}\n\nBen wrote:\n\n> …`)
+  })
+
   test('a message attached to a message is a file of its own, with what is attached to it', async () => {
     const attached = type === EML ? { name: 'Older one.eml', type: EML, bytes: emlFile(OLDER) } : { name: 'Older one', bytes: '', message: OLDER }
     const [file] = await attachedFiles(make({ subject: 'Fwd', text: 'See below', attachments: [attached] }), type)

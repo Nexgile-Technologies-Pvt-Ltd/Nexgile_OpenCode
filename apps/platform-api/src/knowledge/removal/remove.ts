@@ -75,7 +75,7 @@ async function sameOriginals(tx: OrgTx, of: OriginalSystem, externalId: string):
 }
 
 /** The words that are kept elsewhere because someone quoted them, with the name and the headings that stood above them. */
-async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise<number> {
+export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise<number> {
   const [row] = await tx.named('knowledge.removal.quotes')<{ n: number }>`
     with sources as (
       update requirement_sources set quote = null, quote_sha256 = null, label = null, heading_path = '{}', passage_removed_at = ${now}

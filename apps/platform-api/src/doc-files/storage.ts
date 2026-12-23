@@ -145,7 +145,8 @@ class StorageWriter {
   private taskLine(line: Extract<TreeBlock, { type: 'tasks' }>['lines'][number]): string {
     if (line.type === 'code') return this.block(line.block)
     if (line.type === 'meta') return paragraph(`<em>${escaped(`${line.key}: ${line.value}`)}</em>`)
-    if (line.type === 'line') return paragraph(this.inline(line.inline))
+    // a list has its own bullets; a number is what other texts name the line by
+    if (line.type === 'line') return paragraph(`${line.mark !== null && /^\d/.test(line.mark) ? `${line.mark} ` : ''}${this.inline(line.inline)}`)
     const after = [{ open: '', queued: this.words.taskQueued, doing: this.words.taskDoing, done: '' }[line.state], line.optional ? this.words.taskOptional : ''].filter(Boolean)
     return paragraph(`${line.state === 'done' ? '☒' : '☐'} ${line.id ? `<strong>${escaped(line.id)}</strong> ` : ''}${this.inline(line.inline)}${after.length > 0 ? ` <em>(${escaped(after.join(', '))})</em>` : ''}`)
   }

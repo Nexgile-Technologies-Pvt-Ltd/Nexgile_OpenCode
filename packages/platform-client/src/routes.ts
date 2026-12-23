@@ -14,7 +14,9 @@ import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
+import { KNOWLEDGE_MAIL_ROUTES } from './schemas/knowledge-mail.ts'
 import { KNOWLEDGE_REMOVAL_ROUTES } from './schemas/knowledge-removals.ts'
+import { KNOWLEDGE_LABEL_ROUTES } from './schemas/knowledge-label-routes.ts'
 import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
@@ -63,6 +65,7 @@ import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
+import { SPECS_VARIANT_ROUTES } from './schemas/specs-variants.ts'
 import { SPECS_QUESTION_SET_ROUTES } from './schemas/specs-question-sets.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
@@ -203,6 +206,7 @@ export const ROUTES = {
   ...SPECS_CONTROL_ROUTES,
   ...SPECS_TOPIC_ROUTES,
   ...SPECS_SCOPE_ROUTES,
+  ...SPECS_VARIANT_ROUTES,
   ...SPECS_QUESTION_SET_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
@@ -259,6 +263,8 @@ export const ROUTES = {
   ...SPECS_KNOWLEDGE_ROUTES,
   ...KNOWLEDGE_CONNECTION_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
+  ...KNOWLEDGE_MAIL_ROUTES,
+  ...KNOWLEDGE_LABEL_ROUTES,
   ...KNOWLEDGE_SHARED_ROUTES,
   ...SKILLS_LIBRARY_ROUTES,
   ...SPECS_SEARCH_ROUTES,

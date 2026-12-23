@@ -109,7 +109,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, and DBR-10's steps and columns", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, and SCP-10's findings", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -148,6 +148,7 @@ describe("prefix registry", () => {
       "specs.controls.file.none.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
       "specs.controls.file.parts.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
       "specs.controls.result.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
+      "specs.variants.checks.*": "packages/spec-model/src/checks.ts",
     });
   });
 });

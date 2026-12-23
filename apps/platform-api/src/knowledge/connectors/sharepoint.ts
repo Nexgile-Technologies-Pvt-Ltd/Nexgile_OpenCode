@@ -11,6 +11,7 @@
  *   that was never published is `not_published`. Without drafts, every version is a published one.
  * - **The version we keep** is the hash of the file's content, so a renamed file is not read again; without one the ETag.
  *   For a file with a newer draft it is the number of its published version.
+ * - **The sensitivity label** (SRC-15) is a column of the library's list, by its name: `_DisplayName`.
  * - **Never read**: a notebook of OneNote (a package, not a file), a shortcut to another library. Both are named with the
  *   reason, as every file of a type we do not read.
  * - **Errors**: 429 and 503 with `Retry-After` wait as long as Microsoft asks; 410 starts the listing again. A refused
@@ -35,6 +36,7 @@ import {
   type SourceChange,
   type SourceFile,
   type SourceItem,
+  type SourceLabel,
   type SourceOwner,
   type SourceReader,
   type SyncedSource,
@@ -45,6 +47,7 @@ import { chosenList, countLists, LIST, listPlaces, listReader, listSettingsOf } 
 import { countPages, pagePlaces, pagesReader, pagesSettingsOf } from './sharepoint-pages.ts'
 import { libraryPlaces, permissionCalls, SharePointReaders, type PermissionCalls, type PermissionPlaces } from './sharepoint-readers.ts'
 import { pagesOfOurs, systemOf } from '../../specs/publishing/store.ts'
+import { labelsOn } from '../labels/switch.ts'
 import { sharePointVersions } from './versions.ts'
 import { dayOfColumn, type SourceDays } from '../validity/source-days.ts'
 
@@ -56,6 +59,8 @@ const LISTED = 'id,name,size,webUrl,eTag,file,folder,package,remoteItem,root,del
 const READ = 'id,name,size,eTag,file,publication,lastModifiedDateTime,lastModifiedBy,@microsoft.graph.downloadUrl'
 /** REG-3: the approval state is a column of the library's list. Graph's guide names no such field: what refuses it is asked without. */
 const APPROVAL_FIELD = '_ModerationStatus'
+/** SRC-15: the column Sensitivity of a library, which has the name of the file's label. Graph's guide names no such field either. */
+const LABEL_FIELD = '_DisplayName'
 const withFields = (fields: readonly string[]) => `&$expand=listItem($expand=fields($select=${fields.join(',')}))`
 /**
  * SharePoint's own numbers for it (SPModerationStatusType). A file in a library where nobody approves anything has the same
@@ -102,6 +107,14 @@ export function approvalOf(item: Json, published: Published): { stateWords?: str
   return { stateWords: [published.state === 'earlier' ? APPROVAL_STATES[0] : state] }
 }
 
+/** SRC-15: the file's sensitivity label. `asked`: the answer would have it, so a file without one has no label; else nothing is said of it. */
+export function labelsOf(item: Json, asked: boolean): { labels?: SourceLabel[] } {
+  const { fields } = recordOf(item.listItem)
+  const name = textOf(recordOf(fields)[LABEL_FIELD])?.trim()
+  if (name) return { labels: [{ origin: 'microsoft', name }] }
+  return asked && typeof fields === 'object' && fields !== null ? { labels: [] } : {}
+}
+
 /** TRC-4: what the columns an Admin named say of the file. Nothing when none are named, or when the answer has no columns at all. */
 export function daysOf(item: Json, columns: KnowledgeValidityColumns | null): { validity?: SourceDays } {
   const { fields } = recordOf(item.listItem)
@@ -145,7 +158,7 @@ function versionOf(item: Json, published: Published): string | null {
 }
 
 /** The lines of one item of a library's list: none for one that says nothing we know. */
-export function linesOf(item: Json, columns: KnowledgeValidityColumns | null = null, ownerColumn: string | null = null): SourceChange[] {
+export function linesOf(item: Json, columns: KnowledgeValidityColumns | null = null, ownerColumn: string | null = null, labelsAsked = false): SourceChange[] {
   const externalId = textOf(item.id)
   if (!externalId) return []
   if (item.deleted !== undefined) return [{ externalId, gone: true }]
@@ -166,6 +179,7 @@ export function linesOf(item: Json, columns: KnowledgeValidityColumns | null = n
     ...approvalOf(item, published),
     ...daysOf(item, columns),
     ...ownerOf(item, ownerColumn),
+    ...labelsOf(item, labelsAsked),
     contentType: item.package === undefined ? (knowledgeTypeOfName(name) ?? textOf(recordOf(item.file).mimeType) ?? 'application/octet-stream') : ONENOTE,
     // the size is the draft's, and so may be larger or smaller than what is read
     sizeBytes: published.state === 'current' ? size : null,
@@ -257,8 +271,8 @@ class NotUnderstood extends ConnectorError {
 class Library implements GraphCalls {
   private looking: Promise<StoredPlace[] | null> | null = null
   /**
-   * The columns to ask for: with the ones an Admin named, then the approval state alone, then none. What Graph refused is not
-   * asked for again by the same job.
+   * The columns to ask for: with the ones an Admin named, then without them, then none; of the label and the approval state,
+   * the label stays longer. What Graph refused is not asked for again by the same job.
    */
   private readonly asks: string[]
 
@@ -270,11 +284,14 @@ class Library implements GraphCalls {
     readonly columns: KnowledgeValidityColumns | null = null,
     /** TRC-5. */
     readonly ownerColumn: string | null = null,
+    /** SRC-15. */
+    labels = false,
   ) {
     const days = [columns?.from, columns?.to].filter((c) => typeof c === 'string')
     const owner = ownerColumn ? [[ownerColumn, `${ownerColumn}LookupId`], [ownerColumn], []] : [[]]
     const named = owner.map((columns) => [...days, ...columns]).filter((columns) => columns.length > 0)
-    this.asks = [...named.flatMap((columns) => [withFields([APPROVAL_FIELD, ...columns]), withFields(columns)]), withFields([APPROVAL_FIELD]), '']
+    const ours = [...(labels ? [[LABEL_FIELD, APPROVAL_FIELD], [LABEL_FIELD]] : []), [APPROVAL_FIELD], []]
+    this.asks = [...named, []].flatMap((columns) => ours.map((fields) => [...fields, ...columns])).map((fields) => (fields.length > 0 ? withFields(fields) : ''))
   }
 
   static async open(deps: ConnectionDeps, connection: ConnectorConnection): Promise<Library> {
@@ -324,6 +341,11 @@ class Library implements GraphCalls {
         this.asks.shift()
       }
     }
+  }
+
+  /** SRC-15: whether an answer to this address, or to the last one that was asked for with columns, says which files have no label. */
+  asksLabels(address = this.asks[0]!): boolean {
+    return address.includes(LABEL_FIELD)
   }
 
   /** SRC-6.3: who may read what is at a site. Each question is about one file, so a 403 is about it as long as the site is open. */
@@ -377,7 +399,7 @@ export class SharePointConnector implements KnowledgeConnector, FolderPlacesConn
     const connection = await openSourceConnection(this.deps, source, SHAREPOINT)
     const [place, list, pages] = [placeOf(connection.settings), listSettingsOf(connection.settings), pagesSettingsOf(connection.settings)]
     const siteId = (place ?? list ?? pages)?.siteId
-    const library = new Library(this.deps, { orgId: source.orgId, connectionId: connection.connectionId }, connection, connection.validityColumns, connection.ownerColumn)
+    const library = new Library(this.deps, { orgId: source.orgId, connectionId: connection.connectionId }, connection, connection.validityColumns, connection.ownerColumn, labelsOn(source.orgId))
     // Whoever takes a site from the connection ends the reading of it, whatever the app may still open
     if (!siteId || !library.site(siteId)) throw new ConnectorError('unauthorized')
     if (place) return this.reader(library, place, (lines) => this.withoutOurs(source.orgId, place.driveId, lines))
@@ -410,7 +432,7 @@ export class SharePointConnector implements KnowledgeConnector, FolderPlacesConn
         if (!next?.startsWith(`${GRAPH}/`)) throw new ConnectorError('unavailable')
         if (!worked) await library.works(siteId)
         worked = true
-        const items = await withoutOurs(listOf(page.value).flatMap((item) => linesOf(item, library.columns, library.ownerColumn)))
+        const items = await withoutOurs(listOf(page.value).flatMap((item) => linesOf(item, library.columns, library.ownerColumn, library.asksLabels(marker ?? undefined))))
         // The list has the top folder in it; that it does is not promised
         if (marker === null) items.unshift({ externalId: rootId, folder: true, name: '-', parentId: null })
         return { items, marker: next, more: more !== null }
@@ -418,15 +440,16 @@ export class SharePointConnector implements KnowledgeConnector, FolderPlacesConn
 
       async read(item, { signal }): Promise<SourceFile> {
         const address = `${itemAt(item.externalId)}?$select=${READ}`
-        // a library whose list says nothing of approval and days has nothing to say of one file either
-        const found = await (item.stateWords || item.validity || item.owner !== undefined ? library.getWithFields(address, { siteId, one: true }, signal) : library.get(address, { siteId, one: true }, signal))
+        // a library whose list says nothing of approval, days and labels has nothing to say of one file either
+        const withColumns = item.stateWords !== undefined || item.validity !== undefined || item.owner !== undefined || item.labels !== undefined
+        const found = await (withColumns ? library.getWithFields(address, { siteId, one: true }, signal) : library.get(address, { siteId, one: true }, signal))
         if (found.file === undefined) throw new ConnectorError('unsupported_type')
         const published = publishedOf(found)
         const version = versionOf(found, published)
         if (published.state === 'never') throw new ConnectorError('not_published')
         if (published.state === 'current') {
           const body = await library.download(textOf(found['@microsoft.graph.downloadUrl']) ?? `${itemAt(item.externalId)}/content`, { siteId }, signal)
-          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published), ...daysOf(found, library.columns), ...ownerOf(found, library.ownerColumn) }
+          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published), ...daysOf(found, library.columns), ...ownerOf(found, library.ownerColumn), ...labelsOf(found, withColumns && library.asksLabels()) }
         }
         const versions = await sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId)
         const last = versions.find((v) => v.label === published.version)

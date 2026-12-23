@@ -1,6 +1,6 @@
 /**
  * SRC-6 (#908): every way to a knowledge file, asked by who may read it at its source and by who may not, against
- * PostgreSQL. Two tables name every route of `specs-knowledge.ts`, `knowledge-connections.ts` and `knowledge-shared.ts`, and every tool of the
+ * PostgreSQL. Two tables name every route of `specs-knowledge.ts`, `knowledge-connections.ts`, `knowledge-shared.ts` and `knowledge-labels.ts`, and every tool of the
  * MCP server. A route or tool that is new and has no entry fails the first tests: say there what it shows.
  *
  * - **about**: it names one file (or a folder, a link). Who may not read it gets the answer of an id that never was, word
@@ -20,6 +20,8 @@
  *
  * The readers are matched by address (../readers/store.ts). Those who may not: the organisation's Owner, who owns the
  * project too, an Admin, a viewer, somebody of another organisation, and a script with a service token of the Admin role.
+ * SRC-15 (#918): the reader's tools are asked once more with a confidentiality label on the files, one time for each rule and
+ * for the AI connection the answer is made on. A model gets what it would get if the files were not there; people get all of it.
  * SRC-8 (#911): at the end the same files are of a source that is shared with another project alone, and everyone may read
  * them at their source. Then the tables are asked once more by who has no role there.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -30,7 +32,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { KNOWLEDGE_CONNECTION_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, KNOWLEDGE_SHARED_ROUTES, SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_ROUTES, KNOWLEDGE_LABEL_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, KNOWLEDGE_SHARED_ROUTES, SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { z } from 'zod'
 import { BASE, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -196,6 +198,13 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledgeRemovals.list': { none: 'has no name of a file and nothing that a file said' },
   'specs.knowledgeRemovals.get': { none: 'removal/__tests__/removal.integration.ts has the report about a file that says the same as a removed one' },
 
+  'specs.knowledgeLabels.setOnFile': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/label'), { labelId: null }], reader: 200, names: true },
+  'specs.knowledgeLabels.list': { none: 'the labels and how many files have each, for who decides on them; nobody else is told a number' },
+  'specs.knowledgeLabels.create': { none: 'a label that no file has' },
+  'specs.knowledgeLabels.update': { none: 'the label, and how many files have it, for who decides on labels' },
+  'specs.knowledgeLabels.delete': { none: 'answers nothing' },
+  'specs.knowledgeLabels.settings': { none: 'answers what the list answers' },
+
   'specs.knowledgeConnections.list': { quiet: () => ['GET', `${org()}/knowledge-connections`] },
   'specs.knowledgeConnections.create': { none: NO_FILE },
   'specs.knowledgeConnections.get': { quiet: () => ['GET', ofConnection()] },
@@ -331,6 +340,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   propose_test_cases: { none: MADE_HERE },
   suggest_quality_targets: { none: MADE_HERE },
   suggest_measured_targets: { none: MADE_HERE },
+  suggest_from_copy: { none: MADE_HERE },
   propose_demands: { none: MADE_HERE },
   propose_demand_links: { none: MADE_HERE },
   propose_parity: { none: MADE_HERE },
@@ -655,8 +665,8 @@ const named = <A>(table: Record<string, Entry<A>>, has: string) => Object.entrie
 // ── the tables hold everything ───────────────────────────────────────────────
 
 describe('the tables', () => {
-  test('name every route of the knowledge files, of their connections, of sharing them and of their removal, and no other', () => {
-    expect(Object.keys(ROUTES).sort()).toEqual([...Object.keys(SPECS_KNOWLEDGE_ROUTES), ...Object.keys(KNOWLEDGE_CONNECTION_ROUTES), ...Object.keys(KNOWLEDGE_SHARED_ROUTES), ...Object.keys(KNOWLEDGE_REMOVAL_ROUTES)].sort())
+  test('name every route of the knowledge files, of their connections, labels and removal, and of sharing them, and no other', () => {
+    expect(Object.keys(ROUTES).sort()).toEqual([...Object.keys(SPECS_KNOWLEDGE_ROUTES), ...Object.keys(KNOWLEDGE_CONNECTION_ROUTES), ...Object.keys(KNOWLEDGE_SHARED_ROUTES), ...Object.keys(KNOWLEDGE_REMOVAL_ROUTES), ...Object.keys(KNOWLEDGE_LABEL_ROUTES)].sort())
   })
 
   test('name every tool of the MCP server, and no other', () => {
@@ -902,8 +912,8 @@ interface ToolResult {
   content: unknown[]
 }
 
-/** A tool called in an answer of `person`'s own chat of the project. */
-async function callTool(person: Person, name: string, args: Args): Promise<Answer> {
+/** A tool called in an answer of `person`'s own chat of the project, on the AI connection `model`. */
+async function callTool(person: Person, name: string, args: Args, model?: string): Promise<Answer> {
   const chatId = Bun.randomUUIDv7()
   const messageId = Bun.randomUUIDv7()
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${project}, ${person.userId})`
@@ -911,7 +921,7 @@ async function callTool(person: Person, name: string, args: Args): Promise<Answe
   await w.t.admin`
     insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
       (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${project} and d.kind = 'skill' and d.deleted_at is null))`
-  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: person.userId, orgId: A, projectId: project, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
+  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: person.userId, orgId: A, projectId: project, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId }, ...(model ? { model } : {}) })
   const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
   try {
@@ -980,6 +990,87 @@ describe('a tool that reads what rests on a file', () => {
       }
     })
   }
+})
+
+// ── a confidentiality label on the files (SRC-15) ────────────────────────────
+
+describe('files with a confidentiality label', () => {
+  const [ONE, ANOTHER] = [crypto.randomUUID(), crypto.randomUUID()]
+  const label = Bun.randomUUIDv7()
+  const files = () => `{${Object.values(secret).map((t) => t.id).join(',')}}`
+  // awaited here: a hook that gets the query itself would wait for one that never starts
+  const setRule = async (rule: string | null, connections: string[] = []) =>
+    void (await w.t.admin`update knowledge_labels set rule = ${rule}, connections = ${`{${connections.join(',')}}`}::text[] where id = ${label}`)
+
+  /** What the label lets happen, the connection the agent answers on (none: a program we do not know), and whether it gets the files. */
+  const CASES: ReadonlyArray<{ what: string; rule: string | null; connections?: string[]; on: string | undefined; gets: boolean }> = [
+    { what: 'not for AI', rule: 'search_only', on: ONE, gets: false },
+    { what: 'nobody decided on it yet', rule: null, on: ONE, gets: false },
+    { what: 'for another AI connection', rule: 'connections', connections: [ANOTHER], on: ONE, gets: false },
+    { what: 'for an AI connection, asked by a program we do not know', rule: 'connections', connections: [ONE], on: undefined, gets: false },
+    { what: 'for this AI connection', rule: 'connections', connections: [ANOTHER, ONE], on: ONE, gets: true },
+    { what: 'allowed', rule: 'allow', on: ONE, gets: true },
+    { what: 'allowed, asked by a program we do not know', rule: 'allow', on: undefined, gets: true },
+  ]
+
+  /** The tools that name a file as a source of something: what they say when it is not there for the agent. */
+  const PROPOSES: Record<string, string> = { suggest_spec_change: 'source_refused', propose_document: 'source_refused', propose_open_point: 'source_refused', propose_move: 'not_found', check_platform_upgrade: 'invalid_input' }
+
+  beforeAll(async () => {
+    await w.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule) values (${label}, ${A}, 'Falkensee label', 'microsoft', 'search_only')`
+    await w.t.admin`update knowledge_files set source_label_ids = array[${label}::uuid] where id = any(${files()}::uuid[])`
+  })
+  afterAll(async () => {
+    await w.t.admin`update knowledge_files set source_label_ids = '{}' where id = any(${files()}::uuid[])`
+    await w.t.admin`delete from knowledge_labels where id = ${label}`
+  })
+
+  for (const { what, rule, connections, on, gets } of CASES) {
+    describe(what, () => {
+      beforeAll(() => setRule(rule, connections))
+
+      for (const [name, entry] of named(TOOLS, 'about')) {
+        const { about, ask, reader } = entry as About<Args>
+        test(name, async () => {
+          const before = await kept()
+          const got = await callTool(P.editor, name, ask(secret[about]), on)
+          if (gets) return expect([got.status, got.said.slice(0, 400)]).toEqual([reader, expect.any(String)])
+          // a proposal repeats the sentence and the file that it came with, and says no more of either
+          const proposes = name in PROPOSES
+          expect([got.status, traces(got.said, [secret[about].id, ...(proposes ? [WORD] : [])])]).toEqual([proposes ? PROPOSES[name] : 'kept_by_label', []])
+          expect(await kept()).toBe(before)
+        })
+      }
+      for (const [name, entry] of [...named(TOOLS, 'shows'), ...named(TOOLS, 'rests')]) {
+        test(name, async () => {
+          const got = await callTool(P.editor, name, 'shows' in entry ? entry.shows() : (entry as Rests<Args>).rests(), on)
+          expect([got.status, gets || traces(got.said)]).toEqual(['ok', gets || []])
+          if (name === 'search_knowledge') expect(Number(/"keptByLabel":(\d+)/.exec(got.said)?.[1] ?? 0) > 0).toBe(!gets)
+        })
+      }
+    })
+  }
+
+  test('people list, find and open them as before', async () => {
+    const reads = [
+      ...Object.entries(ROUTES).flatMap(([id, e]) => ('about' in e ? [[id, e.ask(secret[e.about])] as const] : 'shows' in e ? [[id, e.shows()] as const] : 'quiet' in e ? [[id, e.quiet()] as const] : [])),
+      ...Object.entries(ELSEWHERE).map(([what, { ask }]) => [what, ask()] as const),
+    ].filter(([, [method]]) => method === 'GET')
+    expect(reads.length).toBeGreaterThan(40)
+    const all = async () => {
+      const got = new Map<string, unknown>()
+      for (const [id, call] of reads) {
+        const { status, said } = await askAs({ person: P.editor }, call)
+        got.set(id, [status, traces(said)])
+        w.clock.now += 1_000
+      }
+      return got
+    }
+    await setRule('allow')
+    const before = await all()
+    await setRule('search_only')
+    expect(await all()).toEqual(before)
+  })
 })
 
 // ── a source that is shared with another project (SRC-8) ─────────────────────

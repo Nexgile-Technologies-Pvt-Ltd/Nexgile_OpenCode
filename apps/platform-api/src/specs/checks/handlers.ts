@@ -42,6 +42,8 @@ import { qualityOn } from '../quality.ts'
 import { coverageOn, sourcedPlaces } from '../source-coverage.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { usableTerms } from '../terms.ts'
+import { variantsOn } from '../variants/flag.ts'
+import { projectVariants } from '../variants/store.ts'
 import { ChecksCache, ChecksStopped, createChecksRunner, type ChecksRunner } from './runner.ts'
 
 /** 60 calls a minute a person (Production readiness of SPC-08). */
@@ -91,7 +93,7 @@ async function markdownOf(tx: OrgTx, ids: string[]): Promise<Map<string, { markd
   return new Map(rows.map((r) => [r.id, { markdown: r.markdown, revision: r.revision }]))
 }
 
-/** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, the terms, the criteria with a test case, the places with a source and the requirements that are "not now". */
+/** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, the terms, the criteria with a test case, the places with a source, the requirements that are "not now" and the variants. */
 export function checksKey(documents: readonly CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): string {
   const docs = [...documents].sort((a, b) => a.id.localeCompare(b.id)).map((d) => `${d.id}@${d.revision}`)
   const hash = (value: unknown) => new Bun.CryptoHasher('sha256').update(JSON.stringify(value)).digest('hex')
@@ -99,10 +101,11 @@ export function checksKey(documents: readonly CheckedDocument[], options: Omit<S
   // none known (`undefined`) and none covered (`[]`) are two answers
   const tested = options.tested ? (options.tested.length ? hash(options.tested) : 'none') : ''
   const sourced = options.sourced ? (options.sourced.length ? hash(options.sourced) : 'none') : ''
-  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${tested}|${sourced}|${options.notNow?.length ? hash(options.notNow) : ''}`
+  const variants = options.variants?.length ? hash(options.variants) : ''
+  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${tested}|${sourced}|${options.notNow?.length ? hash(options.notNow) : ''}|${variants}`
 }
 
-type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'terms' | 'language' | 'tested' | 'sourced' | 'notNow'> & { specId?: string }
+type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'terms' | 'language' | 'tested' | 'sourced' | 'notNow' | 'variants'> & { specId?: string }
 
 /**
  * SCP-5: the criteria an active test case covers, for the check of quality targets without a proof. None while the Tests
@@ -114,7 +117,7 @@ async function testedCriteria(deps: AppDeps, tx: OrgTx, userId: string | undefin
   return (await criterionCounts(tx, specId)).map((c) => c.criterionId)
 }
 
-/** The options of a project's checks: its agreed terms, the language of its documents (LNG-3), the tested criteria (SCP-5), the places with a source (TRC-7) and what is "not now" (SCP-11) beside `options`. */
+/** The options of a project's checks: its agreed terms, the language of its documents (LNG-3), the tested criteria (SCP-5), the places with a source (TRC-7), what is "not now" (SCP-11) and its variants (SCP-10) beside `options`. */
 async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: readonly CheckedDocument[], { specId, ...options }: GivenOptions): Promise<Omit<SpecChecksOptions, 'secrets'>> {
   const terms = await usableTerms(tx, { flagEnabled: (key, at) => deps.flags.isEnabled(key, at) }, projectId)
   const { language, sourceRequired } = await projectWritingStandard(tx, projectId)
@@ -123,7 +126,8 @@ async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, pro
   const requirements = sourceRequired && coverageOn(deps.flags, tx.orgId, userId) ? documents.find((d) => d.kind === 'requirements') : undefined
   const sourced = requirements && [...((await sourcedPlaces(tx, [requirements.id])).get(requirements.id) ?? [])].sort()
   const notNow = specId && scopeOn(deps.flags, tx.orgId, userId) ? [...(await notNowOfSpec(tx, specId)).ids].sort() : []
-  return { ...options, language, ...(terms.length > 0 ? { terms } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
+  const variants = variantsOn(deps.flags, tx.orgId, userId) ? (await projectVariants(tx, projectId)).dimensions : []
+  return { ...options, language, ...(variants.length > 0 ? { variants } : {}), ...(terms.length > 0 ? { terms } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
 }
 
 async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: CheckedDocument[], given: GivenOptions): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {

@@ -19,7 +19,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
-import { asReader, isDbUnavailable } from '@nexgile/db'
+import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, type ModelReader } from '@nexgile/db'
 import type { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -31,6 +31,7 @@ import { AREA_TOOLS } from '../area-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
+import { keptByLabel, noteGiven } from '../kept-files.ts'
 import type { McpStore } from '../store.ts'
 import { programTurnKeyOf, type ProgramTurnRef } from '../program-turn.ts'
 import { testTurnKeyOf, type TestTurnRef } from '../test-turn.ts'
@@ -81,6 +82,8 @@ export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; messag
 export interface AgentJobRef {
   orgId: string
   jobId: string
+  /** SRC-15: the AI connection the job runs on. Absent: nobody knows. */
+  model?: ModelReader
 }
 
 export interface SpecsMcpToolModule {
@@ -129,11 +132,14 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
  * its requests from 1 again in the next turn must not get the last turn's answer back.
  *
  * `timeoutMs`: a tool that waits for something (RPO-5.1's `open_repository`), below the 30 s of the endpoint's requests.
+ *
+ * SRC-15: what a tool answers goes to a model, so the call reads for the one its session runs on (a program of somebody else:
+ * one nobody knows). `files`: the knowledge files whose words an answer gives, which are noted on the agent's answer.
  */
 export function defineSpecsTool<N extends SpecsMcpToolName>(
   name: N,
   handler: ToolHandler<N>,
-  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void>; timeoutMs?: number } = {},
+  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void>; timeoutMs?: number; files?: (result: SpecsMcpToolOutput<N>) => readonly string[] } = {},
 ): SpecsMcpToolModule {
   return {
     name,
@@ -145,18 +151,30 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
         userId: ctx.principal.userId,
         areas: AREA_TOOLS.has(name) && (['specs.areas', 'specs.project_guests'] as const).some((flag) => deps.app.flags.isEnabled(flag, { ...(ctx.agentTurn ? { orgId: ctx.agentTurn.orgId } : {}), userId: ctx.principal.userId })),
       }
+      const model = ctx.agentTurn?.model ?? ctx.agentJob?.model ?? UNKNOWN_MODEL
       registerSpecsTool(
         server,
         name,
         (input, call) => {
-          const run = () => asReader(reader, () => handler(deps, input as SpecsMcpToolInput<N>, call))
+          const run = () =>
+            forModel(model, () =>
+              asReader(reader, async () => {
+                try {
+                  const answer = await handler(deps, input as SpecsMcpToolInput<N>, call)
+                  if (opts.files) await noteGiven(deps, call, opts.files(answer.result))
+                  return answer
+                } catch (err) {
+                  throw await keptByLabel(deps, call, input, err)
+                }
+              }),
+            )
           // TST-4: a test agent turn's `requestId`s are its own too
           const turn = call.agentTurn ?? (call.testTurn ? testTurnKeyOf(call.testTurn) : call.programTurn ? programTurnKeyOf(call.programTurn) : null)
           return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), turn), name, input as Record<string, unknown>, run) : run()
         },
         ctx,
         undefined,
-        beforeHold ? (input, call) => asReader(reader, () => beforeHold(deps, input as SpecsMcpToolInput<N>, call)) : undefined,
+        beforeHold ? (input, call) => forModel(model, () => asReader(reader, () => beforeHold(deps, input as SpecsMcpToolInput<N>, call))) : undefined,
         opts.timeoutMs,
       )
     },
@@ -386,8 +404,11 @@ function closedOnce<T>(value: T, inside = false): T {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (inside && k === 'additionalProperties' && v === false ? [] : [[k, closedOnce(v, true)]]))) as T
 }
 
-/** Arguments that mean the same in every tool, up to thirty times each: what they are stands in the first tool of a turn's list that takes them. */
-const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary'])
+/**
+ * Arguments that mean the same in every tool, up to thirty times each: what they are stands in the first tool of a turn's
+ * list that takes them. One that a tool describes otherwise keeps its own words.
+ */
+const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary', 'spec', 'document', 'item'])
 
 /** Whether a tool before this one takes the very same argument; noted for the ones after it. */
 function sameAsBefore(name: string, definition: unknown, inList: Set<string>): boolean {
@@ -399,7 +420,7 @@ function sameAsBefore(name: string, definition: unknown, inList: Set<string>): b
 /**
  * The arguments with each description once: one of the same name that has the same words further down goes without them
  * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`). `inList` has what the tools
- * before this one said of the arguments of `SAID_ONCE_A_LIST` (900 tokens): one that is the same as there has its type
+ * before this one said of the arguments of `SAID_ONCE_A_LIST` (1,500 tokens): one that is the same as there has its type
  * only, without the least and the largest length (400 more).
  */
 function describedOnce<T>(value: T, inList: Set<string>, said = new Set<string>(), name?: string): T {
@@ -435,12 +456,26 @@ export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation =
       const { organisation: _organisation, ...properties } = inputSchema.properties
       inputSchema.properties = properties
     }
-    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), saidInList) : inputSchema }
+    const { outputSchema, ...said } = shortDefinition(tool)
+    return { ...said, ...(outputSchema && { outputSchema: orRefusal(outputSchema) }), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), saidInList) : inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
 }
 
 type Listing = (request: unknown, extra: unknown) => Promise<ListToolsResult>
+
+/** A refusal as `toolError` answers it, with no more than a client needs to tell it from a tool's own answer. */
+const REFUSAL = { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' }, details: { type: 'object' } }, required: ['code', 'message'], additionalProperties: false }
+
+/**
+ * What a tool answers, or a refusal. A client that listed the tools checks `structuredContent` against the schema also
+ * when `isError` is set (the TypeScript SDK's `callTool` does): with the answer alone it throws "Structured content does
+ * not match the tool's output schema", and the agent never reads why it was refused.
+ */
+function orRefusal(answer: NonNullable<ListToolsResult['tools'][number]['outputSchema']>): typeof answer {
+  const { $schema, ...own } = answer
+  return { $schema, type: 'object', anyOf: [own, REFUSAL] }
+}
 /** Answer `tools/list` with the SDK's own list, made shorter (`shortList`). Call it after the tools are registered. */
 export function installToolList(server: McpServer, oneOrganisation = false): void {
   // the SDK has no public way to its own list; without it the list stays as the SDK answers it

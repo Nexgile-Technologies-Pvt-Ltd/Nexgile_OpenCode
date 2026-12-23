@@ -7,6 +7,8 @@
  * SRC-5: above the files, the sources a connection copies them from (KnowledgeSources.tsx), when there is one, and
  * for Owners and Admins the way to connect one (SRC-4.2).
  * SRC-8: and above them what the Admins of projects ask for (SourceAsks.tsx).
+ * SRC-15: under the files, what each confidentiality label lets happen to them (KnowledgeLabels.tsx), and above all, for
+ * Owners and Admins, that labels wait for a decision.
  * SRC-19: under the files, for Owners and Admins, the files that were removed (RemovedFiles.tsx).
  * DRD-9: under the files, whether a file with a secret is refused (RefuseSecretFilesPanel.tsx).
  * DRD-14: whether a recorded meeting is kept beside its text, while recordings are on (KeepRecordingsPanel.tsx).
@@ -27,6 +29,7 @@ import { standardsPath } from '../paths'
 import { canConnectPlaces } from './choose-model'
 import { canManageKnowledge } from './model'
 import { KeepRecordingsPanel } from './KeepRecordingsPanel'
+import { KnowledgeLabels, UndecidedLabels } from './KnowledgeLabels'
 import { KnowledgePanel } from './KnowledgePanel'
 import { KnowledgeSources } from './KnowledgeSources'
 import { KNOWLEDGE_RECORDINGS_FLAG } from './recordings-model'
@@ -61,15 +64,18 @@ export default function OrgKnowledgePage() {
   const [reread, setReread] = useState(0)
   const [sources, setSources] = useState<readonly KnowledgeSource[]>([])
   const [sharedRound, setSharedRound] = useState(0)
+  const [undecidedLabels, setUndecidedLabels] = useState(0)
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('specs.knowledge.org.title')}>{t('specs.knowledge.org.intro')}</SettingsPageHeading>
       <p className="text-label-sm">
         {t('specs.standards.fromKnowledge')} <ShellLink href={standardsPath(org.slug)} className="underline underline-offset-2" data-standards-link="">{t('specs.standards.title')}</ShellLink>
       </p>
+      <UndecidedLabels count={undecidedLabels} />
       {canConnect && <SourceAsks key={`${org.orgId}:asks`} orgId={org.orgId} sources={sources} round={reread} client={platform} onShared={() => setSharedRound((round) => round + 1)} />}
       <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={platform} onFilesChanged={() => setReread((n) => n + 1)} onRead={(answer) => setSources(answer.sources)} round={sharedRound} />
       <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} canErase={canErase} canApprove={canApprove} onErased={() => setRemovedRound((round) => round + 1)} onShowRemoved={showRemoved} reread={reread} />
+      <KnowledgeLabels key={`${org.orgId}:labels`} orgId={org.orgId} client={platform} onChanged={() => setReread((n) => n + 1)} onUndecided={setUndecidedLabels} />
       {canErase && (
         <SettingsCard icon={FileX2} id={REMOVED_ANCHOR} title={t('specs.knowledge.removal.report.title')} subtitle={t('specs.knowledge.removal.report.intro')}>
           <RemovedFiles key={`${org.orgId}:${removedRound}`} orgId={org.orgId} client={platform} />

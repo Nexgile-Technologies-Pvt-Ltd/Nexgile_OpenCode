@@ -116,7 +116,7 @@ beforeAll(async () => {
     config: { ...w.config.specsAgent, jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 50, personJobsPerHour: 1000 },
     flagEnabled: (key) => on[key] ?? (key !== 'specs.agent_job_tools' && key !== 'specs.agent_job_guesses'),
     async searchKnowledge(_tx, { title }) {
-      return { snippets: files(title), used: [], notChecked: [] }
+      return { snippets: files(title), used: [], notChecked: [], kept: [] }
     },
     runnerCalls: runner.deps,
     runners,

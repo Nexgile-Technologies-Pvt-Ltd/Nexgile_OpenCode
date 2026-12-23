@@ -218,6 +218,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
   // SCP-11: the Scope board (which requirement is not in the entry)
   'specs.scope.changed': 'specs.project.activity.scopeChanged',
+  // SCP-10: the list of a project's variants; the entry has counts, no names
+  'specs.variants.changed': 'specs.project.activity.variantsChanged',
   'specs.scope.plan_set': 'specs.project.activity.scopePlanSet',
   'specs.scope.cut_taken': 'specs.project.activity.scopeCutTaken',
   'specs.scope.cut_undone': 'specs.project.activity.scopeCutUndone',

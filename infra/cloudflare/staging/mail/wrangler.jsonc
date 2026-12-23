@@ -1,0 +1,18 @@
+// The Worker that takes the emails of projects on staging (SRC-13, ADR 0030): ../../worker/mail.ts. It has no web address:
+// only Email Routing calls it. docs/cloud/fly.md, "Emails to projects", says how it is set up and what its two secrets are.
+//
+//   wrangler deploy --config infra/cloudflare/staging/mail/wrangler.jsonc
+//   wrangler secret put EDGE_SECRET --config infra/cloudflare/staging/mail/wrangler.jsonc   (from stdin, never typed)
+//   wrangler secret put MAIL_SECRET --config infra/cloudflare/staging/mail/wrangler.jsonc   (from stdin, never typed)
+{
+  "name": "nexgile-staging-mail",
+  "main": "../../worker/mail-index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "API_ORIGIN": "https://nexgile-staging-api.fly.dev"
+  },
+  // No log at the edge: an address and an error of an email are nobody's to read there. platform-api counts what it takes.
+  "observability": { "enabled": false }
+}

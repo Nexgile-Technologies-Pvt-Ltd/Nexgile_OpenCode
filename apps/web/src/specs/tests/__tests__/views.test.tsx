@@ -35,6 +35,7 @@ function summary(n: number, extra: Partial<TestCaseSummary> = {}): TestCaseSumma
     labels: [],
     stepCount: 2,
     origin: null,
+    variants: null,
     version: 1,
     createdAt: '2026-12-19T10:00:00.000Z',
     updatedAt: '2026-12-19T11:00:00.000Z',
@@ -213,6 +214,7 @@ function testCase(extra: Partial<TestCase> = {}): TestCase {
     sourceRef: null,
     createdBy: { id: ID(1), name: 'Olivia Owner' },
     bugs: [],
+    variantResults: [],
     ...extra,
   }
 }

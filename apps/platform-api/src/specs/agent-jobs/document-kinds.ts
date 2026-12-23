@@ -68,6 +68,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { RULE_CHANGES_PROMPT_RULES } from '@nexgile/spec-model/feature-rules'
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../../http/errors.ts'
+import { keptSentence } from '../../knowledge/labels/kept.ts'
 import { readNote, readsOf } from '../../knowledge/outline/reads.ts'
 import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import { stateNote, withStateNote } from '../../knowledge/states/note.ts'
@@ -601,6 +602,22 @@ async function chaptersNote(env: AgentJobsEnv, job: AgentJobRow): Promise<string
 }
 
 /**
+ * SRC-15: how many files the job did not get because of their labels; null for none. As `chaptersNote`, without those that only some
+ * people may open.
+ */
+async function keptNote(env: AgentJobsEnv, job: AgentJobRow): Promise<string | null> {
+  return env.db.withOrg(
+    job.orgId,
+    async (tx) => {
+      const [row] = await tx.named('specs.agent_jobs.kept_files')<{ n: number }>`
+        select count(*)::int as n from agent_jobs j join knowledge_files f on f.org_id = j.org_id and f.id = any(j.kept_files) and f.status <> 'deleted' where j.org_id = ${tx.orgId} and j.id = ${job.id}`
+      return row && row.n > 0 ? keptSentence(row.n) : null
+    },
+    { files: 'nobody', isServiceToken: true, name: 'specs.agent_jobs.kept_files' },
+  )
+}
+
+/**
  * SAG-01 step 6: the planned whole-block suggestions written into the live document as the agent's (actor: the person
  * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
  * `automation:<id>`, with the job's run kept), within the document's pending cap. `ids[i]` is the record of the
@@ -646,13 +663,13 @@ export async function writeBlockSuggestions(
       : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
   const drafts = plan.suggestions.some((p) => p.sources) ? null : await draftsAtHand(env, job)
   // said once, with the first suggestion
-  const chapters = await chaptersNote(env, job)
+  const atHand = [await chaptersNote(env, job), await keptNote(env, job)].filter((note) => note !== null)
   const own = new Set<string>()
   let made = 0
   let skipped = plan.skipped
   for (let i = 0; i < plan.suggestions.length; i++) {
     const planned = plan.suggestions[i]!
-    const more = [...(drafts ? [drafts] : []), ...(chapters && made === 0 ? [chapters] : [])].join('\n') || null
+    const more = [...(drafts ? [drafts] : []), ...(made === 0 ? atHand : [])].join('\n') || null
     try {
       const out = await createBlockSuggestion(env.suggestions, actor, job.orgId, documentId, {
         place: (doc) => {

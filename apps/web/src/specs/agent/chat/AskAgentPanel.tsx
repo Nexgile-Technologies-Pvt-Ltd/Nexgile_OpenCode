@@ -865,6 +865,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       )}
       <AnswerCode message={message} locale={props.locale} />
       <KnowledgeRead message={message} place={props.place} />
+      {(message.keptFiles ?? 0) > 0 && (
+        <p className="text-label-sm text-foreground/70" data-answer-kept-files={message.keptFiles}>
+          {t('specs.agent.chat.keptFiles', { count: message.keptFiles })}
+        </p>
+      )}
       {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-not-read={message.repositoriesNotRead.map(r => r.fullName).join(',')}>
           {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: namesInSentence(message.repositoriesNotRead.map(r => r.fullName), t, props.locale) })}

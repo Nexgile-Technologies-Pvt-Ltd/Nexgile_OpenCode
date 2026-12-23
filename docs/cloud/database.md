@@ -1399,7 +1399,24 @@ The base tables:
   be 200,000 of them: `code_import_segments`, on the tenant convention, names the stored objects of some 16 MB that hold them as a Git
   pack does, and a row of `code_import_objects` has either its content in `data` or its place in a segment. The constraints are added
   `not valid`, then validated. Expand only.
-- `0331_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
+- `0331_spec_variants.sql` (SCP-10, [../specs/variants.md](../specs/variants.md)) adds `spec_project_variants` on the tenant
+  convention, with `area_limit`: a row for each project that has a list of variants (countries, customers, editions), as
+  JSON that the API checks, and a `version` for two people who change it at once. What holds for which variant is in the
+  documents, not here. `test_cases.variant_mark` says for which variants a case is and `test_runs.variant` for which one a
+  run was made; both are null for all others, and their checks are added `not valid`, then validated. Expand only.
+- `0332_knowledge_mail.sql` (SRC-13, [../adr/0030-incoming-mail.md](../adr/0030-incoming-mail.md)) adds two tables on the tenant
+  convention for emails that people forward to a project. `knowledge_mail_addresses`: the address of a project, at most one, and the
+  folder its emails go to. `knowledge_mails`: a row for each email that became a file, with who sent it and a digest of its id, for
+  the 50 a day and for an email that arrives twice; it goes after 7 days. Both have the restrictive policy `area_limit`. Expand only.
+- `0333_knowledge_labels.sql` (SRC-15, [../specs/confidentiality-labels.md](../specs/confidentiality-labels.md)) adds `knowledge_labels` and
+  `knowledge_label_settings` on the tenant template, the labels of a file (`label_id`, `source_label_ids`, `inner_label_ids`), the files an
+  answer or a job did and did not get (`kept_files`, `given_files`, `agent_model`), and `oauth_tokens.agent_model`. A transaction that reads for a
+  model says which one in `app.model` (`tx.readForModel`), and the restrictive policy `kept_from_model` on `knowledge_files` and
+  the tables with words of it takes the files away whose labels keep them from this model; `kept_labels()` is the rule. Without
+  `app.model`, a statement pays one look at a setting. It empties the change marker of SharePoint sources once, so that their next listing is a
+  full one and names the labels. Expand only.
+- `0334_knowledge_labels_index.sql` is their index on `knowledge_files`, built concurrently.
+- `0335_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
   `spec_apis`, an API of a project, known by the file name that its contracts have; `spec_api_looks` and
   `spec_api_look_repositories`, the newest look for its callers in the code and what each repository answered (at most 500
   calls and 400 files with names of fields, as JSON without source); `spec_api_logs` and `spec_api_log_callers`, imported

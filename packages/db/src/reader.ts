@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { OrgTx } from './db.ts'
+import type { ModelReader, OrgTx } from './db.ts'
 
 /** For whom the code that runs now reads (SGN-7, docs/adr/0027-project-areas.md). */
 export interface Reader {
@@ -12,6 +12,7 @@ export interface Reader {
 }
 
 const READER = new AsyncLocalStorage<Reader | null>()
+const MODEL = new AsyncLocalStorage<ModelReader | null>()
 
 /**
  * Runs `fn` for a person: every `withOrg` in it that names nobody sets `app.reader_id`, so the policy `area_limit` shows no more
@@ -21,20 +22,30 @@ export function asReader<T>(reader: Reader, fn: () => T): T {
   return READER.run(reader, fn)
 }
 
-/** Runs `fn` for nobody, as a job of the platform: what it makes is not only for the person it was started by. */
+/** Runs `fn` for nobody, as a job of the platform: what it makes is not only for the person it was started by, nor for a model. */
 export function asPlatform<T>(fn: () => T): T {
-  return READER.run(null, fn)
+  return MODEL.run(null, () => READER.run(null, fn))
+}
+
+/**
+ * Runs `fn` for what a model gets (SRC-15): every `withOrg` in it sets `app.model`, so the policy `kept_from_model` shows no
+ * knowledge file whose label keeps it from this model, whoever asked. `OrgTx.readForModel` does the same in a transaction.
+ */
+export function forModel<T>(model: ModelReader, fn: () => T): T {
+  return MODEL.run(model, fn)
 }
 
 export const currentReader = (): Reader | null => READER.getStore() ?? null
+export const currentModel = (): ModelReader | null => MODEL.getStore() ?? null
 
 /**
- * The rest of `fn` sees the whole project although `tx` belongs to a person who sees a part: for what is worked out from
- * everything and kept for everybody (which document a link means, the next number). What it answers must not go to the person.
+ * The rest of `fn` sees the whole project although `tx` belongs to a person who sees a part, or reads for a model: for what is
+ * worked out from everything and kept for everybody (which document a link means, the next number). What it answers must not go
+ * to the person.
  */
 export async function wholeProject<T>(tx: OrgTx, fn: () => Promise<T>): Promise<T> {
   // on any other transaction somebody with a part has no role at all
-  return tx.areasOf === undefined ? fn() : forNobody(tx, fn)
+  return tx.readForModel(null, () => (tx.areasOf === undefined ? fn() : forNobody(tx, fn)))
 }
 
 /**

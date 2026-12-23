@@ -1934,6 +1934,37 @@ describe('knowledge snippets (SAG-02)', () => {
     expect(await usedOf(id)).toEqual([{ fileId: mine, version: 1 }])
   })
 
+  test('SRC-15: a file that a label keeps from the model is not quoted, picked or not, and the first suggestion says so; a rule for the connection the jobs run on lets it in', async () => {
+    const word = `narwhal${Date.now().toString(36)}`
+    const file = await note(projectId, `pay-${word}.md`, `# Pay\n\nThe ${word} policy pays 40 euros a month.\n`)
+    const label = Bun.randomUUIDv7()
+    const [{ id: connection }] = (await w.t.admin`select id from org_ai_connections where org_id = ${A} and slug = ${aiSlug}`) as [{ id: string }]
+    await w.t.admin`insert into knowledge_labels (id, org_id, name, origin) values (${label}, ${A}, 'Secret', 'microsoft')`
+    await w.t.admin`update knowledge_files set source_label_ids = array[${label}::uuid] where id = ${file}`
+    const rule = async (name: string | null, connections: string[] = []) => void (await w.t.admin`update knowledge_labels set rule = ${name}, connections = ${`{${connections.join(',')}}`}::text[] where id = ${label}`)
+    const drafted = async (picked: boolean) => {
+      const spec = await newSpec()
+      script = () => ({ reply: DRAFT_REPLY })
+      const { id } = await createDirect({ requestedBy: P.editor.userId, target: 'requirements', specId: spec.specId, instruction: `Apply the ${word} policy`, ...(picked ? { sources: [{ kind: 'knowledgeFile', id: file }] } : {}) })
+      await dispatchAll()
+      const notes = ((await w.t.admin`select note from spec_suggestions where document_id = ${spec.docs.requirements!}`) as Array<{ note: string | null }>).filter((r) => r.note?.includes('because of its label'))
+      const { prompt } = requestOf(id)!
+      return { gotIt: prompt.includes('pays 40 euros'), named: prompt.includes(`pay-${word}`), notes: notes.length }
+    }
+    try {
+      const nothing = { gotIt: false, named: false, notes: 1 }
+      expect([await drafted(false), await drafted(true)]).toEqual([nothing, nothing])
+      await rule('connections', [Bun.randomUUIDv7()])
+      expect(await drafted(false)).toEqual(nothing)
+      await rule('connections', [connection])
+      expect([await drafted(false), await drafted(true)].map((d) => [d.gotIt, d.notes])).toEqual([[true, 0], [true, 0]])
+    } finally {
+      await w.t.admin`delete from knowledge_chunks where file_id = ${file}`
+      await w.t.admin`update knowledge_files set status = 'deleted', source_label_ids = '{}' where id = ${file}`
+      await w.t.admin`delete from knowledge_labels where id = ${label}`
+    }
+  })
+
   describe('the sources the agent names (TRC-1.2)', () => {
     const criteria = ['WHEN a session is idle for 15 minutes THEN THE system SHALL end it', 'WHEN a session ends THEN THE system SHALL say so', 'WHEN the person returns THEN THE system SHALL ask for the password']
     const DRAFT = ['# Requirements Document: Session timeout', '', '## Introduction', '', 'Idle sessions.', '', '## Requirements', '', '### Requirement 1: Idle sessions', '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`), ''].join('\n')

@@ -22,6 +22,8 @@ import {
   AGENT_CHAT_DEMANDS_TOOL_LINE,
   AGENT_CHAT_MEASUREMENTS_READ_LINE,
   AGENT_CHAT_MEASUREMENTS_TOOL_LINE,
+  AGENT_CHAT_VARIANTS_READ_LINE,
+  AGENT_CHAT_VARIANTS_TOOL_LINE,
   AGENT_CHAT_QUALITY_READ_LINE,
   AGENT_CHAT_QUALITY_TOOL_LINE,
   AGENT_CHAT_REPOSITORY_TEMPLATES_LINE,
@@ -611,6 +613,20 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_quality_questions');
       expect(p).not.toContain('suggest_quality_targets');
+    }
+  });
+
+  it('SCP-10: the marks of variants are explained where the project has some, and bringing copies together in a turn that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, variantsAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_VARIANTS_READ_LINE);
+    expect(both.indexOf(AGENT_CHAT_VARIANTS_TOOL_LINE)).toBeGreaterThan(both.indexOf('## What you may change'));
+    const read = buildAgentChatInstructions(input({ variantsAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_VARIANTS_READ_LINE);
+    expect(read).not.toContain('suggest_from_copy');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, variantsAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('_Variants:');
+      expect(p).not.toContain('suggest_from_copy');
     }
   });
 
@@ -1299,6 +1315,12 @@ describe('AGT-4: what the person added to a question', () => {
     expect(agentChatReferenceLines([], { toolsAvailable: true, knowledgeAvailable: true })).toEqual([]);
     expect(joined([], { unavailable: 1 })).toBe('## What the person added to this question\n\nOne item the person added is gone, or no longer theirs to read: if the question needs it, say so.\n');
     expect(joined([item], { unavailable: 2 })).toContain('2 items the person added are gone, or no longer theirs to read: if the question needs them, say so.');
+  });
+
+  it('SRC-15: says how many files a label keeps from the model, and not which', () => {
+    expect(joined([], { keptByLabel: 1 })).toBe('## What the person added to this question\n\n1 file the person added is not available to you because of its label: say so in your answer, and do not guess what it says.\n');
+    expect(joined([item], { keptByLabel: 2 })).toContain('2 files the person added are not available to you because of their labels: say so in your answer, and do not guess what they say.');
+    expect(joined([item], { keptByLabel: 0 })).not.toContain('label');
   });
 
   it('goes right before the question, in a new session and in one that holds the chat', () => {

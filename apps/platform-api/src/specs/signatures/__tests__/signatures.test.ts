@@ -127,6 +127,18 @@ describe('files', () => {
     expect(withSignatures('# A\n', [signature], t)).not.toContain(t('specs.signatures.file.changed'))
   })
 
+  test('the file of one variant says that the text with every variant was signed (SCP-10)', () => {
+    const germany = { name: 'Germany', markdown: '# A for Germany\n' }
+    const text = withSignatures('# A\n', [signature], t, germany)
+    expect(text.startsWith('# A for Germany\n\n---\n\n## Signatures\n\n')).toBe(true)
+    expect(text).toContain('Signed with the text of every variant. This file shows the text for Germany.')
+    // it is the document that is compared with what was signed, not what the file shows of it
+    expect(text).not.toContain(t('specs.signatures.file.changed'))
+    expect(withSignatures('# B\n', [signature], t, germany)).toContain(t('specs.signatures.file.changed'))
+    expect(withSignatures('# A\n', undefined, t, germany)).toBe(germany.markdown)
+    expect(withSignatures('# A\n', [signature], t)).not.toContain('variant')
+  })
+
   test('a guest has their mail domain, a deputy whom they signed for', () => {
     expect(signerWords({ printedName: 'Gil', guestDomain: 'client.test', signedFor: null }, t)).toContain('client.test')
     expect(signerWords({ printedName: 'Dee', guestDomain: null, signedFor: 'Olivia' }, t)).toMatch(/Dee.*Olivia/)

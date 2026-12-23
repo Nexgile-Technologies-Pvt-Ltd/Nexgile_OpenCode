@@ -20,6 +20,7 @@ import type { KnowledgeReadingNote } from '@nexgile/platform-client'
 import type { SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import { textArray } from '../modules/oauth/clients.ts'
 import { knowledgeReadScopes } from './authz.ts'
+import { keepsAny, keptAmong } from './labels/kept.ts'
 import { linkedFileIds } from './links.ts'
 import { originsOf } from './origins.ts'
 import { inScopes } from './shared/rule.ts'
@@ -59,6 +60,8 @@ export interface AgentKnowledge {
   used: KnowledgeUsed[]
   /** SRC-6.3: the sources whose files are left out, since they did not say in time who may open them. */
   notChecked: string[]
+  /** SRC-15: files that match, or are linked to the document, and that their label keeps from the model of the job. */
+  kept: string[]
 }
 
 export type AgentKnowledgeSearch = (tx: OrgTx, input: AgentKnowledgeInput) => Promise<AgentKnowledge>
@@ -104,6 +107,12 @@ async function linkedWithoutText(tx: OrgTx, input: Pick<AgentKnowledgeInput, 'vi
     .map((r) => ({ fileId: r.fileId, name: r.name, version: r.version, report: parseReadingReport(r.report) }))
 }
 
+/** SRC-15: the files linked to the document that their label keeps from the model of the job. */
+async function keptLinks(tx: OrgTx, documentId: string): Promise<string[]> {
+  if (!(await keepsAny(tx))) return []
+  return keptAmong(tx, await tx.readForModel(null, () => linkedFileIds(tx, 'document', documentId)))
+}
+
 /**
  * The search, in a transaction of the organisation (the dispatcher's own, after the dispatch: a failed search must
  * not undo it). It throws what the database throws; the dispatcher logs it and goes on without snippets.
@@ -113,11 +122,12 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
   return (tx, input) => tx.readFilesAs({ userId: input.viewerId }, () => search(tx, input))
 
   async function search(tx: OrgTx, input: AgentKnowledgeInput): ReturnType<AgentKnowledgeSearch> {
-    if (!options.enabled(tx.orgId)) return { snippets: [], used: [], notChecked: [] }
+    const none: AgentKnowledge = { snippets: [], used: [], notChecked: [], kept: [] }
+    if (!options.enabled(tx.orgId)) return none
     const query = agentKnowledgeQuery(input)
-    if (!query) return { snippets: [], used: [], notChecked: [] }
+    if (!query) return none
     const preferFileIds = input.documentId ? await linkedFileIds(tx, 'document', input.documentId) : []
-    const { hits, notChecked } = await options.retriever.searchCounting(tx, {
+    const { hits, notChecked, kept } = await options.retriever.searchCounting(tx, {
       projectId: input.projectId,
       viewerId: input.viewerId,
       query,
@@ -151,6 +161,7 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
       ],
       used: [...used.values()],
       notChecked,
+      kept: [...new Set([...kept, ...(input.documentId ? await keptLinks(tx, input.documentId) : [])])],
     }
   }
 }

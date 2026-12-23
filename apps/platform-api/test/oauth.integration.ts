@@ -21,7 +21,7 @@ import type { Tx } from '@nexgile/db'
 import { FIRST_PARTY_CLIENT_ID, OAuthTokenResponse, type OAuthScope } from '@nexgile/platform-client'
 import { parseOAuthProbeArgs, runOAuthProbe } from '../scripts/oauth-probe.ts'
 import { runAdmin } from '../src/admin/cli.ts'
-import { AUDIT_ACTIONS } from '../src/audit/catalogue.ts'
+import { AUDIT_ACTIONS, type AuditActionSpec } from '../src/audit/catalogue.ts'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { MemoryRateLimitStore } from '../src/http/middleware/rate-limit.ts'
 import { cookieNames } from '../src/modules/identity/cookie.ts'
@@ -1370,7 +1370,7 @@ describe('audit rows and metrics of the whole run (M3)', () => {
     const rows = (await w.t.admin`select action, org_id, actor_type, target_type, details from audit_events where action like 'oauth.%'`) as Array<Record<string, any>>
     expect([...new Set(rows.map((r) => r.action))].sort()).toEqual(Object.keys(ACTORS).sort())
     for (const r of rows) {
-      const spec = AUDIT_ACTIONS[r.action as keyof typeof AUDIT_ACTIONS]
+      const spec: AuditActionSpec = AUDIT_ACTIONS[r.action as keyof typeof AUDIT_ACTIONS]
       expect([r.action, r.org_id, ACTORS[r.action]!.includes(r.actor_type), r.target_type, spec.details.safeParse(r.details).success]).toEqual([r.action, null, true, spec.targetType, true])
       expect(JSON.stringify(r.details)).not.toMatch(/ng(at|rt|ac)_|[?&](code|state)=|redirect/)
     }

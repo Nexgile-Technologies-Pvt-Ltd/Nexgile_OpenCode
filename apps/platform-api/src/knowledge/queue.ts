@@ -11,6 +11,8 @@
  *   SRC-11: with a `sourceId` the files of a source that keeps the text only, at most `left` of them, queued once a day at
  *   the end of its syncs;
  * - SRC-11's `knowledge.let_originals_go` `{ sourceId }`: the stored copies of such a source are deleted (`source-originals.ts`);
+ * - SRC-15's `knowledge.label_contents` `{}`: the text and the stored bytes of the files that a label says not to copy go
+ *   (`labels/contents.ts`);
  * - KB-3's `knowledge.document_index` `{ fileId }`: a note's chunks from its document's Markdown (`documents.ts`), at
  *   most once per INDEX_BUCKET_MS: dedupe key `knowledge-doc-index:<fileId>:<bucket>`, run at the bucket's end, so the
  *   run reads every edit of its bucket;
@@ -45,6 +47,7 @@ export const SYNC_DUE_JOB = 'knowledge.sync_due'
 export const PURGE_JOB = 'knowledge.purge'
 export const RECONVERT_JOB = 'knowledge.reconvert'
 export const LET_GO_JOB = 'knowledge.let_originals_go'
+export const LABEL_CONTENTS_JOB = 'knowledge.label_contents'
 export const RECOGNISE_JOB = 'knowledge.recognise'
 export const TRANSCRIBE_JOB = 'knowledge.transcribe'
 export const PAGE_TEXTS_JOB = 'knowledge.page_texts'
@@ -121,6 +124,11 @@ export async function enqueueAttachments(tx: OrgTx, input: { fileId: string; ver
 /** SRC-11: each change to "text and link only" queues one; it deletes nothing when the source keeps copies again by then. */
 export async function enqueueLetGo(tx: OrgTx, sourceId: string): Promise<void> {
   await IN_TX.enqueue({ kind: LET_GO_JOB, orgId: tx.orgId, payload: { sourceId }, dedupeKey: `knowledge-let-go:${sourceId}:${Bun.randomUUIDv7()}`, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
+}
+
+/** SRC-15: a label, or a rule, may say now of some files that nothing of them is kept here: the job looks at all of the organisation's. */
+export async function enqueueLabelContents(tx: OrgTx): Promise<void> {
+  await IN_TX.enqueue({ kind: LABEL_CONTENTS_JOB, orgId: tx.orgId, payload: {}, dedupeKey: `knowledge-label-contents:${Bun.randomUUIDv7()}`, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
 }
 
 /** SRC-11: the files of the source that an older converter read, once on that day. */

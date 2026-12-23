@@ -10,11 +10,13 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_CASE_STATUSES, TEST_LIMITS, WORK_ITEM_LIMITS, type CreateTestCaseBody, type TestCaseAnswer, type TestCaseStatus } from '@nexgile/platform-client'
+import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { testsProblem, type TestsProblem } from './errors'
+import { MarkFields, markOfForm, type MarkForm } from '../variants/fields'
 import { caseFaults, faultOf, newStep, parseLabelLine, STATUS_KEYS, stepsOf, type CaseFault, type StepDraft } from './model'
 import { AREA, FIELD, FieldFault, LABEL, StepsEditor, TestsProblemNotice } from './parts'
 
@@ -26,15 +28,18 @@ export interface CaseValues {
   status: TestCaseStatus
   assignee: string
   labels: string
+  /** SCP-10: for which variants of the project it is. */
+  variants: MarkForm
 }
 
 export function emptyCase(): CaseValues {
-  return { title: '', description: '', preconditions: '', steps: [newStep()], status: 'draft', assignee: '', labels: '' }
+  return { title: '', description: '', preconditions: '', steps: [newStep()], status: 'draft', assignee: '', labels: '', variants: { kind: 'all', codes: [] } }
 }
 
 /** The create route's body of the dialog's values (empty texts left out). */
 export function createBody(v: CaseValues): CreateTestCaseBody {
   const labels = parseLabelLine(v.labels)
+  const variants = markOfForm(v.variants)
   return {
     title: v.title.trim(),
     ...(v.description.trim() ? { description: v.description } : {}),
@@ -43,6 +48,7 @@ export function createBody(v: CaseValues): CreateTestCaseBody {
     status: v.status,
     ...(v.assignee ? { defaultAssigneeId: v.assignee } : {}),
     ...(labels.length > 0 ? { labels } : {}),
+    ...(variants ? { variants } : {}),
   }
 }
 
@@ -52,6 +58,7 @@ export function checkCase(v: CaseValues): CaseFault[] {
   const labels = parseLabelLine(v.labels)
   if (labels.length > TEST_LIMITS.labelsPerCase) faults.push({ field: 'labels', key: 'specs.tests.errors.tooManyLabels', values: { max: TEST_LIMITS.labelsPerCase } })
   else if (labels.some((l) => [...l].length > WORK_ITEM_LIMITS.labelChars)) faults.push({ field: 'labels', key: 'specs.tests.errors.labelTooLong', values: { max: WORK_ITEM_LIMITS.labelChars } })
+  if (markOfForm(v.variants) === undefined) faults.push({ field: 'variants', key: 'specs.variants.for.empty' })
   return faults
 }
 
@@ -154,10 +161,12 @@ export interface NewTestCaseDialogProps {
   /** Members who may be a case's default assignee (editors and up). */
   people: readonly { userId: string; displayName: string | null }[]
   onClose(): void
+  /** SCP-10: the variants of the project; none in a project without them. */
+  variants?: ProjectVariants
   onCreated(answer: TestCaseAnswer): void
 }
 
-export function NewTestCaseDialog({ orgId, projectId, client, people, onClose, onCreated }: NewTestCaseDialogProps) {
+export function NewTestCaseDialog({ orgId, projectId, client, people, variants = [], onClose, onCreated }: NewTestCaseDialogProps) {
   const { t } = useTranslation()
   const [values, setValues] = useState<CaseValues>(emptyCase)
   const [touched, setTouched] = useState(false)
@@ -220,6 +229,16 @@ export function NewTestCaseDialog({ orgId, projectId, client, people, onClose, o
           if (problem?.faults) setProblem(null)
         }}
       />
+      {variants.length > 0 && (
+        <MarkFields
+          variants={variants}
+          form={values.variants}
+          onChange={(mark) => setValues((v) => ({ ...v, variants: mark }))}
+          empty={faults.some((f) => f.field === 'variants')}
+          disabled={busy}
+          legend={t('specs.variants.tests.whomFor')}
+        />
+      )}
       {touched && checkCase(values).length > 0 && (
         <p role="alert" className="text-label-sm text-destructive" data-case-check="">{t('specs.tests.new.fixFields')}</p>
       )}

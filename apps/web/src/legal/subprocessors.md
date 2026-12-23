@@ -1,6 +1,6 @@
 ---
 title: Subprocessors
-version: 2026-12-03
+version: 2026-12-23
 requiresReacceptance: false
 draft: true
 ---
@@ -24,6 +24,7 @@ needs to run, about no one in particular).
 | --- | --- | --- | --- | --- | --- |
 | Hosting: compute, PostgreSQL, object storage, workspace volumes and snapshots, backups, secrets and key management | AWS (Amazon Web Services), decision D2 | runs the service and stores everything the inventory lists | personal, customer-content, credential (encrypted or hashed), operational | United States: `us-east-2` (Ohio), backup copies in `us-west-2` (Oregon) | not yet |
 | Email delivery | AWS: Amazon SES, in the AWS account of the environment, decision D9 | sends sign-in, invitation, notification, export and deletion emails | personal (the recipient's address and name); customer-content (a notification can quote a comment's first words or name a workspace) | United States, in the environment's AWS region | not yet |
+| Incoming email, when used | Cloudflare: Email Routing and a Worker | receives the emails that people forward to a project, checks who sent them, and hands them to the service; keeps no copy | personal (the names and addresses in an email); customer-content (its text and the files attached to it) | the Cloudflare location nearest to the sender's mail server | not yet |
 | Telemetry: logs, traces, metrics and synthetic checks | Grafana Labs: Grafana Cloud, decision D10 | stores the service's logs (30 days), traces (14 days) and metrics (13 months), and runs the synthetic checks, as observability.md says | operational (logs carry user, organisation, workspace and request ids, never an email, name, prompt, file content or token) | the region of the Grafana Cloud stack, chosen when the account is created | not yet |
 | Error tracking, servers | Functional Software: Sentry, decision D10 | exceptions of platform-api, the gateway, co-editing and the runners, scrubbed as observability.md says; kept 90 days | operational (the user and organisation as ids only; no request body, query string, local variables, email or name) | the data region of the Sentry organisation for the cloud services, chosen when the account is created | not yet |
 | Error tracking, web app | as the row above | browser error reports, sent only after the person turns them on in Account settings → Data and privacy | operational (the account as an id only), with the person's consent | as above | not yet |

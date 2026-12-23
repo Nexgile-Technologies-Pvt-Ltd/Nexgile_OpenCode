@@ -82,6 +82,7 @@ const fullJudge = (rubric: ReturnType<typeof rubricOf>, judged: readonly number[
 /** The built-in skills with a scripted run below, or in the file beside this one that is named. */
 const SCRIPTED_RUNS: Record<string, true> = {
   'agent-operating-guide': true,
+  'bring-copies-together': true,
   'check-design-references': true,
   'compare-old-specs': true,
   // compare-releases.test.ts

@@ -629,6 +629,28 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/trust/switch.ts (trustOn: the lists, the search, the prompts and the change of a source ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_mail',
+    description:
+      'Emails that people forward to a project (SRC-13): while on for an organisation, a project can have an address, and an email that an Editor or above sends there from their confirmed address becomes a knowledge file. Off by default until the mail service of the deployment was tried with real mail servers (#1104); nothing works without PLATFORM_INBOUND_MAIL_DOMAIN either. Off again: every email is refused at once, no address is made or shown, and the files that came stay.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    gates: { routes: ['specs.knowledgeMail.make'] },
+  },
+  {
+    key: 'specs.knowledge_labels',
+    description:
+      'The confidentiality labels of knowledge files (SRC-15): while off, no label is read from a source or from a file, no label is added, and nobody gives a file one (403 feature_disabled). The labels that files have and their rules stay in force, and an Admin can still change a rule: switching this off hands nothing to a model.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledgeLabels.create', 'specs.knowledgeLabels.setOnFile'] },
+    enforcedIn: 'the route gate, and knowledge/labels/switch.ts (labelsOn: the syncs, the connectors of SharePoint and Confluence and the reading of a file ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_left_out',
     description:
       'Taking out of a knowledge file what speaks to an AI and what nobody who opens the file sees (SRC-16): while off, a file that is read keeps these words in the text the agent gets, without a note. What was taken out before stays out until the file is read again.',
@@ -1752,6 +1774,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.scope.set', 'specs.scope.setPlan', 'specs.scope.cut', 'specs.scope.setSettings'] },
     enforcedIn: 'the route gate of the four changes, and `scopeOn` in specs/scope/flag.ts, which the board, the work items, the checks and read_spec_document read',
+  },
+  {
+    key: 'specs.variants',
+    description:
+      "Variants (SCP-10): while off, the list of a project's variants cannot be changed (403 feature_disabled; reading answers enabled: false), Show for is not offered above a document, a document, a file or read_spec_document for one variant is refused (403 feature_disabled), and the checks say nothing of variants. The marks in the documents are then only text; they and the list stay.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.variants.put'] },
+    enforcedIn: 'the route gate of the change, and `variantsOn` in specs/variants/flag.ts, which the checks, the downloads, the tests and the agent tools read',
   },
   {
     key: 'specs.question_sets',

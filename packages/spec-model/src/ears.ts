@@ -42,6 +42,7 @@ import {
 } from './ears-languages.ts';
 import { readTranslatedEars, type EarsProblem } from './ears-translated.ts';
 import { readQualityNote, type QualityNote } from './quality-note.ts';
+import { LINE_BREAK, readVariantMark, readVariantValue, type VariantMark, type VariantValue } from './variant-marks.ts';
 import {
   criterionIdFor,
   DEFAULT_REQUIREMENTS_STANDARD,
@@ -260,6 +261,10 @@ export interface AcceptanceCriterion {
   language?: SpecLanguage;
   /** SCP-5: set on a quality target: what it is about and what measures it (the note under it, not part of `text`). */
   quality?: QualityNote;
+  /** SCP-10: the variants it holds for (a line under it, not part of `text`); absent: all. */
+  variants?: VariantMark;
+  /** SCP-10: what differs between the variants; `{Days to return}` in `text` stands for one. */
+  values?: VariantValue[];
 }
 
 export interface Requirement {
@@ -271,6 +276,9 @@ export interface Requirement {
   criteria: AcceptanceCriterion[];
   /** Prose under the requirement that is neither the story nor a criterion. */
   notes: string[];
+  /** SCP-10: the variants all of it holds for; absent: all. */
+  variants?: VariantMark;
+  values?: VariantValue[];
 }
 
 export interface ParsedRequirementsMd {
@@ -309,6 +317,8 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
   let section: 'none' | 'intro' | 'glossary' | 'requirement' | 'criteria' | 'other' = 'none';
   let req: Requirement | undefined;
   const intro: string[] = [];
+  /** How far the open list among a requirement's notes is indented; null: none is open. */
+  let list: number | null = null;
 
   for (let i = body; i < lines.length; i++) {
     const line = lines[i]!;
@@ -323,6 +333,7 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
       req = { id, title: (reqHead[2] ?? reqHead[4] ?? reqHead[6] ?? '').trim(), line: i, criteria: [], notes: [] };
       out.requirements.push(req);
       section = 'requirement';
+      list = null;
       continue;
     }
     const heading = /^#{2,6}\s+(.+?)\s*$/.exec(line);
@@ -338,6 +349,7 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
       else if ((name.startsWith('acceptance criteria') || isTranslatedHeading('criteria', name)) && req) section = 'criteria';
       else if (name === 'requirements' || isTranslatedHeading('requirements', name)) section = 'other';
       else section = req ? 'requirement' : 'other';
+      list = null;
       continue;
     }
     if (!line.trim()) continue;
@@ -352,6 +364,20 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
     }
     if (!req) {
       if (section === 'none') intro.push(line.trim());
+      continue;
+    }
+    const indent = line.length - line.trimStart().length;
+    if (list !== null && indent <= list && lines[i - 1]!.trim() === '') list = null;
+    if (/^\s*(?:[-*+]|\d{1,9}[.)])\s/.test(line)) list = Math.min(list ?? indent, indent);
+    const mark = readVariantMark(line);
+    const value = mark ? undefined : readVariantValue(line);
+    if (mark || value) {
+      // of the criterion above it, or of the requirement before its criteria, unless a list item there has it
+      const owner = section === 'criteria' ? (req.criteria.at(-1) ?? req) : req.criteria.length === 0 && list === null ? req : undefined;
+      if (owner && mark) owner.variants ??= mark;
+      if (owner && value) (owner.values ??= []).push(value);
+      // written after a line break: the break in front of it is no part of the criterion either
+      if (owner && 'text' in owner && lines[i - 1]!.trim()) owner.text = owner.text.replace(LINE_BREAK, '$1').trimEnd();
       continue;
     }
     const story = STORY_RE.exec(line)?.[1]?.replace(/\*+$/, '').trim() ?? translatedUserStory(line);
