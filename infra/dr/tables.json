@@ -246,6 +246,9 @@
   "knowledge_sync_runs": {
     "optional": true
   },
+  "knowledge_version_texts": {
+    "optional": true
+  },
   "knowledge_versions": {
     "optional": true
   },
@@ -409,6 +412,9 @@
     "optional": true
   },
   "requirement_source_code": {
+    "optional": true
+  },
+  "requirement_source_files": {
     "optional": true
   },
   "requirement_sources": {

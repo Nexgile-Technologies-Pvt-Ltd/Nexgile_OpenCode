@@ -958,6 +958,14 @@ The base tables:
   convention for the time in which an old and a new system run side by side. `parity_steps`: the steps of a parity plan with
   their days, conditions and way back, and as JSON only what changes with each: where people use a feature, and which system
   owns a kind of record. `parity_records`: the kinds of record, with the features that change them. Both go with the plan.
+- `0222_source_changes.sql` and `0223_source_changes_index.sql` (TRC-2, [../specs/sources.md](../specs/sources.md#when-a-source-file-changes)) add
+  two tables on the tenant convention. `knowledge_version_texts` holds the text of a version that a later one replaced, as its passages
+  were (`passages`: `h` the headings, `t` the text), and goes with the row of its version. `requirement_source_files` has a row for each
+  source that quotes a knowledge file: the passage and its digest, `state` (`same`, `changed`, `gone`), the passage before (`was`), what stands there now
+  (`now_*`) in which file and version, and since when (`changed_at`). `knowledge_files.sources_due_at` says since when the job
+  `knowledge.source_changed` has to look at a file; the migration sets it for the files that requirements quote already.
+  `knowledge_versions.change_untold` holds what added a new version until automations were told of it, and
+  `automations_trigger_check` accepts `knowledge_file_changed`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

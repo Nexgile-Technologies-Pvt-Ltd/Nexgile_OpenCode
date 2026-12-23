@@ -53,6 +53,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'knowledge.recognise_due',
       'knowledge.reconvert',
       'knowledge.rollback',
+      'knowledge.source_changed',
       'knowledge.states',
       'knowledge.sync',
       'launch.status',

@@ -72,6 +72,7 @@ import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../knowledge
 import { sectionsOf } from '../knowledge/chunker.ts'
 import { stateMarksOf } from '../knowledge/states/read.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
+import { sourcesDue } from '../knowledge/version-texts.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import { documentActionsOf, effectiveRole, findLiveDocumentProject } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
@@ -478,6 +479,7 @@ export async function insertSources(
   }
   const out: InsertedSource[] = []
   let unchecked = false
+  const named = new Set<string>()
   for (const s of sources) {
     const c = s.checked
     if (c.fileId && !files.has(c.fileId)) {
@@ -504,12 +506,15 @@ export async function insertSources(
               ${proposed(s) ? null : now})`
     if (c.code) await insertCode(tx, id, doc.projectId, c.code, now)
     if (c.code?.state === 'unchecked') unchecked = true
+    if (c.fileId) named.add(c.fileId)
     keys.add(key)
     total++
     perAnchor.set(s.anchor.id, (perAnchor.get(s.anchor.id) ?? 0) + 1)
     out.push({ id })
   }
   if (unchecked) await enqueueEvidenceCheck(tx, doc.id, now.getTime())
+  // TRC-2: the passage each quote stands in is kept, to follow it when the file changes
+  await sourcesDue(tx, [...named])
   return out
 }
 

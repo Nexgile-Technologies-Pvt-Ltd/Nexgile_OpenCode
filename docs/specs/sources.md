@@ -136,6 +136,33 @@ back when its words come back (an undo, a cut and paste); its neighbour never ta
 A version ([versions.md](versions.md)) lists the sources that counted when it was written, each at the place it had
 then, also ones that were taken away since. Versions written before this release have none.
 
+## When a source file changes
+
+A knowledge file gets a new version by an upload, a push or a sync ([knowledge.md](knowledge.md)). Within a minute of its text being
+read, each source that quotes the file is compared with the new text (TRC-2, `apps/platform-api/src/specs/source-changes/`): not the
+quote alone, but the paragraph, list item or table row it stands in, sign by sign, without regard to spaces, capitals and Markdown's marks.
+
+| What the new text says | What becomes of the source |
+| --- | --- |
+| the same words, in the same place or another | it moves on to the new version, silently |
+| other words in that place: a number, a word, a sentence more | **changed**: it stays at its version, with the words before and now beside each other |
+| nothing like it any more | **gone**: it stays at its version, with the words before |
+
+- A change in another chapter leads to no entry. Of two equal sentences in two chapters each is followed on its own.
+- A version that takes the change back closes the entry. When versions follow one another, the last one counts, always compared
+  with the version that the requirement was written from.
+- When only the text of the file was read again (a better converter, a corrected scan) and its bytes are the same, the entry says so
+  (`read_better`), and nobody is told.
+- When a person said that **another file counts instead** ([knowledge.md](knowledge.md#copies-that-say-nearly-the-same)), the
+  passage is looked for in that one.
+- The text of an earlier version is kept as long as the version is, and goes with it: pruned, refused for a secret or personal data, or
+  deleted with its file. The passages kept with a source go when the source or the file is deleted, and values that are hidden in
+  a file are hidden in them too.
+- An automation can start when a file has a new version: the trigger **A knowledge file has a new version**
+  ([automations.md](automations.md#triggers)).
+
+The kill switch `specs.source_changes` turns all of this off ([kill-switches.md](../runbooks/kill-switches.md#specssource_changes)).
+
 ## API
 
 | Route | |

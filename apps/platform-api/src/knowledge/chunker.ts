@@ -209,6 +209,25 @@ export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CH
   return out
 }
 
+/**
+ * TRC-2: the text of a section as `joinPieces` gives it, with the parts of a long paragraph in one piece again: there a
+ * blank line stands where `splitSection` cut it. Two paragraphs of that length which only look like one are joined too.
+ */
+export function joinLongParagraphs(text: string, max = CHUNK_MAX_CHARS, overlap = CHUNK_OVERLAP_CHARS): string {
+  const room = max - overlap - 2
+  if (text.length <= room) return text
+  const out: string[] = []
+  let part = ''
+  for (const next of text.split('\n\n')) {
+    const whole = `${part} ${next}`
+    const isCut = part.length >= Math.floor(room / 2) && whole.length > room && !part.startsWith('|') && !next.startsWith('|') && [0, 1].includes(cutAt(whole, 0, room) - part.length)
+    if (isCut) out.push(`${out.pop()!}${/^\s*(?:[-*+]|\p{N}{1,4}[.)])\s/u.test(next) ? '\n' : ' '}${next}`)
+    else out.push(next)
+    part = next
+  }
+  return out.join('\n\n')
+}
+
 const isUnder = (path: readonly string[], parent: readonly string[]) => path.length > parent.length && parent.every((title, i) => title === path[i])
 
 /**

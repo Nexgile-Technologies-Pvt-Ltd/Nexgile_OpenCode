@@ -279,6 +279,22 @@ the two. Words that were only found (`state_found`) are a proposal and never set
   (HTTP 400). The source then goes on without it, for the rest of the run, and tries again in the next one.
 - **Turn it off**: `specs.knowledge_states` ([kill-switches.md](kill-switches.md#specsknowledge_states)).
 
+## Sources of a changed file
+
+TRC-2. Where a new text is written, the old one goes to `knowledge_version_texts` and the file gets `sources_due_at` when a requirement quotes it (`knowledge/version-texts.ts`).
+The job `knowledge.source_changed` runs every 15 seconds in the worker, for at most a minute, takes these files, longest waiting first,
+and writes what became of each passage into `requirement_source_files`. It logs `knowledge.source_changes` with the number of files and
+of sources that are the same, changed and gone, never a word of them.
+
+- **A change is not found**: does the file wait? `select status, sources_due_at from knowledge_files where id = '<id>'`, as the organisation. It
+  must be `ready` first. When many wait (`select count(*), min(sources_due_at) from knowledge_files where status = 'ready' and sources_due_at is
+  not null`), look at the job: `select status, attempts, last_error, run_at from jobs where kind = 'knowledge.source_changed' order by created_at desc limit 3`.
+- **`knowledge.source_changes_failed` in the log**: one file could not be compared; every run tries it again, and the others go on.
+- **A passage is said to have changed that says the same**: `select state, read_better, now_file_id, now_version, changed_at from requirement_source_files where
+  source_id = '<id>'`. `read_better`: only the text was read again. `now_file_id` is another file: a person said that it counts instead.
+- **Compare a file again**: `update knowledge_files set sources_due_at = now() where id = '<id>'`, as the organisation. It is safe at any time.
+- **Turn it off**: `specs.source_changes` ([kill-switches.md](kill-switches.md#specssource_changes)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),

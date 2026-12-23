@@ -3512,6 +3512,14 @@ anyone else gets 404, signed out 401.
   organisation wants that (`orgs.refuseSecretFiles`, `settings.specs.refuseSecretFiles`, off at first). `specs.knowledge.retry` takes
   a file that was refused for a secret as well as a failed one. `view_knowledge_image` does not show a refused image
   (`notShown: refused`).
+- **What a changed file does to requirements** (TRC-2, `version-texts.ts` and `../specs/source-changes/`, migrations `0222_source_changes.sql` and
+  `0223_source_changes_index.sql`). `replaceChunks` keeps the text it replaces (`keepText`) and marks the file (`sourcesDue`); naming a source and
+  choosing the file that counts mark it too. The job `knowledge.source_changed` (`job.ts`) follows the passage of each source from the version it
+  was named at to the text of today (`passages.ts`, pure: the blocks of both texts, their diff, and the words they share) and writes `same`,
+  `changed` or `gone` into `requirement_source_files`; a source that is `same` moves on to the new version. It compares outside of a
+  transaction and writes only while `sources_due_at` is what it was, so a version that comes meanwhile wins. `tellChanged` records
+  `specs.knowledge.file_changed` once for each new version of a project's file, when its text was read: the automation trigger
+  `knowledge_file_changed`. Kill switch: `specs.source_changes`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page

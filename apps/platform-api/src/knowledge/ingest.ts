@@ -80,6 +80,7 @@ import { KNOWLEDGE_CONVERTER_VERSION } from './reading-report.ts'
 import { refuseForSecret, type SecretFinding } from './refuse.ts'
 import { provenVersions } from './proofs.ts'
 import { storeReadingReport } from './report-store.ts'
+import { keepText, replacedDue, sourcesDue, tellChanged } from './version-texts.ts'
 
 /** While the kill switch is off, a file waits this long before the job looks again. */
 export const SWITCH_OFF_WAIT_MS = 10 * 60_000
@@ -105,6 +106,8 @@ export interface IngestDeps {
   /** DRD-12: how long files are read; absent: every file is read as a whole. */
   long?: LongFileSettings
   auditSink?: AuditSink
+  /** Counts a job that a new version's activity enqueued. */
+  onActivityJob?: (subscriber: string) => void
   metrics?: IngestMetrics
 }
 
@@ -229,6 +232,7 @@ export async function readAll(stream: ReadableStream<Uint8Array>, max: number, s
 export async function replaceChunks(tx: OrgTx, input: { fileId: string; version: number; projectId: string | null; chunks: readonly Chunk[] }): Promise<void> {
   const stored = input.chunks.map((c) => ({ headingText: breakTags(c.headingText), text: breakTags(c.text) }))
   const vectors = await vectorsOfSameText(tx, input.fileId, stored)
+  await keepText(tx, input)
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${input.fileId} and org_id = ${tx.orgId}`
   const ctx = await readingContext(tx, input.fileId)
   const { readings, languages } = readChunks(stored, ctx)
@@ -251,6 +255,7 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
   await keepVectors(tx, input.fileId, vectors)
   await compareAgain(tx, input.fileId)
   await readState(tx, input.fileId)
+  await sourcesDue(tx, [input.fileId])
 }
 
 /** Whether the text holds personal data that the policy looks for and that nobody decided about in this version. */
@@ -426,6 +431,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
     const refuseSecrets = await db.withOrg(orgId, refusesSecretFiles, { name: 'knowledge.ingest.secrets' })
     const release = await slots.take({ last: opts.synced, large: row.sizeBytes > LARGE_FILE_BYTES })
     const started = performance.now()
+    const told = { audit: d.auditSink, ...(d.onActivityJob ? { onActivityJob: d.onActivityJob } : {}) }
     try {
       ctx.log.info('Knowledge ingest started', { event: 'knowledge.ingest_started', file_id: fileId, version, content_type: row.contentType, attempt: ctx.attempt })
       let read: ReadFile | IngestOutcome
@@ -455,6 +461,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           if (converted.clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
+          await tellChanged(tx, told, { fileId, version, contentType: row.contentType })
           // DRD-11: what is attached to an email becomes files of their own
           if (isMessageType(row.contentType)) await enqueueAttachments(tx, { fileId, version })
           return { ...stored, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
@@ -729,6 +736,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           await storeReadingReport(tx, { fileId, version, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION })
           await tx.named('knowledge.ingest.ready')`
             update knowledge_files set status = 'ready', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
+          await tellChanged(tx, told, { fileId, version, contentType: row!.contentType })
           return { status: 'ready' as const, chars: text.length, chunks: chunks.length, pruned: await pruneVersions(tx, d.objects, fileId, version, d.config.versionsKept) }
         },
         { name: 'knowledge.ingest.image' },
@@ -752,6 +760,8 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         orgId,
         async (tx) => {
           if (!(await settle(tx))) return false
+          await keepText(tx, { fileId, version })
+          await replacedDue(tx, fileId)
           await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
           await forgetCopies(tx, fileId)
           await forgetState(tx, fileId)

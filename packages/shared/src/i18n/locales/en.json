@@ -9081,6 +9081,7 @@
   "specs.automations.triggerType.documentEdited": "A document is edited",
   "specs.automations.triggerType.feedbackCreated": "Feedback arrives",
   "specs.automations.triggerType.knowledgeFileAdded": "A knowledge file is added",
+  "specs.automations.triggerType.knowledgeFileChanged": "A knowledge file has a new version",
   "specs.automations.triggerType.once": "Once, at a set time",
   "specs.automations.triggerType.schedule": "On a schedule",
   "specs.automations.triggerType.testCaseCreated": "A test case is created",

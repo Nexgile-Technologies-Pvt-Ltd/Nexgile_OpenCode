@@ -43,6 +43,7 @@ import { checkText, enforceText, type AskedText } from './personal-data/texts.ts
 import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } from './queue.ts'
 import { parseReadingReport } from './reading-report.ts'
 import { isTextLanguage, type TextLanguage } from '../text-search/language.ts'
+import { forgetTexts, sourcesDue } from './version-texts.ts'
 
 export interface KnowledgeActor {
   /** The person, or the one who owns or made the API token. */
@@ -318,11 +319,14 @@ export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: stri
   return { fileId, version: 1, created: true }
 }
 
-/** `ask`: false when no person is there to decide about personal data (a synchronised source): the policy decides alone (DSI-6). */
-export async function insertVersion(tx: OrgTx, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string | null; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null; sourceModifiedBy?: string | null }): Promise<void> {
+/**
+ * `ask`: false when no person is there to decide about personal data (a synchronised source): the policy decides alone (DSI-6).
+ * `by`: who adds it, for the automations that are told of a changed file once its text was read (TRC-2, `tellChanged`).
+ */
+export async function insertVersion(tx: OrgTx, by: SourceActor, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string | null; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null; sourceModifiedBy?: string | null }): Promise<void> {
   await tx.named('knowledge.versions.insert')`
-    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, personal_data_ask, source_version, source_modified_at, source_modified_by)
-    values (${tx.orgId}, ${v.fileId}, ${v.version}, ${v.objectId}, ${v.contentType}, ${v.sizeBytes}, ${v.sha256}, ${v.uploadedBy}, ${v.ask ?? true}, ${v.sourceVersion ?? null}::text, ${v.sourceModifiedAt ?? null}::timestamptz, ${v.sourceModifiedBy ?? null}::text)`
+    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, personal_data_ask, source_version, source_modified_at, source_modified_by, change_untold)
+    values (${tx.orgId}, ${v.fileId}, ${v.version}, ${v.objectId}, ${v.contentType}, ${v.sizeBytes}, ${v.sha256}, ${v.uploadedBy}, ${v.ask ?? true}, ${v.sourceVersion ?? null}::text, ${v.sourceModifiedAt ?? null}::timestamptz, ${v.sourceModifiedBy ?? null}::text, ${v.version > 1 ? changeActor(by).source : null}::text)`
 }
 
 /** `specs.knowledge.file_added`: SPC-01's activity event (and audit row) for a project file, PLT-10's audit for an organisation file. */
@@ -413,7 +417,7 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
       ownerRef: ownerRefOf(fileId),
     })
     const contentType = object.contentType as KnowledgeContentType
-    await insertVersion(tx, { fileId, version, objectId: object.id, contentType, sizeBytes: f.sizeBytes, sha256: f.sha256, uploadedBy: actor.userId })
+    await insertVersion(tx, actor, { fileId, version, objectId: object.id, contentType, sizeBytes: f.sizeBytes, sha256: f.sha256, uploadedBy: actor.userId })
     await recordAdded(tx, ctx, actor, { fileId, projectId, version, kind: 'file', sizeBytes: f.sizeBytes, contentType })
     out.files.push(fileJson(await requireFile(tx, fileId)))
     out.uploads.push({ fileId, objectId: object.id, version, url: upload.url, method: upload.method, headers: upload.headers, expiresAt: upload.expiresAt })
@@ -475,7 +479,7 @@ export async function createNote(
         checkLimits(ctx, await usageOf(tx, input.projectId), { newFiles: existing ? 0 : 1, addBytes: bytes.byteLength })
         const { fileId, version } = await nextVersion(tx, actor, input.projectId, input.name, 'note', existing, null, input.folderId ?? null)
         await tx.named('knowledge.notes.owner')`update objects set owner_ref = ${ownerRefOf(fileId)} where id = ${object.id} and org_id = ${tx.orgId}`
-        await insertVersion(tx, { fileId, version, objectId: object.id, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256, uploadedBy: actor.userId })
+        await insertVersion(tx, actor, { fileId, version, objectId: object.id, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256, uploadedBy: actor.userId })
         if (checked.state) await setPersonalData(tx, { fileId, version }, { state: checked.state, found: checked.found, decision: checked.decision, by: checked.decision ? actor.userId : null })
         if (checked.decision) {
           await ctx.audit.record(
@@ -695,6 +699,8 @@ export async function updateFile(
     await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
     // REG-2: other files are there to be like it
     await compareAgain(tx, fileId)
+    // TRC-2: from there it may not count instead of another one any more
+    await sourcesDue(tx, [fileId])
   }
   // REG-3: a name can say that the file is a draft
   if (renamed && file.status === 'ready') await readState(tx, fileId)
@@ -767,6 +773,7 @@ export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`
   await forgetCopies(tx, fileId)
   await forgetState(tx, fileId)
+  await forgetTexts(tx, fileId)
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
   // TRC-1: the requirements that rest on the file keep the name it had, with the words they quote
   await tx.named('knowledge.requirement_sources.name')`

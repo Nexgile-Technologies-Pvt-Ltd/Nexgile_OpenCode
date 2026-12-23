@@ -39,6 +39,7 @@ editor names the second.
 | A work item is created | A work item is created | A spec, and labels (the item needs one of them). |
 | A work item changes status | A work item moves | The statuses it moves from (none for any) and to. |
 | A knowledge file is added | A knowledge file is added to the project (its first version) | — |
+| A knowledge file has a new version | A later version of a project's file was uploaded, pushed or copied by a sync, **and its text was read**, so the agent finds the new words. Once for each version. Not for a version that could not be read, for a file of the organisation, or for edits of a note in the editor | — |
 | Feedback arrives | A feedback item is created | A theme, kept as it was set. |
 | A test case is created | A test case of the project's [Tests](tests.md) is made (by hand, by a person accepting the agent's draft, or through the API) | — |
 | A test case is edited | A test case was changed and then left alone (also a change made to many cases at once) | The quiet minutes (5 to 240, default 10). It runs once nobody has changed the case for that long, and at most once an hour for each case. A case deleted meanwhile starts nothing. |

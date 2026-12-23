@@ -23,7 +23,7 @@ const FENCE = /^\s*(?:```|~~~)/;
 const SHORT_CHARS = 12;
 
 /** The lines of a text that belong together: a paragraph, a list item with its wrapped lines, one table row, one line of code. */
-function blocksOf(text: string): string[] {
+export function textBlocks(text: string): string[] {
   const out: string[] = [];
   let open: string[] = [];
   let code = false;
@@ -69,7 +69,7 @@ function sentencesOf(block: string, segmenter: Intl.Segmenter): string[] {
 /** Every sentence, list item and table row of a text, in its order, as the text writes them. */
 export function sentencePieces(text: string): string[] {
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
-  return blocksOf(text).flatMap((block) => sentencesOf(block, segmenter).map((piece) => piece.trim()));
+  return textBlocks(text).flatMap((block) => sentencesOf(block, segmenter).map((piece) => piece.trim()));
 }
 
 /** A text no longer than a source may be, cut between two words where it is. */
@@ -114,7 +114,7 @@ export function quotePieces(passages: readonly QuotePassage[], opts: { query?: s
   for (const passage of passages) {
     if (!holds(passage.text)) continue;
     const index = quoteIndex([passage]);
-    for (const block of blocksOf(passage.text)) {
+    for (const block of textBlocks(passage.text)) {
       for (const piece of sentencesOf(block, segmenter).flatMap(cut)) {
         if (!holds(piece) || quoteProblem(piece) !== null) continue;
         const found = index.find(piece);

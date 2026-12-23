@@ -166,6 +166,7 @@ import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerCompareJob } from './knowledge/copies/compare-job.ts'
 import { registerStatesJob } from './knowledge/states/read.ts'
+import { registerSourceChangesJob } from './specs/source-changes/job.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -700,6 +701,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       scans: { enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: config.knowledge.ocrMaxPages },
       long: longFilesOf(deps),
       auditSink: deps.auditSink,
+      onActivityJob: (subscriber: string) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
@@ -749,6 +751,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // REG-2: files whose texts say nearly the same, every 15 seconds
     registerCompareJob(registry)
     registerStatesJob(registry)
+    registerSourceChangesJob(registry)
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {

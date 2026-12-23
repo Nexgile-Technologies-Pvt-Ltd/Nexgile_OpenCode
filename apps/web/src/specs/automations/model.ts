@@ -94,6 +94,7 @@ export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> 
   work_item_created: 'specs.automations.triggerType.workItemCreated',
   work_item_status: 'specs.automations.triggerType.workItemStatus',
   knowledge_file_added: 'specs.automations.triggerType.knowledgeFileAdded',
+  knowledge_file_changed: 'specs.automations.triggerType.knowledgeFileChanged',
   feedback_created: 'specs.automations.triggerType.feedbackCreated',
   test_case_created: 'specs.automations.triggerType.testCaseCreated',
   test_case_edited: 'specs.automations.triggerType.testCaseEdited',
@@ -382,7 +383,8 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
         : { key: 'specs.automations.trigger.workItemStatus', values: { to } }
     }
     case 'knowledge_file_added':
-      return { key: TRIGGER_TYPE_KEYS.knowledge_file_added }
+    case 'knowledge_file_changed':
+      return { key: TRIGGER_TYPE_KEYS[trigger.type] }
     case 'feedback_created':
       return { key: TRIGGER_TYPE_KEYS.feedback_created }
     case 'test_case_created':
@@ -941,7 +943,8 @@ function triggerInput(d: TriggerDraft): unknown {
     case 'work_item_status':
       return { type: 'work_item_status', ...(d.statusFrom.length > 0 ? { from: d.statusFrom } : {}), to: d.statusTo }
     case 'knowledge_file_added':
-      return { type: 'knowledge_file_added' }
+    case 'knowledge_file_changed':
+      return { type: d.triggerType }
     case 'feedback_created':
       return { type: 'feedback_created', ...(d.themeId ? { themeId: d.themeId } : {}) }
     case 'test_case_created':

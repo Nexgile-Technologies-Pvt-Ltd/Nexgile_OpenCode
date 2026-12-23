@@ -42,6 +42,7 @@ describe('triggers', () => {
       { type: 'work_item_created', specId: ID, labels: ['bug'] },
       { type: 'work_item_status', from: ['in_progress'], to: ['in_review', 'done'] },
       { type: 'knowledge_file_added' },
+      { type: 'knowledge_file_changed' },
       { type: 'feedback_created', themeId: ID },
       { type: 'test_case_created' },
       { type: 'test_case_edited', quietMinutes: 30 },

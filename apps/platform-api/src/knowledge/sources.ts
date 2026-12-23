@@ -552,7 +552,7 @@ async function applyPush(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<Objects
       ownerRef: ownerRefOf(fileId),
     })
     const contentType = object.contentType as KnowledgeContentType
-    await insertVersion(tx, {
+    await insertVersion(tx, actor, {
       fileId,
       version: next.version,
       objectId: object.id,

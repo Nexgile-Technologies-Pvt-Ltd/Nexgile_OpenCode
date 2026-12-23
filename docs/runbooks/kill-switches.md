@@ -956,6 +956,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_states`, then `set specs.knowledge_states --enabled true`. What people said holds again at
   once, and files that came meanwhile are read. Runbook: [specs-knowledge.md](specs-knowledge.md#drafts-and-replaced-files).
 
+### specs.source_changes
+
+- **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a
+  changed passage that is the same, the job takes the database's time, or automations start by mistake for changed files.
+- **What people see**: nothing new is found when a file changes, and no automation starts with "A knowledge file has a new version".
+  **Keeps working**: the files, their versions, and the sources of requirements. What was found before stays.
+- **Command and back on**: `kill specs.source_changes`, then `set specs.source_changes --enabled true`. Files that changed meanwhile are compared
+  then; the texts of versions that were replaced in between are missing, so their sources are compared by the kept passage, or by the quote
+  alone. Automations are not told of versions from that time. Runbook: [specs-knowledge.md](specs-knowledge.md#sources-of-a-changed-file).
+
 ### specs.knowledge_previews
 
 - **When**: the inline previews on the Knowledge page (KB-1.3) misbehave: a file previews that should not, the preview
