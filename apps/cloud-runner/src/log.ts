@@ -70,6 +70,7 @@ export type RunnerLogEvent =
   | 'github.submodule'
   | 'github.large_file'
   | 'github.reading'
+  | 'github.release'
   | 'github.git_home_config'
   | 'github.workspace'
   | 'code_index.refresh'

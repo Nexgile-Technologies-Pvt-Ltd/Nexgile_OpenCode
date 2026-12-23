@@ -220,7 +220,9 @@ describe.skipIf(process.platform === 'win32')('submodules of a checkout', () => 
     await checkouts.sync()
     writeFileSync(at('shop', 'core/a.ts'), 'my change\n')
     const two = push('libs-core', { 'a.ts': 'two\n' })
-    push('shop', { 'app.ts': '2' }, [['core', SAME('libs-core'), two]])
+    // the same app.ts: a checkout that somebody changed is not moved, so Git would ask the host for a new file in
+    // `worktree add` below, and the host is in this process, which waits for that command
+    push('shop', { 'app.ts': '1' }, [['core', SAME('libs-core'), two]])
     await checkouts.sync()
     expect(readFileSync(at('shop', 'core/a.ts'), 'utf8')).toBe('my change\n')
 

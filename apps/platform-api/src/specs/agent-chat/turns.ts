@@ -96,6 +96,7 @@ import { hasOpenClosing } from '../parity/closing/store.ts'
 import { hasOpenMerge } from '../product-merges/store.ts'
 import { hasOpenDifferences } from '../parity/runs/store.ts'
 import { readPlans } from '../parity/sync.ts'
+import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
@@ -519,6 +520,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         })
       messages.push({ role: 'person', text: question.text })
       const submodules = await checkoutSubmodules(tx, facts.workspaceId, facts.repositoryIds)
+      const codeReleases = env.flagEnabled(CODE_RELEASES_FLAG, { orgId: turn.orgId }) ? await releasesWithCode(tx, project.id, new Set([...facts.repositoryIds, ...facts.readingIds])) : []
       const today = await todayOf(tx, new Date(env.now()))
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
@@ -533,6 +535,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(facts.readingNames.length > 0 ? { repositoriesOnDemand: facts.readingNames } : {}),
         ...(facts.readingNames.length > 0 && searchesAllCode(env.flagEnabled, turn.orgId) ? { searchesAllCode: true } : {}),
         ...(facts.unreadNames.length > 0 ? { repositoriesUnread: facts.unreadNames } : {}),
+        // RPO-10: of the repositories read here, for this person
+        ...(codeReleases.length > 0 ? { codeReleases: codeReleases.map((r) => ({ name: r.name, repositories: r.code.map((c) => c.fullName) })) } : {}),
         // RPO-11: what the runner said of the submodules in these checkouts
         ...(submodules.length > 0 ? { submodules } : {}),
         knowledgeAvailable: knowledge,

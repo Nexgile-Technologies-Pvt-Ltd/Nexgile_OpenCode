@@ -8,7 +8,8 @@
  *   the slug of the heading above it (`agentChatHeadingSlug`), or left out (`[doc:<documentId>]`);
  * - `[kb:<fileId>#<section> :: <words>]`: a sentence of a knowledge file by its first words (TRC-6), under the heading
  *   `<section>`; the words may be left out, and the section too;
- * - `[code:<owner>/<repo>/<path>:<line>]`: a line of a file in a connected repository (`:<line>` may be left out);
+ * - `[code:<owner>/<repo>/<path>:<line>]`: a line of a file in a connected repository (`:<line>` may be left out), and
+ *   `[code:<owner>/<repo>@<release>/…]` of the code of one of the project's releases (RPO-10);
  * - `[file:<attachmentId>]` (AGT-4.2): a file the person attached to a question of the chat;
  * - `[web:<address>]` (AGT-8): a web page its `search_web` listed or its `read_web_page` read in the same answer.
  *
@@ -56,6 +57,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG = /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u;
 /** One name of a repository; those of Azure DevOps hold spaces and letters of any script (RPO-3.3). */
 const REPO_PART = /^[^\\\u0000-\u001f\u007f]{1,100}$/;
+/** RPO-10: what follows a repository's name when the code of a release is meant (`codeReleaseSuffix`): `acme/shop@v5.0.3`. */
+const RELEASE_PART = /^(.+)@[A-Za-z0-9_][A-Za-z0-9._-]{0,59}$/;
 
 /** Limits of what an answer may carry (the API's `AGENT_CHAT_LIMITS` holds the same numbers). */
 export const AGENT_CHAT_PARSE_LIMITS = {
@@ -210,14 +213,14 @@ function parseMarker(kind: AgentChatCitationKind, body: string, marker: string):
     const url = webCitationKey(body.trim());
     return url ? { marker, kind, url } : invalid;
   }
-  // code: <owner>/<repo>/<path>[:<line>[-<line>]]
-  const m = /^(.+?)(?::([1-9][0-9]{0,7})(?:-[1-9][0-9]{0,7})?)?$/.exec(body.trim());
+  // code: <owner>/<repo>[@<release>]/<path>[:<line>[-<line>]]; a release's folder is named `.releases/<owner>/<repo>@<release>`
+  const m = /^(.+?)(?::([1-9][0-9]{0,7})(?:-[1-9][0-9]{0,7})?)?$/.exec(body.trim().replace(/^\.releases\//, ''));
   if (!m) return invalid;
   const parts = m[1]!.split('/');
   if (parts.length < 3) return invalid;
   const [owner, repo, ...rest] = parts;
   const path = rest.join('/');
-  if (!REPO_PART.test(owner!) || !REPO_PART.test(repo!) || owner === '..' || repo === '..' || owner === '.' || repo === '.' || !safeRepositoryPath(path)) return invalid;
+  if (!REPO_PART.test(owner!) || !REPO_PART.test(RELEASE_PART.exec(repo!)?.[1] ?? repo!) || owner === '..' || repo === '..' || owner === '.' || repo === '.' || !safeRepositoryPath(path)) return invalid;
   return { marker, kind, repository: `${owner}/${repo}`, path, line: m[2] ? Number(m[2]) : null };
 }
 
@@ -666,6 +669,11 @@ export interface AgentChatPromptInput {
    * opening more is switched off). Absent or empty: none.
    */
   repositoriesUnread?: string[];
+  /**
+   * RPO-10: the project's releases whose code the turn can open (`open_code_release`), planned ones first, each with
+   * `<owner>/<repo>` of its repositories. Absent or empty: none, or their code is not read here.
+   */
+  codeReleases?: Array<{ name: string; repositories: string[] }>;
   /**
    * RPO-11: the submodules of the repositories in the working folder, as the runner checked them out: those that are not
    * read are empty folders there. Absent or empty: none, or not known yet.
@@ -1224,6 +1232,9 @@ export const AGENT_CHAT_EMPTY_FOLDER_LINE =
 /** RPO-5.1: the most repositories a list in the prompt names; the rest are counted (get_code_index_status names them all). */
 export const AGENT_CHAT_PROMPT_REPOSITORIES = 100;
 
+/** RPO-10: the most releases the prompt names; the tool answers all of their names when it does not know one. */
+export const AGENT_CHAT_RELEASES_NAMED = 30;
+
 /** Repository names for the prompt, one line each, with how many more there are. */
 export function agentChatRepositoryNames(names: readonly string[]): string {
   const rest = names.length - AGENT_CHAT_PROMPT_REPOSITORIES;
@@ -1286,6 +1297,16 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   }
   if (unread.length > 0) {
     lines.push(`- Not read: the code of ${agentChatRepositoryNames(unread)}. These repositories are connected to the project, but you read only its first ones here. Never guess or describe their code; when the question needs one of them, say that you could not read it, and name it.`);
+  }
+  const releases = input.codeReleases ?? [];
+  if (releases.length > 0) {
+    const named = releases.slice(0, AGENT_CHAT_RELEASES_NAMED).map((r) => `"${oneLine(r.name).replaceAll('"', ' ')}" (${agentChatRepositoryNames(r.repositories)})`).join(', ');
+    const more = releases.length - AGENT_CHAT_RELEASES_NAMED;
+    lines.push(
+      input.toolsAvailable
+        ? `- The code of the project's releases: ${named}${more > 0 ? ` and ${more} more` : ''}. The folders above hold today's code, which may differ from what a release does. When the question is about one of these releases, open its code first with open_code_release (its name as written here) and read it in the folder that the tool names; for what changed between two of them, or since one, use compare_code_releases. Name the release and its commit in your answer, and cite its files as [code:<owner>/<repo>@<name>/<path>:<line>] with the name the tool gives. Never answer about a release from today's code: when you cannot open it, say so.`
+        : `- Not for this answer: the code of the project's releases (${named}${more > 0 ? ` and ${more} more` : ''}). It is opened with a tool that is not reachable now. When the question is about one of them, say that you could not read it; never answer from today's code.`,
+    );
   }
   // RPO-1: with several repositories, a path alone does not say whose file it is
   const example = oneLine(input.repositories[0] ?? onDemand[0] ?? '');

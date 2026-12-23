@@ -74,11 +74,13 @@ const rubricOf = (name: string) => parseSkillRubric(readFileSync(join(RUBRICS_DI
 const fullJudge = (rubric: ReturnType<typeof rubricOf>, judged: readonly number[]): Record<number, RubricMark> =>
   Object.fromEntries(judged.map((n) => [n, { points: rubric.criteria.find((c) => c.n === n)!.points, reason: 'scripted judge', by: 'judge' as const }]))
 
-/** The built-in skills with a scripted run below. */
+/** The built-in skills with a scripted run below, or in the file beside this one that is named. */
 const SCRIPTED_RUNS: Record<string, true> = {
   'agent-operating-guide': true,
   'check-design-references': true,
   'compare-old-specs': true,
+  // compare-releases.test.ts
+  'compare-releases': true,
   'decision-log': true,
   'demand-list': true,
   'design-system': true,
@@ -118,7 +120,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'triage-feedback': true,
 }
 
-test('every skill of builtin/ has a scripted run in this file', () => {
+test('every skill of builtin/ has a scripted run', () => {
   expect(BUILTIN_SKILLS.filter((k) => k.source.startsWith('builtin/')).map((k) => k.name)).toEqual(Object.keys(SCRIPTED_RUNS).sort())
 })
 

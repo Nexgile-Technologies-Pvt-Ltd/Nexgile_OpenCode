@@ -379,11 +379,32 @@ function closedOnce<T>(value: T, inside = false): T {
 }
 
 /**
+ * The arguments with each description once: one of the same name that has the same words further down goes without them
+ * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`).
+ */
+function describedOnce<T>(value: T, said = new Set<string>(), name?: string): T {
+  if (Array.isArray(value)) return value.map((v) => describedOnce(v, said)) as T
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([k, v]) => {
+      if (name !== undefined && k === 'description' && typeof v === 'string') {
+        const words = JSON.stringify([name, v])
+        if (said.has(words)) return []
+        said.add(words)
+      }
+      // under `properties` a key is an argument's own name
+      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, describedOnce(p, said, n)]))]]
+      return [[k, describedOnce(v, said)]]
+    }),
+  ) as T
+}
+
+/**
  * A list as clients get it: short definitions, and arguments without `$schema`. Its address is 50 characters in each of
  * eighty tools and tells a model nothing; the keywords the arguments use mean the same in every draft (tools-snapshot.test.ts).
  * `oneOrganisation`: the caller's token sees one organisation only, as a turn of the agent does, so no tool asks for
  * `organisation` (1,500 tokens in fifty tools). A call that names it is answered as before. The same turn reads once in
- * each tool that no other argument is taken (`closedOnce`); an argument that a tool does not know is refused by name.
+ * each tool that no other argument is taken (`closedOnce`) and what an argument is (`describedOnce`); an argument that a tool does not know is refused by name.
  */
 export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false): ListToolsResult {
   const short = (tool: ListToolsResult['tools'][number]) => {
@@ -392,7 +413,7 @@ export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation =
       const { organisation: _organisation, ...properties } = inputSchema.properties
       inputSchema.properties = properties
     }
-    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? closedOnce(inputSchema) : inputSchema }
+    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema)) : inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
 }

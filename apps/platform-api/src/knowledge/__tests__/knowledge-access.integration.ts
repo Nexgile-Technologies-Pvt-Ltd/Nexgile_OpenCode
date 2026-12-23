@@ -283,6 +283,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   list_linked_documents: { none: NO_KNOWLEDGE },
   list_live_features: { none: NO_KNOWLEDGE },
   search_code_all: { none: NO_KNOWLEDGE },
+  open_code_release: { none: NO_KNOWLEDGE },
+  compare_code_releases: { none: NO_KNOWLEDGE },
   get_document_changes: { none: MADE_HERE },
   list_backlinks: { none: MADE_HERE },
   update_work_item_status: { none: NO_KNOWLEDGE },

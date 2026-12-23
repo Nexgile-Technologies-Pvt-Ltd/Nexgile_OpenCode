@@ -4020,6 +4020,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designDocs.links': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.check': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  // RPO-10: the release A's document is about
+  'specs.designDocs.setRelease': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { releaseId: null } })),
   'specs.designDocs.paths': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, query: { q: 'todo' } }), { repository: true }),
   // RPO-1: A's missing links looked up in A's other repositories
   'specs.designDocs.elsewhere': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),

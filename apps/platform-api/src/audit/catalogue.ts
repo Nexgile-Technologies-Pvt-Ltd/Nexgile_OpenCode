@@ -2347,6 +2347,13 @@ export const AUDIT_ACTIONS = {
     description: 'A system design document was deleted; it is purged after 30 days and its name and export path stay taken until then.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'module' },
   },
+  // RPO-10: the release a project document describes.
+  'specs.document.release_changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, release_id: Uuid.nullable(), previous_release_id: Uuid.nullable() }),
+    description: 'A project document was said to describe a release, whose code its links are then checked at, or the project as it is today again (the two releases).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', release_id: '01a2273d-97a2-7000-9e62-918f72541c93', previous_release_id: null },
+  },
   // DOC-5: document templates (the type and sizes; never the text).
   'specs.template.updated': {
     targetType: 'spec_template',

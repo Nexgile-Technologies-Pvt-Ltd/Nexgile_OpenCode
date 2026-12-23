@@ -102,7 +102,8 @@
  * `read_ticket_file`: a file attached to a ticket becomes a knowledge file, as the person could upload it.
  * RPO-5.1 adds `open_repository` (a connected repository the agent does not keep checked out), the chat's client's alone
  * (`agentOnly`) and only for a turn: it changes nothing of the project, so it is a read, and an automation's run has it too.
- * RPO-5.2 adds `search_code_all` (words in the code of all of the project's repositories), for the same callers.
+ * RPO-5.2 adds `search_code_all` (words in the code of all of the project's repositories), and RPO-10 `open_code_release`
+ * and `compare_code_releases` (the code of the project's releases), for the same callers.
  * CIX-8 adds the read tool `read_code_file_as_rules` (a process or a decision table of a repository in words; coding agents
  * have it too).
  */
@@ -162,6 +163,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_code_file_as_rules',
   'open_repository',
   'search_code_all',
+  'open_code_release',
+  'compare_code_releases',
   'get_push_changes',
   'list_linked_documents',
   'get_document_changes',
@@ -249,6 +252,9 @@ export const REPORT_SECURITY_FINDING = 'report_security_finding'
 /** AGT-8: the web tools, a person's chat turn's alone (never an automation's run: agent-turn.ts says why). */
 export const SPECS_AGENT_WEB_TOOLS = ['search_web', 'read_web_page'] as const
 export const isWebTool = (tool: string): boolean => (SPECS_AGENT_WEB_TOOLS as readonly string[]).includes(tool)
+
+/** RPO-5.1, RPO-5.2, RPO-10: tools that open or search code for an answer: only a token bound to a turn lists them. */
+export const OPENED_FOR_A_TURN: ReadonlySet<string> = new Set<SpecsMcpToolName>(['open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases'])
 
 /** AGT-4.2: a tool only the Ask the agent chat's client lists and calls, with or without a turn. */
 export const isAgentOnlyTool = (tool: string): boolean => (SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(tool)

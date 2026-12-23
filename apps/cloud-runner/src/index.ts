@@ -827,6 +827,8 @@ github?.setTrust({ decorate: status => trust.decorate(status), afterSync: () => 
 // SAG-07: the hosted code index, one per connected repository, caught up to its default branch after each sync
 // (so pushes made while the runner slept are applied at wake); served to platform-api's code-index service only.
 let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
+/** The indexes of releases that chats opened (RPO-10). */
+let releaseIndexes: import('@nexgile/server-core/services/code-index').RepoCodeIndexes | null = null
 /** The code graphs of the agent's `nxgraph_*` tools, built from the code index's worktrees (docs/cloud/code-graph.md). */
 let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
 /** Which commits changed some lines, for platform-api (DBR-3.2). */
@@ -858,6 +860,7 @@ if (github) {
     workspaceRoot: cfg.workspaceRoot,
     roots: () => index.roots(),
     commitOf: repository => index.indexes.commitOf(repository),
+    releases: () => g.releases.roots(),
   })
   codeGraph = graph
   // RPO-5.1: what the agent opens on demand is indexed too, and its code graph goes with it
@@ -872,13 +875,24 @@ if (github) {
     copyBytes: path => index.indexes.copyBytes(path),
     dropCopy: path => index.indexes.dropCopy(path),
   })
+  // RPO-10: a release is indexed when a chat opens it
+  const ofReleases = index.releaseIndexes(() => g.releases.roots())
+  releaseIndexes = ofReleases
+  g.setReleaseCode({
+    rootOf: repository => index.roots().find(root => root.repository === repository),
+    open: name => ofReleases.open(name),
+    close: name => ofReleases.close(name),
+    searchHeld: (at, query, limits) => ofReleases.searchHeld(at, query, limits),
+    dropCopy: path => ofReleases.dropCopy(path),
+    changed: () => graph?.synced(),
+  })
   if (graph) metrics?.gauge('runner_code_graph_files', () => graph.graphs.fileCount())
   const { runnerCodeHistorySource, startRunnerCodeHistory } = await import('./code-history.ts')
   const history = { roots: () => index.roots(), gitTransportArgs: () => g.gitTransportArgs() }
   startRunnerCodeHistory(history)
   codeHistory = runnerCodeHistorySource({ ...history, reading: g.reading })
   g.onSynced(() => {
-    graph?.synced()
+    void g.releases.sweep().then(() => graph?.synced())
     void index.catchUp()
     // DBR-1.2: a deleted import leaves no files and no index behind; what fails now is tried again after the next sync
     for (const copy of g.checkouts.removedCopies()) {
@@ -1231,8 +1245,11 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
             const id = reading?.idAt(path)
             return reading && id ? { ok: (await reading.openAndWait(id, session)).state === 'open' } : null
           },
-          openOf: session => github?.reading.openOf(session) ?? [],
-          release: session => github?.reading.release(session),
+          openOf: session => [...(github?.reading.openOf(session) ?? []), ...(github?.releases.openOf(session) ?? [])],
+          release: session => {
+            github?.reading.release(session)
+            github?.releases.release(session)
+          },
         },
       }
       : {}),
@@ -1275,6 +1292,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       : null,
     // RPO-5.1: codeReading:open and status, the repositories the agent opens on demand
     codeReading: github?.reading ?? null,
+    codeReleases: github?.releases ?? null,
     // DBR-3.2: codeHistory:lines, what "Why?" beside a rule asks
     codeHistory,
     webReader,
@@ -1393,6 +1411,7 @@ const shutdown = createShutdown({
         heartbeat?.stop()
         // SAG-07: the code indexes stop watching and write what changed since their last save
         codeIndex?.indexes.dispose()
+        releaseIndexes?.dispose()
         await codeGraph?.dispose()
         librarySkills?.stop()
         await github?.stop()
@@ -1440,7 +1459,7 @@ const instance = await boot.catch((error: unknown) => {
   activity.setSources({
     threadsWorking: () => threadsNow().threadsWorking,
     coordinatorTurns: () => threadsNow().coordinatorTurns,
-    cloning: () => (github?.checkouts.syncing() ?? false) || (github?.reading.busy() ?? false),
+    cloning: () => (github?.checkouts.syncing() ?? false) || (github?.reading.busy() ?? false) || (github?.releases.busy() ?? false),
     specTasksRunning: () => specTaskRunsActive(),
     workflowRuns: () => activeTaskRunCount(),
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes

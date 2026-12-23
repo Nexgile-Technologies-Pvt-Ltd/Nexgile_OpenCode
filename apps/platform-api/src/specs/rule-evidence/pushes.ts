@@ -297,8 +297,9 @@ interface Run {
 
 const inTx = <T>(run: Run, name: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> => run.env.db.withOrg(run.orgId, fn, { name: `specs.rule_evidence.${name}` })
 
-/** The rows of a connection that a push follows. */
-const followed = (tx: OrgTx, repositoryId: string) => tx.fragment`x.org_id = ${tx.orgId} and x.repository_id = ${repositoryId} and x.state in ('checked', 'changed', 'gone')`
+/** The rows of a connection that a push follows: none of a document about a release, whose code the default branch does not change (RPO-10). */
+const followed = (tx: OrgTx, repositoryId: string) => tx.fragment`x.org_id = ${tx.orgId} and x.repository_id = ${repositoryId} and x.state in ('checked', 'changed', 'gone')
+  and not exists (select 1 from requirement_sources o join spec_documents a on a.org_id = o.org_id and a.id = o.document_id where o.org_id = x.org_id and o.id = x.source_id and a.code_release_id is not null)`
 /** Those of them last known to be right at `base`. */
 const atBase = (tx: OrgTx, repositoryId: string, base: string) => tx.fragment`${followed(tx, repositoryId)} and coalesce(x.seen_commit_sha, x.commit_sha) = ${base}`
 

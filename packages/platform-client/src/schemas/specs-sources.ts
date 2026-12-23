@@ -43,7 +43,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
+import { ReleaseCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
 import { KnowledgeValidityBody, SourceValidity } from './knowledge-validity.ts'
 import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
@@ -597,7 +597,7 @@ export const DocumentCodeFiles = z.strictObject({
       withEvidence: z.number().int().min(0).nullable(),
       /** The first of the files without evidence, by path. */
       without: z.array(z.string().max(4096)).max(L.filesNamed),
-      error: CodeCoverageErrorSchema.nullable(),
+      error: ReleaseCoverageErrorSchema.nullable(),
     }),
   ),
 })

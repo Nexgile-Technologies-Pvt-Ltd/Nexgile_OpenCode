@@ -879,6 +879,22 @@ platform-api does with it is in [docs/cloud/code-index.md](../../docs/cloud/code
 - **Logs.** `github.reading` once an opening (repository, result, code, seconds, megabytes) and once a removal. Errors are
   codes with a fixed sentence, never Git's text.
 
+### The code of a release
+
+RPO-10, `src/github/releases.ts` and `release-compare.ts`. A chat can read a repository at the branch, tag or commit that one of the
+project's releases names. What it is for is in [docs/cloud/code-index.md](../../docs/cloud/code-index.md#the-code-of-a-release).
+
+- **Channels.** `codeRelease:open` (`{ repositoryId, ref: { type, name }, session }`) starts a checkout or joins the one that
+  runs, and answers at once; `codeRelease:status` says how far it is; `codeRelease:search` finds words in the index of an open one;
+  `codeRelease:compare` lists what differs between two open ones, or one and the default branch. Platform callers only, not on the desktop.
+- **Where.** A detached worktree of the repository's clone at `${NEXGILE_WORKSPACE_ROOT}/.releases/<repository>@<name>`. `.ignore` in the workspace
+  root names the folder, so no search of today's code enters it. The ref is kept as `refs/nexgile/releases/<name>`, never as a branch.
+- **The index** starts from the one of the default branch (`startFrom`): only the files that differ are read. It is searched on the
+  disk. A code graph is built when `nxgraph_*` is asked about the release.
+- **Holding.** At most four a chat; while somebody holds one its files do not change. At most eight are on the disk, none is checked out
+  with less than 2 GB free, and one that nobody asked about for 7 days goes.
+- **Logs.** `github.release` once an opening and once a removal: repository, result, code, seconds. Never a ref, a path or Git's text.
+
 A Specs agent's main checkouts also follow their default branch at each sync, as the index does. Before RPO-5.1 they stayed
 at the commit of their first clone.
 

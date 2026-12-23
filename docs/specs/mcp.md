@@ -1138,6 +1138,43 @@ repositories were searched stands on the answer the person reads. Errors: `not_f
 none is), `forbidden` (the answer has ended, or the person lost the project), `unavailable` (the workspace or its runner does not
 answer), `feature_disabled`, `invalid_input`.
 
+### `open_code_release`
+
+Read (RPO-10). Opens the code of one of the project's [releases](releases.md) for the answer being written
+([The code of a release](../cloud/code-index.md#the-code-of-a-release)): the `release` by its name or id (a part of the name does
+when only one release has it: `5` for "Release 5"), and the `repository` when the release names more than one. The agent's
+workspace checks the release's branch, tag or commit out into a folder of its own beside the repositories' code of today; the call
+waits up to 20 seconds. With `query` (1 to 300 characters, one line) it also finds these words in the release's code.
+
+It answers the `release` (`id`, `name`), the `repository` (`id`, `fullName`), the `ref` (`type` and `name`), the `name` that the
+answer's code links use (`acme/shop@v5.0.3`), its `state` (`open`, `opening`: call again to wait on, or `failed`), its `folder`,
+`commit` and `files` once it is open, `closed` (the folder of the release that was closed to make room for it), `error` (`code`
+and a fixed `message`; `release_not_found` when the host has no such branch, tag or commit any more) and `hits`: at most 10
+passages (`path`, `line`, `startLine`, `endLine`, `symbols`, `text`), null when nothing was searched. What was read, and at which
+commit, stands on the answer the person reads.
+
+Only an answer of the project agent (a chat's, or an automation's run) lists and calls it, with `specs:read`. It is not listed
+while the organisation's `specs.code_releases` is off, and then answers `feature_disabled`. Errors: `not_found` (no such release,
+or it names no code in a connected repository; the answer names the others), `invalid_input` (more than one release or repository
+can be meant), `forbidden` (the answer has ended, the person lost the project, or may not read the repository: BRN-4),
+`limit_reached` (20 releases read for one answer), `unavailable` (the workspace or its runner does not answer),
+`feature_disabled`.
+
+### `compare_code_releases`
+
+Read (RPO-10). What differs in the code from one release (`from`) to another (`to`; without it to the default branch as the
+agent's workspace has it now), in the `repository` both are of, or below the folder `area`. It opens both as
+`open_code_release` does, and answers `opening` until they are.
+
+The answer has both releases (`from`, `to`, and `toCommit` for the default branch), `total` (how many `files` differ, and how many
+were `added`, `removed`, `changed` and `renamed`), and the `files`: each with its `path`, its `change`, what it `was` called
+before a rename, and how many lines were `added` and `removed` (null for one that is no text). When more than 300 files
+differ, `areas` lists the folders with their numbers instead, to be asked for one by one. `hidden` counts the files that differ and
+may not be read by the agent. With 1 to 10 `paths` the answer has the `differences` of these files: each line with its number in
+its own release, credentials masked, at most 16,000 characters a file and 48,000 a call.
+
+Who may call it, and its errors, are those of `open_code_release`; `from` and `to` the same is `invalid_input`.
+
 ### `get_push_changes`
 
 Read (SYNC-1.1; GitLab since RPO-2.2, Azure DevOps since RPO-3.2). What a push changed in a connected repository on GitHub, GitLab or Azure DevOps: `repository` (its id, which a code push
@@ -2056,6 +2093,7 @@ retries; pass `organisation` when asked.
 | Processes, decision tables, loads and reports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets and steps listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
+| Code of releases | `open_code_release` and `compare_code_releases`: 20 releases an answer, 4 open at a time in a chat; a call waits at most 20 seconds; a comparison lists 300 files or 200 folders, and shows the differences of 10 files a call |
 | Workflow state | `set_workflow_state`: 48 KB as JSON, 50 features, 15 areas (Get started), 60 areas (Reverse engineering), 20 paths each, 60 links between repositories |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
@@ -2134,6 +2172,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   that has few documents.
 - **2026-12 (SCP-1):** new chat-only tools `list_demands` (the demands that count, with the requirements that answer them)
   and `propose_demand_links` (the requirement that answers a demand; each link waits for a person).
+- **2026-12 (RPO-10):** new tools `open_code_release` and `compare_code_releases` for the answers of the project agent: the
+  code of one of the project's releases, and what differs between two of them or between one and the default branch.
 - **2026-12 (RPO-5.2):** new tool `search_code_all` for the answers of the project agent: words in the code of all of the
   project's repositories, open or not. The state of `get_workflow_state` and `set_workflow_state` for `reverse_engineering`
   may have a `repository` on each area, the `links` between repositories and the name of the `overview` that has them, and

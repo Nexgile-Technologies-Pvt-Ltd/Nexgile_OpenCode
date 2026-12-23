@@ -825,6 +825,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codeReading:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: which repositories the Specs agent has open, keeps on disk or can open, from platform-api\'s specs-agent service (runner only).' },
   'codeReading:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.2: finds words in the kept index of every one of the project\'s repositories, open or not, from platform-api\'s specs-agent service (runner only).' },
 
+  // codeRelease (4): The code of a project's releases beside its default branches (RPO-10), for platform-api only.
+  'codeRelease:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-10: checks the code of one of the project\'s releases out for a chat of the Specs agent, read only, from platform-api\'s specs-agent service (runner only).' },
+  'codeRelease:status': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-10: which releases the workspace has the code of, and how far one is, from platform-api\'s specs-agent service (runner only).' },
+  'codeRelease:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-10: finds words in the index of a release that a chat has open, from platform-api\'s specs-agent service (runner only).' },
+  'codeRelease:compare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-10: which files differ between two releases, and how, from platform-api\'s specs-agent service (runner only).' },
+
   // codeHistory (1): Which commits changed some lines (DBR-3.2), for platform-api only.
   'codeHistory:lines': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api\'s specs-agent service (runner only).' },
 

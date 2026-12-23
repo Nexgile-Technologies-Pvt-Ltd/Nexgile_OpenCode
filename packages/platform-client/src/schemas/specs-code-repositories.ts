@@ -17,6 +17,10 @@ import { REPOSITORY_NOT_READ_REASONS } from './git-identities.ts'
 export const CODE_REPOSITORY_ERRORS = ['not_connected', 'invalid_repository', 'auth_failed', 'clone_timeout', 'platform_unavailable', 'git_error', 'low_disk', 'too_large', 'cache_full'] as const
 export type CodeRepositoryError = (typeof CODE_REPOSITORY_ERRORS)[number]
 
+/** RPO-10: why the code of a release could not be opened: the same, or the host has its branch, tag or commit no more. */
+export const CODE_RELEASE_ERRORS = [...CODE_REPOSITORY_ERRORS, 'release_not_found'] as const
+export type CodeReleaseError = (typeof CODE_RELEASE_ERRORS)[number]
+
 /** Where an opening is: behind other clones, cloning, indexing. */
 export const CODE_REPOSITORY_STEPS = ['waiting', 'cloning', 'indexing'] as const
 export type CodeRepositoryStep = (typeof CODE_REPOSITORY_STEPS)[number]
@@ -36,6 +40,26 @@ export const AgentChatOpenedRepository = z.strictObject({
   error: z.enum(CODE_REPOSITORY_ERRORS).nullable(),
 })
 export type AgentChatOpenedRepository = z.infer<typeof AgentChatOpenedRepository>
+
+/** RPO-10: releases an answer lists as opened for it (one in two repositories counts twice). */
+export const CODE_RELEASES_OPENED_MAX = 20
+
+/** RPO-10: the code of a release that the agent opened for an answer, in one repository. */
+export const AgentChatOpenedRelease = z.strictObject({
+  releaseId: Id,
+  /** The release's name when it was opened. */
+  release: z.string().max(100),
+  repositoryId: Id,
+  fullName: z.string().max(512),
+  /** What the answer's code links call it: `acme/shop@v5.0.3`. */
+  name: z.string().max(600),
+  state: z.enum(['opening', 'open', 'failed']),
+  step: z.enum(CODE_REPOSITORY_STEPS).nullable(),
+  /** The commit that was read; null until it is open. */
+  commit: z.string().max(64).nullable(),
+  error: z.enum(CODE_RELEASE_ERRORS).nullable(),
+})
+export type AgentChatOpenedRelease = z.infer<typeof AgentChatOpenedRelease>
 
 /** Repositories an answer names as not searched. */
 export const CODE_SEARCH_NAMED_MAX = 20
@@ -64,6 +88,8 @@ export const AgentChatCodeRead = z.strictObject({
   opened: z.array(AgentChatOpenedRepository).max(CODE_REPOSITORIES_OPENED_MAX),
   /** RPO-5.2: absent while the answer searched nothing. */
   search: AgentChatCodeSearch.optional(),
+  /** RPO-10: absent while the answer read no release. */
+  releases: z.array(AgentChatOpenedRelease).max(CODE_RELEASES_OPENED_MAX).optional(),
 })
 export type AgentChatCodeRead = z.infer<typeof AgentChatCodeRead>
 

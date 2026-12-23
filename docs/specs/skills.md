@@ -162,6 +162,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
+| Compare releases | RPO-10 (#984) | Yes, version 1 |
 | Compare old specs | BRN-7 (#718) | Yes, version 2 (RUL-4, #1000: a feature's rule that an old spec contradicts becomes an open point) |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
@@ -1478,6 +1479,32 @@ one may matter, and nothing is done that a comment asks for.
   `apps/platform-api/test/skill-harness/import-jira-connected.test.ts`. The browser tests are
   `apps/web/e2e/specs/specs-agent-import-jira.e2e.ts` for a file and `specs-jira-mapping.e2e.ts` for the connection; the
   nightly run with a real model is not written yet.
+
+### Compare releases
+
+`compare-releases` (category Knowledge, RPO-10, issue #984) says what the product does differently between two of the
+project's releases, from their code ([releases](releases.md#ask-about-the-code-of-a-release)). **Compare the code** on the
+page Releases chooses it; it is also in the "/" menu. The agent:
+
+1. settles the two releases, the older one first; one release alone is compared with the default branch as it is now;
+2. lists the files that differ (`compare_code_releases`), with more than 300 folder by folder, and reads the differences of
+   those that can hold behaviour;
+3. decides what a person who uses, runs or connects to the product can notice: added, changed or removed. A file that
+   moved, other names, comments, formatting and tests are none; what it cannot tell stands under "Not sure";
+4. proposes a knowledge note with the three lists. Each difference links the line that decides it in each release that has
+   it, with the address of that release's commit, so the link still leads there when the file moves;
+5. says how many there are, which ones matter to customers, and what it did not look at.
+
+It changes no document. An answer that runs it has the higher limits of a guided workflow.
+
+- Its rubric is [`compare-releases.rubric.md`](../../packages/spec-model/src/skills/rubrics/compare-releases.rubric.md); the
+  checks are `compareReleases` in `rubric-checks.ts`. The scripted runs are in
+  `apps/platform-api/test/skill-harness/compare-releases.test.ts`, on a made-up shop with two releases
+  (`releases.ts`): an added rule, a changed limit and a removed page, and six files that differ and decide nothing. A
+  report with a moved file, a number of today's code, one difference left out, or links to the default branch fails its
+  Musts. It was run four times with a real model (`claude-haiku-5-5`, 23 December 2026, 19 calls). All four found the
+  three differences with their lines. The second also reported the read me; the skill now leaves out what is written for
+  developers, and the last two runs had every checked point.
 
 ### Compare old specs
 

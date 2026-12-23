@@ -131,6 +131,8 @@ const VALID: Record<string, Record<string, unknown>> = {
   read_code_file_as_rules: { organisation: 'acme', project: 'NEX', repository: 'acme/shop', path: 'src/main/resources/割引.dmn', commit: '6113728f27ae82c7b1a177c8d03f9e96e0adf246', cursor: '240' },
   open_repository: { repository: 'acme/billing' },
   search_code_all: { query: 'applyVat' },
+  open_code_release: { release: 'Release 5', query: 'session timeout' },
+  compare_code_releases: { from: 'Release 4', to: 'Release 5', repository: 'acme/shop', area: 'src/billing', paths: ['src/billing/tax.ts'] },
   report_security_finding: { project: 'NEX', title: 'Anyone can change a price', description: 'The handler does not check the role.\n\nAdd the check of the delete route.', kind: 'access_check', severity: 'high', evidence: [{ repository: 'acme/shop', path: 'src/prices.ts', startLine: 40, endLine: 52, place: 'updatePrice' }, { path: 'src/routes.ts' }] },
   get_workflow_state: { organisation: 'acme', project: 'NEX', workflow: 'get_started' },
   set_workflow_state: { project: 'NEX', workflow: 'get_started', state: { step: 'requirements', product: 'new', scope: 'one', features: [{ name: 'Checkout 🛒', step: 'requirements', spec: 'checkout' }], note: 'Ask about refunds next.' } },
@@ -150,7 +152,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("ninety-three tools (DBR-2's one, RPL-8's one, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("ninety-five tools (DBR-2's one, RPO-10's two, RPL-8's one, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -200,6 +202,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_code_file_as_rules',
       'open_repository',
       'search_code_all',
+      'open_code_release',
+      'compare_code_releases',
       'get_push_changes',
       'list_linked_documents',
       'get_document_changes',
@@ -246,7 +250,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(93)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(95)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -549,7 +553,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -947,6 +951,27 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(def.output.safeParse({ ...answer, hits: Array(31).fill(hit) }).success).toBe(false)
     expect(def.output.safeParse({ ...answer, hits: [{ ...hit, line: 0 }] }).success).toBe(false)
     expect(def.output.safeParse({ ...answer, hits: [{ ...hit, folder: '/data/workspace' }] }).success).toBe(false)
+  })
+
+  test('RPO-10: open_code_release takes a release by its name and words to look for; what it answers names the commit, and never where the runner keeps it', () => {
+    const def = SPECS_MCP_TOOLS.open_code_release
+    expect(def.access).toBe('read')
+    const takes = (input: unknown) => def.input.safeParse(input).success
+    for (const ok of [{ release: '5' }, { release: 'Veröffentlichung 5 🎉', repository: 'acme/shop' }, { release: DOC, query: 'x'.repeat(300) }]) expect({ ok, takes: takes(ok) }).toEqual({ ok, takes: true })
+    for (const bad of [{}, { release: '' }, { release: 'x'.repeat(101) }, { release: 'a\nb' }, { release: '5', query: '' }, { release: '5', query: 'x'.repeat(301) }, { release: '5', ref: 'v5' }]) expect({ bad, takes: takes(bad) }).toEqual({ bad, takes: false })
+    const open = { release: { id: DOC, name: 'Release 5' }, repository: { id: DOC, fullName: 'acme/shop' }, ref: { type: 'tag', name: 'v5' }, name: 'acme/shop@v5', state: 'open', folder: '.releases/acme/shop@v5', commit: 'c'.repeat(40), error: null, files: 3, closed: null, hits: null }
+    expect(def.output.safeParse(open).success).toBe(true)
+    expect(def.output.safeParse({ ...open, state: 'failed', folder: null, commit: null, error: { code: 'release_not_found', message: 'x' } }).success).toBe(true)
+    expect(def.output.safeParse({ ...open, state: 'failed', error: { code: 'at /data', message: 'x' } }).success).toBe(false)
+    expect(def.output.safeParse({ ...open, path: '/data/workspace' }).success).toBe(false)
+  })
+
+  test('RPO-10: compare_code_releases takes two releases, or one and the default branch, a folder and at most ten files', () => {
+    const def = SPECS_MCP_TOOLS.compare_code_releases
+    expect(def.access).toBe('read')
+    const takes = (input: unknown) => def.input.safeParse(input).success
+    for (const ok of [{ from: '4' }, { from: '4', to: '5', area: 'src', paths: Array(10).fill('a.ts') }]) expect({ ok, takes: takes(ok) }).toEqual({ ok, takes: true })
+    for (const bad of [{}, { to: '5' }, { from: '4', to: '' }, { from: '4', area: '' }, { from: '4', paths: [] }, { from: '4', paths: Array(11).fill('a.ts') }, { from: '4', paths: ['a\nb'] }]) expect({ bad, takes: takes(bad) }).toEqual({ bad, takes: false })
   })
 
   test('SCP-9: list_repository_templates reads for every client, takes a template by id or path and any one-line name, and no tool creates a repository', () => {

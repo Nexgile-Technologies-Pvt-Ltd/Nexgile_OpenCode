@@ -7,8 +7,14 @@
  *
  * `InMemoryGitHostClient` (`__tests__/memory-host.ts`) keeps one repository in memory for the unit tests.
  */
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRequestError, parseComparison, type CommitChanges, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
 import { TreeParts } from './tree-parts.ts'
+
+/** What a reference or a tag object of GitHub points at. */
+interface GitObject {
+  object?: { type?: unknown; sha?: unknown }
+}
 
 export interface RepoRef {
   orgId: string
@@ -84,6 +90,8 @@ export interface GitHostClient {
   getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null>
   /** The commit's tree; null when the commit does not exist. */
   getCommit(repo: RepoRef, sha: string): Promise<{ commitSha: string; treeSha: string } | null>
+  /** RPO-10: the commit a release names now, and its tree; null when the host has no such branch, tag or commit. */
+  getReleaseCommit(repo: RepoRef, ref: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null>
   /**
    * Every entry of a tree, recursively; a tree too large for one read fails. `roots`: only the entries under these
    * folders are needed (a host that lists by folder reads just those; GitHub reads the whole tree in one call).
@@ -337,6 +345,29 @@ export class GitHubHostClient implements GitHostClient {
       const c = await this.call<{ sha?: unknown; tree?: { sha?: unknown } }>(repo, { endpoint: 'git.commit', path: `/git/commits/${enc(sha)}` })
       if (typeof c.sha !== 'string' || typeof c.tree?.sha !== 'string') throw new GitHubRequestError('git.commit', 200, 'the commit has no tree', false)
       return { commitSha: c.sha, treeSha: c.tree.sha }
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  /**
+   * A branch as `getBranchHead`; a tag by its reference, through the tag object of an annotated one; a commit by its whole
+   * id, or by the beginning of it (`GET /commits?sha=`, which takes the name of a branch too: only an id that begins so is it).
+   */
+  async getReleaseCommit(repo: RepoRef, { type, name }: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null> {
+    if (type === 'branch') return this.getBranchHead(repo, name)
+    try {
+      if (type === 'commit') {
+        if (SHA.test(name)) return await this.getCommit(repo, name)
+        const [c] = await this.call<Array<{ sha?: unknown; commit?: { tree?: { sha?: unknown } } }>>(repo, { endpoint: 'repos.commits', path: `/commits?sha=${enc(name)}&per_page=1` })
+        const [commitSha, treeSha] = [c?.sha, c?.commit?.tree?.sha]
+        return typeof commitSha === 'string' && commitSha.startsWith(name.toLowerCase()) && typeof treeSha === 'string' ? { commitSha, treeSha } : null
+      }
+      let at = (await this.call<GitObject>(repo, { endpoint: 'git.ref', path: `/git/ref/tags/${name.split('/').map(enc).join('/')}` })).object
+      // a tag of a tag is rare, and a longer row of them nobody makes
+      for (let i = 0; i < 3 && at?.type === 'tag' && typeof at.sha === 'string'; i++) at = (await this.call<GitObject>(repo, { endpoint: 'git.tag', path: `/git/tags/${enc(at.sha)}` })).object
+      return at?.type === 'commit' && typeof at.sha === 'string' ? await this.getCommit(repo, at.sha) : null
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
       throw err

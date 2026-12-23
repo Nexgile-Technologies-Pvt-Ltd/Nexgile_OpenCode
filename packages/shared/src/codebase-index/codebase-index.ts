@@ -17,7 +17,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, lstatSync } from 'node:fs'
 import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
@@ -206,6 +206,13 @@ export interface IndexBudget {
   minFiles: number
 }
 
+/** Another folder whose kept index says what most files of this one say (RPO-10: a release beside the default branch). */
+export interface IndexStart {
+  root: string
+  /** Whether the file has the same content in both folders. */
+  isSame: (rel: string) => boolean
+}
+
 export interface CodebaseIndexOptions {
   limits?: Partial<WalkLimits>
   /** The memory the index may use; without it only `limits.maxFiles` holds. `setBudget` changes it. */
@@ -223,6 +230,8 @@ export interface CodebaseIndexOptions {
   tracked?: boolean
   /** What the project says of the folder's code (`setCodeRules` changes it). */
   codeRules?: CodeRules
+  /** What the index begins with when it has no copy of its own: the files that are the same there are not read again. */
+  startFrom?: IndexStart
 }
 
 interface ChunkData {
@@ -437,6 +446,7 @@ export class CodebaseIndex {
   private readonly ignores: IgnoreRules | null
   private readonly tracked: boolean
   private codeRules: CodeRules
+  private readonly startFrom: IndexStart | null
   /** The rules of the folder as it was listed last; null before the first list. */
   private rules: RepositoryRules | null = null
 
@@ -497,6 +507,7 @@ export class CodebaseIndex {
     this.logger = options.logger ?? NOOP_LOGGER
     this.tracked = options.tracked ?? false
     this.codeRules = options.codeRules ?? NO_CODE_RULES
+    this.startFrom = options.startFrom ?? null
     this.budget = options.budget ?? null
     this.areas = options.areas ?? NO_AREAS
     this.mustStop = options.mustStop ?? (() => false)
@@ -1660,28 +1671,51 @@ export class CodebaseIndex {
   }
 
   private async load(): Promise<void> {
-    const path = this.cachePath()
-    if (!path) return
+    if (!this.cacheDir) return
+    const loaded = (await this.loadCopy(this.root, null)) || (this.startFrom ? await this.loadCopy(this.startFrom.root, this.startFrom.isSame) : 0)
+    if (loaded > 0) this.logger.info(`[codebase-index] loaded ${loaded} files for ${this.root} from cache`)
+  }
+
+  /**
+   * Takes the kept copy of the index of `root` in; returns how many files it had. Of another folder's (`isSame`), only the
+   * files that have not changed there since, and that are the same here: they get the time they have here.
+   */
+  private async loadCopy(root: string, isSame: IndexStart['isSame'] | null): Promise<number> {
+    // Not awaited: for one file it takes microseconds, and there are many
+    const at = (folder: string, rel: string) => lstatSync(join(folder, rel), { throwIfNoEntry: false })
+    const here = (rel: string, size: number, mtimeMs: number): number | null => {
+      if (isSame === null) return mtimeMs
+      const there = isSame(rel) ? at(root, rel) : undefined
+      if (there?.size !== size || there.mtimeMs !== mtimeMs) return null
+      const own = at(this.root, rel)
+      return own?.isFile() && own.size === size ? own.mtimeMs : null
+    }
     let ids: number[] | null = null
     let loaded = 0
     try {
-      for await (const line of linesOf(path)) {
+      for await (const line of linesOf(join(this.cacheDir!, indexCacheFileName(root)))) {
         if (ids === null) {
           const header = JSON.parse(line) as PersistedHeader
-          if (header?.version !== INDEX_FORMAT_VERSION || header.root !== this.root || !Array.isArray(header.terms)) return
+          if (header?.version !== INDEX_FORMAT_VERSION || header.root !== root || !Array.isArray(header.terms)) return 0
           ids = header.terms.map(term => this.termId(term))
-          for (const [rel, reason, size, mtimeMs, as] of Array.isArray(header.g) ? header.g : []) this.found.set(rel, { reason, size, mtimeMs, ...(as ? { as } : {}) })
+          for (const [rel, reason, size, mtimeMs, as] of Array.isArray(header.g) ? header.g : []) {
+            const time = here(rel, size, mtimeMs)
+            if (time !== null) this.found.set(rel, { reason, size, mtimeMs: time, ...(as ? { as } : {}) })
+          }
           this.truncated = !!header.truncated
           continue
         }
         const kept = ids
-        this.addFile(this.restored(JSON.parse(line) as PersistedFile, at => kept[at]))
+        const file = JSON.parse(line) as PersistedFile
+        const time = here(file.p, file.s, file.m)
+        if (time === null) continue
+        this.addFile(this.restored({ ...file, m: time }, at => kept[at]))
         loaded++
       }
     } catch {
       // No copy, or one that cannot be read any further: the files it does not have are read again
     }
-    if (loaded > 0) this.logger.info(`[codebase-index] loaded ${loaded} files for ${this.root} from cache`)
+    return loaded
   }
 
   /** `searchKeptIndex` on an index that was made for it. */

@@ -576,6 +576,30 @@ open; the agent then opens it to read the code.
 
 Kill switch: `specs.search_all_code` ([kill-switches.md](../runbooks/kill-switches.md#specssearch_all_code)).
 
+### The code of a release
+
+RPO-10. A chat can read the code of one of the project's [releases](../specs/releases.md#ask-about-the-code-of-a-release) beside today's. The
+workspace's runner checks the commit of the release's branch, tag or commit out into a folder of its own, `.releases/<repository>@<name>`, read
+only for the agent, and indexes it. A search of today's code never enters that folder.
+
+- **From the index that is there.** The index of a release starts as a copy of the default branch's: only the files whose content
+  differs are read. Measured on this repository (13,284 files, 200 of them different): 12.1 s for a whole index, 2.9 s from the other one. The
+  index is searched on the disk, so an open release takes no memory.
+- **While a chat reads it, it stands still.** A branch that moves meanwhile is taken at the next opening, after every chat that reads it
+  let go. The answer names the commit.
+- **Two at once.** A chat has at most four releases open; the next one closes the one it used longest ago. Two chats share one that both read.
+- **Room.** A workspace keeps at most eight, and checks none out with less than 2 GB of disk free. Past that the one used longest ago
+  that nobody reads goes. One nobody asked about for 7 days goes with its index and its code graph.
+- **The code graph** of a release is made when the agent asks for one ([code-graph.md](code-graph.md)). Without it the agent
+  says that it read and searched the files only.
+- **A repository opened on demand** is opened first, as above.
+- **Comparing** two releases asks Git for the files that differ. More than 300 are told by folder, and the agent asks for one after
+  the other; the differences of at most 10 files come in one call, 16,000 characters for each and 48,000 in all, each line with its number.
+- **What it refuses.** A branch, tag or commit that the Git host does not have any more is `release_not_found`: the agent says so. The other
+  errors are those of the table above.
+
+Kill switch: `specs.code_releases` ([kill-switches.md](../runbooks/kill-switches.md#specscode_releases)).
+
 ### Switching it off
 
 Kill switch: `specs.open_repository` ([kill-switches.md](../runbooks/kill-switches.md#specsopen_repository)). While it is

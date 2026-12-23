@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { CODE_REPOSITORY_ERRORS, CODE_REPOSITORY_NOT_READ_REASONS, CODE_REPOSITORY_VIEW_STATES, PlatformApiError, type AgentChatCodeRead, type AgentChatMessage, type CodeRepositories, type CodeRepositoryView } from '@nexgile/platform-client'
+import { CODE_RELEASE_ERRORS, CODE_REPOSITORY_NOT_READ_REASONS, CODE_REPOSITORY_VIEW_STATES, PlatformApiError, type AgentChatCodeRead, type AgentChatMessage, type CodeRepositories, type CodeRepositoryView } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AnswerCode, CodeRepositoriesLine } from '../CodeRepositories'
 import { answerCodeLines, codeCounts, codeErrorKey, codeLine, codeMoves, codeReadKey, codeRepositoriesSourceFor, codeSections, createCodeRepositoriesSource, namesInSentence, openingLiveWords, repositoryStateWords, resetCodeRepositories, type CodeRepositoriesClient } from '../code-repositories'
@@ -56,8 +56,8 @@ describe('before a question', () => {
     const said = [...CODE_REPOSITORY_VIEW_STATES.filter((s) => s !== 'not_read').map((state) => words({ state })), ...CODE_REPOSITORY_NOT_READ_REASONS.map((reason) => words({ state: 'not_read', place: 'not_read', reason }))]
     expect(new Set(said).size).toBe(said.length)
     for (const text of said) expect(text).not.toContain('specs.agent')
-    const errors = CODE_REPOSITORY_ERRORS.map((e) => en(codeErrorKey(e)))
-    expect(new Set(errors).size).toBe(CODE_REPOSITORY_ERRORS.length)
+    const errors = CODE_RELEASE_ERRORS.map((e) => en(codeErrorKey(e)))
+    expect(new Set(errors).size).toBe(CODE_RELEASE_ERRORS.length)
     expect(codeErrorKey('a_newer_code')).toBe(codeErrorKey('git_error'))
     expect(codeErrorKey(null)).toBe(codeErrorKey('git_error'))
   })
@@ -128,6 +128,25 @@ describe('under an answer', () => {
     expect(lines(search({ repositories: 1, searched: 1 }))[0]).toEqual(['searched', 'Searched the code of 1 repository.'])
     // it comes before what was opened for it
     expect(lines({ ...search(), opened: [opened(9)] }).map(([kind]) => kind)).toEqual(['searched', 'opened', 'notOpened'])
+  })
+
+  test('RPO-10: the releases it read, each with its commit, also in a project that keeps every repository open', () => {
+    const release = (over: Partial<NonNullable<AgentChatCodeRead['releases']>[number]> = {}) => ({ releaseId: ID(50), release: 'Release 5', repositoryId: ID(1), fullName: 'acme/shop', name: 'acme/shop@Release-5', state: 'open' as const, step: null, commit: 'abc1234def0000000000000000000000000000ab', error: null, ...over })
+    const read = (...releases: NonNullable<AgentChatCodeRead['releases']>): AgentChatCodeRead => ({ main: 1, onDemand: 0, opened: [], releases })
+    const opening = release({ state: 'opening', step: 'cloning', commit: null })
+    const gone = release({ release: 'Release 4', state: 'failed', commit: null, error: 'release_not_found' })
+    expect(lines(read(release(), opening, gone), true)).toEqual([
+      ['release', 'Read for this answer: the code of release Release 5 in acme/shop, at commit abc1234.'],
+      ['releaseOpening', 'Opening the code of release Release 5 in acme/shop: copying it from the Git host.'],
+      ['releaseFailed', 'Not read: the code of release Release 4 in acme/shop could not be opened, because the branch, tag or commit that the release names is not in the repository.'],
+    ])
+    expect(lines(read(opening))).toEqual([['releaseStillOpening', 'Not read: the code of release Release 5 in acme/shop was still being opened when the answer ended. Ask again in a few minutes.']])
+    // beside the repositories opened on demand, the releases first
+    expect(lines({ ...read(release()), onDemand: 7, opened: [opened(9)] }).map(([kind]) => kind)).toEqual(['release', 'opened', 'notOpened'])
+    expect(openingLiveWords([answer({ status: 'streaming', codeRead: read(opening) })], en)).toBe('Opening the code of release Release 5 in acme/shop')
+    expect(openingLiveWords([answer({ codeRead: read(opening) })], en)).toBe('')
+    // a release's name is a person's text
+    expect(render(createElement(AnswerCode, { message: answer({ codeRead: read(release({ release: '<img src=x>' })) }), locale: 'en' }))).not.toContain('<img')
   })
 
   test('nothing on an answer of a project that keeps every repository open, or of before', () => {

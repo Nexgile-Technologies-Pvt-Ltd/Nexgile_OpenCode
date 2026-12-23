@@ -11,7 +11,8 @@
  * A link matches a path when its target is the path (`file`) or a folder above it (`folder`: `src/api` covers
  * `src/api/limits.ts` and `src/api/v2/rate.ts`, never `src/apiary.ts`). Only `code` links with a target count: not
  * links to other documents, outside addresses or paths outside the repository. A document is counted only when it is
- * live (not deleted, nor its spec) and, with a repository, when the link points into that repository (RPO-1,
+ * live (not deleted, nor its spec), describes the project as it is today (RPO-10: a document about a release does not go out
+ * of date when the default branch moves) and, with a repository, when the link points into that repository (RPO-1,
  * link-repository.ts: the one the link names, else the document's own: a system design document's repository, or the
  * project's first connected one), as SPC-09's link check reads it. A link into a submodule points into the submodule's own
  * repository (RPO-11), and is given with that repository's name and the path there; a path asked for as it is written in
@@ -96,7 +97,7 @@ export async function linksCovering(tx: OrgTx, o: { projectId: string; repositor
            case when m.written then l.link_repository else ${submoduleNameSql(tx)} end as repository,
            l.line_from as "lineFrom", l.line_to as "lineTo", l.status
     from spec_document_links l
-    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.code_release_id is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     cross join lateral (
       select l.target_path in ${wanted} and (${o.repositoryId}::uuid is null or ${linkRepositorySql(tx)} = ${o.repositoryId}::uuid) as written,
@@ -120,7 +121,7 @@ export async function allCodeLinks(tx: OrgTx, o: { projectId: string; repository
     select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle",
            ${linkFilePathSql(tx)} as target, case when l.submodule_repository_id is null then l.link_repository else ${submoduleNameSql(tx)} end as repository, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
     from spec_document_links l
-    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.code_release_id is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where l.org_id = ${tx.orgId} and l.project_id = ${o.projectId} and l.kind = 'code' and l.target_path is not null
       and (d.spec_id is null or s.deleted_at is null)
@@ -141,7 +142,7 @@ export async function documentsWithCodeLinksByRepository(tx: OrgTx, o: { project
       from spec_documents d
       join spec_document_links l on l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and d.code_release_id is null and (d.spec_id is null or s.deleted_at is null)
         and d.kind in (select jsonb_array_elements_text((${{ kinds: [...o.kinds] }}::jsonb) -> 'kinds'))
     )
     select r.git_repository_id as "repositoryId", count(*)::int as documents
@@ -159,7 +160,7 @@ export async function documentsLinkingInto(tx: OrgTx, o: { projectId: string; ki
       from spec_documents d
       join spec_document_links l on l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and d.code_release_id is null and (d.spec_id is null or s.deleted_at is null)
         and d.kind in (select jsonb_array_elements_text((${{ kinds: [...o.kinds] }}::jsonb) -> 'kinds'))
     )
     select count(distinct linked.id)::int as documents

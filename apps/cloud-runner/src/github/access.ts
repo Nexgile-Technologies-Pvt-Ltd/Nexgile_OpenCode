@@ -17,10 +17,12 @@
  * RPO-3.3: the workspace's Azure DevOps connections the same way: `azureDevOps` is the runner's client of its REST API, and
  * a checkout commits as the app (or the person) the connection signs in as.
  *
- * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list.
+ * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list. RPO-10: the
+ * code of releases of either (`releases`, releases.ts) is made from their clones.
  */
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { spawnCodeIndexGit } from '@nexgile/server-core/services/code-index'
 import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import { largeFileHost, setLargeFileHost } from '@nexgile/shared/large-files'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
@@ -33,6 +35,7 @@ import { bootstrapCloudWorkspace, type BootstrapResult } from './bootstrap-works
 import { Checkouts, runnerGitTransportArgs } from './checkouts.ts'
 import { pushCloudWorkspaceStatus, setCloudWorkspaceService } from './cloud-workspace.ts'
 import { ReadingRepositories, type ReadingIndex } from './reading.ts'
+import { ReleaseCheckouts, type ReleaseCode } from './releases.ts'
 import { startCredentialSocket, type CredentialSocket } from './credential-socket.ts'
 import { LargeFiles } from './large-files.ts'
 import { SUBMODULES_FEATURE } from './submodules.ts'
@@ -82,6 +85,10 @@ export interface GitHubAccessHandle {
   reading: ReadingRepositories
   /** RPO-5.1: the code index they are kept in, once it runs. */
   setReadingIndex(index: ReadingIndex): void
+  /** RPO-10: the code of releases that chats opened. */
+  releases: ReleaseCheckouts
+  /** RPO-10: what indexes them, once the code index runs. */
+  setReleaseCode(code: ReleaseCode): void
   socket: CredentialSocket
   /** RUN-05: repository trust, set once the engine is loaded. */
   setTrust(trust: TrustHooks | null): void
@@ -257,18 +264,31 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   checkouts.setRepositories(registration.workspace.repositories, registration.workspace.repositoriesVersion)
   registerReadinessCheck('repositories', () => checkouts.ready())
   let readingIndex: ReadingIndex | null = null
+  // The list alone, without waiting for the main repositories' fetches; a main one that is new is cloned behind it
+  const refreshList = async () => {
+    const info = await refresh()
+    checkouts.setRepositories(info.repositories, info.repositoriesVersion)
+    void checkouts.sync()
+  }
   const reading: ReadingRepositories = new ReadingRepositories({
     workspaceRoot: cfg.workspaceRoot,
     stateFile: join(cfg.configDir, 'cloud-reading.json'),
     checkouts,
     index: () => readingIndex,
-    // The list alone, without waiting for the main repositories' fetches; a main one that is new is cloned behind it
-    refresh: async () => {
-      const info = await refresh()
-      checkouts.setRepositories(info.repositories, info.repositoriesVersion)
-      void checkouts.sync()
-    },
+    refresh: refreshList,
     ...(cfg.readingCacheBytes !== null ? { limitBytes: cfg.readingCacheBytes } : {}),
+  })
+  let releaseCode: ReleaseCode | null = null
+  const gitTransportArgs = () => runnerGitTransportArgs({ helpersDir: cfg.gitHelpersDir, allowHttp, devGitLabCa: cfg.devGitLabCa })
+  const releases = new ReleaseCheckouts({
+    workspaceRoot: cfg.workspaceRoot,
+    stateFile: join(cfg.configDir, 'cloud-releases.json'),
+    clones: () => checkouts.connected(),
+    reading,
+    refresh: refreshList,
+    git: spawnCodeIndexGit({ gitConfigArgs: gitTransportArgs, env: () => env, lowPriority: true }),
+    code: () => releaseCode,
+    submodules: async worktree => { await checkouts.submodulesInWorktree(worktree) },
   })
   // RPO-11: the content of one file kept in Git LFS, when the agent asks for it
   const largeFiles = new LargeFiles({
@@ -312,6 +332,10 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     setReadingIndex(next) {
       readingIndex = next
       reading.indexReady()
+    },
+    releases,
+    setReleaseCode(next) {
+      releaseCode = next
     },
     socket,
     setTrust(next) {
@@ -398,7 +422,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       syncListeners.push(listener)
       if (checkouts.ready() && !checkouts.syncing()) listener()
     },
-    gitTransportArgs: () => runnerGitTransportArgs({ helpersDir: cfg.gitHelpersDir, allowHttp, devGitLabCa: cfg.devGitLabCa }),
+    gitTransportArgs,
     async stop() {
       clearInterval(timer)
       setCloudWorkspaceService(null)

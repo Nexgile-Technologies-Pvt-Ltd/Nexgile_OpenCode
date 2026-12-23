@@ -45,7 +45,7 @@ export interface TouchedQuery {
 const touching = (tx: OrgTx, q: TouchedQuery) => tx.fragment`
   from requirement_source_code x
   join requirement_sources r on r.org_id = x.org_id and r.id = x.source_id and r.removed_at is null and r.activated_at is not null and r.anchor_gone_at is null
-  join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
+  join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null and d.code_release_id is null
   left join specs s on s.org_id = d.org_id and s.id = d.spec_id
   where x.org_id = ${tx.orgId} and x.project_id = ${q.projectId} and (d.spec_id is null or s.deleted_at is null)
     and (${q.repositoryId}::uuid is null or x.repository_id = ${q.repositoryId}::uuid)

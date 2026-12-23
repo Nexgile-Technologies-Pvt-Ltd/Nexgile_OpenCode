@@ -36,7 +36,7 @@ import { checkMapping, MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, mi
 import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../src/http/middleware/rate-limit.ts'
-import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
+import { OPENED_FOR_A_TURN, SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken, revokeInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
@@ -267,8 +267,8 @@ describe('the tools of a turn', () => {
     const before = await written()
     const c = await connect(grant.accessToken)
     try {
-      // the read tools but the turn's own: the Questions card (GRN-2) and opening a repository (RPO-5.1)
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && t !== 'open_repository' && t !== 'search_code_all').sort())
+      // the read tools but the turn's own: the Questions card (GRN-2) and the code opened for a turn (RPO-5, RPO-10)
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t)).sort())
       expect(codeOf(await call(c, 'suggest_spec_change', suggestArgs(requirementsId)))).toBe('forbidden')
       expect(codeOf(await call(c, 'comment_on_document', { document: requirementsId, body: 'From no turn' }))).toBe('forbidden')
       expect(codeOf(await call(c, 'add_comment', { item: items.keys[0]!, body: 'From no turn' }))).toBe('forbidden')

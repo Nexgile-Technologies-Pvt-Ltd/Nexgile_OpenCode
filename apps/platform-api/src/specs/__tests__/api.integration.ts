@@ -755,6 +755,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.designDocs.backlinks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/backlinks`) },
   // it reads GitHub: this world has no GitHub App, so a caller the matrix allows gets 503 github_app_not_configured
   'specs.designDocs.check': { action: 'document.read', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/links/check`) },
+  // RPO-10 the release a document is about (the rest of its cases: src/specs/design-docs/__tests__/document-release.integration.ts)
+  'specs.designDocs.setRelease': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.projectDocId}/release`, { releaseId: null }) },
   // RPO-2.1: a GitLab repository needs no GitHub App, so the repository is looked for first: this project has none
   'specs.designDocs.paths': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/paths?q=todo`) },
   // RPO-1 missing links in the project's other repositories (the rest of its cases: src/specs/design-docs/__tests__/elsewhere.integration.ts)

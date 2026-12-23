@@ -5,7 +5,7 @@
  * - `login.microsoftonline.com`: `POST /{tenant}/oauth2/v2.0/token` for an app with a client secret or a certificate, for
  *   Azure DevOps' scope only, with Entra's error bodies (`AADSTS90002`, `700016`, `7000215`, `7000222`, `700027`);
  * - `dev.azure.com/{organisation}`: `_apis/connectionData`, `_apis/projects`, `_apis/git/repositories` (all of them, or a
- *   project's; no pages, as at Azure DevOps), `_apis/git/repositories/{id}/refs` (`filter`, `$top`, `continuationToken`;
+ *   project's; no pages, as at Azure DevOps), `_apis/git/repositories/{id}/refs` (`filter`, `$top`, `continuationToken`, `peelTags`;
  *   the header `x-ms-continuationtoken`), `_apis/security/permissionevaluationbatch`, and the inside of a repository
  *   (`fake-azure-git.ts`), which is a real Git repository from the first file that is written into it;
  * - the repositories themselves at `dev.azure.com/{organisation}/{project}/_git/{repository}` (or `{organisation}/_git/{repository}`
@@ -72,6 +72,8 @@ export interface FakeAzureRepository {
   disabled: boolean
   /** Name → commit: made-up ones until something is written into the repository, then its own. */
   readonly branches: Record<string, string>
+  /** Its tags (`git.tag` makes one). */
+  readonly tags: ReturnType<FakeGitRepository['tags']>
   locked: Set<string>
   /** Identities (client ids, e-mail addresses) that may not push although their group may. */
   denyPush: Set<string>
@@ -304,8 +306,12 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     if (repo.disabled) return failed(403, 'VS403403: The repository is disabled.', 'GitRepositoryDisabledException')
     if (sub === 'refs' && request.method === 'GET') {
       const filter = `refs/${query.get('filter') ?? ''}`
-      const refs = Object.entries(repo.branches)
-        .map(([name, objectId]) => ({ name: `refs/heads/${name}`, objectId, creator: { displayName: 'Olivia Owner', id: guidOf('olivia') }, url: `https://${DEVOPS_HOST}/${org.name}/_apis/git/repositories/${repo.id}/refs?filter=${encodeURIComponent(`heads/${name}`)}`, ...(repo.locked.has(name) ? { isLocked: true, isLockedBy: { displayName: 'Olivia Owner' } } : {}) }))
+      const refJson = (name: string, objectId: string) => ({ name: `refs/${name}`, objectId, creator: { displayName: 'Olivia Owner', id: guidOf('olivia') }, url: `https://${DEVOPS_HOST}/${org.name}/_apis/git/repositories/${repo.id}/refs?filter=${encodeURIComponent(name)}` })
+      // an annotated tag is an object of its own, whose commit is only told with `peelTags`
+      const refs = [
+        ...Object.entries(repo.branches).map(([name, sha]) => ({ ...refJson(`heads/${name}`, sha), ...(repo.locked.has(name) ? { isLocked: true, isLockedBy: { displayName: 'Olivia Owner' } } : {}) })),
+        ...repo.tags.map((t) => ({ ...refJson(`tags/${t.name}`, t.object), ...(t.annotated && query.get('peelTags') === 'true' ? { peeledObjectId: t.commit } : {}) })),
+      ]
         .filter((ref) => ref.name.startsWith(filter))
         .sort((a, b) => (a.name < b.name ? -1 : 1))
       const from = query.get('continuationToken')
@@ -405,6 +411,9 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
           },
           get branches() {
             return git?.branches() ?? madeUp
+          },
+          get tags() {
+            return git?.tags() ?? []
           },
           locked: new Set<string>(), denyPush: new Set<string>(), denyPullRequests: new Set<string>(), guarded: context.guarded as Set<string>, policies: context.policies,
           get git() {

@@ -153,6 +153,9 @@ describe('suggestions per page', () => {
     // SCP-12: Missing topics has its button on the page Topics
     const topics: ChatSkill = { ...skill(45, 'missing-topics', 'Missing topics', 'requirements'), source: 'builtin/missing-topics' }
     expect(suggestedSkills([demands, topics, parity, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
+    // RPO-10: Compare releases has its button on the page Releases
+    const releases: ChatSkill = { ...skill(46, 'compare-releases', 'Compare releases', 'knowledge'), source: 'builtin/compare-releases' }
+    expect(suggestedSkills([releases], ['knowledge'])).toEqual([])
     expect(flatSkills(filterSkills([quality, review], 'quality')).map((s) => s.name)).toEqual(['quality-targets'])
   })
 

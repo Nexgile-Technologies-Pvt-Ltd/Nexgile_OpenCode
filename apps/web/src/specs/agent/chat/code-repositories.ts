@@ -1,13 +1,13 @@
 /**
  * RPO-5.1: which of the project's repositories its agent reads for the person, as the chat panel shows it before a
- * question, and what an answer opened, without React (`useCodeRepositories` alone uses it).
+ * question, and what an answer opened, a release's code too (RPO-10), without React (`useCodeRepositories` alone uses it).
  *
  * One source per project (the drawer and the Agent page share it). It reads `specs.codeRepositories.get` when a panel
  * shows, when an answer starts, opens a repository or ends, and every 5 s while a repository is being opened or
  * indexed, as long as the page is in front. The server allows 60 reads a minute per person.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { AgentChatCodeRead, AgentChatMessage, AgentChatOpenedRepository, CodeRepositories, CodeRepositoryError, CodeRepositoryView, PlatformClient } from '@nexgile/platform-client'
+import type { AgentChatCodeRead, AgentChatMessage, AgentChatOpenedRelease, AgentChatOpenedRepository, CodeReleaseError, CodeRepositories, CodeRepositoryView, PlatformClient } from '@nexgile/platform-client'
 import { formatList, formatNumber, formatPercent } from '../../../format'
 import { statusOf } from '../../../shell/errors'
 
@@ -159,7 +159,7 @@ export function codeLine(repositories: readonly CodeRepositoryView[], t: T, loca
   return t('specs.agent.chat.code.line', { parts: formatList(parts, { locale }) })
 }
 
-const ERROR_KEYS: Record<CodeRepositoryError, string> = {
+const ERROR_KEYS: Record<CodeReleaseError, string> = {
   not_connected: 'specs.agent.chat.code.error.notConnected',
   invalid_repository: 'specs.agent.chat.code.error.invalidRepository',
   auth_failed: 'specs.agent.chat.code.error.authFailed',
@@ -169,10 +169,11 @@ const ERROR_KEYS: Record<CodeRepositoryError, string> = {
   low_disk: 'specs.agent.chat.code.error.lowDisk',
   too_large: 'specs.agent.chat.code.error.tooLarge',
   cache_full: 'specs.agent.chat.code.error.cacheFull',
+  release_not_found: 'specs.agent.chat.code.error.releaseNotFound',
 }
 
 /** Why a repository could not be opened: a string's key (a code this page does not know reads as Git's failure). */
-export const codeErrorKey = (error: string | null): string => (error !== null && Object.hasOwn(ERROR_KEYS, error) ? ERROR_KEYS[error as CodeRepositoryError] : ERROR_KEYS.git_error)
+export const codeErrorKey = (error: string | null): string => (error !== null && Object.hasOwn(ERROR_KEYS, error) ? ERROR_KEYS[error as CodeReleaseError] : ERROR_KEYS.git_error)
 
 const NOT_READ_KEYS: Record<NonNullable<CodeRepositoryView['reason']>, string> = {
   removed: 'specs.agent.chat.code.notRead.removed',
@@ -231,7 +232,7 @@ export function namesInSentence(names: readonly string[], t: T, locale: string):
 }
 
 export interface AnswerCodeLine {
-  kind: 'searching' | 'searched' | 'searchReading' | 'searchFailed' | 'opening' | 'opened' | 'stillOpening' | 'failed' | 'notOpened'
+  kind: 'searching' | 'searched' | 'searchReading' | 'searchFailed' | 'opening' | 'opened' | 'stillOpening' | 'failed' | 'notOpened' | 'release' | 'releaseOpening' | 'releaseStillOpening' | 'releaseFailed'
   text: string
 }
 
@@ -250,9 +251,24 @@ function searchLines(search: AgentChatCodeRead['search'], streaming: boolean, t:
   return lines
 }
 
-/** What an answer says of the repositories it searched, opened, was opening, could not open, and left alone. */
+/** RPO-10: the releases whose code an answer read, each with the commit, so the person sees which code it speaks of. */
+function releaseLine(r: AgentChatOpenedRelease, streaming: boolean, t: T, locale: string): AnswerCodeLine {
+  const of = { release: r.release, repository: r.fullName }
+  if (r.state === 'open') return { kind: 'release', text: t('specs.agent.chat.code.answer.release', { ...of, commit: (r.commit ?? '').slice(0, 7) }) }
+  if (r.state === 'failed') return { kind: 'releaseFailed', text: t('specs.agent.chat.code.answer.releaseFailed', { ...of, reason: t(codeErrorKey(r.error)) }) }
+  if (!streaming) return { kind: 'releaseStillOpening', text: t('specs.agent.chat.code.answer.releaseStillOpening', of) }
+  return { kind: 'releaseOpening', text: t('specs.agent.chat.code.answer.releaseOpening', { ...of, step: stepWords(r.step, null, t, locale) }) }
+}
+
+/** What an answer says of the releases it read, and of the repositories it searched, opened, was opening, could not open, and left alone. */
 export function answerCodeLines(read: AgentChatCodeRead | null | undefined, streaming: boolean, t: T, locale: string): AnswerCodeLine[] {
-  if (!read || read.onDemand === 0) return []
+  if (!read) return []
+  const releases = (read.releases ?? []).map((r) => releaseLine(r, streaming, t, locale))
+  return [...releases, ...repositoryLines(read, streaming, t, locale)]
+}
+
+function repositoryLines(read: AgentChatCodeRead, streaming: boolean, t: T, locale: string): AnswerCodeLine[] {
+  if (read.onDemand === 0) return []
   const of = (state: AgentChatOpenedRepository['state']) => read.opened.filter((r) => r.state === state)
   const lines = searchLines(read.search, streaming, t, locale)
   const open = of('open')
@@ -270,5 +286,7 @@ export function openingLiveWords(messages: readonly AgentChatMessage[], t: T): s
   const last = messages.findLast((m) => m.role === 'agent')
   const opening = last?.status === 'streaming' ? last.codeRead?.opened.findLast((r) => r.state === 'opening') : undefined
   if (opening) return t('specs.agent.chat.code.answer.openingLive', { repository: opening.fullName })
+  const release = last?.status === 'streaming' ? last.codeRead?.releases?.findLast((r) => r.state === 'opening') : undefined
+  if (release) return t('specs.agent.chat.code.answer.releaseOpeningLive', { release: release.release, repository: release.fullName })
   return last?.status === 'streaming' ? (searchLines(last.codeRead?.search, true, t, 'en').find((l) => l.kind === 'searching')?.text ?? '') : ''
 }

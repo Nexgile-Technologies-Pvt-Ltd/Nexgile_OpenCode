@@ -360,6 +360,7 @@ describe('the specs module sources', () => {
         'specs.designDocs.mentionTargets specs.document.read spec_project',
         'specs.designDocs.mentions specs.document.read spec_document',
         'specs.designDocs.paths specs.project.view spec_project',
+        'specs.designDocs.setRelease specs.document.edit spec_document',
         'specs.contracts.compare specs.document.read spec_document',
         'specs.contracts.create specs.document.edit spec',
         'specs.contracts.delete specs.document.read spec_document',

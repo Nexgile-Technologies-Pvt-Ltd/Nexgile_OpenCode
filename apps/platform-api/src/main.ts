@@ -81,6 +81,7 @@ import { startDesignDocs } from './specs/design-docs/index.ts'
 import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
 import { codeImportsEnv, comparisonEnv, registerCodeImportJobs, registerComparisonPushes } from './specs/code-imports/routes.ts'
 import { registerCodeImportResolver } from './specs/code-imports/store.ts'
+import { CODE_RELEASES_FLAG } from './specs/releases/code.ts'
 import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
 import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
@@ -989,7 +990,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerComparisonJobs(registry, deps)
     // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it
     registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
-    const removeLinkRecheckPushes = registerLinkRecheckPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    const removeLinkRecheckPushes = registerLinkRecheckPushes({
+      bus: deps.git.bus,
+      db,
+      logger,
+      now: deps.now,
+      enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }),
+      releases: (orgId) => deps.flags.isEnabled(CODE_RELEASES_FLAG, { orgId }),
+    })
     deps.lifecycle.onShutdown('specs.links.pushes', async () => removeLinkRecheckPushes())
     // RPO-8: the files a push to the default branch added that no document links, and the notices about them
     registerNewCode(registry, deps)

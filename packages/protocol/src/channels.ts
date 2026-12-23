@@ -926,6 +926,20 @@ export const RPC_CHANNELS = {
     SEARCH: 'codeReading:search',
   },
   /**
+   * RPO-10: the code of a release of the project (a branch, tag or commit) beside the default branches
+   * (protocol/code-releases.ts), answered only by a cloud runner and called only by platform-api's specs-agent service.
+   */
+  codeRelease: {
+    // (workspaceId, CodeReleaseRequest) → CodeReleaseOpened
+    OPEN: 'codeRelease:open',
+    // (workspaceId, { session }) → CodeReleaseStatus
+    STATUS: 'codeRelease:status',
+    // (workspaceId, CodeReleaseSearchRequest) → CodeReleaseSearchResult
+    SEARCH: 'codeRelease:search',
+    // (workspaceId, CodeReleaseCompareRequest) → CodeReleaseCompareResult
+    COMPARE: 'codeRelease:compare',
+  },
+  /**
    * Which commits changed some lines of a repository (DBR-3.2: protocol/code-history.ts), answered only by a cloud runner
    * and called only by platform-api's specs-agent service; the agent asks with its `code_history` tool.
    */

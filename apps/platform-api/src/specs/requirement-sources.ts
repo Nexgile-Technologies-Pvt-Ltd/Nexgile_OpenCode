@@ -1118,7 +1118,7 @@ export async function addSource(env: RequirementSourcesEnv, principal: Principal
     // the host is asked outside a transaction: it may take seconds
     const read =
       target.kind === 'code'
-        ? codeOr(await checkCodeSources(env.code, { orgId, projectId, userId: actor.userId }, [target]))
+        ? codeOr(await checkCodeSources(env.code, { orgId, projectId, userId: actor.userId, documentId }, [target]))
         : target.kind === 'frame'
           ? await frameOr(env, orgId, projectId, target.link)
           : null
@@ -1414,7 +1414,7 @@ export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
         const doc = await deps.db.withOrg(params.orgId, (tx) => readSourceDocument(tx, params.documentId), { name: 'specs.sources.code_files' })
         if (!doc) throw new ApiError('not_found')
         traceProject(ctx, doc.projectId)
-        return documentCodeFiles(coverageEnv(deps), params.orgId, doc)
+        return documentCodeFiles(coverageEnv(deps), params.orgId, doc, { releasesOn: deps.flags.isEnabled('specs.code_releases', { orgId: params.orgId }) })
       },
     },
 

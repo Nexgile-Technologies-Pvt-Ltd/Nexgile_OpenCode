@@ -533,6 +533,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.design_document.updated` | `spec_document` | `project_id`, `fields` |  | A system design document's name, title, scope, category (DOC-3), export path or repository changed (the field names only). |
 | `specs.design_document.export_path_changed` | `spec_document` | `project_id`, `repository_id`, `repository_changed` |  | The file a system design document is exported to changed: another path, or another connected repository (never the path itself). |
 | `specs.design_document.deleted` | `spec_document` | `project_id`, `scope` |  | A system design document was deleted; it is purged after 30 days and its name and export path stay taken until then. |
+| `specs.document.release_changed` | `spec_document` | `project_id`, `release_id`, `previous_release_id` |  | A project document was said to describe a release, whose code its links are then checked at, or the project as it is today again (the two releases). |
 | `specs.template.updated` | `spec_template` | `project_id`, `template_type`, `size_bytes` |  | A project's template of a document type was saved: new documents of that type start from it (its type and size). |
 | `specs.template.reset` | `spec_template` | `project_id`, `template_type` |  | A project's template of a document type was reset to the built-in text. |
 | `specs.template.copied` | `spec_project` | `project_id`, `count` |  | A new project copied the organisation's templates as its own (how many). |

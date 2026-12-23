@@ -409,6 +409,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-jobs/project-repositories.ts (searchesAllCode), mcp/tools/search-code-all.ts, mcp/tools/index.ts (its listing) and specs/agent-chat/turns.ts (what the prompt says)',
   },
   {
+    key: 'specs.code_releases',
+    description:
+      "The code of a project's releases (RPO-10): while off, open_code_release and compare_code_releases are not listed and answer feature_disabled, the agent reads the default branches only, and the links and the coverage of a document that describes a release are not checked (what was found stays, and says since when). No agent workspace checks a release out; those on the disks go after 7 days.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'mcp/tools/code-releases.ts, mcp/tools/index.ts (their listing), specs/agent-chat/turns.ts (the prompt of a turn that starts) and specs/design-docs/link-check.ts',
+  },
+  {
     key: 'specs.agent_chat_queue',
     description:
       'Queue or steer a message while the Ask the agent answer streams (AGT-9): while off, a send with delivery while an answer streams answers 403 feature_disabled (the box shows Ask only, turned off, as before). Messages already waiting are not asked: when their turn would start they end failed / feature_disabled, and can be removed.',

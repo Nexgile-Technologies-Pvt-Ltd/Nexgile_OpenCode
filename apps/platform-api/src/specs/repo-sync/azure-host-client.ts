@@ -35,6 +35,7 @@
  * a `HostRequestError` that may be tried again, any other answer one that may not, with Azure DevOps' own message (at most
  * 300 characters).
  */
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AzureBusyError, AzureRefusedError, errorCodeOf, itemsOf, objectOf, type AzureDevOpsApi, type AzureRequest } from '../../modules/git/azure-devops/api.ts'
 import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
@@ -353,14 +354,14 @@ export class AzureDevOpsHostClient implements GitHostClient {
     if (missing) throw new AzureHostScopeError('permissions.get', missing.name, true)
   }
 
-  /** The commit a branch is at. */
-  private async refOf(branch: string): Promise<string | null> {
+  /** The commit a branch or a tag is at; an annotated tag's own object is not a commit, so its `peeledObjectId` is taken. */
+  private async refOf(name: string, kind: 'heads' | 'tags' = 'heads'): Promise<string | null> {
     let next: string | null = null
     for (let page = 0; page < REFS_PAGES_MAX; page++) {
-      const res = await this.send('refs.list', `/refs?filter=${enc(`heads/${branch}`)}&$top=${REFS_PAGE}${next ? `&continuationToken=${enc(next)}` : ''}`)
+      const res = await this.send('refs.list', `/refs?filter=${enc(`${kind}/${name}`)}${kind === 'tags' ? '&peelTags=true' : ''}&$top=${REFS_PAGE}${next ? `&continuationToken=${enc(next)}` : ''}`)
       if (res.status === 404) return null
-      const found = itemsOf(this.ok('refs.list', res)).find((r) => r.name === `${HEADS}${branch}`)
-      if (found) return sha(found.objectId)
+      const found = itemsOf(this.ok('refs.list', res)).find((r) => r.name === `refs/${kind}/${name}`)
+      if (found) return sha(found.peeledObjectId) ?? sha(found.objectId)
       next = res.headers.get('x-ms-continuationtoken')
       if (!next) return null
     }
@@ -378,6 +379,12 @@ export class AzureDevOpsHostClient implements GitHostClient {
     const [commitSha, treeSha] = [sha(c.commitId), sha(c.treeId)]
     if (!commitSha || !treeSha) throw new AzureHostRequestError('commits.get', 200, 'Azure DevOps gave the commit no tree.', false)
     return { commitSha, treeSha }
+  }
+
+  /** RPO-10. Azure DevOps finds a commit by its whole id only. */
+  async getReleaseCommit(repo: RepoRef, { type, name }: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null> {
+    const commit = type === 'commit' ? sha(name.toLowerCase()) : await this.refOf(name, type === 'tag' ? 'tags' : 'heads')
+    return commit ? this.getCommit(repo, commit) : null
   }
 
   private async listTree(treeSha: string, recursive: boolean): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {

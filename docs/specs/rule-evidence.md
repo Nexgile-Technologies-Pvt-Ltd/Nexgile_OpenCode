@@ -41,7 +41,7 @@ Evidence is a [source](sources.md) of the kind `code`. It names:
 
 - the **repository** (`owner/name`, connected to the project; the project's first one when none is named), the **path**,
   the **first and last line** (at most 20 lines and 4,000 characters) and the **commit** (the newest of the default
-  branch when none is named);
+  branch when none is named, or of the [release](design-documents.md#a-document-about-a-release) the document is about);
 - the lines, copied from the file;
 - optionally the **routine** they are in, and a **part**: a word for what they show, when a rule rests on several places
   ("the limit", "the exception").

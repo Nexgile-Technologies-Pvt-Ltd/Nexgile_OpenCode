@@ -40,7 +40,8 @@ export const PLATFORM_SERVICES = {
    * SAG-09 extend this entry, TST-4's test agent runs a run's executions through it (one turn each, its evidence
    * read in parts, then released), AGT-8 adds `specs:agentWebOpen` (one web page for the agent's web tools), and AGT-9
    * `specs:agentChatSteer` (a message the person sent while the answer streams, into its turn). RPO-5.1 opens the
-   * project's repositories that are read on demand (`codeReading:*`). DBR-3.2 asks which commits changed the lines a rule
+   * project's repositories that are read on demand (`codeReading:*`), RPO-10 the code of its releases (`codeRelease:*`).
+   * DBR-3.2 asks which commits changed the lines a rule
    * rests on (`codeHistory:lines`).
    */
   'specs-agent': {
@@ -61,6 +62,10 @@ export const PLATFORM_SERVICES = {
       'codeReading:open',
       'codeReading:status',
       'codeReading:search',
+      'codeRelease:open',
+      'codeRelease:status',
+      'codeRelease:search',
+      'codeRelease:compare',
       'codeHistory:lines',
     ],
     pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],

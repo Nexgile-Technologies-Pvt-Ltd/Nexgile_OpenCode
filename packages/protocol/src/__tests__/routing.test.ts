@@ -192,6 +192,19 @@ describe('channels of the repositories an agent opens on demand (RPO-5.1)', () =
   })
 })
 
+describe("channels of the code of a project's releases (RPO-10)", () => {
+  test('they are remote-eligible, and the cloud table serves them on the runner to platform services only', () => {
+    const { OPEN, STATUS, SEARCH, COMPARE } = RPC_CHANNELS.codeRelease
+    const channels = [OPEN, STATUS, SEARCH, COMPARE]
+    expect(channels).toEqual(['codeRelease:open', 'codeRelease:status', 'codeRelease:search', 'codeRelease:compare'])
+    for (const ch of channels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
+      expect(CLOUD_CHANNELS[ch]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+    }
+  })
+})
+
 describe('the channel of the history of lines (DBR-3.2)', () => {
   test('it is remote-eligible, and the cloud table serves it on the runner to platform services only', () => {
     const channel = RPC_CHANNELS.codeHistory.LINES

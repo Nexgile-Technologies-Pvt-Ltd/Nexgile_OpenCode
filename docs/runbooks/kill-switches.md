@@ -497,6 +497,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.search_all_code` (or `set specs.search_all_code --deny-org <slug>` for one
   organisation), then `set specs.search_all_code --enabled true`. The kept indexes stay, so a search is as fast as before.
 
+### specs.code_releases
+
+- **When**: reading the code of releases (RPO-10, [code-index.md](../cloud/code-index.md#the-code-of-a-release)) misbehaves: agent
+  workspaces that run out of disk or are busy with indexing releases, answers that mix up releases, or a Git host that is asked too often for
+  the links of documents about releases.
+- **What people see**: `open_code_release` and `compare_code_releases` are not listed and answer `feature_disabled`; a new question's prompt says
+  that the agent reads the default branches only. **Ask about this release** and **Compare the code** are gone, and so is the choice of a release in the Links tab
+  and in the code coverage. A document that is already about a release says "Link checks are paused" and keeps what was found; nothing is asked of the Git host
+  for it. **Keeps working**: releases themselves, the chat, today's code, and the links and coverage of all other documents.
+- **Command and back on**: `kill specs.code_releases` (or `set specs.code_releases --deny-org <slug>` for one organisation), then
+  `set specs.code_releases --enabled true`. Nothing is lost: which document is about which release stays, and a release's code is checked out again
+  when somebody asks. The links are checked again at the next edit, at the next push to the release's branch, or with **Check again**.
+
 ### specs.agent_chat_queue
 
 - **When**: Ask the agent's Queue and Steer (AGT-9) misbehave: queued messages starting twice or out of order, steers

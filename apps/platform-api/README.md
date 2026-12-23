@@ -1520,6 +1520,7 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /documents/:documentId/links` | `specs.designDocs.links` (the document's links with their status, its last check, and `filePath`: its file in the repository, which the web app's links are relative to) | `specs.document.read` |
 | `GET /documents/:documentId/backlinks` | `specs.designDocs.backlinks` (the documents whose links point at it) | `specs.document.read` |
 | `POST /documents/:documentId/links/check` | `specs.designDocs.check` (202: a check queued now, with the last one; 6 a minute per person) | `specs.document.read` |
+| `PUT /documents/:documentId/release` | `specs.designDocs.setRelease` (RPO-10: the release a project document describes, or none; queues a check) | `specs.document.edit` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/paths?q=` | `specs.designDocs.paths` (the path picker: the 50 best files and folders; 60 a minute per person) | `specs.project.view` |
 | `GET /spec-projects/:projectId/code-coverage` | `specs.designDocs.coverage` (BRN-2: per connected repository, the files the documents' code links cover, two levels of folders and the uncovered ones, and what is not counted by reason (CIX-1); 30 a minute per person) | `specs.project.view` |
 | `GET /spec-projects/:projectId/code-coverage/left-out?repositoryId=&reason=&label=` | `specs.designDocs.coverageLeftOut` (CIX-1: the first 200 files of one row of what is not counted; no `label`: the reason's files no other row names; `no-store`; 30 a minute per person) | `specs.project.view` |
@@ -1700,6 +1701,12 @@ all under `/api/v1/orgs/:orgId`):
   its own repository. Connecting a repository checks documents with undecided links again, disconnecting it clears the pair. The
   coverage names the submodules of each repository (`submodules`). No request goes to a repository that is not connected. Logs
   `specs.submodules.unavailable` and `specs.coverage.submodules_failed` (connection, error, status), never a path.
+- **A document about a release** (RPO-10, `document-release.ts`). `spec_documents.code_release_id` names a release of the project. The link
+  check asks the host for the commit of the release's branch, tag or commit (`getReleaseCommit`) and reads its files (`treeAt` in
+  `submodules.ts`): from the whole list on GitHub, from the folders of the links on GitLab and Azure DevOps. These lists are never kept as
+  the default branch's. The document is in no list about the default branch: the checks after a push to it, the drift checks,
+  `list_linked_documents`, the coverage of today. A push to the release's ref, a changed or a deleted release queues a check.
+  `release_not_found` and `release_without_code` are answers, not failures: they are not tried again and not counted as errors.
 - **Path picker.** The tree of the link checks, searched with `fuzzyFilter` (`@nexgile/shared/search`): a name that
   starts with the query's last word first, then the shorter name, then the fuzzy rank; the branch head is asked at
   most every 30 seconds per repository. `q` is 1 to 200 characters (400 otherwise); a repository not connected to the
@@ -1710,7 +1717,7 @@ all under `/api/v1/orgs/:orgId`):
   one bucket).
 - **Audit.** `specs.design_document.created|updated|export_path_changed|deleted` (scope, repository, field names,
   never paths or text); `specs.design_category.created|updated|deleted` (DOC-3: text length, field names, document
-  count; never a name or text). A failed rebuild of a document's links logs `specs.links.rebuild_failed` (document id, revision,
+  count; never a name or text); `specs.document.release_changed` (RPO-10: the two releases' ids). A failed rebuild of a document's links logs `specs.links.rebuild_failed` (document id, revision,
   error name) and is made again at the next revision.
 
 ## Agent jobs
@@ -2216,8 +2223,8 @@ the same as a chat that is not there, to project members, admins and other organ
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
-  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list`, `builtin/parity` or
-  `builtin/missing-topics`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list`, `builtin/parity`,
+  `builtin/missing-topics` or `builtin/compare-releases`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which

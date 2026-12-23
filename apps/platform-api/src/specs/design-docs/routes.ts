@@ -23,6 +23,11 @@
  * CIX-5's folder choices of a repository (`specs.codeRules.*`) are in code-rules-routes.ts, RPO-6's folders that are
  * indexed first (`specs.codeAreas.*`) in code-areas-routes.ts.
  *
+ * RPO-10: `specs.designDocs.setRelease` (`specs.document.edit`) sets the release a project document describes
+ * (document-release.ts), whose code its links are checked at, and the two coverage routes take a `release` and count its
+ * documents against its code. All three answer 403 `feature_disabled` while `specs.code_releases` is off; the links
+ * route then says `paused` for a document that has a release.
+ *
  * RPO-1's check of links that are missing in the document's own repository (`specs.designDocs.elsewhere`,
  * `specs.document.suggest` on the project; elsewhere.ts) looks in the project's other repositories and suggests what it
  * finds, 6 a minute per person. It needs GitHub and `specs.repo_sync` like the path picker.
@@ -55,6 +60,8 @@ import { codeAreaHandlers } from './code-areas-routes.ts'
 import { codePageHandlers } from './code-page-routes.ts'
 import { codeRuleHandlers } from './code-rules-routes.ts'
 import { projectCoverage, projectLeftOut, type CoverageEnv } from './coverage.ts'
+import { CODE_RELEASES_FLAG } from '../releases/code.ts'
+import { documentReleaseOf, setDocumentRelease } from './document-release.ts'
 import { checkElsewhere, missingHere } from './elsewhere.ts'
 import { enqueueLinkCheck } from './jobs.ts'
 import { defaultBranchTree, searchPaths, sharedTrees, type LinkCheckEnv } from './link-check.ts'
@@ -124,6 +131,7 @@ export function linkCheckEnv(deps: AppDeps): LinkCheckEnv {
     now: deps.now,
     logger: deps.logger,
     submodules: (orgId) => deps.flags.isEnabled('specs.submodules', { orgId }),
+    releases: (orgId) => deps.flags.isEnabled(CODE_RELEASES_FLAG, { orgId }),
     supported: (orgId, repo) => readsFilesOf(repo.provider) && on(orgId, repo.provider),
     metrics: { duration: m.specsLinkCheckSeconds, githubCalls: m.specsLinkCheckGithubCalls, gitlabCalls: m.specsLinkCheckGitlabCalls, azureCalls: m.specsLinkCheckAzureCalls, treeCache: m.specsLinkTreeCache, statuses: m.specsLinkStatuses },
     follow: (input) => followMissingLinks((moved ??= movedLinksEnv(deps)), input),
@@ -145,6 +153,10 @@ export function treeReadDeps(deps: AppDeps): TreeReadJobDeps {
 
 export function designDocHandlers(deps: AppDeps): Handlers<R> {
   const paused = (orgId: string) => !deps.flags.isEnabled('specs.repo_sync', { orgId })
+  const releasesOn = (orgId: string) => deps.flags.isEnabled(CODE_RELEASES_FLAG, { orgId })
+  const requireReleases = (orgId: string) => {
+    if (!releasesOn(orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: CODE_RELEASES_FLAG } })
+  }
   /** DSI-3: whether the registry answers the sheets of outside systems. */
   const integrationSheets = (orgId: string) => deps.flags.isEnabled('specs.integration_sheets', { orgId })
   return {
@@ -176,7 +188,9 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
         const check = await linkCheckOf(tx, params.documentId)
         const filePath = await documentFileOf(tx, params.documentId)
         const repositoryId = (await documentRepositoryOf(tx, params.documentId))?.repositoryId ?? null
-        return { items, check: { ...check, paused: paused(params.orgId) }, filePath, repositoryId }
+        const release = await documentReleaseOf(tx, params.documentId)
+        const on = releasesOn(params.orgId)
+        return { items, check: { ...check, paused: paused(params.orgId) || (release !== null && !on) }, ...(release || on ? { release } : {}), filePath, repositoryId }
       },
     },
 
@@ -198,8 +212,21 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const tx = orgScope(ctx).tx
         if (!deps.git.app && !(await linksOutsideGitHub(tx, params.documentId))) throw githubNotConfigured()
+        if (await documentReleaseOf(tx, params.documentId)) requireReleases(params.orgId)
         await enqueueLinkCheck(deps.db, tx, params.documentId, deps.now(), 'request')
         return { check: { ...(await linkCheckOf(tx, params.documentId)), paused: false } }
+      },
+    },
+
+    'specs.designDocs.setRelease': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        requireReleases(params.orgId)
+        const { projectId, release } = await setDocumentRelease(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.documentId, body.releaseId)
+        traceProject(ctx, projectId)
+        return { release }
       },
     },
 
@@ -229,8 +256,9 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
       rateLimit: COVERAGE_READS,
       audit: null,
-      async handle(_ctx, { params }) {
-        return projectCoverage(coverageEnv(deps), params.orgId, params.projectId)
+      async handle(_ctx, { params, query }) {
+        if (query.release) requireReleases(params.orgId)
+        return projectCoverage(coverageEnv(deps), params.orgId, params.projectId, { releaseId: query.release })
       },
     },
 
@@ -241,7 +269,9 @@ export function designDocHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, query }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         try {
-          const found = await projectLeftOut(coverageEnv(deps), params.orgId, params.projectId, query)
+          const { release, ...row } = query
+          if (release) requireReleases(params.orgId)
+          const found = await projectLeftOut(coverageEnv(deps), params.orgId, params.projectId, row, release)
           if (!found) throw new ApiError('not_found', 'The repository is not connected to this project.')
           return found
         } catch (err) {

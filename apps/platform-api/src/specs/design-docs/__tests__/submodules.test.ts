@@ -9,7 +9,7 @@ import { SUBMODULE_LIMITS, SUBMODULE_STATES } from '@nexgile/shared/codebase-ind
 import { GitHubRequestError } from '../../../modules/git/github/client.ts'
 import type { GitTreeEntry, RepoRef } from '../../repo-sync/git-host.ts'
 import { InMemoryGitHostClient } from '../../repo-sync/__tests__/memory-host.ts'
-import { checkLinksAgainst, type CheckedLink } from '../link-check.ts'
+import { checkLinksAgainst, ReleaseGoneError, type CheckedLink } from '../link-check.ts'
 import { submoduleFolderOf, submodulesOf, type SubmoduleRepository, type SubmodulesEnv, type SubmodulesOptions } from '../submodules.ts'
 import { TreeCache, treeOf } from '../tree-cache.ts'
 
@@ -306,5 +306,56 @@ describe('links into submodules', () => {
   test('the folder of a submodule is told from one of its name only in part', () => {
     const tree = treeOf('r', 'c', { entries: [{ path: 'libs/core', mode: '160000', type: 'commit', sha: 'a'.repeat(40) }, { path: 'libs/core.ts', mode: '100644', type: 'blob', sha: 'b'.repeat(40) }], truncated: false })
     expect(['libs', 'libs/core', 'libs/core/a/b.ts', 'libs/core.ts', 'libs/corex/a.ts', 'x'].map((p) => submoduleFolderOf(tree, p))).toEqual([null, 'libs/core', 'libs/core', null, null, null])
+  })
+})
+
+// RPO-10: a document about a release
+describe('links at the commit that a release names', () => {
+  for (const paged of [false, true]) {
+    test(paged ? 'from the folders of the links, where the host lists a repository in pages' : 'from the list of that commit, asked for once', async () => {
+      const w = new World(paged)
+      const util = w.connect('acme/util', { 'src/log.ts': 'log\n' })
+      w.connect('acme/shop', { '.gitmodules': gitmodules({ 'libs/util': '../util' }), 'libs/util': module(util), 'src/session/limits.ts': '1\n2\n3\n', 'docs/a.md': 'a\n' })
+      const [parent, host] = [w.repo('acme/shop'), w.hosts.get('acme/shop')!]
+      const old = host.branches.get('main')!
+      host.tags.set('v5', old)
+      host.push('main', { 'src/session/limits.ts': null, 'src/auth/limits.ts': '1\n' })
+      w.hosts.get('acme/util')!.push('main', { 'src/log.ts': null })
+      const ref = { orgId: ORG, repositoryId: parent.id, owner: parent.owner, name: parent.name }
+      const links: CheckedLink[] = [
+        ['src/session', null],
+        ['src/session/limits.ts', 3],
+        ['src/session/limits.ts', 4],
+        ['src/auth/limits.ts', null],
+        ['libs/util', null],
+        ['libs/util/src/log.ts', null],
+        ['docs/a.md', null],
+      ].map(([path, line]) => ({ href: `${path}${line ? `#L${line}` : ''}`, targetPath: path as string, lineFrom: line as number | null, lineTo: null }))
+      const at = (name: string, type: 'tag' | 'branch' = 'tag') => checkLinksAgainst({ trees: w.trees }, host, ref, parent, links, { env: w.env, repositories: w.repositories, readable: w.readable }, { type, name })
+      const out = await at('v5')
+      expect([out.commitSha, links.map((l) => out.statuses.get(l.href))]).toEqual([old, ['ok', 'ok', 'missing', 'missing', 'ok', 'ok', 'ok']])
+      expect([...out.through.values()].map((t) => t?.repositoryId)).toEqual([w.repo('acme/util').id, w.repo('acme/util').id])
+      const lists = host.count('readTreeListing')
+      expect(lists).toBe(paged ? 0 : 1)
+      await at('v5')
+      expect(host.count('readTreeListing')).toBe(lists)
+      // main's own check is not answered from the release's files, nor the other way round
+      const today = await checkLinksAgainst({ trees: w.trees }, host, ref, parent, links)
+      expect([today.commitSha, today.statuses.get('src/session'), today.statuses.get('src/auth/limits.ts')]).toEqual([host.branches.get('main')!, 'missing', 'ok'])
+      expect((await at('v5')).statuses.get('src/session')).toBe('ok')
+      for (const [name, type] of [['v6', 'tag'], ['v5', 'branch']] as const) expect(await at(name, type).then(() => 'read', (err: unknown) => err instanceof ReleaseGoneError)).toBe(true)
+    })
+  }
+
+  test('a list that was cut is not taken for the whole, where the folders can be listed', async () => {
+    const w = new World(true)
+    const sha = w.connect('acme/shop', { 'src/a.ts': 'a\n', 'z/b.ts': 'b\n' })
+    const [parent, host] = [w.repo('acme/shop'), w.hosts.get('acme/shop')!]
+    host.tags.set('v5', sha)
+    const entries = [...host.trees.get(host.commits.get(sha)!.treeSha)!.values()]
+    w.trees.putTree(treeOf(parent.id, sha, { entries: entries.filter((e) => e.path !== 'z/b.ts'), truncated: true }))
+    const links: CheckedLink[] = ['src/a.ts', 'z/b.ts', 'z/c.ts'].map((p) => ({ href: p, targetPath: p, lineFrom: null, lineTo: null }))
+    const out = await checkLinksAgainst({ trees: w.trees }, host, { orgId: ORG, repositoryId: parent.id, owner: parent.owner, name: parent.name }, parent, links, undefined, { type: 'tag', name: 'v5' })
+    expect(links.map((l) => out.statuses.get(l.href))).toEqual(['ok', 'ok', 'missing'])
   })
 })

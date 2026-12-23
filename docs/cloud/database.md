@@ -1254,6 +1254,11 @@ The base tables:
   without a person is a job of the platform and sees every row. For somebody without a part it costs one look at an index a
   statement. A new table of a project gets the policy too: `src/specs/areas/__tests__/tables.integration.ts` fails until then.
   `hidden_knowledge_files()` and `spec_search_languages` leave out what the person does not see. Expand only.
+- `0295_spec_documents_code_release.sql` (RPO-10, [../specs/design-documents.md](../specs/design-documents.md#a-document-about-a-release)) adds
+  `spec_documents.code_release_id`: the release whose code a project document describes, null for the code as it is today. A check keeps it off a
+  spec's documents. A release is marked deleted, not removed, so the reference is only emptied when the project goes. Expand only.
+- `0296_spec_documents_code_release_idx.sql` builds the partial index of that column, concurrently: the documents of a release are looked up when
+  its branch is pushed to and when it changes. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -125,6 +125,8 @@ import {
   SPECS_AREA_LIMITS,
   PROGRAMME_RELEASE_LIMITS,
   AGENT_WORKSPACE_REPOSITORIES,
+  CODE_COVERAGE_LIMITS,
+  CODE_RELEASES_OPENED_MAX,
   CODE_REPOSITORIES_OPENED_MAX,
   CODE_SEARCH_NAMED_MAX,
   PROJECT_REPOSITORIES_MAX,
@@ -143,6 +145,7 @@ import {
   CODE_IMPORT_LIMITS,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
+import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.ts'
 import { DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_TEXT_CHARS } from '../../packages/shared/src/specs/describe-chapters.ts'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
@@ -169,7 +172,7 @@ import { TERM_LIMITS } from '@nexgile/spec-model/terms'
 import { INDEXED_FILE_MAX_BYTES, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
 import { SUBMODULE_LIMITS } from '@nexgile/shared/codebase-index/git-pointers'
 import { LARGE_FILE_MAX_BYTES } from '@nexgile/shared/large-files'
-import { AGENT_CHAT_PROMPT_REPOSITORIES, AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
+import { AGENT_CHAT_PROMPT_REPOSITORIES, AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS, AGENT_CHAT_RELEASES_NAMED } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile/shared/threads/work-items'
 import { PARTS_MAX } from '../../apps/platform-api/src/specs/frames/content.ts'
@@ -1911,6 +1914,15 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Kept indexes of repositories that are not open', key: 'agent workspace', limit: `${num(CODE_READING_LIMITS.indexShare * 100)}% of the volume, at most ${bytes(CODE_READING_LIMITS.indexMaxBytes)}`, window: '—', over: 'the one used longest ago goes; the next search of all repositories reads it again', owner: 'RPO-5' },
     { what: 'Search of all repositories: words, repositories named, passages, passages of one repository', key: 'search', limit: `${num(CODE_READING_LIMITS.searchQueryChars)} characters; ${num(CODE_SEARCH_NAMED_MAX)}; ${num(CODE_READING_LIMITS.searchHits)}; ${num(CODE_READING_LIMITS.searchHitsPerRepository)}`, window: '—', over: 'search_code_all answers `invalid_input` for the first two; the passages with the most of the words come first', owner: 'RPO-5' },
     { what: 'Repositories the question names to the agent, of each kind', key: 'answer', limit: num(AGENT_CHAT_PROMPT_REPOSITORIES), window: '—', over: 'the rest are counted; `get_code_index_status` names them', owner: 'RPO-5' },
+    // RPO-10: the code of releases (open_code_release, compare_code_releases, the runner's codeRelease channels)
+    { what: 'Releases whose code an Ask the agent answer opens (one in two repositories counts twice)', key: 'answer', limit: num(CODE_RELEASES_OPENED_MAX), window: '—', over: 'open_code_release answers `limit_reached`; the agent names what it could not read', owner: 'RPO-10' },
+    { what: 'Releases whose code is open at once', key: 'chat', limit: num(CODE_RELEASE_LIMITS.openPerSession), window: 'at once', over: 'the one the chat used longest ago is closed', owner: 'RPO-10' },
+    { what: 'Releases whose code is on the disk', key: 'agent workspace', limit: `${num(CODE_RELEASE_LIMITS.onDisk)}, with at least ${bytes(CODE_READING_LIMITS.minFreeBytes)} free`, window: 'at once', over: 'the one used longest ago that nobody reads goes; without one: `cache_full` or `low_disk`, and the answer says so', owner: 'RPO-10' },
+    { what: "A release's code nobody asked about", key: 'agent workspace', limit: `${num(CODE_RELEASE_LIMITS.unusedMs / 86_400_000)} days`, window: '—', over: 'it goes, with its index and its code graph; the next question opens it again', owner: 'RPO-10' },
+    { what: 'Files a comparison of two releases lists; files whose differences one call shows', key: 'call', limit: `${num(CODE_RELEASE_LIMITS.comparedFiles)}; ${num(CODE_RELEASE_LIMITS.comparedPaths)}`, window: '—', over: 'the folders are listed instead, to be asked for one by one', owner: 'RPO-10' },
+    { what: 'Differences of one file, and of all files of a call', key: 'call', limit: `${num(CODE_RELEASE_LIMITS.differenceChars)}; ${num(CODE_RELEASE_LIMITS.differencesChars)} characters`, window: '—', over: 'the rest is cut, and the answer says so', owner: 'RPO-10' },
+    { what: "Releases with code the question names to the agent", key: 'answer', limit: num(AGENT_CHAT_RELEASES_NAMED), window: '—', over: 'the rest are counted; a release named in the question is found all the same', owner: 'RPO-10' },
+    { what: "Calls that read a release's list of files for its coverage (GitLab)", key: 'repository', limit: num(CODE_COVERAGE_LIMITS.releasePages), window: '—', over: 'only that part is counted, and the answer says so (`truncated`)', owner: 'RPO-10' },
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
     { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },

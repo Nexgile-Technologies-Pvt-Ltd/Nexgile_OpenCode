@@ -72,6 +72,30 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest]) {
       expect((await h.host.getBranchHead(h.ref, 'main'))?.commitSha).toBe(first)
     })
 
+    test('RPO-10: what a release names: a branch, a tag of either kind, a commit; null for what is not there or is of another kind', async () => {
+      const head = (await h.host.getBranchHead(h.ref, 'main'))!
+      const at = (type: 'branch' | 'tag' | 'commit', name: string) => h.host.getReleaseCommit(h.ref, { type, name })
+      h.git.tag('v5.0.3', first)
+      h.git.tag('releases/v5&more#ü', first, 'The fifth release')
+      // a branch and a tag of one name are two things
+      const other = h.git.write('v5.0.3', { 'b.md': 'b\n' }, { parent: first })!
+      h.git.tag('only-a-tag', other)
+      expect(await at('branch', 'main')).toEqual(head)
+      expect(await at('tag', 'v5.0.3')).toEqual(head)
+      expect(await at('tag', 'releases/v5&more#ü')).toEqual(head)
+      expect((await at('branch', 'v5.0.3'))?.commitSha).toBe(other)
+      expect(await at('commit', first)).toEqual(head)
+      expect(await at('branch', 'only-a-tag')).toBeNull()
+      expect(await at('tag', 'main')).toBeNull()
+      // a tag whose name only begins so
+      expect(await at('tag', 'v5.0')).toBeNull()
+      expect(await at('commit', NOWHERE)).toBeNull()
+      expect(await at('commit', 'main')).toBeNull()
+      // the beginning of an id: Azure DevOps finds a commit by its whole id only
+      expect(await at('commit', first.slice(0, 10))).toEqual(h.name === 'Azure DevOps' ? null : head)
+      expect(await at('commit', NOWHERE.slice(0, 10))).toBeNull()
+    })
+
     test('the whole tree with kinds, modes and blobs; the folders asked for, one below another and one that is not there', async () => {
       const { treeSha } = (await h.host.getBranchHead(h.ref, 'main'))!
       const { entries, truncated } = await h.host.readTreeListing(h.ref, treeSha)

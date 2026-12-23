@@ -52,6 +52,7 @@ export const FLAG_KEYS = [
   'specs.agent_web_search',
   'specs.open_repository',
   'specs.search_all_code',
+  'specs.code_releases',
   'specs.agent_chat_queue',
   'specs.run_in_cloud',
   'specs.automations',

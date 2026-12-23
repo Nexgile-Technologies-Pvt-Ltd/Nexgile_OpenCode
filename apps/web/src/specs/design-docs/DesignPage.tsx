@@ -44,6 +44,7 @@ import { INTEGRATION_LABEL_KEYS } from './integration-model'
 import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
 import { useProjectEventsOf } from './links-store'
 import { LinkAddress, linkStatusText } from './LinksPanel'
+import { linkCodeOf } from './links-model'
 import { MissingHereNote } from './MissingHereNote'
 import { NewCodeSection } from './NewCodeSection'
 import { NewDesignDocDialog } from './NewDesignDocDialog'
@@ -239,6 +240,7 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
         <span {...nameProps(doc.title, 200)} />
       </ShellLink>
       <span className="break-all font-mono text-label-sm text-foreground/70">{doc.exportPath}</span>
+      {doc.release && <span className="text-label-sm wrap-anywhere" data-design-doc-release={doc.release.id}>{t(doc.release.deleted ? 'specs.designDocs.release.aboutDeleted' : 'specs.designDocs.release.about', { release: doc.release.name })}</span>}
       <span className="text-label-sm" data-design-doc-counts={`${c.ok}/${c.missing}/${c.unchecked}`}>
         {t('specs.designDocs.page.counts', { ok: c.ok, missing: c.missing, unchecked: c.unchecked, documents: c.document })}
       </span>
@@ -255,7 +257,7 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
           {links.list.items.map(l => (
             <li key={l.id} className="flex flex-wrap items-baseline gap-2" data-link-row={l.status}>
               <LinkAddress link={l} />
-              {l.kind === 'code' && <span className="text-label-sm text-foreground/70">{linkStatusText(t, l)}</span>}
+              {l.kind === 'code' && <span className="text-label-sm text-foreground/70">{linkStatusText(t, l, linkCodeOf(links.list))}</span>}
             </li>
           ))}
         </ul>
@@ -274,6 +276,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const usesOn = useFlag('cloud.code_graph', org.orgId)
   const configTablesOn = useFlag('specs.config_tables', org.orgId)
   const recoveryOn = useFlag('specs.recovery_runs', org.orgId)
+  const releasesOn = useFlag('specs.code_releases', org.orgId)
   const registry = useDesignRegistry(org.orgId, project.id, client)
   const integrations = registry?.filter(e => e.kind === 'integration') ?? null
 
@@ -379,7 +382,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         </section>
       )}
       <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
-      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} recoveryOn={recoveryOn} client={client} />
+      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} recoveryOn={recoveryOn} releasesOn={releasesOn} client={client} />
       {creating && (
         <NewDesignDocDialog
           orgId={org.orgId}

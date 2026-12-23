@@ -335,12 +335,13 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
 /**
  * The read tools of the Specs MCP server as `permissions.json` `allowedMcpPatterns` (scoped by the app to
  * `mcp__<slug>__`): tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`). KB-1.2's
- * Draft and Refine jobs get these alone: a job only proposes its document as suggestions the person reviews.
+ * Draft and Refine jobs get these alone: a job only proposes its document as suggestions the person reviews. JSY-3's
+ * `read_ticket_file` starts with one and writes a knowledge file, so it is left out here; a chat has it by its name.
  */
 export const SPEC_AGENT_READ_TOOL_PATTERNS: readonly string[] = [
   '(?<=__)list_[a-z_]+$',
   '(?<=__)get_[a-z_]+$',
-  '(?<=__)read_[a-z_]+$',
+  '(?<=__)read_(?!ticket_file$)[a-z_]+$',
   '(?<=__)search_[a-z_]+$',
   '(?<=__)view_[a-z_]+$',
 ];
@@ -369,6 +370,9 @@ export const SPEC_AGENT_CHAT_REPORT_TOOL = 'report_security_finding';
 /** RPO-5.1: the tool that opens a connected repository which is not in the working folder yet. It changes nothing of the project. */
 export const SPEC_AGENT_CHAT_OPEN_TOOL = 'open_repository';
 
+/** RPO-10: the tools that open and compare the code of the project's releases. They change nothing either. */
+export const SPEC_AGENT_CHAT_RELEASE_TOOLS = ['open_code_release', 'compare_code_releases'] as const;
+
 /**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
  * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), the write and proposal tools of AGT-2 and
@@ -381,4 +385,5 @@ export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
   `(?<=__)${SPEC_AGENT_CHAT_ASK_TOOL}$`,
   `(?<=__)${SPEC_AGENT_CHAT_REPORT_TOOL}$`,
   `(?<=__)${SPEC_AGENT_CHAT_OPEN_TOOL}$`,
+  ...SPEC_AGENT_CHAT_RELEASE_TOOLS.map((name) => `(?<=__)${name}$`),
 ];

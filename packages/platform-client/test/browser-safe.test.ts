@@ -848,6 +848,11 @@
  * SGN-7 (2026-12-23): the schemas and routes of a role on a part of a project (`specs-areas.ts`), its switch and two
  * error codes adds 3,681 bytes minified and 855 gzip (828,776 and 193,974 on Linux before it; 832,457 and 194,829 with
  * it). The budget is now 814 KB minified and 191 KB gzip (811 and 190 before).
+ *
+ * RPO-10 (2026-12-23): the release a project document is about (one route, the answers of its links and of the coverage), and
+ * the code of releases that an answer of the agent opened, which the Links tab, the Design page and the chat read, add 1,475
+ * bytes minified and 468 gzip (832,457 and 194,829 on Linux before them, with SGN-7; 833,932 and 195,297 with them). The budget is
+ * now 816 KB minified and 191 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -863,7 +868,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 814 * 1024, gzipBytes: 191 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 816 * 1024, gzipBytes: 191 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

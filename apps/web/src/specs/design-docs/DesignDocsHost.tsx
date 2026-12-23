@@ -13,7 +13,8 @@ import { designComponentPath, projectOfPath } from '../paths'
 import { blockNamesOf } from './DesignBlockView'
 import { LinkPickerHost } from './CodeLinkPicker'
 import { usersByName } from './integration-model'
-import { linkStatusKey } from './LinkStatusDecorations'
+import { linkCodeOf } from './links-model'
+import { linkStatusKey, type LinkStatusMeta } from './LinkStatusDecorations'
 import { useDocumentLinks } from './links-store'
 import { mentionChipsKey, type MentionChipsMeta } from './MentionChips'
 import { MentionPickerHost } from './MentionPicker'
@@ -29,12 +30,13 @@ export function DesignDocsHost({ orgId, projectId, documentId, editor, part = fa
   const org = useOptionalCurrentOrg()
   const projectKey = typeof window === 'undefined' ? null : (projectOfPath(window.location.pathname)?.key ?? null)
   const orgSlug = org?.slug ?? null
-  const items = view.list?.items
+  const list = view.list
   useEffect(() => {
-    if (!editor || editor.isDestroyed || !items) return
+    if (!editor || editor.isDestroyed || !list) return
     // not a change of the document: kept out of undo and of the shared document
-    editor.view.dispatch(editor.state.tr.setMeta(linkStatusKey, items).setMeta('addToHistory', false))
-  }, [editor, items])
+    const meta: LinkStatusMeta = { links: list.items, code: linkCodeOf(list) }
+    editor.view.dispatch(editor.state.tr.setMeta(linkStatusKey, meta).setMeta('addToHistory', false))
+  }, [editor, list])
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     const meta: MentionChipsMeta = { mentions, pathOf: m => (orgSlug && projectKey ? mentionPath(m, orgSlug, projectKey) : null) }

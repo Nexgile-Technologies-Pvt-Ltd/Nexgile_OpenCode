@@ -55,7 +55,7 @@ export function codePageHandlers(deps: AppDeps): Pick<Handlers<typeof SPECS_DESI
               meta: actor.meta,
             })
             // links to a line of such a file could not be checked, or were with other lines
-            for (const documentId of await documentsLinkingInto(tx, projectId, repositoryId)) await enqueueLinkCheck(deps.db, tx, documentId, deps.now(), 'revision')
+            for (const documentId of await documentsLinkingInto(tx, projectId, repositoryId, { ofReleases: true })) await enqueueLinkCheck(deps.db, tx, documentId, deps.now(), 'revision')
             await touchProject(tx, projectId, at)
             return true
           },

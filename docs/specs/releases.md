@@ -144,6 +144,30 @@ A text that holds what looks like a password or a key stops the download and nam
 for every download of a project. A download is at most 2,000 files and 50 MB, and each one is in the audit log
 (`specs.release.exported`).
 
+## Ask about the code of a release
+
+A release that names a branch, tag or commit of a repository can be asked about, planned or frozen (RPO-10). The question "How long is a session valid in
+release 5?" is answered from the code of release 5, not from today's, and the answer says which commit it read.
+
+- **Ask about this release** (in the list and on a frozen release's page) opens the agent on a new chat that names the release;
+  you write the question. Naming the release in any chat of the project does the same.
+- The agent opens the code with its tool [`open_code_release`](mcp.md#open_code_release). The first question takes longer: the workspace
+  fetches the commit and makes its index from the one of the default branch, which reads only the files that differ. The chat shows
+  how far it is. Under the answer stands "Read for this answer: the code of release Release 5 in acme/shop, at commit abc1234." Links to its code name the
+  release.
+- **Compare the code** (on **Compare**) asks for the differences between two releases, or between one and the default branch as it
+  is now. The guide [Compare releases](skills.md#compare-releases) reports what a user of the product notices: rules, limits and pages that
+  were added, changed or removed, each with the line in both releases. The report is a note in the project's knowledge, which you accept as every
+  proposal. The agent's tool [`compare_code_releases`](mcp.md#compare_code_releases) lists more than 300 files folder by folder.
+- **A document can be about a release**: its links and its coverage are then checked against that code
+  ([design documents](design-documents.md#a-document-about-a-release)).
+- When the branch or tag is gone from the Git host, the agent says so and does not answer from other code.
+
+Who may ask the agent may ask about a release. A repository that the person may not open on the Git host
+([whose access](ask-the-agent.md#whose-access-the-agent-reads-with)) stays closed for its releases too. How it is stored, how long and how much:
+[The code of a release](../cloud/code-index.md#the-code-of-a-release). Kill switch: `specs.code_releases`
+([kill switches](../runbooks/kill-switches.md#specscode_releases)).
+
 ## Coding agents
 
 `read_spec_document` ([MCP](mcp.md#read_spec_document)) takes `release`, the name of a frozen release: the

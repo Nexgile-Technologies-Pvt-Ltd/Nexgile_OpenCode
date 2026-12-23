@@ -185,6 +185,8 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   read_config_tables: 'specs.automations.tool.readConfigTables',
   open_repository: 'specs.automations.tool.openRepository',
   search_code_all: 'specs.automations.tool.searchCodeAll',
+  open_code_release: 'specs.automations.tool.openCodeRelease',
+  compare_code_releases: 'specs.automations.tool.compareCodeReleases',
   get_push_changes: 'specs.automations.tool.getPushChanges',
   list_linked_documents: 'specs.automations.tool.listLinkedDocuments',
   get_document_changes: 'specs.automations.tool.getDocumentChanges',

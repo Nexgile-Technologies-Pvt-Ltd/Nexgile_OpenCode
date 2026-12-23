@@ -18,7 +18,7 @@
 import { PROJECT_REPOSITORIES_MAX, RECOVERY_LIMITS, type RecoveryError, type RecoveryRepository } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
-import { exclusionsOf, headCode, isFile, leftOutOf, readProject, unreadable, type CoverageEnv, type CoverageExclusions } from '../design-docs/coverage.ts'
+import { coverageErrorOf, exclusionsOf, headCode, isFile, leftOutOf, readProject, unreadable, type CoverageEnv, type CoverageExclusions } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { failureOf } from '../design-docs/link-check.ts'
 import type { RepositoryTree } from '../design-docs/tree-cache.ts'
@@ -70,7 +70,7 @@ export function errorOrWait(env: Pick<CoverageEnv, 'now' | 'logger'>, repo: Pick
   if (!last && f.retry instanceof Date) throw new RetryJobAt(f.retry, 'The Git host limits calls')
   if (!last && f.retry === 'backoff' && job.attempt < HOST_TRIES) throw err
   env.logger.warn('A repository could not be read for a run over all code', { event, repository_id: repo.id, error: f.error, github_status: f.githubStatus })
-  return f.error === 'no_repository' ? 'repository_removed' : f.error
+  return coverageErrorOf(err, now).error
 }
 
 export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string, job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<void> {
