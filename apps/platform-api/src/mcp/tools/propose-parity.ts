@@ -34,7 +34,7 @@ async function startIn(deps: McpToolDeps, ctx: McpToolContext, name: string): Pr
   return place
 }
 
-const contextOf = (deps: McpToolDeps): SpecsContext => ({
+export const contextOf = (deps: McpToolDeps): SpecsContext => ({
   audit: deps.app.auditSink,
   limits: deps.app.config.specs,
   now: deps.app.now,
@@ -43,7 +43,7 @@ const contextOf = (deps: McpToolDeps): SpecsContext => ({
 })
 
 /** The plan the agent means, by id or name; the only one when it names none. */
-async function planOf(tx: OrgTx, projectId: string, wanted: string | undefined): Promise<PlanRow> {
+export async function planOf(tx: OrgTx, projectId: string, wanted: string | undefined): Promise<PlanRow> {
   const plans = await readPlans(tx, projectId)
   if (plans.length === 0) throw new McpToolFailure('not_found', NO_PLAN)
   const said = wanted?.toLowerCase()

@@ -95,6 +95,7 @@ import {
   PARITY_LIMITS,
   CUTOVER_LIMITS,
   RECOVERY_LIMITS,
+  PARITY_RUN_LIMITS,
   PLACE_LIMITS,
   TRANSITION_LIMITS,
   REPOSITORY_TEMPLATE_LIMITS,
@@ -178,6 +179,8 @@ import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/recon
 import { PLACE_REQUESTS_PER_ORG_HOUR, PREVIEWS_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/choose.ts'
 import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
+import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
+import { LIST_ROWS_MAX, ROWS_PER_FILE } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-lists.ts'
 import { SEARCH_RANKED_PASSAGES } from '../../apps/platform-api/src/knowledge/retrieve.ts'
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { ASKED_AT_ONCE, ASKED_FILES, ASKED_MS } from '../../apps/platform-api/src/knowledge/withdrawals/ask-source.ts'
@@ -413,6 +416,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.parity.*', 'RPL-1'],
   ['specs.cutover.*', 'RPL-5'],
   ['specs.recovery.*', 'RPO-7'],
+  ['specs.parityRuns.*', 'RPL-6'],
   ['specs.places.*', 'RPL-7'],
   ['specs.transition.*', 'RPL-3'],
   ['specs.controls.*', 'SCP-7'],
@@ -991,6 +995,11 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Areas of a long recovery run', key: 'run', limit: num(RECOVERY_LIMITS.areas), window: '—', over: `the files of any more are left out of the plan; dividing one more: ${reached('recovery_areas')}`, owner: 'RPO-7' },
       { what: 'Files of an area', key: 'area', limit: `${num(RECOVERY_LIMITS.filesPerAreaMin)} to ${num(RECOVERY_LIMITS.filesPerAreaMax)} (${num(RECOVERY_LIMITS.filesPerArea)})`, window: '—', over: '400 `validation_failed`; putting two together: 409 `conflict`', owner: 'RPO-7' },
       { what: 'What a long recovery run may cost', key: 'run', limit: `${num(RECOVERY_LIMITS.budgetMinUsd)} to ${num(RECOVERY_LIMITS.budgetMaxUsd)} US dollars`, window: '—', over: '400 `validation_failed`', owner: 'RPO-7' },
+      { what: 'Differences in one compared run of a parity plan', key: 'run', limit: num(PARITY_RUN_LIMITS.rows), window: '—', over: '400 `validation_failed`, `too_many_rows`', owner: 'RPL-6' },
+      { what: 'Fields that one compared run names', key: 'run', limit: num(PARITY_RUN_LIMITS.fields), window: '—', over: '400 `validation_failed`, `too_many_fields`', owner: 'RPL-6' },
+      { what: 'Differences of a compared run', key: 'run', limit: `${num(PARITY_RUN_LIMITS.keepDays)} days`, window: '—', over: 'deleted (`specs.parity_runs.sweep`); the numbers of the run stay', owner: 'RPL-6' },
+      { what: 'Expected differences of a parity plan', key: 'plan', limit: num(PARITY_RUN_LIMITS.rules), window: '—', over: reached('parity_run_rules'), owner: 'RPL-6' },
+      { what: 'Kinds of differences one parity plan keeps', key: 'plan', limit: num(PARITY_RUN_LIMITS.groups), window: '—', over: 'new ones go by their kind (more, less, to zero) and not by their values', owner: 'RPL-6' },
       { what: 'Places of a project (countries, customers or sites)', key: 'project', limit: num(PLACE_LIMITS.places), window: '—', over: reached('places'), owner: 'RPL-7' },
       { what: 'Changes of the states in places that can be taken back', key: 'project', limit: num(PLACE_LIMITS.changes), window: '—', over: 'the oldest one is no longer kept', owner: 'RPL-7' },
       { what: 'Transition steps of a parity plan', key: 'plan', limit: num(TRANSITION_LIMITS.steps), window: '—', over: reached('transition_steps'), owner: 'RPL-3' },
@@ -1393,6 +1402,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Sections named of the passages of a file that a search did not show', key: 'file of an answer', limit: num(SPECS_MCP_LIMITS.knowledgeMoreSections), window: '—', over: 'the others are counted', owner: 'TRC-8' },
     { what: 'Chapters of a long knowledge file that an agent describes in one sentence', key: 'agent job', limit: `${num(DESCRIBE_CHAPTERS_MAX)}, of a file above ${num(DESCRIBED_FROM_CHARS)} characters, from at most ${num(DESCRIBE_CHAPTERS_TEXT_CHARS)} characters of it`, window: '1 reading of the file', over: 'the others stand in the outline with their headings alone', owner: 'TRC-8' },
     { what: 'Long files an answer names as read in part, and chapters it names of each', key: 'answer', limit: `${num(KNOWLEDGE_READ_FILES_MAX)}, ${num(KNOWLEDGE_READ_NAMED_MAX)}`, window: '—', over: 'the other chapters are counted', owner: 'TRC-8' },
+    { what: 'Rows of a SharePoint list that is copied', key: 'list', limit: num(LIST_ROWS_MAX), window: '—', over: 'the list is left out, with this as its reason; a copy that is here stays as it is', owner: 'SRC-14' },
+    { what: 'Rows of a SharePoint list in one file', key: 'file', limit: num(ROWS_PER_FILE), window: '—', over: 'the next rows, by their IDs, are another file', owner: 'SRC-14' },
+    { what: 'Columns of a SharePoint list that are copied, and of them the ones that look up people, terms or other lists', key: 'list', limit: `${num(COLUMNS_MAX)} and ${num(LOOKUP_COLUMNS_MAX)}`, window: '—', over: 'the file names the ones that are missing', owner: 'SRC-14' },
+    { what: 'A value of a SharePoint list', key: 'row and column', limit: `${num(CELL_MAX_CHARS)} characters`, window: '—', over: 'the rest is cut, and the value says so', owner: 'SRC-14' },
     { what: 'Passages ranked for one search of Knowledge, for each language it is read in', key: 'search', limit: num(SEARCH_RANKED_PASSAGES), window: '—', over: 'only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files', owner: 'SRC-3.2' },
     { what: 'Changes that wait for a Jira, and what it refused, that the page lists', key: 'Jira project', limit: `${num(TRACKER_SENDING_LIMITS.shown)} each`, window: '—', over: 'the page says that there are more; all are sent', owner: 'JSY-2' },
     { what: 'How often one field of a ticket is put right that something in Jira changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from Jira stays, and the work item says so', owner: 'JSY-2' },
@@ -1742,6 +1755,7 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Sources one Draft or Refine names for its requirements', key: 'job', limit: num(SPEC_AGENT_NAMED_SOURCES_MAX), window: '—', over: 'the rest are left out', owner: 'TRC-1' },
     { what: 'Areas of a product partly built, partly new that Get started keeps, and the folders of one the home names', key: 'project; area', limit: `${num(WORKFLOW_STATE_LIMITS.productAreas)}; ${num(PROJECT_HOME_LIMITS.areaPaths)}`, window: '—', over: 'the save answers `invalid_input` and nothing is stored; the other folders are in the saved run', owner: 'RPL-4' },
     { what: 'Folders of new code in `get_code_coverage`; files named for each', key: 'call', limit: `${num(SPECS_MCP_LIMITS.newCodeFolders)}; ${num(SPECS_MCP_LIMITS.newCodeNames)}`, window: '—', over: 'the ones that wait longest first; `newCode.more` counts the rest', owner: 'RPO-8' },
+    { what: 'A file `read_code_file_as_rules` reads; one page of it in words; processes, decisions and rules it lists', key: 'call', limit: `${bytes(CODE_FILE_MAX_BYTES)}; ${num(SPECS_MCP_LIMITS.ruleFilePageChars)} characters; ${num(SPECS_MCP_LIMITS.ruleFileEntries)}`, window: '—', over: '`too_large`; `next`, a cursor for the next page; `entriesTotal` counts the rest', owner: 'CIX-8' },
     { what: 'Folders or files one `get_code_coverage` call asks the last change of', key: 'call', limit: num(SPECS_MCP_LIMITS.lastChangedPaths), window: '—', over: '`invalid_input`', owner: 'RPL-4' },
     { what: 'Sources one suggestion or proposed document of an agent names', key: 'call', limit: num(SPECS_MCP_LIMITS.sourcesPerCall), window: '—', over: '`invalid_input`; nothing is written', owner: 'TRC-1' },
     { what: 'Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all', key: 'call', limit: `${num(SPECS_MCP_LIMITS.evidencePerCall)}; ${num(SPECS_MCP_LIMITS.evidenceChars)}`, window: '—', over: '`invalid_input`; nothing is written', owner: 'RUL-1' },

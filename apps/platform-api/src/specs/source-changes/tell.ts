@@ -71,7 +71,7 @@ export async function tellOfChanges(tx: OrgTx, env: TellEnv, of: ChangedFile): P
     with sources as (${toldOf(tx, of)}
     )
     ${toldDocuments(tx)}`
-  await recordTold(tx, env, 'specs.source.changed', documents, 'fileId' in of ? undefined : 'figmaFileId' in of ? 'specs.figma.read' : 'specs.config_table.imported')
+  await recordTold(tx, env, 'specs.source.changed', documents, 'fileId' in of ? undefined : 'figmaFileId' in of ? 'specs.figma.read' : 'specs.config_tables')
   await notifyPeople(tx, env, documents.filter((d) => d.news > 0), { key: `source-changed:${idOf(of)}` })
   return documents.reduce((n, d) => n + d.count, 0)
 }
@@ -85,7 +85,7 @@ export const toldDocuments = (tx: OrgTx) => tx.fragment`
   where d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and p.archived_at is null
   group by d.id, p.key, s.id order by d.id`
 
-/** One entry of the activity for each document, by the job `by`. */
+/** One entry of the activity for each document, by the system part `by`. */
 export async function recordTold(tx: OrgTx, env: TellEnv, verb: 'specs.source.changed' | 'specs.source.withdrawn' | 'specs.source.returned', documents: readonly Told[], by = 'knowledge.source_changed'): Promise<void> {
   if (!env.events) return
   for (const d of documents) {

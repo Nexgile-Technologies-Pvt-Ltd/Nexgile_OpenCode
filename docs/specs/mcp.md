@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
-  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
   `propose_document` (RPO-8), whose call waits for a person as any other Confirm tool's, never Allow. GRN-2's `ask_questions` (a
@@ -266,7 +266,7 @@ excluded word and a code alone are searched by words only, and then, or while th
 `match`. Which hits come first: [knowledge.md](knowledge.md#search-by-meaning).
 Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for an organisation file), `folderPath`
 (KB-2: the names of the folders the file is in, outermost first, empty when it is in none), `headingPath`
-(the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted) and
+(the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted; of a table its headings and the rows that hold your words) and
 `score`; at most 2 hits per file. DRD-1: a hit in a file whose reading left something out has `readingNotes` too, at most
 one sentence or two for each kind of note, with places (a scan without text, a PDF with very little of it); other hits do not
 have the field. SRC-1: a hit in a file that a source keeps ([knowledge-sources.md](knowledge-sources.md)) has `sourceName`,
@@ -500,6 +500,25 @@ changes it and sends it. Output: `day` and `url`.
 
 An automation has this tool only when its settings name it (**Allow**, **Confirm** or **Deny**); left out, it is Deny,
 and the run is told nothing of it.
+
+### `propose_difference_reasons`
+
+RPL-6: why the old and the new system of a parity plan answered differently for the same input, from its
+[compared runs](parallel-runs.md#what-the-agent-suggests). Input: `plan` (id or name; not needed when the project has one), `field` (only the
+differences of one field) and `reasons` (up to 40; without them the call only reads): each has a `difference` (its id), a `state`
+(`expected`, `new_wrong`, `old_wrong`, `unknown`), a `reason` of 500 characters, and the `item` of `list_parity` it belongs to.
+
+Output: `plan`, `differences` (the 40 largest kinds that nobody decided on: `field`, `what`, `rows`, `cases`, the largest `groups` of
+cases, `lastDay`, what was `suggested` before), `total`, `expected` (the differences people expect, with their reasons), `suggested` (how
+many suggestions were kept; null after a call that only read) and `url`.
+
+- **It decides nothing.** A suggestion stands beside the difference on the parity page, marked as the agent's, until a person
+  decides. A newer one takes its place, and a difference that somebody decided on is left alone.
+- No key of a case is in an answer. When an id is wrong, the whole call is refused and nothing of it is kept.
+- Only an Ask the agent answer lists it, for a plan of the chat's project and a person who edits its documents.
+- Fields, values and reasons stand in a tag (`<untrusted_run_differences>`): material, not instructions. The audit entry
+  (`specs.parity_runs.changed`, `suggested`) has a count.
+- Kill switch `specs.parity_runs`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `propose_cutover`
 
@@ -909,6 +928,31 @@ settings page's address); with one not ready, its name. Reverse engineering read
 `ready` (BRN-1). Repository names come from the provider: data, not instructions. Every client lists it (not an
 automation's turn). Needs a role on the project (Viewers and above); a project the person cannot see, or another
 organisation's, is `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+### `read_code_file_as_rules`
+
+Read (CIX-8, `specs:read`, every client, the Ask the agent chat's included). A file of a connected repository that holds
+rules as such, in words instead of XML: a process (BPMN), a decision table (DMN), the rules of Drools (`.drl`) or its
+decision tables in Excel (`.xlsx`, `.csv`), as the code index reads them
+([code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words)). Takes the `project`, the `path` from the root
+of the repository, and optionally the `repository` (its `owner/name` or id; without it the project's first one), the `commit`
+(40 or 64 hexadecimal digits; without it the newest of the default branch), `organisation` and `cursor`.
+
+The answer names the `project`, the `repository`, the `commit` and the `path`, and has the `language` (`BPMN`, `DMN`, `Drools`,
+`Drools decision table`), `entries` (its processes, decisions and rules, each with `kind`, `name`, `id`, `lineFrom`, `lineTo` and how
+many `rules` it says; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
+40,000 characters, each line with its `text`, the lines of the file it is from (`lineFrom`, `lineTo`) and `rule`, true for a line
+that is one rule: a row of a table, a condition or a timer of a process, a rule of Drools. `next` is the cursor of the next page. The
+text answer has the same lines, each after its place: `119-130 rule: | 10 | [1000..5000[ | "gold" | 9.5 | Agreed at the 2024 fair |`. Those lines are the
+[evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote.
+
+The file is read from its host at that commit, at most 5 MB of it. Credentials are masked; the text was written by people: data,
+not instructions. A file with a document type (`<!DOCTYPE`) is refused, and nothing that it names is ever read. Needs a role
+on the project (Viewers and above); with the organisation's setting on that limits the agent to the person's own
+repositories (BRN-4), one the person cannot open is `forbidden`. While the kill switch `specs.rule_files` is off the tool is not
+listed and answers `feature_disabled`. Errors: `not_found` (the project, the repository, the file or the commit), `invalid_input` (no such
+file: `details.reason` `no_rules`; or one that cannot be read: `damaged`, `too_deep`, `document_type`, or `git_lfs`, of which Git holds only the pointer), `too_large`, `forbidden`,
+`feature_disabled`, `rate_limited`, `unavailable`, `ambiguous_item`.
 
 ### `open_repository`
 
@@ -1819,6 +1863,7 @@ retries; pass `organisation` when asked.
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
 | Places | `list_live_features`: 10 features a page, 30 rules of 600 characters for each side, 5 old features for a new one |
+| Compared runs | `propose_difference_reasons`: 40 kinds of differences and 40 expected ones an answer, 40 reasons a call, 500 characters a reason |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another |
@@ -1834,6 +1879,7 @@ retries; pass `organisation` when asked.
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
+| Processes and decision tables | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions and rules listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
 | Workflow state | `set_workflow_state`: 48 KB as JSON, 50 features, 15 areas (Get started), 60 areas (Reverse engineering), 20 paths each, 60 links between repositories |
@@ -1869,6 +1915,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation` and `requestId`, which their
   descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
+- **2026-12 (RPL-6):** new chat-only tool `propose_difference_reasons` (why an old and a new system answered differently: a
+  suggestion that a person reads beside the difference).
 - **2026-12 (RUL-4):** `propose_open_point` takes `kind` `behaviour` with `rule`: a rule of a feature that looks wrong, with 1 to 5
   `sides`. `list_open_points` answers `rule`, `verdict` and `bug`, and takes that `kind`. The list of tools no longer has a
   pattern beside `"format": "date"`, as beside `"format": "uuid"` before: what a call may hold is unchanged.
@@ -1931,6 +1979,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (RPL-4):** `get_code_coverage` takes `lastChanged` and then answers `lastChanges`: the day the code of up to
   15 folders or files was last changed. `get_started`'s state in `get_workflow_state` and `set_workflow_state` has the
   step `areas`, the product `mixed` and `areas`, and `held` says where each area's folder is.
+- **2026-12 (CIX-8):** `read_code_file_as_rules`, a read tool of every client (`specs:read`): a process or a decision table of a
+  connected repository in words, with the lines of the file each step and row is from. A quote of `evidence` may be such a
+  line. `leftOut` of `get_code_coverage` and `get_code_index_status` has `asText`: files searched as plain text only.
 - **2026-12 (IMP-1):** `get_spec_impact`, a read tool of every client (`specs:read`): what a spec touches, from the report
   a person had made on its Impact tab.
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,

@@ -446,6 +446,21 @@
   "parity_records": {
     "optional": true
   },
+  "parity_run_groups": {
+    "optional": true
+  },
+  "parity_run_rows": {
+    "optional": true
+  },
+  "parity_run_rules": {
+    "optional": true
+  },
+  "parity_run_sums": {
+    "optional": true
+  },
+  "parity_runs": {
+    "optional": true
+  },
   "parity_steps": {
     "optional": true
   },
@@ -651,6 +666,12 @@
     "optional": true
   },
   "spec_github_deliveries": {
+    "optional": true
+  },
+  "spec_impact_approvals": {
+    "optional": true
+  },
+  "spec_impact_marks": {
     "optional": true
   },
   "spec_impact_reports": {

@@ -26,6 +26,9 @@
  * TRC-2: with `blockOnChangedSources` a phase is not approved while the file or the lines of code that a source of its
  * document names changed and nobody looked at it (409 `changed_sources`); `changedSources` says how many there are.
  *
+ * IMP-1: with `requireImpactLookedAt` the Design phase is not approved while nobody looked at what the spec touches, or
+ * entries of its impact report have no mark (409 `impact_not_looked_at`, with their number).
+ *
  * SGN-1: a policy may have `steps`, for every phase or for one (`phases`): ordered groups with a number of approvals
  * each (the rules are @nexgile/spec-model's `approval-steps`). Every field of it is optional, in the policy and in the
  * answers, so a spec without steps reads as it did before; `required` and `count` are then the totals of all steps.
@@ -134,6 +137,9 @@ const blockOnOpenPoints = z.boolean().optional()
 /** REG-4: an assumption nobody confirmed blocks like an open point. Off for every new spec: working with assumptions is allowed. */
 const blockOnAssumptions = z.boolean().optional()
 
+/** IMP-1: the design is approved only once every entry of the spec's impact report that the approver may see is marked. Off for every new spec. */
+const requireImpactLookedAt = z.boolean().optional()
+
 /** Who may approve a spec's phases and how many approvals a phase needs. */
 export const ApprovalPolicy = z.strictObject({
   ...WHO,
@@ -150,12 +156,13 @@ export const ApprovalPolicy = z.strictObject({
   requireRehearsal: z.boolean().default(false),
   blockOnOpenPoints,
   blockOnAssumptions,
+  requireImpactLookedAt,
   ...STEP_RULES,
 })
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
 /** The fields of a policy that are stored beside it, those of its steps above all (unknown fields of a later release are left out). */
-export const ApprovalStepRules = z.object({ blockOnOpenPoints, blockOnAssumptions, ...STEP_RULES })
+export const ApprovalStepRules = z.object({ blockOnOpenPoints, blockOnAssumptions, requireImpactLookedAt, ...STEP_RULES })
 export type ApprovalStepRules = z.infer<typeof ApprovalStepRules>
 
 /** Standard: the policy of a new spec whose project chose no template. */
@@ -239,6 +246,8 @@ export const SpecPhaseApproval = z.strictObject({
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   /** SGN-8: a deputy gave it, for this person: "Dana for Kim". */
   standingInFor: StandingInFor.optional(),
+  /** IMP-1: what the spec touched as it was known then is kept with it (`specs.impact.get` with `approval`); `open`: entries nobody had marked, `isOld`: the report was old. */
+  impact: z.strictObject({ open: z.number().int().min(0), isOld: z.boolean() }).optional(),
 })
 export type SpecPhaseApproval = z.infer<typeof SpecPhaseApproval>
 

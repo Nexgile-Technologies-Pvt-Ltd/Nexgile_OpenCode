@@ -262,6 +262,7 @@
     "./codebase-index/file-rules": "./src/codebase-index/file-rules.ts",
     "./codebase-index/file-types": "./src/codebase-index/file-types.ts",
     "./codebase-index/git-pointers": "./src/codebase-index/git-pointers.ts",
+    "./codebase-index/readers": "./src/codebase-index/readers/index.ts",
     "./codebase-index/submodule-text": "./src/codebase-index/submodule-text.ts",
     "./codebase-index/repository-rules": "./src/codebase-index/repository-rules.ts",
     "./codebase-index/worth-documenting": "./src/codebase-index/worth-documenting.ts",

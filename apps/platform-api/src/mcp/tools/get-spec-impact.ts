@@ -48,7 +48,7 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: project.id, specId: spec.id })
     return readImpact(tx, (await getSpecRow(tx, spec.id))!, { userId, readsTests })
   })
-  const { report, looking } = impactJson(read, await unreadRepositories({ db: deps.app.db, git: deps.app.git }, { orgId: org.id, userId }, read))
+  const { report, looking } = impactJson(read, await unreadRepositories({ db: deps.app.db, git: deps.app.git }, { orgId: org.id, userId }, read.done?.report), userId)
 
   const limit = input.group ? SPECS_MCP_LIMITS.impactGroupEntries : SPECS_MCP_LIMITS.impactEntries
   const groups = report ? IMPACT_GROUPS.filter((g) => (input.group ? g === input.group : report.groups[g].total > 0)).map((g) => ({ group: g, total: report.groups[g].total, hidden: report.groups[g].hidden, entries: report.groups[g].entries.slice(0, limit) })) : []

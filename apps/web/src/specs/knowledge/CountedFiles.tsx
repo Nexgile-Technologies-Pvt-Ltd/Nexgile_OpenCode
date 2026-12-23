@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { KnowledgeSourcePreview } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { countedOf, overKey, systemKey } from './choose-model'
-import { copiedByGroup, leftOutWords, totalWords } from './counted-model'
+import { copiedByGroup, leftOutWords, saysNoSize, totalWords } from './counted-model'
 import { groupKey } from './filters-model'
 import { sizeWords } from './model'
 import { deleteAfterKey } from './removal-model'
@@ -19,6 +19,7 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
   const number = (n: number) => formatNumber(n, { locale })
   const { over } = preview.limits
   const inSharePoint = 'place' in preview.choice
+  const noSize = saysNoSize(preview)
   return (
     <div className="flex min-w-0 flex-col gap-4 text-label-sm" data-counted-files={counted.files}>
       {inSharePoint && (
@@ -45,7 +46,7 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
                   <tr key={row.id} className="border-b border-border" data-counted={row.id}>
                     <th scope="row" className="py-1.5 pe-3 text-start font-normal wrap-anywhere">{t(groupKey(row.id))}</th>
                     <td className="py-1.5 pe-3 text-end tabular-nums">{number(row.files)}</td>
-                    <td className="py-1.5 text-end tabular-nums">{sizeWords(row.bytes, locale)}</td>
+                    <td className="py-1.5 text-end tabular-nums">{noSize ? '–' : sizeWords(row.bytes, locale)}</td>
                   </tr>
                 ))}
               {!inSharePoint && counted.pages > 0 && (
@@ -66,7 +67,9 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
             </tbody>
           </table>
         )}
-        {inSharePoint && preview.sizeUnknown > 0 && <p className="text-foreground/70">{t('specs.knowledge.places.count.sizeUnknown', { count: preview.sizeUnknown, number: number(preview.sizeUnknown) })}</p>}
+        {inSharePoint && preview.sizeUnknown > 0 && (
+          <p className="text-foreground/70">{noSize ? t('specs.knowledge.places.count.noSize') : t('specs.knowledge.places.count.sizeUnknown', { count: preview.sizeUnknown, number: number(preview.sizeUnknown) })}</p>
+        )}
         {over && (
           <p className="text-destructive" data-counted-over={over}>
             {t(overKey(over, preview.choice), { files: number(preview.limits.files), size: sizeWords(preview.limits.bytes, locale), found: over === 'bytes' ? sizeWords(preview.wouldHold.bytes, locale) : number(preview.wouldHold.files) })}

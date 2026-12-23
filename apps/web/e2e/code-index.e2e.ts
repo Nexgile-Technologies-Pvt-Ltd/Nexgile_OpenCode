@@ -32,6 +32,10 @@
  * CIX-9: a source file of 900 KB, one in Windows-1252, one in UTF-16 and one from a mainframe. The last is read once the
  * project names its code page in the settings; then `#codebase` attaches the asked line of each.
  *
+ * CIX-8: an order desk whose rules are drawn (`rules-demo`): a process with two gateways and a timer, a decision table of
+ * twelve rows, Drools rules. A value of one row finds the row, in words, at its line of the file; the damaged diagram and
+ * the one that names an address are searched as plain text and named, in the dialog and in the coverage.
+ *
  * RPO-11: a repository with submodules. A workspace that does not have the submodule's repository says so; one that has it
  * checks the submodule out, `#codebase` attaches a passage of a file in it, and the hostile address stays named. A file
  * kept in Git LFS is counted as a large file.
@@ -340,7 +344,7 @@ test.describe('the code index of a workspace', () => {
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     // every file of the shop but the designer's
     const { fileCount, leftOut } = await indexed()
-    expect([fileCount, leftOut]).toEqual([23, { files: 1, groups: [{ reason: 'generated', label: null, files: 1 }] }])
+    expect([fileCount, leftOut]).toEqual([23, { files: 1, groups: [{ reason: 'generated', label: null, files: 1 }], asText: [] }])
     await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(23)
     await openCodeIndex(page, org, ws)
     await expect(line(page, shop.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 23 files, at /)
@@ -389,7 +393,7 @@ test.describe('the code index of a workspace', () => {
     const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     const { fileCount, leftOut } = await indexed()
-    expect([fileCount, leftOut]).toEqual([13, { files: 1, groups: [{ reason: 'unknown_type', label: '.vm', files: 1 }] }])
+    expect([fileCount, leftOut]).toEqual([13, { files: 1, groups: [{ reason: 'unknown_type', label: '.vm', files: 1 }], asText: [] }])
     await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(13)
     await openCodeIndex(page, org, ws)
     await expect(line(page, desk.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 13 files, at /)
@@ -419,7 +423,7 @@ test.describe('the code index of a workspace', () => {
     expect(sent()).not.toContain('push constant')
   })
 
-  test('CIX-7: an order desk on Salesforce and SAP: rules of its configuration are found by a question, metadata without rules is named apart, and a .cls file of neither language is counted as unknown', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+  test('CIX-7: an order desk on Salesforce and SAP: rules of its configuration are found by a question, metadata without rules is named apart, and a .cls file of neither language is counted as unknown', async ({ page, browser, org, addMember, signInAs, fakeGithub, scriptedModel }, testInfo) => {
     test.setTimeout(600_000)
     const desk = (await fakeGithub.installApp(org, { repositories: ['platforms-demo'] })).repositories[0]!
     const projectId = await asOwner(org, async client => {
@@ -434,7 +438,7 @@ test.describe('the code index of a workspace', () => {
     const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     const { fileCount, leftOut } = await indexed()
-    expect([fileCount, leftOut]).toEqual([17, { files: 5, groups: [{ reason: 'ignored', label: 'metadata', files: 4 }, { reason: 'unknown_type', label: '.cls', files: 1 }] }])
+    expect([fileCount, leftOut]).toEqual([17, { files: 5, groups: [{ reason: 'ignored', label: 'metadata', files: 4 }, { reason: 'unknown_type', label: '.cls', files: 1 }], asText: [] }])
     await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(17)
     const phrases = ['4 of Salesforce metadata without rules (page layouts, translations, version files)', '1 .cls (unknown type)']
     await openCodeIndex(page, org, ws)
@@ -460,6 +464,27 @@ test.describe('the code index of a workspace', () => {
     await testInfo.attach('coverage-platforms.png', { body: await page.locator('[data-coverage-left-out]').screenshot(), contentType: 'image/png' })
     await expectNoSeriousViolations(page)
     await page.setViewportSize({ width: 1280, height: 720 })
+    // whoever may open the page reads the same; a person of another organisation and nobody signed in read nothing
+    for (const [email, role] of [['admin@acme.test', 'admin'], ['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer'], ['owner@globex.test', null]] as const) {
+      if (role) await addMember(org, email, role)
+      const other = await (await browser.newContext()).newPage()
+      try {
+        const path = `${specsPaths.project(org.slug, 'PLT')}/design`
+        await signInAs(other, email, path)
+        await other.goto(path)
+        if (role) await expect(other.locator('[data-coverage-left-out] [data-left-out-row="ignored:=metadata"]')).toContainText(phrases[0]!)
+        else {
+          await expect(other.locator('main')).toBeVisible()
+          await expect(other.locator('[data-coverage-left-out]')).toHaveCount(0)
+          expect((await other.request.get(`/api/v1/orgs/${org.id}/spec-projects/${projectId}/code-coverage`)).status()).toBe(404)
+        }
+      } finally {
+        await other.context().close()
+      }
+    }
+    const nobody = await browser.newContext()
+    expect((await nobody.request.get(`/api/v1/orgs/${org.id}/spec-projects/${projectId}/code-coverage`)).status()).toBe(401)
+    await nobody.close()
 
     const model = await scriptedModel(() => undefined, { reply: 'CIX7 answered.' })
     await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
@@ -506,7 +531,7 @@ test.describe('the code index of a workspace', () => {
     await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
     // nobody can read the mainframe file yet
     const before = await indexed()
-    expect([before.fileCount, before.leftOut]).toEqual([3, { files: 3, groups: [{ reason: 'too_large', label: null, files: 2 }, { reason: 'binary', label: null, files: 1 }] }])
+    expect([before.fileCount, before.leftOut]).toEqual([3, { files: 3, groups: [{ reason: 'too_large', label: null, files: 2 }, { reason: 'binary', label: null, files: 1 }], asText: [] }])
     await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(3)
 
     // the project names the page; the index follows without a push
@@ -548,6 +573,93 @@ test.describe('the code index of a workspace', () => {
     expect(sent()).toContain('VERGÜTUNG INTEGER')
     expect(at).toBeGreaterThan(5_000)
     expect(sent()).toMatch(new RegExp(`### engine/PremiumEngine\\.java:${at}-\\d+ \\(premiumOfTariff291x\\)\\n`))
+  })
+
+  test('CIX-8: an order desk whose rules are drawn: a value finds its row of the decision table and a question the way of the process, in words; two diagrams are searched as plain text and named', async ({ page, browser, org, addMember, signInAs, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const desk = (await fakeGithub.installApp(org, { repositories: ['rules-demo'] })).repositories[0]!
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Order rules', key: 'RUL', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: desk.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(10)
+    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'rules', repositoryIds: [desk.id] } })).workspace)
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    const asText = [{ label: 'BPMN', files: 2 }]
+    const { fileCount, leftOut } = await indexed()
+    expect([fileCount, leftOut]).toEqual([10, { files: 0, groups: [], asText }])
+    // they are searched, so they count
+    await expect.poll(async () => (await coverage()).leftOut?.asText, { timeout: 60_000, intervals: [2_000] }).toEqual(asText)
+    expect(await coverage()).toMatchObject({ files: 10, leftOut: { files: 0, groups: [] } })
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, desk.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 10 files, at /)
+    await expect(line(page, desk.fullName).locator('[data-read-as-text="2"]')).toContainText('2 files are searched as plain text only')
+    await expect(line(page, desk.fullName).locator('[data-left-out-row]')).toHaveText(['2 BPMN'])
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-rules.png')
+
+    // the coverage panel says the same, and names the files by keyboard; it fits a phone
+    await page.setViewportSize({ width: 320, height: 720 })
+    const design = `${specsPaths.project(org.slug, 'RUL')}/design`
+    await page.goto(design)
+    const plain = page.locator('[data-read-as-text="2"]')
+    await expect(plain).toBeVisible({ timeout: 30_000 })
+    const show = plain.getByRole('button', { name: /^Show files: / })
+    await show.focus()
+    await page.keyboard.press('Enter')
+    const names = plain.locator('[data-left-out-names="open"] li')
+    await expect(names).toHaveCount(2)
+    expect((await names.allInnerTexts()).sort()).toEqual(['imported/partner.bpmn', 'processes/old-approval.bpmn'])
+    await expect(plain.getByRole('button')).toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await testInfo.attach('coverage-rules.png', { body: await plain.screenshot(), contentType: 'image/png' })
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 1280, height: 720 })
+    // whoever may open the page reads the same; a person of another organisation and nobody signed in read nothing
+    const api = `/api/v1/orgs/${org.id}/spec-projects/${projectId}/code-coverage`
+    for (const [email, role] of [['admin@acme.test', 'admin'], ['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer'], ['owner@globex.test', null]] as const) {
+      if (role) await addMember(org, email, role)
+      const other = await (await browser.newContext()).newPage()
+      try {
+        await signInAs(other, email, design)
+        await other.goto(design)
+        if (role) await expect(other.locator('[data-read-as-text="2"]')).toBeVisible({ timeout: 30_000 })
+        else {
+          await expect(other.locator('main')).toBeVisible()
+          await expect(other.locator('[data-coverage-summary]')).toHaveCount(0)
+          expect((await other.request.get(api)).status()).toBe(404)
+        }
+      } finally {
+        await other.context().close()
+      }
+    }
+    const nobody = await browser.newContext()
+    expect((await nobody.request.get(api)).status()).toBe(401)
+    await nobody.close()
+
+    const model = await scriptedModel(() => undefined, { reply: 'CIX8 answered.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    await composer.click()
+    await page.keyboard.type('#codeb')
+    await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+    await expect(composer).toHaveText(/#codebase\s*$/)
+    await page.keyboard.type('who gets 17.5 as platinum, and what happens when nobody does the approval in time?')
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    const sent = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools)).map(r => lastUserText(r.body)).find(text => text.includes('<context provider="codebase"')) ?? ''
+    await expect.poll(sent, { timeout: 120_000, intervals: [1_000] }).toContain('| 11 | >= 5000 | "platinum" | 17.5 | Framework contract |')
+    expect(sent()).toContain('This says in words what the file holds (DMN); the lines are those of the file.')
+    expect(sent()).toContain('This says in words what the file holds (BPMN); the lines are those of the file.')
+    expect(sent()).not.toContain('<inputEntry')
   })
 
   test('RPO-11: a submodule is searched when its repository is in the workspace, and named as not read when it is not; a pointer of Git LFS is a large file', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {

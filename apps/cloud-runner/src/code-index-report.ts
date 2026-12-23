@@ -56,7 +56,8 @@ export function reportBody(repositoryId: string, read: CodeIndexContentRead): Co
   const tooLarge = fit(read.report.too_large)
   const unknownType = fit(read.report.unknown_type)
   const pointers = fit(read.report.pointer)
-  return { repositoryId, commit: read.commit, generated, binary, tooLarge, ...(unknownType.length > 0 ? { unknownType } : {}), ...(pointers.length > 0 ? { pointers } : {}), ...(changes.length > 0 ? { changes } : {}), cut }
+  const damaged = fit(read.report.damaged)
+  return { repositoryId, commit: read.commit, generated, binary, tooLarge, ...(unknownType.length > 0 ? { unknownType } : {}), ...(pointers.length > 0 ? { pointers } : {}), ...(damaged.length > 0 ? { damaged } : {}), ...(changes.length > 0 ? { changes } : {}), cut }
 }
 
 export function createCodeIndexReporter(opts: CodeIndexReporterOptions): CodeIndexReporter {

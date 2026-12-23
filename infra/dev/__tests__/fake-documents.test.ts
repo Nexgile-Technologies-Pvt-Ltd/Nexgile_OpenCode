@@ -44,8 +44,12 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
+    // SRC-14: a list and pages beside its libraries, one of them a draft
+    const { id } = (await graph(handbook())).body
+    expect((await graph(`/sites/${id}/lists`)).body.value.map((l: any) => l.name)).toEqual(['Countries'])
+    expect((await graph(`/sites/${id}/pages`)).body.value.map((p: any) => `${p.title}: ${p.publishingState.level}`)).toEqual(['Working from home: published', 'New colleagues: published', 'Summer party: draft'])
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`)).status).toBe(403)
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`, DEV_SHAREPOINT.wide)).status).toBe(200)
     expect((await wiki('cloud', '/api/v2/spaces')).body.results.map((s: any) => s.key)).toEqual(['SHOP'])
@@ -214,6 +218,32 @@ describe('commands', () => {
     expect((await graph(item, app)).status).toBe(404)
     await own('/_dev/site', { site: '/sites/mine', app: app.clientId, role: null })
     expect((await graph(`/sites/${site.id}`, app)).status).toBe(403)
+  })
+
+  it('a list and a page of a site: made, changed and removed', async () => {
+    const site = { site: '/sites/lists' }
+    await own('/_dev/app', { clientId: 'app-lists', secret: 'made-up', permissions: ['Sites.Selected'] })
+    const { body: made } = await own('/_dev/site', { ...site, name: 'Lists', app: 'app-lists' })
+    const mine = { clientId: 'app-lists', secret: 'made-up' }
+    const { body: list } = await own('/_dev/list', { ...site, list: 'Carriers', columns: ['Title', 'Country'], rows: 2_500 })
+    const rows = async () => (await graph(`/sites/${made.id}/lists/${list.id}/items?$top=5000&$expand=fields`, mine)).body.value.map((row: any) => row.fields)
+    expect((await rows()).length).toBe(2_500)
+    const { body: added } = await own('/_dev/list', { ...site, list: 'Carriers', add: { Title: 'Northpost', Country: 'DE' } })
+    await own('/_dev/list', { ...site, list: 'Carriers', change: { id: added.row, Country: 'AT' }, removeRow: 1 })
+    expect(await rows()).toHaveLength(2_500)
+    expect((await rows()).at(-1)).toMatchObject({ Title: 'Northpost', Country: 'AT' })
+    await own('/_dev/list', { ...site, list: 'Carriers', close: true })
+    expect((await graph(`/sites/${made.id}/lists/${list.id}`, mine)).status).toBe(403)
+
+    const pages = async () => (await graph(`/sites/${made.id}/pages`, mine)).body.value.map((p: any) => `${p.title} ${p.publishingState.level} ${p.publishingState.versionId}`)
+    await own('/_dev/sitepage', { ...site, page: 'Packing', html: '<p>In paper.</p>', webParts: ['Image'] })
+    expect(await pages()).toEqual(['Packing published 1.0'])
+    await own('/_dev/sitepage', { ...site, page: 'Packing', html: '<p>In boxes.</p>' })
+    expect(await pages()).toEqual(['Packing draft 1.1'])
+    await own('/_dev/sitepage', { ...site, page: 'Packing', publish: true })
+    expect(await pages()).toEqual(['Packing published 2.0'])
+    await own('/_dev/sitepage', { ...site, page: 'Packing', remove: true })
+    expect(await pages()).toEqual([])
   })
 
   it('a page: added, changed, restricted, removed; a token of its own', async () => {

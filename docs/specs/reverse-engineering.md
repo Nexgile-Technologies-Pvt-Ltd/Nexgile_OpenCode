@@ -185,6 +185,11 @@ document or approves anything.
   a second name is asked for") into the feature document's rules. Where the service does not check the same, the design
   says so and the run asks about it: whoever sends the request without the page is not stopped.
 
+  Processes and decision tables hold rules as rows and conditions (CIX-8, #960, skill version 18): the agent reads such a
+  file in words with [`read_code_file_as_rules`](mcp.md#read_code_file_as_rules) instead of its XML, and writes one rule for each
+  row and for each condition or timer, with the lines of that row as [evidence](rule-evidence.md#a-line-in-words). It never sums
+  a table up in one rule, and says how several rows that hold at once work together.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
@@ -326,7 +331,8 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
   `specs-demo` repository), `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec") and
   `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). A fourth,
   `brownfield-platforms` (`platforms-demo`), has a rule in a validation rule, one in a flow and one in Apex, and a run
-  that reads only the code loses two of them. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  that reads only the code loses two of them; `brownfield-rules` (`rules-demo`) has a decision table of 12 rows, of which a run
+  writes 12 rules with the lines of each row, and a run that sums it up is told. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
   without the graph does not find it, and the check says so. The
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes

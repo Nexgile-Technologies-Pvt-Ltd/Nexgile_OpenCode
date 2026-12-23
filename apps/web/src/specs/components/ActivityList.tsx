@@ -55,6 +55,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.exported': 'specs.project.activity.parityExported',
   // RPL-3: the steps in which the old and the new system run side by side
   'specs.transition.changed': 'specs.project.activity.transitionChanged',
+  // RPL-6: a run of differences, a decision on them, or an expected one
+  'specs.parity_runs.changed': 'specs.project.activity.parityRunsChanged',
   'specs.cutover.changed': 'specs.project.activity.cutoverChanged',
   'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
   'specs.cutover.entered': 'specs.project.activity.cutoverEntered',
@@ -89,6 +91,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.impact.asked': 'specs.project.activity.impactAsked',
   'specs.impact.reported': 'specs.project.activity.impactReported',
   'specs.impact.outdated': 'specs.project.activity.impactOutdated',
+  'specs.impact.marked': 'specs.project.activity.impactMarked',
   // SPC-08: product and steering documents (named by kind; the entry holds no name)
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',

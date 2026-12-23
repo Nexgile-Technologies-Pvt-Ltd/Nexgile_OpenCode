@@ -149,9 +149,10 @@ export interface ConnectorConnection {
 /**
  * About one original: it is not there any more, or it cannot be copied whatever we do. The file is left out with this
  * reason, and the run goes on. `not_published`: the source has a draft of it only. `blocked`: the source keeps it back,
- * for its rights or for what is in it, while it gives the others.
+ * for its rights or for what is in it, while it gives the others. `being_edited`: the source gives only the draft of what
+ * was published before (SRC-14). `too_many_rows`: a table with more rows than are copied.
  */
-export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'blocked'] as const
+export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'being_edited', 'too_many_rows', 'blocked'] as const
 export type ItemErrorCode = (typeof ITEM_ERRORS)[number]
 /**
  * About the source: the run cannot go on now. `unavailable` is tried again before the run gives up. `throttled` (429, or

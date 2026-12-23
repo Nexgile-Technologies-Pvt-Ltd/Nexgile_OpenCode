@@ -118,6 +118,7 @@ test('the panel counts what the documents link: area A leaves B and C uncovered 
       { reason: 'binary', label: null, files: 1 },
       { reason: 'dependency', label: 'node_modules', files: 1 },
     ],
+    asText: [],
     manyUnknown: false,
   })
   await expect(card.locator('[data-coverage-left-out]')).toHaveAttribute('data-coverage-left-out', '5')

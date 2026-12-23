@@ -5,9 +5,9 @@
  * browser (steps, focus, keyboard, axe, 320 px) is tested by `apps/web/e2e/specs/specs-knowledge-sharepoint.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_PLACE_LIMITS, KnowledgeSourceFilters, PlatformApiError, type KnowledgeSource, type KnowledgeSourcePreview, type KnowledgeStoredFilters, type KnowledgeSyncRun } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_PLACE_LIMITS, KnowledgeSourceFilters, PlatformApiError, type KnowledgePlace, type KnowledgeSource, type KnowledgeSourcePreview, type KnowledgeStoredFilters, type KnowledgeSyncRun } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { choiceAgain, chooseProblem, countErrorKey, placeKindKey, systemKey } from '../choose-model'
+import { canLeaveOut, canOpen, choiceAgain, chooseProblem, countErrorKey, placeKindKey, placeWords, systemKey } from '../choose-model'
 import { copiedByGroup, countSentence, leftOutWords, totalWords } from '../counted-model'
 import { CountedFiles } from '../CountedFiles'
 import { dayOf, EVERYTHING, filtersOf, formOf, formProblems, groupKey, groupState, sizeChoices, toggleFolder, toggleGroup, TYPE_GROUPS } from '../filters-model'
@@ -33,7 +33,7 @@ const counted = (overrides: Partial<KnowledgeSourcePreview> = {}): KnowledgeSour
   projectId: '00000000-0000-4000-8000-000000000a01',
   connectionId: '00000000-0000-4000-8000-000000000c01',
   name: 'Handbook - Documents',
-  choice: { place: { id: 'library/s/d', names: ['Handbook', 'Documents'], url: null } },
+  choice: { place: { id: 'library/s/d', kind: 'library', names: ['Handbook', 'Documents'], url: null } },
   filters: NOTHING,
   state: 'counted',
   errorCode: null,
@@ -115,7 +115,22 @@ describe('what is copied', () => {
   })
 
   test('what a place is, in one word; the list of kinds is open', () => {
-    expect(['site', 'library', 'folder', 'constructor'].map((kind) => en(placeKindKey(kind)))).toEqual(['Site', 'Library', 'Folder', 'Place'])
+    expect(['site', 'library', 'folder', 'list', 'pages', 'constructor'].map((kind) => en(placeKindKey(kind)))).toEqual(['Site', 'Library', 'Folder', 'List', 'Pages', 'Place'])
+  })
+
+  test('SRC-14: a list says its rows and the pages of a site how many there are; neither has anything in it to open or to leave out', () => {
+    const place = (kind: KnowledgePlace['kind'], holds?: KnowledgePlace['holds']): KnowledgePlace => ({ kind, id: `${kind}/s/x`, name: 'X', url: null, reason: null, ...(holds ? { holds } : {}) })
+    const words = (p: KnowledgePlace) => {
+      const { key, values } = placeWords(p, (n) => n.toLocaleString('en'))
+      return en(key, values)
+    }
+    expect([place('list', { count: 300, more: false }), place('list', { count: 1, more: false }), place('list', { count: 1000, more: true }), place('list')].map(words)).toEqual(['List, 300 rows', 'List, 1 row', 'List, 1,000 rows or more', 'List'])
+    expect([place('pages', { count: 42, more: false }), place('pages', { count: 1, more: false }), place('pages', { count: 2000, more: true }), place('pages')].map(words)).toEqual(['42 pages', '1 page', '2,000 pages or more', 'Pages'])
+    // a number that a place of another kind comes with has no words here
+    expect(words(place('library', { count: 3, more: false }))).toBe('Library')
+    const kinds = ['site', 'library', 'folder', 'list', 'pages'] as const
+    expect(kinds.filter((kind) => canOpen(place(kind)))).toEqual(['site', 'library', 'folder'])
+    expect(kinds.filter(canLeaveOut)).toEqual(['library', 'folder'])
   })
 })
 
@@ -128,7 +143,7 @@ describe('the numbers before anything is copied', () => {
 
   test('each reason has words of its own, and one this page does not know reads in general words', () => {
     const left = (reason: string, kind: string | null = null, maxBytes: number | null = null, files = 2) => leftOutWords({ reason, kind, maxBytes, files, bytes: 0 }, en, 'en')
-    const reasons = [left('unsupported_type', 'picture'), left('unsupported_type', 'video'), left('unsupported_type', 'sound'), left('unsupported_type', 'other'), left('too_large', null, 20 * MB), left('filter_size', null, 5 * MB), ...['filter_type', 'filter_date', 'filter_folder', 'empty_file', 'not_published', 'blocked', 'new_reason'].map((r) => left(r))]
+    const reasons = [left('unsupported_type', 'picture'), left('unsupported_type', 'video'), left('unsupported_type', 'sound'), left('unsupported_type', 'other'), left('too_large', null, 20 * MB), left('filter_size', null, 5 * MB), ...['filter_type', 'filter_date', 'filter_folder', 'empty_file', 'not_published', 'being_edited', 'too_many_rows', 'blocked', 'new_reason'].map((r) => left(r))]
     expect(new Set(reasons).size).toBe(reasons.length)
     expect(reasons).toContain('2 over 20 MB')
     expect(reasons).toContain('2 over your limit of 5.0 MB')
@@ -136,6 +151,7 @@ describe('the numbers before anything is copied', () => {
     expect(left('unsupported_type', 'constructor')).toBe(left('unsupported_type', 'other'))
     expect(left('too_large')).toBe('2 that are too large')
     expect(left('empty_file', null, null, 1)).toBe('1 empty file')
+    expect(left('too_many_rows', null, null, 1)).toBe('1 list with more than 20,000 rows')
   })
 
   test('what is copied is added up by group, the most files first', () => {
@@ -172,6 +188,22 @@ describe('the numbers before anything is copied', () => {
     expect(words('unavailable')).toBe('SharePoint did not answer.')
     expect(words('too_many_files')).toContain('Choose a smaller folder')
     expect(words('place_gone')).toContain('Check in SharePoint')
+  })
+
+  test('SRC-14: a list or the pages of a site have no size before they are read, and nothing smaller to choose in them', () => {
+    const pages = { choice: { place: { id: 'pages/s', kind: 'pages' as const, names: ['Handbook', 'Site pages'], url: null } }, files: [{ attached: false, contentType: 'text/html', files: 40, bytes: 0 }], leftOut: [{ reason: 'not_published', kind: null, maxBytes: null, files: 2, bytes: 0 }], sizeUnknown: 40 }
+    const text = shown(pages)
+    for (const words of ['42 files, 2 left out', '40 files will be copied', 'Plain text, Markdown and HTML 40 –', '2 that were never published', 'SharePoint gives no size before the files are copied.']) expect(text).toContain(words)
+    expect(text).not.toContain('0 B')
+    expect(text).not.toContain('none of these sizes')
+    expect(shown({ ...pages, leftOut: [], files: [{ ...pages.files[0]!, files: 1 }], sizeUnknown: 1 })).toMatch(/^1 file 1 file will be copied/)
+    const tooLong = shown({ ...pages, files: [], leftOut: [{ reason: 'too_many_rows', kind: null, maxBytes: null, files: 1, bytes: 0 }], sizeUnknown: 0 })
+    expect(tooLong).toMatch(/^1 file, 1 left out 0 files will be copied There is nothing to copy now\./)
+    expect(tooLong).toContain('1 list with more than 20,000 rows')
+    const over = (which: 'files' | 'bytes') => shown({ ...pages, wouldHold: { files: 60_000, bytes: 31 * GB }, limits: { files: 50_000, bytes: 20 * GB, over: which } })
+    expect(over('files')).toContain('One source can have 50,000 files here, and this has 60,000. Choose another place.')
+    expect(over('bytes')).toContain('One source can take 20 GB here, and this has 31 GB. Choose another place.')
+    expect(en(countErrorKey('too_many_files', pages.choice), { files: '50,000' })).toBe('There are far more than the 50,000 files that one source can have. Choose another place.')
   })
 
   test('the same place is counted again by its id', () => {
@@ -213,7 +245,7 @@ describe("a source's row while its files are counted", () => {
   const NONE = { listed: 0, added: 0, changed: 0, updated: 0, unchanged: 0, withdrawn: 0, leftOut: 0, failed: 0 }
   const run = (state: string, more: Partial<KnowledgeSyncRun> = {}): KnowledgeSyncRun => ({ id: '00000000-0000-4000-8000-000000000e01', kind: 'full', state, startedAt: new Date(NOW - 60_000).toISOString(), finishedAt: null, errorCode: null, bytes: 0, counts: { ...NONE, listed: 1200 }, ...more })
   const source = (state: string, r: KnowledgeSyncRun | null, more: Partial<KnowledgeSource> = {}): ConnectedSource =>
-    ({ id: '00000000-0000-4000-8000-000000000d01', projectId: null, kind: 'sharepoint', name: 'Handbook', state, fileCount: 0, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'Contoso', deleteAfterDays: null, createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(), ...more, sync: { everyMinutes: 60, nextAt: null, syncedAt: null, waitUntil: null, failedRuns: 0, notCopied: 0, withdrawal: null, run: r } }) as ConnectedSource
+    ({ id: '00000000-0000-4000-8000-000000000d01', projectId: null, kind: 'sharepoint', name: 'Handbook', state, fileCount: 0, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'Contoso', deleteAfterDays: null, filterable: true, createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(), ...more, sync: { everyMinutes: 60, nextAt: null, syncedAt: null, waitUntil: null, failedRuns: 0, notCopied: 0, withdrawal: null, run: r } }) as ConnectedSource
   const none = () => undefined
   const row = (s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {}) =>
     render(
@@ -266,8 +298,8 @@ describe("a source's row while its files are counted", () => {
     for (const s of [source('active', run('copying')), source('connection_paused', ended('done'))]) expect(row(s)).toMatch(/aria-disabled="true"[^>]*data-knowledge-change/)
     expect(row(source('active', ended('done')), { canConnect: false })).not.toContain('data-knowledge-change')
     expect(row(source('disconnected', ended('done')))).not.toContain('data-knowledge-change')
-    // Confluence has nothing to leave out yet
-    expect(row(source('active', ended('done'), { kind: 'confluence_cloud' }))).not.toContain('data-knowledge-change')
+    // of Confluence, a list and the pages of a site nothing is left out
+    expect(row(source('active', ended('done'), { filterable: false }))).not.toContain('data-knowledge-change')
   })
 })
 

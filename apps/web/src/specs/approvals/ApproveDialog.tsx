@@ -9,7 +9,8 @@
  * has looked again. Finish completes a phase whose open approvals already
  * reach a lowered `required`. A design also says what it does with the company's standards (DSI-2, `ApproveNotice`),
  * and requirements what they say about quality targets (SCP-5, `QualityApproveNotice`), which never keeps anyone from
- * approving, and which open specs change the same rule without an agreement (IMP-6). Every refusal keeps the dialog open with its sentence (`approvalProblem`).
+ * approving, and which open specs change the same rule without an agreement (IMP-6). What the spec touches is said as on its
+ * Impact tab (IMP-1, `ImpactApproveNotice`). Every refusal keeps the dialog open with its sentence (`approvalProblem`).
  *
  * DSI-1: the Design phase takes the spec's API contracts with it. The dialog says how many of their changes break a
  * client, asks for a reason for each where the policy does, and sends the revision of each contract it compared.
@@ -30,6 +31,7 @@ import { PointsToDecide, type PointsPlace } from './PointsToDecide'
 import { dayWords } from '../deputies/model'
 import { ApproveNotice } from '../standards/ApproveNotice'
 import { QualityApproveNotice } from '../quality/QualityApproveNotice'
+import { ImpactApproveNotice } from '../impact/ImpactApproveNotice'
 import { OverlapsApproveNotice } from '../overlaps/OverlapsApproveNotice'
 import { APPROVAL_CODE_KEYS, approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
 
@@ -113,7 +115,7 @@ function useOpen() {
   return open
 }
 
-export function ApproveDialog({ target, step, policy, rehearsal, points, assumptions, onClose, onDone, onStale }: {
+export function ApproveDialog({ target, step, policy, rehearsal, points, assumptions, impactHref, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   step: StepView
   policy: ApprovalPolicy
@@ -122,6 +124,8 @@ export function ApproveDialog({ target, step, policy, rehearsal, points, assumpt
   points: PointsOfSpec | null
   /** REG-4: the assumptions, the same way. */
   assumptions: PointsOfSpec | null
+  /** IMP-1: the page that says what the spec touches. */
+  impactHref: string
   onClose(): void
   onDone(result: SpecPhaseApprovalResult): void
   /** An API contract changed, came or went since, or an open point came: the page reads the approvals again. */
@@ -210,6 +214,7 @@ export function ApproveDialog({ target, step, policy, rehearsal, points, assumpt
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />
       )}
       {step.phase === 'requirements' && step.documentId && <QualityApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}
+      <ImpactApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} phase={step.phase} required={policy.requireImpactLookedAt === true} href={impactHref} />
       <OverlapsApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} />
       {step.phase === 'design' && step.documentId && <ApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}
       <div className="flex flex-col gap-1.5">

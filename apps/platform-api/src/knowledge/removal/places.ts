@@ -69,14 +69,15 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'spec',
-    tables: ['specs', 'spec_phase_approvals', 'spec_phase_reopens', 'spec_rule_changes', 'spec_impact_reports'],
+    tables: ['specs', 'spec_phase_approvals', 'spec_phase_reopens', 'spec_rule_changes', 'spec_impact_marks', 'spec_impact_reports'],
     // its impact reports repeat the wording of up to some hundred rules
     rows: 20,
     read: (tx, after, limit) => tx.named('knowledge.places.specs')<ScanRow>`
       select s.id::text as id, s.id::text as object, s.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(s.title,
         (select jsonb_agg(jsonb_build_array(a.note, a.withdraw_reason)) from spec_phase_approvals a where a.org_id = s.org_id and a.spec_id = s.id),
         (select jsonb_agg(r.reason) from spec_phase_reopens r where r.org_id = s.org_id and r.spec_id = s.id),
-        (select jsonb_agg(jsonb_build_array(c.criterion_text, c.reason)) from spec_rule_changes c where c.org_id = s.org_id and c.spec_id = s.id)) as text,
+        (select jsonb_agg(jsonb_build_array(c.criterion_text, c.reason)) from spec_rule_changes c where c.org_id = s.org_id and c.spec_id = s.id),
+        (select jsonb_agg(m.reason) from spec_impact_marks m where m.org_id = s.org_id and m.spec_id = s.id and m.reason is not null)) as text,
         (select jsonb_agg(jsonb_build_array(i.names, i.starts, i.groups)) from spec_impact_reports i where i.org_id = s.org_id and i.spec_id = s.id) as old
       from specs s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },
@@ -230,11 +231,13 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'parity_plan',
-    tables: ['parity_plans', 'parity_steps'],
+    tables: ['parity_plans', 'parity_steps', 'parity_run_rules', 'parity_run_groups'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.parity_plans')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name,
-        (select jsonb_agg(jsonb_build_array(s.name, s.entry, s.exit, s.way_back)) from parity_steps s where s.org_id = p.org_id and s.plan_id = p.id)) as text
+        (select jsonb_agg(jsonb_build_array(s.name, s.entry, s.exit, s.way_back)) from parity_steps s where s.org_id = p.org_id and s.plan_id = p.id),
+        (select jsonb_agg(r.reason) from parity_run_rules r where r.org_id = p.org_id and r.plan_id = p.id),
+        (select jsonb_agg(jsonb_build_array(g.note, g.suggestion)) from parity_run_groups g where g.org_id = p.org_id and g.plan_id = p.id)) as text
       from parity_plans p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {
@@ -267,7 +270,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'recovery_areas'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
@@ -275,7 +278,10 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(r.description) from repository_creations r where r.org_id = p.org_id and r.project_id = p.id),
         (select jsonb_agg(h.detail) from handover_things h where h.org_id = p.org_id and h.project_id = p.id),
         (select jsonb_agg(u.left_out_reason) from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_reason is not null),
-        (select jsonb_agg(a.reason) from recovery_areas a where a.org_id = p.org_id and a.project_id = p.id and a.reason is not null)) as text
+        (select jsonb_agg(a.reason) from recovery_areas a where a.org_id = p.org_id and a.project_id = p.id and a.reason is not null),
+        (select jsonb_agg(jsonb_build_array(e.name, e.note, (select jsonb_agg(x.listed) from programme_release_projects x where x.org_id = e.org_id and x.release_id = e.id)))
+          from programme_releases e where e.org_id = p.org_id and e.programme_id = p.id),
+        (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id)) as text
       from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {

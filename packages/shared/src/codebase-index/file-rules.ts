@@ -131,9 +131,18 @@ const baseNameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf('/') +
  */
 export type GeneratedNames = 'all' | 'minified' | 'none'
 
+/** A decision table of Drools by its name; in a project of Drools other workbooks can be one too (`RepositoryRules`). */
+const DECISION_TABLE_RE = /\.drl\.(?:xlsx|csv)$/
+/** Processes and decisions that are kept as `.xml` and say so in their name. */
+const RULES_XML_RE = /\.(?:bpmn\d*|dmn)\.xml$/
+
+/** Whether a decision table of Drools can be in a file with this ending. */
+export const canHoldDecisionTable = (relPath: string): boolean => /\.(?:xlsx|csv)$/i.test(relPath)
+
 /** The verdict of a file's name alone, without its folders and its size. */
 export function classifyName(relPath: string, generated: GeneratedNames = 'minified'): PathVerdict {
   const base = baseNameOf(relPath)
+  if (DECISION_TABLE_RE.test(base)) return 'indexed'
   if (LOCK_FILENAMES.has(base)) return 'lock_file'
   if (MAP_OR_SNAPSHOT_RE.test(base)) return 'generated'
   if (generated === 'all' ? GENERATED_NAME_RE.test(base) : generated === 'minified' && MINIFIED_RE.test(base)) return 'generated'
@@ -157,8 +166,9 @@ export function isAlwaysSkippedDir(name: string): boolean {
 /** Files larger than this are not indexed: data, settings, pages and documents, whose large ones are exports and dumps. */
 export const INDEXED_FILE_MAX_BYTES = 512 * 1024
 /**
- * The same for source code (CIX-9), whose largest file is often the most important one of an old system, and for the
- * metadata of Salesforce, where one file can hold an object with all its rules (CIX-7).
+ * The same for source code (CIX-9), whose largest file is often the most important one of an old system, for the
+ * metadata of Salesforce, where one file can hold an object with all its rules (CIX-7), and for processes and decision
+ * tables (CIX-8).
  */
 export const SOURCE_FILE_MAX_BYTES = 4 * 1024 * 1024
 
@@ -167,6 +177,7 @@ export function indexedMaxBytes(relPath: string): number {
   const base = baseNameOf(relPath)
   const type = fileTypeOf(base, fileExtension(base))
   return type?.group === 'source' || type?.language === 'PL/SQL' || type?.language === 'Salesforce metadata' || base.endsWith('-meta.xml')
+    || RULES_XML_RE.test(base) || base.endsWith('.xlsx')
     ? SOURCE_FILE_MAX_BYTES
     : INDEXED_FILE_MAX_BYTES
 }
@@ -216,7 +227,21 @@ export interface LeftOut<R extends string = LeftOutReason> {
   files: number
   /** By reason and label, the largest first; what does not fit is added up per reason under a null label. */
   groups: LeftOutGroup<R>[]
+  /** Files that are in the index all the same, as plain text only; absent without any. */
+  asText?: ReadAsText[]
 }
+
+/**
+ * Files of a type with a reader of its own that could not read them (CIX-8: a process or a decision table that is damaged
+ * or names other documents), by that type (`asTextLabel`). They are searched as plain text.
+ */
+export interface ReadAsText {
+  label: string
+  files: number
+}
+
+/** The type of a file that is read as plain text, for whoever counts such files. */
+export const asTextLabel = (relPath: string): string => fileTypeOf('', fileExtension(relPath))?.language ?? ''
 
 /** Groups kept in one answer. */
 export const LEFT_OUT_GROUPS = 40
@@ -245,7 +270,14 @@ export function leftOutLabel(relPath: string, reason: LeftOutReason): string | n
 /** Adds up what was left out, by reason and label. */
 export class LeftOutCounter<R extends string = LeftOutReason> {
   private readonly groups = new Map<string, LeftOutGroup<R>>()
+  private readonly asText = new Map<string, number>()
   private total = 0
+
+  /** Counts a file that is not left out, but read as plain text. */
+  addAsText(relPath: string): void {
+    const label = asTextLabel(relPath)
+    this.asText.set(label, (this.asText.get(label) ?? 0) + 1)
+  }
 
   add(reason: R, label: string | null): void {
     this.total++
@@ -258,7 +290,9 @@ export class LeftOutCounter<R extends string = LeftOutReason> {
   /** The largest groups first; with more than `limit`, the smallest are added up per reason under a null label. */
   result(limit = LEFT_OUT_GROUPS): LeftOut<R> {
     const all = [...this.groups.values()].sort(byFiles)
-    if (all.length <= limit) return { files: this.total, groups: all.map(g => ({ ...g })) }
+    const asText = [...this.asText].map(([label, files]) => ({ label, files })).sort((a, b) => b.files - a.files || (a.label < b.label ? -1 : 1))
+    const beside = asText.length > 0 ? { asText } : {}
+    if (all.length <= limit) return { files: this.total, groups: all.map(g => ({ ...g })), ...beside }
     // the rows that name something leave room for one row of the rest per reason
     const reasons = new Set(all.map(g => g.reason)).size
     const kept: LeftOutGroup<R>[] = []
@@ -271,7 +305,7 @@ export class LeftOutCounter<R extends string = LeftOutReason> {
         else rest.set(g.reason, { reason: g.reason, label: null, files: g.files })
       }
     }
-    return { files: this.total, groups: [...kept, ...rest.values()].sort(byFiles) }
+    return { files: this.total, groups: [...kept, ...rest.values()].sort(byFiles), ...beside }
   }
 }
 

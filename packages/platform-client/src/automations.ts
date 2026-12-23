@@ -358,6 +358,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'get_test_case',
   'get_code_coverage',
   'get_code_index_status',
+  'read_code_file_as_rules',
   'open_repository',
   'search_code_all',
   'get_push_changes',

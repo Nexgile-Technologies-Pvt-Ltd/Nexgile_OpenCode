@@ -736,6 +736,25 @@
  * change and tickets, the states), the source of the kind `change`, the report of the job and the switch, which the
  * Rules tab reads, add 2,351 bytes minified and 477 gzip (745,940 and 173,886 on Linux before them, with RPO-7.2;
  * 748,291 and 174,363 with them). Both budgets, 731 KB minified and 171 KB gzip, hold.
+ *
+ * CIX-8 (2026-12-23): the languages and the kinds of a file that holds rules (schemas/code-index.ts), what an index
+ * searches as plain text only, the field that says a hit is in words, and the kill switch `specs.rule_files`, which the
+ * web app reads, add 369 bytes minified and 157 gzip (748,291 and 174,363 on Linux before them; 748,660 and 174,520
+ * with them), past 731 KB by 116 bytes. The budget is now 732 KB minified; 171 KB gzip holds.
+ *
+ * IMP-1.2 (2026-12-23): marks on what a spec touches (the route `specs.impact.mark`, the marks and the report of an
+ * approval in the answers, the step rule `requireImpactLookedAt`) add 1,345 bytes minified and 309 gzip (748,660 and
+ * 174,520 on Linux before them, with CIX-8; 750,005 and 174,829 with them), past 732 KB by 437 bytes. The budget is now
+ * 733 KB minified and 171 KB gzip.
+ *
+ * RPL-6 (2026-12-23): the schemas and routes of the compared results of two systems (schemas/specs-parity-runs.ts: the runs,
+ * the kinds of differences with their patterns, the rules and the decisions) and the tool `propose_difference_reasons` add
+ * 8,954 bytes minified and 2,019 gzip (750,005 and 174,829 on Linux before them; 758,959 and 176,848 with them).
+ * The budget is now 743 KB minified and 174 KB gzip (733 and 171 before).
+ *
+ * SRC-14 (2026-12-23): lists and the pages of a site as places of a connection, and whether the files of a source can
+ * be chosen again add 150 bytes minified and 9 gzip (758,959 and 176,848 on Linux before them, with RPL-6; 759,109
+ * and 176,857 with them), within the 743 KB minified and 174 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -751,7 +770,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 731 * 1024, gzipBytes: 171 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 743 * 1024, gzipBytes: 174 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

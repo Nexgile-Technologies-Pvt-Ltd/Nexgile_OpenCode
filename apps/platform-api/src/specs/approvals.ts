@@ -139,6 +139,10 @@ import type { ContractsEnv } from './contracts/compare.ts'
 import { deputiesAt, deputiesOf, deputiesToTell, forgetDeputiesOf, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { guestApprovers, guestPhases, guestSigner } from './guests/approvers.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
+import { isLookedAt, keepWith, requireLookedAt } from './impact/approval.ts'
+import { IMPACT_FLAG } from './impact/job.ts'
+import { readImpact, unreadRepositories, type ImpactRead } from './impact/read.ts'
+import { reportsOf, type DoneReport } from './impact/store.ts'
 import { OPEN_POINTS_FLAG } from './open-points/service.ts'
 import { openPointsOfSpec } from './open-points/store.ts'
 import { rehearsalState } from './rehearsals.ts'
@@ -177,6 +181,8 @@ export interface ApprovalsEnv {
   check?: SpecsCheck
   /** DSI-1: counts a comparison of an API contract that was stopped. */
   contractStopped?: ContractsEnv['stopped']
+  /** IMP-1: the repositories of an impact report whose code a person cannot open; none without it (tests). */
+  codeNotRead?: (who: { orgId: string; userId: string }, report: DoneReport) => Promise<Set<string>>
   /** OPS-16's switches; every one is on without it (tests). */
   flagEnabled?: (key: FlagKey, ctx: { orgId: string; userId?: string }) => boolean
 }
@@ -200,6 +206,7 @@ export function approvalsEnv(deps: AppDeps): ApprovalsEnv {
     notifier: createSpecsNotifier(deps.notifier),
     check: specsCheckOf(deps),
     contractStopped: m.specsChecksStopped,
+    codeNotRead: (who, report) => unreadRepositories(deps, who, report),
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
   }
 }
@@ -414,6 +421,8 @@ interface ApprovalRow {
   forUserId: string | null
   forName: string | null
   asDeputy: boolean
+  /** IMP-1: the impact report it was given with, for a phase approved while the spec had one. */
+  impact: NonNullable<SpecPhaseApproval['impact']> | null
   /** The phase's document, or an API contract of its Design phase, is not the text the approval was given for (by hash). */
   textChanged: boolean
 }
@@ -440,7 +449,8 @@ const APPROVAL_COLUMNS = (tx: OrgTx) => tx.fragment`
   a.id, a.spec_id::text as "specId", a.phase, a.user_id::text as "userId", u.display_name as "displayName", a.source, a.version_id::text as "versionId", a.revision::float8 as revision,
   a.note, a.created_at as "createdAt", a.withdrawn_at as "withdrawnAt", a.withdrawn_by::text as "withdrawnBy", a.withdraw_reason as "withdrawReason", a.contracts,
   a.guest_domain as "guestDomain", a.signed_name as "signedName",
-  a.for_user_id::text as "forUserId", (select f.display_name from users f where f.id = a.for_user_id) as "forName", a.as_deputy as "asDeputy"`
+  a.for_user_id::text as "forUserId", (select f.display_name from users f where f.id = a.for_user_id) as "forName", a.as_deputy as "asDeputy",
+  (select jsonb_build_object('open', k.open_entries, 'isOld', k.old is not null) from spec_impact_approvals k where k.org_id = a.org_id and k.approval_id = a.id) as impact`
 
 async function openApprovals(tx: OrgTx, specId: string, phase?: SpecPhase): Promise<ApprovalRow[]> {
   return tx.named('specs.approvals.open')<ApprovalRow>`
@@ -475,6 +485,7 @@ export function approvalJson(a: ApprovalRow, opts: { outdated?: boolean } = {}):
     ...(opts.outdated ? { outdated: true as const } : {}),
     ...(a.guestDomain ? { guest: { domain: a.guestDomain } } : {}),
     ...(a.asDeputy ? { standingInFor: { userId: a.forUserId, displayName: a.forName?.slice(0, 200) ?? null } } : {}),
+    ...(a.impact ? { impact: a.impact } : {}),
   }
 }
 
@@ -742,6 +753,25 @@ async function blockingPoints(tx: OrgTx, spec: Pick<SpecLocked, 'id' | 'approval
   return { count: points + assumptions, assumptions }
 }
 
+/** IMP-1: how to read what a spec touches for one approval. */
+interface ImpactLook {
+  read(tx: OrgTx, spec: SpecLocked): Promise<ImpactRead>
+  /** The repositories whose code the person cannot open. */
+  unread: ReadonlySet<string>
+}
+
+/** Before the rows are held, because a person's access to code may be asked of its Git host; null while the switch is off. */
+async function impactLook(env: ApprovalsEnv, actor: SpecsActor, orgId: string, specId: string, isGuest: boolean | undefined): Promise<ImpactLook | null> {
+  const { userId } = actor
+  const isOn = (flag: FlagKey) => env.flagEnabled?.(flag, { orgId, userId }) ?? true
+  if (!isOn(IMPACT_FLAG)) return null
+  const report = isGuest || !env.codeNotRead ? null : (await env.db.withOrg(orgId, (tx) => reportsOf(tx, specId), { userId, name: 'specs.approvals.impact' })).done
+  const reader = { userId, readsTests: isOn('specs.tests'), isGuest }
+  return { read: (tx, spec) => readImpact(tx, spec, reader), unread: report ? await env.codeNotRead!({ orgId, userId }, report) : new Set() }
+}
+
+const impactMustBeLookedAt = (spec: SpecLocked, phase: SpecPhase) => phase === 'design' && spec.approvalPolicy.requireImpactLookedAt === true
+
 const sumOf = (counts: Iterable<number>) => [...counts].reduce((sum, n) => sum + n, 0)
 
 /** The phase approved (see `completeIfReady`); returns the new workflow. */
@@ -820,7 +850,8 @@ export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specI
 
 /**
  * Approve: 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `open_points`, `already_approved`,
- * `rehearsal_missing` (the last phase of a spec that moves data, when the policy asks for a rehearsal), and `conflict`
+ * `rehearsal_missing` (the last phase of a spec that moves data, when the policy asks for a rehearsal),
+ * `impact_not_looked_at` (the Design phase, when the policy has the spec's impact looked at first), and `conflict`
  * for a breaking change of an API contract without the reason the policy asks for; 403
  * for someone the policy (or the source) does not allow; 404 for a spec or document the person cannot read.
  */
@@ -829,6 +860,7 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
   let ran: SpecPhaseApprovalResult
   const after: DocumentMaterialized[] = []
   try {
+    const impact = await impactLook(env, actor, orgId, specId, input.asGuest)
     // compared before the rows are held: it may take seconds
     const compared = phase === 'design' ? await contractsForApproval({ db: env.db, logger: env.logger, stopped: env.contractStopped ?? { inc: () => {} } }, orgId, actor.userId, specId) : []
     ran = await env.db.withOrg(
@@ -863,6 +895,9 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
           await requirePointsDecided(env, tx, actor, spec)
           await requireRehearsalHeld(tx, spec, phase)
         }
+        // as the texts are now, which the approval stores
+        const touches = (await impact?.read(tx, spec)) ?? null
+        if (touches && impactMustBeLookedAt(spec, phase)) requireLookedAt(touches, impact!.unread)
         if (version.materialized) after.push(version.materialized)
         const reasons = spec.approvalPolicy.requireBreakingChangeReasons === true
         if (reasons && input.asGuest) await requireReasonsGiven(tx, specId, compared.filter((c) => c.asks.length > 0).map((c) => c.documentId))
@@ -880,6 +915,7 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
           on conflict do nothing
           returning id`
         if (inserted.length === 0) throw new ApiError('already_approved')
+        if (touches) await keepWith(tx, approvalId, touches, impact!.unread)
         const now = await standingOf(tx, spec, phase)
         await recordSpecsEvent(tx, env.events, {
           projectId: spec.projectId,
@@ -925,10 +961,11 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
 /**
  * Finish approval: after `required` was lowered to the open approvals, a person who may approve completes the phase
  * with the newest open approval's version. 409 `approvals_missing` while they are fewer than `required`, and
- * `open_points` and `rehearsal_missing` as Approve.
+ * `open_points`, `rehearsal_missing` and `impact_not_looked_at` as Approve.
  */
 export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase): Promise<SpecPhaseApprovalResult> {
   try {
+    const impact = await impactLook(env, actor, orgId, specId, false)
     const result = await env.db.withOrg(
       orgId,
       async (tx) => {
@@ -943,6 +980,7 @@ export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
         if (!open.progress.complete) throw missing()
         await requirePointsDecided(env, tx, actor, spec)
         await requireRehearsalHeld(tx, spec, phase)
+        if (impact && impactMustBeLookedAt(spec, phase)) requireLookedAt(await impact.read(tx, spec), impact.unread)
         const last = open.rows[open.rows.length - 1] as ApprovalRow
         // the lock is the text the newest approval approved: a document that changed after it needs a new approval
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
@@ -1892,7 +1930,7 @@ export interface GuestSigning {
   approvals: SpecPhaseApproval[]
   count: number
   required: number
-  blockedBy: { comments: number; suggestions: number; openPoints: number; sources?: number }
+  blockedBy: { comments: number; suggestions: number; openPoints: number; sources?: number; impact?: true }
 }
 
 /**
@@ -1901,7 +1939,7 @@ export interface GuestSigning {
  * what `guestDocuments()` answered for them. `openPoints`: with the number of the open points that keep them from
  * approving (each spec is a query of its own, so the page of one document asks for it and the list does not).
  */
-export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: readonly GuestDocument[], { openPoints = false }: { openPoints?: boolean } = {}): Promise<Map<string, GuestSigning>> {
+export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: readonly GuestDocument[], { openPoints = false, impact = false }: { openPoints?: boolean; impact?: boolean } = {}): Promise<Map<string, GuestSigning>> {
   const out = new Map<string, GuestSigning>()
   const asked = documents.filter((d) => d.role === 'approver' && d.specId !== null && PHASE.test(d.kind))
   if (asked.length === 0 || !sourceMayApprove(actor)) return out
@@ -1961,6 +1999,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
         suggestions: spec.approvalPolicy.blockOnPendingSuggestions ? total('suggestions') : 0,
         openPoints: openPoints ? (await blockingPoints(tx, spec)).count : 0,
         ...(sources > 0 ? { sources } : {}),
+        ...(impact && current && impactMustBeLookedAt(spec, phase) && !isLookedAt(await readImpact(tx, spec, { userId: actor.userId, readsTests: false, isGuest: true })) ? { impact: true as const } : {}),
       },
     })
   }

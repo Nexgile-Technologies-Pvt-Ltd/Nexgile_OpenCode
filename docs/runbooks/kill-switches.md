@@ -546,6 +546,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_index`, then `set specs.code_index --enabled true`; the next push or start
   brings each index up to date. Runbook: [code-index.md](code-index.md).
 
+### specs.rule_files
+
+- **When**: the agent's tool `read_code_file_as_rules` (CIX-8) misbehaves: it answers with wrong rules, uses up a Git host's
+  rate limit, or a file makes it slow.
+- **What people see**: agents no longer have the tool, and one that calls it still is told `feature_disabled`; an agent then
+  reads the XML of a process or a decision table itself.
+  **Keeps working**: the code index searches and shows these files in words, and evidence whose quote is a line in words is
+  still checked and followed.
+- **Command and back on**: `kill specs.rule_files`, then `set specs.rule_files --enabled true`; the next turn of a chat has the
+  tool again. Per organisation with a rule. Guide:
+  [code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words).
+
 ### specs.code_rules
 
 - **When**: leaving copied libraries and generated files out (CIX-5) leaves out code that is a repository's own, in
@@ -1020,9 +1032,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: the impact report of a spec (IMP-1) misbehaves: it names what a reader may not see, its job
   `specs.impact.report` asks the runners too often or uses up the database, or machines are started that nobody asked for.
 - **What people see**: the routes (`.../impact`) answer 403 `feature_disabled`, and the agent's `get_spec_impact` says that
-  it is off. A report that is under way ends as failed; pushes are not compared with reports.
+  it is off. A report that is under way ends as failed; pushes are not compared with reports. The Impact tab and the line in
+  the Approve dialog are gone, and the policy "Impact must be looked at" keeps nobody from approving; no report is kept with
+  an approval given meanwhile.
   **Keeps working**: where a piece of code is used (`specs.code_uses`), the evidence of rules, and everything else on a
-  spec's page. Reports that are done stay.
+  spec's page. Reports that are done, their marks, and those kept with an approval stay.
 - **Command and back on**: `kill specs.impact`, then `set specs.impact --enabled true`. The reports are back at once; one
   whose files changed meanwhile says so after the next push to its repository, or when somebody looks again. Per
   organisation with a rule. Guide: [../specs/impact.md](../specs/impact.md).
@@ -1339,8 +1353,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_connected_sources
 
-Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3), off by default. While it is on for an organisation,
-its Owners and Admins choose a space or page of a connected Confluence, or a library or folder of a connected SharePoint, see
+Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3, SRC-14), off by default. While it is on for an organisation,
+its Owners and Admins choose a space or page of a connected Confluence, or a library, folder or list or the pages of a site of a connected SharePoint, see
 how many files would be copied, and start the copying; in SharePoint they can change later what is left out. The copies are
 for everyone who reads the project, whoever may open the original: do not turn it on for customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
 
@@ -1630,6 +1644,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
   switches.
 - **Command and back on**: `kill specs.cutover`, then `set specs.cutover --enabled true`; a page shows the change when it is
   loaded again, a run's page within seconds. Guide: [../specs/switch-over.md](../specs/switch-over.md).
+
+### specs.parity_runs
+
+- **When**: the compared results of an old and a new system (RPL-6) misbehave: an upload loads the database or the service, differences are
+  sorted under the wrong reason, or a file with personal data got in (then also delete that run, and read the last point).
+- **What stops**: nobody uploads or deletes a run, decides on a kind of difference, or changes an expected difference or the goal
+  (403 `feature_disabled`, also for a script with a token), and the agent loses `propose_difference_reasons`.
+- **What stays**: the page can be read, the job that deletes rows after 90 days runs on, and parity plans have their own switch
+  (`specs.parity`).
+- **Command and back on**: `kill specs.parity_runs`, then `set specs.parity_runs --enabled true`; a page shows the change when
+  it is loaded again. A script has to send the days it missed. A run can only be deleted while the switch is on. Guide:
+  [../specs/parallel-runs.md](../specs/parallel-runs.md).
 
 ### specs.places
 

@@ -5,6 +5,11 @@ that code: which programs write and read what the spec changes, which routes, jo
 rest on that code, and who else works on it. The answer is kept as a report, so the approval meeting talks about the same
 list.
 
+You find it on the **Impact** tab of a spec, after its documents. **Look at what it touches** makes the first report, which
+takes a few seconds. The sentence on top has the numbers: "Touches 14 files in 3 modules, 2 routes and 6 rules. 2 of these
+rules have no test." Below it are the starting points, what could not be looked at, and the entries in groups, 50 of a group
+at a time.
+
 ## Where a report starts
 
 | Start | Where it comes from |
@@ -14,8 +19,9 @@ list.
 | A file | The files the design names under **Modules and Files**. |
 | A name | What a person adds: a table (`employees`), a column (`employees.salary`), a routine. When several things have the name, the report lists them and waits for a choice. |
 
-A report starts from at most 200 places and 50 names. A spec that has none of these gets an empty report: add a name, name
-the files in the design, or link the rules the spec changes.
+A report starts from at most 200 places and 50 names. A spec that has none of these gets an empty report, and the tab says
+how to get a starting point: add a name on the tab (**Add and look**), name the files in the design, or link the rules the
+spec changes. Adding, removing or choosing a name has the spec looked at again at once.
 
 ## What is in it
 
@@ -52,6 +58,36 @@ The report names every part that is missing, and shows the rest:
 | The code is newer than its graph | The next report after the graph was built has the rest. |
 | There is more than a report holds | More than 200 starts, or more code than one answer takes. |
 
+## Looked at, or not affected
+
+Whoever may edit the spec marks each entry:
+
+- **Looked at**: you know what the change means for it.
+- **Not affected**: it is on the list, but the change does not reach it. You say why, in at most 500 characters. Everybody
+  who reads the spec sees the reason.
+
+Everybody has a mark of their own, with their name and the time, so nobody's is lost when somebody else marks the same
+entry. Press the button again to take your mark back (for **Not affected**, press **Take back**). **Mark 50 as looked at**
+marks all open entries that a group shows, and can be taken back at once. **Show only entries that are open now** leaves out
+the rest.
+
+An entry is **open** while nobody marked it as it is now. A new report keeps the marks of the entries that are the same. An
+entry whose code, wording or version changed is open again; the old mark stays below it, and says that it does not count
+any more.
+
+## In the approval
+
+The **Approve** dialog says the same sentence as the tab, how many entries nobody looked at, and whether the report is old,
+with a link to the tab. For the design it also says when nobody had the spec looked at yet.
+
+By default that keeps nobody from approving. With **Impact must be looked at before the Design approval** in the spec's
+approval settings, or in an approval template ([approvals.md](approvals.md)), the design cannot be approved while there is
+no report, or while an entry is open that the approver may open. An entry they may not open is not held against them. An
+old report warns, and does not stop the approval: whether to look again is for the approver to decide.
+
+The report is **kept with the approval**: its entries, the marks and what it said that day, also when there is a newer one
+later. An auditor opens it from the history of the approvals (**Show the report**). Nothing in it can be changed.
+
 ## When a report is old
 
 A report is kept as it was. It says that it is old when:
@@ -61,12 +97,17 @@ A report is kept as it was. It says that it is old when:
 - a commit on the default branch changed one of its files, or the branch was rewritten,
 - more than 50 commits came since.
 
-It is not made again by itself: a person looks again. The newest report of a spec is kept.
+Commits are compared for the repositories whose code could be looked at. For any other, the report says under "What could not be
+looked at" what is missing.
+
+It is not made again by itself: a person presses **Look again**. The newest report of a spec is kept, and each one that an
+approval was given with.
 
 ## Who sees what
 
-Everybody who may read the spec reads its report. Editors and above have it made. What is in a project you may not see is
-counted, without a name. Test cases are named only to those who may read tests, and, where the organisation lets the agent
+Everybody who may read the spec reads its report and the marks. Editors and above have it made, and mark. A guest does not
+see it; a guest who approves is told when it still has to be looked at. What is in a project you may not see is counted ("2
+more you cannot open"), without a name. Test cases are named only to those who may read tests, and, where the organisation lets the agent
 read only what you can open on the Git host, code of other repositories is counted only.
 
 The Specs agent reads a report ([`get_spec_impact`](mcp.md#get_spec_impact)) and can explain an entry. It never adds one,
@@ -76,8 +117,9 @@ leaves one out, or has a report made.
 
 - The kill switch `specs.impact` turns it off ([kill-switches.md](../runbooks/kill-switches.md)).
 - A person can ask 10 times a minute. Two people who ask at once wait for one report.
-- The audit log has `specs.impact.asked`, `specs.impact.reported` and `specs.impact.outdated`: ids and counts, never a name,
-  a file or a rule.
+- The audit log has `specs.impact.asked`, `specs.impact.reported`, `specs.impact.outdated` and `specs.impact.marked`: ids and
+  counts, never a name, a file, a rule or a reason.
+- While the switch is off, the tab and the line in the Approve dialog are gone, and the approval setting stops nobody.
 
 For developers: the module is `apps/platform-api/src/specs/impact/` (described in `apps/platform-api/README.md`); the
 runner's part is "What a change reaches" in [../cloud/code-graph.md](../cloud/code-graph.md).

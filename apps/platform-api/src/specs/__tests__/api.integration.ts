@@ -44,6 +44,7 @@ import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { aRuleChange } from '../../../test/helpers/feature-rules.ts'
 import { anOverlap, AREA_KEY } from '../../../test/helpers/overlaps.ts'
+import { anEntry, anImpactReport } from '../../../test/helpers/impact.ts'
 import { anUrgentFix } from '../../../test/helpers/urgent-fixes.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 import { createAttachmentMetrics, inspectAttachmentJob } from '../attachments.ts'
@@ -173,6 +174,8 @@ interface Scene {
   ruleChangeId: string | null
   /** IMP-6: the pair of the spec with another open one that changes the same feature, when asked for one. */
   overlapId: string | null
+  /** A finished impact report with one rule (IMP-1's routes), when asked for one. */
+  impactReportId: string | null
   /** IMP-5: an urgent fix of the project whose pull request is merged, open or closed, when asked for one. */
   fixId: string | null
   /** SSK-4: the project's copy of A's Specs agent library skill, holding version 1 of 2, when asked for one. */
@@ -189,7 +192,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -217,6 +220,7 @@ async function scene(
       const feature = opts.feature || opts.ruleChange || opts.overlap ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'feature', name: 'checkout', title: 'Checkout' }) : null
       if (feature) await setSpecFeatures(tx, sctx, owner, spec.id, [feature.id])
       const pair = feature && opts.overlap ? await anOverlap(tx, sctx, owner, { projectId: project.id, specId: spec.id, featureId: feature.id, agreedHow: 'We talked.' }) : null
+      const impact = opts.impact ? await anImpactReport(tx, { projectId: project.id, specId: spec.id, askedBy: P.owner.userId, name: 'employees', now: w.clock.now, groups: { rules: [anEntry('Raise is paid')] } }) : null
       const change = feature && opts.ruleChange ? await aRuleChange(tx, sctx, owner, { featureId: feature.id, specId: spec.id, requirementsId: documents.find((d) => d.kind === 'requirements')!.id }) : null
       // queued: no worker runs in this file, so it never reaches a runner
       const agentJob = opts.agentJob
@@ -241,6 +245,7 @@ async function scene(
         ruleId: change?.ruleId ?? null,
         ruleChangeId: change?.changeId ?? null,
         overlapId: pair?.overlapId ?? null,
+        impactReportId: impact,
         fixId: opts.urgentFix ? await anUrgentFix(tx, { projectId: project.id, ownerId: P.owner.userId, text: 'Payments no longer fail', now: sctx.now(), merged: true, state: opts.urgentFix === 'closed' ? 'done' : 'open' }) : null,
         agentJobId: agentJob?.id ?? null,
         threadId: null,
@@ -486,7 +491,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -801,6 +806,7 @@ const MATRIX: Record<string, RouteCase> = {
   // IMP-1: what the spec touches (the rest of its cases: impact/__tests__/impact.integration.ts)
   'specs.impact.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/impact`) },
   'specs.impact.look': { action: 'document.edit', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/impact`, { names: [{ name: 'employees' }] }) },
+  'specs.impact.mark': { action: 'document.edit', ok: 200, fresh: { impact: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/impact/marks`, { reportId: s.impactReportId, keys: [anEntry('Raise is paid').key], mark: 'looked_at' }) },
   'specs.overlaps.list': { action: 'document.read', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/overlaps`) },
   'specs.overlaps.agree': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`, { how: 'Login flow goes first', key: AREA_KEY }) },
   'specs.overlaps.withdraw': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`) },
@@ -1409,7 +1415,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_CONTROL_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_CONTROL_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1497,6 +1503,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_RECOVERY_ROUTES) &&
             // SRC-19's are for the organisation's Owners and Admins (src/knowledge/removal/__tests__/removal.integration.ts)
             !(id in KNOWLEDGE_REMOVAL_ROUTES) &&
+            // RPL-6's have their own role test, with an API token's import (parity-runs.integration.ts)
+            !(id in SPECS_PARITY_RUN_ROUTES) &&
             // RPL-7's have their own role test, with who sees the names (places.integration.ts)
             !(id in SPECS_PLACE_ROUTES) &&
             // RPL-3's have their own role test (transition.integration.ts)

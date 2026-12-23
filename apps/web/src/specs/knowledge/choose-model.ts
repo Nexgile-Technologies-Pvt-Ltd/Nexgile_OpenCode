@@ -111,9 +111,28 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   site: 'specs.knowledge.places.kind.site',
   library: 'specs.knowledge.places.kind.library',
   folder: 'specs.knowledge.places.kind.folder',
+  list: 'specs.knowledge.places.kind.list',
+  pages: 'specs.knowledge.places.kind.pages',
 }
 /** What a place in SharePoint is, in one word. The list of kinds is open. */
 export const placeKindKey = (kind: string): string => (Object.hasOwn(PLACE_KINDS, kind) ? PLACE_KINDS[kind]! : 'specs.knowledge.places.kind.other')
+
+/** What is in a site is opened to see what is in it; a list, or the pages of a site, is only chosen. */
+export const canOpen = (place: KnowledgePlace): boolean => place.kind === 'site' || canLeaveOut(place.kind)
+/** Folders, types and sizes to leave out are there in a library only, not in a list or among the pages of a site. */
+export const canLeaveOut = (kind: string): boolean => kind === 'library' || kind === 'folder'
+
+const HOLDS: Readonly<Record<string, { exact: string; more: string }>> = {
+  list: { exact: 'specs.knowledge.places.holds.rows', more: 'specs.knowledge.places.holds.rowsMore' },
+  pages: { exact: 'specs.knowledge.places.holds.pages', more: 'specs.knowledge.places.holds.pagesMore' },
+}
+/** What a place is, and how much is in it where that is known: "Library", "List, 300 rows", "42 pages". */
+export function placeWords(place: KnowledgePlace, number: (n: number) => string): Words {
+  const words = Object.hasOwn(HOLDS, place.kind) ? HOLDS[place.kind] : undefined
+  if (!words || !place.holds) return { key: placeKindKey(place.kind) }
+  const { count, more } = place.holds
+  return { key: more ? words.more : words.exact, values: { count, number: number(count) } }
+}
 
 const SPACE_REASONS: Readonly<Record<KnowledgePlaceReason, string>> = {
   personal: 'specs.knowledge.choose.space.personal',
@@ -175,13 +194,22 @@ const OVER: Readonly<Record<NonNullable<KnowledgeSourcePreview['limits']['over']
   bytes: 'specs.knowledge.choose.over.bytes',
   storage: 'specs.knowledge.choose.over.storage',
 }
-/** In SharePoint a person can take a smaller folder, or leave more out. */
+/** Of a library in SharePoint a person can take a smaller folder, or leave more out. */
 const OVER_IN_SHAREPOINT: typeof OVER = {
   files: 'specs.knowledge.choose.over.filesFolder',
   bytes: 'specs.knowledge.choose.over.bytesFolder',
   storage: 'specs.knowledge.choose.over.storage',
 }
-export const overKey = (over: NonNullable<KnowledgeSourcePreview['limits']['over']>, choice?: KnowledgeChosen): string => (choice && 'place' in choice ? OVER_IN_SHAREPOINT : OVER)[over]
+/** A list, or the pages of a site, is copied as a whole. */
+const OVER_AS_A_WHOLE: typeof OVER = {
+  files: 'specs.knowledge.choose.over.filesWhole',
+  bytes: 'specs.knowledge.choose.over.bytesWhole',
+  storage: 'specs.knowledge.choose.over.storage',
+}
+export function overKey(over: NonNullable<KnowledgeSourcePreview['limits']['over']>, choice?: KnowledgeChosen): string {
+  if (!choice || !('place' in choice)) return OVER[over]
+  return (canLeaveOut(choice.place.kind) ? OVER_IN_SHAREPOINT : OVER_AS_A_WHOLE)[over]
+}
 
 /** Why the count stopped: the words of a failed sync say what happened, but nothing "was copied before" here. */
 const COUNT_ERRORS: Readonly<Record<string, string>> = {
@@ -194,7 +222,7 @@ const COUNT_ERRORS: Readonly<Record<string, string>> = {
   too_many_files: 'specs.knowledge.choose.failed.tooMany',
 }
 export function countErrorKey(code: string | null, choice?: KnowledgeChosen): string {
-  if (code === 'too_many_files' && choice && 'place' in choice) return 'specs.knowledge.choose.failed.tooManyFolder'
+  if (code === 'too_many_files' && choice && 'place' in choice) return canLeaveOut(choice.place.kind) ? 'specs.knowledge.choose.failed.tooManyFolder' : 'specs.knowledge.choose.failed.tooManyWhole'
   return code !== null && Object.hasOwn(COUNT_ERRORS, code) ? COUNT_ERRORS[code]! : 'specs.knowledge.choose.failed.other'
 }
 

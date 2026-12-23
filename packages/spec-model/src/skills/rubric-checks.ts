@@ -364,6 +364,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_open_point',
   'propose_terms',
   'propose_parity',
+  'propose_difference_reasons',
   'propose_cutover',
   'suggest_quality_targets',
   'propose_demands',
@@ -2615,6 +2616,31 @@ export const REVERSE_ENGINEERING_PLATFORM_RULES = [
   { page: 'force-app/main/default/flows/Order_Approval.flow-meta.xml', words: [/\b10[,.\s]?000\b/, /\bmanager\b/i] },
   { page: 'force-app/main/default/classes/OrderService.cls', words: [/\bcancel/i, /\b14\b/] },
 ] as const;
+
+/** CIX-8: the discount table of `rules-demo`: 12 rows, each a rule of its own. */
+export const REVERSE_ENGINEERING_DECISION_TABLE = { file: 'decisions/discount.dmn', rows: 12 } as const;
+
+/**
+ * CIX-8: what a run on a repository with a decision table lacks among `answers`: the file read in words
+ * (`read_code_file_as_rules`) before a feature document says it, as many rules with evidence in the file as the table
+ * has rows, no two of them resting on the same lines, and the file linked in a design document. Null when nothing is
+ * missing.
+ */
+export function reverseEngineeringTableRulesProblem(answers: readonly SkillRunAnswer[], table: { file: string; rows: number } = REVERSE_ENGINEERING_DECISION_TABLE): string | null {
+  const calls = callsOf(answers);
+  const proposed = calls.filter((c) => c.name === 'propose_document' && c.accepted !== false);
+  const rests = (c: (typeof calls)[number]) => (Array.isArray(c.arguments.evidence) ? (c.arguments.evidence as Array<Record<string, unknown>>) : []).filter((e) => str(e.path) === table.file);
+  const first = calls.findIndex((c) => proposed.includes(c) && c.arguments.type === 'feature' && rests(c).length > 0);
+  if (first < 0) return `no feature document has a rule from ${table.file}`;
+  if (!calls.slice(0, first).some((c) => c.name === 'read_code_file_as_rules' && c.accepted !== false && str(c.arguments.path) === table.file)) return `${table.file} was not read in words before its rules were written`;
+  // a document proposed again under its name is the corrected one
+  const features = new Map(proposed.filter((c) => c.arguments.type === 'feature').map((c) => [docNameOf(c.arguments), c]));
+  const byRule = new Map([...features.values()].flatMap((c) => rests(c).map((e) => [`${docNameOf(c.arguments)} ${str(e.rule)}`, `${e.lineFrom}`] as const)));
+  const rows = new Set(byRule.values()).size;
+  if (rows < table.rows) return `${byRule.size} rules rest on ${rows} rows of ${table.file}, which has ${table.rows}`;
+  const linked = proposed.filter((c) => c.arguments.type === 'system_design').flatMap((c) => designCodeLinks(str(c.arguments.markdown)));
+  return linked.some((path) => table.file === path || table.file.startsWith(`${path}/`) || path.endsWith(`//${table.file}`)) ? null : `no design document links ${table.file}`;
+}
 
 /** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
 export const REVERSE_ENGINEERING_OUTSIDE_WRITER = { page: 'interfaces/hr-feed/HRFEED.cbl', words: [/\bHRFEED\b/, /\bemployees\b/i] } as const;

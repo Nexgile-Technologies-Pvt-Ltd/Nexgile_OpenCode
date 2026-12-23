@@ -1,0 +1,7 @@
+{
+  "name": "Shop rules",
+  "key": "RUL",
+  "description": "A shop that keeps its rules outside its code, in the rules-demo repository: a process in BPMN, a decision table of 12 rows in DMN, and rules of Drools. The project has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "rules-demo"
+}

@@ -483,6 +483,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.guests.updateGrant` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.impact.get` (GET /api/v1/orgs/:orgId/specs/:specId/impact) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
 | `specs.impact.look` (POST /api/v1/orgs/:orgId/specs/:specId/impact) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
+| `specs.impact.mark` (PUT /api/v1/orgs/:orgId/specs/:specId/impact/marks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
 | `specs.imports.apply` (POST /api/v1/orgs/:orgId/spec-imports/:importId/apply) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.imports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.imports.discard` (DELETE /api/v1/orgs/:orgId/spec-imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
@@ -622,6 +623,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.parity.second` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/second) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
 | `specs.parity.undo` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
 | `specs.parity.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
+| `specs.parityRuns.addRule` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/run-rules) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-6 |
+| `specs.parityRuns.changeRule` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/run-rules/:ruleId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-6 |
+| `specs.parityRuns.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/run-decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-6 |
+| `specs.parityRuns.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-6 |
+| `specs.parityRuns.deleteRule` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/run-rules/:ruleId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-6 |
+| `specs.parityRuns.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/runs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-6 |
+| `specs.parityRuns.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-6 |
+| `specs.parityRuns.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/runs) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | RPL-6 |
+| `specs.parityRuns.rows` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/runs/:runId/rows) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-6 |
+| `specs.parityRuns.setGoal` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/run-goal) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-6 |
 | `specs.pastVersions.add` (POST /api/v1/orgs/:orgId/documents/:documentId/past-versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-5 |
 | `specs.pastVersions.confirm` (POST /api/v1/orgs/:orgId/documents/:documentId/past-versions/confirm) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-5 |
 | `specs.pastVersions.fromSource` (POST /api/v1/orgs/:orgId/documents/:documentId/past-versions/from-source) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-5 |
@@ -1174,6 +1185,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.orgTerms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.orgTerms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
+| A request body of `specs.parityRuns.import` | request | 24 MiB | — | 413 `payload_too_large` | RPL-6 |
 | A request body of `specs.phases.approve` | request | 1 MiB | — | 413 `payload_too_large` | SPC-07 |
 | A request body of `specs.quality.create` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
 | A request body of `specs.quality.put` | request | 96 KiB | — | 413 `payload_too_large` | SCP-5 |
@@ -1378,6 +1390,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Areas of a long recovery run | run | 2,000 | — | the files of any more are left out of the plan; dividing one more: 422 `limit_reached` (`details.limit`: `recovery_areas`) | RPO-7 |
 | Files of an area | area | 20 to 300 (100) | — | 400 `validation_failed`; putting two together: 409 `conflict` | RPO-7 |
 | What a long recovery run may cost | run | 1 to 10,000 US dollars | — | 400 `validation_failed` | RPO-7 |
+| Differences in one compared run of a parity plan | run | 100,000 | — | 400 `validation_failed`, `too_many_rows` | RPL-6 |
+| Fields that one compared run names | run | 200 | — | 400 `validation_failed`, `too_many_fields` | RPL-6 |
+| Differences of a compared run | run | 90 days | — | deleted (`specs.parity_runs.sweep`); the numbers of the run stay | RPL-6 |
+| Expected differences of a parity plan | plan | 200 | — | 422 `limit_reached` (`details.limit`: `parity_run_rules`) | RPL-6 |
+| Kinds of differences one parity plan keeps | plan | 5,000 | — | new ones go by their kind (more, less, to zero) and not by their values | RPL-6 |
 | Places of a project (countries, customers or sites) | project | 300 | — | 422 `limit_reached` (`details.limit`: `places`) | RPL-7 |
 | Changes of the states in places that can be taken back | project | 100 | — | the oldest one is no longer kept | RPL-7 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |
@@ -1448,6 +1465,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sources one Draft or Refine names for its requirements | job | 300 | — | the rest are left out | TRC-1 |
 | Areas of a product partly built, partly new that Get started keeps, and the folders of one the home names | project; area | 15; 5 | — | the save answers `invalid_input` and nothing is stored; the other folders are in the saved run | RPL-4 |
 | Folders of new code in `get_code_coverage`; files named for each | call | 50; 10 | — | the ones that wait longest first; `newCode.more` counts the rest | RPO-8 |
+| A file `read_code_file_as_rules` reads; one page of it in words; processes, decisions and rules it lists | call | 5 MiB; 40,000 characters; 300 | — | `too_large`; `next`, a cursor for the next page; `entriesTotal` counts the rest | CIX-8 |
 | Folders or files one `get_code_coverage` call asks the last change of | call | 15 | — | `invalid_input` | RPL-4 |
 | Sources one suggestion or proposed document of an agent names | call | 50 | — | `invalid_input`; nothing is written | TRC-1 |
 | Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all | call | 200; 200,000 | — | `invalid_input`; nothing is written | RUL-1 |
@@ -1581,6 +1599,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sections named of the passages of a file that a search did not show | file of an answer | 20 | — | the others are counted | TRC-8 |
 | Chapters of a long knowledge file that an agent describes in one sentence | agent job | 200, of a file above 100,000 characters, from at most 90,000 characters of it | 1 reading of the file | the others stand in the outline with their headings alone | TRC-8 |
 | Long files an answer names as read in part, and chapters it names of each | answer | 10, 12 | — | the other chapters are counted | TRC-8 |
+| Rows of a SharePoint list that is copied | list | 20,000 | — | the list is left out, with this as its reason; a copy that is here stays as it is | SRC-14 |
+| Rows of a SharePoint list in one file | file | 2,000 | — | the next rows, by their IDs, are another file | SRC-14 |
+| Columns of a SharePoint list that are copied, and of them the ones that look up people, terms or other lists | list | 60 and 12 | — | the file names the ones that are missing | SRC-14 |
+| A value of a SharePoint list | row and column | 10,000 characters | — | the rest is cut, and the value says so | SRC-14 |
 | Passages ranked for one search of Knowledge, for each language it is read in | search | 10,000 | — | only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files | SRC-3.2 |
 | Changes that wait for a Jira, and what it refused, that the page lists | Jira project | 100 each | — | the page says that there are more; all are sent | JSY-2 |
 | How often one field of a ticket is put right that something in Jira changes back | field of a ticket | 5 | 1 hour | the value from Jira stays, and the work item says so | JSY-2 |

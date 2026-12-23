@@ -111,6 +111,7 @@ import {
   CUTOVER_ENTRIES,
   CUTOVER_OUTCOMES,
   CUTOVER_RUN_KINDS,
+  PARITY_RUN_CHANGES,
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   PARITY_LEVELS,
@@ -1407,6 +1408,12 @@ export const AUDIT_ACTIONS = {
     description: 'The transition steps of a parity plan were changed: a step or a kind of record added, changed or deleted, what a step says about features and records, or a spec made from its rules for copying. `steps`: with a moved date also the later steps that moved. The entry holds no name and no rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'set', features: 12, records: 0 },
   },
+  'specs.parity_runs.changed': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(PARITY_RUN_CHANGES), rows: Count.optional(), fresh: Count.optional(), groups: Count.optional() }),
+    description: 'The compared runs of a parity plan were changed: a run came in or was deleted, somebody decided on differences, or changed the expected ones or how many runs without a new difference are wanted. The entry holds counts, no key of a case, field, value or reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'imported', rows: 3000, fresh: 50 },
+  },
   'specs.places.changed': {
     targetType: 'spec_project',
     details: z.strictObject({ project_id: Uuid, change: z.enum(PLACE_CHANGES), places: Count.optional(), features: Count.optional(), cells: Count.optional() }),
@@ -1631,6 +1638,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, spec_id: Uuid, starts: Count, repositories: Count, missing: Count }),
     description: 'The impact report of a spec was worked out: how many places it started from, the repositories whose code graph answered, and the parts that could not be looked at. Written by the job.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', starts: 4, repositories: 1, missing: 0 },
+  },
+  'specs.impact.marked': {
+    targetType: 'spec_impact_report',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, mark: z.enum(['looked_at', 'not_affected', 'none']), entries: Count }),
+    description: 'A person marked entries of an impact report as looked at or as not affected, or took their marks back (`none`): how many. Never the entries or the reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', mark: 'looked_at', entries: 3 },
   },
   'specs.impact.outdated': {
     targetType: 'spec_impact_report',
@@ -2622,7 +2635,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(15),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(15),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,
@@ -3662,6 +3675,19 @@ export const AUDIT_ACTIONS = {
     description: 'DSI-5: whether only frames that are marked ready for development in Figma can become sources in a project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', ready_only: true },
   },
+  // DBR-2: configuration tables (ids and counts; never a table's name, a column or a value).
+  'specs.config_table.imported': {
+    targetType: 'config_table',
+    details: z.strictObject({ project_id: Uuid, table_id: Uuid, version: Count, rows: Count, columns_left_out: Count, columns_kept_with_reason: Count, sources_changed: Count }),
+    description: 'DBR-2: an export of a configuration table was imported (`version` counts the imports of the table). `columns_kept_with_reason`: columns that hold personal data and stay, for which the person gave a reason. `sources_changed`: sources of requirements whose cell has another value now, or is gone.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', version: 2, rows: 24, columns_left_out: 1, columns_kept_with_reason: 0, sources_changed: 1 },
+  },
+  'specs.config_table.removed': {
+    targetType: 'config_table',
+    details: z.strictObject({ project_id: Uuid, table_id: Uuid, sources: Count }),
+    description: 'DBR-2: a configuration table was taken off a project, with its rows. The `sources` that name a cell of it keep the value they rest on.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 3 },
+  },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {
     targetType: 'spec_document',
@@ -4014,7 +4040,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.source_counted': {
     targetType: 'knowledge_source',
     details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, of: Code }),
-    description: 'SRC-4: somebody chose what a new source of a connection shall read, and had it counted: a `space`, a `page` with everything below it, a `label`, a `library` or a `folder`; or `filters`, other filters of a source that is copied already. Nothing is copied before the source is made (`source_created`) or its filters are changed (`source_filters_changed`). No name, title or key is recorded.',
+    description: 'SRC-4: somebody chose what a new source of a connection shall read, and had it counted: a `space`, a `page` with everything below it, a `label`, a `library`, a `folder`, a `list` or the `pages` of a site; or `filters`, other filters of a source that is copied already. Nothing is copied before the source is made (`source_created`) or its filters are changed (`source_filters_changed`). No name, title or key is recorded.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', of: 'space' },
   },
   'specs.knowledge.source_renamed': {

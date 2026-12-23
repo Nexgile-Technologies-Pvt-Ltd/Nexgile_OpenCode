@@ -880,13 +880,13 @@ export const FLAGS = [
   {
     key: 'specs.impact',
     description:
-      "What a spec touches (IMP-1): the report of the code, rules, features, specs and tests that a spec's changes reach, its marks, and its line in the Approve dialog. While off, its routes answer 403 feature_disabled, no report is worked out and none gets old with a push. Reports that are there stay.",
+      "What a spec touches (IMP-1): the report of the code, rules, features, specs and tests that a spec's changes reach, its marks, and its line in the Approve dialog. While off, its routes answer 403 feature_disabled, no report is worked out and none gets old with a push; the rule that the impact must be looked at keeps nobody from approving. Reports and marks that are there stay.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.impact.get', 'specs.impact.look'] },
-    enforcedIn: 'also specs/impact/job.ts and pushes.ts (the jobs), per organisation',
+    gates: { routes: ['specs.impact.get', 'specs.impact.look', 'specs.impact.mark'] },
+    enforcedIn: 'also specs/impact/job.ts and pushes.ts (the jobs), and approvals.ts (nothing is asked of an approval or kept with it), per organisation',
   },
   {
     key: 'specs.rule_evidence',
@@ -898,6 +898,16 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.ruleIds.create', 'specs.sources.codeFiles'] },
     enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update), specs/rule-evidence/jobs.ts and specs/rule-evidence/pushes.ts, per organisation',
+  },
+  {
+    key: 'specs.rule_files',
+    description:
+      "Processes and decision tables in words (CIX-8): the agent's tool read_code_file_as_rules, which reads a BPMN, DMN or Drools file of a connected repository and answers its steps and rows with their lines. While off, the tool is not listed and answers feature_disabled, no prompt names it, and the agent reads such a file as plain text. The search goes on showing these files in words, and evidence that is there stays.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'mcp/tools/read-code-file-as-rules.ts, mcp/tools/index.ts (its listing) and specs/agent-chat/turns.ts (what the prompt says)',
   },
   {
     key: 'specs.rule_certainty',
@@ -1289,6 +1299,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.cutover.create', 'specs.cutover.update', 'specs.cutover.delete', 'specs.cutover.addStep', 'specs.cutover.updateStep', 'specs.cutover.deleteStep', 'specs.cutover.acceptProposal', 'specs.cutover.dropProposal', 'specs.cutover.startRun', 'specs.cutover.act'] },
     enforcedIn: 'the route gates above, specs/cutover/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-cutover.ts',
+  },
+  {
+    key: 'specs.parity_runs',
+    description:
+      'Compared runs of a parity plan (RPL-6): the import of what the old and the new system answered differently, the expected differences and the decisions. While off, everything there is can be read, and nobody imports a run, decides or changes a rule (403 feature_disabled).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.parityRuns.import', 'specs.parityRuns.delete', 'specs.parityRuns.decide', 'specs.parityRuns.addRule', 'specs.parityRuns.changeRule', 'specs.parityRuns.deleteRule', 'specs.parityRuns.setGoal'] },
+    enforcedIn: 'the route gates above and specs/parity/runs/routes.ts (the answers say that nothing may be changed)',
   },
   {
     key: 'specs.places',

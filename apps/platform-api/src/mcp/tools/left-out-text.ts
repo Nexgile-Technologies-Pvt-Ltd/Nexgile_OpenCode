@@ -75,3 +75,14 @@ export function leftOutText(leftOut: { files: number; groups: readonly LeftOutRo
   if (rest > 0) rows.push(`${number(rest)} more in the structured result`)
   return `${number(leftOut.files)} ${leftOut.files === 1 ? 'file is' : 'files are'} not ${verb}: ${rows.join(', ')}.`
 }
+
+/**
+ * The files that are searched as plain text because the reader of their type could not read them (CIX-8), so that the
+ * agent does not take a process or a decision table for read; '' without any.
+ */
+export function asTextText(leftOut: { asText: ReadonlyArray<{ label: string; files: number }> } | null): string {
+  if (!leftOut || leftOut.asText.length === 0) return ''
+  const total = leftOut.asText.reduce((n, r) => n + r.files, 0)
+  const rows = leftOut.asText.map((r) => `${number(r.files)} ${codeSpan(r.label)}`)
+  return `${number(total)} ${total === 1 ? 'file is' : 'files are'} searched as plain text only, because ${total === 1 ? 'it is' : 'they are'} damaged or ${total === 1 ? 'names' : 'name'} other documents: ${rows.join(', ')}. No rule was read in ${total === 1 ? 'it' : 'them'}: say so in your answer.`
+}

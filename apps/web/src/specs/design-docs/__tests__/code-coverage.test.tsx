@@ -18,7 +18,7 @@ const REPO: RepositoryCoverage = {
   files: 1234,
   covered: 456,
   rootFiles: { files: 2, covered: 1 },
-  leftOut: { files: 0, groups: [], manyUnknown: false },
+  leftOut: { files: 0, asText: [], groups: [], manyUnknown: false },
   newlyLeftOut: null,
   documents: 3,
   links: 9,
@@ -116,8 +116,9 @@ describe('the Code coverage panel', () => {
   })
 
   test('what is not counted, by reason, each row with Show files named after it; the note beside the figure (CIX-1)', () => {
-    const leftOut: RepositoryCoverage['leftOut'] = {
+    const leftOut: NonNullable<RepositoryCoverage['leftOut']> = {
       files: 1420,
+      asText: [],
       manyUnknown: true,
       groups: [
         { reason: 'unknown_type', label: '.xyz', files: 1300 },
@@ -150,20 +151,39 @@ describe('the Code coverage panel', () => {
     expect(few).not.toContain('Many files of this repository')
     expect(few).not.toContain('data-left-out-more')
     // what Oracle encoded is said as that, not as a folder of generated files (CIX-4)
-    const encoded = view({ repositories: [{ ...REPO, leftOut: { files: 3, manyUnknown: false, groups: [{ reason: 'generated', label: 'wrapped', files: 3 }] } }] })
+    const encoded = view({ repositories: [{ ...REPO, leftOut: { files: 3, asText: [], manyUnknown: false, groups: [{ reason: 'generated', label: 'wrapped', files: 3 }] } }] })
     expect(encoded).toContain('3 encoded by Oracle (wrapped PL/SQL, not readable)')
     expect(encoded).toContain('aria-label="Show files: 3 encoded by Oracle (wrapped PL/SQL, not readable)"')
     // the configuration of a platform that holds no rule is no folder of a tool and no setting (CIX-7)
-    const metadata = view({ repositories: [{ ...REPO, leftOut: { files: 1240, manyUnknown: false, groups: [{ reason: 'ignored', label: 'metadata', files: 1240 }] } }] })
+    const metadata = view({ repositories: [{ ...REPO, leftOut: { files: 1240, asText: [], manyUnknown: false, groups: [{ reason: 'ignored', label: 'metadata', files: 1240 }] } }] })
     expect(metadata).toContain('1,240 of Salesforce metadata without rules (page layouts, translations, version files)')
     expect(metadata).not.toContain('a tool&#x27;s folder')
     // everything is counted: nothing is said
     expect(view({})).not.toContain('not counted')
   })
 
+  test('files that count but are searched as plain text only are said apart, by type, with Show files (CIX-8)', () => {
+    const asText = [
+      { label: 'BPMN', files: 2 },
+      { label: 'DMN', files: 1 },
+    ]
+    const both = view({ repositories: [{ ...REPO, leftOut: { files: 1, asText, manyUnknown: false, groups: [{ reason: 'lock_file', label: null, files: 1 }] } }] })
+    expect(both).toContain('1 file is not counted:')
+    expect(both).toContain('data-read-as-text="3"')
+    expect(both).toContain('3 files are searched as plain text only')
+    expect(both).toContain('2 BPMN')
+    expect(both).toContain('aria-label="Show files: 1 DMN')
+    // nothing left out: only that sentence
+    const only = view({ repositories: [{ ...REPO, leftOut: { files: 0, asText: asText.slice(1), manyUnknown: false, groups: [] } }] })
+    expect(only).not.toContain('not counted')
+    expect(only).toContain('1 file is searched as plain text only')
+    // and nothing of it without such a file
+    expect(view({})).not.toContain('plain text only')
+  })
+
   test('a repository of only .xyz files: 0 files counted, 40 of unknown type; no percentage and no empty panel (CIX-1)', () => {
     const html = view({
-      repositories: [{ ...REPO, files: 0, covered: 0, documents: 0, folders: [], uncovered: [], rootFiles: { files: 0, covered: 0 }, leftOut: { files: 40, manyUnknown: true, groups: [{ reason: 'unknown_type', label: '.xyz', files: 40 }] } }],
+      repositories: [{ ...REPO, files: 0, covered: 0, documents: 0, folders: [], uncovered: [], rootFiles: { files: 0, covered: 0 }, leftOut: { files: 40, asText: [], manyUnknown: true, groups: [{ reason: 'unknown_type', label: '.xyz', files: 40 }] } }],
       totals: { files: 0, covered: 0, documents: 0 },
     })
     expect(html).toContain('0 files counted, 40 of unknown type.')

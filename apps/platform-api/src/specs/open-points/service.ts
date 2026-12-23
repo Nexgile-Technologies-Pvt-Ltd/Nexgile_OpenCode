@@ -136,7 +136,7 @@ function requireDue(dueOn: string | null | undefined, now: number): void {
 // ---- sides ----
 
 export interface CheckedSide {
-  side: Omit<CheckedSource, 'kind' | 'code'> & { kind: OpenPointSideKind; documentId: string | null }
+  side: Omit<CheckedSource, 'kind' | 'code' | 'cell'> & { kind: OpenPointSideKind; documentId: string | null }
   datedOn: string | null
   passage: Passage
 }
@@ -269,6 +269,7 @@ export const statementOf = (point: Pick<OpenPointRow, 'number' | 'decision'>): C
   headingPath: [],
   quote: cut(oneLine(point.decision ?? ''), REQUIREMENT_SOURCE_LIMITS.quoteChars),
   code: null,
+  cell: null,
 })
 const pointAsSource = (point: Pick<OpenPointRow, 'number'>): CheckedSource => ({ ...statementOf({ number: point.number, decision: null }), kind: 'open_point', quote: null })
 

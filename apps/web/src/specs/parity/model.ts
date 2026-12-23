@@ -15,9 +15,11 @@ export interface ParityQuery {
   q: string
   /** The feature that is open, by its item. */
   item: string | null
-  /** RPL-3: the transition steps instead of the list. */
-  view: 'steps' | null
+  /** The transition steps (RPL-3) or the compared runs (RPL-6) instead of the list. */
+  view: ParityView | null
 }
+export const PARITY_VIEWS = ['steps', 'runs'] as const
+export type ParityView = (typeof PARITY_VIEWS)[number]
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const idOf = (value: string | null) => (value && UUID.test(value) ? value.toLowerCase() : null)
@@ -33,7 +35,7 @@ export function readParityQuery(search: string): ParityQuery {
     show: oneOf(PARITY_SHOWS, params.get('show')),
     q: (params.get('q') ?? '').slice(0, SEARCH_CHARS),
     item: idOf(params.get('item')),
-    view: params.get('view') === 'steps' ? 'steps' : null,
+    view: oneOf(PARITY_VIEWS, params.get('view')),
   }
 }
 

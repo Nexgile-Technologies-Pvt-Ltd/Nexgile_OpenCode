@@ -20,6 +20,9 @@
  *   `view_knowledge_image`, calls it, and the tool's answer reaches the model's next request (its name, pixels, size
  *   and the uploader's description; the scripted model is a custom endpoint, which takes no images, so the request
  *   holds no image and says it was not shown). With a real model (`realModel`), the answer describes the screen.
+ * - CIX-8: "How many discounts does the decision table have?" with a repository connected that holds a DMN table of twelve
+ *   rows: the chat is offered `read_code_file_as_rules`, reads the table in words and lists its twelve rules, each with
+ *   its lines of the file. A diagram that names an outside address is refused, in words the model reads.
  *
  * - EDT-1.2: a scripted turn suggests in three documents (and comments in one) through the chat's tools. The chat's
  *   **Agent changes** box lists the three with their counts; each document's link opens it with its Suggestions panel
@@ -493,6 +496,48 @@ test.describe('Ask the agent with runner containers', () => {
     expect(calls.some(name => name.endsWith('view_knowledge_image')), `tool calls: ${calls.join(', ')}`).toBe(true)
     expect(stored.text.toLowerCase()).toMatch(/pay now|card number/)
     console.log(`[kb-1] real model ${realModel.provider} ${realModel.upstreamModel}: ${stored.status}, tool calls ${calls.join(', ')}; answer: ${stored.text.slice(0, 300).replace(/\s+/g, ' ')}`)
+  })
+
+  test('CIX-8: asked for the discounts of a decision table, the chat reads it in words and lists its twelve rules; a diagram that names an address is refused', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+    test.setTimeout(480_000)
+    const question = 'List the discounts of the decision table in decisions/discount.dmn.'
+    const files = ['decisions/discount.dmn', 'imported/partner.bpmn']
+    let project = ''
+    let results: string[] = []
+    const model = await scriptedModel(body => {
+      if (!JSON.stringify(body?.messages ?? []).includes(question)) return undefined
+      const read = offeredToolName(body, /read_code_file_as_rules$/)
+      if (!read) return { content: 'read_code_file_as_rules was not offered.' }
+      results = toolResultTexts(body)
+      const path = files[results.length]
+      if (path) return { toolCalls: [{ name: read, arguments: { project, path } }] }
+      const rules = [...results[0]!.matchAll(/^([\d-]+) rule: (.+)$/gm)]
+      return { content: [`The table has ${rules.length} rules:`, '', ...rules.map(([, lines, text]) => `- Lines ${lines}: ${text!.replaceAll('|', '/')}`)].join('\n') }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+    allowNetworkChanges(team, consoleGuard)
+    await shareConnection(team, model)
+    const target: EditorSpec = await editorSpec(team, { [VIEWER]: 'viewer' }, 'KD')
+    project = target.project.key
+    await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+    const desk = (await fakeGithub.installApp(team.org, { repositories: ['rules-demo'] })).repositories[0]!
+    await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: target.project.id }, body: { gitRepositoryId: desk.id } })
+
+    // a Viewer may ask: the tool only reads
+    const viewer = team.people[VIEWER]!.page
+    await openDocument(viewer, team, target, 'requirements')
+    await chatTab(viewer).click()
+    await ask(viewer, question)
+    await expect(answer(viewer)).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+    await expect(answer(viewer)).toContainText('The table has 12 rules:')
+    await expect(answer(viewer).locator('li')).toHaveCount(12)
+    await expect(answer(viewer).locator('li').nth(10)).toContainText('17.5')
+    await expect(answer(viewer).locator('li').nth(10)).toContainText('Framework contract')
+    expect(results[0]).toContain('is a DMN file: 1 decision, 12 rules.')
+    expect(results[1]).toContain('it declares a document type (DOCTYPE), which can name other files and addresses, so nothing of it was read')
+    expect(results[1]).not.toContain('attacker.test')
+    await answer(viewer).screenshot({ path: test.info().outputPath('chat-decision-table.png') })
   })
 
   test('EDT-1.2: the Agent changes box lists the three documents a turn suggested in, links each filtered to the chat, follows a decision made in a document, and decides after a confirmation', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {

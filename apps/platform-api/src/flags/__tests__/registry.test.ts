@@ -97,6 +97,7 @@ describe('the registry', () => {
       // IMP-1: what a spec touches
       'specs.impact.get': 'specs.impact',
       'specs.impact.look': 'specs.impact',
+      'specs.impact.mark': 'specs.impact',
       // IMP-6: open specs that change the same
       'specs.overlaps.list': 'specs.overlaps',
       'specs.overlaps.agree': 'specs.overlaps',
@@ -334,6 +335,13 @@ describe('the registry', () => {
       'specs.cutover.dropProposal': 'specs.cutover',
       'specs.cutover.startRun': 'specs.cutover',
       'specs.cutover.act': 'specs.cutover',
+      'specs.parityRuns.import': 'specs.parity_runs',
+      'specs.parityRuns.delete': 'specs.parity_runs',
+      'specs.parityRuns.decide': 'specs.parity_runs',
+      'specs.parityRuns.addRule': 'specs.parity_runs',
+      'specs.parityRuns.changeRule': 'specs.parity_runs',
+      'specs.parityRuns.deleteRule': 'specs.parity_runs',
+      'specs.parityRuns.setGoal': 'specs.parity_runs',
       'specs.places.add': 'specs.places',
       'specs.places.change': 'specs.places',
       'specs.places.rename': 'specs.places',

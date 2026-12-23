@@ -28,8 +28,8 @@
  * - REG-2: files that another one replaces (copies/store.ts) come after all the others for a person, each with the file
  *   that counts. An agent gets the files that count alone (`searchCounting`), and how many others would have been there.
  * - TRC-3: so do withdrawn files, before the replaced ones, each with since when and why; an agent gets them when it asks.
- * - Each snippet is at most `maxChars / limit` characters and passes `redactSecretsInText` before it leaves, a second
- *   guard after the ingest's secret check.
+ * - Each snippet is at most `maxChars / limit` characters, of a table the rows that were asked for (`snippet.ts`), and
+ *   passes `redactSecretsInText` before it leaves, a second guard after the ingest's secret check.
  */
 import type { OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -54,6 +54,7 @@ import { hasWithdrawn, withdrawnOf } from './withdrawals/store.ts'
 import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
 import { readingReportsOf } from './report-store.ts'
+import { snippetOf } from './snippet.ts'
 
 export type { KnowledgeHit }
 
@@ -123,16 +124,6 @@ export interface RetrieverOptions {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** `text` cut to at most `max` characters, at a space when there is one near the end, with an ellipsis. */
-export function cutSnippet(text: string, max: number): string {
-  const flat = text.trim()
-  if (flat.length <= max) return flat
-  if (max <= 1) return flat.slice(0, Math.max(0, max))
-  const room = flat.slice(0, max - 1)
-  const space = room.lastIndexOf(' ')
-  return `${space > room.length * 0.6 ? room.slice(0, space) : room}…`
-}
 
 interface HitRow {
   fileId: string
@@ -287,7 +278,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       projectId: r.projectId,
       folderPath: folders.get(r.fileId) ?? [],
       headingPath: r.headingPath,
-      snippet: redactSecretsInText(cutSnippet(unbreakTags(r.text), each)),
+      snippet: redactSecretsInText(snippetOf(unbreakTags(r.text), each, query)),
       score: Number(r.score),
       ...(r.match ? { match: r.match } : {}),
       ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),

@@ -35,7 +35,7 @@ import { RULE_CERTAINTY_FLAG } from '../../specs/rule-certainty.ts'
 import { codeSpan } from './code-span.ts'
 import { defineSpecsTool } from './define.ts'
 import { indexedFiles, indexedPartText } from './indexed-part-text.ts'
-import { leftOutText } from './left-out-text.ts'
+import { asTextText, leftOutText } from './left-out-text.ts'
 import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 /** Folder lines in the text answer at most (the structured result has every row). */
@@ -85,6 +85,8 @@ export function coverageText(projectKey: string, coverage: CodeCoverage, url?: s
     out.push(`- ${r.fullName} (${r.defaultBranch ?? 'default branch'}${at}): ${counts}.${r.truncated ? ' Only part of the repository was listed: these are the files of that part.' : ''}`)
     const left = leftOutText(r.leftOut, 'counted')
     if (left) out.push(`  ${left}`)
+    const asText = asTextText(r.leftOut)
+    if (asText) out.push(`  ${asText}`)
     if (r.partlyIndexed) out.push(`  The code search holds ${indexedFiles(r.partlyIndexed)} of it. ${indexedPartText(r.partlyIndexed)}`)
     const submodules = submodulesText(r.submodules ?? [], codeSpan)
     if (submodules) out.push(`  ${submodules}`)

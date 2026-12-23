@@ -87,6 +87,8 @@ export type SpecsLimitName =
   | 'places'
   // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
   | 'transition_steps'
+  // RPL-6: the expected differences of a plan (`PARITY_RUN_LIMITS`)
+  | 'parity_run_rules'
   | 'transition_records'
   | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
