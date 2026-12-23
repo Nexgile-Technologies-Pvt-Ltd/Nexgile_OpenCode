@@ -67,6 +67,11 @@ describe('Microsoft', () => {
     library.addShortcut('Rules/Elsewhere')
     show('notebook', await get(`/drives/${library.id}/items/${library.idOf('Rules/Notes')}?$select=id,package`))
     show('shortcut', await get(`/drives/${library.id}/items/${library.idOf('Rules/Elsewhere')}?$select=id,remoteItem`))
+    const put = async (path: string): Promise<any> => (await server.ask(`${GRAPH}/drives/${library.id}${path}`, { method: 'PUT', headers: { ...headers, 'content-type': 'text/plain' }, body: 'new' })).json()
+    library.addFile('Rules/Published.pdf', 'old')
+    show('uploaded', await put(`/items/${library.idOf('Rules/Published.pdf')}/content`))
+    show('nameTaken', await put(`/items/${library.idOf('Rules')}:/Published.pdf:/content?@microsoft.graph.conflictBehavior=fail`))
+    library.remove('Rules/Published.pdf')
     show('publication', await get(`/drives/${library.id}/items/${library.idOf('Rules/Refunds.docx')}?$select=id,publication`))
   })
 
@@ -139,6 +144,12 @@ for (const product of ['cloud', 'datacenter'] as const) {
     const root = product === 'cloud' ? `https://api.atlassian.com/ex/confluence/${wiki.cloudId}/wiki` : wiki.address
     let server: SourceServer
     const get = async (path: string): Promise<any> => (await server.ask(`${root}${path}`, { headers: { authorization: 'Bearer made-up-token' } })).json()
+    const attach = async (method: 'PUT' | 'POST'): Promise<any> => {
+      const body = new FormData()
+      body.set('file', new Blob(['a picture'], { type: 'image/png' }), 'diagram.png')
+      body.set('minorEdit', 'true')
+      return (await server.ask(`${root}/rest/api/content/${page}/child/attachment`, { method, headers: { authorization: 'Bearer writes', 'x-atlassian-token': 'nocheck' }, body })).json()
+    }
 
     beforeAll(async () => {
       server = await serveSources([wiki])
@@ -174,11 +185,19 @@ for (const product of ['cloud', 'datacenter'] as const) {
         show('currentUser', await get('/rest/api/user/current'))
         show('groupMembers', await get(`/rest/api/group/${team.id}/membersByGroupId`))
         const post = async (address: string, token: string, body: object): Promise<any> => (await server.ask(address, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
+        show('spaceOperations', await get(`/api/v2/spaces/${space.id}/operations`))
         show('people', await post(`${root}/api/v2/users-bulk`, 'made-up-token', { accountIds: [mia.accountId] }))
         wiki.organisationKey('made-up-key', { scopes: ['read:directories:admin'] })
         const admin = 'https://api.atlassian.com/admin'
         show('organisations', await (await server.ask(`${admin}/v1/orgs`, { headers: { authorization: 'Bearer made-up-key' } })).json())
         show('directoryPeople', await post(`${admin}/v2/orgs/${wiki.organisationId}/directories/-/users/search`, 'made-up-key', { limit: 1 }))
+      })
+
+      test('a file that is attached', async () => {
+        wiki.token('writes', { account: wiki.person('Writer', 'writer@fabrikam.test', { editor: true }), scopes: ['read:content-details:confluence', 'write:attachment:confluence'] })
+        wiki.restrict(page, null)
+        wiki.spaceReaders('RULES', [{ anonymous: true }])
+        show('attached', await attach('PUT'))
       })
 
       test('errors', async () => show('errorV2', await get('/api/v2/pages/1')))
@@ -188,6 +207,7 @@ for (const product of ['cloud', 'datacenter'] as const) {
       test('spaces, pages and attachments', async () => {
         wiki.space('SALES', 'Sales')
         show('spaces', await get('/rest/api/space?limit=1'))
+        show('spacesWithHomepage', await get('/rest/api/space?limit=1&expand=homepage'))
         show('pages', await get('/rest/api/content?spaceKey=RULES'))
         show('page', await get(`/rest/api/content/${page}?expand=space,version,ancestors,body.storage`))
         show('attachments', await get(`/rest/api/content/${page}/child/attachment`))
@@ -200,6 +220,13 @@ for (const product of ['cloud', 'datacenter'] as const) {
         wiki.restrict(page, [{ person: mia }, { group: team }])
         show('restriction', await get(`/rest/api/content/${page}/restriction/byOperation/read?expand=restrictions.user,restrictions.group`))
         show('activePeople', await get('/rest/api/admin/users/list/active'))
+      })
+
+      test('a file that is attached', async () => {
+        wiki.token('writes', { account: wiki.person('Writer', 'writer@fabrikam.test', { editor: true }) })
+        wiki.restrict(page, null)
+        wiki.spaceReaders('RULES', [{ anonymous: true }])
+        show('attached', await attach('POST'))
       })
 
       test('errors', async () => show('error', await get('/rest/api/content/1')))

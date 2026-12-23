@@ -17,7 +17,7 @@ import { formatDate, formatShortDateTime } from '../format'
 import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasPlaces, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, RIGHT_KEYS, shortPlaceName, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 
-const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
+export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
 
 // ── a connection ─────────────────────────────────────────────────────────────
 
@@ -38,7 +38,7 @@ export interface ConnectionCardProps {
   onAction(action: CardAction): void
 }
 
-const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> = {
+export const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> = {
   ok: 'bg-success-tint text-success',
   failing: 'bg-destructive-tint text-destructive',
   expired: 'bg-destructive-tint text-destructive',
@@ -137,7 +137,7 @@ export function KindAndAddress({ connection: c }: { connection: Pick<KnowledgeCo
   return <>{t(KIND_KEYS[c.kind])}{address && <><span aria-hidden="true"> · </span><span className="[overflow-wrap:anywhere]" data-connection-address="">{address}</span></>}</>
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-caption text-secondary">{label}</dt>
@@ -173,7 +173,7 @@ function PlaceAccess({ kind, place }: { kind: KnowledgeConnectionKind; place: Kn
 }
 
 /** One thing the check found, in words; the tone is also said by the icon's place in front of them. */
-function Finding({ tone, name, children }: { tone: 'error' | 'warning'; name: string; children: ReactNode }) {
+export function Finding({ tone, name, children }: { tone: 'error' | 'warning'; name: string; children: ReactNode }) {
   const Icon = tone === 'error' ? CircleAlert : TriangleAlert
   return (
     <div
@@ -227,14 +227,21 @@ export function ExcessQuestion({ kind, excess }: { kind: KnowledgeConnectionKind
 
 // ── what the administrator gives ─────────────────────────────────────────────
 
-/** Each right with why it is needed, and the guide to send. `origin`: the address the copied link starts with. */
-export function RightsExplained({ kind, origin }: { kind: KnowledgeConnectionKind; origin: string }) {
+/** Each right a connection reads with, and why it is needed. */
+function readingRights(kind: KnowledgeConnectionKind): Array<readonly [string, string]> {
+  const placeRight = KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]
+  return [...KNOWLEDGE_CONNECTION_RIGHTS[kind].map(right => [right, RIGHT_KEYS[right]] as const), [placeRight, PLACE_RIGHT_KEYS[placeRight]]]
+}
+
+/**
+ * Each right with why it is needed, and the guide to send. `origin`: the address the copied link starts with. `rights` and
+ * `section`: other ones than for reading, and the heading of the guide that says how to give them (SRC-17).
+ */
+export function RightsExplained({ kind, origin, rights = readingRights(kind), section }: { kind: KnowledgeConnectionKind; origin: string; rights?: ReadonlyArray<readonly [string, string]>; section?: string }) {
   const { t } = useTranslation()
   const id = useId()
   const [copied, setCopied] = useState<boolean | null>(null)
-  const path = guidePath(CONNECTION_GUIDES[kind])
-  const placeRight = KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]
-  const rights: Array<[string, string]> = [...KNOWLEDGE_CONNECTION_RIGHTS[kind].map((right): [string, string] => [right, RIGHT_KEYS[right]]), [placeRight, PLACE_RIGHT_KEYS[placeRight]]]
+  const path = `${guidePath(CONNECTION_GUIDES[kind])}${section ? `#${section}` : ''}`
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 rounded-md border border-border bg-sunken p-3 text-label-sm" data-connection-rights={kind}>
       <h3 id={id} className="font-semibold">{t('web.settings.connections.rightsTitle')}</h3>

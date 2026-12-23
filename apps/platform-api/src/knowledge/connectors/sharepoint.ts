@@ -40,6 +40,7 @@ import {
 import { GRAPH, PAGE_TIMEOUT_MS, part, wentWhere, type GraphCalls } from './graph-calls.ts'
 import { chosenList, countLists, LIST, listReader, listSettingsOf, type Holds } from './sharepoint-lists.ts'
 import { countPages, pagesReader, pagesSettingsOf } from './sharepoint-pages.ts'
+import { pagesOfOurs, systemOf } from '../../specs/publishing/store.ts'
 import { sharePointVersions } from './versions.ts'
 import { dayOfColumn, type SourceDays } from '../validity/source-days.ts'
 
@@ -346,10 +347,17 @@ export class SharePointConnector implements KnowledgeConnector {
     // Whoever takes a site from the connection ends the reading of it, whatever the app may still open
     if (!siteId || !library.site(siteId)) throw new ConnectorError('unauthorized')
     if (list) return listReader(library, list)
-    return pages ? pagesReader(library, pages) : this.reader(library, place!)
+    return pages ? pagesReader(library, pages) : this.reader(library, place!, (lines) => this.withoutOurs(source.orgId, place!.driveId, lines))
   }
 
-  private reader(library: Library, { siteId, driveId, rootId }: SharePointSettings): SourceReader {
+  /** The files that we published in the library (SRC-17) are none of the source's: their text is ours already. */
+  private async withoutOurs(orgId: string, driveId: string, lines: SourceChange[]): Promise<SourceChange[]> {
+    const ids = lines.flatMap((l) => ('gone' in l || 'folder' in l ? [] : [l.externalId]))
+    const ours = await this.deps.db.withOrg(orgId, (tx) => pagesOfOurs(tx, systemOf.library(driveId), ids), { name: 'knowledge.sharepoint.ours' })
+    return ours.size === 0 ? lines : lines.map((l) => (ours.has(l.externalId) ? { externalId: l.externalId, gone: true } : l))
+  }
+
+  private reader(library: Library, { siteId, driveId, rootId }: SharePointSettings, withoutOurs: (lines: SourceChange[]) => Promise<SourceChange[]>): SourceReader {
     const drive = `/drives/${part(driveId)}`
     const itemAt = (id: string) => `${drive}/items/${part(id)}`
     let worked = false
@@ -363,7 +371,7 @@ export class SharePointConnector implements KnowledgeConnector {
         if (!next?.startsWith(`${GRAPH}/`)) throw new ConnectorError('unavailable')
         if (!worked) await library.works(siteId)
         worked = true
-        const items = listOf(page.value).flatMap((item) => linesOf(item, library.columns))
+        const items = await withoutOurs(listOf(page.value).flatMap((item) => linesOf(item, library.columns)))
         // The list has the top folder in it; that it does is not promised
         if (marker === null) items.unshift({ externalId: rootId, folder: true, name: '-', parentId: null })
         return { items, marker: next, more: more !== null }

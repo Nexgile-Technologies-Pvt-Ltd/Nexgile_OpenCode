@@ -103,6 +103,21 @@ describe('a library', () => {
     expect(served()).toHaveLength(1)
   })
 
+  test('a PDF that we published there (SRC-17) is not copied back, also not when it changes; the files beside it are', async () => {
+    library.addFile('Specs/Pay - Requirements.pdf', '%PDF-1.7 ours')
+    library.addFile('Specs/Notes.md', 'notes')
+    const ours = library.idOf('Specs/Pay - Requirements.pdf')
+    await w.t.admin`insert into published_pages (id, org_id, system, external_id, title) values (${Bun.randomUUIDv7()}, ${A}, ${`sharepoint:${library.id}`}, ${ours}, 'Pay - Requirements.pdf')`
+    const id = await librarySource()
+    expect((await sync(id, o())).run).toMatchObject({ state: 'done', listed: 1, added: 1, left_out: 0 })
+    expect(await places(id)).toEqual(['Specs/Notes.md'])
+    library.change('Specs/Pay - Requirements.pdf', '%PDF-1.7 ours, version 2')
+    library.change('Specs/Notes.md', 'notes 2')
+    expect(await again(id)).toMatchObject({ kind: 'changes', state: 'done', listed: 1, withdrawn: 0 })
+    expect(await places(id)).toEqual(['Specs/Notes.md'])
+    expect(await notCopied(id)).toEqual([])
+  })
+
   test('a person’s OneDrive for work', async () => {
     const mine = graph.site('/personal/mia_fabrikam_test', 'Mia Member')
     mine.grant(APP, 'read')
