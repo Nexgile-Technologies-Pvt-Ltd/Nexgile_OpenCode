@@ -82,6 +82,7 @@ export const FLAG_KEYS = [
   'specs.agent_job_sources',
   'specs.feature_updates',
   'specs.rule_states',
+  'specs.overlaps',
   'specs.rule_evidence',
   'specs.rule_certainty',
   'specs.urgent_fixes',

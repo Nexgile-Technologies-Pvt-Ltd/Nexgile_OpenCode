@@ -275,9 +275,11 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   projectRequests: 'specs',
   guests: 'specs',
   handover: 'specs',
-  // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5).
+  // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
+  // specs that change the same, IMP-6).
   security: 'specs',
   urgentFixes: 'specs',
+  overlaps: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).
   leftOut: 'specs',
   // CIX-5: the folders of a repository that are not its own code (project settings, the Design page's note).

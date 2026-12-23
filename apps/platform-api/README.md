@@ -1167,6 +1167,30 @@ unlinked items leaving, rights per role, a share only, another organisation, sig
 off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's
 `src/specs/features/__tests__/connected.test.tsx` and `e2e/specs/specs-feature-connected.e2e.ts`.
 
+### Open specs that change the same (IMP-6)
+
+`src/specs/overlaps/`, migration `0231_spec_overlaps.sql`, guide [docs/specs/overlaps.md](../../docs/specs/overlaps.md),
+kill switch `specs.overlaps`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /specs/:specId/overlaps` | `specs.overlaps.list` | `specs.document.read` |
+| `PUT /specs/:specId/overlaps/:overlapId/agreement` `{ how, key }` | `specs.overlaps.agree` | `specs.document.edit` |
+| `DELETE /specs/:specId/overlaps/:overlapId/agreement` | `specs.overlaps.withdraw` | `specs.document.edit` |
+
+- **Finding** (`job.ts`): the subscriber `overlaps` of `onSpecsActivity` runs after a change of a spec's rule links, features,
+  documents or state, and after a repository is connected or disconnected. It reads the files of the design again
+  (`files.ts`, `filesOfDesign` of `@nexgile/spec-model/spec-overlaps`), compares the spec with every other one in three
+  queries, and adds a row to `spec_overlaps` for each pair it finds the first time. The jobs of an organisation take an
+  advisory lock, so two changes at once tell of a pair once.
+- **Reading** (`store.ts`): what a pair shares, whether both are open (`specRuleState`) and the verdict on two wordings
+  (`compareRuleChanges`) are worked out for each answer, so nothing has to be taken back when a spec is finished or a link
+  is removed. At most 50 pairs are listed, conflicts nobody agreed on first.
+- **Telling** (`people.ts`): `specs.overlap.conflict`, `.area` (in the app only), `.reworded`, once for each pair, and
+  `.asked` to the managers of a project whose spec an author may not see. A notice names the recipient's own spec only.
+- **Agreeing** (`service.ts`): `key` is a digest of the shared rules' wordings; 409 `conflict` with `details.reason`
+  `wording_changed` when it is not the one the server has; 403 for somebody who may not see the other spec.
+
 ## System design documents
 
 `src/specs/design-docs/` and `project-docs.ts` (SPC-09): a project's documents about its system as a whole, one

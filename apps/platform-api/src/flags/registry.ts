@@ -736,6 +736,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
   },
   {
+    key: 'specs.overlaps',
+    description:
+      'Open specs that change the same (IMP-6): the line on top of a spec that names the other open specs with the same rule, feature or file, the notices to their authors, and We have agreed. While off, its routes answer 403 feature_disabled, the pages show no line, the Approve dialog names no conflict and nothing is looked for. What was agreed stays; the pairs of a spec are looked for again with its next change once it is back on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.overlaps.list', 'specs.overlaps.agree', 'specs.overlaps.withdraw'] },
+    enforcedIn: 'also specs/overlaps/job.ts (the subscriber after a change), per organisation',
+  },
+  {
     key: 'specs.rule_evidence',
     description:
       'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, evidence that waits for a host is not checked, and a push is not followed. Ids and evidence that are there stay, are shown and are exported.',

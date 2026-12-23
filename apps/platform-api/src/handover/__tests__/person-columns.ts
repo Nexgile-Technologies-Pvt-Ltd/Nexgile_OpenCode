@@ -119,6 +119,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_feature_links.created_by',
     'spec_imports.created_by',
     'spec_migration_rehearsals.created_by',
+    'spec_overlaps.agreed_by',
     'spec_past_versions.asked_by',
     'spec_past_versions.taken_over_by',
     'spec_phase_approvals.user_id',

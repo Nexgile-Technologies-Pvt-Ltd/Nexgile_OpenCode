@@ -14,7 +14,7 @@
  * Pure: no filesystem access.
  */
 import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage, type VagueKind } from './ears-languages.ts';
-import { lintEarsRequirements, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
+import { lintEarsRequirements, parseEarsStatement, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
 import type { QualityTopic } from './quality-catalogue.ts';
 import { isQualityTitle, qualityTopicOfVague } from './quality-note.ts';
 
@@ -321,6 +321,45 @@ export function inconsistencyPairs(prepared: readonly PreparedCriterion[], optio
   return out;
 }
 
+/** What two criteria say about each other: the same words, SHALL against SHALL NOT, two limits for one behaviour, or almost the same. */
+export type CriteriaRelation = 'same' | 'contradiction' | 'limits' | 'merge';
+
+interface JudgedCriterion {
+  criterion: Pick<AcceptanceCriterion, 'text' | 'ears' | 'quality'>;
+  prepared: PreparedCriterion;
+}
+
+function judgePair(a: JudgedCriterion, b: JudgedCriterion, documentLanguage: SpecLanguage): CriteriaRelation | null {
+  const pa = a.prepared;
+  const pb = b.prepared;
+  if (pa.text && pa.text === pb.text) return 'same';
+  if (!pa.ears || !pb.ears) return null;
+  const sameCondition = pa.conditionKey === pb.conditionKey;
+  const looseCondition = sameCondition || jaccardOfSets(pa.condition, pb.condition) >= LOOSE_CONDITION;
+  if (!looseCondition) return null;
+  const overlap = jaccardOfSets(pa.response, pb.response);
+  if (pa.negative !== pb.negative && overlap >= 0.6) return 'contradiction';
+  const clash = pa.quantities.some((x) => pb.quantities.some((y) => y.unit === x.unit && y.value !== x.value));
+  // SCP-5: "95 of 100 within 800 ms" and "99 of 100 within 2 s" are two targets, not two limits for one behaviour
+  if (clash && a.criterion.quality && b.criterion.quality && otherNumbers(a.criterion.text, documentLanguage) !== otherNumbers(b.criterion.text, documentLanguage)) return null;
+  if (clash && overlap >= 0.4) return 'limits';
+  return overlap >= 0.85 && sameCondition ? 'merge' : null;
+}
+
+/**
+ * What two criteria of different documents say about each other (IMP-6), judged as two of one document are; null: neither
+ * the same nor a contradiction. Each is read in `language`, or in English when it is no EARS sentence of that language.
+ */
+export function compareCriteria(a: string, b: string, language: SpecLanguage = 'en'): CriteriaRelation | null {
+  const read = (text: string): JudgedCriterion => {
+    const own = parseEarsStatement(text, language);
+    const english = !own && language !== 'en' ? parseEarsStatement(text) : null;
+    const criterion: AcceptanceCriterion = { id: '', text, line: 0, ears: own ?? english, ...(english ? { language: 'en' } : {}) };
+    return { criterion, prepared: prepareCriterion(criterion, language) };
+  };
+  return judgePair(read(a), read(b), language);
+}
+
 // ---------------------------------------------------------------------------
 // Analysis
 // ---------------------------------------------------------------------------
@@ -445,16 +484,10 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
     const pa = prepared[i]!;
     const pb = prepared[j]!;
     const reqId = allCriteria[i]!.req.id === allCriteria[j]!.req.id ? allCriteria[i]!.req.id : undefined;
-    if (pa.text && pa.text === pb.text) {
+    const relation = judgePair({ criterion: a, prepared: pa }, { criterion: b, prepared: pb }, documentLanguage);
+    if (relation === 'same') {
       add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} say the same thing.` });
-      continue;
-    }
-    if (!a.ears || !b.ears) continue;
-    const sameCondition = pa.conditionKey === pb.conditionKey;
-    const looseCondition = sameCondition || jaccardOfSets(pa.condition, pb.condition) >= LOOSE_CONDITION;
-    if (!looseCondition) continue;
-    const overlap = jaccardOfSets(pa.response, pb.response);
-    if (a.ears.negative !== b.ears.negative && overlap >= 0.6) {
+    } else if (relation === 'contradiction') {
       const { shall, shallNot } = EARS_LANGUAGES[b.language ?? documentLanguage].keywords;
       add({
         category: 'inconsistency',
@@ -462,16 +495,9 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         requirementId: reqId,
         criterionId: b.id,
         line: b.line,
-        message: `Criteria ${a.id} and ${b.id} contradict each other: under the same condition one says ${shall[0]} and the other ${shallNot} "${b.ears.response}".`,
+        message: `Criteria ${a.id} and ${b.id} contradict each other: under the same condition one says ${shall[0]} and the other ${shallNot} "${b.ears!.response}".`,
       });
-      continue;
-    }
-    const qa = pa.quantities;
-    const qb = pb.quantities;
-    const clash = qa.find((x) => qb.some((y) => y.unit === x.unit && y.value !== x.value));
-    // SCP-5: "95 of 100 within 800 ms" and "99 of 100 within 2 s" are two targets, not two limits for one behaviour
-    if (clash && a.quality && b.quality && otherNumbers(a.text, documentLanguage) !== otherNumbers(b.text, documentLanguage)) continue;
-    if (clash && overlap >= 0.4) {
+    } else if (relation === 'limits') {
       add({
         category: 'inconsistency',
         severity: 'error',
@@ -481,9 +507,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         message: `Criteria ${a.id} and ${b.id} give different limits for the same behaviour.`,
         suggestion: 'keep one value',
       });
-      continue;
-    }
-    if (overlap >= 0.85 && sameCondition) {
+    } else if (relation === 'merge') {
       add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} overlap almost entirely; merge them.` });
     }
   }

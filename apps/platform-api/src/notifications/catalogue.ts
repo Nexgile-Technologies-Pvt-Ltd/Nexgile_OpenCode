@@ -157,6 +157,13 @@ export const SpecsUrgentFixPayload = z.strictObject({
   itemKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/).nullable(),
   dueOn: z.iso.date(),
 })
+/** IMP-6: a spec of the recipient that other open specs overlap with, and how many; never which, as the recipient may not be allowed to see them. */
+export const SpecsOverlapPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  specSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  others: z.number().int().min(1),
+})
 /** SGN-5: a request between projects as the recipient's own project shows it: ids, keys, dates and the other project's name; never what is needed or why it was refused. */
 export const SpecsProjectRequestPayload = z.strictObject({
   projectId: Id,
@@ -774,6 +781,37 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SGN-5',
     payload: SpecsProjectRequestPayload.extend({ kind: z.enum(['late', 'moved', 'reopened', 'unanswered', 'item_canceled']), date: z.iso.date().nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // IMP-6: another open spec changes a rule that the recipient's changes (`conflict`), or its wording changed after they
+  // had agreed (`reworded`), or works on the same feature or file (`area`): to the authors of both, once for each pair.
+  'specs.overlap.conflict': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.overlap.reworded': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.overlap.area': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // IMP-6: someone whose spec overlaps with one of the recipient's project may not see that project: to its Owners and Admins.
+  'specs.overlap.asked': {
+    category: 'specs',
+    owner: 'IMP-6',
+    payload: SpecsOverlapPayload.omit({ others: true }).extend({ personName: Display.nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

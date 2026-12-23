@@ -72,6 +72,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.spec.deleted': 'specs.project.activity.specDeleted',
   'specs.spec.restored': 'specs.project.activity.specRestored',
   'specs.document.changed': 'specs.project.activity.documentChanged',
+  // IMP-6: other open specs that change the same (the entry names no other spec)
+  'specs.overlap.found': 'specs.project.activity.overlapFound',
+  'specs.overlap.agreed': 'specs.project.activity.overlapAgreed',
+  'specs.overlap.agreement_withdrawn': 'specs.project.activity.overlapAgreementWithdrawn',
   // SPC-08: product and steering documents (named by kind; the entry holds no name)
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
@@ -200,7 +204,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
   const aboutApproval = entry.verb.startsWith('specs.phase.') || entry.verb === 'specs.approval_policy.changed'
-  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || aboutApproval) {
+  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || aboutApproval) {
     const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }

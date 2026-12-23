@@ -994,6 +994,11 @@ The base tables:
   the planner how common a word is; neither is granted to anyone. The words of the passages written from now on are kept
   in the row (`knowledge_chunks.tsv`, storage `main`); no row is rewritten. Measure it with `bun
   apps/platform-api/scripts/knowledge-bench.ts --files 50000 --chunks 1000000`. Expand only.
+- `0231_spec_overlaps.sql` (IMP-6, [../specs/overlaps.md](../specs/overlaps.md)) adds two tables on the tenant convention:
+  `spec_design_files`, the files a spec's design names with the repository each is in, and `spec_overlaps`, one row for a
+  pair of open specs that were found to change the same, with what a person says was agreed. What the two share is worked out
+  when it is read, never stored. `specs.design_files_at` says that a design's files were read once; null for a spec from
+  before. Rows go with either spec. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

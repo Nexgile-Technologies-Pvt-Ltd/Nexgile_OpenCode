@@ -25,6 +25,7 @@ import type {
   SPECS_URGENT_FIX_ROUTES,
   SPECS_PROJECT_REQUEST_ROUTES,
   GUEST_ROUTES,
+  SPECS_OVERLAP_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
@@ -75,6 +76,7 @@ import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
+import { overlapHandlers } from './overlaps/routes.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
@@ -161,7 +163,8 @@ export function specsHandlers(
     typeof SPECS_STANDARDS_ROUTES &
     typeof SPECS_URGENT_FIX_ROUTES &
     typeof SPECS_PROJECT_REQUEST_ROUTES &
-    typeof GUEST_ROUTES
+    typeof GUEST_ROUTES &
+    typeof SPECS_OVERLAP_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -218,6 +221,7 @@ export function specsHandlers(
     ...urgentFixHandlers(deps),
     ...projectRequestHandlers(deps),
     ...guestHandlers(deps),
+    ...overlapHandlers(deps),
   })
 }
 

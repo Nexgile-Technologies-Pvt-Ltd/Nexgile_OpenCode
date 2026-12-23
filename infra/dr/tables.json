@@ -500,6 +500,9 @@
   "spec_design_components": {
     "optional": true
   },
+  "spec_design_files": {
+    "optional": true
+  },
   "spec_doc_clients": {
     "optional": true
   },
@@ -546,6 +549,9 @@
     "optional": true
   },
   "spec_migration_rehearsals": {
+    "optional": true
+  },
+  "spec_overlaps": {
     "optional": true
   },
   "spec_past_versions": {

@@ -151,6 +151,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { ...requestOf(), kind: 'accepted', date: at(2 * day).slice(0, 10) }
     case 'specs.project_request.warning':
       return { ...requestOf(), kind: 'late', date: at(9 * day).slice(0, 10) }
+    case 'specs.overlap.conflict':
+    case 'specs.overlap.reworded':
+    case 'specs.overlap.area':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', specSlug: 'demo', others: 1 }
+    case 'specs.overlap.asked':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', specSlug: 'demo', personName: 'A development owner' }
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
     case 'automations.paused':

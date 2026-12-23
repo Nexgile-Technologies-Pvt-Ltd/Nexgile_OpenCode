@@ -62,6 +62,7 @@ import { indexSpec } from '../src/specs/search/indexer.ts'
 import { importExport } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
+import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
@@ -658,6 +659,25 @@ function codeImportFixture(make: (i: { importId: string; projectId: string }, ct
       const { importId, versionId } = await importExport(ctx.world.deps, { orgId: ctx.orgA.id, projectId: p.projectId, userId: ctx.members.A.owner.userId, text })
       const input = make({ importId, projectId: p.projectId }, ctx)
       return { input, ids: [...p.ids, importId, versionId, secret], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** IMP-6: two open specs of A on one feature, with an agreement only A knows. */
+function overlapFixture(body?: unknown): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aFeature(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const how = `Agreed ${crypto.randomUUID()}`
+      const { overlapId, otherId } = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => anOverlap(tx, sctx, { userId: owner, source: 'person' }, { projectId: f.projectId, specId: f.specId, featureId: f.id, agreedHow: how }),
+        { userId: owner },
+      )
+      const input = { params: { orgId: A(ctx), specId: f.specId, ...(body === null ? {} : { overlapId }) }, ...(body ? { body } : {}) }
+      return { input, ids: [...f.ids, otherId, overlapId, how], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3010,6 +3030,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
   // RUL-1: the rules of A's feature document cannot be numbered
   'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  // IMP-6: another organisation's overlapping specs, and what was agreed about them
+  'specs.overlaps.list': overlapFixture(null),
+  'specs.overlaps.agree': overlapFixture({ how: 'Agreed by B', key: 'a'.repeat(64) }),
+  'specs.overlaps.withdraw': overlapFixture(),
   // SGN-5: another organisation's requests between projects answer not_found, on both sides
   'handover.org.people': handoverFixture((_f, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
   'handover.org.things': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), from: f.from }, query: { left: 'true' } })),

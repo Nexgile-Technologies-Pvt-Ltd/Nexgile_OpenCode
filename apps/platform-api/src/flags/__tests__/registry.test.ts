@@ -89,6 +89,10 @@ describe('the registry', () => {
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',
       'specs.ruleChanges.delete': 'specs.rule_states',
+      // IMP-6: open specs that change the same
+      'specs.overlaps.list': 'specs.overlaps',
+      'specs.overlaps.agree': 'specs.overlaps',
+      'specs.overlaps.withdraw': 'specs.overlaps',
       'specs.ruleIds.create': 'specs.rule_evidence',
       'specs.sources.confirm': 'specs.rule_evidence',
       'specs.sources.codeFiles': 'specs.rule_evidence',

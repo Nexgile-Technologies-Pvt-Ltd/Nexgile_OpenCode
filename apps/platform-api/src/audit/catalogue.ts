@@ -1455,6 +1455,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person took back the confirmation of a rule of a feature document (RUL-2).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
   },
+  // IMP-6: two open specs that change the same (specs/overlaps/)
+  'specs.overlap.found': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, conflicts: Count, areas: Count }),
+    description: 'Other open specs were found that change a rule this spec changes (`conflicts`, also a wording that changed after an agreement), or a feature or file it works on (`areas`): how many. Written by the job that compares them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', conflicts: 1, areas: 0 },
+  },
+  'specs.overlap.agreed': {
+    targetType: 'spec_overlap',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, other_spec_id: Uuid }),
+    description: 'A person said that two open specs that change the same were settled. Never how.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', other_spec_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.overlap.agreement_withdrawn': {
+    targetType: 'spec_overlap',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, other_spec_id: Uuid }),
+    description: 'What was agreed about two open specs that change the same was taken back.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', other_spec_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
   'specs.urgent_fix.recorded': {
     targetType: 'urgent_fix',
     details: z.strictObject({ project_id: Uuid, work_item_id: Uuid, origin: z.enum(['person', 'label']), owner_id: Uuid, due_on: z.iso.date(), has_pull_request: z.boolean() }),

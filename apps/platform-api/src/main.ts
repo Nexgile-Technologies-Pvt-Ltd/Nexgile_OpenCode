@@ -125,6 +125,7 @@ import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/s
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
+import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
 import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
 import { guestExpiryEnv, registerGuestJobs } from './specs/guests/index.ts'
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
@@ -581,6 +582,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // the subscriber's job in the change's transaction; the worker runs it and the updates)
     const stopFeatureUpdates = startFeatureUpdates({ db, logger, flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx), jobs: configuredAgentJobsEnv, now: deps.now })
     deps.lifecycle.onShutdown('specs.feature_updates', async () => stopFeatureUpdates())
+    // IMP-6: open specs that change the same (both roles enqueue the subscriber's job in the change's transaction)
+    const stopOverlaps = startOverlaps(overlapsEnv(deps))
+    deps.lifecycle.onShutdown('specs.overlaps', async () => stopOverlaps())
     // IMP-5: the draft of a merged urgent fix (both roles), and the pull requests that carry its label (where the
     // hosts' webhook jobs run)
     const stopUrgentFixes = startUrgentFixes(urgentFixesEnv(deps), config.roles.has('worker') ? deps.git.bus : null)

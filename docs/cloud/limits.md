@@ -529,6 +529,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.orgTerms.delete` (DELETE /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.orgTerms.list` (GET /api/v1/orgs/:orgId/spec-terms) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.orgTerms.update` (PUT /api/v1/orgs/:orgId/spec-terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
+| `specs.overlaps.agree` (PUT /api/v1/orgs/:orgId/specs/:specId/overlaps/:overlapId/agreement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-6 |
+| `specs.overlaps.list` (GET /api/v1/orgs/:orgId/specs/:specId/overlaps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-6 |
+| `specs.overlaps.withdraw` (DELETE /api/v1/orgs/:orgId/specs/:specId/overlaps/:overlapId/agreement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-6 |
 | `specs.parity.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
 | `specs.parity.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
 | `specs.parity.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-1 |
@@ -1223,6 +1226,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Blanks, and usual values with their sources, each | entry of the quality targets | 8; 5 | — | 400 `validation_failed` | SCP-5 |
 | Criteria of one spec linked to rules of its features | spec | 200 | — | 422 `limit_reached` (`details.limit`: `rule_changes_per_spec`) | IMP-3 |
 | Rules read from one feature document | document | 2,000 | — | later lines are not rules | IMP-3 |
+| Open specs that change the same, in one answer | spec | 50 | — | conflicts first; the rest are counted | IMP-6 |
+| Rules, features and files named of two specs that change the same, each | pair | 20 | — | the rest are counted | IMP-6 |
+| What two authors agreed about specs that change the same | pair | 1,000 characters | — | 400 `validation_failed` | IMP-6 |
 | Open urgent fixes, where the project stops new ones | project | the project's own number, 1 to 100; off by default | — | 422 `limit_reached` (`details.limit`: `open_urgent_fixes`) | IMP-5 |
 | Urgent fixes in one export | quarter of a project | 5,000 | — | 422 `limit_reached` (`details.limit`: `rows_per_export`) | IMP-5 |
 | Open requests to other projects | work item | 20 | — | 422 `limit_reached` (`details.limit`: `open_requests_per_item`) | SGN-5 |

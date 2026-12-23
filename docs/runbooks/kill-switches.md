@@ -932,6 +932,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   worked out from what is stored at the next look. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed).
 
+### specs.overlaps
+
+- **When**: the warning that two open specs change the same (IMP-6) misbehaves: authors get too many notices or the wrong
+  ones, a spec is named to somebody who may not see it, or the job `specs.activity.overlaps` uses up the database.
+- **What people see**: the line on top of specs and **We have agreed** are gone, the **Approve** dialog names no other
+  spec, and the routes (`.../overlaps`) answer 403 `feature_disabled`. Nothing is compared and nobody is told.
+  **Keeps working**: links to rules and features, and everything else on a spec's page. What was agreed stays.
+- **Command and back on**: `kill specs.overlaps`, then `set specs.overlaps --enabled true`. The pairs found before are
+  back at once; those of specs that changed meanwhile are found with the next change of one of them. Per organisation
+  with a rule. Guide: [../specs/overlaps.md](../specs/overlaps.md).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too

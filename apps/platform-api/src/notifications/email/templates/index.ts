@@ -381,6 +381,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.project_request.changed': (data, ctx) => projectRequestEmail(data.kind, data, null, ctx),
   'specs.project_request.answered': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
   'specs.project_request.warning': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
+  'specs.overlap.conflict': (data, ctx) => overlapEmail('conflict', data, { count: data.others }, ctx),
+  'specs.overlap.reworded': (data, ctx) => overlapEmail('reworded', data, { count: data.others }, ctx),
+  'specs.overlap.area': (data, ctx) => overlapEmail('area', data, { count: data.others }, ctx),
+  'specs.overlap.asked': (data, ctx) => overlapEmail('asked', data, { personName: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
@@ -638,6 +642,19 @@ function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>[
     heading: subject,
     paragraphs: [{ key: `${P}.handover.${kind}.${kind === 'left' && data.projectKey ? 'bodyIn' : 'body'}`, params }],
     action: { label: { key: `${P}.handover.${kind}.action` }, href: `${orgPath(ctx)}${place}` },
+    reason: reason(ctx),
+  }
+}
+
+/** IMP-6: which spec of the recipient's others overlap with, and how many; which they are is read on its page, with the rights the person has. */
+function overlapEmail(kind: 'conflict' | 'reworded' | 'area' | 'asked', data: Pick<NotificationPayload<'specs.overlap.conflict'>, 'projectKey' | 'specSlug'>, more: Record<string, string | number>, ctx: RenderContext): EmailBody {
+  const params = { spec: data.specSlug, projectKey: data.projectKey, ...more }
+  const subject: Msg = { key: `${P}.specs.overlap.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.overlap.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.overlap.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/s/${enc(data.specSlug)}` },
     reason: reason(ctx),
   }
 }
