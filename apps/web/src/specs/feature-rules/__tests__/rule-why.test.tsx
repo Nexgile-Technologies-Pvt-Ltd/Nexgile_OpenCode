@@ -15,7 +15,7 @@ const noop = () => {}
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 const date = (iso: string) => iso.slice(0, 10)
 const certainty = (pieces: number): FeatureRuleCertainty => ({ state: 'read', reason: null, confirmation: null, evidence: { pieces, unchecked: 0, changed: 0, earlierWording: 0 } })
-const RULE: FeatureRuleView = { id: id(1), ref: 'REQ-PAY-001', text: 'An invoice is due after 37 days.', section: 'requirements', heading: 'Requirements', state: 'live', inText: true, certainty: certainty(1), liveSince: null, liveSpec: null, changes: [], retired: null }
+const RULE: FeatureRuleView = { id: id(1), ref: 'REQ-PAY-001', text: 'An invoice is due after 37 days.', section: 'requirements', heading: 'Requirements', state: 'live', inText: true, certainty: certainty(1), liveSince: null, liveSpec: null, changes: [], retired: null, decision: null }
 
 const COMMIT = '4f2a91c03d1e'.padEnd(40, '0')
 type Answer = NonNullable<RuleWhy['answer']>
