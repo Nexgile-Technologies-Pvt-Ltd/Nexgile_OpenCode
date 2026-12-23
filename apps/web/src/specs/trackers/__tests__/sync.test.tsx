@@ -206,6 +206,14 @@ describe('what is sent to Jira', () => {
   const buttons = (html: string) => [...html.matchAll(/data-sync-sending-action="(\w+)"/g)].map((m) => m[1])
   const WRITER = { setAt: '2026-12-23T10:00:00.000Z', setBy: 'Ana <Ito>', expiresAt: '2027-03-01T00:00:00.000Z' }
 
+  test('JSY-4: a project of Azure DevOps is told in its name', () => {
+    for (const over of [{}, { on: true, writer: WRITER }, { on: true, writer: WRITER, problem: 'rights_missing' as const }, { enabled: false }]) {
+      const text = textOf(sending(over, { tracker: AZURE }))
+      expect(text).not.toMatch(/Jira|\{\{/)
+      expect(text).toContain('Azure DevOps')
+    }
+  })
+
   test('before Start it is a test, and says which fields go; afterwards there is Stop', () => {
     const test = sending({}, { owners: { ...view().owners, status: 'nexgile', title: 'nexgile' } })
     expect(test).toContain('data-sync-sending="test"')
@@ -266,7 +274,6 @@ describe('JSY-4: a project of Azure DevOps', () => {
     }
     expect(textOf(row(form({ owners, tracker: AZURE }), 'labels'))).toContain('have no comma and no semicolon')
     expect(textOf(row(form({ owners }), 'labels'))).toContain('they become dashes there')
-    for (const over of [{}, { on: true, writer: WRITER }, { on: true, writer: WRITER, problem: 'rights_missing' as const }, { enabled: false }]) expect(textOf(sending(over, { tracker: AZURE }))).not.toMatch(/Jira|\{\{/)
   })
 
   test('why it may not make its service hooks: the permissions of Azure DevOps', () => {

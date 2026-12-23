@@ -150,6 +150,8 @@ export interface FakeAzureBoards {
   statesInTypes(are: boolean): void
   /** Who may make service hooks: administrators of the project by default. */
   hooksFor(identity: string, may: boolean): void
+  /** A service hook that somebody made by hand: `workitem.created`, …; with no more than the work item's id. */
+  hook(project: string, event: string, url: string, headers?: Record<string, string>): AzureSubscription
   readonly writes: AzureWrite[]
   readonly subscriptions: AzureSubscription[]
   /** The messages that wait to be sent, which are then gone. */
@@ -593,7 +595,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
 
   const hookJson = (s: Subscription) => ({
     id: s.id, url: `${base}/_apis/hooks/subscriptions/${s.id}`, status: s.status, publisherId: 'tfs', eventType: s.event, resourceVersion: '1.0', eventDescription: '', consumerId: 'webHooks', consumerActionId: 'httpRequest', actionDescription: `To host ${new URL(s.url).host}`,
-    publisherInputs: { projectId: s.project }, consumerInputs: { url: s.url, httpHeaders: Object.keys(s.headers).map((name) => `${name}:********`).join('\n'), resourceDetailsToSend: s.details, messagesToSend: s.messages },
+    publisherInputs: { projectId: s.project }, consumerInputs: { url: s.url, httpHeaders: Object.entries(s.headers).map(([name, value]) => `${name}:${value}`).join('\n'), resourceDetailsToSend: s.details, messagesToSend: s.messages },
   })
   function hooks(request: SourceRequest, who: BoardsCaller, [resource, id]: string[]): SourceAnswer {
     if (resource?.toLowerCase() !== 'subscriptions') return nowhere()
@@ -801,6 +803,11 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       withStates = are
     },
     hooksFor: (identity, may) => void administrators.set(identity.toLowerCase(), may),
+    hook(project, event, url, headers = {}) {
+      const made: Subscription = { id: guidOf(`hook:${context.organisation}:${++lastSmall}`), event, project: need(projectBy(project), `project ${project}`).id, url, status: 'enabled', headers, details: 'minimal', messages: 'none' }
+      subscriptions.push(made)
+      return made
+    },
     writes,
     subscriptions,
     messages() {

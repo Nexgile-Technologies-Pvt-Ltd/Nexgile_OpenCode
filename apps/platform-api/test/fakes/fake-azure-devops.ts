@@ -27,7 +27,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assertionHolds, type AppCertificate } from './certificate.ts'
-import { createFakeAzureBoards, type FakeAzureBoards } from './fake-azure-boards.ts'
+import { createFakeAzureBoards, type AzureMessage, type FakeAzureBoards } from './fake-azure-boards.ts'
 import { answerGit, completePullRequest, makePullRequest, type AzurePullRequestSeed, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
 import { basicOf } from './fake-git-http.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
@@ -114,6 +114,8 @@ export interface FakeAzureDevOps extends SourceFake {
   /** An app with a made-up certificate. */
   certificateApp(clientId: string, certificate: AppCertificate): void
   organisation(name: string, options?: { tenant?: string }): FakeAzureOrganisation
+  /** What the service hooks of every organisation have to send, which is then gone. */
+  messages(): AzureMessage[]
   /** Every access token given until now ends, as when Microsoft revokes them. */
   endTokens(): void
   /** Access tokens given since the start. */
@@ -469,6 +471,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
       }
       return handleOf(org)
     },
+    messages: () => [...organisations.values()].flatMap((org) => org.boards.boards.messages()),
     endTokens() {
       given.clear()
     },

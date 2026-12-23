@@ -1768,15 +1768,16 @@ for everyone who reads the project, whoever may open the original: do not turn i
 
 ### specs.trackers
 
-- **When**: reading tickets from customers' Jira (JSY-1) misbehaves: it loads a customer's Jira or our database, copies
-  tickets it should not, or fills the queue with jobs.
-- **What stops**: nobody chooses, changes, pauses or reads a Jira project (403 `feature_disabled`), no reading starts on its
-  schedule, and an open one asks again every 10 minutes whether it may go on. **Project settings > Jira tickets** is gone.
-- **What stays**: the copied tickets, the last readings and the connection. A Jira project can still be removed over the API,
-  and a connection to Jira can still be paused and removed on the Connections page. `specs.knowledge_connections` stops the
-  calls to Jira too, and those to SharePoint and Confluence.
+- **When**: reading tickets from customers' Jira (JSY-1) or Azure DevOps Boards (JSY-4) misbehaves: it loads a customer's tracker
+  or our database, copies tickets it should not, or fills the queue with jobs.
+- **What stops**: nobody chooses, changes, pauses or reads a project of either (403 `feature_disabled`), no reading starts on its
+  schedule, and an open one asks again every 10 minutes whether it may go on. **Project settings > Tickets** is gone. Repositories on
+  Azure DevOps are not touched.
+- **What stays**: the copied tickets, the last readings and the connection. A project can still be removed over the API,
+  and a connection can still be paused and removed on the Connections page. `specs.knowledge_connections` stops the
+  calls to Jira and Azure DevOps Boards too, and those to SharePoint and Confluence.
 - **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
-  within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
+  within 10 minutes. Guides: [../specs/jira.md](../specs/jira.md), [../specs/azure-boards.md](../specs/azure-boards.md).
 
 ### specs.figma_frames
 
@@ -1805,7 +1806,8 @@ for everyone who reads the project, whoever may open the original: do not turn i
 
 ### specs.tracker_sync
 
-- **When**: work items that follow their Jira tickets (JSY-2) get wrong values, or applying tickets loads the database.
+- **When**: work items that follow their tickets in Jira (JSY-2) or Azure DevOps (JSY-4) get wrong values, or applying tickets loads the
+  database. What is said of Jira here and in the next two counts for Azure DevOps too.
 - **What stops**: no ticket changes a work item any more, whether Jira tells it or Nexgile asks, and no webhook is made in a Jira.
   Messages of webhooks are still answered and change nothing. A Jira project can be told not to set fields any more, and
   nothing else about it can be changed (403 `feature_disabled`).
@@ -1850,10 +1852,10 @@ for everyone who reads the project, whoever may open the original: do not turn i
 ### specs.agent_tracker_items
 
 - **When**: importing tickets with the agent (JSY-1) misbehaves: the Specs tool `list_tracker_items` loads the database
-  (it counts every ticket of a Jira project in each call), or lists tickets or numbers that are wrong.
+  (it counts every ticket of a project of Jira or Azure DevOps in each call), or lists tickets or numbers that are wrong.
 - **What people see**: no client lists `list_tracker_items`, `read_tracker_item` or `read_ticket_file`; a call of the first answers `feature_disabled`, which tells the agent to
-  import from an attached export instead. **Project settings > Jira tickets** has no **Import with the agent**.
-- **What stays**: reading tickets from Jira (`specs.trackers`), the copied tickets, what they become
+  import from an attached export instead. **Project settings > Tickets** has no **Import with the agent**.
+- **What stays**: reading tickets (`specs.trackers`), the copied tickets, what they become
   (**What the tickets become**), work items that were imported, and the import from a file.
 - **Command and back on**: `kill specs.agent_tracker_items`, then `set specs.agent_tracker_items --enabled true`. Nothing is
   stored, so nothing is lost meanwhile. Guide: [../specs/jira.md](../specs/jira.md).

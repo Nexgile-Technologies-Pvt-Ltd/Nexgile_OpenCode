@@ -6,6 +6,10 @@ features, requirements and work items from it, group by group. When you want it,
 [follow their tickets](#work-items-that-follow-their-tickets), and tickets follow their work items in the fields that you
 choose. Nexgile **only reads** tickets until an Owner or Admin presses [**Start**](#start) and gives it a token that may write.
 
+Work items of **Azure DevOps Boards** are copied, imported and followed in the same way:
+[Tickets from Azure DevOps Boards](azure-boards.md) says what is different there. An export of **ServiceNow** or **Rally** is imported
+[as a file](skills.md#an-export-of-servicenow-or-rally).
+
 The service is the "Tickets from Jira" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#tickets-from-jira). Importing a Jira **file** (CSV, XML
 or JSON) works as before, without any connection:
@@ -32,7 +36,7 @@ its own at Atlassian that you would have to agree to.
 
 ## Choose the projects
 
-Open a project in Specs, then **Settings, Jira tickets**. **Add Jira projects** lists the projects of the connection; find
+Open a project in Specs, then **Settings, Tickets**. **Add projects** lists the projects of the connection; find
 one by its name or key and press **Copy tickets**. You can add several, one after the other, up to 20 for one project.
 
 | Who | Sees the projects and how far they are | Adds, reads now, pauses, chooses own fields, removes |
@@ -395,7 +399,7 @@ A reading that stops, for whatever reason, goes on where it was. No ticket is co
 | **Waiting**, "Jira asked Nexgile to wait" | Nothing. Many tickets take Jira a while. |
 | **Waiting**, "Jira did not answer" | Look whether Jira is up. It goes on by itself. |
 | **Not read**, "The sign-in was refused" | Ask the person who runs your Jira for a new token, then **Replace sign-in** under **Settings, Connections**. |
-| **Not read**, "This project is not in Jira any more, or the account cannot see it" | Ask whether the account is still in the project. |
+| **Not read**, "This project is not there any more, or the account cannot see it" | Ask whether the account is still in the project. |
 | **Not read**, "more than 100,000 tickets" | One Jira project can have at most 100,000 tickets. |
 | Fewer tickets than in Jira | The account does not see all of them; ask about security levels. |
 | A comment is missing | **Details** on the card says how many are not read and why. When it is limited to a group in Jira, an Owner or Admin can choose to read those too. One that the account does not see is not counted. |

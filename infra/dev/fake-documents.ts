@@ -31,6 +31,7 @@ import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
+import { deliverHere } from './webhooks.ts'
 
 export const FAKE_DOCUMENTS_PORT = 4140
 
@@ -569,14 +570,6 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
   }
 }
 
-/** Brings the messages of the webhooks to where they go, on this machine only; what is refused or not there is lost, as with Jira. */
-function deliver(jiras: readonly FakeJira[]): void {
-  for (const message of jiras.flatMap(jira => jira.messages())) {
-    if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(message.url)) continue
-    void fetch(message.url, { method: 'POST', headers: message.headers, body: message.body, signal: AbortSignal.timeout(10_000) }).catch(() => undefined)
-  }
-}
-
 /** The server under its own name: health, what is in it, and the commands. */
 function ownPages(docs: () => FakeDocuments): SourceFake {
   const json = (status: number, body: object) => ({ status, body })
@@ -610,7 +603,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
       if (request.method !== 'POST') return json(405, { error: `POST ${pathname} takes ${command.takes}` })
       try {
         const answer = (command.run(JSON.parse(Buffer.from(request.body).toString() || '{}') as Input) as object | undefined) ?? { ok: true }
-        deliver([jira, jiraDataCenter])
+        deliverHere([jira, jiraDataCenter].flatMap(of => of.messages()))
         return json(200, answer)
       } catch (error) {
         return json(400, { error: (error as Error).message, takes: command.takes })
@@ -638,7 +631,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest
   const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   // a change that Nexgile sent brings a message too, as a change by hand does
-  const messages = setInterval(() => deliver([jira, jiraDataCenter]), 250)
+  const messages = setInterval(() => deliverHere([jira, jiraDataCenter].flatMap(of => of.messages())), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())

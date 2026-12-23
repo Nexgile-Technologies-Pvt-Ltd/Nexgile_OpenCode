@@ -12,8 +12,8 @@ an answer in the document, not only in the note of an old suggestion.
   second `1.2~2`, the third `1.2~3`. Whoever adds a source says which one is meant (`1.2~1` for the first); the bare
   number is refused (`anchor_repeated`).
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
-  work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), a ticket copied from Jira or a
-  comment of it ([jira.md](jira.md#comments-and-attached-files)), a frame in Figma
+  work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), a ticket copied from Jira or Azure
+  DevOps or a comment of it ([jira.md](jira.md#comments-and-attached-files)), a frame in Figma
   ([figma-frames.md](figma-frames.md)), or lines of code of a connected repository
   ([rule-evidence.md](rule-evidence.md)). A place can also name an
   **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
@@ -47,7 +47,7 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document;
-- lines of code, a frame in Figma with its pictures, a ticket from Jira with its comments, and an open point: a role on the
+- lines of code, a frame in Figma with its pictures, a copied ticket with its comments, and an open point: a role on the
   project;
 - the reason of a change: a role on the project, and where the organisation lets agents read only what a person can open at
   the Git host, only who can open the repository.
@@ -97,7 +97,7 @@ it rests on:
 | A work item | by its key or title |
 | A comment of this document | by its words |
 | What somebody said or decided | one sentence: who decided what, and when |
-| A ticket in Jira | the ticket's key, or the address of a comment (**Copy link to comment** in Jira), and the words, which must stand in the copy ([jira.md](jira.md#comments-and-attached-files)). Offered where tickets are copied into the project |
+| A ticket in Jira or Azure DevOps | the ticket's key (`SHOP-14`, `#1234`), or the address of a comment (**Copy link to comment** in Jira), and the words, which must stand in the copy ([jira.md](jira.md#comments-and-attached-files)). Offered where tickets are copied into the project |
 
 People who can only read or comment, and people the document is shared with, see the marks and the tab and add nothing.
 An approved document shows its sources and takes none: reopen it first. Removing a source asks once; versions saved until then still show it.
