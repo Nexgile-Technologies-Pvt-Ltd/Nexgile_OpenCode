@@ -20,7 +20,7 @@ const held = (id: string, over: Partial<HeldText> = {}): HeldText => {
   const { mark: _mark, ...counts } = sources()
   return {
     id, origin: 'chat', chatId: 'chat', messageId: 'message', jobId: null, by: null, tool: 'suggest_spec_change', arguments: { document: 'd1', kind: 'replace', text: 'Within 30 days.' }, texts: [],
-    document: { id: 'd1', title: 'Requirements', specSlug: 'paying' }, sources: counts, files: [{ id: 'f1', name: 'contract.pdf' }], mayLeaveOut: true, state: 'waiting', result: null,
+    document: { id: 'd1', title: 'Requirements', specSlug: 'paying' }, sources: counts, files: [{ id: 'f1', name: 'contract.pdf' }], closed: false, mayLeaveOut: true, state: 'waiting', result: null,
     createdAt: '2026-12-23T08:00:00.000Z', expiresAt: '2027-01-22T08:00:00.000Z', decidedAt: null, ...over,
   }
 }
@@ -81,6 +81,15 @@ describe('the texts that wait', () => {
     expect(html).not.toContain('data-held-all-leave-out=')
     expect(textOf(html)).toContain('From the program Claude Code')
     expect(draw([held('one'), held('three')])).toContain('data-held-all-leave-out=')
+  })
+
+  test('one whose file the person cannot open any more is not shown and cannot be sent, also not with all of them', () => {
+    const html = draw([held('one', { closed: true, arguments: null, files: [] }), held('two')])
+    expect(textOf(html)).toContain('You cannot open a file any more')
+    expect(html.match(/data-held-words=/g)).toHaveLength(1)
+    expect(html.match(/data-held-send=/g)).toHaveLength(1)
+    expect(html.match(/data-held-cancel=/g)).toHaveLength(2)
+    expect(html).not.toContain('data-held-all-send=')
   })
 
   test('on their own page the list says that nothing waits; under a chat it is not there', () => {

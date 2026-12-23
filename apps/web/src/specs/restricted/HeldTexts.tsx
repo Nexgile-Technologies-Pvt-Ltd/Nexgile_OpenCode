@@ -128,7 +128,7 @@ export function HeldTextsView({ texts, isPage = false, busy, problem, onDecide }
       </ul>
       {texts.length > 1 && (
         <div role="group" aria-label={t('specs.restricted.all.label')} className="flex min-w-0 flex-wrap gap-1.5" data-held-all="">
-          <SecondaryButton disabled={busy} onClick={() => onDecide(ids, 'send')} data-held-all-send="">{t('specs.restricted.all.send')}</SecondaryButton>
+          {!texts.some((text) => text.closed) && <SecondaryButton disabled={busy} onClick={() => onDecide(ids, 'send')} data-held-all-send="">{t('specs.restricted.all.send')}</SecondaryButton>}
           {texts.every((text) => text.mayLeaveOut) && <SecondaryButton disabled={busy} onClick={() => onDecide(ids, 'leave_out')} data-held-all-leave-out="">{t('specs.restricted.all.leaveOut')}</SecondaryButton>}
           <SecondaryButton disabled={busy} onClick={() => onDecide(ids, 'cancel')} data-held-all-cancel="">{t('specs.restricted.all.cancel')}</SecondaryButton>
         </div>
@@ -152,6 +152,7 @@ function HeldItem({ text, says, busy, onDecide }: { text: HeldText; says: boolea
       {says && <p className="text-foreground/70 wrap-anywhere" data-held-by="">{writtenBy(text, t)}</p>}
       {restsOn(text.sources, 'project', t, locale).map((line) => <p key={line} className="wrap-anywhere">{line}</p>)}
       {text.files.length > 0 && <p className="text-foreground/70 wrap-anywhere" data-held-files="">{t('specs.restricted.waiting.files', { names: text.files.map((file) => file.name).join(', ') })}</p>}
+      {text.closed && <p className="wrap-anywhere" data-held-closed="">{t('specs.restricted.waiting.closed')}</p>}
       {(lines.length > 0 || text.texts.length > 0) && (
         <details open data-held-words="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.restricted.waiting.text')}</summary>
@@ -172,7 +173,7 @@ function HeldItem({ text, says, busy, onDecide }: { text: HeldText; says: boolea
       )}
       <p className="text-foreground/70">{t('specs.restricted.waiting.until', { date: formatDate(text.expiresAt, { locale }) })}</p>
       <div role="group" aria-labelledby={`${id}-what`} className="flex min-w-0 flex-wrap gap-1.5">
-        <PrimaryButton disabled={busy} onClick={() => onDecide('send')} data-held-send="">{t('specs.restricted.go.text')}</PrimaryButton>
+        {!text.closed && <PrimaryButton disabled={busy} onClick={() => onDecide('send')} data-held-send="">{t('specs.restricted.go.text')}</PrimaryButton>}
         {text.mayLeaveOut && <SecondaryButton disabled={busy} onClick={() => onDecide('leave_out')} data-held-leave-out="">{t('specs.restricted.leaveOut', { count: text.sources.files })}</SecondaryButton>}
         <SecondaryButton disabled={busy} onClick={() => onDecide('cancel')} data-held-cancel="">{t('specs.restricted.cancel')}</SecondaryButton>
       </div>

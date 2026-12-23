@@ -392,6 +392,9 @@ const ELSEWHERE: Record<string, { ask: () => Call; reader: boolean }> = {
   'the address of the stored object': { ask: () => ['GET', `${org()}/objects/${place.object}/download-url`], reader: true },
   "the organisation's standards": { ask: () => ['GET', `${org()}/standards`], reader: true },
   "the project's home": { ask: () => ['GET', inProject('/home')], reader: false },
+  // TRC-9: an agent wrote it for the editor, and nobody has let it through yet; the mark says how many files, and no name
+  'the texts that wait for a person': { ask: () => ['GET', inProject('/held-texts')], reader: true },
+  'what a document rests on': { ask: () => ['GET', `${org()}/documents/${place.requirements}/restricted-sources`], reader: false },
   "the project's activity": { ask: () => ['GET', inProject('/activity?limit=100')], reader: false },
   "the organisation's activity": { ask: () => ['GET', `${org()}/activity?limit=100`], reader: false },
   'the audit log': { ask: () => ['GET', `${org()}/audit-events?limit=100`], reader: false },
@@ -573,6 +576,11 @@ beforeAll(async () => {
   await w.t.admin`
     insert into vendor_upgrade_findings (org_id, project_id, upgrade_id, repository_id, object_key, verdict, found, names)
     values (${A}, ${project}, ${place.upgrade}, ${repository}, 'ApexClass Depot', 'touched', 'touched', ${JSON.stringify([{ name: 'Falkensee', goes: true, file: planId, passage: 0 }])}::text::jsonb)`
+
+  // TRC-9: a text that an agent wrote from it waits for the editor
+  await w.t.admin`
+    insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
+    values (${Bun.randomUUIDv7()}, ${A}, ${project}, ${P.editor.userId}, 'program', 'token:x', 'add_comment', ${JSON.stringify({ arguments: { text: SAID } })}::text::jsonb, ${`{${planId}}`}::uuid[], now() + interval '5 years')`
 
   // from now on the editor alone may open them there
   await readBy()

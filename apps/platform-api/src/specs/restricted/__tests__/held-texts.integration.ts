@@ -220,6 +220,35 @@ describe('an answer of Ask the agent', () => {
     expect((await markOf(P.editor, spec.documentId)).mark).toBeNull()
   })
 
+  test('a file that its person may not open any more: the words are not shown and cannot be sent, until they may again', async () => {
+    const { ids } = await filesFor({ contract: ['editor'], other: ['owner'] })
+    const readers = async (from: string) => ((await w.t.admin`select readers_id as id from knowledge_files where id = ${from}`) as Array<{ id: string }>)[0]!.id
+    const [mine, theirs] = [await readers(ids.contract!), await readers(ids.other!)]
+    const readBy = (list: string) => w.t.admin`update knowledge_files set readers_id = ${list} where id = ${ids.contract}`
+    const spec = await aSpec()
+    const turn = await turnOf(P.editor)
+    await reads(turn, ids.contract!)
+    await suggests(turn, spec.documentId)
+
+    await readBy(theirs)
+    const [closed] = await held(P.editor)
+    expect(closed).toMatchObject({ closed: true, state: 'waiting', tool: 'suggest_spec_change', arguments: null, texts: [], files: [] })
+    expect(JSON.stringify(closed)).not.toContain('30 days')
+    const [audited, before] = [await audits(), await shown()]
+    expect((await decide(P.editor, 'send')).texts).toMatchObject([{ state: 'waiting', closed: true, result: null }])
+    // nothing was written or decided
+    expect([await audits(), await shown()]).toEqual([audited, before])
+
+    await readBy(mine)
+    expect((await held(P.editor))[0]).toMatchObject({ closed: false, arguments: { text: 'The shop SHALL send an invoice within 30 days.' } })
+    expect((await decide(P.editor, 'send')).texts[0]!.state).toBe('sent')
+
+    // who cannot open it can still drop the text
+    await suggests(turn, spec.documentId, 'The shop SHALL send a reminder after 30 days.')
+    await readBy(theirs)
+    expect((await decide(P.editor, 'cancel')).texts[0]!.state).toBe('canceled')
+  })
+
   test('at most as many wait as may, and the agent is told to stop', async () => {
     const { ids } = await filesFor({ contract: ['editor'] })
     const spec = await aSpec()

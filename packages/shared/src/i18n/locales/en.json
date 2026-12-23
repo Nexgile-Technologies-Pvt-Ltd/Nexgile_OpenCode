@@ -22258,6 +22258,7 @@
   "specs.restricted.then.share": "The person you share it with can read this text, even if they may not read the files.",
   "specs.restricted.then.text": "Everybody in the project sees what you create.",
   "specs.restricted.title": "This rests on restricted sources",
+  "specs.restricted.waiting.closed": "You cannot open a file any more that this text rests on, or its source cannot be asked just now. The words are not shown, and the text cannot be sent.",
   "specs.restricted.waiting.count_one": "1 text from restricted sources waits for your answer",
   "specs.restricted.waiting.count_other": "{{n}} texts from restricted sources wait for your answer",
   "specs.restricted.waiting.draft": "Suggest changes",

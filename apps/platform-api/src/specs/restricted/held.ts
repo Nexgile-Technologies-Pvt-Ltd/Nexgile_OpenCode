@@ -103,6 +103,16 @@ const mayLeaveOut = (row: Pick<HeldRow, 'origin'>): boolean => row.origin === 'c
 /** `expired` from the moment on, not from the daily job on. */
 const stateAt = (row: HeldRow, now: Date): HeldTextState => (row.state === 'waiting' && row.expiresAt <= now ? 'expired' : row.state)
 
+/**
+ * Whether the person may not open one of the restricted files that the text rests on (any more): its words are not theirs to read or to
+ * pass on then. A source that cannot say so just now (SRC-6.3) counts as no.
+ */
+const isClosedTo = (readable: ReadonlyMap<string, unknown>, files: readonly RestrictedFile[]): boolean => files.some((f) => f.readers !== null && !readable.has(f.id))
+
+/** Of the files of these texts, those that the person may open in the project now. A source that is not shared with the project (any more) does not count there (SRC-8). */
+const readableHere = (tx: OrgTx, userId: string, projectId: string, rows: readonly HeldRow[]) => readableKnowledgeFiles(tx, userId, rows.flatMap((r) => r.fileIds), { countingIn: projectId })
+
+/** Texts of one project, as their person sees them. */
 export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly HeldRow[], now: Date): Promise<HeldText[]> {
   if (rows.length === 0) return []
   const documents = new Map(
@@ -114,13 +124,15 @@ export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly He
   )
   const people = new Map<string, string[]>()
   for (const projectId of new Set(rows.map((r) => r.projectId))) people.set(projectId, await peopleOf(tx, projectId))
-  const names = await readableKnowledgeFiles(tx, userId, rows.flatMap((r) => r.fileIds))
+  const names = await readableHere(tx, userId, rows[0]!.projectId, rows)
   const out: HeldText[] = []
   for (const row of rows) {
     const inProject = people.get(row.projectId)!
     const files = await restrictedAmong(tx, row.projectId, inProject, row.fileIds)
     const state = stateAt(row, now)
-    const content = state === 'waiting' || state === 'sending' ? row.content : null
+    const kept = state === 'waiting' || state === 'sending' ? row.content : null
+    const closed = kept !== null && isClosedTo(names, files)
+    const content = closed ? null : kept
     out.push({
       id: row.id,
       origin: row.origin,
@@ -128,13 +140,14 @@ export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly He
       messageId: row.messageId,
       jobId: row.jobId,
       by: typeof row.client?.name === 'string' ? row.client.name.slice(0, 200) : null,
-      tool: content ? row.tool : null,
+      tool: kept ? row.tool : null,
       arguments: content && 'arguments' in content ? content.arguments : null,
       texts: content && 'texts' in content ? content.texts : [],
       document: row.documentId ? (documents.get(row.documentId) ?? null) : null,
       // opened to everybody since: nothing is restricted any more, and the person still decides
       sources: files.length > 0 ? await saidOf(tx, inProject, files) : { files: row.fileIds.length, label: null, limited: false, readers: null, people: inProject.length },
       files: row.fileIds.flatMap((id) => names.get(id) ?? []).slice(0, HELD_TEXT_FILES_SHOWN).map(({ id, name }) => ({ id, name })),
+      closed,
       mayLeaveOut: mayLeaveOut(row),
       state,
       result: row.result ? { code: row.result.code, text: row.result.text.slice(0, 4000) } : null,
@@ -241,16 +254,19 @@ export async function decideTexts(env: DecideEnv, person: DecidingPerson, { ids,
     if (choice === 'leave_out' && rows.some((r) => !mayLeaveOut(r))) throw new ApiError('validation_failed', 'An automation or a program does not write again. Choose Cancel.', { details: { fields: { 'body.choice': 'is not possible for these texts' } } })
     const open = rows.filter((r) => stateAt(r, now) === 'waiting' || (r.state === 'sending' && r.decidedAt !== null && r.decidedAt.getTime() < now.getTime() - SENDING_STALE_MS))
     const people = await peopleOf(tx, person.projectId)
+    const readable = await readableHere(tx, person.userId, person.projectId, choice === 'send' ? open : [])
     const out: Array<{ row: HeldRow; files: RestrictedFile[] }> = []
     for (const row of open) {
       const files = await restrictedAmong(tx, row.projectId, people, row.fileIds)
+      // it waits as before, and the answer says that it is closed
+      if (choice === 'send' && isClosedTo(readable, files)) continue
       await recordTextChoice(tx, env.audit, person, { ...row, textId: row.id }, choice, files, row.fileIds.length)
       out.push({ row, files })
     }
     const state: HeldTextState = choice === 'send' ? 'sending' : choice === 'leave_out' ? 'left_out' : 'canceled'
     await tx.named('specs.restricted.held_decide')`
       update spec_held_texts set state = ${state}, decided_at = ${now}, result = null, content = case when ${choice === 'send'} then content end, client = case when ${choice === 'send'} then client else client - 'principal' end
-      where org_id = ${tx.orgId} and id = any(${textArray(open.map((r) => r.id))}::uuid[])`
+      where org_id = ${tx.orgId} and id = any(${textArray(out.map(({ row }) => row.id))}::uuid[])`
     if (choice === 'leave_out') {
       for (const chatId of new Set(open.flatMap((r) => r.chatId ?? []))) {
         await leaveOut(tx, chatId, open.filter((r) => r.chatId === chatId).flatMap((r) => r.fileIds), now)

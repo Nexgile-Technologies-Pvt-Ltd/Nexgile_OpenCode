@@ -83,7 +83,7 @@ export const HeldText = z.strictObject({
   jobId: Id.nullable(),
   /** The name of the automation or of the program; null for a chat and a job. */
   by: z.string().max(200).nullable(),
-  /** What the agent wanted to call, and with what; null for a job, and once it was decided. */
+  /** What the agent wanted to call, and with what; null for a job, once it was decided, and for `arguments` also while `closed`. */
   tool: z.string().max(64).nullable(),
   arguments: z.record(z.string(), z.unknown()).nullable(),
   /** For a job, the texts it suggests, in the order of the document. */
@@ -92,6 +92,8 @@ export const HeldText = z.strictObject({
   sources: RestrictedSources,
   /** The files by name, those that the person may read now. */
   files: z.array(z.strictObject({ id: Id, name: z.string().max(1000) })).max(HELD_TEXT_FILES_SHOWN),
+  /** The person may not open one of the files any more, or its source cannot say so just now: the words are not shown, and cannot be sent. */
+  closed: z.boolean(),
   /** Whether **Leave out** does something: a chat and a job can write again without the files. */
   mayLeaveOut: z.boolean(),
   state: z.enum(HELD_TEXT_STATES),
@@ -108,7 +110,7 @@ export const HeldTextList = z.strictObject({ texts: z.array(HeldText).max(HELD_T
 export type HeldTextList = z.infer<typeof HeldTextList>
 
 /**
- * - `send`: the text is written as the person, and the document gets the mark;
+ * - `send`: the text is written as the person, and the document gets the mark. One that is `closed` waits as before;
  * - `leave_out`: the text goes, and what wrote it does not get these files any more: a chat writes again, a job starts again;
  * - `cancel`: the text goes.
  */

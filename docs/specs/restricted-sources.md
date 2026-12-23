@@ -38,6 +38,9 @@ Where you are asked:
 - **[Connected programs](mcp.md)** such as Claude Code. A program is told that the text waits, with the address of the same page. What a
   program writes counts as resting on every restricted file that it got words of in the last 24 hours.
 
+If you may not open one of the files any more, or its source cannot say so just now, the words are not shown and cannot be sent. You can
+still cancel.
+
 The project's home page says under **Needs attention** how many texts wait for you. A text waits 30 days, then it is gone. It
 also goes when the file is removed or gets a label with **Do not copy**. At most 50 texts of
 one person wait in a project at the same time. An agent that wants to write more is told to stop.
