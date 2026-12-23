@@ -92,6 +92,7 @@ import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { newCodeFolder } from './helpers/new-code.ts'
 import { aReleaseFix } from './helpers/release-fixes.ts'
+import { someCallers } from './helpers/api-callers.ts'
 import { anEntry, anImpactReport } from './helpers/impact.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
@@ -1053,14 +1054,32 @@ function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { p
 }
 
 /** DSI-1: an API contract A's owner added to A's spec (its id), with the project's ids, its file name and its text. */
-async function aContract(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+async function aContract(ctx: TwoOrgContext): Promise<{ id: string; name: string; projectId: string; specId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const owner = ctx.members.A.owner.userId
   const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
   const name = `secret-api-${p.key.toLowerCase()}.yaml`
   const contract = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createContract(tx, sctx, { userId: owner, source: 'person' }, p.specId, { name, from: 'starter' }), { userId: owner })
-  return { id: contract.id, ids: [...p.ids, contract.id, name, 'openapi: 3.1.0'] }
+  return { id: contract.id, name, projectId: p.projectId, specId: p.specId, ids: [...p.ids, contract.id, name, 'openapi: 3.1.0'] }
 }
+
+/** IMP-4: a contract of A with a caller in a log, a caller by hand and a plan, whose names only A knows. */
+function apiCallerFixture(
+  make: (c: { documentId: string; specId: string; logId: string; callerId: string }) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aContract(ctx)
+      const owner = ctx.members.A.owner.userId
+      const name = crypto.randomUUID()
+      const made = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => someCallers(tx, { projectId: c.projectId, documentId: c.id, name: c.name }, { by: owner, name, now: ctx.world.clock.now }), { userId: owner })
+      const { params, ...rest } = make({ documentId: c.id, specId: c.specId, ...made })
+      const input = { params: { orgId: A(ctx), ...params }, ...rest }
+      return { input, ids: [...c.ids, made.logId, made.callerId, name], mixed: underB(ctx, input) }
+    },
+  }
+}
+const A_CALLER = { name: 'Added by B', contact: 'B', routes: [] }
 
 function contractFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -4146,6 +4165,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // RUL-1: the rules of A's feature document cannot be numbered
   'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
   // IMP-1: what a spec of another organisation touches, and having it looked at
+  'specs.apiCallers.get': apiCallerFixture(({ documentId }) => ({ params: { documentId } })),
+  'specs.apiCallers.look': apiCallerFixture(({ documentId }) => ({ params: { documentId }, body: {} })),
+  // the file is text/csv, which the caller here does not send; the 404 comes before the file is read
+  'specs.apiCallers.importLog': apiCallerFixture(({ documentId }) => ({ params: { documentId }, query: { name: 'by-b' } })),
+  'specs.apiCallers.deleteLog': apiCallerFixture(({ documentId, logId }) => ({ params: { documentId, logId } })),
+  'specs.apiCallers.add': apiCallerFixture(({ documentId }) => ({ params: { documentId }, body: A_CALLER })),
+  'specs.apiCallers.change': apiCallerFixture(({ documentId, callerId }) => ({ params: { documentId, callerId }, body: A_CALLER })),
+  'specs.apiCallers.remove': apiCallerFixture(({ documentId, callerId }) => ({ params: { documentId, callerId } })),
+  'specs.apiCallers.setPlan': apiCallerFixture(({ documentId }) => ({ params: { documentId }, body: { version: '9.9', due: '2027-12-31', told: ['B'], changeIds: [] } })),
+  'specs.apiCallers.deletePlan': apiCallerFixture(({ documentId }) => ({ params: { documentId } })),
+  'specs.impact.apis': apiCallerFixture(({ specId }) => ({ params: { specId } })),
   'specs.impact.get': impactFixture(),
   'specs.impact.look': impactFixture({ names: [{ name: 'employees' }] }),
   'specs.impact.mark': impactFixture((reportId: string, key: string) => ({ reportId, keys: [key], mark: 'looked_at' })),

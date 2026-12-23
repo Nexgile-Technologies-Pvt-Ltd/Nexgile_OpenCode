@@ -45,6 +45,7 @@ import type { Tracer } from '../../observability/tracing.ts'
 import { aRuleChange } from '../../../test/helpers/feature-rules.ts'
 import { anOverlap, AREA_KEY } from '../../../test/helpers/overlaps.ts'
 import { switchOff } from '../../../test/helpers/switched-off.ts'
+import { someCallers } from '../../../test/helpers/api-callers.ts'
 import { anEntry, anImpactReport, aRuleEntry } from '../../../test/helpers/impact.ts'
 import { ruleKeyOf } from '../impact/read.ts'
 import { anUrgentFix } from '../../../test/helpers/urgent-fixes.ts'
@@ -149,6 +150,8 @@ interface Scene {
   sourceId: string | null
   /** An API contract of the spec (DSI-1). */
   contractId: string | null
+  /** IMP-4: an imported log and a caller by hand of the contract, when asked for them. */
+  apiCallers: { logId: string; callerId: string } | null
   /** A database whose definitions the owner imported (DBR-1.2). */
   codeImportId: string | null
   /** REG-1: an open point of the project about the spec, the owner's, when asked for one. */
@@ -196,7 +199,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -233,6 +236,7 @@ async function scene(
       const version = opts.version
         ? await writeDocumentVersion(tx, designId, { kind: 'named', name: 'Shared with the client', createdBy: P.owner.userId }, { audit: sctx.audit, maxDocumentBytes: 524_288 })
         : null
+      const contract = opts.contract || opts.apiCallers ? await createContract(tx, sctx, owner, spec.id, { name: 'orders.yaml', from: 'starter' }) : null
       return {
         projectId: project.id,
         key,
@@ -273,7 +277,8 @@ async function scene(
         knowledgeDocumentId: null as string | null,
         libraryCopyId: null as string | null,
         sourceId: null as string | null,
-        contractId: opts.contract ? (await createContract(tx, sctx, owner, spec.id, { name: 'orders.yaml', from: 'starter' })).id : null,
+        contractId: contract?.id ?? null,
+        apiCallers: contract && opts.apiCallers ? await someCallers(tx, { projectId: project.id, documentId: contract.id, name: 'orders.yaml' }, { by: P.owner.userId, name: 'shop', now: sctx.now() }) : null,
         codeImportId: null as string | null,
         openPoint: null as Scene['openPoint'],
         changeRequest: null as Scene['changeRequest'],
@@ -516,7 +521,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -965,6 +970,18 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.contracts.replace': { action: 'document.edit', ok: 200, fresh: { contract: true }, call: (s, who) => api(who, 'PUT', `${org()}/contracts/${s.contractId}/text`, { revision: 1, text: 'openapi: 3.1.0\ninfo: { title: Orders, version: "2" }\npaths: {}\n' }) },
   'specs.contracts.delete': { action: 'document.edit', ok: 204, fresh: { contract: true }, call: (s, who) => api(who, 'DELETE', `${org()}/contracts/${s.contractId}`) },
   'specs.contracts.compare': { action: 'document.read', ok: 200, fresh: { contract: true }, call: (s, who) => api(who, 'GET', `${org()}/contracts/${s.contractId}/compare?base=approved`) },
+  // IMP-4: who calls the API of a contract (the rest of their cases: api-callers/__tests__/)
+  'specs.apiCallers.get': { action: 'document.read', ok: 200, fresh: { apiCallers: true }, call: (s, who) => api(who, 'GET', `${org()}/contracts/${s.contractId}/callers`) },
+  'specs.apiCallers.look': { action: 'document.edit', ok: 204, fresh: { apiCallers: true }, call: (s, who) => api(who, 'POST', `${org()}/contracts/${s.contractId}/callers/look`, {}) },
+  // the checks of the file come after the right
+  'specs.apiCallers.importLog': { action: 'document.edit', ok: 400, fresh: { apiCallers: true }, call: (s, who) => api(who, 'POST', `${org()}/contracts/${s.contractId}/callers/logs`, undefined, { 'content-type': 'text/csv' }) },
+  'specs.apiCallers.deleteLog': { action: 'document.edit', ok: 204, fresh: { apiCallers: true }, call: (s, who) => api(who, 'DELETE', `${org()}/contracts/${s.contractId}/callers/logs/${s.apiCallers!.logId}`) },
+  'specs.apiCallers.add': { action: 'document.edit', ok: 201, fresh: { apiCallers: true }, call: (s, who) => api(who, 'POST', `${org()}/contracts/${s.contractId}/callers/by-hand`, { name: 'Partner', contact: 'partner team', note: null, routes: [] }) },
+  'specs.apiCallers.change': { action: 'document.edit', ok: 200, fresh: { apiCallers: true }, call: (s, who) => api(who, 'PUT', `${org()}/contracts/${s.contractId}/callers/by-hand/${s.apiCallers!.callerId}`, { name: 'Partner', contact: 'partner team', note: null, routes: ['GET /orders'] }) },
+  'specs.apiCallers.remove': { action: 'document.edit', ok: 204, fresh: { apiCallers: true }, call: (s, who) => api(who, 'DELETE', `${org()}/contracts/${s.contractId}/callers/by-hand/${s.apiCallers!.callerId}`) },
+  'specs.apiCallers.setPlan': { action: 'document.edit', ok: 200, fresh: { apiCallers: true }, call: (s, who) => api(who, 'PUT', `${org()}/contracts/${s.contractId}/plan`, { version: '2.0', due: '2027-06-01', told: ['partners'], note: null, changeIds: [] }) },
+  'specs.apiCallers.deletePlan': { action: 'document.edit', ok: 204, fresh: { apiCallers: true }, call: (s, who) => api(who, 'DELETE', `${org()}/contracts/${s.contractId}/plan`) },
+  'specs.impact.apis': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/impact/apis`) },
   'specs.checks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/checks`) },
   'specs.document.checks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/checks`) },
   'specs.traceability.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/traceability`) },

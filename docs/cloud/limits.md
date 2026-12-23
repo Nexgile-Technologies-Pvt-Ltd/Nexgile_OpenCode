@@ -250,6 +250,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentJobs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.readiness` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-readiness) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentModels.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-models) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-7 |
+| `specs.apiCallers.add` (POST /api/v1/orgs/:orgId/contracts/:documentId/callers/by-hand) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.apiCallers.change` (PUT /api/v1/orgs/:orgId/contracts/:documentId/callers/by-hand/:callerId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.apiCallers.deleteLog` (DELETE /api/v1/orgs/:orgId/contracts/:documentId/callers/logs/:logId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.apiCallers.deletePlan` (DELETE /api/v1/orgs/:orgId/contracts/:documentId/plan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.apiCallers.get` (GET /api/v1/orgs/:orgId/contracts/:documentId/callers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.apiCallers.importLog` (POST /api/v1/orgs/:orgId/contracts/:documentId/callers/logs) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.apiCallers.look` (POST /api/v1/orgs/:orgId/contracts/:documentId/callers/look) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.apiCallers.remove` (DELETE /api/v1/orgs/:orgId/contracts/:documentId/callers/by-hand/:callerId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.apiCallers.setPlan` (PUT /api/v1/orgs/:orgId/contracts/:documentId/plan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.approvalDefault.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/approval-default) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.approvalDefault.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/approval-default) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.approvalTemplates.create` (POST /api/v1/orgs/:orgId/approval-templates) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -544,6 +553,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.guests.resend` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId/resend) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.revoke` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.updateGrant` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `specs.impact.apis` (GET /api/v1/orgs/:orgId/specs/:specId/impact/apis) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
 | `specs.impact.get` (GET /api/v1/orgs/:orgId/specs/:specId/impact) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
 | `specs.impact.hold` (POST /api/v1/orgs/:orgId/specs/:specId/impact/holds) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-2 |
 | `specs.impact.look` (POST /api/v1/orgs/:orgId/specs/:specId/impact) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
@@ -1382,6 +1392,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.agentChats.share` | request | 1 KiB | — | 413 `payload_too_large` | AGT-6 |
 | A request body of `specs.agentChats.update` | request | 4 KiB | — | 413 `payload_too_large` | AGT-5 |
 | A request body of `specs.agentJobs.create` | request | 512 KiB | — | 413 `payload_too_large` | SAG-01 |
+| A request body of `specs.apiCallers.importLog` | request | 10 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.approvalTemplates.create` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.approvalTemplates.update` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
@@ -1989,6 +2000,16 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Breaking changes and other changes a comparison lists, each | comparison | 500 | — | the rest are counted in `omitted` | DSI-1 |
 | API contracts compared in a drift check, and the differences named for each | drift check | 10 and 10 | — | the rest are counted | DSI-1 |
 | API contracts a cloud run gets as files (its spec's first, then those they refer to) | cloud run | 60, 8 MiB | — | the rest are left out and named | DSI-1 |
+| A log's file with the callers of an API | file | 10 MiB | — | 413 `payload_too_large` | IMP-4 |
+| Rows, cells, columns and sheets of such a file | file | 50,000, 500,000, 50 and 50 | — | 400 `validation_failed` | IMP-4 |
+| Pairs of a route and a caller in such a file | file | 5,000 | — | 400 `validation_failed` (`details.reason`: `too_many_callers`); nothing is stored | IMP-4 |
+| Imported logs | API of a project | 60 | — | 422 `limit_reached` (`details.limit`: `api_caller_logs`) | IMP-4 |
+| Callers that people add, and the routes of one | API of a project | 200 and 200 | — | 422 `limit_reached` (`details.limit`: `api_callers`); more routes: 400 `validation_failed` | IMP-4 |
+| Routes, calls in code and callers outside of one answer | answer | 2,400, 1,000 and 2,000 | — | the numbers beside them count all | IMP-4 |
+| Callers named with one breaking change | answer | 5 | — | the rest are counted | IMP-4 |
+| Names in a plan of who is told | API contract | 50 | — | 400 `validation_failed` | IMP-4 |
+| Files of logs read | person | 30 | 1 minute | 429 `rate_limited` with `Retry-After` | IMP-4 |
+| Searches for calls in code | person | 10 | 1 minute | 429 `rate_limited` with `Retry-After` | IMP-4 |
 | Imported databases | spec project | 10 | — | 422 `limit_reached` (`details.limit`: `code_imports_per_project`) | DBR-1.2 |
 | Versions of an imported database | import | 200 | — | 422 `limit_reached` (`details.limit`: `code_import_versions`) | DBR-1.2 |
 | An export's text, unpacked | upload | 128 MiB | — | the version is marked `failed` (`too_large`); the version before stays | DBR-1.2 |

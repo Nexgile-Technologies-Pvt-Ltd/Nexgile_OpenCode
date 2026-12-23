@@ -76,7 +76,7 @@ export async function lookForCallers(env: ApiLookEnv, orgId: string, lookId: str
     async (tx) => {
       const look = await openLook(tx, lookId)
       if (!look) return null
-      const repositories = await connectedCode(tx, look.projectId)
+      const repositories = (await connectedCode(tx, look.projectId)).sort((a, b) => (a.fullName < b.fullName ? -1 : 1))
       const asked = []
       for (const repo of repositories) asked.push({ repo, machine: repo.removed ? null : await machineOf(tx, look.projectId, repo.gitRepositoryId, env.onDemand(orgId)) })
       return { look, asked }

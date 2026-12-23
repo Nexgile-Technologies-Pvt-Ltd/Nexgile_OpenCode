@@ -20,6 +20,7 @@ import { starterContract } from '@nexgile/spec-model/contracts/starter'
 import { isPhaseApproved, parseWorkflowState } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { apiRenamed } from '../api-callers/store.ts'
 import { notifyRightsChanged } from '../collab/rights.ts'
 import { documentAtPath, documentFileOf, documentLeft } from '../design-docs/store.ts'
 import { documentWasExported } from '../project-docs.ts'
@@ -241,6 +242,7 @@ export async function updateContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   if (fields.includes('name')) {
     await documentLeft(tx, documentId)
     await linksFollow(tx, contract.projectId, documentId)
+    await apiRenamed(tx, contract.projectId, contract.name, name)
   }
   await recordSpecsEvent(tx, ctx, {
     projectId: contract.projectId,

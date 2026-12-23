@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-943 channels.
+944 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 740 | 0 |
+| Served by runner | 741 | 0 |
 | Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 148 | |

@@ -1175,6 +1175,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   whose files changed meanwhile says so after the next push to its repository, or when somebody looks again. Per
   organisation with a rule. Guide: [../specs/impact.md](../specs/impact.md).
 
+### specs.api_callers
+
+- **When**: who calls an API (IMP-4) misbehaves: a caller is named that a reader may not see, an import takes a file with
+  people in it, its job `specs.api_callers.look` asks the runners too often, or an approval asks for a plan that is there.
+- **What people see**: the routes (`.../contracts/:documentId/callers`, `.../plan`, `.../impact/apis`) answer 403
+  `feature_disabled`. The view Callers of a contract, the callers beside a breaking change, its plan and the part on APIs of the
+  Impact tab are gone, and the agent is told nothing of callers. A look that is under way ends as failed. The policy "Breaking
+  changes need a plan" keeps nobody from approving.
+  **Keeps working**: a contract, its comparison with an earlier text and the reasons for breaking changes (`specs.contracts`),
+  and the impact report. What was found, imported and written stays, also with an approval that was given with a plan.
+- **Command and back on**: `kill specs.api_callers`, then `set specs.api_callers --enabled true`. Everything is back at once; a
+  look that ended has to be asked for again. Per organisation with a rule. Guide:
+  [../specs/api-callers.md](../specs/api-callers.md).
+
 ### specs.hold_behavior
 
 - **When**: **Hold today's behaviour** (IMP-2) misbehaves: it makes the wrong or too many work items, or the check of a pull

@@ -1182,5 +1182,26 @@
   },
   "question_sets": {
     "optional": true
+  },
+  "spec_api_callers": {
+    "optional": true
+  },
+  "spec_api_change_plans": {
+    "optional": true
+  },
+  "spec_api_log_callers": {
+    "optional": true
+  },
+  "spec_api_logs": {
+    "optional": true
+  },
+  "spec_api_look_repositories": {
+    "optional": true
+  },
+  "spec_api_looks": {
+    "optional": true
+  },
+  "spec_apis": {
+    "optional": true
   }
 }

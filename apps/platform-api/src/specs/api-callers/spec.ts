@@ -2,14 +2,13 @@
  * What the contracts of one spec change for those who call their APIs (IMP-4): each compared with what clients have, for the
  * impact report, the Approve dialog and an approval whose policy asks for a plan (`requireBreakingChangePlans`).
  */
-import type { OrgTx } from '@nexgile/db'
 import { IMPACT_LIMITS, type ApprovedContract, type ImpactApi } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { changeJson, compareContract, type ComparedContract, type ContractsEnv } from '../contracts/compare.ts'
 import { listContracts } from '../contracts/store.ts'
 import { isKnown, planAnswer, planStateOf, touchedTogether, type TouchedBy } from './changes.ts'
 import { touchedByChanges, type ApiCallersEnv } from './service.ts'
-import { plansOf } from './store.ts'
+import { plansOf, type PlanRow } from './store.ts'
 
 const L = IMPACT_LIMITS
 
@@ -74,15 +73,28 @@ export async function impactApis(env: ApiCallersEnv, orgId: string, userId: stri
 
 // ---- approval ----
 
-/** The plans of contracts as an approval keeps them. */
-export async function approvedPlans(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, NonNullable<ApprovedContract['plan']>>> {
-  return new Map([...(await plansOf(tx, documentIds))].map(([id, { version, due, told }]) => [id, { version, due, told }]))
+/** What an approval of the Design phase needs of the spec's contracts. */
+export interface PlansOfSpec {
+  plans: ReadonlyMap<string, PlanRow>
+  /** Compared with what clients have; null while the policy asks for no plan. */
+  apis: ComparedApi[] | null
 }
 
+/**
+ * Read before the approval holds its rows: a comparison may take seconds. Whoever approves, a guest or somebody with a part of
+ * the project too, is held to all that is there, though they may not read it: they are told which contracts have no plan.
+ */
+export async function plansForApproval(env: ContractsEnv, orgId: string, userId: string, specId: string, isAsked: boolean): Promise<PlansOfSpec> {
+  const whole: ContractsEnv = { ...env, db: { withOrg: (id, run, opts) => env.db.withOrg(id, run, { ...opts, areas: false }) } }
+  const plans = await whole.db.withOrg(orgId, async (tx) => plansOf(tx, (await listContracts(tx, specId)).map((c) => c.id)), { userId, name: 'specs.api_callers.approval_plans' })
+  return { plans, apis: isAsked ? await apisOfSpec(whole, orgId, userId, specId) : null }
+}
+
+export const approvedPlan = ({ version, due, told }: PlanRow): NonNullable<ApprovedContract['plan']> => ({ version, due, told })
+
 /** 409 `conflict` (`breaking_change_plan_missing`, with the contracts) while a contract breaks those who call its API and has no plan that covers it. */
-export async function requirePlans(tx: OrgTx, apis: readonly ComparedApi[]): Promise<void> {
-  const plans = await plansOf(tx, apis.map((a) => a.documentId))
-  const contracts = apis.flatMap(({ documentId, name, compared }) => {
+export function requirePlans({ plans, apis }: PlansOfSpec): void {
+  const contracts = (apis ?? []).flatMap(({ documentId, name, compared }) => {
     const state = planStateOf(compared, plans.get(documentId))
     return state === 'ready' || state === 'none_needed' ? [] : [{ documentId, name, state }]
   })
