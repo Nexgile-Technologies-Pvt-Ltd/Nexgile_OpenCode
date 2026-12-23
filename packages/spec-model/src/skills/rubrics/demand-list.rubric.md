@@ -1,6 +1,6 @@
 ---
 skill: builtin/demand-list
-version: 2
+version: 3
 points: 20
 pass: 15
 ---
@@ -37,6 +37,13 @@ Version 2 of the skill has part 5: the requirement that answers each demand. It 
 `builtin-skills.test.ts` ("Demand list: requirements that answer the demands") check what it needs from the tools: demands a
 person accepted, pages, links with a place and a reason, a refused place answered with the places there are, and nothing
 written but links.
+
+## Whether something is in the contract
+
+Version 3 of the skill says more of the clauses of a contract (SCP-2) and has part 6: the clause that answers a question. It
+has no points here. Scripted runs in `builtin-skills.test.ts` ("Demand list: what the contract says") ask a made-up contract
+of 40 clauses three questions, one of them without a clause: the answers quote the clause with its number, or say "no
+clause found" with the words that were looked for.
 
 ## Pass
 

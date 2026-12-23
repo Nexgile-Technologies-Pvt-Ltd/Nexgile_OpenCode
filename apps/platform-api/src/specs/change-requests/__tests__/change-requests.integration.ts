@@ -245,6 +245,30 @@ describe('the effect', () => {
     expect(ChangeEffectNow.parse((await w.call(P.viewer, 'GET', `${at(sent)}/effect`)).body)).toMatchObject({ differs: false, effect: { totals: { workItems: 5 } } })
   })
 
+  test('a clause of a list for named people is counted for everybody and named to its people alone, also in what was kept', async () => {
+    const spec = await aSpec(await aProject())
+    const [open, limited] = [await aClause(spec, '1.1', 'tender'), await aClause(spec, '1.1')]
+    await w.t.admin`update demand_lists l set is_limited = true from demands d where d.list_id = l.id and d.id = ${limited}`
+    await w.t.admin`insert into demand_list_members (org_id, list_id, user_id) select ${A}, list_id, ${P.editor.userId} from demands where id = ${limited}`
+    const named = (e: { demands: ReadonlyArray<{ id: string }>; totals: { demands: number; clauses: number } }) => [e.demands.map((d) => d.id).sort(), e.totals.demands, e.totals.clauses]
+    const made = await create(spec.projectId, full(spec, { places: [{ documentId: spec.docs.requirements!, anchor: '1.1', change: 'changed' }] }))
+    const now = async (who: Person) => ChangeEffectNow.parse((await w.call(who, 'GET', `${at(made.request)}/effect`)).body)
+    expect(named((await now(P.editor)).effect)).toEqual([[open, limited].sort(), 2, 1])
+    for (const who of [P.owner, P.viewer]) expect(named((await now(who)).effect)).toEqual([[open], 2, 1])
+    // the kept effect was taken by one who may open the list, and is read by others
+    const sent = await send(made.request)
+    expect(named(sent.effect!)).toEqual([[open, limited].sort(), 2, 1])
+    for (const who of [P.owner, P.viewer]) {
+      const kept = ChangeRequestDetail.parse((await w.call(who, 'GET', at(sent))).body)
+      expect([named(kept.request.effect!), (await now(who)).differs]).toEqual([[[open], 2, 1], false])
+    }
+    // taken by one who may not, it still names the clause to those who may
+    const other = await create(spec.projectId, full(spec, { places: [{ documentId: spec.docs.requirements!, anchor: '1.1', change: 'changed' }] }))
+    const byOwner = await send(other.request, {}, P.owner)
+    expect(named(byOwner.effect!)).toEqual([[open], 2, 1])
+    expect(named(ChangeRequestDetail.parse((await w.call(P.editor, 'GET', at(byOwner))).body).request.effect!)).toEqual([[open, limited].sort(), 2, 1])
+  })
+
   test('suggestions say it themselves: the criterion they change, a requirement they add; one that was decided meanwhile no longer counts', async () => {
     const spec = await aSpec(await aProject())
     await item(spec, 'Pay', ['1.1'])

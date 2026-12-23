@@ -4,9 +4,10 @@
  * `answers.ts` (decisions and answers).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_WORKBOOK_MEDIA_TYPE, type Demand, type DemandList, type DemandListKind, type DemandPage, type DemandQuery, type DemandRequirement, type DemandSection, type DemandState } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type ClauseDelivery, type ContractClause, type Demand, type DemandList, type DemandListKind, type DemandPage, type DemandQuery, type DemandRequirement, type DemandSection, type DemandState } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { deliveriesOf, NOT_STARTED, type Delivery } from './delivery.ts'
 
 export const uuids = (ids: Iterable<string>) => `{${[...new Set(ids)].join(',')}}`
 
@@ -19,6 +20,10 @@ export interface ListRow {
   editionStartedAt: Date
   comparedAt: Date | null
   sameCount: number
+  /** SCP-2: for named people alone (`people.ts`). */
+  isLimited: boolean
+  /** The files every version of its source was read from. */
+  fileIds: string[]
   revision: number
   createdAt: Date
   updatedAt: Date
@@ -26,7 +31,9 @@ export interface ListRow {
 
 const LIST_COLUMNS = (tx: OrgTx) =>
   tx.fragment`l.id, l.project_id as "projectId", l.name, l.kind, l.edition, l.edition_started_at as "editionStartedAt", l.compared_at as "comparedAt",
-    l.same_count as "sameCount", l.revision, l.created_at as "createdAt", l.updated_at as "updatedAt"`
+    l.same_count as "sameCount", l.is_limited as "isLimited", l.file_ids::text[] as "fileIds", l.revision, l.created_at as "createdAt", l.updated_at as "updatedAt"`
+
+export const staleList = (revision: number) => new ApiError('stale_revision', 'Somebody changed this list since you opened it: look at it again, then save.', { details: { revision } })
 
 /** A list of the project, or null; `forUpdate` keeps others from changing what it holds until the end of the transaction. */
 export async function findList(tx: OrgTx, projectId: string, listId: string, forUpdate = false): Promise<ListRow | null> {
@@ -51,12 +58,44 @@ export async function newestUnread(tx: OrgTx, projectId: string): Promise<ListRo
   return row ?? null
 }
 
-/** The project's newest list. */
-export async function newestList(tx: OrgTx, projectId: string): Promise<ListRow | null> {
-  const [row] = await tx.named('specs.demands.newest')<ListRow>`
-    select ${LIST_COLUMNS(tx)} from demand_lists l where l.org_id = ${tx.orgId} and l.project_id = ${projectId} order by l.edition_started_at desc, l.id desc limit 1`
-  return row ?? null
+/** The project's lists, the newest first; with a kind, only those. */
+export async function newestLists(tx: OrgTx, projectId: string, kind?: DemandListKind): Promise<ListRow[]> {
+  return tx.named('specs.demands.newest')<ListRow>`
+    select ${LIST_COLUMNS(tx)} from demand_lists l where l.org_id = ${tx.orgId} and l.project_id = ${projectId} ${kind ? tx.fragment`and l.kind = ${kind}` : tx.fragment``}
+    order by l.edition_started_at desc, l.id desc limit ${DEMAND_LIMITS.listsPerProject}`
 }
+
+export interface ListPerson {
+  userId: string
+  name: string | null
+}
+
+/** The people of limited lists, by name; a list without any is for everybody. */
+export async function peopleOf(tx: OrgTx, listIds: readonly string[]): Promise<Map<string, ListPerson[]>> {
+  const out = new Map<string, ListPerson[]>()
+  if (listIds.length === 0) return out
+  const rows = await tx.named('specs.demands.people')<ListPerson & { listId: string }>`
+    select m.list_id as "listId", m.user_id as "userId", case when o.user_id is not null then left(u.display_name, 200) end as name
+    from demand_list_members m
+    left join memberships o on o.org_id = m.org_id and o.user_id = m.user_id
+    left join users u on u.id = m.user_id
+    where m.org_id = ${tx.orgId} and m.list_id = any(${uuids(listIds)}::uuid[]) order by name nulls last, m.user_id`
+  for (const { listId, ...person } of rows) out.set(listId, [...(out.get(listId) ?? []), person])
+  return out
+}
+
+export interface ListHead {
+  id: string
+  name: string
+  kind: DemandListKind
+  revision: number
+  isLimited: boolean
+  isHidden: boolean
+}
+
+/** Every list of a project, also those the person may not open: what may be known of them. */
+export const listHeads = (tx: OrgTx, projectId: string) =>
+  tx.named('specs.demands.heads')<ListHead>`select id, name, kind, revision, is_limited as "isLimited", is_hidden as "isHidden" from demand_list_heads(${projectId}::uuid) order by name, id`
 
 /** How far the reading of a list's edition is, and how many demands and changes wait for a person (or for the comparison). */
 export async function demandProgress(tx: OrgTx, list: Pick<ListRow, 'id' | 'edition'>): Promise<{ read: number; total: number; waiting: number }> {
@@ -128,6 +167,8 @@ export async function listJson(tx: OrgTx, userId: string, projectId: string, lis
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} ${only} and s.file_id is not null
     group by s.list_id, s.file_id order by min(s.position)`
   const readable = await readableKnowledgeFiles(tx, userId, files.map((f) => f.fileId))
+  const people = await peopleOf(tx, lists.filter((l) => l.isLimited).map((l) => l.id))
+  const delivery = await deliveryCounts(tx, projectId, lists.filter((l) => l.kind === 'contract').map((l) => l.id))
   const sectionsOf = new Map(sections.map((s) => [s.listId, s]))
   const demandsOf = new Map(demands.map((d) => [d.listId, d]))
   return lists.map((l): DemandList => {
@@ -161,11 +202,30 @@ export async function listJson(tx: OrgTx, userId: string, projectId: string, lis
         l.edition === 1
           ? null
           : { ready: l.comparedAt !== null, same: l.sameCount, changed: d?.changed ?? 0, renumbered: d?.renumbered ?? 0, added: d?.added ?? 0, dropped: d?.dropped ?? 0 },
+      delivery: delivery.get(l.id) ?? null,
+      people: l.isLimited ? (people.get(l.id) ?? []) : null,
       revision: l.revision,
       createdAt: l.createdAt.toISOString(),
       updatedAt: l.updatedAt.toISOString(),
     }
   })
+}
+
+/** How many clauses of contracts name something to deliver, and how far they are. One that is refused, or no clause after all, is not to be delivered. */
+async function deliveryCounts(tx: OrgTx, projectId: string, listIds: readonly string[]): Promise<Map<string, NonNullable<DemandList['delivery']>>> {
+  const out = new Map(listIds.map((id) => [id, { total: 0, not_started: 0, in_work: 0, done: 0, accepted: 0 }]))
+  if (listIds.length === 0) return out
+  const clauses = await tx.named('specs.demands.deliverables')<{ id: string; listId: string; isAccepted: boolean }>`
+    select d.id, d.list_id as "listId", a.accepted_on is not null as "isAccepted" from demands d
+    left join demand_answers a on a.org_id = d.org_id and a.demand_id = d.id and a.project_id = ${projectId}
+    where d.org_id = ${tx.orgId} and d.list_id = any(${uuids(listIds)}::uuid[]) and d.status = 'listed' and d.deliverable is not null and coalesce(a.state, 'open') not in ('refused', 'not_a_demand')`
+  const work = await deliveriesOf(tx, projectId, clauses.filter((c) => !c.isAccepted).map((c) => c.id))
+  for (const { id, listId, isAccepted } of clauses) {
+    const counts = out.get(listId)!
+    counts.total++
+    counts[isAccepted ? 'accepted' : (work.get(id) ?? NOT_STARTED).state]++
+  }
+  return out
 }
 
 // ── sections ────────────────────────────────────────────────────────────────
@@ -248,6 +308,16 @@ export interface DemandRow {
   noteDetail: string | null
   revision: number | null
   answeredAt: Date | null
+  listKind: DemandListKind
+  projectId: string
+  deliverable: string | null
+  acceptance: string | null
+  hasPenalty: boolean | null
+  /** The day the source gives, until the demand is accepted. */
+  sourceDueOn: string | null
+  acceptedOn: string | null
+  acceptedProof: string | null
+  acceptedByName: string | null
 }
 
 const DEMANDS = (tx: OrgTx) => tx.fragment`
@@ -255,7 +325,9 @@ const DEMANDS = (tx: OrgTx) => tx.fragment`
     d.file_version as "fileVersion", d.sheet_row as "row", d.status, d.pending, d.replaces, o.number as "replacesNumber", o.body as "replacesBody", d.change,
     d.change_edition as "changeEdition", d.previous_number as "previousNumber", d.previous_body as "previousBody", d.source, d.updated_at as "updatedAt",
     a.state, a.answer, a.reason, a.owner_user_id as "ownerUserId", (select u.display_name from users u where u.id = a.owner_user_id) as "ownerName",
-    a.due_on::text as "dueOn", a.note, a.note_detail as "noteDetail", a.revision, a.updated_at as "answeredAt"
+    a.due_on::text as "dueOn", a.note, a.note_detail as "noteDetail", a.revision, a.updated_at as "answeredAt", l.kind as "listKind", l.project_id as "projectId",
+    d.deliverable, d.acceptance, d.has_penalty as "hasPenalty", d.due_on::text as "sourceDueOn", a.accepted_on::text as "acceptedOn", a.accepted_proof as "acceptedProof",
+    (select left(u.display_name, 200) from users u where u.id = a.accepted_by) as "acceptedByName"
   from demands d
   join demand_lists l on l.org_id = d.org_id and l.id = d.list_id
   left join demands o on o.org_id = d.org_id and o.id = d.replaces
@@ -292,13 +364,24 @@ export async function acceptedRequirements(tx: OrgTx, projectId: string, demandI
   return new Set(rows.map((r) => r.id))
 }
 
-/** Demands as the API answers them, with their requirements. */
+/** Demands of one list as the API answers them, with their requirements and, for a contract, how far they are. */
 export async function demandsJson(tx: OrgTx, rows: readonly DemandRow[]): Promise<Demand[]> {
   const requirements = await requirementsFor(tx, rows.map((d) => d.id))
-  return rows.map((d) => demandJson(d, requirements.get(d.id) ?? []))
+  const clauses = rows.filter((d) => d.listKind === 'contract')
+  const delivery = clauses.length === 0 ? new Map<string, Delivery>() : await deliveriesOf(tx, clauses[0]!.projectId, clauses.map((d) => d.id))
+  return rows.map((d) => demandJson(d, requirements.get(d.id) ?? [], delivery.get(d.id) ?? NOT_STARTED))
 }
 
-function demandJson(d: DemandRow, requirements: DemandRequirement[]): Demand {
+const clauseJson = (d: DemandRow, delivery: Delivery): ContractClause => ({
+  deliverable: d.deliverable,
+  acceptance: d.acceptance,
+  hasPenalty: d.hasPenalty,
+  delivery: d.acceptedOn === null ? delivery.state : 'accepted',
+  work: { total: delivery.total, done: delivery.done },
+  accepted: d.acceptedOn === null ? null : { on: d.acceptedOn, proof: d.acceptedProof ?? '', byName: d.acceptedByName },
+})
+
+function demandJson(d: DemandRow, requirements: DemandRequirement[], delivery: Delivery): Demand {
   const at = d.answeredAt && d.answeredAt > d.updatedAt ? d.answeredAt : d.updatedAt
   // why it is open again; it is kept while the demand is answered, so that an undo shows it as before
   const isOpen = (d.state ?? 'open') === 'open'
@@ -326,7 +409,8 @@ function demandJson(d: DemandRow, requirements: DemandRequirement[]): Demand {
     reason: d.reason ?? '',
     ownerUserId: d.ownerUserId,
     ownerName: d.ownerName === null ? null : d.ownerName.slice(0, 200),
-    dueOn: d.dueOn,
+    dueOn: d.status === 'found' ? d.sourceDueOn : d.dueOn,
+    clause: d.listKind === 'contract' ? clauseJson(d, delivery) : null,
     note: isOpen ? d.note : null,
     noteDetail: isOpen ? d.noteDetail : null,
     requirements,
@@ -345,8 +429,8 @@ function readCursor(cursor: string): { position: number; id: string } {
 const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`
 
 /** The conditions of a query on `d` (a demand) and `a` (its answer). */
-function conditions(tx: OrgTx, query: Omit<DemandQuery, 'limit' | 'cursor'>): SqlFragment {
-  const { view, state, kind, change, sectionId, demandId, ownerUserId, requirement, q } = query
+function conditions(tx: OrgTx, query: Omit<DemandQuery, 'limit' | 'cursor' | 'delivery'>): SqlFragment {
+  const { view, state, kind, change, sectionId, demandId, ownerUserId, requirement, deliverable, q } = query
   const none = tx.fragment``
   // what waits: found demands and changes, and listed ones that are gone; it stands in the list until somebody decides
   const views = {
@@ -363,12 +447,34 @@ function conditions(tx: OrgTx, query: Omit<DemandQuery, 'limit' | 'cursor'>): Sq
     ${demandId ? tx.fragment`and d.id = ${demandId}` : none}
     ${ownerUserId ? tx.fragment`and a.owner_user_id = ${ownerUserId}` : none}
     ${requirement === 'none' ? tx.fragment`and not ${hasRequirement(tx, 'accepted')} and not ${hasRequirement(tx, 'proposed')}` : requirement ? tx.fragment`and ${hasRequirement(tx, requirement === 'linked' ? 'accepted' : 'proposed')}` : none}
-    ${q ? tx.fragment`and (d.body ilike ${like(q)} or d.number ilike ${like(q)} or a.answer ilike ${like(q)})` : none}`
+    ${deliverable ? tx.fragment`and d.deliverable is not null` : none}
+    ${allOf(tx, q ?? '')}`
+}
+
+/** Each word somewhere in the demand, its answer or what it delivers: "sign-on single" finds "single sign-on". */
+function allOf(tx: OrgTx, q: string): SqlFragment {
+  const words = [...new Set(q.split(/\s+/).filter(Boolean))].slice(0, 20).map((w) => like(w))
+  if (words.length === 0) return tx.fragment``
+  return tx.fragment`and concat_ws(' ', d.number, d.body, a.answer, d.deliverable) ilike all (array(select jsonb_array_elements_text((${{ words }}::jsonb) -> 'words')))`
+}
+
+/** The clauses `where` finds that are as far as `wanted`; that is worked out, so it is no condition of a query. */
+async function clausesAt(tx: OrgTx, listId: string, wanted: ClauseDelivery, where: SqlFragment): Promise<string[]> {
+  const rows = await tx.named('specs.demands.to_deliver')<{ id: string; projectId: string; isAccepted: boolean }>`
+    select d.id, l.project_id as "projectId", a.accepted_on is not null as "isAccepted" from demands d
+    join demand_lists l on l.org_id = d.org_id and l.id = d.list_id
+    left join demand_answers a on a.org_id = d.org_id and a.demand_id = d.id and a.project_id = l.project_id
+    where d.org_id = ${tx.orgId} and d.list_id = ${listId} and l.kind = 'contract' ${where}`
+  const open = rows.filter((r) => !r.isAccepted).map((r) => r.id)
+  if (wanted === 'accepted' || rows.length === 0) return rows.filter((r) => r.isAccepted).map((r) => r.id)
+  const work = await deliveriesOf(tx, rows[0]!.projectId, open)
+  return open.filter((id) => (work.get(id) ?? NOT_STARTED).state === wanted)
 }
 
 /** One page of a list's demands in the order of the source, with how many the query finds in all. */
-export async function demandPage(tx: OrgTx, listId: string, { limit, cursor, ...query }: DemandQuery): Promise<DemandPage> {
-  const where = conditions(tx, query)
+export async function demandPage(tx: OrgTx, listId: string, { limit, cursor, delivery, ...query }: DemandQuery): Promise<DemandPage> {
+  const asked = conditions(tx, query)
+  const where = delivery ? tx.fragment`${asked} and d.id = any(${uuids(await clausesAt(tx, listId, delivery, asked))}::uuid[])` : asked
   const after = cursor === undefined ? null : readCursor(cursor)
   const rows = await tx.named('specs.demands.page')<DemandRow>`
     ${DEMANDS(tx)} where d.org_id = ${tx.orgId} and d.list_id = ${listId} ${where}

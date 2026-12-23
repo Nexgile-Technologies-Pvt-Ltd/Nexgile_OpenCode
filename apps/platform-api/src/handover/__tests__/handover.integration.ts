@@ -291,6 +291,25 @@ describe('who may', () => {
   })
 })
 
+describe('a contract for named people (SCP-2)', () => {
+  test('its clauses go by the name of the list to who is not one of them, and to its people alone', async () => {
+    const { kim, project } = await kimWithEverything()
+    const [clause] = await w.t.admin`select demand_id as id from demand_answers where project_id = ${project.id} and owner_user_id = ${kim.userId}`
+    const [list] = await w.t.admin`select l.id, l.name from demand_lists l join demands d on d.list_id = l.id where d.id = ${clause.id}`
+    const shown = async (who: Person) => (await thingsOf(who, kim.userId)).groups.find((g) => g.kind === 'demand')!.items.map((t) => [t.title, t.ref])
+    const before = await shown(P.owner)
+    expect(before[0]![0]).toBe('It prints.')
+    await w.t.admin`update demand_lists set is_limited = true where id = ${list.id}`
+    await w.t.admin`insert into demand_list_members (org_id, list_id, user_id) select ${A}, ${list.id}, unnest(${`{${kim.userId},${P.dana.userId}}`}::uuid[])`
+    expect(await shown(P.owner)).toEqual([[list.name, null]])
+    const to = async (person: Person) => pass(P.owner, orgHand(kim.userId), { groups: [{ kind: 'demand', to: person.userId }] })
+    expect(await to(P.pat)).toMatchObject({ passed: 0, stayed: [{ kind: 'demand', count: 1, reason: 'refused' }] })
+    expect(await shown(P.owner)).toHaveLength(1)
+    expect(await to(P.dana)).toMatchObject({ passed: 1, stayed: [] })
+    expect((await w.t.admin`select owner_user_id::text as id from demand_answers where demand_id = ${clause.id}`)[0]).toEqual({ id: P.dana.userId })
+  })
+})
+
 describe('passing on', () => {
   test('everything to one person: each thing is theirs, the automation and the connections wait for their yes', async () => {
     const { kim, project, all } = await kimWithEverything()
