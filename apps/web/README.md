@@ -426,6 +426,13 @@ address):
   every 5 seconds for two minutes and every 15 after that, and not while the tab is hidden. Only **Start** wakes the machine.
   All of it is hidden while `cloud.code_graph` is off.
   Tests: `code-uses/__tests__/`, `e2e/specs/specs-code-uses.e2e.ts`.
+- **Configuration tables** (DBR-2): `src/specs/config-tables/`. `ConfigTablesPage.tsx` at `/:KEY/config-tables` lists the imported tables and,
+  below them, `Candidates.tsx`: the tables that the code reads like settings (`candidates-store.ts`, which waits for the agent's machine as
+  the page about uses does, `code-uses/graph-question.ts`). `ConfigTablePage.tsx` at `/:KEY/config-tables/:tableId` shows the rows and the
+  imports. `ImportTableDialog.tsx` imports and imports again: it sends the file to be looked through, shows what is left out, and sends
+  it once more with what was chosen. A cell as a source is `sources/ConfigCellView.tsx`. While `specs.config_tables` is off the pages say so
+  and the Design page has no link to them.
+  Tests: `config-tables/__tests__/`, `sources/__tests__/config-cell.test.tsx`, `e2e/specs/specs-config-tables.e2e.ts`.
 - **Inbox links:** `src/specs/notification-links.ts` registers the `specs.` prefix with WEB-15's links: a comment opens
   its document with `?thread=`, a work item its page, anything else naming a spec its document, a bad or missing value
   the next shorter address (project home, then the Specs home). It is imported by `routes.tsx` and by
