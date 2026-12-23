@@ -1,13 +1,13 @@
 /**
  * Every kind of answer of the fake Microsoft, the two fake Confluences, the two fake Jiras (JSY-1.1, #1087), the fake
- * Figma (DSI-5, #1099), the fake Google and the fake Notion (SRC-12, #915), the fake Slack (SRC-13, #916) and the fake Azure DevOps Boards
+ * Figma (DSI-5, #1099), the fake Google and the fake Notion (SRC-12, #915), the fake Slack and the fake Teams (SRC-13, #916) and the fake Azure DevOps Boards
  * (JSY-4, #1093) has the shape its documentation gives it (SRC-2.2, #895).
  * `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { madeUpCertificate, signedInWith } from './fakes/certificate.ts'
-import { BOARDS_ANSWERS, CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, NOTION_ANSWERS, SLACK_ANSWERS, type Documented } from './fakes/documented.ts'
+import { BOARDS_ANSWERS, CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, NOTION_ANSWERS, SLACK_ANSWERS, TEAMS_ANSWERS, type Documented } from './fakes/documented.ts'
 import { createFakeAzureDevOps } from './fakes/fake-azure-devops.ts'
 import { createFakeConfluence } from './fakes/fake-confluence.ts'
 import { createFakeFigma, draw } from './fakes/fake-figma.ts'
@@ -16,6 +16,7 @@ import { createFakeGraph } from './fakes/fake-graph.ts'
 import { createFakeJira, jiraText } from './fakes/fake-jira.ts'
 import { createFakeNotion } from './fakes/fake-notion.ts'
 import { createFakeSlack } from './fakes/fake-slack.ts'
+import { createFakeTeams } from './fakes/fake-teams.ts'
 import { shapeProblems } from './fakes/shape.ts'
 import { serveSources, type SourceServer } from './fakes/source-server.ts'
 
@@ -489,6 +490,55 @@ test('Slack: its answers about threads, channels and people, a dialog, errors, a
   }
 })
 
+test('Microsoft Teams: a thread, a channel and its people, a team at the Bot Connector, its keys and tokens, and what it sends to an app', async () => {
+  const graph = createFakeGraph()
+  const teams = createFakeTeams(graph)
+  const bot = '7c1d5f0e-0000-4000-a000-0000000000aa'
+  graph.app({ clientId: bot, secret: 'made-up-secret', permissions: [] })
+  const [mia, eddie] = [graph.person('Mia Member', 'mia@fabrikam.test'), graph.person('Eddie Editor', 'eddie@fabrikam.test')]
+  const team = teams.team('Shop', [mia, eddie], { owner: mia })
+  team.addApp(bot)
+  const channel = team.channel('Refunds')
+  const first = channel.post(mia, '<p>Who approves a refund over 500?</p>')
+  const answer = channel.post(eddie, '<p>Ask <at id="0">Mia</at>.</p>', { thread: first, files: ['Rules.pdf'], mentions: [mia] })
+  channel.post(mia, 'Thanks.', { thread: first, plain: true })
+  const server = await serveSources([teams, graph])
+  const show = (name: keyof typeof TEAMS_ANSWERS, value: unknown) => same('teams', name, TEAMS_ANSWERS[name], value)
+  const token = async (scope: string) => (await server.ask(`https://login.microsoftonline.com/${graph.tenantId}/oauth2/v2.0/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', client_id: bot, client_secret: 'made-up-secret', scope }) })).json() as Promise<{ access_token: string }>
+  try {
+    const { access_token: own } = await token('https://graph.microsoft.com/.default')
+    const get = async (address: string, bearer = own): Promise<any> => (await server.ask(address, { headers: { authorization: `Bearer ${bearer}` } })).json()
+    const at = `${GRAPH}/teams/${team.id}/channels/${encodeURIComponent(channel.id)}`
+    show('message', await get(`${at}/messages/${first}`))
+    // with a page after it
+    expect(show('replies', await get(`${at}/messages/${first}/replies?$top=1`))['@odata.nextLink']).toStartWith(`${GRAPH}/teams/`)
+    const { value } = await get(`${at}/messages/${first}/replies`)
+    expect(value).toHaveLength(2)
+    show('attachment', value[1].attachments[0])
+    show('mention', value[1].mentions[0])
+    expect(value[1].id).toBe(answer)
+    show('members', await get(`${at}/allMembers`))
+    show('channel', await get(at))
+    show('channelName', await get(`${at}?$select=displayName`))
+    const connector = show('botToken', await token('https://api.botframework.com/.default'))
+    show('team', await get(`${teams.serviceUrl}v3/teams/${encodeURIComponent(team.threadId)}`, connector.access_token))
+    const { jwks_uri: keys } = show('metadata', await get('https://login.botframework.com/v1/.well-known/openidconfiguration'))
+    // "the JWK format but also includes an additional property for each key: endorsements"
+    for (const key of (await get(keys)).keys) expect(Object.keys(key).sort()).toEqual(['e', 'endorsements', 'kid', 'kty', 'n', 'use', 'x5c', 'x5t'])
+    teams.tellsGroup = true
+    const action = teams.action(bot, mia, channel, first)
+    show('action', JSON.parse(action.body))
+    const [head, words] = action.headers.authorization!.slice('Bearer '.length).split('.').map((part, i) => (i < 2 ? JSON.parse(Buffer.from(part, 'base64url').toString()) : part))
+    show('tokenHead', head)
+    show('tokenWords', words)
+    const card = { type: 'AdaptiveCard', version: '1.4', body: [{ type: 'Input.ChoiceSet', id: 'project', choices: [{ title: 'Shop', value: 'shop' }] }], actions: [{ type: 'Action.Submit', title: 'Save', data: { carried: 1 } }] }
+    const dialog = { task: { type: 'continue', value: { title: 'Save', width: 'medium', height: 'small', card: { contentType: 'application/vnd.microsoft.card.adaptive', content: card } } } }
+    expect(show('submitted', JSON.parse(teams.submit(action, dialog, 'Shop').body)).value.data).toEqual({ carried: 1, project: 'shop' })
+  } finally {
+    await server.stop()
+  }
+})
+
 describe('Azure DevOps Boards', () => {
   test('types, a query, work items with their changes and comments, a new one, and a service hook with its message', async () => {
     const azure = createFakeAzureDevOps()
@@ -527,7 +577,7 @@ describe('Azure DevOps Boards', () => {
 })
 
 test('no documented answer is left out, and each names its page', () => {
-  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS, notion: NOTION_ANSWERS, slack: SLACK_ANSWERS, boards: BOARDS_ANSWERS } as Record<string, Record<string, Documented>>
+  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS, notion: NOTION_ANSWERS, slack: SLACK_ANSWERS, teams: TEAMS_ANSWERS, boards: BOARDS_ANSWERS } as Record<string, Record<string, Documented>>
   const names = Object.entries(all).flatMap(([group, answers]) => Object.keys(answers).map((name) => `${group}.${name}`))
   expect(names.filter((n) => !compared.has(n))).toEqual([])
   for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developers\.google\.com|developers\.notion\.com|docs\.slack\.dev|developer\.atlassian\.com|docs\.atlassian\.com)\//)

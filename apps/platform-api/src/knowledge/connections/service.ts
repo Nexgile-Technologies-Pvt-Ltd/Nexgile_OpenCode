@@ -25,8 +25,8 @@
  *   paused, resumed, kept and deleted with it in the same way, and counted as its sources and files.
  * - **A relay** (SRC-10, ../../relay): nothing is called from here. Its connection is made with a name and waits for a program to
  *   be paired; a check says what the program said last.
- * - **Slack** (SRC-13): what is copied are the threads that people save there (../threads). Its token is of one workspace, which stays
- *   the connection's.
+ * - **Slack and Microsoft Teams** (SRC-13): what is copied are the threads that people save there (../threads). Slack's token is of one
+ *   workspace, which stays the connection's, and so does the app of a bot in Teams.
  * - **Figma** (DSI-5): what is read are the files that projects chose and the frames in them (../../specs/frames). A paused
  *   connection is not asked; removed, the files stay with what was read, or go with it.
  *
@@ -183,7 +183,7 @@ function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): str
       return kind === 'sharepoint' ? 'places' : 'address'
     case 'unreachable':
     case 'too_many_requests':
-      return kind === 'sharepoint' ? 'tenant' : kind === 'figma' ? 'credential' : 'address'
+      return kind === 'sharepoint' || kind === 'teams' ? 'tenant' : kind === 'figma' ? 'credential' : 'address'
     default:
       return 'credential'
   }
@@ -264,7 +264,7 @@ function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCre
   const token = kind === 'slack' ? 'signingSecret' in credential : 'token' in credential && !('signingSecret' in credential) && (isCloud(kind) || credential.email === undefined) && (kind === 'confluence_cloud' || credential.organisationKey === undefined)
   // SRC-10: what a relay signs in with is on it, and never here
   if (kind === 'relay') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
-  const wanted = kind === 'sharepoint' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
+  const wanted = kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
 
@@ -279,12 +279,12 @@ type CalledCreateBody = Exclude<KnowledgeConnectionCreateBody, { kind: 'relay' }
 
 /** Where a new connection leads to. */
 function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
-  if (body.kind === 'sharepoint') return { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() }
+  if (body.kind === 'sharepoint' || body.kind === 'teams') return { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() }
   if (body.kind === 'azure_devops') return { address: organisationAddressOf(body.address), ...(body.tenant && body.clientId ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : {}) }
   return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' || body.kind === 'slack' ? {} : { address: baseAddressOf(body.kind, body.address) }
 }
 
-/** Where the connection leads to, as only a check can tell: Atlassian's id of the site, and the workspace in Slack with its address. */
+/** Where the connection leads to, as only a check can tell: Atlassian's id of the site, the workspace in Slack with its address, and the tenant of Teams. */
 const learnedBy = ({ cloudId, workspaceId, address }: ConnectionConfig): Partial<ConnectionConfig> => ({ ...(cloudId ? { cloudId } : {}), ...(workspaceId ? { workspaceId, ...(address ? { address } : {}) } : {}) })
 
 /** The places of the connection once a check found these. */
@@ -541,7 +541,7 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
   const { row } = await loaded(deps, caller.orgId, id)
   const app = row.kind === 'azure_devops' && row.config.clientId !== undefined
   requireCredentialOf(row.kind, body.credential, app)
-  if (body.clientId !== undefined && row.kind !== 'sharepoint' && !app) throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: 'is only for an app of Microsoft Entra ID' }] })
+  if (body.clientId !== undefined && row.kind !== 'sharepoint' && !app) throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: row.kind === 'teams' ? 'stays, because the app in Teams names it' : 'is only for an app of Microsoft Entra ID' }] })
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
     const credential = credentialFrom(body.credential)
     const config: ConnectionConfig = { ...structuredClone(row.config), ...saidBy(credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }

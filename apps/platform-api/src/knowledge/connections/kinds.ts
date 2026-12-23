@@ -1,6 +1,6 @@
 /**
  * SRC-2 (#893): the kinds of connection to a document system, to a tracker (Jira, JSY-1; Azure DevOps Boards, JSY-4), to Figma
- * (DSI-5) or to Slack (SRC-13), and what may be known of one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
+ * (DSI-5) or to Slack or Microsoft Teams (SRC-13), and what may be known of one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
  *
  * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
  * form shows too; the guides under `docs/specs/` explain each entry.
@@ -25,6 +25,9 @@ export const FIGMA_API_HOST = 'api.figma.com'
 export const NOTION_API_HOST = 'api.notion.com'
 /** Every workspace of Slack is asked there; the token says which one. */
 export const SLACK_API_HOST = 'slack.com'
+/** Microsoft's Bot Connector for Teams: what Teams sends us names an address on this host to ask at (`serviceUrl`). */
+export const BOT_CONNECTOR_HOST = 'smba.trafficmanager.net'
+export const BOT_CONNECTOR_SCOPE = 'https://api.botframework.com/.default'
 /** Notion's answers for this version have every property of a row; the one after it gives only the title unless each is asked for. */
 export const NOTION_VERSION = '2026-03-11'
 /**
@@ -68,13 +71,13 @@ export interface StoredPlace extends KnowledgeConnectionPlace {
 
 /** What `knowledge_connections.config` holds: everything but the credential. */
 export interface ConnectionConfig {
-  /** SharePoint, and Azure DevOps when an app reads there: the tenant as the person gave it (its id or a domain name), and the app's id. */
+  /** SharePoint and Teams, and Azure DevOps when an app reads there: the tenant as the person gave it (its id or a domain name), and the app's id. */
   tenant?: string
   clientId?: string
   /** Confluence, Jira and Azure DevOps: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`), and Atlassian's id of the site. */
   address?: string
   cloudId?: string
-  /** SRC-13, Slack: its id of the workspace, which the check found with the address. What Slack sends us names it. */
+  /** SRC-13. Slack: its id of the workspace, which the check found with the address. Teams: the tenant's id, also where the person gave a domain name. What the chat sends us names it. */
   workspaceId?: string
   /** Google Drive: the service account's address, which a shared drive has as a member. */
   account?: string
@@ -247,8 +250,8 @@ export function organisationAddressOf(text: string): string {
   return found.baseUrl.toLowerCase()
 }
 
-export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | 'azure_devops' | 'slack'>
-export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma' && kind !== 'azure_devops' && kind !== 'slack'
+export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | 'azure_devops' | 'slack' | 'teams'>
+export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma' && kind !== 'azure_devops' && kind !== 'slack' && kind !== 'teams'
 export const isCloud = (kind: KnowledgeConnectionKind): kind is 'confluence_cloud' | 'jira_cloud' => kind === 'confluence_cloud' || kind === 'jira_cloud'
 export const productOf = (kind: AtlassianKind): 'Confluence' | 'Jira' => (kind.startsWith('jira_') ? 'Jira' : 'Confluence')
 
@@ -277,13 +280,14 @@ export function baseAddressOf(kind: AtlassianKind, text: string): string {
   return base.baseUrl
 }
 
-const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | 'azure_devops' | 'slack' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
+const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | 'azure_devops' | 'slack' | 'teams' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
   sharepoint: { read: siteOf, refused: 'This is not the address of a SharePoint site, such as https://contoso.sharepoint.com/sites/handbook.' },
   google_drive: { read: () => null, refused: 'The shared drives are those that have the service account as a member.' },
   notion: { read: () => null, refused: 'The pages are those that were shared with the connection in Notion.' },
   relay: { read: () => null, refused: "The sources are those that the relay's own file names." },
   figma: { read: () => null, refused: 'The files in Figma are chosen in each project.' },
   slack: { read: () => null, refused: 'The threads are those that people save in Slack.' },
+  teams: { read: () => null, refused: 'The threads are those that people save in Teams.' },
   azure_devops: { read: azureProjectOf, refused: 'This is not the name of a project in Azure DevOps, such as Shop, or an address in it.' },
   Confluence: { read: spaceKeyOf, refused: 'This is not the key of a space, such as HANDBOOK.' },
   Jira: { read: projectKeyOf, refused: 'This is not the key of a Jira project, such as SHOP.' },
@@ -311,6 +315,7 @@ export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionCo
   if (kind === 'relay') return false
   if (kind === 'azure_devops') return host === MICROSOFT_LOGIN_HOST || host === AZURE_DEVOPS_HOST
   if (kind === 'slack') return host === SLACK_API_HOST
+  if (kind === 'teams') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || host === BOT_CONNECTOR_HOST
   if (kind === 'figma') return host === FIGMA_API_HOST || FIGMA_PICTURE_HOST.test(host)
   const own = new URL(config.address!).hostname.replace(/^\[|\]$/g, '')
   return host === own || (isCloud(kind) && (host === ATLASSIAN_API_HOST || (kind === 'confluence_cloud' && host === ATLASSIAN_MEDIA_HOST)))
