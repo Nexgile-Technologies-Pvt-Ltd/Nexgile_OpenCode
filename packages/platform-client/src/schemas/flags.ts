@@ -140,6 +140,7 @@ export const FLAG_KEYS = [
   'specs.quality_targets',
   'specs.missing_topics',
   'specs.scope',
+  'specs.question_sets',
   'specs.past_versions',
   'specs.demands',
   'specs.contract_scope',

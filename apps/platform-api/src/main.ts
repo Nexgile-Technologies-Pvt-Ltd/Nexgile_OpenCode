@@ -129,6 +129,8 @@ import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { followControlsEnv, registerControlsJob } from './specs/controls/follow.ts'
+import { registerQuestionSetsJob } from './specs/question-sets/daily.ts'
+import { questionSetsEnv } from './specs/question-sets/env.ts'
 import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
@@ -692,6 +694,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerControlsJob(registry, () => followControlsEnv(deps))
     // RUL-3: the people for whom rules wait, after 5 and after 10 working days
     registerRuleChecksJob(registry, () => ruleChecksEnv(deps))
+    // SCP-6: closes question sets with their last day, and reminds who still has questions
+    registerQuestionSetsJob(registry, () => questionSetsEnv(deps))
     // TRC-5: whoever was asked about a source and did not answer, after 5 and after 10 working days
     registerSourceQuestionsJob(registry, () => questionRemindersEnv(deps))
     // DBR-3.2: the agent job behind "Why?" beside a rule, also where this process answers no request

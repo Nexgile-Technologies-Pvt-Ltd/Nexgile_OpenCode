@@ -66,6 +66,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `guest.invitations.lookup` (POST /api/v1/guest-invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.invitations.lookup` (POST /api/v1/guest-invitations/lookup) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.orgs` (GET /api/v1/me/guest-orgs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.questionSets.answer` (PUT /api/v1/orgs/:orgId/guest/question-asks/:askId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `guest.questionSets.get` (GET /api/v1/orgs/:orgId/guest/question-sets/:setId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `guest.questionSets.list` (GET /api/v1/orgs/:orgId/guest/question-sets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
 | `guests.end` (POST /api/v1/orgs/:orgId/guests/end) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guests.list` (GET /api/v1/orgs/:orgId/guests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guests.settings` (GET /api/v1/orgs/:orgId/guest-settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
@@ -773,6 +776,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.quality.list` (GET /api/v1/orgs/:orgId/quality-entries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.put` (PUT /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.reset` (DELETE /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
+| `specs.questionAnswers.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/question-answers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionAnswers.settle` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-answers/outcomes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.addPerson` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.answer` (PUT /api/v1/orgs/:orgId/question-asks/:askId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.close` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.mine` (GET /api/v1/orgs/:orgId/question-sets/:setId/mine) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.remind` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/people/:personId/reminders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.removePerson` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/people/:personId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.save` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/send) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
+| `specs.questionSets.until` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets/:setId/until) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-6 |
 | `specs.rechecks.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
 | `specs.rechecks.latest` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
 | `specs.rechecks.settle` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feature-rechecks/:recheckId/features/:documentId/settle) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-7 |
@@ -1503,6 +1521,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Features or rules decided on, or proposals answered, at once | request | 100 | — | 400 `validation_failed` | RPL-1 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
+| Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |
+| Question sets that an agent proposed and nobody sent | project | 50 | — | 422 `limit_reached` (`details.limit`: `question_sets_proposed`) | SCP-6 |
+| Questions of a set (of one that an agent proposes) | set | 30 (15) | — | 400 `validation_failed` | SCP-6 |
+| People of a set | set | 30 | — | 400 `validation_failed`, or 422 `limit_reached` (`details.limit`: `question_set_people`) | SCP-6 |
+| Question sets sent in one step | request | 30 | — | 400 `validation_failed` | SCP-6 |
+| Questions whose answers are compared | project | 500 | — | those of older sets are left out, and the page says so | SCP-6 |
+| Reminders of one person about a set | person and set | 1 a day | 1 day | 409 `conflict` (`reminded_today`) | SCP-6 |
 | Lists of demands (of tenders, contracts, regulations) | project | 50 | — | 422 `limit_reached` (`details.limit`: `demand_lists_per_project`) | SCP-1 |
 | Demands | version of the source of a list | 2,000 | — | 422 `limit_reached` (`details.limit`: `demands_per_list`); a source with more places that look like one: 422 `demands_refused` before it is read | SCP-1 |
 | Knowledge files a list of demands is read from | version of its source | 10 | — | 400 `validation_failed` | SCP-1 |
