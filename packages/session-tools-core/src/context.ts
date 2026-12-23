@@ -414,6 +414,12 @@ export interface SessionToolContext {
   codeGraph?(tool: CodeGraphToolName, args: Record<string, unknown>): Promise<string>;
 
   /**
+   * Which commits changed some lines of a file (`code_history`). Gives the text for the model, also when it refuses.
+   * Injected by backend (SessionManager).
+   */
+  codeHistory?(args: Record<string, unknown>): Promise<string>;
+
+  /**
    * `batch_start_workers` (MSH-09): start one worker session per unit of an approved `/batch` plan,
    * each in its own git worktree, and report each one's end to this chat. Injected by SessionManager.
    */

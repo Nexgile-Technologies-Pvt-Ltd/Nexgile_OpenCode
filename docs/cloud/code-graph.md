@@ -36,6 +36,9 @@ the search and read tools instead: an error would teach the model to stop using 
 says which commit or time the graph is from. Files that `.nexgileignore` hides from the agent, and files that hold
 secrets, are left out of every answer.
 
+A question about why code is as it is has a tool of its own, [`code_history`](code-history.md). It also shows the notes that
+the engine finds in comments, which these four tools do not.
+
 ### Uses, for people
 
 A project's people ask the same graph what uses a table, a column or a routine (DBR-4). `packages/code-graph/host/uses.cjs`

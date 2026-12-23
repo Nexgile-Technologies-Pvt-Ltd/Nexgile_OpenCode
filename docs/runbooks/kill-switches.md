@@ -158,6 +158,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What keeps working**: everything else; the agent searches and reads files instead.
 - **Back on**: `bun run admin flags set cloud.code_graph --enabled true …`; each graph is built again (minutes).
 
+### cloud.code_history
+
+- **When**: the agent's questions about the history of lines slow runners or a Git host down (`code_history.answer` lines:
+  `seconds`, `fetched_kb`), or their answers are wrong.
+- **Command**: `bun run admin flags kill cloud.code_history …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: the agent no longer has the `code_history` tool; a call in a chat that is running answers that it is
+  turned off. Asked why code is as it is, the agent says that it cannot look that up.
+- **What keeps working**: everything else. Nothing is stored for the tool, so nothing is deleted.
+- **Back on**: `bun run admin flags set cloud.code_history --enabled true …`; at once.
+
 ### cloud.signin
 
 - **When**: the Claude, ChatGPT or Copilot sign-in in the runner is broken or abused (RUN-11).

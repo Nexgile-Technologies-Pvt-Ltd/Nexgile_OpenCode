@@ -320,6 +320,7 @@ export {
   handleSwitchMode,
   handleRunSlashCommand,
   handleCodeGraph,
+  handleCodeHistory,
   handleSecurityScan,
   handleRunJourneys,
   handlePlanExit,

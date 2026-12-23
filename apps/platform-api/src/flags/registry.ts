@@ -146,6 +146,16 @@ export const FLAGS = [
     enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/code-graph.ts)',
   },
   {
+    key: 'cloud.code_history',
+    description: "The agent's `code_history` tool in the runner (DBR-3): which commits changed some lines, and their texts. Off, the agent does not have it.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/code-history.ts)',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,

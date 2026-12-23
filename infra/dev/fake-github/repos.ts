@@ -68,6 +68,8 @@ export function buildFixtureRepo(repo: FixtureRepository, dest: string, repoRoot
     gitOk(['clone', '-q', '--bare', work, dest], { env })
     // Pushes over HTTP are allowed (http-backend also allows them when REMOTE_USER is set).
     gitOk(['config', 'http.receivepack', 'true'], { cwd: dest, env })
+    // As on GitHub: a clone may leave out the contents of files (`--filter=blob:none`) and ask for them later
+    gitOk(['config', 'uploadpack.allowFilter', 'true'], { cwd: dest, env })
     gitOk(['remote', 'remove', 'origin'], { cwd: dest, env })
   } finally {
     rmSync(work, { recursive: true, force: true })
