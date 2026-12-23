@@ -37,7 +37,9 @@ function repo(n: number, overrides: Partial<CodeIndexRepository> = {}): CodeInde
     fileCount: 12_345,
     chunkCount: 40_000,
     symbolCount: 9_000,
+    fileTotal: null,
     truncated: false,
+    areas: [],
     leftOut: null,
     commit: COMMIT,
     pendingCommit: null,
@@ -87,9 +89,39 @@ describe('the code index lines', () => {
     const html = render({ repositories: [repo(1, { truncated: true, lastError: { code: 'fetch_failed', message: 'fatal: could not read Username for https://github.com', at: AT } })] })
     expect(texts(html, 'data-code-index-note')).toEqual([
       'The last update failed: the default branch could not be fetched. The previous index still answers.',
-      'Only the first 20,000 files are indexed.',
+      'There is not room for all files: those nearest the root of the repository are indexed.',
     ])
     expect(html).not.toContain('Username')
+  })
+
+  test('RPO-6: a repository indexed in part says how much of it, and names the folders that come first', () => {
+    const areas = [
+      { folder: 'systems/claims', open: false, files: 12_000, indexed: 12_000 },
+      { folder: 'src/<b>x</b>/請求', open: false, files: 40_000, indexed: 29_000 },
+      { folder: 'docs', open: true, files: 1, indexed: 1 },
+      { folder: 'gone', open: false, files: 0, indexed: 0 },
+    ]
+    const html = render({ repositories: [repo(1, { truncated: true, fileCount: 42_000, fileTotal: 90_000, areas })] })
+    expect(texts(html, 'data-code-index-line')).toEqual(['Ready, 42,000 of 90,000 files, chosen by area, at a1b2c3d, updated 3 minutes ago'])
+    expect(texts(html, 'data-code-index-note')).toEqual(['These folders come first:'])
+    expect(html).toContain('data-indexed-area="systems/claims" data-indexed-area-files="12000/12000"')
+    expect(html).toContain('>systems/claims</span>: 12,000 files, all indexed')
+    expect(html).toContain('src/&lt;b&gt;x&lt;/b&gt;/請求</span>: 29,000 of 40,000 files indexed')
+    expect(html).toContain('>docs</span>: 1 file, indexed (added while a run works on it)')
+    expect(html).toContain('>gone</span>: 0 files')
+    // the list is named by the sentence above it
+    const labelled = /<ul aria-labelledby="([^"]+)"[^>]*data-indexed-areas="4"/.exec(html)![1]!
+    expect(html).toContain(`id="${labelled}"`)
+
+    const root = render({ repositories: [repo(1, { truncated: true, fileCount: 20_000, fileTotal: 90_000 }), repo(2, { truncated: true, fileCount: 20_000 })] })
+    expect(texts(root, 'data-code-index-line')).toEqual(['Ready, 20,000 of 90,000 files, at a1b2c3d, updated 3 minutes ago', 'Ready, 20,000 files, at a1b2c3d, updated 3 minutes ago'])
+    expect(root).not.toContain('data-indexed-areas')
+    // with room for all, the folders that come first change nothing
+    expect(render({ repositories: [repo(1, { fileTotal: 12_345, areas })] })).not.toContain('data-indexed-areas')
+    // a long list is folded
+    const many = render({ repositories: [repo(1, { truncated: true, fileTotal: 90_000, areas: Array.from({ length: 50 }, (_, i) => ({ folder: `f${i}`, open: false, files: 9, indexed: 9 })) })] })
+    expect(many.match(/data-indexed-area=/g)).toHaveLength(6)
+    expect(many).toContain('Show 44 more folders')
   })
 
   test('Rebuild index per repository for those who may, while the workspace runs', () => {
@@ -137,7 +169,7 @@ describe('the code index lines', () => {
     })
     expect(html).toContain('7,001 files are not indexed:')
     expect(html).toContain('5,000 ignored (tool settings and keys)')
-    expect(html).toContain('1,500 over the 20,000 files the index takes')
+    expect(html).toContain('1,500 more than the index has room for')
     expect(html).toContain('501 .xyz (unknown type)')
     expect(html).toContain('1 file is not indexed:')
     expect(html.match(/data-code-index-left-out/g)).toHaveLength(2)

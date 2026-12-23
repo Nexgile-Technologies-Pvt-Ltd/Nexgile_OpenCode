@@ -29,6 +29,9 @@
  * after that the last commit whose files are known is counted while a newer one is read. GitLab does not tell how large a
  * file is, so one over 512 KB counts until a workspace has indexed the repository and reported it.
  *
+ * RPO-6: all code files are counted here, also those of a repository that the code index holds in part; `partlyIndexed`
+ * says how much it holds and which folders come first.
+ *
  * The route `specs.designDocs.coverage` (the Design page's Code coverage panel) and MCP's `get_code_coverage` answer
  * the same `projectCoverage`; `specs.designDocs.coverageLeftOut` (the panel's Show files) answers `projectLeftOut`.
  * RPL-4: `projectLastChanges` says when folders were last changed (`get_code_coverage` with `lastChanged`: one read of
@@ -51,6 +54,7 @@ import type { RuleVerdict } from '@nexgile/shared/codebase-index/repository-rule
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { ownerAndName, type ConnectedRepository } from '../repo-sync/store.ts'
+import { areaIndexes, partlyIndexed } from './code-areas.ts'
 import { noLongerCounted, repositoryCode, type CodeRulesEnv, type ProjectRepository, type RepositoryCode } from './code-rules.ts'
 import { defaultBranchTree, failureOf, type LinkCheckMetrics } from './link-check.ts'
 import { linkRepositorySql } from './link-repository.ts'
@@ -293,7 +297,7 @@ export async function projectRepositories(tx: OrgTx, projectId: string): Promise
   const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ProjectRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-           (r.removed_at is not null) as removed, c.code_folders as "codeFolders", c.code_rules_note as "codeRulesNote"
+           (r.removed_at is not null) as removed, c.code_folders as "codeFolders", c.code_rules_note as "codeRulesNote", c.code_areas as "codeAreas"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     order by (r.provider = 'import'), c.created_at, c.id
@@ -344,7 +348,7 @@ export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigu
   return { tree, code: await repositoryCode(env, orgId, host, repo, tree) }
 }
 
-const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageError | null): RepositoryCoverage => ({
+const unread = (repo: ConnectedRepository, links: number, index: RepositoryCoverage['partlyIndexed'], error: CodeCoverageError | null): RepositoryCoverage => ({
   repositoryId: repo.id,
   fullName: repo.fullName,
   ...hostIn(repo),
@@ -362,6 +366,7 @@ const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageErr
   uncovered: [],
   uncoveredTruncated: false,
   truncated: false,
+  partlyIndexed: index,
   error,
 })
 
@@ -371,14 +376,22 @@ const unread = (repo: ConnectedRepository, links: number, error: CodeCoverageErr
  * the person who asks (the MCP tool's caller).
  */
 export async function projectCoverage(env: CoverageEnv, orgId: string, projectId: string, opts: { skip?: ReadonlySet<string> } = {}): Promise<CodeCoverage> {
-  const project = await env.db.withOrg(orgId, (tx) => readProject(tx, projectId), { name: 'specs.design_docs.coverage.read' })
+  const { project, indexes } = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const project = await readProject(tx, projectId)
+      return { project, indexes: await areaIndexes(tx, projectId, project.repositories.map((r) => r.gitRepositoryId)) }
+    },
+    { name: 'specs.design_docs.coverage.read' },
+  )
   const enabled = env.enabled(orgId)
   const covering = new Set<string>()
   const repositories = await Promise.all(
     project.repositories.filter((repo) => !opts.skip?.has(repo.gitRepositoryId.toLowerCase())).map(async (repo): Promise<RepositoryCoverage> => {
       const links = project.links.filter((l) => l.repositoryId === repo.id)
+      const index = partlyIndexed(indexes.get(repo.gitRepositoryId))
       const why = unreadable(env, orgId, repo)
-      if (why) return unread(repo, links.length, why)
+      if (why) return unread(repo, links.length, index, why)
       let tree: RepositoryTree
       let code: RepositoryCode
       try {
@@ -391,7 +404,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
           error: f.error,
           github_status: f.githubStatus,
         })
-        return unread(repo, links.length, f.error)
+        return unread(repo, links.length, index, f.error)
       }
       const n = coverageOf(tree, links, { ...exclusionsOf(project, repo), code: code.of })
       for (const d of n.documents) covering.add(d)
@@ -413,6 +426,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
         uncovered: n.uncovered,
         uncoveredTruncated: n.uncoveredTruncated,
         truncated: tree.truncated,
+        partlyIndexed: index,
         error: null,
       }
     }),

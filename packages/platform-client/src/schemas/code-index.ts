@@ -38,6 +38,19 @@ export const leftOutGroup = <R extends readonly [string, ...string[]]>(reasons: 
 
 const Commit = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 
+/** Rows of `areas`: the folders a project puts first and those a run works on. */
+export const CODE_INDEX_AREAS = 150
+
+/** RPO-6: a folder whose files are indexed before the others. */
+export const CodeIndexArea = z.strictObject({
+  folder: z.string().min(1).max(1_000),
+  /** A run works on it now: it is indexed beside the rest until the run is over. */
+  open: z.boolean(),
+  files: z.number().int().min(0),
+  indexed: z.number().int().min(0),
+})
+export type CodeIndexArea = z.infer<typeof CodeIndexArea>
+
 export const CodeIndexRepository = z.strictObject({
   /** PLT-05's repository id. */
   repositoryId: Id,
@@ -48,8 +61,12 @@ export const CodeIndexRepository = z.strictObject({
   fileCount: z.number().int().min(0),
   chunkCount: z.number().int().min(0),
   symbolCount: z.number().int().min(0),
-  /** More files than the runner indexes (20,000): only the first ones are in it. */
+  /** RPO-6: the files the index would hold with room for all of them; null from a runner that does not say. */
+  fileTotal: z.number().int().min(0).nullable(),
+  /** More files than the runner has room for: those of `areas` are in it first, then those nearest the root. */
   truncated: z.boolean(),
+  /** RPO-6: the folders that come first, in their order, while there is not room for all files. */
+  areas: z.array(CodeIndexArea).max(CODE_INDEX_AREAS),
   /** The default branch's commit the index answers from; null before the first build. */
   commit: Commit.nullable(),
   /** The newest commit pushed while the workspace was stopped, applied when it starts. */

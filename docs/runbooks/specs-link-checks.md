@@ -33,6 +33,11 @@ The links of a spec or project document that point into the repository (code lin
   seconds, waits out a 429 or a `Retry-After`, and at the end queues a check of each document whose links point into the
   repository. Meanwhile the checks record `reading_files` and are done: that is not a failed check. The next commit's
   list comes from GitLab's comparison with the last one, unless GitLab cut it.
+- **Large GitHub repositories** (RPO-6). GitHub cuts a tree at 100,000 entries or 7 MB and says so (`truncated`). Such a
+  tree is read folder by folder (`readTreePart` in `repo-sync/git-host.ts`): a folder that GitHub gives whole in one call,
+  a larger one by its folders. The list is kept in `repository_trees` and read on by the same job as GitLab's. The next
+  commit's list is read again from the root, and a folder whose tree is the same is copied from the last list. While
+  `specs.code_areas` is off the list ends where GitHub cut it, and the coverage says that it is a part.
 - **What it records.** Each of the first 500 code links gets `ok`, `missing` or `unchecked`, with the commit it was
   read at; the document's row of `spec_document_link_checks` keeps the last success, the last try, and the error of a
   failed try (`github_unavailable`, `rate_limited`, `installation_suspended`, `installation_removed`,

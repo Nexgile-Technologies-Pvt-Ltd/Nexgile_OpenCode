@@ -296,6 +296,10 @@ refused as `too_large` once that much of it has come. The refusals of a connecti
 | Specs are exported as merge requests | `api` | |
 | Drift checks on merge requests | `api` | needed |
 
+GitHub cuts the list of a repository's files at 100,000 entries or 7 MB. Such a list is read folder by folder and kept in
+`repository_trees` (RPO-6, [design documents](../specs/design-documents.md#checking-code-links)); the kill switch is
+`specs.code_areas`.
+
 The code of a GitLab repository is read through the REST API, as GitHub's is
 ([design documents](../specs/design-documents.md#checking-code-links)): the branch's head, its list of files
 (`GET /projects/:id/repository/tree`, 100 entries a call, kept for each commit in `repository_trees`), comparisons

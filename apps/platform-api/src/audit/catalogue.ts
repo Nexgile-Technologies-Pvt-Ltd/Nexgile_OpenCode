@@ -1358,6 +1358,12 @@ export const AUDIT_ACTIONS = {
     description: "A folder of a project's repository was set to count as its own code or to be left out of the code coverage, the code index and the drift lists, or its choice was taken back (rules). The entry does not name the folder.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', choice: 'leave_out' },
   },
+  'specs.repository.code_areas_changed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, folders: Count }),
+    description: "The folders of a project's repository that its code index takes first, when it has no room for all files, were chosen, put in another order or taken away. The entry says how many there are, never which.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', folders: 3 },
+  },
   'specs.spec.created': {
     targetType: 'spec',
     details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),

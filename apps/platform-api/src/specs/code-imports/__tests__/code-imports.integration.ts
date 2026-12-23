@@ -716,7 +716,7 @@ describe("a runner's Git", () => {
     const workspace = await aWorkspace([repositoryId])
     const name = (await detail(importId)).fullName!
     const base = `${w.deps.config.specsAgent.mcpUrl.replace(/\/mcp$/, '')}/api/v1/git`
-    const record = await w.t.db.withOrg(A, (tx) => workspaceRecord(tx, workspace, null, w.deps.config))
+    const record = await w.t.db.withOrg(A, (tx) => workspaceRecord(tx, workspace, null, w.deps.config, new Date(w.clock.now)))
     expect(record!.info.repositories).toEqual([{ id: repositoryId, provider: 'generic', fullName: name, cloneUrl: `${base}/${name}.git`, defaultBranch: 'main', mountPath: `/data/workspace/${name}`, readOnlyCopy: true }])
     const deliveries = (enabled: boolean) => createRunnerDeliveries({ config: w.deps.config, db: w.t.db, auditSink: w.deps.auditSink, git: () => null, keys: w.deps.keys, importsEnabled: () => enabled, provider: () => null, now: () => w.clock.now })
     const runner = { kind: 'runner', orgId: A, workspaceId: workspace, runnerInstanceId: Bun.randomUUIDv7() } as never

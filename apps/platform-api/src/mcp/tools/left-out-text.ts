@@ -56,7 +56,7 @@ function rowText(row: LeftOutRow): string {
     case 'too_large':
       return `over ${INDEXED_FILE_MAX_BYTES / 1024} KB`
     case 'over_limit':
-      return 'over the 20,000 files it takes'
+      return 'more than there is room for'
     case 'project_document':
       return "of the project's own documents"
   }

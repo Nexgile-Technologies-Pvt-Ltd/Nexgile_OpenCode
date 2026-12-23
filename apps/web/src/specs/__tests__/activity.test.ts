@@ -54,6 +54,7 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.repository.creation_started', objectType: 'repository_creation' }))).toBe('Alice started a new repository from a template')
     expect(say(entry({ verb: 'specs.repository.created_from_template', objectType: 'spec_project_repository' }))).toBe('Alice connected a new repository started from a template')
     expect(say(entry({ verb: 'specs.repository.disconnected', objectType: 'spec_project_repository' }))).toBe('Alice disconnected a repository')
+    expect(say(entry({ verb: 'specs.repository.code_areas_changed', objectType: 'spec_project_repository', data: { folders: 3 } }))).toBe("Alice changed which of a repository's folders are indexed first")
     expect(say(entry({ verb: 'specs.repository.code_rules_changed', objectType: 'spec_project_repository', data: { choice: 'count' } }))).toBe("Alice changed which of a repository's folders count")
     expect(say(entry({ verb: 'specs.pr_sync.settings_changed' }))).toBe('Alice changed the pull request settings')
     expect(say(entry({ verb: 'specs.pr_sync.rescanned', objectType: 'spec_project_repository' }))).toBe("Alice re-scanned a repository's pull requests")

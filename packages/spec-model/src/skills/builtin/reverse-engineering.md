@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative or autonomous, agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, and a sheet for each outside system the code calls, and ends with a report note."
 category: general
-version: 11
+version: 12
 ---
 
 # Reverse engineering
@@ -33,6 +33,8 @@ Call `get_code_index_status` with the project. When `ready` is false, stop at on
 
 Save nothing in this case.
 
+When `ready` is true, a large repository can still be indexed in part (`truncated`): its line then says how many of its files are, such as "42,000 of 90,000 files", and the folders that come first. The run goes on. The search does not find the other files, so read them by path with your file tools, and never write that something does not exist because a search found nothing.
+
 ## 3. Ask cooperative or autonomous
 
 When the person's message already says how to work ("autonomously", "without asking me", "step by step with me"), take that mode and ask nothing. Otherwise end the answer with one `ask_questions` card holding one question, "How should I work?", and nothing else: no scope yet and no second question on the card (the scope comes in the next answer, once the person has chosen). Its two options:
@@ -44,11 +46,12 @@ Then save `{ step: 'mode', mode }`. A skip of the card means cooperative.
 
 ## 4. The scope
 
-Call `get_code_coverage` with the project: for each connected repository, how many of its files the code links of the project's documents cover, and the folders that no document covers, by name. Look at the code with your file tools: the top-level folders and what each holds, the files of each (the code index's `filesIndexed` is the total), the README and the build files. Read the project's documents in your prompt to see what they already describe. Then decide:
+Call `get_code_coverage` with the project: for each connected repository, how many of its files the code links of the project's documents cover, and the folders that no document covers, by name. Look at the code with your file tools: the top-level folders and what each holds, the files of each (the code index's `filesTotal` is the total, also when it holds only a part of them), the README and the build files. Read the project's documents in your prompt to see what they already describe. Then decide:
 
 - **Already covered:** the parts of the product whose folders the coverage shows covered, each with the documents that cover them (the design documents of earlier runs), and the project's other documents that already describe part of the product, by name. Never analyse them again or propose documents for them.
 - **Areas:** the parts of the product that are not covered yet, by what they do (not one per folder when a folder holds one thing), each with its paths and file count. A part that lives in several repositories (its screen in one, its API in another) is one area with paths in each. An area is what one run finishes in a few answers: at most about 100 files of code and six features. Count each area's files with your file tools, and split a larger part by what it does into areas of that size: a folder of many modules is several areas, never one. A cooperative run analyses one area: the one the person named, else the first one not covered, however small the others are (the platform refuses a cooperative scope that holds more than one; the person names another area for the next run). An autonomous run analyses every area not covered.
 - **Left out:** what this run does not analyse, and why. In cooperative mode, the other areas not covered yet, left for a later run: save each with `later: true`. And what no run analyses: tests, build and deployment scripts, generated or vendored code, sample data, and the project's own document folders in the repository (`.nexgile/`, its specs and steering files).
+  When a repository is indexed in part, say so here: how many of its files, and the folders that come first ("42,000 of 90,000 files, chosen by area: …"). The folders of this run's areas are added to the index once the scope is saved as confirmed, within some minutes, for as long as the run goes on: so give each area the exact folders it is about, not a folder far above them.
   Say here also which files the search cannot read: `get_code_coverage` names the files it does not count, by reason. For each unknown type write its number and what it means, such as "This repository has 300 .xyz files that I cannot search. I can read them one by one.", and never call the code complete without them. A type the answer says the code graph reads: ask the graph's tools about it. Read files of an unknown type with your file tools when they belong to this run's area, and count them in its size.
 - **Estimated cost:** about 0.02 USD for each file in this run's areas, and at least 2 USD; say that it is an estimate.
 

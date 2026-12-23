@@ -523,6 +523,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   next read; a runner hears the switch with its heartbeat and goes through its code index again, one repository at a
   time.
 
+### specs.code_areas
+
+- **When**: the code index of large repositories (RPO-6) uses too much memory or disk in many workspaces, or reading the
+  lists of large GitHub repositories folder by folder fills the job queue or uses up GitHub's rate limit.
+- **What people see**: each index holds 20,000 files of a repository again, those nearest its root; the project's setting
+  says that choosing folders is turned off for now, and a save answers 403 `feature_disabled`; the coverage of a GitHub
+  repository of more than 100,000 files and folders (or a list over 7 MB) counts the part GitHub lists in one call, and
+  says so. **Keeps working**: the search in what is indexed, reading every file by its path, and everything about smaller
+  repositories. The folders that were chosen are kept.
+- **Command and back on**: `kill specs.code_areas`, then `set specs.code_areas --enabled true`. A runner hears the switch
+  with its heartbeat and goes through its code index again, one repository at a time, without reading unchanged files.
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their

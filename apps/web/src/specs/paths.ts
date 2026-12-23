@@ -455,6 +455,10 @@ export function databaseFilePath(orgSlug: string, key: string, importId: string,
 export const CODE_FOLDERS_ANCHOR = 'code-folders'
 export const codeFoldersPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}#${CODE_FOLDERS_ANCHOR}`
 
+/** The folders of a repository that are indexed first, on the same tab (RPO-6). */
+export const CODE_AREAS_ANCHOR = 'code-areas'
+export const codeAreasPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}#${CODE_AREAS_ANCHOR}`
+
 /** A spec, on one of its documents when given, with a comment thread open when given (SPC-05's `?thread=`). */
 export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
   const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}${documentKind ? `/${documentKind}` : ''}`

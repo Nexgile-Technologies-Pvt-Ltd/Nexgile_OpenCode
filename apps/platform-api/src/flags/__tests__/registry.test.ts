@@ -294,6 +294,7 @@ describe('the registry', () => {
       'specs.themeCases.result': 'specs.theme_cases',
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
+      'specs.codeAreas.set': 'specs.code_areas',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',

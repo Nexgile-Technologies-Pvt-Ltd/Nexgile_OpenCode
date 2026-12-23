@@ -40,6 +40,7 @@ import {
   type WorkspaceSecretsResponse,
 } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { codeAreasOfWorkspace } from '../../specs/design-docs/code-areas.ts'
 import { codeFoldersOfWorkspace } from '../../specs/design-docs/code-rules.ts'
 import { activityRunnerEventSink, ACTIVITY_RUNNER_EVENT_TYPES } from '../../audit/activity.ts'
 import { AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink } from '../../audit/runner-event-sink.ts'
@@ -197,7 +198,7 @@ export function repositoriesVersion(repositories: WorkspaceInfo['repositories'])
 }
 
 /** The workspace as its runner sees it, or null when there is none. */
-export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: RunnerProvider | null, config: Pick<PlatformConfig, 'specsAgent'>): Promise<WorkspaceRecord | null> {
+export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: RunnerProvider | null, config: Pick<PlatformConfig, 'specsAgent'>, now: Date): Promise<WorkspaceRecord | null> {
   const rows = await tx.named('runners.control_workspace')<{ id: string; org_id: string; name: string; kind: string; idle_stop_minutes: number }>`
     select id, org_id, name, kind, idle_stop_minutes from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const w = rows[0]
@@ -208,6 +209,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
     order by wr.position, r.id`
   const codeFolders = await codeFoldersOfWorkspace(tx, workspaceId)
+  const codeAreas = await codeAreasOfWorkspace(tx, workspaceId, now)
   const reachable = (url: string) => (provider ? provider.reachableFromRunner(url) : url)
   // DBR-1.2: an imported database is read from this service, at the address where runners reach it; to a runner it is a
   // generic server's repository
@@ -227,6 +229,9 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       ...(r.copy ? { readOnlyCopy: true } : {}),
       // CIX-5: absent without a choice, so that the version of the others stays as it was
       ...(codeFolders.has(r.id) ? { codeFolders: codeFolders.get(r.id)! } : {}),
+      // RPO-6: the same
+      ...(codeAreas.get(r.id)?.first.length ? { codeAreas: codeAreas.get(r.id)!.first } : {}),
+      ...(codeAreas.get(r.id)?.open.length ? { openAreas: codeAreas.get(r.id)!.open } : {}),
     }))
   return {
     info: { id: w.id, orgId: w.org_id, name: w.name, kind: w.kind, repositories, repositoriesVersion: repositoriesVersion(repositories) },
@@ -302,7 +307,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const row = await lockCredential(tx, p.credentialId)
         const problem = credentialProblem(row, 'bootstrap', at)
         if (problem || !row) return { refused: problem ?? 'token_invalid', row }
-        const ws = await workspaceRecord(tx, row.workspaceId, provider, o.config)
+        const ws = await workspaceRecord(tx, row.workspaceId, provider, o.config, at)
         if (!ws) return { refused: 'instance_stopped', row }
         await markCredentialUsed(tx, row.id, at)
         const sessionToken = newRunnerToken('session')
@@ -389,7 +394,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   }
 
   async function workspace(p: RunnerPrincipal): Promise<WorkspaceInfo> {
-    const ws = await o.db.withOrg(p.orgId, (tx) => workspaceRecord(tx, p.workspaceId, o.provider(), o.config), { name: 'runners.control_workspace' })
+    const ws = await o.db.withOrg(p.orgId, (tx) => workspaceRecord(tx, p.workspaceId, o.provider(), o.config, new Date(o.now())), { name: 'runners.control_workspace' })
     if (!ws) throw new ApiError('not_found')
     return ws.info
   }
@@ -404,7 +409,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const ws = await heartbeatWorkspace(tx, p.workspaceId)
         if (!ws) return null
         const { diskWarning } = await storeHeartbeat(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, workspace: ws, at })
-        const record = await workspaceRecord(tx, p.workspaceId, provider, o.config)
+        const record = await workspaceRecord(tx, p.workspaceId, provider, o.config, new Date(o.now()))
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
         const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.workspaceId)
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)

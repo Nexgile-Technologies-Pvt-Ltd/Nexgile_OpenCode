@@ -405,6 +405,7 @@ describe('SPECS_MCP_TOOLS', () => {
       uncovered: [],
       uncoveredTruncated: false,
       truncated: false,
+      partlyIndexed: { files: 2, total: 3, areas: [{ folder: 'src/a', open: false, files: 2, indexed: 2 }] },
       error: null,
     }
     const answer = { project: { id: DOC, key: 'NEX', name: 'Nexgile' }, repositories: [repository], totals: { files: 3, covered: 2, documents: 1 }, paused: false, url: 'https://app.test/o/acme/specs/NEX/design' }
@@ -438,7 +439,9 @@ describe('SPECS_MCP_TOOLS', () => {
       removed: false,
       state: 'ready',
       filesIndexed: 1234,
-      truncated: false,
+      filesTotal: 9000,
+      truncated: true,
+      areas: [{ folder: 'src/billing', open: true, files: 40, indexed: 12 }],
       leftOut: { files: 12, groups: [{ reason: 'too_large', label: '.json', files: 12 }] },
       commit: 'c'.repeat(40),
       pendingPushes: 0,

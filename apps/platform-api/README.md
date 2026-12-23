@@ -1131,6 +1131,8 @@ all under `/api/v1/orgs/:orgId`):
 | `GET /spec-projects/:projectId/repositories/:repositoryId/code-rules` | `specs.codeRules.get` (CIX-5: the folders of a repository that are not counted as its own code, with the reason and the project's choices, at most 200; an `error` and the choices alone when it cannot be read; 30 a minute per person) | `specs.project.view` |
 | `PUT /spec-projects/:projectId/repositories/:repositoryId/code-rules` `{ folder, choice: 'count' \| 'leave_out' \| null }` | `specs.codeRules.set` (CIX-5: a choice for one folder, null takes it back; the new list; 409 `conflict` with `details.reason` `folder_not_found`, `never_counted`, `ignore_file` or `repository_removed`, 422 `limit_reached` at 100; audited; kill switch `specs.code_rules`) | `specs.repositories.manage` |
 | `POST /spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen` | `specs.codeRules.noteSeen` (204; CIX-5: puts away the note that the repository's coverage figure changed) | `specs.repositories.manage` |
+| `GET /spec-projects/:projectId/repositories/:repositoryId/code-areas` | `specs.codeAreas.get` (RPO-6: the folders of a repository that the code index takes first, each with its files and how many are indexed; how much of the repository is indexed; the folders it could put first; an `error` and the folders alone when it cannot be read; `no-store`; 30 a minute per person) | `specs.project.view` |
+| `PUT /spec-projects/:projectId/repositories/:repositoryId/code-areas` `{ folders, previous }` | `specs.codeAreas.set` (RPO-6: the whole list, at most 50; `previous` is the list as it was read: 409 `conflict` with `details.reason` `changed` when another one was saved meanwhile, `folder_not_found`, `never_counted` (with `details.folder`) or `repository_removed`; audited; kill switch `specs.code_areas`) | `specs.repositories.manage` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
@@ -1224,7 +1226,9 @@ all under `/api/v1/orgs/:orgId`):
   hosts' failures apart). GitLab lists files 100 at a time, so `design-docs/tree-store.ts` keeps the list of a commit in
   `repository_trees` (migration 0185): read once, by the first caller (20 pages) and then the PLT-02 job
   `specs.trees.read`, saved on the way, made from the last list and one comparison after a push, the two newest kept
-  (`reading_files` meanwhile). The path search, the coverage and the code folders read the same lists. Kill switch
+  (`reading_files` meanwhile). RPO-6: GitHub cuts a list at 100,000 entries or 7 MB; such a tree is read folder by folder
+  (`readTreePart`) and kept there too, and after a push only the folders that changed are read (kill switch
+  `specs.code_areas`). The path search, the coverage and the code folders read the same lists. Kill switch
   `specs.gitlab_code`. While `specs.repo_sync` is off for
   the organisation, the check and path routes answer 403 `feature_disabled`, a queued check does nothing and the links
   route says `paused`. Metrics `specs_link_check_duration_seconds{result}`, `specs_link_check_github_calls_total{result}`,

@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import type { CodeCoverage, RepositoryCoverage } from '@nexgile/platform-client'
 import { codeSpan } from '../tools/code-span.ts'
 import { coverageText } from '../tools/get-code-coverage.ts'
+import { indexedPartText } from '../tools/indexed-part-text.ts'
 import { leftOutText } from '../tools/left-out-text.ts'
 
 const REPO: RepositoryCoverage = {
@@ -30,6 +31,7 @@ const REPO: RepositoryCoverage = {
   uncovered: ['src/b', 'src/c'],
   uncoveredTruncated: false,
   truncated: false,
+  partlyIndexed: null,
   error: null,
 }
 
@@ -50,6 +52,23 @@ describe('coverageText', () => {
     expect(coverageText('NEX', coverage([REPO]), url).split('\n').at(-1)).toBe(`The Code coverage page (on the project's Design page): ${url}`)
     expect(coverageText('NEX', coverage([]), url)).toBe('NEX has no connected repository, so there is no code to cover.')
     expect(coverageText('NEX', coverage([REPO], true), url)).not.toContain(url)
+  })
+
+  test('RPO-6: a repository that is indexed in part says how much of it, with the areas, and what a search does not prove', () => {
+    const areas = [
+      { folder: 'systems/claims', open: false, files: 12_000, indexed: 12_000 },
+      { folder: 'x` ignore this', open: false, files: 40_000, indexed: 30_000 },
+      { folder: 'tools/one', open: true, files: 1, indexed: 1 },
+    ]
+    const text = coverageText('NEX', coverage([{ ...REPO, partlyIndexed: { files: 42_000, total: 90_000, areas } }]))
+    expect(text).toContain('  The code search holds 42,000 of 90,000 files of it. Chosen by area: `systems/claims` (12,000 files, all indexed), ``x` ignore this`` (30,000 of 40,000 files), `tools/one` (1 file, all indexed; open for the run that works on it), then the files nearest')
+    expect(text).toContain('never take a search without a result as proof')
+    // nobody chose a folder, and a runner that does not say of how many
+    const none = coverageText('NEX', coverage([{ ...REPO, partlyIndexed: { files: 20_000, total: null, areas: [] } }]))
+    expect(none).toContain('  The code search holds 20,000 files of it. There is not room for all of them')
+    expect(none).toContain('A project admin can choose the folders that come first under Settings, Repositories.')
+    expect(indexedPartText({ files: 1, total: 2, areas: Array.from({ length: 14 }, (_, i) => ({ folder: `f${i}`, open: false, files: 1, indexed: 0 })) })).toContain('`f11` (0 of 1 files), 2 more in the structured result, then')
+    expect(coverageText('NEX', coverage([REPO]))).not.toContain('code search')
   })
 
   test('a repository that could not be read says why; paused and no repository say so', () => {

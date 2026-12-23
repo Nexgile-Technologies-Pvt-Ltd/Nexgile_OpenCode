@@ -439,6 +439,17 @@ describe('what cannot be read, and the edges', () => {
     expect(await row(m, second)).toMatchObject({ truncated: true, entries: 250 })
   })
 
+  test('a page the host did not give whole (RPO-6): the list says so, also when another reader finishes it', async () => {
+    const m = await made({ inlinePages: 2 })
+    const commit = m.host.commit(many(500))
+    m.host.cutPages.add(2)
+    await caught(m.ready())
+    expect(await row(m, commit)).toMatchObject({ state: 'reading', truncated: true })
+    await run(m, commit)
+    expect(await row(m, commit)).toMatchObject({ state: 'ready', entries: 502, truncated: true })
+    expect(await loadTree(w.t.db, m.key(commit))).toMatchObject({ truncated: true })
+  })
+
   test('switched off, the job reads nothing and leaves the list where it is', async () => {
     const m = await made({ inlinePages: 1 })
     const commit = m.host.commit(many(500))

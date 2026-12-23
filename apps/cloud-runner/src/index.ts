@@ -831,7 +831,7 @@ let codeIndex: import('./code-index.ts').RunnerCodeIndex | null = null
 let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
 if (github) {
   const g = github
-  const { createRunnerCodeIndex } = await import('./code-index.ts')
+  const { createRunnerCodeIndex, serveSessions } = await import('./code-index.ts')
   const { createCodeIndexReporter } = await import('./code-index-report.ts')
   const reporter = platformApi && session
     ? createCodeIndexReporter({
@@ -849,6 +849,7 @@ if (github) {
     onContentRead: (root, read) => reporter?.report(root, read),
   })
   codeIndex = index
+  serveSessions(index)
   metrics?.gauge('runner_code_index_files', () => index.indexes.fileCount())
   const { startRunnerCodeGraphs } = await import('./code-graph.ts')
   const graph = startRunnerCodeGraphs({

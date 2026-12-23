@@ -77,6 +77,8 @@ interface FakeIndex {
   fileCount: number
   lastError?: CodeIndexRepoStatus['lastError']
   leftOut?: unknown
+  fileTotal?: unknown
+  areas?: unknown
 }
 /** workspace id → repository full name → its index on that workspace's runner. */
 const indexes = new Map<string, Map<string, FakeIndex>>()
@@ -99,9 +101,11 @@ const statusOf = (repository: string, ix: FakeIndex): CodeIndexRepoStatus => ({
   root: RUNNER_PATH,
   state: ix.state,
   fileCount: ix.fileCount,
+  fileTotal: (ix.fileTotal ?? ix.fileCount) as number,
   chunkCount: ix.fileCount * 3,
   symbolCount: ix.fileCount * 2,
-  truncated: false,
+  truncated: ix.areas !== undefined,
+  ...(ix.areas ? { areas: ix.areas as CodeIndexRepoStatus['areas'] } : {}),
   watching: false,
   updatedAt: w.clock.now,
   commit: ix.commit,
@@ -489,7 +493,7 @@ describe("the runner's failures", () => {
     expect(kept.statusText).not.toContain('charge.ts')
     expect(kept.statusText).not.toContain(AWS_KEY)
     // the runner's folder, its watcher and Git's own text are not kept
-    expect(Object.keys(kept.status!).sort()).toEqual(['chunkCount', 'commit', 'fileCount', 'lastError', 'leftOut', 'state', 'symbolCount', 'truncated', 'updatedAt'])
+    expect(Object.keys(kept.status!).sort()).toEqual(['areas', 'chunkCount', 'commit', 'fileCount', 'fileTotal', 'lastError', 'leftOut', 'state', 'symbolCount', 'truncated', 'updatedAt'])
     delete ix.lastError
   })
 
@@ -570,6 +574,44 @@ describe('GET …/code-index', () => {
       Object.assign(indexOf(ws, names.app), { leftOut })
       expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0].leftOut).toBeNull()
     }
+  })
+
+  test('RPO-6: how much of a large repository is indexed, by which folders, is answered and kept, with nothing that is no folder and no count', async () => {
+    const ws = await workspace('running')
+    const commit = nextCommit()
+    const areas = [
+      { folder: 'systems/claims', files: 12_000, indexed: 12_000 },
+      { folder: 'docs/日本語', open: true, files: 3, indexed: 1 },
+    ]
+    const answered = areas.map((a) => ({ open: false, ...a }))
+    Object.assign(indexOf(ws, names.app), { state: 'ready', commit, fileCount: 42_000, fileTotal: 90_000, areas })
+    const live = await api.call(P.editor, 'GET', statusPath(A, ws))
+    expect(live.body.repositories[0]).toMatchObject({ fileCount: 42_000, fileTotal: 90_000, truncated: true, areas: answered })
+    statusFails = () => {
+      throw new RunnerCallError('timeout', 'The runner did not answer in time.', 'timeout')
+    }
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body).toMatchObject({ cached: true, repositories: [{ fileTotal: 90_000, truncated: true, areas: answered }] })
+    statusFails = null
+
+    Object.assign(indexOf(ws, names.app), {
+      fileTotal: 'many',
+      areas: [null, 'src', { folder: '' }, { folder: 'x'.repeat(1001), files: 1, indexed: 1 }, { folder: 'src', open: 'yes', files: -4, indexed: 1.5, secret: 1 }],
+    })
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0]).toMatchObject({ fileTotal: null, areas: [{ folder: 'src', open: false, files: 0, indexed: 0 }] })
+    expect((await row(ws)).statusText).not.toContain('secret')
+    // more rows than a project and its runs can have
+    Object.assign(indexOf(ws, names.app), { areas: Array.from({ length: 400 }, (_, i) => ({ folder: `f${i}`, files: 1, indexed: 1 })) })
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0].areas).toHaveLength(150)
+    // the longest names there can be, in another script: what has room in the row is kept
+    const deep = (i: number) => `${i}`.padStart(4, '0') + '請'.repeat(996)
+    Object.assign(indexOf(ws, names.app), { areas: Array.from({ length: 150 }, (_, i) => ({ folder: deep(i), files: 1, indexed: 1 })), leftOut: { files: 40, groups: Array.from({ length: 40 }, (_, i) => ({ reason: 'dependency', label: `${i}`.padEnd(64, 'x'), files: 1 })) } })
+    const long = await api.call(P.editor, 'GET', statusPath(A, ws))
+    expect([long.status, long.body.repositories[0].areas.length, long.body.repositories[0].leftOut.groups.length]).toEqual([200, 50, 40])
+    Object.assign(indexOf(ws, names.app), { areas: [{ folder: 'a\u0000b', files: 1, indexed: 1 }, { folder: 'a\ud800', files: 1, indexed: 1 }], leftOut: undefined })
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0].areas).toEqual([])
+    // with room for all of them there is no list
+    Object.assign(indexOf(ws, names.app), { fileTotal: undefined, areas: undefined })
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0]).toMatchObject({ fileTotal: 42_000, areas: [], truncated: false })
   })
 
   test('answers what it kept when the runner does not answer', async () => {

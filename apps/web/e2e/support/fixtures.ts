@@ -299,8 +299,9 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
       remote.username = 'x-access-token'
       remote.password = token
+      // git tidies up in the background after a commit of many files, and would still write while the folder is deleted
       const git = (...args: string[]): string => {
-        const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
+        const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
         // The token is in the remote's address: never in an error
         if (run.status !== 0) throw new Error(`git ${args[0]} in a clone of ${repo} failed: ${`${run.stderr ?? ''}${run.error?.message ?? ''}`.replaceAll(token, '<token>').slice(0, 500)}`)
         return run.stdout.trim()

@@ -2001,7 +2001,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           removed: false,
           state: indexing ? 'indexing' : 'ready',
           filesIndexed: indexing ? 0 : r.files.length,
+          filesTotal: r.files.length,
           truncated: false,
+          areas: [],
           leftOut: null,
           commit: indexing ? null : FIXTURE_COMMIT,
           pendingPushes: 0,
@@ -2381,6 +2383,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         uncovered: n.uncovered,
         uncoveredTruncated: n.uncoveredTruncated,
         truncated: false,
+        partlyIndexed: null,
         error: null,
       }
     })

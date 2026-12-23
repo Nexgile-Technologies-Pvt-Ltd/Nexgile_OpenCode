@@ -9,16 +9,21 @@
  * - keeps term frequencies per chunk in a compact form (term ids + counts),
  * - stays current: a file watcher re-indexes changed files incrementally (watcher.ts); where the
  *   watcher cannot run, a search first re-checks file sizes and modification times,
- * - persists to disk, so a restart re-reads only files that changed meanwhile.
+ * - persists to disk, so a restart re-reads only files that changed meanwhile,
+ * - takes files as far as it has room (`IndexBudget`, `WalkLimits.maxFiles`): the folders the project named first
+ *   (`IndexAreas.first`), then the ones nearest the root; a run can add the folders it works on (`IndexAreas.open`).
  *
  * Every mutation runs on one serial queue; a search waits for pending changes first.
  */
 
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
 import { redactSecretsInMarkup } from '../utils/redaction.ts'
+import { areaFinder } from './areas.ts'
 import { chunkLines } from './chunker.ts'
 import { codeFilesOf, isDotnetPage } from './dotnet-symbols.ts'
 import { LeftOutCounter, leftOutLabel, type LeftOut } from './file-rules.ts'
@@ -27,19 +32,23 @@ import { contentReportOf, isEncodedBy, NO_CODE_RULES, saysGenerated, WRAPPED_LAB
 import { isEncodedFile } from './sql-symbols.ts'
 import { extractSymbols, fileExtension, isDatabaseCode, type CodeSymbol, type SymbolKind } from './symbols.ts'
 import { isVelocity } from './template-symbols.ts'
-import { pathTerms, queryIdentifiers, queryTerms, stem, tokenize } from './tokenize.ts'
+import { pathTerms, queryIdentifiers, queryTerms, stem, termsOfWord, tokenize, wordsOf } from './tokenize.ts'
 import {
   DEFAULT_WALK_LIMITS,
   IgnoreRules,
   looksLikeText,
+  walkedFile,
   walkIndexableFiles,
   type WalkLimits,
   type WalkedFile,
 } from './walker.ts'
 import { TreeWatcher } from './watcher.ts'
 
-/** Raised when what is read of a file changes (its symbols, its terms, what its first lines say). */
-const INDEX_FORMAT_VERSION = 5
+/** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
+const INDEX_FORMAT_VERSION = 6
+/** The kept copy is written and read in pieces of about this many characters. */
+const SAVE_PIECE_CHARS = 1_000_000
+const MAX_KEPT_WORDS = 20_000
 const BM25_K1 = 1.2
 const BM25_B = 0.75
 const MAX_LINE_CHARS = 300
@@ -59,8 +68,12 @@ export interface CodebaseIndexStatus {
   fileCount: number
   chunkCount: number
   symbolCount: number
-  /** More files than the limit: only the first ones (breadth first) are indexed. */
+  /** There is not room for every file: only the first ones are indexed, those of the areas before the others. */
   truncated: boolean
+  /** The files that would be indexed if there were room for all of them. */
+  fileTotal: number
+  /** The folders that come first, with how many of their files are indexed; absent when none were named. */
+  areas?: IndexedArea[]
   /** A file watcher keeps the index current. */
   watching: boolean
   /** Last time the index changed (ms since epoch). */
@@ -105,6 +118,8 @@ export interface CodebaseSearchOptions {
   maxHits?: number
   maxChars?: number
   maxHitsPerFile?: number
+  /** Only files whose path passes. */
+  only?: (path: string) => boolean
 }
 
 export interface CodebaseSymbolMatch {
@@ -129,8 +144,39 @@ export interface CodebaseIndexLogger {
   warn(...args: unknown[]): void
 }
 
+/** The folders of an index that has no room for all files. */
+export interface IndexAreas {
+  /** Taken before the others, in this order. */
+  first: readonly string[]
+  /** Added to what is taken, while a run works on them. */
+  open: readonly string[]
+}
+
+export interface IndexedArea {
+  folder: string
+  /** A run works on it; else the project named it. */
+  open?: true
+  /** The files of it that belong in the index, and those that are in it. */
+  files: number
+  indexed: number
+}
+
+/** How much memory an index may use, as `indexMemory` reckons it. */
+export interface IndexBudget {
+  bytes: number
+  /** On top of that for the folders of a run (`IndexAreas.open`). */
+  openBytes: number
+  /** So many files are indexed whatever they need. */
+  minFiles: number
+}
+
 export interface CodebaseIndexOptions {
   limits?: Partial<WalkLimits>
+  /** The memory the index may use; without it only `limits.maxFiles` holds. `setBudget` changes it. */
+  budget?: IndexBudget
+  areas?: IndexAreas
+  /** The computer has no memory left: the index stops where it is, and its next `refresh` goes on. */
+  mustStop?: () => boolean
   /** Folder for the persisted index; null keeps it in memory only. */
   cacheDir?: string | null
   /** Watch the folder for changes (default true). */
@@ -148,9 +194,9 @@ interface ChunkData {
   end: number
   /** Number of terms (with repeats). */
   length: number
-  /** Sorted ascending. */
-  termIds: Uint32Array
-  tfs: Uint16Array
+  /** Its terms are at `from` to `to` of the file's `termIds` and `tfs`, sorted by their id. */
+  from: number
+  to: number
 }
 
 interface FileData {
@@ -159,9 +205,12 @@ interface FileData {
   mtimeMs: number
   symbols: CodeSymbol[]
   chunks: ChunkData[]
-  pathTermIds: Set<number>
-  /** Conditions and forms, whose names are sentences: the terms of each, with the names of a form's fields. */
-  worded: Map<CodeSymbol, ReadonlySet<number>>
+  /** The terms of all chunks and how often each is in its chunk, one array for the file: thousands of small ones cost more than what is in them. */
+  termIds: Uint32Array
+  tfs: Uint16Array
+  pathTermIds: readonly number[]
+  /** Conditions and forms, whose names are sentences: the terms of each, with the names of a form's fields; null without any. */
+  worded: Map<CodeSymbol, ReadonlySet<number>> | null
 }
 
 /** What the content of a file said, and the file it was read of. */
@@ -173,20 +222,25 @@ interface FoundContent {
 
 type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema' | 'codeFile' | 'fields'>]
 
-interface PersistedIndex {
+/** The first line of the kept copy; every other line is a `PersistedFile`. */
+interface PersistedHeader {
   version: number
   root: string
   truncated: boolean
   terms: string[]
   /** Files that were read and are generated or no text: path, reason, size, modification time. */
   g: Array<[string, ContentReason, number, number]>
-  files: Array<{
-    p: string
-    s: number
-    m: number
-    y: PersistedSymbol[]
-    c: Array<[number, number, number, number[], number[]]>
-  }>
+  /** How many files follow. */
+  files: number
+}
+
+interface PersistedFile {
+  p: string
+  s: number
+  m: number
+  y: PersistedSymbol[]
+  /** Start, end and length of each chunk, its term ids (each as the distance from the one before) and their counts. */
+  c: Array<[number, number, number, number[], number[]]>
 }
 
 const NOOP_LOGGER: CodebaseIndexLogger = { info: () => {}, warn: () => {} }
@@ -197,6 +251,43 @@ const symbolLabel = (s: CodeSymbol): string => {
   if (s.kind === 'form') return `form ${s.name}`
   // `unless …` and `disabled when …` say it themselves
   return s.kind === 'condition' && !/^(?:unless|disabled when|readonly when) /.test(s.name) ? `if ${s.name}` : s.name
+}
+
+/**
+ * A copy of a piece of a file's text. A slice of a string keeps the whole string it was cut from, so without this the
+ * index would hold the text of every file it read.
+ */
+const ownString = (piece: string): string => Buffer.from(piece, 'utf8').toString('utf8')
+
+function ownSymbol(symbol: CodeSymbol): CodeSymbol {
+  const own: CodeSymbol = { ...symbol, name: ownString(symbol.name) }
+  if (symbol.of !== undefined) own.of = ownString(symbol.of)
+  if (symbol.schema !== undefined) own.schema = ownString(symbol.schema)
+  if (symbol.codeFile !== undefined) own.codeFile = ownString(symbol.codeFile)
+  if (symbol.fields !== undefined) own.fields = symbol.fields.map(ownString)
+  return own
+}
+
+const NO_AREAS: IndexAreas = { first: [], open: [] }
+
+/** What a term of the dictionary needs in memory; `bytesOf` has the rest. Both measured (docs/cloud/code-index.md). */
+const TERM_BYTES = 200
+
+/** What a file in the index needs in memory. */
+function bytesOf(file: FileData): number {
+  return 1_000 + file.chunks.length * 100 + file.symbols.length * 200 + file.termIds.length * 6
+}
+
+/** The lines of a text file, read in pieces. */
+async function* linesOf(path: string): AsyncGenerator<string> {
+  const decoder = new StringDecoder('utf8')
+  let rest = ''
+  for await (const bytes of createReadStream(path, { highWaterMark: SAVE_PIECE_CHARS })) {
+    const lines = (rest + decoder.write(bytes as Buffer)).split('\n')
+    rest = lines.pop()!
+    yield* lines
+  }
+  if (rest) yield rest
 }
 
 const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve))
@@ -225,9 +316,8 @@ function sharedFolders(a: string, b: string): number {
   return n
 }
 
-function lowerBound(array: Uint32Array, value: number): number {
-  let lo = 0
-  let hi = array.length
+/** The place of `value`, or of the first larger one, between `lo` and `hi` of `array`. */
+function lowerBound(array: Uint32Array, value: number, lo: number, hi: number): number {
   while (lo < hi) {
     const mid = (lo + hi) >>> 1
     if (array[mid]! < value) lo = mid + 1
@@ -252,8 +342,9 @@ export class CodebaseIndex {
   // Term dictionary
   private readonly termIds = new Map<string, number>()
   private readonly terms: string[] = []
-  /** Chunk-level document frequency per term id. */
-  private readonly df = new Map<number, number>()
+  /** Chunk-level document frequency, by term id. */
+  private df = new Uint32Array(1024)
+  private readonly wordIds = new Map<string, readonly number[]>()
 
   private readonly files = new Map<string, FileData>()
   /** Files whose content says that they are generated or no text. The index takes a generated one when it counts. */
@@ -266,6 +357,20 @@ export class CodebaseIndex {
   private chunkCount = 0
   private totalChunkLength = 0
   private symbolCount = 0
+
+  private budget: IndexBudget | null
+  private areas: IndexAreas
+  private readonly mustStop: () => boolean
+  /** What the files in the index need, in bytes (`bytesOf`). */
+  private heldBytes = 0
+  /** How many files that belong in the index it had no room for; with a budget, also which (it can move them in). */
+  private pastCount = 0
+  private past: ReadonlySet<string> = new Set()
+  private areaCounts: IndexedArea[] = []
+  /** The last check ended before its last file, because the computer had no memory left. */
+  private cutShort = false
+  /** The folder holds more files or folders than are listed. */
+  private listCut = false
 
   private state: CodebaseIndexState = 'idle'
   private error: string | undefined
@@ -291,6 +396,9 @@ export class CodebaseIndex {
     this.logger = options.logger ?? NOOP_LOGGER
     this.tracked = options.tracked ?? false
     this.codeRules = options.codeRules ?? NO_CODE_RULES
+    this.budget = options.budget ?? null
+    this.areas = options.areas ?? NO_AREAS
+    this.mustStop = options.mustStop ?? (() => false)
     this.ignores = this.tracked ? null : new IgnoreRules(root)
   }
 
@@ -306,6 +414,8 @@ export class CodebaseIndex {
       chunkCount: this.chunkCount,
       symbolCount: this.symbolCount,
       truncated: this.truncated,
+      fileTotal: this.files.size + this.pastCount,
+      ...(this.areaCounts.length > 0 ? { areas: this.areaCounts.map(a => ({ ...a })) } : {}),
       watching: this.watching,
       ...(this.updatedAt ? { updatedAt: this.updatedAt } : {}),
       ...(this.error ? { error: this.error } : {}),
@@ -339,6 +449,34 @@ export class CodebaseIndex {
     if (JSON.stringify([rules.choices, rules.off === true]) === JSON.stringify([this.codeRules.choices, this.codeRules.off === true])) return false
     this.codeRules = rules
     return true
+  }
+
+  /** The folders that come first from now on; returns whether they are new. The next `refresh` applies them, as above. */
+  setAreas(areas: IndexAreas): boolean {
+    if (JSON.stringify([areas.first, areas.open]) === JSON.stringify([this.areas.first, this.areas.open])) return false
+    this.areas = areas
+    return true
+  }
+
+  /**
+   * The memory the index may use from now on; returns whether the next `refresh` has something to do about it: the index
+   * needs more than that, or files that had no room before get some.
+   */
+  setBudget(budget: IndexBudget): boolean {
+    const before = this.budget
+    this.budget = budget
+    if (before === null || (before.bytes === budget.bytes && before.openBytes === budget.openBytes && before.minFiles === budget.minFiles)) return false
+    return this.pastCount > 0 || this.memoryBytes > budget.bytes
+  }
+
+  /** The last check ended early for want of memory: the next `refresh` goes on. */
+  get isCutShort(): boolean {
+    return this.cutShort
+  }
+
+  /** What the index needs in memory, as reckoned from what it holds. */
+  get memoryBytes(): number {
+    return this.heldBytes + this.terms.length * TERM_BYTES
   }
 
   /** Re-indexes the given paths (relative to the root). Used by the watcher and by tests. */
@@ -389,7 +527,7 @@ export class CodebaseIndex {
       // Counted by everything but its content, and still not in the index: that content, the file limit, or a checkout
       // larger than Git's blob (LFS)
       const content = this.found.get(file.path)?.reason
-      counter.add(content ?? (this.truncated ? 'over_limit' : 'too_large'), isEncodedBy(file.path, content) ? WRAPPED_LABEL : content === 'unknown_type' ? leftOutLabel(file.path, content) : null)
+      counter.add(content ?? (this.isPast(file.path) ? 'over_limit' : 'too_large'), isEncodedBy(file.path, content) ? WRAPPED_LABEL : content === 'unknown_type' ? leftOutLabel(file.path, content) : null)
     }
     return counter.result()
   }
@@ -404,9 +542,14 @@ export class CodebaseIndex {
     for (const file of tracked) {
       const known = this.found.get(file.path)?.reason
       if (known) found.set(file.path, known)
-      else if (!this.truncated && !this.files.has(file.path) && this.rules?.verdict(file.path, file.size).verdict === 'indexed') found.set(file.path, 'too_large')
+      else if (!this.files.has(file.path) && !this.isPast(file.path) && this.rules?.verdict(file.path, file.size).verdict === 'indexed') found.set(file.path, 'too_large')
     }
     return contentReportOf(found, tracked.map(f => f.path), max)
+  }
+
+  /** Whether the index had no room for this file, or never got to its folder. */
+  private isPast(path: string): boolean {
+    return this.listCut || (this.budget ? this.past.has(path) : this.pastCount > 0)
   }
 
   async search(query: string, options: CodebaseSearchOptions = {}): Promise<CodebaseSearchResult> {
@@ -428,13 +571,24 @@ export class CodebaseIndex {
     return this.runSearch(query, options)
   }
 
+  /** Whether the index holds this file (relative to the root, forward slashes). */
+  has(path: string): boolean {
+    return this.files.has(path)
+  }
+
   async searchSymbols(text: string, limit = 20): Promise<CodebaseSymbolMatch[]> {
     await this.ensureReady()
     this.watcher?.flush()
     await this.settle()
+    return this.symbolsNow(text, limit)
+  }
+
+  /** The same from the index as it is now, as `searchNow`. */
+  symbolsNow(text: string, limit = 20, only?: (path: string) => boolean): CodebaseSymbolMatch[] {
     const needle = text.trim().toLowerCase()
     const scored: Array<{ match: CodebaseSymbolMatch; score: number }> = []
     for (const file of this.files.values()) {
+      if (only && !only(file.rel)) continue
       for (const symbol of file.symbols) {
         if (symbol.kind === 'heading') continue
         const name = symbol.name.toLowerCase()
@@ -513,31 +667,128 @@ export class CodebaseIndex {
 
   /** Walks the tree and brings the index in line with it (new, changed and deleted files). */
   private async reconcile(): Promise<{ dirs: string[] }> {
-    const walk = await walkIndexableFiles(this.root, this.ignores, this.limits, this.codeRules)
-    this.truncated = walk.truncated
+    const walk = await walkIndexableFiles(this.root, this.ignores, this.limits, this.codeRules, this.areas.first)
     this.rules = walk.rules
-    const seen = new Set<string>()
+    this.listCut = walk.truncated
+    const listed = new Set(walk.paths)
     let changed = 0
-    let processed = 0
-    for (const file of walk.files) {
-      seen.add(file.rel)
-      if (this.upToDate(file)) continue
-      await this.indexFile(file)
-      changed++
-      if (++processed % 25 === 0) await yieldToEventLoop()
-    }
-    for (const rel of [...this.files.keys()]) {
-      if (!seen.has(rel)) {
-        this.removeFile(rel)
-        changed++
-      }
-    }
-    for (const rel of this.found.keys()) if (!seen.has(rel)) this.found.delete(rel)
+    for (const rel of [...this.files.keys()]) if (!listed.has(rel) && this.removeFile(rel)) changed++
+    for (const rel of [...this.found.keys()]) if (!listed.has(rel)) this.found.delete(rel)
+    changed += await this.take(walk.paths)
+    this.truncated = walk.truncated || this.pastCount > 0
     this.lastFullCheck = Date.now()
     if (changed > 0) this.touched()
     // The watcher learns about folders that appeared since it started
     for (const dir of walk.dirs) this.watcher?.addDir(dir)
     return { dirs: walk.dirs }
+  }
+
+  /**
+   * Takes `paths` into the index in their order until there is no room, then those a run works on, and drops the rest.
+   * What stays is not read again. While something new is read, what comes last goes first, so the index never needs more
+   * than its budget on the way. Returns how many files came, changed or went.
+   */
+  private async take(paths: readonly string[]): Promise<number> {
+    const open = this.areas.open.length > 0 ? areaFinder(this.areas.open) : null
+    const isOpen = (rel: string) => open !== null && open(rel) < this.areas.open.length
+    let changed = 0
+    let looked = 0
+    let read = 0
+    let count = 0
+    let bytes = 0
+    /** The last file of `paths` that can still make room. */
+    let last = paths.length - 1
+    this.cutShort = false
+    /** Brings one file in line; false when the computer has no memory left for it. */
+    const bring = async (rel: string, i: number): Promise<boolean> => {
+      const file = await walkedFile(this.root, rel, this.limits.maxFileBytes)
+      if (++looked % 500 === 0) await yieldToEventLoop()
+      if (!file) {
+        this.found.delete(rel)
+        if (this.removeFile(rel)) changed++
+        return true
+      }
+      if (this.upToDate(file)) return true
+      if (read % 25 === 0 && this.mustStop()) return false
+      for (; last > i && this.isOverfull(); last--) if (!isOpen(paths[last]!) && this.removeFile(paths[last]!)) changed++
+      await this.indexFile(file)
+      changed++
+      if (++read % 25 === 0) await yieldToEventLoop()
+      return true
+    }
+
+    let next = 0
+    for (; next < paths.length && !this.isFull(count, bytes); next++) {
+      if (!(await bring(paths[next]!, next))) {
+        this.cutShort = true
+        break
+      }
+      const held = this.files.get(paths[next]!)
+      if (!held) continue
+      count++
+      bytes += bytesOf(held)
+    }
+
+    const past = new Set<string>()
+    this.pastCount = 0
+    let openBytes = 0
+    for (let i = next; i < paths.length; i++) {
+      const rel = paths[i]!
+      if (!this.cutShort && isOpen(rel) && count < this.limits.maxFiles && openBytes < (this.budget?.openBytes ?? Number.POSITIVE_INFINITY)) {
+        if (!(await bring(rel, i))) this.cutShort = true
+        const held = this.files.get(rel)
+        if (held) {
+          count++
+          openBytes += bytesOf(held)
+          continue
+        }
+      } else if (!this.cutShort && this.removeFile(rel)) {
+        changed++
+      }
+      // What its content left out is no file that had no room
+      const known = this.found.get(rel)
+      if (this.files.has(rel) || (known && !this.takes(rel, known.reason))) continue
+      this.pastCount++
+      if (this.budget) past.add(rel)
+    }
+    this.past = past
+    this.wordIds.clear()
+    this.countAreas(paths)
+    return changed
+  }
+
+  /** Whether the index takes no more files, with `count` of them that need `bytes`. */
+  private isFull(count: number, bytes: number): boolean {
+    if (count >= this.limits.maxFiles) return true
+    return this.budget !== null && count >= this.budget.minFiles && bytes + this.terms.length * TERM_BYTES >= this.budget.bytes
+  }
+
+  /** Whether files have to go before another one comes. */
+  private isOverfull(): boolean {
+    return this.budget !== null && this.files.size > this.budget.minFiles && this.memoryBytes >= this.budget.bytes + this.budget.openBytes
+  }
+
+  private countAreas(paths: readonly string[]): void {
+    const counts: IndexedArea[] = [
+      ...this.areas.first.map(folder => ({ folder, files: 0, indexed: 0 })),
+      ...this.areas.open.map(folder => ({ folder, open: true as const, files: 0, indexed: 0 })),
+    ]
+    if (counts.length > 0) {
+      const [first, open] = [areaFinder(this.areas.first), areaFinder(this.areas.open)]
+      for (const rel of paths) {
+        const indexed = this.files.has(rel)
+        if (!indexed && !this.isPast(rel)) continue
+        const at = [this.areas.first.length > 0 ? counts[first(rel)] : undefined, this.areas.open.length > 0 ? counts[this.areas.first.length + open(rel)] : undefined]
+        at.forEach((area, k) => {
+          // the place past the project's folders is the run's first one
+          if (!area || (k === 0 && area.open)) return
+          area.files++
+          if (indexed) area.indexed++
+        })
+      }
+    }
+    // a run's folder that names no repository is told for each one: only where it is there is it an area
+    this.areaCounts = counts.filter(area => !area.open || area.files > 0)
   }
 
   /** Whether the index holds what this file says now: its text, or that its content is none of the repository's code. */
@@ -615,6 +866,8 @@ export class CodebaseIndex {
         // Deleted: a file, or a folder with files under it
         if (rules.isSign(rel, this.tracked)) needsFullCheck = true
         const prefix = `${rel}/`
+        // what had no room may have some now
+        if (this.past.size > 0) needsFullCheck = true
         for (const key of [...this.files.keys()]) {
           if (key !== rel && !key.startsWith(prefix)) continue
           this.removeFile(key)
@@ -651,13 +904,21 @@ export class CodebaseIndex {
       }
       const file = { rel, size: info.size, mtimeMs: info.mtimeMs }
       if (this.upToDate(file)) continue
-      if (!known && this.files.size >= this.limits.maxFiles) {
-        this.truncated = true
+      // It had no room before, and it changed: it still has none
+      if (this.past.has(rel)) continue
+      if (!known && (this.past.size > 0 || this.isFull(this.files.size, this.heldBytes))) {
+        // A new file can be one of an area, which comes before others: the whole check decides
+        if (this.budget) needsFullCheck = true
+        else {
+          this.pastCount = Math.max(1, this.pastCount)
+          this.truncated = true
+        }
         continue
       }
       await this.indexFile(file)
       changed = true
     }
+    if (this.budget && this.memoryBytes > this.budget.bytes + this.budget.openBytes && this.files.size > this.budget.minFiles) needsFullCheck = true
     if (needsFullCheck) await this.reconcile()
     else if (changed) this.touched()
   }
@@ -671,10 +932,22 @@ export class CodebaseIndex {
     let id = this.termIds.get(term)
     if (id === undefined) {
       id = this.terms.length
-      this.terms.push(term)
-      this.termIds.set(term, id)
+      const own = ownString(term)
+      this.terms.push(own)
+      this.termIds.set(own, id)
     }
     return id
+  }
+
+  /** The terms of a word of a file. The same words come again and again, so the last ones are kept while files are read. */
+  private wordTermIds(word: string): readonly number[] {
+    let ids = this.wordIds.get(word)
+    if (ids === undefined) {
+      ids = termsOfWord(word).map(term => this.termId(term))
+      if (this.wordIds.size >= MAX_KEPT_WORDS) this.wordIds.clear()
+      this.wordIds.set(ownString(word), ids)
+    }
+    return ids
   }
 
   private async indexFile(file: WalkedFile): Promise<void> {
@@ -698,30 +971,31 @@ export class CodebaseIndex {
       return
     }
     if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop() // trailing newline
-    const symbols = extractSymbols(file.rel, lines)
+    const symbols = extractSymbols(file.rel, lines).map(ownSymbol)
     const readable = readableFile(file.rel, lines)
     const chunks: ChunkData[] = []
+    const termIds: number[] = []
+    const tfs: number[] = []
     for (const range of chunkLines(lines.length, symbols)) {
       const counts = new Map<number, number>()
       let length = 0
       for (let i = range.start - 1; i < range.end; i++) {
         const line = readable[i]
         if (line == null || line.length > 2000) continue // encoded, minified or data lines
-        for (const term of tokenize(line)) {
-          const id = this.termId(term)
-          counts.set(id, (counts.get(id) ?? 0) + 1)
-          length++
+        for (const word of wordsOf(line)) {
+          for (const id of this.wordTermIds(word)) {
+            counts.set(id, (counts.get(id) ?? 0) + 1)
+            length++
+          }
         }
       }
       if (length === 0) continue
-      const ids = [...counts.keys()].sort((a, b) => a - b)
-      chunks.push({
-        start: range.start,
-        end: range.end,
-        length,
-        termIds: Uint32Array.from(ids),
-        tfs: Uint16Array.from(ids.map(id => Math.min(counts.get(id)!, 65535))),
-      })
+      const from = termIds.length
+      for (const id of [...counts.keys()].sort((a, b) => a - b)) {
+        termIds.push(id)
+        tfs.push(Math.min(counts.get(id)!, 65535))
+      }
+      chunks.push({ start: range.start, end: range.end, length, from, to: termIds.length })
     }
     this.removeFile(file.rel)
     this.addFile({
@@ -730,15 +1004,21 @@ export class CodebaseIndex {
       mtimeMs: file.mtimeMs,
       symbols,
       chunks,
-      pathTermIds: new Set(pathTerms(file.rel).map(t => this.termId(t))),
+      termIds: Uint32Array.from(termIds),
+      tfs: Uint16Array.from(tfs),
+      pathTermIds: this.pathTermIds(file.rel),
       worded: this.wordedOf(symbols),
     })
   }
 
+  private pathTermIds(rel: string): number[] {
+    return [...new Set(pathTerms(rel).map(t => this.termId(t)))]
+  }
+
   private wordedOf(symbols: readonly CodeSymbol[]): FileData['worded'] {
-    const out: FileData['worded'] = new Map()
+    let out: FileData['worded'] = null
     for (const s of symbols) {
-      if (s.kind === 'condition' || s.kind === 'form') out.set(s, new Set(tokenize([s.name, ...(s.fields ?? [])].join(' ')).map(t => this.termId(t))))
+      if (s.kind === 'condition' || s.kind === 'form') (out ??= new Map()).set(s, new Set(tokenize([s.name, ...(s.fields ?? [])].join(' ')).map(t => this.termId(t))))
     }
     return out
   }
@@ -759,17 +1039,23 @@ export class CodebaseIndex {
       if (held) held.add(data)
       else this.pages.set(name, new Set([data]))
     }
-    for (const chunk of data.chunks) {
-      this.chunkCount++
-      this.totalChunkLength += chunk.length
-      for (const id of chunk.termIds) this.df.set(id, (this.df.get(id) ?? 0) + 1)
+    this.chunkCount += data.chunks.length
+    for (const chunk of data.chunks) this.totalChunkLength += chunk.length
+    this.heldBytes += bytesOf(data)
+    if (this.df.length < this.terms.length) {
+      const wider = new Uint32Array(Math.max(this.terms.length, this.df.length * 2))
+      wider.set(this.df)
+      this.df = wider
     }
+    for (const id of data.termIds) this.df[id]!++
   }
 
-  private removeFile(rel: string): void {
+  /** Whether the index had the file. */
+  private removeFile(rel: string): boolean {
     const data = this.files.get(rel)
-    if (!data) return
+    if (!data) return false
     this.files.delete(rel)
+    this.heldBytes -= bytesOf(data)
     this.symbolCount -= data.symbols.length
     for (const symbol of data.symbols) {
       if (!symbol.half) continue
@@ -783,15 +1069,10 @@ export class CodebaseIndex {
       held?.delete(data)
       if (held?.size === 0) this.pages.delete(name)
     }
-    for (const chunk of data.chunks) {
-      this.chunkCount--
-      this.totalChunkLength -= chunk.length
-      for (const id of chunk.termIds) {
-        const n = (this.df.get(id) ?? 1) - 1
-        if (n <= 0) this.df.delete(id)
-        else this.df.set(id, n)
-      }
-    }
+    this.chunkCount -= data.chunks.length
+    for (const chunk of data.chunks) this.totalChunkLength -= chunk.length
+    for (const id of data.termIds) this.df[id]!--
+    return true
   }
 
   // ==========================================================================
@@ -799,7 +1080,7 @@ export class CodebaseIndex {
   // ==========================================================================
 
   private idf(id: number): number {
-    const n = this.df.get(id) ?? 0
+    const n = this.df[id] ?? 0
     return Math.log(1 + (this.chunkCount - n + 0.5) / (n + 0.5))
   }
 
@@ -808,7 +1089,7 @@ export class CodebaseIndex {
     const maxChars = options.maxChars ?? 24_000
     const maxPerFile = options.maxHitsPerFile ?? 2
 
-    const terms = queryTerms(query).filter(t => this.termIds.has(t) && this.df.has(this.termIds.get(t)!))
+    const terms = queryTerms(query).filter(t => this.df[this.termIds.get(t) ?? -1])
     const identifiers = new Set(queryIdentifiers(query))
     if (terms.length === 0 && identifiers.size === 0) return { hits: [], otherFiles: [], terms: [] }
 
@@ -820,13 +1101,14 @@ export class CodebaseIndex {
 
     const candidates: Array<{ file: FileData; chunk: ChunkData; score: number }> = []
     for (const file of this.files.values()) {
+      if (options.only && !options.only(file.rel)) continue
       for (const chunk of file.chunks) {
         let score = 0
         let matched = 0
         for (let q = 0; q < ids.length; q++) {
-          const pos = lowerBound(chunk.termIds, ids[q]!)
-          if (pos >= chunk.termIds.length || chunk.termIds[pos] !== ids[q]) continue
-          const tf = chunk.tfs[pos]!
+          const pos = lowerBound(file.termIds, ids[q]!, chunk.from, chunk.to)
+          if (pos >= chunk.to || file.termIds[pos] !== ids[q]) continue
+          const tf = file.tfs[pos]!
           score += idfs[q]! * (tf * (BM25_K1 + 1)) / (tf + BM25_K1 * (1 - BM25_B + BM25_B * chunk.length / avgLength))
           matched++
         }
@@ -837,7 +1119,7 @@ export class CodebaseIndex {
           const name = symbol.name.toLowerCase()
           if (identifiers.has(name)) score += 15
           else if (termSet.has(name)) score += 2 * this.idf(this.termIds.get(name)!)
-          const words = file.worded.get(symbol)
+          const words = file.worded?.get(symbol)
           if (words) for (let q = 0; q < ids.length; q++) if (words.has(ids[q]!)) worded.add(q)
           // a question about a table is one about its triggers too
           if (symbol.kind !== 'trigger' || symbol.of === undefined) continue
@@ -850,7 +1132,7 @@ export class CodebaseIndex {
         if (score <= 0) continue
         // Path matches ("the mention parser" → src/mentions/…)
         for (let q = 0; q < ids.length; q++) {
-          if (file.pathTermIds.has(ids[q]!)) score += 0.3 * idfs[q]!
+          if (file.pathTermIds.includes(ids[q]!)) score += 0.3 * idfs[q]!
         }
         if (ids.length > 0) score *= 0.5 + matched / ids.length
         // Prefer the code itself over its tests, unless the question is about tests
@@ -1008,86 +1290,122 @@ export class CodebaseIndex {
     this.saveTimer.unref?.()
   }
 
-  /** Writes the index to the cache folder now (compacting the term dictionary). */
-  async save(): Promise<void> {
-    const path = this.cachePath()
-    if (!path) return
-    const remap = new Map<number, number>()
-    const terms: string[] = []
-    const mapId = (id: number) => {
-      let next = remap.get(id)
-      if (next === undefined) {
-        next = terms.length
-        terms.push(this.terms[id]!)
-        remap.set(id, next)
-      }
-      return next
-    }
-    const data: PersistedIndex = {
-      version: INDEX_FORMAT_VERSION,
-      root: this.root,
-      truncated: this.truncated,
-      terms,
-      g: [...this.found].map(([rel, f]) => [rel, f.reason, f.size, f.mtimeMs] as [string, ContentReason, number, number]),
-      files: [...this.files.values()].map(file => ({
-        p: file.rel,
-        s: file.size,
-        m: file.mtimeMs,
-        y: file.symbols.map((s): PersistedSymbol => {
-          const { name, kind, line, ...more } = s
-          return Object.keys(more).length > 0 ? [name, kind, line, more] : [name, kind, line]
-        }),
-        c: file.chunks.map(chunk => {
-          // Remapped ids must stay sorted for binary search
-          const pairs = [...chunk.termIds].map((id, i) => [mapId(id), chunk.tfs[i]!] as const).sort((a, b) => a[0] - b[0])
-          return [chunk.start, chunk.end, chunk.length, pairs.map(p => p[0]), pairs.map(p => p[1])] as [number, number, number, number[], number[]]
-        }),
-      })),
-    }
+  /** Writes the index to the cache folder (compacting the term dictionary), once the changes before it are in. */
+  save(): Promise<void> {
+    if (!this.cacheDir) return Promise.resolve()
+    const run = this.queue.then(() => this.write())
+    this.queue = run
+    return run
+  }
+
+  /** The kept copy, in pieces: as one text it would need as much memory again as the index. */
+  private async write(): Promise<void> {
+    const path = this.cachePath()!
+    const tmp = `${path}.${process.pid}.tmp`
     try {
       await mkdir(this.cacheDir!, { recursive: true })
-      const tmp = `${path}.${process.pid}.tmp`
-      await writeFile(tmp, JSON.stringify(data))
+      const kept = new Uint32Array(this.terms.length)
+      const terms: string[] = []
+      for (const file of this.files.values()) {
+        for (const id of file.termIds) if (kept[id] === 0) kept[id] = terms.push(this.terms[id]!)
+      }
+      const header: PersistedHeader = {
+        version: INDEX_FORMAT_VERSION,
+        root: this.root,
+        truncated: this.truncated,
+        terms,
+        g: [...this.found].map(([rel, f]) => [rel, f.reason, f.size, f.mtimeMs] as [string, ContentReason, number, number]),
+        files: this.files.size,
+      }
+      const out = await open(tmp, 'w')
+      try {
+        let piece = `${JSON.stringify(header)}\n`
+        for (const file of this.files.values()) {
+          piece += `${JSON.stringify(this.persisted(file, kept))}\n`
+          if (piece.length < SAVE_PIECE_CHARS) continue
+          await out.writeFile(piece)
+          piece = ''
+        }
+        await out.writeFile(piece)
+      } finally {
+        await out.close()
+      }
       await rename(tmp, path)
     } catch (err) {
       this.logger.warn('[codebase-index] could not save index:', err instanceof Error ? err.message : String(err))
+      await rm(tmp, { force: true }).catch(() => undefined)
+    }
+  }
+
+  /** `kept` has the place of each term in the kept copy, from 1. */
+  private persisted(file: FileData, kept: Uint32Array): PersistedFile {
+    return {
+      p: file.rel,
+      s: file.size,
+      m: file.mtimeMs,
+      y: file.symbols.map((s): PersistedSymbol => {
+        const { name, kind, line, ...more } = s
+        return Object.keys(more).length > 0 ? [name, kind, line, more] : [name, kind, line]
+      }),
+      c: file.chunks.map(chunk => {
+        // The ids are others in the copy, so their order is too
+        const pairs: Array<readonly [number, number]> = []
+        for (let i = chunk.from; i < chunk.to; i++) pairs.push([kept[file.termIds[i]!]! - 1, file.tfs[i]!])
+        pairs.sort((a, b) => a[0] - b[0])
+        return [chunk.start, chunk.end, chunk.length, pairs.map(([id], i) => id - (i > 0 ? pairs[i - 1]![0] : 0)), pairs.map(p => p[1])]
+      }),
     }
   }
 
   private async load(): Promise<void> {
     const path = this.cachePath()
     if (!path) return
-    let data: PersistedIndex
+    let ids: number[] | null = null
+    let loaded = 0
     try {
-      data = JSON.parse(await readFile(path, 'utf8')) as PersistedIndex
+      for await (const line of linesOf(path)) {
+        if (ids === null) {
+          const header = JSON.parse(line) as PersistedHeader
+          if (header?.version !== INDEX_FORMAT_VERSION || header.root !== this.root || !Array.isArray(header.terms)) return
+          ids = header.terms.map(term => this.termId(term))
+          for (const [rel, reason, size, mtimeMs] of Array.isArray(header.g) ? header.g : []) this.found.set(rel, { reason, size, mtimeMs })
+          this.truncated = !!header.truncated
+          continue
+        }
+        this.addFile(this.restored(JSON.parse(line) as PersistedFile, ids))
+        loaded++
+      }
     } catch {
-      return
+      // No copy, or one that cannot be read any further: the files it does not have are read again
     }
-    if (data?.version !== INDEX_FORMAT_VERSION || data.root !== this.root || !Array.isArray(data.files) || !Array.isArray(data.terms)) return
-    const idMap = data.terms.map(term => this.termId(term))
-    for (const file of data.files) {
-      const symbols = file.y.map(([name, kind, line, more]): CodeSymbol => ({ name, kind, line, ...more }))
-      this.addFile({
-        rel: file.p,
-        size: file.s,
-        mtimeMs: file.m,
-        symbols,
-        worded: this.wordedOf(symbols),
-        chunks: file.c.map(([start, end, length, ids, tfs]) => {
-          const pairs = ids.map((id, i) => [idMap[id]!, tfs[i]!] as const).sort((a, b) => a[0] - b[0])
-          return {
-            start,
-            end,
-            length,
-            termIds: Uint32Array.from(pairs.map(p => p[0])),
-            tfs: Uint16Array.from(pairs.map(p => p[1])),
-          }
-        }),
-        pathTermIds: new Set(pathTerms(file.p).map(t => this.termId(t))),
-      })
+    if (loaded > 0) this.logger.info(`[codebase-index] loaded ${loaded} files for ${this.root} from cache`)
+  }
+
+  private restored(file: PersistedFile, ids: readonly number[]): FileData {
+    const symbols = file.y.map(([name, kind, line, more]): CodeSymbol => ({ name, kind, line, ...more }))
+    const chunks: ChunkData[] = []
+    const termIds: number[] = []
+    const tfs: number[] = []
+    for (const [start, end, length, steps, counts] of file.c) {
+      const from = termIds.length
+      let at = 0
+      const pairs = steps.map((step, i) => [ids[(at += step)]!, counts[i]!] as const).sort((a, b) => a[0] - b[0])
+      for (const [id, tf] of pairs) {
+        termIds.push(id)
+        tfs.push(tf)
+      }
+      chunks.push({ start, end, length, from, to: termIds.length })
     }
-    for (const [rel, reason, size, mtimeMs] of Array.isArray(data.g) ? data.g : []) this.found.set(rel, { reason, size, mtimeMs })
-    this.truncated = !!data.truncated
-    this.logger.info(`[codebase-index] loaded ${data.files.length} files for ${this.root} from cache`)
+    return {
+      rel: file.p,
+      size: file.s,
+      mtimeMs: file.m,
+      symbols,
+      chunks,
+      termIds: Uint32Array.from(termIds),
+      tfs: Uint16Array.from(tfs),
+      pathTermIds: this.pathTermIds(file.p),
+      worded: this.wordedOf(symbols),
+    }
   }
 }

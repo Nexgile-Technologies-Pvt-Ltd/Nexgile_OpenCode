@@ -4,7 +4,8 @@
  * organisation's Git connections (PLT-05's `GET …/repositories`, so only this organisation's), with the folders
  * (defaults `.nexgile/specs` and `.nexgile/steering`). A repository connected to another project of the organisation
  * can be connected too (projects may share one): it is shown with a note, as far as the person can see the other
- * projects. Below the list: the folders of the connected repositories that are not counted (`CodeFolders.tsx`, CIX-5).
+ * projects. Below the list: the folders of the connected repositories that are not counted (`CodeFolders.tsx`, CIX-5) and
+ * those that are indexed first in a large one (`CodeAreas.tsx`, RPO-6).
  * An imported database (DBR-1.2) is a repository of the project too, but it is not in this list: it has its own section,
  * `database/DatabaseImports.tsx`.
  * Under it, a new repository from one of the organisation's templates (`new-repository/`, SCP-9).
@@ -26,6 +27,7 @@ import { orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { NewRepository } from '../new-repository/NewRepository'
+import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
@@ -171,6 +173,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
         />
       )}
       {connected.status === 'ready' && connected.items.length > 0 && <CodeFolders orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
+      {connected.status === 'ready' && connected.items.length > 0 && <CodeAreasSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {choices.status === 'loading' && <SkeletonRows rows={1} label={t('specs.project.repositories.loadingChoices')} />}
       {choices.status === 'error' && <SpecsProblemNotice problem={specsProblem(choices.error)} onRetry={() => setRound(n => n + 1)} />}
       {choices.status === 'ready' && !noInstallation && (

@@ -70,7 +70,7 @@ export const FOLDERS_ERROR_KEYS: Record<CodeCoverageError, string> = {
   missing_scope: 'specs.codeFolders.unread.missingScope',
   reading_files: 'specs.codeFolders.unread.readingFiles',
 }
-const RETRYABLE: ReadonlySet<CodeCoverageError> = new Set(['github_unavailable', 'host_unavailable', 'rate_limited', 'reading_files'])
+export const RETRYABLE: ReadonlySet<CodeCoverageError> = new Set(['github_unavailable', 'host_unavailable', 'rate_limited', 'reading_files'])
 
 /** The words of a refused choice: its own reasons, else the usual ones. */
 export function folderProblem(error: unknown): SpecsProblem {

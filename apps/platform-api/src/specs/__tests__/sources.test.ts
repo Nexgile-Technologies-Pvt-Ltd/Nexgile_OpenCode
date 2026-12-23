@@ -274,6 +274,8 @@ describe('the specs module sources', () => {
         'specs.codeImports.get specs.document.read spec_code_import',
         'specs.codeImports.list specs.project.view spec_project',
         'specs.codeImports.version specs.document.read spec_code_import',
+        'specs.codeAreas.get specs.project.view spec_project',
+        'specs.codeAreas.set specs.repositories.manage spec_project',
         'specs.codeRules.get specs.project.view spec_project',
         'specs.codeRules.noteSeen specs.repositories.manage spec_project',
         'specs.codeRules.set specs.repositories.manage spec_project',

@@ -281,6 +281,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeFolders: 'specs',
   // Specs product: REG epic (a project's open points, REG-1).
   openPoints: 'specs',
+  // RPO-6: the folders of a large repository that are indexed first (project settings, the Design page, the index dialog).
+  codeAreas: 'specs',
   // Specs product: DSI-4 (a project's terms).
   terms: 'specs',
   // Specs product: JSY-5 (the history a document had before Nexgile).

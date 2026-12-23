@@ -263,14 +263,16 @@ GitLab. The service reads the branch's file list (once per repository and commit
 - **`ok`**: the file or folder is on the branch, and a line anchor is within the file's lines.
 - **`missing`**: it is not ("Not on main at `<commit>`"), the anchor is past the file's last line, or an anchor points
   at a folder.
-- **`unchecked`**: not checked yet; the file list stopped early (over 100,000 entries) and does not list it; the
+- **`unchecked`**: not checked yet; the file list stopped early (over 300,000 files and folders) and does not list it; the
   anchor is on a file over 1 MB (its lines are not counted); the link is past the 500th; or it names a repository that
   is not connected to this project.
 - **`outside_repo`**: set when the link is stored, and never sent to the Git host. Outside links are never opened.
 
 A line anchor reads the file once to count its lines; the file's text is never stored, logged or returned.
 
-**The list of files.** GitHub gives a branch's whole list in one call; it is kept 10 minutes. GitLab gives 100 entries a
+**The list of files.** GitHub gives a branch's whole list in one call; it is kept 10 minutes. It cuts a list at 100,000
+files and folders or 7 MB, so the list of a larger repository is read folder by folder (RPO-6), some 20 calls for 90,000
+files, and kept in the database like GitLab's; after a push only the folders that changed are read again. GitLab gives 100 entries a
 call, so a list is read once and kept in the database (RPO-2.1): the first 2,000 entries at once, the rest of a larger
 repository in the background, which takes about a second for every 100 files. Until the list is complete the document and
 the code coverage say that it is being read, links keep their last status, and the links are checked as soon as it is
@@ -475,7 +477,10 @@ and share) and the folders nothing covers, by name. What is not counted stands u
 then a line for each reason and extension or folder ("300 .xyz (unknown type)", "100 in node_modules (downloaded
 libraries)"), the six largest until you press **Show more reasons**, each with **Show files**, which names the first 200.
 When many files are of a type the search cannot read, a note beside the share says so. A repository with nothing the
-search can read says "0 files counted, 40 of unknown type.", not a percentage. **Refresh** reads it again; the page reads it when it opens.
+search can read says "0 files counted, 40 of unknown type.", not a percentage. All files of a large repository are
+counted, also those the code search has no room for (RPO-6): then the panel says "The code search has 42,000 of 90,000
+files, chosen by area:" with the folders that come first, and links an Admin to
+[the setting](repository.md#folders-to-index-first). **Refresh** reads it again; the page reads it when it opens.
 
 **Link to code with agent.** In the toolbar of a spec's design, a system design document and a feature document, for
 a person of the project who may suggest changes to it (Commenter and up; not on a document only shared with them),

@@ -5,9 +5,18 @@
  * Every function runs in the organisation's transaction (row-level security).
  */
 import type { OrgTx } from '@nexgile/db'
+import { CODE_INDEX_AREAS } from '@nexgile/platform-client'
 import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, type LeftOut, type LeftOutReason } from '@nexgile/shared/codebase-index/file-rules'
 import type { CodeIndexRepoStatus } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+
+/** A folder of `KeptStatus.areas`: its files, and how many of them are indexed. */
+export interface KeptArea {
+  folder: string
+  open: boolean
+  files: number
+  indexed: number
+}
 
 /** The status fields platform-api keeps (the runner's folder, its watcher and Git's own text are left out). */
 export interface KeptStatus {
@@ -15,7 +24,11 @@ export interface KeptStatus {
   fileCount: number
   chunkCount: number
   symbolCount: number
+  /** RPO-6: the files it would hold with room for all; null from a runner that does not say. */
+  fileTotal: number | null
   truncated: boolean
+  /** RPO-6: the folders that come first while there is not room for all, and those a run works on (`open`). */
+  areas: KeptArea[]
   commit: string | null
   /** When the index last changed (ms, the runner's clock). */
   updatedAt: number | null
@@ -51,7 +64,8 @@ const time = (v: unknown): number | null => (typeof v === 'number' && Number.isF
 /**
  * The status as platform-api keeps and shows it: known states and counts only, the commit when it is a commit id, and
  * `lastError` as a code and at most 200 characters passed through `redactSecretsInText` with anything shaped like a
- * path removed (OPS-07: no repository paths in stored errors). `leftOut` keeps known reasons, counts, and labels that
+ * path removed (OPS-07: no repository paths in stored errors). `areas` are folders that the project or a run chose, with
+ * counts. `leftOut` keeps known reasons, counts, and labels that
  * are an extension or one folder's name. The runner's `root`, `watching` and `error` (the indexer's own text) are not
  * kept.
  */
@@ -63,7 +77,9 @@ export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
     fileCount: count(s.fileCount),
     chunkCount: count(s.chunkCount),
     symbolCount: count(s.symbolCount),
+    fileTotal: typeof s.fileTotal === 'number' ? count(s.fileTotal) : null,
     truncated: s.truncated === true,
+    areas: keptAreas(s.areas),
     commit: typeof s.commit === 'string' && COMMIT.test(s.commit) ? s.commit : null,
     updatedAt: time(s.updatedAt),
     lastError: code ? { code, message: cleanMessage(typeof e!.message === 'string' ? e!.message : ''), at: time(e!.at) ?? 0 } : null,
@@ -86,6 +102,25 @@ function keptLeftOut(raw: unknown): LeftOut | null {
     kept.push({ reason: g.reason as LeftOutReason, label: typeof g.label === 'string' && LABEL.test(g.label) ? g.label : null, files: count(g.files) })
   }
   return { files: count(files), groups: kept }
+}
+
+const FOLDER_CHARS = 1_000
+/** Of all their names together: the column's check allows 256 KB for the whole status. */
+const FOLDERS_BYTES = 150_000
+
+/** The folders that come first, as the platform or a run named them; a row that is none is left out. */
+function keptAreas(raw: unknown): KeptArea[] {
+  if (!Array.isArray(raw)) return []
+  const out: KeptArea[] = []
+  let bytes = 0
+  for (const a of raw.slice(0, CODE_INDEX_AREAS) as Array<Record<string, unknown> | null>) {
+    // PostgreSQL's jsonb takes no zero character and no half of a pair
+    if (typeof a?.folder !== 'string' || a.folder.length === 0 || a.folder.length > FOLDER_CHARS || a.folder.includes('\u0000') || !a.folder.isWellFormed()) continue
+    bytes += Buffer.byteLength(a.folder)
+    if (bytes > FOLDERS_BYTES) break
+    out.push({ folder: a.folder, open: a.open === true, files: count(a.files), indexed: count(a.indexed) })
+  }
+  return out
 }
 
 /** A sentence safe to keep: secrets masked, path-like words dropped, one line, at most 200 characters. */

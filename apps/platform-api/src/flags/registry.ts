@@ -1261,6 +1261,17 @@ export const FLAGS = [
     enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
   },
   {
+    key: 'specs.code_areas',
+    description:
+      "Large repositories by area (RPO-6): while off, a workspace's code index holds the first 20,000 files of a repository, those nearest its root, whatever the workspace's memory, a project's folders to index first and the folders a run works on are not followed, choosing folders answers 403 feature_disabled (the ones chosen are kept), and a GitHub repository whose list GitHub cuts (100,000 files and folders, or 7 MB) is counted as far as that list goes. Runners read the switch with their heartbeat and go through their index again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codeAreas.set'] },
+    enforcedIn: 'specs/repo-sync/hosts.ts (the folder by folder list), specs/design-docs/code-areas-routes.ts (the proposal) and apps/cloud-runner/src/code-index.ts (the index, from the heartbeat)',
+  },
+  {
     key: 'specs.gitlab_code',
     description:
       'Reading the files of GitLab repositories (RPO-2.1): while off, the code links that point into them are not checked and keep their last status, the path picker has no files of them, the code coverage says that it is paused for them, and the job that reads their lists of files (specs.trees.read) does nothing. Export, import, drift checks and workspaces of GitLab repositories, and everything about GitHub repositories, go on.',
