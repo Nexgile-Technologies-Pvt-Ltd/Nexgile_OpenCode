@@ -1,8 +1,8 @@
 /**
  * What a sentence rests on, as a form asks for it (TRC-1.3): the kind, and for a file: the file, then the sentence in its
  * text, so the words are always the file's own; for a page its address, and its words as the person copied them; for a
- * frame in Figma its link, also when somebody pastes that link as the address of a page (DSI-5); a work
- * item, a comment of this document, what somebody said, or a document of the project with the sentence in it (the side
+ * frame in Figma its link, also when somebody pastes that link as the address of a page (DSI-5); for a cell of a
+ * configuration table the table, then its row, then the column with its value (DBR-2); a work item, a comment of this document, what somebody said, or a document of the project with the sentence in it (the side
  * of an open point, REG-1). **Add source** and the form of an open point have these fields in common.
  *
  * All of it is native controls (a list, radio buttons, buttons, fields), so it works by keyboard and is read out as it
@@ -15,8 +15,8 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { frameLinkOf, type AddFaults, type AddField, type AddValues, type TargetKind } from './add-source'
-import { commentChoices, documentChoices, documentQuoteChoices, fileChoices, quoteChoices, workItemChoices, type Choice, type Choices } from './choices'
-import { sourceProblem, TARGET_KIND_KEYS } from './model'
+import { commentChoices, documentChoices, documentQuoteChoices, fileChoices, quoteChoices, rowChoices, tableChoices, workItemChoices, type Choice, type Choices, type RowChoice } from './choices'
+import { shortened, sourceProblem, TARGET_KIND_KEYS } from './model'
 import type { SourcesClient } from './store'
 
 export const FIELD = 'min-h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -238,7 +238,7 @@ export function TargetFields({ values, kinds, faults, lists, webQuoteNeeded = fa
 }
 
 /** The file or the document that was chosen, with a way to choose another. */
-function Chosen({ kind, choice, other, onOther }: { kind: 'knowledge' | 'document'; choice: Choice; other: string; onOther(): void }) {
+function Chosen({ kind, choice, other, onOther }: { kind: 'knowledge' | 'document' | 'config_row'; choice: Choice; other: string; onOther(): void }) {
   const { t } = useTranslation()
   return (
     <div className="flex min-w-0 flex-col items-start gap-1" data-add-file={choice.id}>
@@ -249,6 +249,22 @@ function Chosen({ kind, choice, other, onOther }: { kind: 'knowledge' | 'documen
       <SecondaryButton className="h-7 px-2 text-label-sm" onClick={onOther} data-add-other-file="">
         {other}
       </SecondaryButton>
+    </div>
+  )
+}
+
+/** The columns of a row, each with the value that would be the source. */
+export function ColumnField({ row, column, fault, onColumn }: { row: RowChoice; column: string; fault: string | null; onColumn(column: string): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className="text-label-sm font-medium">{t('specs.sources.add.column')}</label>
+      <select id={id} value={column} onChange={(event) => onColumn(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={fault ? `${id}-fault` : undefined} className={FIELD} data-add-field="column">
+        <option value="">{t('specs.sources.add.columnChoose')}</option>
+        {row.cells.map((cell) => <option key={cell.column} value={cell.column}>{`${cell.column}: ${cell.value === '' ? t('specs.configTables.empty') : shortened(cell.value, 80)}`}</option>)}
+      </select>
+      {fault && <p id={`${id}-fault`} role="alert" className="text-label-sm text-destructive">{fault}</p>}
     </div>
   )
 }
@@ -268,7 +284,7 @@ const NO_COMMENTS: readonly SpecCommentThread[] = []
 export function SourceTarget({ client, orgId, projectId, comments = NO_COMMENTS, focusField, ...fields }: SourceTargetProps) {
   const { t } = useTranslation()
   const { values, faults, change } = fields
-  const [queries, setQueries] = useState({ file: '', quote: '', item: '', comment: '', document: '' })
+  const [queries, setQueries] = useState({ file: '', quote: '', item: '', comment: '', document: '', table: '', row: '' })
   const fault = (field: AddField): string | null => (faults[field] ? t(faults[field].key, faults[field].values) : null)
 
   const loadFiles = useMemo(() => (values.kind === 'knowledge' && !values.file ? (q: string) => fileChoices(client, { orgId, projectId }, q, t) : null), [client, orgId, projectId, t, values.file, values.kind])
@@ -284,6 +300,11 @@ export function SourceTarget({ client, orgId, projectId, comments = NO_COMMENTS,
   const items = useChoices(loadItems, queries.item)
   const loadDocuments = useMemo(() => (values.kind === 'document' && !values.document ? (q: string) => documentChoices(client, { orgId, projectId }, q) : null), [client, orgId, projectId, values.document, values.kind])
   const documents = useChoices(loadDocuments, queries.document)
+  const loadTables = useMemo(() => (values.kind === 'config_row' && !values.table ? (q: string) => tableChoices(client, { orgId, projectId }, q, t) : null), [client, orgId, projectId, t, values.kind, values.table])
+  const tables = useChoices(loadTables, queries.table)
+  const tableId = values.kind === 'config_row' ? (values.table?.id ?? null) : null
+  const loadRows = useMemo(() => (tableId ? (q: string) => rowChoices(client, { orgId, projectId, tableId }, q) : null), [client, orgId, projectId, tableId])
+  const rows = useChoices(loadRows, queries.row)
   const ownComments = useMemo(() => commentChoices(comments, queries.comment, t), [comments, queries.comment, t])
 
   // a sentence chosen from the list of the search before goes with that list: what is not seen is not sent
@@ -380,6 +401,60 @@ export function SourceTarget({ client, orgId, projectId, comments = NO_COMMENTS,
             focusField('quote')
           }}
           onRetry={documents.retry}
+        />
+      )
+    ) : values.kind === 'config_row' ? (
+      values.table ? (
+        <>
+          <Chosen
+            kind="config_row"
+            choice={values.table}
+            other={t('specs.sources.add.otherTable')}
+            onOther={() => {
+              change({ table: null, row: null, column: '' })
+              focusField('table')
+            }}
+          />
+          <ChoiceList
+            name="row"
+            searchLabel={t('specs.sources.add.rowSearch')}
+            listLabel={t('specs.sources.add.rowList')}
+            query={queries.row}
+            state={rows.state}
+            chosen={values.row?.id ?? null}
+            empty={t('specs.sources.add.nothing')}
+            fault={fault('row')}
+            onQuery={(row) => {
+              setQueries((q) => ({ ...q, row }))
+              change({ row: null })
+            }}
+            onChoose={(id) => {
+              const row = rows.state.items.find((r) => r.id === id) ?? null
+              // a table with one more column has one value to name
+              change({ row, ...(row?.cells.length === 1 ? { column: row.cells[0]!.column } : {}) })
+            }}
+            onRetry={rows.retry}
+          />
+          {values.row && <ColumnField row={values.row} column={values.column} fault={fault('column')} onColumn={(column) => change({ column })} />}
+        </>
+      ) : (
+        <ChoiceList
+          name="table"
+          searchLabel={t('specs.sources.add.tableSearch')}
+          listLabel={t('specs.sources.add.tableList')}
+          query={queries.table}
+          state={tables.state}
+          empty={queries.table.trim() ? t('specs.sources.add.nothing') : t('specs.sources.add.noTables')}
+          fault={fault('table')}
+          onQuery={(table) => setQueries((q) => ({ ...q, table }))}
+          onChoose={(id) => {
+            const table = tables.state.items.find((item) => item.id === id)
+            if (!table) return
+            setQueries((q) => ({ ...q, row: '' }))
+            change({ table, row: null, column: '' })
+            focusField('row')
+          }}
+          onRetry={tables.retry}
         />
       )
     ) : values.kind === 'work_item' ? (

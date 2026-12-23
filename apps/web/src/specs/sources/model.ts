@@ -116,6 +116,7 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   work_item: 'specs.sources.kind.workItem',
   comment: 'specs.sources.kind.comment',
   frame: 'specs.sources.kind.frame',
+  config_row: 'specs.sources.kind.configRow',
   statement: 'specs.sources.kind.statement',
   code: 'specs.sources.kind.code',
   open_point: 'specs.sources.kind.openPoint',
@@ -145,13 +146,13 @@ export function assumptionOf(source: Pick<RequirementSource, 'point'>): 'open' |
 }
 export const ASSUMPTION_KEYS = { open: 'specs.sources.assumption.open', wrong: 'specs.sources.assumption.wrong' } as const
 
-/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame), was withdrawn (TRC-3), or was an assumption that turned out wrong (REG-4). */
+/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame; DBR-2: of a cell), was withdrawn (TRC-3), or was an assumption that turned out wrong (REG-4). */
 export const toCheck = (source: RequirementSource): boolean =>
-  source.change !== null || source.withdrawn?.toCheck === true || source.frame?.state === 'changed' || source.frame?.state === 'gone' || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
+  source.change !== null || source.withdrawn?.toCheck === true || [source.frame?.state, source.configRow?.state].some((state) => state === 'changed' || state === 'gone') || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
 
 /** Since when a source has to be looked at, as "Still right" sends it; null when there is nothing new to take over. */
-export function changedAtOf({ code, change, frame, withdrawn }: Pick<RequirementSource, 'change' | 'code' | 'frame' | 'withdrawn'>): string | null {
-  const changed = code ?? frame ?? change
+export function changedAtOf({ code, change, frame, configRow, withdrawn }: Pick<RequirementSource, 'change' | 'code' | 'frame' | 'configRow' | 'withdrawn'>): string | null {
+  const changed = code ?? frame ?? configRow ?? change
   if (changed) return changed.now ? changed.changedAt : null
   // the same words, in a file that does not count any more
   return withdrawn?.at ?? null
@@ -244,6 +245,10 @@ export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   frame_not_ready: 'specs.sources.errors.frameNotReady',
   frame_not_read: 'specs.sources.errors.frameNotRead',
   frame_too_large: 'specs.sources.errors.frameTooLarge',
+  config_table_not_found: 'specs.sources.errors.tableNotFound',
+  config_row_not_found: 'specs.sources.errors.rowNotFound',
+  config_column_not_found: 'specs.sources.errors.columnNotFound',
+  config_value_differs: 'specs.sources.errors.valueDiffers',
 }
 
 /** Why "Still right" was refused, by the reason of the conflict. */
@@ -252,6 +257,7 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   no_lines: 'specs.sources.errors.noLines',
   no_passage: 'specs.sources.errors.noPassage',
   no_frame: 'specs.sources.errors.noFrame',
+  no_row: 'specs.sources.errors.noRow',
 }
 
 /** The words for a source that could not be added, read or taken away. */

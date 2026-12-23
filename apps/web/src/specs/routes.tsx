@@ -52,6 +52,8 @@ import ProductPage from './product-docs/ProductPage'
 import ProjectDocPage from './product-docs/ProjectDocPage'
 import DesignComponentPage from './design-docs/DesignComponentPage'
 import CodeUsesPage from './code-uses/CodeUsesPage'
+import ConfigTablePage from './config-tables/ConfigTablePage'
+import ConfigTablesPage from './config-tables/ConfigTablesPage'
 import DatabaseImportPage from './database/DatabaseImportPage'
 import DesignPage from './design-docs/DesignPage'
 import SkillsPage from './skills/SkillsPage'
@@ -180,6 +182,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <DatabaseImportPage key={`${route.key}/database/${route.importId}`} projectKey={route.key} importId={route.importId} />
     case 'codeUses':
       return <CodeUsesPage key={`${route.key}/uses`} projectKey={route.key} />
+    case 'configTables':
+      return <ConfigTablesPage key={`${route.key}/config-tables`} projectKey={route.key} />
+    case 'configTable':
+      return <ConfigTablePage key={`${route.key}/config-tables/${route.tableId}`} projectKey={route.key} tableId={route.tableId} />
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':

@@ -141,6 +141,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const mayEdit = mayEditSources(ctx) && editor !== null
   const evidence = useFlag('specs.rule_evidence', orgId)
   const frames = useFlag('specs.figma_frames', orgId)
+  const configTables = useFlag('specs.config_tables', orgId)
   const required = useSourceRequired(orgId, ctx.shared === true || kind !== 'requirements' ? null : projectId)
   const [onlyToCheck, setOnlyToCheck] = useState(false)
   const [withoutOpen, setWithoutOpen] = useState(false)
@@ -217,7 +218,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         // the button goes: the focus stays at the place it was at, or at the tab's heading when only sources to check are listed
         const group = area.current?.querySelector(`[data-source="${source.id}"]`)?.closest('li:has(> h3)')?.querySelector<HTMLElement>('h3')
         store.put(next)
-        setNotice(t(source.code ? 'specs.sources.code.confirmed' : source.frame ? 'specs.sources.frame.confirmed' : 'specs.sources.change.confirmed'))
+        setNotice(t(source.code ? 'specs.sources.code.confirmed' : source.frame ? 'specs.sources.frame.confirmed' : source.configRow ? 'specs.sources.configRow.confirmed' : 'specs.sources.change.confirmed'))
         ;(group?.isConnected ? group : area.current?.querySelector<HTMLElement>('#spec-sources-heading'))?.focus()
       },
       (error: unknown) => {
@@ -232,7 +233,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   if (snapshot.status === 'off') return <Notice tone="info">{t('specs.sources.errors.off')}</Notice>
   const shared = ctx.shared === true
   const anyComment = comments.list().some((thread) => thread.comments.some((c) => !c.deletedAt))
-  const kinds = (shared ? SHARED_ADD_KINDS : ADD_KINDS).filter((k) => (k !== 'comment' || anyComment) && (k !== 'frame' || frames))
+  const kinds = (shared ? SHARED_ADD_KINDS : ADD_KINDS).filter((k) => (k !== 'comment' || anyComment) && (k !== 'frame' || frames) && (k !== 'config_row' || configTables))
   const live = {
     status: snapshot.status,
     problem: snapshot.status === 'error' ? sourceProblem(snapshot.error) : null,
@@ -268,6 +269,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         onStillRight={!version && mayConfirmSources(ctx) ? stillRight : null}
         codeOn={evidence}
         framesOn={frames}
+        configTablesOn={configTables}
         confirming={confirming}
         confirmProblem={confirmProblem}
         usesOf={page && ((code) => {

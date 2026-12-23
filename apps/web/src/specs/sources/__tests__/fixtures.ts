@@ -56,6 +56,29 @@ export const FRAME_CHANGED: Partial<typeof FRAME> = {
   differenceCount: 1,
 }
 
+/** A cell of a configuration table as the service returns it (DBR-2). */
+export const CELL: NonNullable<RequirementSource['configRow']> = {
+  tableId: '00000000-0000-4000-8000-00000000c001',
+  table: 'T_LIMITS',
+  system: 'ERP',
+  removed: false,
+  key: [{ column: 'CUSTOMER_TYPE', value: 'NEW' }, { column: 'COUNTRY', value: 'DE' }],
+  column: 'LIMIT_VALUE',
+  seen: { value: '5000', takenOn: '2027-03-03', version: 1 },
+  state: 'same',
+  now: null,
+  lastTakenOn: '2027-03-03',
+  changedAt: null,
+}
+
+/** The same after a later export had another limit. */
+export const CELL_CHANGED: Partial<typeof CELL> = {
+  state: 'changed',
+  now: { value: '7500', takenOn: '2027-04-04', version: 2 },
+  lastTakenOn: '2027-04-04',
+  changedAt: '2027-04-05T10:00:00.000Z',
+}
+
 export const ORG = '00000000-0000-4000-8000-0000000000a1'
 export const PROJECT = '00000000-0000-4000-8000-000000000501'
 export const DOCUMENT = '00000000-0000-4000-8000-000000000d01'
@@ -98,6 +121,7 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
     documentState: null,
     code: null,
     frame: null,
+    configRow: null,
     change: null,
     withdrawn: null,
     confirmed: null,
@@ -121,9 +145,13 @@ export const code = (over: Partial<typeof CODE> = {}) => {
 export const frame = (over: Partial<typeof FRAME> = {}, source_: Partial<RequirementSource> = {}) =>
   source({ kind: 'frame', name: 'Checkout / Pay', url: 'https://www.figma.com/design/Made0Up?node-id=1-2', frame: { ...FRAME, ...over }, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: null, quote: null, fileState: null, documentState: null, ...source_ })
 
+/** A source of the kind `config_row`. */
+export const cell = (over: Partial<typeof CELL> = {}, source_: Partial<RequirementSource> = {}) =>
+  source({ kind: 'config_row', name: 'T_LIMITS (ERP): NEW · DE, LIMIT_VALUE', refId: CELL.tableId, configRow: { ...CELL, ...over }, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: null, quote: '5000', fileState: null, documentState: null, ...source_ })
+
 /** A source whose file the reader may not open, as the service sends it. */
 export const hidden = (over: Partial<RequirementSource> = {}) =>
-  source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, documentState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, code: null, frame: null, ...over })
+  source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, documentState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, code: null, frame: null, configRow: null, ...over })
 
 const schema = specSchema('requirements')
 
