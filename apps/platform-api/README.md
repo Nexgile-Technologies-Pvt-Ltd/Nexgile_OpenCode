@@ -3787,23 +3787,35 @@ anyone else gets 404, signed out 401.
     Removing deletes the row with its credential at once; `copies=keep` leaves the files and marks the source
     `disconnected`, `copies=delete` queues `knowledge.source_remove` (`removal.ts`), which deletes them 50 at a time.
   - *Choosing a place* (SRC-4.2, `choose.ts`; behind the rollout flag `specs.knowledge_connected_sources`, off). A kind
-    whose documents a person can choose has a `SourcePicker` (`picker.ts`), registered in `connectors/registry.ts`; so far
-    only Confluence has one (`connectors/confluence-picker.ts`). `find` answers one part of a list of spaces, or of pages
-    in one, with the document system's own cursor (never a path or an address), and says of a place that cannot be chosen
-    why (`KNOWLEDGE_PLACE_REASONS`). `choose` looks the choice up once more and answers what the source shall read; what
+    whose documents a person can choose has a `SourcePicker` (`picker.ts`), registered in `connectors/registry.ts`:
+    Confluence (`connectors/confluence-picker.ts`) and SharePoint (SRC-3.2, `connectors/sharepoint-picker.ts`: the sites of
+    the connection, their libraries and folders). `find` answers one part of a list of spaces, of pages in one, or of what is
+    in a site, library or folder, with the document system's own cursor (never a path or an address), and says of a place that
+    cannot be chosen why (`KNOWLEDGE_PLACE_REASONS`). `choose` looks the choice up once more and answers what the source shall read; what
     it reads is never only what the client said. `KNOWLEDGE_CHOOSABLE_KINDS` tells the page which kinds have a picker.
     - Counting stores a source in the state `preview`, which `listSources` leaves out for everybody but Owners and Admins.
       Its first run lists and stops in the state `counted`. `previewOf` answers the numbers by type and by reason, and the
-      limit they are over; each original that was listed is in exactly one of them. `startCounted` (`sync.ts`) lets the same
+      limit they are over (`sync-preview.ts`); each original that was listed is in exactly one of them. `startCounted` (`sync.ts`) lets the same
       run copy what it listed. A count that nobody started is deleted after 24 hours.
+    - *What is left out* (SRC-3.2, SharePoint only): `filters` with types, a largest size, a day of the last change and folders.
+      `recount` counts a source in use with other filters, beside the ones in force (`knowledge_sync_runs.filters`, `0224_knowledge_source_preview.sql`), which it keeps
+      until `start`; `discard` drops the count. While one is open nothing of the source is synced. `start` names the numbers the
+      person read (`countId`; 409 `count_changed` for others), so what was counted is what is copied.
+    - *Limits* are looked at before the first copy, with what the source holds already: a count over one cannot be started (422
+      `limit_reached`, `details.limit`: `knowledge_source_files` or `knowledge_source_bytes`; over the plan's storage it is refused
+      as an upload is), and a later run ends as `source_max_files` or `source_max_bytes` before it copies.
+    - *A site without access* is in the list with `no_access`. `findPlace` looks a site up by its address, names the right the app
+      lacks (`missingRights`), and adds a site that can be read to the places of the connection.
     - One choice is one source in a place (409 `source_exists`); counting it again replaces a count nobody started.
     - Removing one source: `specs.knowledge.sources.delete` with `copies=keep|delete`, for Owners and Admins, session only.
-    - Routes: `specs.knowledgeConnections.{places,createSource,preview,start}`. Limits: 1,200 requests for places and 60
-      counts an hour for an organisation. Audit: `specs.knowledge.source_counted`, `source_created`, `source_removed`. What a
+    - Routes: `specs.knowledgeConnections.{places,findPlace,createSource,choice,preview,recount,discard,start}`. Limits: 1,200
+      requests for places and 60 counts an hour for an organisation; looking up an address counts as a check. Audit:
+      `specs.knowledge.source_counted`, `source_created`, `source_filters_changed`, `source_removed`. What a
       person looked for, and names and titles, are in no log and no audit row.
-    - Tests: `__tests__/confluence-picker.test.ts`, `__tests__/knowledge-choose.integration.ts`, and
-      `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` in the browser. In `apps/web`, the dialog is
-      `specs/knowledge/ChoosePlaceDialog.tsx` with its rules in `choose-model.ts`.
+    - Tests: `__tests__/confluence-picker.test.ts`, `__tests__/knowledge-choose.integration.ts`,
+      `__tests__/knowledge-places.integration.ts` (SharePoint), and in the browser
+      `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` and `specs-knowledge-sharepoint.e2e.ts`. In `apps/web`, the dialog is
+      `specs/knowledge/ChoosePlaceDialog.tsx` with its rules in `choose-model.ts` and `filters-model.ts`.
   - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
     action `knowledge.connect` (Owners and Admins), session only. A project's Editor sees `connectionName` at a source.
     Limits: 20 connections, 50 places each, 20 tries and 60 checks an hour for an organisation. Kill switch
@@ -3884,7 +3896,7 @@ anyone else gets 404, signed out 401.
     the 5 minutes of Sync now; `POST …/withdrawal` answers the question, with a session only (409 `withdrawal_answered`,
     `withdrawal_changed`).
   - *Limits*: 50,000 files and 20 GiB a source (`KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES`), apart from
-    the limits of files that people add. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
+    the limits of files that people add; looked at before a run copies. Kill switch `specs.knowledge_sync` (default on). Audit and activity: one
     `specs.knowledge.source_synced` for a run that changed something and `source_withdrawal_asked` for one that asks, by
     the system, with counts; `source_sync_asked`, `source_sync_set` and `source_withdrawal_answered` for a person. Log
     events `knowledge.sync_*` with ids, counts and codes. Tests:
@@ -3912,6 +3924,10 @@ anyone else gets 404, signed out 401.
   - *Choosing*: `places` answers the connection's sites, a site's libraries and a library's folders. The ids went through a
     browser, so each is checked against the connection before anything is asked with it. Tests:
     `__tests__/knowledge-sharepoint.integration.ts`, `__tests__/sharepoint-lines.test.ts`.
+- **Search over very many passages** (SRC-3, migration `0225_knowledge_search_many.sql`, which says how it chooses). `bun
+  scripts/knowledge-bench.ts --chunks 1000000` fills a database of its own and measures it. 23 December 2026, 4 vCPU at 2.1 GHz with
+  everything on one machine, PostgreSQL 16: 50,000 files with 1,000,000 passages, 200 questions: p50 62 ms, p95 194 ms, the
+  slowest 277 ms (p95 was 3,589 ms before). Tests: `__tests__/knowledge-search-many.integration.ts`.
 - **Confluence as a source** (SRC-4, `connectors/confluence.ts`, migration `0199_knowledge_source_nodes.sql`). One connector
   for `confluence_cloud` (API versions 2 and 1 at Atlassian's gateway) and `confluence_datacenter` (version 1, 7.18 or
   later). `settings` is `{ space: { id, key } }` with either a `page` (it and everything below) or a `label`, or neither.

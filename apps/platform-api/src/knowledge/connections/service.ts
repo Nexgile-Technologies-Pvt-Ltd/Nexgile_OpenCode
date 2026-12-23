@@ -49,7 +49,8 @@ import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../fi
 import { recordSource } from '../sources.ts'
 import { connectionStates, mapConnectionWords } from '../states/store.ts'
 import { dropWithdrawals } from '../sync-withdrawal.ts'
-import { SOURCE_PREVIEW, stopOpenRuns } from '../sync.ts'
+import { SOURCE_PREVIEW } from '../sync-preview.ts'
+import { stopOpenRuns } from '../sync.ts'
 import { checkConnection, type CheckResult } from './check.ts'
 import { baseAddressOf, ConnectionProblem, credentialKindOf, isCloud, placesOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
 import { enqueueSourceRemoval } from './removal.ts'
@@ -372,6 +373,39 @@ export async function setConnectionStates(deps: ConnectionDeps, caller: Connecti
   const { changed, words, files } = await mapConnectionWords(tx, id, body)
   if (changed) await record(deps, caller, 'specs.knowledge.connection_states_mapped', id, { kind, words, files }, tx)
   return connectionStates(tx, id)
+}
+
+/**
+ * SRC-3.2: a place that is not in the connection's list, by its address. One that can be read joins the list; of another the
+ * person is told what is missing, and the list stays as it is.
+ */
+export async function findPlace(deps: ConnectionDeps, caller: ConnectionCaller, id: string, address: string): Promise<{ place: StoredPlace; missingRights: string[] }> {
+  const { row, credential, mark } = await loaded(deps, caller.orgId, id)
+  if (row.kind !== 'sharepoint') throw new ApiError('conflict', 'Only a site of SharePoint is looked up by its address.', { details: { reason: 'kind_not_supported' } })
+  if (row.state === 'paused') throw paused()
+  const [wanted] = await orRefused(deps, caller, { kind: row.kind, operation: 'places', connectionId: id }, async () => placesOf(row.kind, [address]))
+  const isWanted = (p: StoredPlace) => p.ref.toLowerCase() === wanted!.ref.toLowerCase()
+  const found = await look(deps, { ...row, config: { ...row.config, places: [wanted!] } }, credential)
+  if (!found.places) throw new ApiError('conflict', 'The connection could not look for this place.', { details: { reason: 'connection_failed', problem: found.problem } })
+  const place = found.places[0]!
+  if (place.access === 'read' || row.config.places.some(isWanted)) {
+    await deps.db.withOrg(
+      caller.orgId,
+      async (tx) => {
+        const now = await requireConnection(tx, id, { lock: true })
+        if (!(await isSameCredential(tx, id, mark))) return
+        const known = now.config.places.some(isWanted)
+        if (!known && now.config.places.length >= KNOWLEDGE_CONNECTION_LIMITS.places) {
+          throw new ApiError('limit_reached', `The limit knowledge_connection_places (${KNOWLEDGE_CONNECTION_LIMITS.places}) is reached.`, { details: { limit: 'knowledge_connection_places', max: KNOWLEDGE_CONNECTION_LIMITS.places } })
+        }
+        const places = known ? mergePlaces(now.config.places, [place]) : [...now.config.places, place]
+        await storeSettings(tx, id, { name: now.name, config: { ...now.config, places } })
+        if (!known) await record(deps, caller, 'specs.knowledge.connection_updated', id, { kind: now.kind, changed: ['places'], places: places.length }, tx)
+      },
+      { name: 'knowledge.connections.find_place' },
+    )
+  }
+  return { place, missingRights: found.missingRights }
 }
 
 export async function changeCredential(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionCredentialBody): Promise<KnowledgeConnection> {

@@ -12,7 +12,7 @@ import { ConnectorRegistry } from '../connectors/connector.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
 import { SYNC_COPY_JOB, SYNC_INGEST_JOB, SYNC_LIST_JOB } from '../queue.ts'
 import type { SourceFilters } from '../sync-rules.ts'
-import { createSyncHandlers, startSync, type StepOutcome, type SyncDeps, type SyncOptions } from '../sync.ts'
+import { createSyncHandlers, startSync, type StartOptions, type StepOutcome, type SyncDeps, type SyncOptions } from '../sync.ts'
 import { MemoryConnector, type Original } from './memory-connector.ts'
 
 export let w: OrgsWorld
@@ -120,10 +120,10 @@ export async function drain(sourceId: string, o: RunOptions, max = 200): Promise
   throw new Error('the run did not end')
 }
 
-export const start = (sourceId: string, opts: { full?: boolean } = {}, orgId = A) => w.t.db.withOrg(orgId, (tx) => startSync(tx, sourceId, { now: now(), ...opts }))
+export const start = (sourceId: string, opts: Pick<StartOptions, 'full' | 'count'> = {}, orgId = A) => w.t.db.withOrg(orgId, (tx) => startSync(tx, sourceId, { now: now(), ...opts }))
 
 /** Starts a run and runs it to its end. */
-export async function sync(sourceId: string, o: RunOptions, opts: { full?: boolean } = {}, orgId = A) {
+export async function sync(sourceId: string, o: RunOptions, opts: Pick<StartOptions, 'full' | 'count'> = {}, orgId = A) {
   expect(await start(sourceId, opts, orgId)).not.toBeNull()
   const outcomes = await drain(sourceId, o)
   return { outcomes, run: await lastRun(sourceId) }

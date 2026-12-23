@@ -566,6 +566,11 @@
  * bodies, `TRANSITION_LIMITS`, the words for uses, owners and copies, the audit action and the kill switch's key), which the
  * parity page reads, add 5,862 bytes minified and 1,320 gzip (617,787 and 143,682 on Linux before them, with DBR-4;
  * 623,649 and 145,002 with them), past 604 KB by 5,153 bytes. The budget is now 610 KB minified and 143 KB gzip.
+ *
+ * SRC-3.2 (2026-12-23): choosing a library or folder of SharePoint and what is left out of it (the routes
+ * `specs.knowledgeConnections.findPlace|choice|recount|discard`, the filters, the numbers by reason, the audit action),
+ * which the same dialog reads, adds 1,997 bytes minified and 420 gzip (624,251 and 145,105 on Linux before them, with
+ * TRC-2.1; 626,248 and 145,525 with them), past 610 KB by 1,608 bytes. The budget is now 612 KB minified; 143 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -581,7 +586,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 610 * 1024, gzipBytes: 143 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 612 * 1024, gzipBytes: 143 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
