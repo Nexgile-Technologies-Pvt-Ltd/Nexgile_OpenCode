@@ -33,6 +33,8 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/reconvert.ts': 'job: converts files again',
   'knowledge/rollback.ts': 'operator: takes a feature back',
   'knowledge/mail/receive.ts': 'stores an email as a file of the person who sent it, who may add files there; it answers whether it took it, and nothing of any file',
+  'knowledge/threads/slack/webhook.ts': 'saves a thread for a person who may add files there: a free name for the source and how many files there are, for the limits (SRC-13); it answers whether the thread is saved',
+  'knowledge/threads/store.ts': 'forgets a thread with its file, or one of which no file came, by its id (SRC-13); nothing of a file is answered',
   'knowledge/recordings/job.ts': 'job: writes recorded meetings down, and deletes the recordings that waited for too long',
   'knowledge/removal/gone.ts': 'job: deletes the files that are gone at their source, by its rule',
   'knowledge/removal/job.ts': 'job: ends the deletion of a file, and looks where its words still stand',

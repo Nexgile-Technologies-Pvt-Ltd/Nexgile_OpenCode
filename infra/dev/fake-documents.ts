@@ -2,12 +2,12 @@
 /**
  * The document systems of the local stack (SRC-2.2, service `fake-documents`, port 4140): a made-up Microsoft tenant
  * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), a Figma
- * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12).
+ * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12), and a workspace of Slack (SRC-13).
  * Development and tests only: with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1
  * and calls nothing.
  *
  * The fakes are the ones the platform's tests use (`apps/platform-api/test/fakes/fake-graph.ts`, `fake-confluence.ts`,
- * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`).
+ * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`).
  * A request names the real host in `x-fake-host` (`graph.microsoft.com`); under its own name the server answers:
  *
  * - `GET /healthz`: `{ ok: true }`;
@@ -30,6 +30,7 @@ import { createFakeGraph, type FakeGraph, type FakeGroup, type FakePerson, type 
 import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-graph-lists.ts'
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
 import { createFakeNotion, type FakeNotion, type FakeNotionConnection, type FakeNotionDatabase, type FakeNotionPage, type NotionCapability, type NotionColumn } from '../../apps/platform-api/test/fakes/fake-notion.ts'
+import { createFakeSlack, type FakeSlack, type FakeSlackApp, type FakeSlackChannel, type FakeSlackPerson } from '../../apps/platform-api/test/fakes/fake-slack.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { deliverHere } from './webhooks.ts'
@@ -58,6 +59,8 @@ export const DEV_FIGMA = { account: 'nexgile-designs@fabrikam.test', token: 'mad
 /** The name of the service account; its key is made at each start, so that none is in the repository (SRC-12). */
 export const DEV_GOOGLE = { account: 'nexgile-reader' } as const
 export const DEV_NOTION = { connection: 'Nexgile reader', token: 'made-up-notion-token' } as const
+/** An app of the workspace, with what its page in Slack shows: the token of its bot and its signing secret (SRC-13). */
+export const DEV_SLACK = { app: 'Nexgile Specs', token: 'xoxb-made-up-slack-token', signingSecret: '5e0ff5e0ff5e0ff5e0ff5e0ff5e0ff00' } as const
 /** What the guide for Confluence Cloud asks for, and nothing that writes. */
 const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
 
@@ -84,6 +87,11 @@ export interface FakeDocuments {
   notionPages: Map<string, FakeNotionPage>
   notionDatabases: Map<string, FakeNotionDatabase>
   notionConnections: Map<string, FakeNotionConnection>
+  slack: FakeSlack
+  /** Its apps, people and channels, by their name. */
+  slackApps: Map<string, FakeSlackApp>
+  slackPeople: Map<string, FakeSlackPerson>
+  slackChannels: Map<string, FakeSlackChannel>
 }
 
 /** Small rules of a made-up shop, enough to try a search and an answer with a source. */
@@ -275,6 +283,40 @@ function fillNotion(notion: FakeNotion): Pick<FakeDocuments, 'notionPages' | 'no
   return { notionPages: new Map(pages.map(p => [p.title, p])), notionDatabases: new Map([['Suppliers', suppliers]]), notionConnections: new Map([[DEV_NOTION.connection, reader]]) }
 }
 
+/** What was decided about refunds, twelve messages long. */
+const REFUND_THREAD: ReadonlyArray<readonly [string, string]> = [
+  ['Eddie Editor', 'Who approves a refund over 500 euros?'],
+  ['Mia Member', 'Today it is the shop lead. That takes two days on average.'],
+  ['Eddie Editor', 'Too long. The promise to the customer is 5 working days for everything.'],
+  ['Olivia Owner', 'What do we risk if the team decides up to 1,000?'],
+  ['Mia Member', 'Last year there were *14 refunds* between 500 and 1,000. None was wrong.'],
+  ['Eddie Editor', 'So the limit can move.'],
+  ['Olivia Owner', 'Agreed for known customers. For new ones it stays at 500.'],
+  ['Mia Member', 'And above 1,000?'],
+  ['Olivia Owner', 'The shop lead, within one working day.'],
+  ['Eddie Editor', 'I will write that down: up to 1,000 the team, above it the shop lead within a day.'],
+  ['Mia Member', 'From when?'],
+  ['Olivia Owner', 'From 1 January.'],
+]
+
+/** A public channel with a decision of twelve messages, a private one that the app is in, and a private one that it is not in. */
+function fillSlack(slack: FakeSlack): Pick<FakeDocuments, 'slackApps' | 'slackPeople' | 'slackChannels'> {
+  const app = slack.app(DEV_SLACK.app, { token: DEV_SLACK.token, signingSecret: DEV_SLACK.signingSecret })
+  const people = new Map([['Olivia Owner', 'owner'], ['Adam Admin', 'admin'], ['Eddie Editor', 'editor'], ['Mia Member', 'member'], ['Victor Viewer', 'viewer']].map(([name, address]) => [name!, slack.person(name!, `${address}@acme.test`)]))
+  const [olivia, eddie, mia] = ['Olivia Owner', 'Eddie Editor', 'Mia Member'].map(name => people.get(name)!) as [FakeSlackPerson, FakeSlackPerson, FakeSlackPerson]
+  const shop = slack.channel('shop', { members: [...people.values(), app] })
+  let first: string | undefined
+  for (const [name, text] of REFUND_THREAD) first ??= shop.post(people.get(name)!, text)
+  for (const [name, text] of REFUND_THREAD.slice(1)) shop.post(people.get(name)!, text, { thread: first })
+  shop.post(mia, 'The shop is closed on 24 December.')
+  const pricing = slack.channel('pricing', { private: true, members: [olivia, eddie, app] })
+  const margin = pricing.post(olivia, 'Which margin do we need on bulky articles?')
+  pricing.post(eddie, 'At least 18 percent.', { thread: margin })
+  const board = slack.channel('board', { private: true, members: [olivia] })
+  board.post(olivia, 'The app is not in this channel.')
+  return { slackApps: new Map([[app.name, app]]), slackPeople: people, slackChannels: new Map([shop, pricing, board].map(c => [c.name, c])) }
+}
+
 function fillGraph(graph: FakeGraph): void {
   const { reader, wide, publisher } = DEV_SHAREPOINT
   graph.app({ clientId: reader.clientId, name: reader.name, secret: reader.secret, permissions: ['Sites.Selected'] })
@@ -319,6 +361,12 @@ type Input = Record<string, any>
 type PersonRef = { person: string } | { group: string }
 
 class BadCommand extends Error {}
+
+/** A message of Slack: answered to whoever ordered it, and brought to an address of this machine when one is given. */
+function bring(url: string | undefined, message: { headers: Record<string, string>; body: string }): object {
+  if (url) deliverHere([{ url, ...message }])
+  return message
+}
 
 /** The name SharePoint gives a column for its programs: "Order limit" is `Order_x0020_limit`. */
 const columnName = (name: string) => name.replace(/[^A-Za-z0-9_]/g, c => `_x${c.charCodeAt(0).toString(16).padStart(4, '0')}_`)
@@ -382,6 +430,22 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
     if (!connection) throw new BadCommand(`there is no connection ${name}: make it with /_dev/notion`)
     return connection
   }
+  const slackApp = (name: string = DEV_SLACK.app): FakeSlackApp => {
+    const app = docs.slackApps.get(name)
+    if (!app) throw new BadCommand(`there is no app ${name}: make it with /_dev/slack`)
+    return app
+  }
+  const slackPerson = (name: string): FakeSlackPerson => {
+    const person = docs.slackPeople.get(name)
+    if (!person) throw new BadCommand(`there is nobody named ${name}: make them with /_dev/slack`)
+    return person
+  }
+  const slackChannel = (name: string): FakeSlackChannel => {
+    const channel = docs.slackChannels.get(name)
+    if (!channel) throw new BadCommand(`there is no channel ${name}: make it with /_dev/slackchannel`)
+    return channel
+  }
+  const slackMember = (name: string) => docs.slackApps.get(name) ?? slackPerson(name)
   const grantOf = (g: Input): ItemGrant =>
     'person' in g ? { person: personOf(g.person), role: g.role } : 'group' in g ? { group: groupOf(g.group), role: g.role } : 'link' in g && g.people ? { link: g.link, type: g.type, people: (g.people as string[]).map(personOf) } : (g as ItemGrant)
 
@@ -691,6 +755,72 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         return { id: table.id, address: table.url }
       },
     },
+    slack: {
+      takes: '{ app, scopes?, revoke? }: an app of the workspace, answered with its token and its signing secret; { person: name, email?, guest?, deactivated?, confirmed?, stranger? }: somebody in it, made or changed (stranger: of another company)',
+      run(i) {
+        if (i.person) {
+          const known = docs.slackPeople.get(i.person)
+          const person = known ?? docs.slack.person(i.person, i.email ?? null, { stranger: i.stranger === true })
+          docs.slackPeople.set(person.name, person)
+          if (i.email !== undefined) person.email = i.email
+          for (const what of ['guest', 'deactivated', 'confirmed'] as const) if (i[what] !== undefined) person[what] = i[what] === true
+          return { id: person.id }
+        }
+        const name = need(i.app, 'app') as string
+        const app = docs.slackApps.get(name) ?? docs.slack.app(name, { scopes: i.scopes })
+        docs.slackApps.set(name, app)
+        if (i.scopes) app.scopes = i.scopes
+        if (i.revoke) docs.slack.revoke(app.token)
+        return { token: app.token, signingSecret: app.signingSecret, bot: app.botUser }
+      },
+    },
+    slackchannel: {
+      takes: '{ channel, private?, join?: [name], leave?: [name], archive?, remove? }: a channel by its name, and who is in it: people, and apps as somebody adds them under "Agents & apps"',
+      run(i) {
+        const name = need(i.channel, 'channel') as string
+        const known = docs.slackChannels.get(name)
+        const channel = known ?? docs.slack.channel(name, { private: i.private === true })
+        docs.slackChannels.set(name, channel)
+        if (known && i.private !== undefined) channel.setPrivate(i.private === true)
+        channel.join(...((i.join ?? []) as string[]).map(slackMember))
+        channel.leave(...((i.leave ?? []) as string[]).map(slackMember))
+        if (i.archive) channel.archive()
+        if (i.remove) {
+          channel.remove()
+          docs.slackChannels.delete(name)
+        }
+        return { id: channel.id }
+      },
+    },
+    slackmessage: {
+      takes: '{ channel, by, text, thread?: ts, files?: [name], answers?: number }: somebody writes a message, or an answer in a thread (answers: so many more made-up ones), answered with its ts; { channel, ts, text } changes it, { channel, ts, delete: true } deletes it',
+      run(i) {
+        const channel = slackChannel(need(i.channel, 'channel'))
+        if (i.ts) {
+          if (i.delete) channel.delete(i.ts)
+          else channel.edit(i.ts, need(i.text, 'text'))
+          return { ts: i.ts }
+        }
+        const by = slackMember(need(i.by, 'by'))
+        const ts = channel.post(by, need(i.text, 'text'), { thread: i.thread, files: i.files })
+        for (let n = 1; n <= (i.answers ?? 0); n++) channel.post(by, `Answer ${n}`, { thread: i.thread ?? ts })
+        return { ts }
+      },
+    },
+    slackaction: {
+      takes: '{ by, channel, ts, app?, url? }: somebody chooses "Save to Specs" on a message; { by, dialog: true }: what the dialog on their screen says; { by, project, url? }: they pick this project there and save. The answer is the message that Slack signs and sends to the app; with url, an address on this machine, it is brought there',
+      run(i) {
+        const by = slackPerson(need(i.by, 'by'))
+        if (i.channel) {
+          const channel = slackChannel(i.channel)
+          return bring(i.url, docs.slack.action(slackApp(i.app), by, channel, need(i.ts, 'ts')))
+        }
+        const dialog = docs.slack.dialogs.findLast(d => d.user === by.id)
+        if (!dialog) throw new BadCommand(`no dialog was opened for ${i.by}`)
+        if (i.dialog) return { words: docs.slack.wordsOf(dialog.view), projects: docs.slack.optionsOf(dialog.view).map(o => o.text) }
+        return bring(i.url, docs.slack.submit(dialog, need(i.project, 'project')))
+      },
+    },
     token: {
       takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, writes?: [space], admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account, which writes everywhere (editor) or in these spaces only (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
       run(i) {
@@ -726,7 +856,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
     handle(request) {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
-      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, server } = docs()
+      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, slack, slackPeople, slackChannels, server } = docs()
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
         return json(200, {
@@ -741,6 +871,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
             account: googleAccounts.get(DEV_GOOGLE.account)?.email, keyFile: googleAccounts.get(DEV_GOOGLE.account)?.keyFile, drives: [...drives.keys()],
           },
           notion: { connection: DEV_NOTION.connection, token: DEV_NOTION.token, page: 'Shop handbook' },
+          slack: { address: slack.address, ...DEV_SLACK, people: [...slackPeople.keys()], channels: [...slackChannels.keys()] },
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
         })
       }
@@ -768,6 +899,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const figma = createFakeFigma()
   const google = createFakeGoogle()
   const notion = createFakeNotion()
+  const slack = createFakeSlack()
   fillGraph(graph)
   fillConfluence(cloud)
   fillConfluence(dataCenter)
@@ -776,15 +908,16 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const figmaFiles = fillFigma(figma)
   const { drives, googleAccounts, googleGroups } = fillGoogle(google)
   const ofNotion = fillNotion(notion)
+  const ofSlack = fillSlack(slack)
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest
-  const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, notion, slack, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliverHere([jira, jiraDataCenter].flatMap(of => of.messages())), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion }
+  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion, slack, ...ofSlack }
   return docs
 }
 
@@ -802,7 +935,7 @@ async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-documents')
   const { port } = parseArgs(process.argv.slice(2))
   const docs = await startFakeDocuments({ port })
-  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a Figma, a Google and a Notion (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
+  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a Figma, a Google, a Notion and a Slack (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
   const stop = async () => {
     await docs.server.stop()
     process.exit(0)

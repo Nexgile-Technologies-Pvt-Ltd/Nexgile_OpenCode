@@ -149,6 +149,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isJiraKey = (key: string) => JIRA_PROJECT_KEYS.some((start) => key.startsWith(start));
   // DSI-5 (#1099): the same page says of Figma that its files are chosen in a Specs project, and calls it that
   const isFigmaKey = (key: string) => key.startsWith('web.settings.connections.figma.');
+  // SRC-13 (#916): and of Slack that a thread becomes a file in the Specs project that people pick there
+  const isSlackKey = (key: string) => key === 'web.settings.connections.slack.sentIn';
   // SRC-17 (#920): and of a place to publish to that Specs projects choose it, and which of them do
   const isPublishingKey = (key: string) => key.startsWith('web.settings.publishing.');
   // RPO-3.1 (#970), JSY-4 (#1093): what Azure DevOps itself calls a project, on the web app's pages of Git and Connections (the desktop has none)
@@ -183,7 +185,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isPublishingKey(key) && !isAzureKey(key) && !isBitbucketKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isSlackKey(key) && !isPublishingKey(key) && !isAzureKey(key) && !isBitbucketKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

@@ -11,7 +11,7 @@
  * the numbers and the start do not. SRC-6 (#908): so do who reads the copies, and the names of those that nobody reads,
  * and how many there are in the organisation (SRC-7).
  */
-import type { KNOWLEDGE_CONNECTION_ROUTES } from '@nexgile/platform-client'
+import { isChatKind, type KNOWLEDGE_CONNECTION_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -26,6 +26,7 @@ import { choiceOf, countSource, discardPreview, findPlaces, PLACE_REQUESTS_PER_O
 import { changeSourceReaders, readersOf } from '../readers/rules.ts'
 import { closedFiles, unreadFiles } from '../readers/closed.ts'
 import { setOriginals } from '../source-originals.ts'
+import { KNOWLEDGE_THREADS_FLAG, threadsOn } from '../threads/routes.ts'
 import {
   changeCredential,
   checkNow,
@@ -97,6 +98,7 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       rateLimit: CHANGES,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
+        if (isChatKind(body.kind) && !threadsOn(deps, params.orgId)) throw new ApiError('feature_disabled', 'Connecting a chat is turned off for now.', { details: { flag: KNOWLEDGE_THREADS_FLAG } })
         await quota('tries', params.orgId)
         return { connection: await createConnection(connections, context(ctx), callerOf(ctx, params.orgId), body) }
       },

@@ -4948,6 +4948,21 @@ anyone else gets 404, signed out 401.
   person may add files there now, stores the email through the same service as an upload, in the folder that `folder_id` names, with
   the trust level `conversation` and the email's own date, and keeps a digest of its id for 7 days. `ingest.ts` then makes the attached
   files as for any `.eml`.
+- **Threads from Slack** (`threads/`, SRC-13), behind the flag `specs.knowledge_threads`, over a connection of the kind `slack` (the bot
+  token of an app that the customer makes from the manifest in the form, and its signing secret). Nothing is read until a person sends it in.
+  - `webhooks.slack` (`slack/webhook.ts`): the message names the workspace, and the secret of one of its connections must have signed
+    it (`slack/signature.ts`). It opens a dialog with the person's projects and saves the pick (`save.ts`). Who they are here is asked of
+    Slack: the address of their account. No word of the message is taken from it.
+  - *What is kept*: a row of `knowledge_threads` (migration `0341_knowledge_threads.sql`) and a source of the kind `slack` in the project, one for each
+    connection, with the level `conversation` and the readers of the origin. The row goes with the file (`forgetThread`), so a deleted thread stays away.
+  - *The sync* (`slack/connector.ts`): Slack does not say what changed, so each thread is read again and its version is the digest of its
+    text. A run after a **Save** reads what is new only. A thread without a message, or in a channel without the app, is gone.
+  - *One version*: `forgetEarlier` (`store.ts`, called by `ingest.ts`) deletes the versions before, with the passages that answers cite of them: what
+    somebody took back in Slack stands nowhere here.
+  - *Who reads it* (`slack/readers.ts`): the members of the channel, and of a public one every full member of the workspace.
+  - *The text*: `render.ts` for any chat; `slack/text.ts` turns Slack's own signs and blocks into Markdown.
+  - Tests: `threads/__tests__/`, `connections/connections-slack.test.ts`, on the made-up Slack of `test/fakes/fake-slack.ts`, which is
+    compared with Slack's documentation. No test ran against a real workspace yet (#1104).
 - **Quoted replies once** (`convert/quotes.ts`, SRC-13): a quote whose every sentence stands elsewhere in the conversation becomes
   `> …`; one with an answer right below it stays.
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
@@ -5118,7 +5133,7 @@ anyone else gets 404, signed out 401.
 - **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
   a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google,
-  pages of Notion (both SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
+  pages of Notion (both SRC-12) or spaces of Confluence, threads of Slack (SRC-13), and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
   network reaches comes through a relay (SRC-10, below).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `notion`, `confluence_cloud`,
     `confluence_datacenter`, `relay`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,
@@ -5147,7 +5162,7 @@ anyone else gets 404, signed out 401.
     changed, under an address where none is, answer 403 without the capability and 404 with it. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
   - *The page and the guides*: **Settings, Connections** in `apps/web` (`settings/pages/ConnectionsPage.tsx`, its rules in
     `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`,
-    `connect-google-drive.md`, `connect-notion.md`, `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
+    `connect-google-drive.md`, `connect-notion.md`, `connect-slack.md`, `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
     `build/guides.ts`). **A call that needs another right adds it to the list, to the guide's table and to `RIGHT_KEYS`**;
     `apps/web/src/guides/__tests__/guides.test.ts` fails until all three have it.
   - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).

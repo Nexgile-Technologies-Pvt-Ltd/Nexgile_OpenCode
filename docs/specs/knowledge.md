@@ -297,7 +297,7 @@ and what opens them. **Show which** there, and at the source, names them:
 
 | Reason | What to do |
 | --- | --- |
-| The connection is not told who has access | Its rights are missing: **Settings**, **Connections** says which. After **Check now** the files open by themselves. [What to grant in SharePoint](connect-sharepoint.md), [in Google Drive](connect-google-drive.md), [in Confluence](connect-confluence.md) |
+| The connection is not told who has access | Its rights are missing: **Settings**, **Connections** says which. After **Check now** the files open by themselves. [What to grant in SharePoint](connect-sharepoint.md), [in Google Drive](connect-google-drive.md), [in Confluence](connect-confluence.md), [in Slack](connect-slack.md) |
 | Only groups have access, and we are not told who is in them | The same: a right is missing that shows the people of a group |
 | Shared with the whole company, and we are not told who that is | Give the connection the right to read the people of the company, and press **Check now**. [In SharePoint](connect-sharepoint.md), [in Google Drive](connect-google-drive.md), [in Confluence](connect-confluence.md) |
 | Shared only by a link that anyone can use | Share it there with people or groups. Whoever has a link is no list of people |
@@ -857,6 +857,42 @@ An email is refused, and comes back to you, when:
 - the project is archived, the address was changed, or you sent 50 today.
 
 Then save the email and [upload it](#how-a-saved-email-is-read).
+
+### Threads that you save from Slack
+
+Where your operator turned it on, and an Owner or Admin has connected your company's Slack workspace, you can send a thread from
+Slack to a project. Nothing comes by itself: no channel is copied, and only the threads that somebody sends in are read.
+
+1. In Slack, open the menu of any message of the thread and choose **Save to Specs**.
+2. Pick the project. Only those where you can add files are listed, and the next time the last one is chosen already.
+3. The thread becomes one file in the folder **Slack threads**, in about a minute.
+
+- **What the file holds**: every message in order with its time, and a link back to the thread. People are named by their initials, also
+  where somebody mentions them. Files in a message are named and not copied. A quote that only repeats another message is left out.
+- **It counts as a conversation** ([how much a source counts](#how-much-a-source-counts)): what somebody said that day. Agents quote it
+  as that, with its date, never as a rule. When it holds a decision that counts, write the decision down in a document, or give the
+  source another level.
+- **It stays as the thread is.** About once an hour each saved thread is read again. A new answer is added; a message that was changed or
+  deleted in Slack is changed or gone here, and no earlier version of the file is kept. When the whole thread is deleted there, or the app
+  is taken out of its channel, the file is deleted. Words that somebody quoted in a requirement stay in the requirement.
+- **Who can read it**: people who can read the project and are in the channel. Of a public channel these are all members of the
+  workspace. [The rule of each kind](knowledge-sources.md#who-reads-the-copy)
+- **To take it away**, delete the file. It comes back only when somebody saves the thread again.
+- **Limits**: 50 threads a day for one person, 500 in a project, and the first 1,000 messages of a thread.
+
+Slack says why when a thread is not saved:
+
+| What Slack shows | What to do |
+| --- | --- |
+| The app is not in this channel | Add it to the channel, for example with `/invite` and its name, and choose **Save to Specs** again. |
+| There is no account in Specs with the email address of your Slack account | Use the same address in both, and confirm it in Specs. |
+| There is no project in Specs that you may add files to | Ask an Admin of the project to make you an Editor. |
+| Direct messages and group messages are private | They are never read. Ask the question again in a channel, or write the decision down in a note. |
+| Only people of the workspace that is connected can save a thread | You are a guest, or your company shares the channel. Ask somebody of the workspace. |
+| Saving threads is turned off, or the connection is paused | Ask an Owner or Admin of your organisation. |
+
+**To connect a workspace** (Owners and Admins): **Settings**, **Connections**, **Connect a system**, **Slack**. Your IT makes the app in
+Slack; send them the text that the form shows and [the guide](connect-slack.md).
 
 ## Recorded meetings
 
