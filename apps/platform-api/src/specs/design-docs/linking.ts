@@ -13,14 +13,16 @@
  * links to other documents, outside addresses or paths outside the repository. A document is counted only when it is
  * live (not deleted, nor its spec) and, with a repository, when the link points into that repository (RPO-1,
  * link-repository.ts: the one the link names, else the document's own: a system design document's repository, or the
- * project's first connected one), as SPC-09's link check reads it. The query looks up each path and the folders above
+ * project's first connected one), as SPC-09's link check reads it. A link into a submodule points into the submodule's own
+ * repository (RPO-11), and is given with that repository's name and the path there; a path asked for as it is written in
+ * the repository that has the submodule finds it too. The query looks up each path and the folders above
  * it by the links' target index, so it does not read every link of the project.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { DocumentLinkStatus } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { anyEvidenceTouched } from '../rule-evidence/touched.ts'
-import { linkRepositorySql } from './link-repository.ts'
+import { linkFilePathSql, linkFileRepositorySql, linkRepositorySql } from './link-repository.ts'
 
 /**
  * A path as the links store targets: from the repository root, without a leading `/` or `./`, without empty or `.`
@@ -36,10 +38,10 @@ export function normaliseRepoPath(path: string): string | null {
   return segments.length > 0 ? segments.join('/') : null
 }
 
-/** Whether a link to `target` covers `path`: the file itself, a folder above it, or neither. Pure. */
+/** Whether a link to `target` covers `path`: the file itself, a folder above it (`''` is the whole repository), or neither. Pure. */
 export function linkCovers(target: string, path: string): 'file' | 'folder' | null {
   if (path === target) return 'file'
-  return path.startsWith(`${target}/`) ? 'folder' : null
+  return target === '' || path.startsWith(`${target}/`) ? 'folder' : null
 }
 
 /** The targets a link may have to cover `path`: the path and each folder above it (`a/b/c.ts`, `a/b`, `a`). Pure. */
@@ -56,8 +58,9 @@ export interface CoveringLink {
   title: string
   specSlug: string | null
   specTitle: string | null
+  /** The path in the repository the link's file is in; empty for a link to the whole folder of a submodule (RPO-11). */
   target: string
-  /** RPO-1: the repository the link names, as written; none for a link into the document's own repository. */
+  /** RPO-1: the repository the link names, as written, or the one of the submodule it leads into; none for a link into the document's own repository. */
   repository?: string | null
   lineFrom: number | null
   lineTo: number | null
@@ -66,6 +69,11 @@ export interface CoveringLink {
 
 /** The links store targets of at most this many characters (`spec_document_links.target_path`). */
 const TARGET_CHARS = 400
+
+/** The name of the repository that the submodule is, which a link leads into. */
+const submoduleNameSql = (tx: OrgTx) => tx.fragment`
+  (select g.full_name from spec_project_repositories p join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
+   where p.org_id = l.org_id and p.id = l.submodule_repository_id)`
 
 /**
  * The code links of the project's live documents that cover any of `paths` (normalised first; ones that are not
@@ -81,16 +89,24 @@ export async function linksCovering(tx: OrgTx, o: { projectId: string; repositor
     for (const t of targetsCovering(path)) if (t.length <= TARGET_CHARS) targets.add(t)
   }
   if (targets.size === 0) return []
+  const wanted = tx.fragment`(select jsonb_array_elements_text((${{ targets: [...targets] }}::jsonb) -> 'targets'))`
   return tx.named('specs.design_docs.links_covering')<CoveringLink>`
     select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle",
-           l.target_path as target, l.link_repository as repository, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
+           case when m.written then l.target_path else l.submodule_path end as target,
+           case when m.written then l.link_repository else ${submoduleNameSql(tx)} end as repository,
+           l.line_from as "lineFrom", l.line_to as "lineTo", l.status
     from spec_document_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    cross join lateral (
+      select l.target_path in ${wanted} and (${o.repositoryId}::uuid is null or ${linkRepositorySql(tx)} = ${o.repositoryId}::uuid) as written,
+             l.submodule_repository_id is not null and (l.submodule_path = '' or l.submodule_path in ${wanted})
+               and (${o.repositoryId}::uuid is null or l.submodule_repository_id = ${o.repositoryId}::uuid) as inside
+    ) m
     where l.org_id = ${tx.orgId} and l.project_id = ${o.projectId} and l.kind = 'code'
-      and l.target_path in (select jsonb_array_elements_text((${{ targets: [...targets] }}::jsonb) -> 'targets'))
+      and (l.target_path in ${wanted} or l.submodule_repository_id is not null)
       and (d.spec_id is null or s.deleted_at is null)
-      and (${o.repositoryId}::uuid is null or ${linkRepositorySql(tx)} = ${o.repositoryId}::uuid)
+      and (m.written or m.inside)
     order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id, l.position`
 }
 
@@ -102,13 +118,13 @@ export async function linksCovering(tx: OrgTx, o: { projectId: string; repositor
 export async function allCodeLinks(tx: OrgTx, o: { projectId: string; repositoryId: string | null; limit: number }): Promise<CoveringLink[]> {
   return tx.named('specs.design_docs.all_code_links')<CoveringLink>`
     select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle",
-           l.target_path as target, l.link_repository as repository, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
+           ${linkFilePathSql(tx)} as target, case when l.submodule_repository_id is null then l.link_repository else ${submoduleNameSql(tx)} end as repository, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
     from spec_document_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where l.org_id = ${tx.orgId} and l.project_id = ${o.projectId} and l.kind = 'code' and l.target_path is not null
       and (d.spec_id is null or s.deleted_at is null)
-      and (${o.repositoryId}::uuid is null or ${linkRepositorySql(tx)} = ${o.repositoryId}::uuid)
+      and (${o.repositoryId}::uuid is null or ${linkFileRepositorySql(tx)} = ${o.repositoryId}::uuid)
     order by (d.spec_id is not null), s.slug, d.kind, d.name, d.id, l.position
     limit ${o.limit}`
 }
@@ -121,7 +137,7 @@ export async function allCodeLinks(tx: OrgTx, o: { projectId: string; repository
 export async function documentsWithCodeLinksByRepository(tx: OrgTx, o: { projectId: string; kinds: readonly string[] }): Promise<Array<{ repositoryId: string; documents: number }>> {
   return tx.named('specs.design_docs.documents_with_code_links')<{ repositoryId: string; documents: number }>`
     with linked as (
-      select distinct d.id, ${linkRepositorySql(tx)} as connection_id
+      select distinct d.id, ${linkFileRepositorySql(tx)} as connection_id
       from spec_documents d
       join spec_document_links l on l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id
@@ -139,7 +155,7 @@ export async function documentsWithCodeLinksByRepository(tx: OrgTx, o: { project
 export async function documentsLinkingInto(tx: OrgTx, o: { projectId: string; kinds: readonly string[]; repositoryIds: readonly string[] }): Promise<number> {
   const rows = await tx.named('specs.design_docs.documents_linking_into')<{ documents: number }>`
     with linked as (
-      select distinct d.id, ${linkRepositorySql(tx)} as connection_id
+      select distinct d.id, ${linkFileRepositorySql(tx)} as connection_id
       from spec_documents d
       join spec_document_links l on l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id

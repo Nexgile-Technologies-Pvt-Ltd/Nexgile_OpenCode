@@ -19,8 +19,10 @@
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
+import { largeFileHost, setLargeFileHost } from '@nexgile/shared/large-files'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import type { RunnerConfig } from '../config.ts'
+import { isFeatureDisabled, onDisabledFeaturesChanged } from '../disabled-features.ts'
 import { registerReadinessCheck } from '../health.ts'
 import { logEvent } from '../log.ts'
 import type { PlatformApi } from '../platform-api.ts'
@@ -29,6 +31,8 @@ import { Checkouts, runnerGitTransportArgs } from './checkouts.ts'
 import { pushCloudWorkspaceStatus, setCloudWorkspaceService } from './cloud-workspace.ts'
 import { ReadingRepositories, type ReadingIndex } from './reading.ts'
 import { startCredentialSocket, type CredentialSocket } from './credential-socket.ts'
+import { LargeFiles } from './large-files.ts'
+import { SUBMODULES_FEATURE } from './submodules.ts'
 import { writeRunnerGitConfig } from './gitconfig.ts'
 import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
 import { egressRefusal } from './egress-probe.ts'
@@ -224,6 +228,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     onConnectedHosts: (repos, ids) => hostTokens.setConnected(repos, ids),
     // Nobody works in an agent's checkouts: they follow the default branch
     followDefault: registration.workspace.kind === 'specs_agent',
+    submodulesOff: () => isFeatureDisabled(SUBMODULES_FEATURE),
     afterSync: async () => {
       if (engineAttached) await bootstrap()
       await trust?.afterSync()
@@ -253,11 +258,26 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     },
     ...(cfg.readingCacheBytes !== null ? { limitBytes: cfg.readingCacheBytes } : {}),
   })
+  // RPO-11: the content of one file kept in Git LFS, when the agent asks for it
+  const largeFiles = new LargeFiles({
+    offered: () => !isFeatureDisabled(SUBMODULES_FEATURE),
+    repositoryAt: folder => checkouts.repositoryAt(folder),
+    credentials: repo => checkouts.credentialsOf(repo),
+  })
+  let largeFilesOffered = largeFiles.offered()
+  const stopListening = onDisabledFeaturesChanged(() => {
+    if (largeFilesOffered === largeFiles.offered()) return
+    largeFilesOffered = largeFiles.offered()
+    // The tool lists are built again; the submodules follow with the next sync
+    if (largeFileHost() === largeFiles) setLargeFileHost(largeFiles)
+  })
   const refresh = async (): Promise<WorkspaceInfo> => {
     const info = await broker.refreshRepositories()
+    checkouts.setOpenable(info.readingRepositories ?? [])
     reading.setRepositories(info.readingRepositories ?? [], info.repositories)
     return info
   }
+  checkouts.setOpenable(registration.workspace.readingRepositories ?? [])
   reading.setRepositories(registration.workspace.readingRepositories ?? [], registration.workspace.repositories)
   const firstSync = checkouts.sync()
   void firstSync
@@ -310,6 +330,9 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
           cloneUrls: Object.fromEntries(repos.filter(r => r.repo.provider === 'gitlab').map(r => [next.listedRepoKey(r.repo), r.cloneUrl])),
         }
       })
+      // RPO-11: a thread's worktree gets the connected submodules, as the checkout has them
+      next.setWorktreeSubmodules((worktree, before) => checkouts.submodulesInWorktree(worktree, before))
+      setLargeFileHost(largeFiles)
       const access = broker.current()
       if (access) next.setGitHubViewerLogin(access.botLogin)
       // RUN-19: threads' requests: GitHub's through `gh` as before, GitLab's merge requests through the runner's client
@@ -351,6 +374,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     async stop() {
       clearInterval(timer)
       setCloudWorkspaceService(null)
+      stopListening()
+      if (largeFileHost() === largeFiles) setLargeFileHost(null)
       await socket.close()
     },
   }

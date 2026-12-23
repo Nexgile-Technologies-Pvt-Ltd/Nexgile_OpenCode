@@ -7,6 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { CODE_INDEX_AREAS } from '@nexgile/platform-client'
 import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, type LeftOut, type LeftOutReason } from '@nexgile/shared/codebase-index/file-rules'
+import { isSubmodulePath, SUBMODULE_LIMITS, SUBMODULE_STATES, type Submodule, type SubmoduleState } from '@nexgile/shared/codebase-index/git-pointers'
 import type { CodeIndexRepoStatus } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 
@@ -35,6 +36,8 @@ export interface KeptStatus {
   lastError: { code: string; message: string; at: number } | null
   /** The files the index did not take, by reason (CIX-1); null from a runner that did not count them. */
   leftOut: LeftOut | null
+  /** The submodules of the checkout and what became of each (RPO-11); empty from a runner that does not say. */
+  submodules: Submodule[]
 }
 
 /** A repository row of a workspace with its code index columns. */
@@ -66,7 +69,7 @@ const time = (v: unknown): number | null => (typeof v === 'number' && Number.isF
  * `lastError` as a code and at most 200 characters passed through `redactSecretsInText` with anything shaped like a
  * path removed (OPS-07: no repository paths in stored errors). `areas` are folders that the project or a run chose, with
  * counts. `leftOut` keeps known reasons, counts, and labels that
- * are an extension or one folder's name. The runner's `root`, `watching` and `error` (the indexer's own text) are not
+ * are an extension or one folder's name; `submodules` keeps folders and the names of repositories, never an address. The runner's `root`, `watching` and `error` (the indexer's own text) are not
  * kept.
  */
 export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
@@ -84,6 +87,7 @@ export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
     updatedAt: time(s.updatedAt),
     lastError: code ? { code, message: cleanMessage(typeof e!.message === 'string' ? e!.message : ''), at: time(e!.at) ?? 0 } : null,
     leftOut: keptLeftOut(s.leftOut),
+    submodules: keptSubmodules(s.submodules),
   }
 }
 
@@ -102,6 +106,28 @@ function keptLeftOut(raw: unknown): LeftOut | null {
     kept.push({ reason: g.reason as LeftOutReason, label: typeof g.label === 'string' && LABEL.test(g.label) ? g.label : null, files: count(g.files) })
   }
   return { files: count(files), groups: kept }
+}
+
+const SUBMODULE_STATE: ReadonlySet<unknown> = new Set(SUBMODULE_STATES)
+/** Of all their names together; the column's check allows 256 KB for the whole status. */
+const SUBMODULES_BYTES = 40_000
+/** A repository's name, or a host's: what an address of a Git host has, so no user, password or query. */
+const NAME = /^[\w.~+%-]+(?::\d{1,5})?(?:\/[\w.~+%-]+)*$/
+
+/** The submodules, as the runner worked them out; a row that is none is left out. */
+function keptSubmodules(raw: unknown): Submodule[] {
+  if (!Array.isArray(raw)) return []
+  const out: Submodule[] = []
+  let bytes = 0
+  const name = (value: unknown): string | null => (typeof value === 'string' && value.length <= SUBMODULE_LIMITS.addressChars && NAME.test(value) ? value : null)
+  for (const s of raw.slice(0, SUBMODULE_LIMITS.perRepository) as Array<Record<string, unknown> | null>) {
+    if (typeof s?.path !== 'string' || !isSubmodulePath(s.path) || !s.path.isWellFormed() || !SUBMODULE_STATE.has(s.state)) continue
+    const kept: Submodule = { path: s.path, repository: name(s.repository), host: name(s.host), state: s.state as SubmoduleState }
+    bytes += Buffer.byteLength(JSON.stringify(kept))
+    if (bytes > SUBMODULES_BYTES) break
+    out.push(kept)
+  }
+  return out
 }
 
 const FOLDER_CHARS = 1_000

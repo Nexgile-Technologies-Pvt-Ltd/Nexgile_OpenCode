@@ -592,6 +592,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.recovery_runs`, then `set specs.recovery_runs --enabled true`. Guide:
   [../specs/recovery-runs.md](../specs/recovery-runs.md).
 
+### specs.submodules
+
+- **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread
+  waits long for them, a link into one gets a wrong status, or large files are fetched that nobody asked for.
+- **What people see**: new checkouts and threads have empty folders where submodules are, and those that are there stay as
+  they are; the Design page and the Code index dialog name no submodules; links into one say "not checked"; the agent
+  cannot fetch a large file. **Keeps working**: the repositories themselves, their index, and the submodules' own
+  repositories where they are connected.
+- **Command and back on**: `kill specs.submodules`, then `set specs.submodules --enabled true`. A runner hears it with its
+  next heartbeat (within a minute) and checks the submodules out again; the next change to a document, or "Check again",
+  checks its links.
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their

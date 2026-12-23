@@ -159,6 +159,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'fetchLargeFile', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.fetchLargeFileFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'startBatchWorkers', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.startBatchWorkersFn;

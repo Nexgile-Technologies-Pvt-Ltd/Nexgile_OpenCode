@@ -36,6 +36,8 @@ describe('linkCovers and targetsCovering', () => {
     expect(linkCovers('src/api', 'src/api')).toBe('file')
     expect(linkCovers('src/api/limits.ts', 'src/api')).toBeNull()
     expect(linkCovers('Src/api', 'src/api/x.ts')).toBeNull()
+    // RPO-11: a link to a submodule's folder is one to its whole repository
+    expect([linkCovers('', 'src/api/x.ts'), linkCovers('', 'README.md')]).toEqual(['folder', 'folder'])
   })
 
   test('the targets that may cover a path: the path, then each folder above it', () => {

@@ -44,6 +44,7 @@ import {
 import { provideHostedCode } from '@nexgile/server-core/services/chat-context'
 import { configureCodebaseIndexes, indexCacheFileName, type FolderChoice, type WalkLimits } from '@nexgile/shared/codebase-index'
 import type { CodePage } from '@nexgile/shared/codebase-index/charset'
+import type { Submodule } from '@nexgile/shared/codebase-index/git-pointers'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 import { CGROUP_ROOT, readCgroupNumber } from './telemetry/metrics.ts'
@@ -73,6 +74,8 @@ export interface IndexedCheckout {
   codePage?: CodePage
   /** RPO-5.1: opened on demand: its clone is indexed where it is, without a worktree of its own. */
   reading?: boolean
+  /** RPO-11: its submodules, with what became of each. */
+  submodules?: readonly Submodule[]
 }
 
 /** `${workspaceRoot}/.index/<owner>__<repo>`. */
@@ -94,6 +97,7 @@ export function codeIndexRootsOf(
     defaultBranch: c.defaultBranch,
     mountPath: c.path,
     ...(c.reading ? { ownClone: true } : {}),
+    ...(c.submodules ? { submodules: c.submodules } : {}),
     codeRules: {
       choices: c.codeFolders ?? [],
       ...(rulesOff ? { off: true } : {}),

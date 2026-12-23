@@ -31,8 +31,9 @@ import { INDEXED_FILE_MAX_BYTES, LeftOutCounter, leftOutLabel, type LeftOut } fr
 import { fileTypeOf } from './file-types.ts'
 import { metadataPlatform, metadataWords } from './metadata-symbols.ts'
 import { isPlatformFile } from './platform-code.ts'
+import { lfsPointerOf } from './git-pointers.ts'
 import { readableFile } from './readable.ts'
-import { contentReportOf, isEncodedBy, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
+import { contentReportOf, isEncodedBy, LFS_LABEL, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
 import { isEncodedFile } from './sql-symbols.ts'
 import { extractSymbols, fileExtension, isDatabaseCode, isReadByLine, type CodeSymbol, type SymbolKind } from './symbols.ts'
 import { isVelocity } from './template-symbols.ts'
@@ -49,7 +50,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
-const INDEX_FORMAT_VERSION = 8
+const INDEX_FORMAT_VERSION = 9
 /** A file over this is read after the others, with a turn for the event loop after each `TURN_CHARS` of it (CIX-9). */
 const LARGE_FILE_BYTES = INDEXED_FILE_MAX_BYTES
 const TURN_CHARS = 200 * 1024
@@ -590,7 +591,8 @@ export class CodebaseIndex {
       // Counted by everything but its content, and still not in the index: that content, the file limit, or a checkout
       // larger than Git's blob (LFS)
       const content = this.found.get(file.path)?.reason
-      counter.add(content ?? (this.isPast(file.path) ? 'over_limit' : 'too_large'), isEncodedBy(file.path, content) ? WRAPPED_LABEL : content === 'unknown_type' ? leftOutLabel(file.path, content) : null)
+      if (content === 'pointer') counter.add('too_large', LFS_LABEL)
+      else counter.add(content ?? (this.isPast(file.path) ? 'over_limit' : 'too_large'), isEncodedBy(file.path, content) ? WRAPPED_LABEL : content === 'unknown_type' ? leftOutLabel(file.path, content) : null)
     }
     return counter.result()
   }
@@ -1083,7 +1085,8 @@ export class CodebaseIndex {
     const generated = lines !== null && (saysGenerated(file.rel, lines) || (database && isEncodedFile(lines)))
     const extension = fileExtension(file.rel)
     const otherType = lines !== null && (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines))
-    const content: ContentReason | null = lines === null ? 'binary' : otherType ? 'unknown_type' : generated ? 'generated' : null
+    const pointer = read !== null && lfsPointerOf(read.text) !== null
+    const content: ContentReason | null = lines === null ? 'binary' : pointer ? 'pointer' : otherType ? 'unknown_type' : generated ? 'generated' : null
     if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs, ...(as ? { as } : {}) })
     else this.found.delete(file.rel)
     if (lines === null || (content && !this.takes(file.rel, content))) {

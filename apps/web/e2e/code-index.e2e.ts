@@ -32,6 +32,10 @@
  * CIX-9: a source file of 900 KB, one in Windows-1252, one in UTF-16 and one from a mainframe. The last is read once the
  * project names its code page in the settings; then `#codebase` attaches the asked line of each.
  *
+ * RPO-11: a repository with submodules. A workspace that does not have the submodule's repository says so; one that has it
+ * checks the submodule out, `#codebase` attaches a passage of a file in it, and the hostile address stays named. A file
+ * kept in Git LFS is counted as a large file.
+ *
  * Making a workspace needs runner containers (`NEXGILE_DEV_RUNNERS=provider`, docs/cloud/local-stack.md): the tests
  * skip without them.
  */
@@ -544,6 +548,63 @@ test.describe('the code index of a workspace', () => {
     expect(sent()).toContain('VERGÜTUNG INTEGER')
     expect(at).toBeGreaterThan(5_000)
     expect(sent()).toMatch(new RegExp(`### engine/PremiumEngine\\.java:${at}-\\d+ \\(premiumOfTariff291x\\)\\n`))
+  })
+
+  test('RPO-11: a submodule is searched when its repository is in the workspace, and named as not read when it is not; a pointer of Git LFS is a large file', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const both = await fakeGithub.installApp(org, { repositories: ['specs-demo', 'hello-world'] })
+    const shop = both.repositories.find(r => r.fullName.endsWith('/specs-demo'))!
+    const hello = both.repositories.find(r => r.fullName.endsWith('/hello-world'))!
+    const pinned = await fakeGithub.pushCommit(hello.fullName, { 'src/rebate.ts': "/** A rebate of a loyal customer. */\nexport function rebate(years: number): number {\n  return years > 7 ? 12 : 0\n}\n" }, 'Rebate')
+    await fakeGithub.pushCommit(
+      shop.fullName,
+      {
+        '.gitmodules': '[submodule "hello"]\n\tpath = libs/hello\n\turl = ../hello-world.git\n[submodule "disk"]\n\tpath = libs/disk\n\turl = ext::sh -c touch% /tmp/pwned\n',
+        '.gitattributes': 'plans/*.sql filter=lfs diff=lfs merge=lfs -text\n',
+        'plans/prices.sql': `version https://git-lfs.github.com/spec/v1\noid sha256:${'c'.repeat(64)}\nsize 7340032\n`,
+      },
+      'Submodules and a large file',
+      { submodules: { 'libs/hello': pinned, 'libs/disk': 'a'.repeat(40) } },
+    )
+    const create = (name: string, repositoryIds: string[]) => asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name, repositoryIds } })).workspace)
+    const statusOf = (ws: Workspace) => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories.find(r => r.repositoryId === shop.id)!)
+    const [alone, ws] = [await create('shop alone', [shop.id]), await create('shop', [shop.id, hello.id])]
+    for (const w of [alone, ws]) await expect.poll(async () => (await statusOf(w)).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    const refused = { path: 'libs/disk', repository: null, host: null, state: 'refused' }
+    expect((await statusOf(alone)).submodules).toEqual([refused, { path: 'libs/hello', repository: hello.fullName, host: null, state: 'not_connected' }])
+    expect((await statusOf(ws)).submodules).toEqual([refused, { path: 'libs/hello', repository: hello.fullName, host: null, state: 'read' }])
+    expect((await statusOf(ws)).leftOut?.groups).toContainEqual({ reason: 'too_large', label: 'Git LFS', files: 1 })
+
+    await openCodeIndex(page, org, alone)
+    await expect(line(page, shop.fullName).locator('[data-submodules]')).toContainText(`${hello.fullName} is not connected.`)
+    await expect(line(page, shop.fullName).locator('[data-left-out-row]')).toContainText(['1 large file kept in Git LFS, not read'])
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-submodules-alone.png')
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, shop.fullName).locator('[data-submodules]')).toHaveAttribute('data-submodules', '1/2')
+    await expect(line(page, shop.fullName).locator('[data-submodules]')).toContainText('1 submodule is read.')
+
+    const model = await scriptedModel(() => undefined, { reply: 'RPO11 answered.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model, { repositories: 2 })
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    await composer.click()
+    await page.keyboard.type('#codeb')
+    await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+    await expect(composer).toHaveText(/#codebase\s*$/)
+    await page.keyboard.type('which rebate does a loyal customer get?')
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    const withTools = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools))
+    const sent = () => withTools().map(r => lastUserText(r.body)).find(text => text.includes('<context provider="codebase"')) ?? ''
+    await expect.poll(sent, { timeout: 120_000, intervals: [1_000] }).toContain('libs/hello/src/rebate.ts')
+    expect(sent()).toContain('return years > 7 ? 12 : 0')
+    // the session may fetch the large file when it needs it
+    expect(offeredToolName(withTools().at(-1)!.body, /fetch_large_file/)).toBeTruthy()
   })
 
   test('an editor of the workspace reads the code index and is not offered Rebuild index', async ({ page, org, addMember, signInAs }) => {

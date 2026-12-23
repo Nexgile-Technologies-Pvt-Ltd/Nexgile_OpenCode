@@ -295,6 +295,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   openPoints: 'specs',
   // RPO-6: the folders of a large repository that are indexed first (project settings, the Design page, the index dialog).
   codeAreas: 'specs',
+  // RPO-11: the submodules of a repository that are not read, and why.
+  submodules: 'specs',
   // DBR-4: what uses a table or a routine (the Uses page, a rule's evidence, a component's page).
   codeUses: 'specs',
   // CIX-9: the code page of a repository's mainframe files, in the project's settings

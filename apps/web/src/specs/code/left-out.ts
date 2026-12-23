@@ -2,12 +2,12 @@
  * The words of what the code index left out (CIX-1), for the Design page's Code coverage panel and the workspaces' Code
  * index dialog: one phrase per row of `leftOut.groups`, such as "300 .xyz (unknown type)" or "100 in node_modules
  * (downloaded libraries)". A repository's own rule file (CIX-5: `.gitattributes`, `.nexgileignore`) is named as what
- * left the files out, and so is Oracle where its `wrap` encoded them (CIX-4). The configuration of a platform that holds no rule
+ * left the files out, and so is Oracle where its `wrap` encoded them (CIX-4) and Git LFS where it keeps them (RPO-11). The configuration of a platform that holds no rule
  * (CIX-7) has a phrase of its own. Extensions and folder names come from the repository: they are React text, never HTML.
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
 import { METADATA_LABEL } from '@nexgile/shared/codebase-index/file-rules'
-import { ATTRIBUTES_FILE, IGNORE_FILE, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
+import { ATTRIBUTES_FILE, IGNORE_FILE, LFS_LABEL, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
 import { formatNumber } from '../../format'
 
 export interface LeftOutRow {
@@ -49,7 +49,7 @@ function keyOf({ reason, label }: LeftOutRow): string {
     case 'lock_file':
       return 'specs.leftOut.lockFile'
     case 'too_large':
-      return 'specs.leftOut.tooLarge'
+      return label === LFS_LABEL ? 'specs.leftOut.lfs' : 'specs.leftOut.tooLarge'
     case 'over_limit':
       return 'specs.leftOut.overLimit'
     case 'project_document':

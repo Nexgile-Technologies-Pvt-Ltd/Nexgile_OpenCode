@@ -44,6 +44,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearchHit, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
+import type { Submodule } from '@nexgile/shared/codebase-index/git-pointers'
 import {
   CODE_INDEX_LIMITS,
   type CodeIndexErrorCode,
@@ -71,6 +72,8 @@ export interface CodeIndexRoot {
   areas?: IndexAreas
   /** `path` is the clone itself (`mountPath`): nobody works in its files, so a job may move them. */
   ownClone?: boolean
+  /** RPO-11: the submodules of the checkout, for the status. */
+  submodules?: readonly Submodule[]
 }
 
 /** What the content of a commit's files said, for whoever counts them without reading them (CIX-5). */
@@ -544,6 +547,7 @@ export class RepoCodeIndexes {
       commit: repo.commit,
       ...(pending && pending !== repo.commit ? { pendingCommit: pending } : {}),
       ...(repo.lastError ? { lastError: { ...repo.lastError } } : {}),
+      ...(root?.submodules?.length ? { submodules: root.submodules.map(s => ({ ...s })) } : {}),
       ...(repo.leftOut ? { leftOut: { files: repo.leftOut.files, groups: repo.leftOut.groups.map(g => ({ ...g })) } } : {}),
     }
   }

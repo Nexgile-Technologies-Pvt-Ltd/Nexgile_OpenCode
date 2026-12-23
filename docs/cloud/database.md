@@ -1082,6 +1082,11 @@ The base tables:
   `feature_place_changes`: one row for each action, with the cells before and after by id, so that it can be taken back as one;
   the service keeps the latest 100 of a project. `spec_projects.places_word` is what the team calls the places, and `parity_steps`
   gets the places a transition step is for (`places`) and what a person said once it was over (`places_answer`).
+- `0253_specs_submodule_links.sql` (RPO-11, [../specs/design-documents.md](../specs/design-documents.md#links-into-submodules))
+  adds to `spec_document_links` where a linked file really is when the path leads into a submodule: the project's connection
+  to that repository (`submodule_repository_id`, set to null with it) and the path there (`submodule_path`, empty for the
+  whole repository). The link check writes both. `0254_specs_submodule_links_index.sql` builds the index concurrently.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

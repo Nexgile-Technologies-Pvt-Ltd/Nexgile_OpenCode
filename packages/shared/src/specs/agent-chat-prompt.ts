@@ -34,6 +34,8 @@
  * Pure string building and parsing, browser-safe. The answer's markers and proposals are untrusted too: the platform
  * checks every id against what the person may read (apps/platform-api `specs/agent-chat/citations.ts`).
  */
+import type { Submodule } from '../codebase-index/git-pointers.ts';
+import { submodulesText } from '../codebase-index/submodule-text.ts';
 import { escapeUntrustedData, knowledgeOriginLine, knowledgeStateLine, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
@@ -659,6 +661,11 @@ export interface AgentChatPromptInput {
    * opening more is switched off). Absent or empty: none.
    */
   repositoriesUnread?: string[];
+  /**
+   * RPO-11: the submodules of the repositories in the working folder, as the runner checked them out: those that are not
+   * read are empty folders there. Absent or empty: none, or not known yet.
+   */
+  submodules?: Array<{ repository: string; submodules: Submodule[] }>;
   /** The Specs MCP tools are reachable (false: answer from the documents here, and say so). */
   toolsAvailable: boolean;
   /** TRC-1: the turn names the files its suggestions rest on (`sources`): there is a knowledge file the person may read. */
@@ -1138,6 +1145,10 @@ export function agentChatNamedSourcesLine(attachments: boolean): string {
   return `- When the text you suggest or propose rests on a knowledge file${attachments ? ' or a file attached to this chat' : ''}, name it in sources of suggest_spec_change or propose_document: for each criterion, requirement or section, the file's id and the sentence of the file it rests on, copied word for word. The team keeps this with the document, to answer later where a requirement came from. A quote that is not in the file is refused (source_refused): read the file again and correct it, or leave that source out. Do not write a citation inside a criterion.`;
 }
 
+/** RPO-11: an empty folder of a checkout, while nothing is known of its submodules. */
+export const AGENT_CHAT_EMPTY_FOLDER_LINE =
+  '- A folder that is empty in your working folder can be a submodule: code of another repository, which is not connected. get_code_index_status names them and says why each is not read. Say that such a folder was not read; never call it empty.';
+
 /** RPO-5.1: the most repositories a list in the prompt names; the rest are counted (get_code_index_status names them all). */
 export const AGENT_CHAT_PROMPT_REPOSITORIES = 100;
 
@@ -1183,6 +1194,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   }
   if (input.repositories.length > 0) {
     lines.push(`- The code of ${input.repositories.map((r) => oneLine(r)).join(', ')}, checked out in your working folder (read it with your file tools; you cannot change it).`);
+    for (const { repository, submodules } of input.submodules ?? []) lines.push(`- Submodules of ${oneLine(repository)}: ${submodulesText(submodules, (name) => `"${oneLine(name).replaceAll('"', ' ')}"`)}`);
+    // the first turn of a workspace is written before anyone has seen its checkouts
+    if (input.toolsAvailable && !input.submodules?.length) lines.push(AGENT_CHAT_EMPTY_FOLDER_LINE);
   }
   const onDemand = input.repositoriesOnDemand ?? [];
   const unread = input.repositoriesUnread ?? [];

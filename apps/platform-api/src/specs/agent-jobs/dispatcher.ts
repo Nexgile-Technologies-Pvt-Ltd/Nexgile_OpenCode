@@ -37,6 +37,7 @@
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
 import type { OrgTx } from '@nexgile/db'
+import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobTools, type SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
@@ -560,6 +561,12 @@ async function promptWithContext(env: AgentJobsEnv, job: AgentJobRow, workspaceI
   return codeSnippets.length > 0 && p.plan.codeSearch ? p.plan.codeSearch.render(codeSnippets) : p.plan.prompt
 }
 
+/** RPO-11: what the job is told of the submodules in its checkouts; nothing for a job without a working folder. */
+async function submodulesOfJob(env: AgentJobsEnv, orgId: string, workspaceId: string, p: Prepared): Promise<string> {
+  if (p.plan.noFiles || p.repositoryIds.length === 0) return ''
+  return submodulesNote(await env.db.withOrg(orgId, (tx) => checkoutSubmodules(tx, workspaceId, p.repositoryIds), { name: 'specs.agent_jobs.submodules' }))
+}
+
 async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<void> {
   const { job } = p
   // SAG-06: before any runner is woken (a pull request that is gone ends the job here)
@@ -599,7 +606,7 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   } catch (err) {
     return unreachable(env, ctx, job, err, detailOf(err))
   }
-  const prompt = (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '')
+  const prompt = (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '') + (await submodulesOfJob(env, job.orgId, workspaceId, p))
   // KB-1.2: the Specs read tools, as the person who asked; revoked when the wait ends, or below when there is none
   const token = await jobToken(env, ctx, job, p.plan)
   if (p.plan.needsTools && !token) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: 'no_tools' }))

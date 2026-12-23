@@ -35,6 +35,7 @@
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
 import type { OrgTx } from '@nexgile/db'
+import { checkoutSubmodules } from '../../code-index/submodules.ts'
 import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
@@ -495,6 +496,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
           }
         })
       messages.push({ role: 'person', text: question.text })
+      const submodules = await checkoutSubmodules(tx, facts.workspaceId, facts.repositoryIds)
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
         // KB-4: the agent dates a decision log's entries and meeting notes with it
@@ -507,6 +509,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(facts.readingNames.length > 0 ? { repositoriesOnDemand: facts.readingNames } : {}),
         ...(facts.readingNames.length > 0 && searchesAllCode(env.flagEnabled, turn.orgId) ? { searchesAllCode: true } : {}),
         ...(facts.unreadNames.length > 0 ? { repositoriesUnread: facts.unreadNames } : {}),
+        // RPO-11: what the runner said of the submodules in these checkouts
+        ...(submodules.length > 0 ? { submodules } : {}),
         knowledgeAvailable: knowledge,
         // TRC-1: the files its suggestions rest on are named with them, where there is a file to name
         ...(knowledge && deps.toolFlag('specs.requirement_sources', { orgId: turn.orgId, userId: turn.userId }) && (await hasReadableKnowledge(tx, turn.userId, project.id)) ? { namedSourcesAvailable: true } : {}),

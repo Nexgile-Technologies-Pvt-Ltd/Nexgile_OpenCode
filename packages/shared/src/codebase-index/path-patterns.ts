@@ -260,7 +260,8 @@ function unquote(line: string): { text: string; end: number } | null {
 }
 
 /**
- * The lines of a `.gitattributes` that say something of `names`, in the file's order. A pattern that starts with `!` or
+ * The lines of a `.gitattributes` that say something of `names`, in the file's order. A name with a value (`filter=lfs`) is
+ * on where the attribute has that value, and off where it has another one. A pattern that starts with `!` or
  * matches folders only says nothing of a file, as in Git; macros (`[attr]name`) are not read.
  */
 export function parseAttributeLines<A extends string>(text: string, names: readonly A[]): AttributeLine<A>[] {
@@ -285,8 +286,11 @@ export function parseAttributeLines<A extends string>(text: string, names: reado
     const states: Partial<Record<A, AttributeState>> = {}
     for (const word of rest.split(/\s+/)) {
       const m = /^([-!]?)([A-Za-z0-9_.][A-Za-z0-9_.-]*)(?:=(.*))?$/.exec(word)
-      if (!m || !(names as readonly string[]).includes(m[2]!)) continue
-      states[m[2] as A] = m[1] === '!' ? null : m[1] !== '-' && m[3] !== 'false'
+      if (!m) continue
+      for (const name of names) {
+        if (name === m[2]) states[name] = m[1] === '!' ? null : m[1] !== '-' && m[3] !== 'false'
+        else if (name.startsWith(`${m[2]}=`)) states[name] = m[1] === '!' ? null : m[1] !== '-' && name === `${m[2]}=${m[3] ?? ''}`
+      }
     }
     if (Object.keys(states).length === 0) continue
     const pattern = parsePathPattern(written)

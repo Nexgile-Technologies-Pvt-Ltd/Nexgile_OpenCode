@@ -550,7 +550,8 @@ At each start the runner writes `$HOME/.gitconfig` (`src/github/gitconfig.ts`, f
 plus `protocol.http.allow = always` only in development and test (the plain-HTTP fake), and `[user]` = the App's bot from
 the token answer (`nexgile-dev[bot]` with the fake). A `.gitconfig` without the marker (your own HOME in `dev` mode) is
 left alone (`github.git_home_config` `skipped`); put your own settings in `~/.config/git/config`. A `.gitmodules` or remote
-that uses `ext::`, `file://`, `ssh://` or `git://` fails with Git's "transport ... not allowed".
+that uses `ext::`, `file://`, `ssh://` or `git://` fails with Git's "transport ... not allowed". The runner itself never runs
+`git submodule` ([below](#submodules-and-large-files)).
 
 **Checkouts** (`src/github/checkouts.ts`). Each connected repository is checked out at its `mountPath`
 (`<NEXGILE_WORKSPACE_ROOT>/<owner>/<repo>`). An entry is used only when `fullName` is `owner/name`, the `mountPath` is
@@ -615,6 +616,26 @@ stderr line (tokens redacted); `github.checkout` in the log has the action, code
 | `disk_full` | The volume is full (OPS-07's quota). |
 | `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
 | `git_error` | Anything else; the message is Git's own. "The network policy refused <host> (<reason>)" (RUN-19): the network gateway refused the Git host (RUN-09's reason, `not_allowed` for a host not on the allow-list). |
+
+### Submodules and large files
+
+RPO-11, behind the switch `specs.submodules` (heard with the heartbeat). What people see is in
+[code-index.md](../../docs/cloud/code-index.md#submodules).
+
+**Submodules** (`src/github/submodules.ts`). `.gitmodules` is text that whoever can push to a repository wrote, so nothing acts on it.
+`parseGitmodules` and `locateSubmodule` (`@nexgile/shared/codebase-index/git-pointers`) read which repository an address
+means; a local path, a command (`ext::`), an option (`-u…`), another protocol or a user in the address names none. Only a
+repository that the platform listed for this workspace is fetched: from the `cloneUrl` of that list, with its connection's token.
+Each such repository is cloned once, bare and without files, into `<checkout>/.git/nexgile-modules/<id>.git`; the submodule's folder
+is a worktree of it at the pinned commit, and a thread's worktree gets worktrees of the same clone. A folder with files in it is left alone, except
+where nobody works (an agent's own checkout), which is moved to the commit that is pinned. Three levels, 100 submodules, and no clone with less than 1 GB of free disk. A submodule
+that cannot be read never fails its checkout.
+
+**Large files** (`src/github/large-files.ts`). A pointer of Git LFS is what the checkout has. The tool `fetch_large_file` of a
+session asks `<cloneUrl>/info/lfs/objects/batch` with the connection's token for one file; `.lfsconfig` is not read. The
+address of the answer must be on the repository's own host, or a public one over HTTPS, and gets the headers of the answer, never
+the token. At most 50 MB, of source and documents by their name. The content is written only when its size and SHA-256 are the
+pointer's, and the file is marked (`--assume-unchanged`) so that Git goes on seeing the pointer.
 
 ### GitLab and other Git hosts (RUN-19)
 
@@ -1902,7 +1923,8 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `seconds`), `github.git_home_config` and `github.workspace`; RUN-19 adds `git.host_tokens` (`result`, `hosts`, `entries`,
 `refused`, `unavailable`, or `reason`, `failures`, `retryInMs`, `keptEntries`), `gitlab.request` (`op`, `host`, `status`,
 `seconds`, `attempt`, `result`; never a path or the token), and `github.checkout` `action` `identity` and `result`
-`retry` (`reason` `token_replaced`); SAG-07 adds `code_index.refresh` (`repository`, `commit`
+`retry` (`reason` `token_replaced`); RPO-11 adds `github.submodule` (`repository`, `action`, `result`, `seconds`) and
+`github.large_file` (`repository`, `result`, `megabytes`, `seconds`), never a path or an address; SAG-07 adds `code_index.refresh` (`repository`, `commit`
 (12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); the code graph adds `code_graph.ready`, `code_graph.unavailable`
 (`reason`), `code_graph.build` (`repository`, `commit`, `mode`, `result`, `code`, `files`, `symbols`, `links`, `bytes`,
 `seconds`, `peak_rss_mb`) and `code_graph.reader` (warn: the reading process ended by itself); DBR-3 adds `code_history.answer`

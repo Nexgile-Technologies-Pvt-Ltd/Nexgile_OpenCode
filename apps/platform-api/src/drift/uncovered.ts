@@ -49,9 +49,9 @@ export interface RepositoryCoverageLinks {
 
 const tidy = (p: string): string => p.replace(/^\.?\/+/, '').replace(/\/+$/, '')
 
-/** Whether `path` is named by a link target or sits in a folder one names. */
+/** Whether `path` is named by a link target or sits in a folder one names (`''`: a link to the whole repository, as a submodule). */
 export function isCovered(path: string, targets: ReadonlySet<string>): boolean {
-  if (targets.has(path)) return true
+  if (targets.has(path) || targets.has('')) return true
   for (let i = path.lastIndexOf('/'); i > 0; i = path.lastIndexOf('/', i - 1)) if (targets.has(path.slice(0, i))) return true
   return false
 }
@@ -78,7 +78,7 @@ export async function coverageLinksOf(tx: OrgTx, projectId: string, gitRepositor
   const connection = project.repositories.find((r) => r.gitRepositoryId === gitRepositoryId)
   if (!connection) return null
   return {
-    targets: new Set(project.links.filter((l) => l.repositoryId === connection.id).map((l) => tidy(l.targetPath)).filter((p) => p.length > 0)),
+    targets: new Set(project.links.filter((l) => l.repositoryId === connection.id).flatMap((l) => (l.targetPath === '' ? [''] : tidy(l.targetPath) || []))),
     excluded: exclusionsOf(project, connection),
     repository: connection,
   }

@@ -123,6 +123,12 @@ describe('coverageOf', () => {
     expect(n.uncovered).toEqual(['lib'])
   })
 
+  test('RPO-11: a link to the whole folder of a submodule covers all files of its repository, not the ones left out', () => {
+    const n = coverageOf(SHOP, [link('d', '')])
+    expect([n.covered, n.files, n.rootFiles.covered, n.uncovered]).toEqual([10, 10, 2, []])
+    expect([...n.documents]).toEqual(['d'])
+  })
+
   test("the project's document folders and files, submodules and files over 512 KB are not code", () => {
     const t = tree(['docs/specs/x/requirements.md', 'docs/steering/product.md', 'docs/architecture.md', 'docs/guide.md', 'commit:vendor/lib', ['src/big.json', 600 * 1024], ['src/ok.json', 512 * 1024]])
     const excluded = { folders: ['docs/specs', 'docs/steering'], files: new Set(['docs/architecture.md']) }

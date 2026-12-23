@@ -1364,6 +1364,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Folders listed as not counted | repository of a project | 200 | — | the ones with a choice and the most files first; the answer says so | CIX-5 |
 | A file of source code, of a database, of page templates or of Salesforce metadata in the code index | file | 4 MiB | — | left out of the index and the code coverage as too large | CIX-9 |
 | Any other file in the code index | file | 512 KiB | — | left out of the index and the code coverage as too large | CIX-9 |
+| Submodules of a repository that are read or named | repository | 100 | — | the rest stay empty folders and are not named | RPO-11 |
+| Submodules inside submodules, levels | repository | 3 | — | a deeper one is not read, and the status says so | RPO-11 |
+| A file of Git LFS that the agent fetches (`fetch_large_file`) | file | 50 MiB | — | the agent is told that it is too large | RPO-11 |
 | Folders of new code listed; folders left out listed | project | 200; 200 | — | the ones that wait longest first, and the last left out; the answer says how many more wait | RPO-8 |
 | Folders of new code kept | repository of a project | 500 | — | the ones with the most files stay | RPO-8 |
 | Files named; files kept | folder of new code | 50; 1,000 | — | the first by path; the rest are counted | RPO-8 |

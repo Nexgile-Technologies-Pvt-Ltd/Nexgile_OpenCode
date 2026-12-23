@@ -321,6 +321,7 @@ export {
   handleRunSlashCommand,
   handleCodeGraph,
   handleCodeHistory,
+  handleFetchLargeFile,
   handleSecurityScan,
   handleRunJourneys,
   handlePlanExit,

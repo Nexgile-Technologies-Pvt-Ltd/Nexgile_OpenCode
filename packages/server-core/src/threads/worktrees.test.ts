@@ -25,6 +25,7 @@ import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { ThreadWorktrees } from './worktrees'
+import { setWorktreeSubmodules } from '../services/coding-repos/worktree-submodules'
 
 const sh = (cwd: string, args: string[], env: Record<string, string> = {}) =>
   execFileSync('git', args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8' }).trim()
@@ -216,6 +217,63 @@ describe('ThreadWorktrees', () => {
     expect(existsSync(place.worktree)).toBe(false)
     // The branch is never deleted.
     expect(sh(repo, ['rev-parse', '--verify', place.branch])).toMatch(/^[0-9a-f]{40}$/)
+  })
+
+  it('fills in the submodules of a new worktree, and never throws away what was done in one (RPO-11)', async () => {
+    const lib = join(dir, 'core.git')
+    execFileSync('git', ['clone', '-q', '--bare', origin, lib])
+    const pinned = sh(repo, ['rev-parse', 'HEAD'])
+    writeFileSync(join(repo, '.gitmodules'), '[submodule "core"]\n\tpath = libs/core\n\turl = ../core.git\n')
+    sh(repo, ['add', '.gitmodules'])
+    sh(repo, ['update-index', '--add', '--cacheinfo', `160000,${pinned},libs/core`])
+    sh(repo, ['commit', '-qm', 'core'])
+    sh(repo, ['push', '-q', 'origin', 'main'])
+    const filled: Array<[string, string | undefined]> = []
+    setWorktreeSubmodules(async (worktree, before) => {
+      filled.push([worktree, before])
+      if (existsSync(join(worktree, 'libs/core/.git'))) return
+      execFileSync('git', ['clone', '-q', lib, join(worktree, 'libs/core')])
+      sh(join(worktree, 'libs/core'), ['config', 'user.email', 'dev@example.com'])
+      sh(join(worktree, 'libs/core'), ['config', 'user.name', 'Dev'])
+    })
+    try {
+      const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_55555555aaaa', title: 'Core', folder: repo })
+      if (place.kind !== 'worktree') throw new Error('expected a worktree')
+      const core = join(place.worktree, 'libs/core')
+      expect(filled).toEqual([[place.worktree, undefined]])
+      const thread = { id: 'thr_55555555aaaa', worktree: place.worktree, base: place.base }
+      const resolve = () => worktrees.remove({ projectId: 'p', thread, why: 'resolved' })
+
+      writeFileSync(join(core, 'new.ts'), 'x\n')
+      expect(await resolve()).toEqual({ outcome: 'kept', kept: { reason: 'failed', detail: 'The submodule libs/core has changes that are not committed' } })
+      sh(core, ['add', '.'])
+      sh(core, ['commit', '-qm', 'in core'])
+      expect(await resolve()).toMatchObject({ kept: { reason: 'failed', detail: 'The submodule libs/core has changes that are not committed' } })
+      sh(place.worktree, ['commit', '-qam', 'moves core'])
+      sh(place.worktree, ['push', '-q', 'origin', place.branch])
+      expect(await resolve()).toMatchObject({ kept: { reason: 'failed', detail: 'The submodule libs/core has commits that are not pushed' } })
+      sh(core, ['push', '-q', 'origin', 'HEAD:refs/heads/moved'])
+
+      // Update from base says which commit the worktree was at, for the submodules that move with it
+      writeFileSync(join(repo, 'other.ts'), 'x\n')
+      sh(repo, ['add', 'other.ts'])
+      sh(repo, ['commit', '-qm', 'other'])
+      sh(repo, ['push', '-q', 'origin', 'main'])
+      const before = sh(place.worktree, ['rev-parse', 'HEAD'])
+      expect(await worktrees.updateFromBase(thread)).toEqual({ outcome: 'merged' })
+      expect(filled.at(-1)).toEqual([place.worktree, before])
+      sh(place.worktree, ['push', '-q', 'origin', place.branch])
+      expect(await resolve()).toEqual({ outcome: 'removed' })
+
+      await worktrees.reopen({ projectId: 'p', thread: { id: thread.id, worktree: place.worktree, branch: place.branch, snapshotRef: undefined, folder: repo } })
+      expect(filled.at(-1)).toEqual([place.worktree, undefined])
+      expect(existsSync(join(core, 'app.ts'))).toBe(true)
+      // A host that fails leaves the worktree as Git made it
+      setWorktreeSubmodules(() => Promise.reject(new Error('offline')))
+      expect(await worktrees.prepare({ projectId: 'p', threadId: 'thr_66666666aaaa', title: 'Offline', folder: repo })).toMatchObject({ kind: 'worktree' })
+    } finally {
+      setWorktreeSubmodules(null)
+    }
   })
 
   it('keeps a working, pinned or merging worktree', async () => {

@@ -3,7 +3,7 @@
  * region, so a screen reader hears a change ("Indexing…", then "Ready, …"), the note that the lines are the last status
  * a stopped or slow workspace reported, and **Rebuild index** per repository for those who may (`mayRebuild`) while
  * the workspace runs. Under a repository with an index: how many of its files are not in it, by reason (CIX-1), as the
- * runner counted them. One that is indexed in part lists the folders that come first (RPO-6). `CodeIndexDialog` reads the status and asks for rebuilds; this part is rendered on its own in
+ * runner counted them, and its submodules that are not read (RPO-11). One that is indexed in part lists the folders that come first (RPO-6). `CodeIndexDialog` reads the status and asks for rebuilds; this part is rendered on its own in
  * `code-index-lines.test.tsx`.
  *
  * Repository names are React text, never HTML; the runner's own error text is never shown (a fixed sentence per code).
@@ -16,6 +16,7 @@ import { PrimaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { AreaList } from '../../specs/code/IndexedPart'
 import { LeftOutList } from '../../specs/code/LeftOutList'
+import { Submodules } from '../../specs/code/Submodules'
 import { canRebuildNow, codeIndexLine, type CodeIndexText } from './code-index-model'
 
 export interface CodeIndexLinesProps {
@@ -74,6 +75,7 @@ export function CodeIndexLines({ ws, answer, failed, manager, rebuilding, onRebu
                       <LeftOutList groups={repo.leftOut.groups} labelledBy={`code-index-left-out-${repo.repositoryId}`} />
                     </div>
                   )}
+                  {repo.submodules && <div className="mt-1"><Submodules submodules={repo.submodules} connect={null} /></div>}
                 </div>
                 {manager && running && (
                   <PrimaryButton

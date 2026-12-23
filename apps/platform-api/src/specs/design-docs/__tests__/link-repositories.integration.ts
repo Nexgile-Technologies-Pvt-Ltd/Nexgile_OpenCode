@@ -13,6 +13,8 @@
  *   repository, a comment that names it; the same path of the first repository is left alone.
  * - Links that are missing in the document's own repository are looked up in the others when a person asks
  *   (`specs.designDocs.elsewhere`): a suggestion for a path in exactly one of them, only a count for the others.
+ * - RPO-11: a link into a submodule is checked in the repository that the submodule is, once the project is connected to
+ *   it, and counts there; before that it is `unchecked`, nothing is asked of that repository, and the coverage names it.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -83,8 +85,8 @@ async function run(kind: string): Promise<Array<Error | null>> {
 
 const runChecks = async () => expect((await run(LINK_CHECK_JOB)).filter(Boolean)).toEqual([])
 
-/** A commit of `files` (null deletes) on main of a repository of the fake. */
-async function pushFiles(name: Name, files: Record<string, string | null>): Promise<string> {
+/** A commit of `files` (null deletes, `submodule` is a commit of another repository) on main of a repository of the fake. */
+async function pushFiles(name: Name, files: Record<string, string | null | { submodule: string }>): Promise<string> {
   const jwt = signAppJwt(gh.privateKeyPem, { iss: gh.appId }, Math.floor(Date.now() / 1000))
   const t = await fetch(`${gh.apiUrl}/app/installations/42/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}` } })
   const token = ((await t.json()) as { token: string }).token
@@ -96,7 +98,7 @@ async function pushFiles(name: Name, files: Record<string, string | null>): Prom
   const head = await api('GET', '/branches/main')
   const tree = await api('POST', '/git/trees', {
     base_tree: head.commit.commit.tree.sha,
-    tree: Object.entries(files).map(([path, content]) => (content === null ? { path, mode: '100644', type: 'blob', sha: null } : { path, mode: '100644', type: 'blob', content })),
+    tree: Object.entries(files).map(([path, content]) => (content === null ? { path, mode: '100644', type: 'blob', sha: null } : typeof content === 'object' ? { path, mode: '160000', type: 'commit', sha: content.submodule } : { path, mode: '100644', type: 'blob', content })),
   })
   const commit = await api('POST', '/git/commits', { message: 'a push', tree: tree.sha, parents: [head.commit.sha] })
   await api('PATCH', '/git/refs/heads/main', { sha: commit.sha })
@@ -712,5 +714,145 @@ describe('links that are missing here, looked up in the other repositories', () 
     expect([list.status, 'missingHere' in list.body]).toEqual([200, false])
     flags.stop?.()
     expect(await elsewhere(m)).toMatchObject({ suggestions: 1 })
+  })
+})
+
+describe('RPO-11: links into submodules', () => {
+  const HREF = '../../libs/api/src/api.ts'
+  const coverageOf = async (m: Made) => CodeCoverage.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/code-coverage`)).body)
+  const stored = async (id: string) =>
+    (await w.t.admin`select href, submodule_repository_id as "repositoryId", submodule_path as path, status from spec_document_links where document_id = ${id} order by position`) as Array<{ href: string; repositoryId: string | null; path: string | null; status: string }>
+  let pinned = ''
+
+  beforeAll(async () => {
+    pinned = await pushFiles('api', { 'src/api.ts': 'export const api = 1\n'.repeat(30) })
+    // the API's default branch goes on: what the shop has is the pinned commit
+    await pushFiles('api', { 'src/later.ts': 'later\n' })
+    await pushFiles('docs', {
+      '.gitmodules': '[submodule "api"]\n\tpath = libs/api\n\turl = ../api.git\n[submodule "x"]\n\tpath = libs/x\n\turl = /srv/git/x\n',
+      'libs/api': { submodule: pinned },
+      'libs/x': { submodule: 'a'.repeat(40) },
+    })
+  })
+
+  test('not connected: unchecked, named by the coverage, nothing asked of it; connected: ok and counted there; disconnected: as before', async () => {
+    const m = await aProject(['docs'])
+    const text = `# Shop\n\n[file](${HREF}) [line](${HREF}#L3) [past](${HREF}#L300) [folder](../../libs/api/src) [later](../../libs/api/src/later.ts) [whole](../../libs/api) [x](../../libs/x/a.ts) [own](../../src/docs.ts)\n`
+    const id = await aDesign(m.projectId, text)
+    const asked = requestsTo(/\/repos\/octo-org\/api\//)
+    await runChecks()
+    const before = { [HREF]: 'unchecked', [`${HREF}#L3`]: 'unchecked', [`${HREF}#L300`]: 'unchecked', '../../libs/api/src': 'unchecked', '../../libs/api/src/later.ts': 'unchecked', '../../libs/api': 'ok', '../../libs/x/a.ts': 'unchecked', '../../src/docs.ts': 'ok' }
+    expect(statusesOf(await links(id))).toEqual(before as never)
+    const alone = await coverageOf(m)
+    const named = [
+      { path: 'libs/api', repository: 'octo-org/api', host: null, state: 'not_connected' as const },
+      { path: 'libs/x', repository: null, host: null, state: 'refused' as const },
+    ]
+    expect(alone.repositories.map((r) => [r.fullName, r.submodules])).toEqual([['octo-org/docs', named]])
+    expect(requestsTo(/\/repos\/octo-org\/api\//)).toBe(asked)
+
+    // connected: the links that could not be decided are checked again, in the submodule's repository at the pinned commit
+    m.at.api = await connect(m.projectId, 'api')
+    await runChecks()
+    const now = { ...before, [HREF]: 'ok', [`${HREF}#L3`]: 'ok', [`${HREF}#L300`]: 'missing', '../../libs/api/src': 'ok', '../../libs/api/src/later.ts': 'missing' }
+    expect(statusesOf(await links(id))).toEqual(now as never)
+    expect((await stored(id)).map((l) => [l.href, l.repositoryId, l.path])).toEqual([
+      [HREF, m.at.api, 'src/api.ts'],
+      [`${HREF}#L3`, m.at.api, 'src/api.ts'],
+      [`${HREF}#L300`, null, null],
+      ['../../libs/api/src', m.at.api, 'src'],
+      ['../../libs/api/src/later.ts', null, null],
+      ['../../libs/api', m.at.api, ''],
+      ['../../libs/x/a.ts', null, null],
+      ['../../src/docs.ts', null, null],
+    ])
+    // a new revision with the same links keeps what the check found
+    await write(id, `${text}\nAnd [one more](../../README.md).\n`)
+    expect((await stored(id)).find((l) => l.href === HREF)).toEqual({ href: HREF, repositoryId: m.at.api, path: 'src/api.ts', status: 'ok' })
+    await runChecks()
+
+    const both = await coverageOf(m)
+    const of = (name: Name) => both.repositories.find((r) => r.fullName === full(name))!
+    // the link to the whole folder covers all of the API's files, on its own default branch
+    expect([of('api').covered === of('api').files, of('api').links, of('api').documents]).toEqual([true, 4, 1])
+    expect(of('docs').submodules).toEqual([{ ...named[0]!, state: 'read' }, named[1]!])
+    expect(of('api').submodules).toBeUndefined()
+
+    // whoever looks up a file of the API finds the document, by the API's path or as the shop has it
+    const covering = (repositoryId: string | null, path: string) => inTx(async (tx) => (await linksCovering(tx, { projectId: m.projectId, repositoryId, paths: [path] })).map((l) => [l.target, l.repository ?? null]))
+    expect(await covering(m.at.api!, 'src/api.ts')).toEqual([['src/api.ts', full('api')], ['src/api.ts', full('api')], ['src', full('api')], ['', full('api')]])
+    expect(await covering(m.at.docs!, 'libs/api/src/api.ts')).toEqual([['libs/api/src/api.ts', null], ['libs/api/src/api.ts', null], ['libs/api/src/api.ts', null], ['libs/api/src', null], ['libs/api', null]])
+    expect(await covering(m.at.docs!, 'src/api.ts')).toEqual([])
+    expect((await inTx((tx) => allCodeLinks(tx, { projectId: m.projectId, repositoryId: m.at.api!, limit: 100 }))).map((l) => l.target)).toEqual(['src/api.ts', 'src/api.ts', 'src', ''])
+    expect(await inTx((tx) => documentsWithCodeLinksByRepository(tx, { projectId: m.projectId, kinds: ['system_design'] }))).toEqual([{ repositoryId: git.docs, documents: 1 }, { repositoryId: git.api, documents: 1 }])
+    const drift = (await inTx((tx) => coverageLinksOf(tx, m.projectId, git.api)))!
+    expect(isCovered('src/anything.ts', drift.targets)).toBe(true)
+    expect([...(await inTx((tx) => coverageLinksOf(tx, m.projectId, git.docs)))!.targets].sort()).toEqual(['README.md', 'libs/api/src/api.ts', 'libs/api/src/later.ts', 'libs/x/a.ts', 'src/docs.ts'])
+    // a push to the shop checks them again (it may pin another commit); one to the API changes nothing here
+    expect(await inTx((tx) => documentsLinkingInto(tx, m.projectId, m.at.docs!))).toEqual([id])
+    expect(await inTx((tx) => documentsLinkingInto(tx, m.projectId, m.at.api!))).toEqual([])
+
+    // the shop pins the newer commit
+    const newer = await pushFiles('api', { 'src/api.ts': null })
+    await pushFiles('docs', { 'libs/api': { submodule: newer } })
+    expect(await runLinkRecheck(w.t.db, A, { projectId: m.projectId, repositoryId: m.at.docs!, commit: 'e'.repeat(40) }, new Date(), log.logger)).toBe(1)
+    const compared = requestsTo(/\/compare\//)
+    await runChecks()
+    expect(statusesOf(await links(id))).toMatchObject({ [HREF]: 'missing', '../../libs/api/src/later.ts': 'ok', '../../libs/api/src': 'ok' })
+    // the file went in another repository: the shop's history is not asked, and nobody is told that it was deleted here
+    expect(requestsTo(/\/compare\//)).toBe(compared)
+    expect(SpecCommentThreadList.parse((await w.call(P.viewer, 'GET', `${org()}/documents/${id}/comment-threads`)).body).items).toEqual([])
+    await pushFiles('docs', { 'libs/api': { submodule: pinned } })
+
+    // disconnected: the links are not checked, and nothing counts for a repository that is gone from the project
+    w.clock.now += 61_000
+    expect((await w.call(P.owner, 'DELETE', `${org()}/spec-projects/${m.projectId}/repositories/${m.at.api}`)).status).toBe(204)
+    expect((await stored(id)).filter((l) => l.repositoryId !== null || l.path !== null)).toEqual([])
+    expect((await stored(id)).find((l) => l.href === '../../libs/api/src')!.status).toBe('unchecked')
+  })
+
+  test('the switch off: the link is unchecked, no submodule is named or read; on again it is checked', async () => {
+    const m = await aProject(['docs', 'api'])
+    const id = await aDesign(m.projectId, `# Shop\n\n[file](${HREF}) [whole](../../libs/api)\n`)
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.submodules', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    const off = w.app({ deps: { flags } })
+    const kept = w.deps.flags
+    try {
+      ;(w.deps as { flags: FlagService }).flags = flags
+      await runChecks()
+      // the branch has the folder itself, with or without the switch
+      expect(statusesOf(await links(id))).toEqual({ [HREF]: 'unchecked', '../../libs/api': 'ok' })
+      const read = CodeCoverage.parse((await off.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/code-coverage`)).body)
+      expect(read.repositories.map((r) => [r.fullName, r.submodules, r.covered])).toEqual([[full('docs'), undefined, 0], [full('api'), undefined, 0]])
+    } finally {
+      ;(w.deps as { flags: FlagService }).flags = kept
+      flags.stop?.()
+    }
+    w.clock.now += 61_000
+    expect((await w.call(P.viewer, 'POST', `${org()}/documents/${id}/links/check`)).status).toBe(202)
+    await runChecks()
+    expect(statusesOf(await links(id))).toEqual({ [HREF]: 'ok', '../../libs/api': 'ok' })
+  })
+
+  test("the submodule's repository does not answer: the job tries again, and the link keeps its last status", async () => {
+    const m = await aProject(['docs', 'api'])
+    const id = await aDesign(m.projectId, `# Shop\n\n[file](${HREF}) [own](../../src/docs.ts)\n`)
+    await runChecks()
+    expect(statusesOf(await links(id))).toEqual({ [HREF]: 'ok', '../../src/docs.ts': 'ok' })
+    sharedTrees.clear()
+    gh.fault({ path: /\/repos\/octo-org\/api\//, status: 502, body: { message: 'Bad gateway' } })
+    w.clock.now += 61_000
+    expect((await w.call(P.viewer, 'POST', `${org()}/documents/${id}/links/check`)).status).toBe(202)
+    expect((await run(LINK_CHECK_JOB))[0]).toBeInstanceOf(Error)
+    const failed = await links(id)
+    expect(statusesOf(failed)).toEqual({ [HREF]: 'ok', '../../src/docs.ts': 'ok' })
+    expect(failed.check.error).toBe('github_unavailable')
+    // the coverage says what it knows: the shop's own files, and that the submodule could not be read now
+    const read = await coverageOf(m)
+    expect(read.repositories.map((r) => [r.fullName, r.error, r.submodules?.[0]?.state])).toEqual([[full('docs'), null, 'unavailable'], [full('api'), 'github_unavailable', undefined]])
+    gh.clearFaults()
+    await runChecks()
+    expect((await links(id)).check.error).toBeNull()
   })
 })

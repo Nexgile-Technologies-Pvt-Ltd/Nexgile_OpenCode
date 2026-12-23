@@ -6,7 +6,7 @@
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
 import { fileTypeOf, INDEXED_FILE_MAX_BYTES, METADATA_LABEL, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
-import { ATTRIBUTES_FILE, IGNORE_FILE, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
+import { ATTRIBUTES_FILE, IGNORE_FILE, LFS_LABEL, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
 import { codeSpan } from './code-span.ts'
 
 /** Rows named in the text (the structured result has every one). */
@@ -56,6 +56,8 @@ function rowText(row: LeftOutRow): string {
     case 'lock_file':
       return row.files === 1 ? 'lock file' : 'lock files'
     case 'too_large':
+      // RPO-11: what is in the repository is a pointer of three lines
+      if (row.label === LFS_LABEL) return `kept in Git LFS: large ${row.files === 1 ? 'file' : 'files'}, not read (fetch_large_file gets one, where that tool is offered)`
       return `over the size limit (${SOURCE_FILE_MAX_BYTES / 1024 ** 2} MB for source code, ${INDEXED_FILE_MAX_BYTES / 1024} KB for other files)`
     case 'over_limit':
       return 'more than there is room for'

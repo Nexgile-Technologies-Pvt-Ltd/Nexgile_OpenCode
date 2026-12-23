@@ -691,6 +691,10 @@
  * and their undo, the steps that are over, a feature's own states) and the search's place add 6,108 bytes minified and
  * 1,398 gzip (709,865 and 165,528 on Linux before them, with RPO-7.1; 715,973 and 166,926 with them). The budget is now 702
  * KB minified and 164 KB gzip (696 and 162 before).
+ *
+ * RPO-11 (2026-12-23): the submodules of a repository in two answers, the switch and the report of pointers add 498 bytes
+ * minified and 181 gzip (715,973 and 166,926 on Linux before them, with RPL-7; 716,471 and 167,107 with them), within the
+ * 702 KB minified and 164 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

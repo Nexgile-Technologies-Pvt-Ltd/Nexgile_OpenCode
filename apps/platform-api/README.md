@@ -1511,6 +1511,15 @@ all under `/api/v1/orgs/:orgId`):
   that is not GitHub's, and every one `paused` while `specs.repo_sync` is off (no GitHub call, and the route still
   answers 200). The Design page's panel and MCP's `get_code_coverage` answer the same `projectCoverage`; logs
   `specs.coverage.repository_failed` (connection, error, GitHub's status), never a path.
+- **Submodules** (RPO-11, `design-docs/submodules.ts`; kill switch `specs.submodules`): `submodulesOf` reads the tree's submodule
+  entries and `.gitmodules` at the commit, places each (`locateSubmodule` of `@nexgile/shared/codebase-index/git-pointers`: a
+  connection of the project, or why it is none) and goes on in a connected one at the pinned commit, three levels down and 100 in all. The link
+  check looks a link's path up there (`linksIntoSubmodules`) and writes `submodule_repository_id` and `submodule_path` of
+  `spec_document_links`; every reader of links takes the pair where it is set (`linkFileRepositorySql`, `linkFilePathSql`;
+  `''` is the whole repository), so the coverage, the drift checks, a rule's evidence and the linked documents count the file for
+  its own repository. Connecting a repository checks documents with undecided links again, disconnecting it clears the pair. The
+  coverage names the submodules of each repository (`submodules`). No request goes to a repository that is not connected. Logs
+  `specs.submodules.unavailable` and `specs.coverage.submodules_failed` (connection, error, status), never a path.
 - **Path picker.** The tree of the link checks, searched with `fuzzyFilter` (`@nexgile/shared/search`): a name that
   starts with the query's last word first, then the shorter name, then the fuzzy rank; the branch head is asked at
   most every 30 seconds per repository. `q` is 1 to 200 characters (400 otherwise); a repository not connected to the

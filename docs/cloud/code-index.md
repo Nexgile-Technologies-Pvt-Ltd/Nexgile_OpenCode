@@ -54,13 +54,13 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
 | `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
 | `lock_file` | a package manager's lock file |
-| `too_large` | source code, a database's files, page templates and the metadata of Salesforce over 4 MB; every other file over 512 KB ([large files](#large-files)) |
+| `too_large` | source code, a database's files, page templates and the metadata of Salesforce over 4 MB; every other file over 512 KB ([large files](#large-files)); a file of which Git holds only the pointer, under the label `Git LFS` ([below](#files-kept-in-git-lfs)) |
 | `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`); metadata of Salesforce that holds no rule, under the label `metadata` ([below](#sap-and-salesforce-the-rules-in-the-configuration)) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |
 | `over_limit` | more than the index has room for ([large repositories](#large-repositories)) |
 
 The first reason that holds counts, in the order folder, name, type, size, so the numbers of a repository add up to its
-files. Symbolic links and submodules are no files. The runner counts them from Git's own list of the commit after each
+files. Symbolic links are no files, and a submodule is another repository ([below](#submodules)). The runner counts them from Git's own list of the commit after each
 refresh, and the status has them as `leftOut`: `files`, and `groups` with a `reason`, a `label` (an extension or a
 folder) and `files`, the most first, at most 40 rows; what does not fit is added up per reason (`label` null). Only
 numbers, extensions and folder names leave the runner, never a file's path. `leftOut` is null until a runner that
@@ -85,6 +85,53 @@ metadata, where one file can hold an object with all its rules, is read up to 4 
 Measured on 2026-12-22 on one CPU with ten made-up files of 4 MB each (`very-large-files-memory.ts`): Java 1.8 s, PL/SQL
 3.3 s and Visual Basic 13.7 s, whose reader joins lines and tracks its blocks. The memory held afterwards grew by 24 MB,
 22 MB and 19 MB. A test holds it under 100 MB.
+
+### Submodules
+
+A submodule is a commit of another repository at a folder of this one. A clone leaves that folder empty, and an agent that
+finds it empty says that the product has no such part. So the checkouts of a cloud workspace have the submodules' files, and
+whatever is not read is named (RPO-11).
+
+- **Read** is a submodule whose repository is connected to the workspace too: for an agent's workspace, to the project. The
+  runner checks it out at the pinned commit, after each fetch of the checkout and in each thread's worktree, and follows
+  submodules of submodules three levels down. The first 100 of a repository are read or named (`SUBMODULE_LIMITS`).
+- **Its files belong to its own repository.** The index of a repository holds its own files; a submodule's are in the index
+  of the repository that it is, so nothing is indexed or counted twice. `#codebase` in a session reads the session's folder on the
+  disk, submodules included. Links to a file in a submodule count for its repository as well
+  ([design documents](../specs/design-documents.md#links-into-submodules)).
+- **Not read** has one of these states in the status (`submodules`: `path`, `repository`, `host`, `state`):
+
+| `state` | what it means |
+|---|---|
+| `not_connected` | its repository is on the same host and nobody connected it; also when it was renamed and `.gitmodules` still has the old name |
+| `other_host` | it is on another Git host |
+| `refused` | the address in `.gitmodules` is no repository that can be connected: a path, a command, another protocol |
+| `no_address` | `.gitmodules` does not name the folder |
+| `too_deep` | it is more than three levels down |
+| `commit_missing` | the repository no longer has the commit |
+| `unavailable` | it could not be fetched this time: the token was refused, the host did not answer, or the disk is nearly full |
+
+The Code index dialog and the Design page list them, and `get_code_index_status`, `get_code_coverage` and the instructions
+of a chat and of an agent job name them, so that no answer calls such a folder empty.
+
+**`.gitmodules` is text that whoever can push wrote.** `git submodule` is never run on it. The runner reads which repository
+an address means, and fetches only from the clone address of a connected repository, with that connection's own token. A
+user or a password in an address is dropped. An address of SSH only names the repository, which is fetched over HTTPS like every
+other. How: [the runner's README](../../apps/cloud-runner/README.md#submodules-and-large-files).
+
+### Files kept in Git LFS
+
+Of a file kept in Git LFS, Git holds a pointer of three lines. The index reads no pointer: it counts the file under
+`too_large` with the label `Git LFS`, so the status says "12 large files kept in Git LFS, not read" (RPO-11). The code coverage
+knows them from `filter=lfs` in `.gitattributes`, or once a workspace has seen the pointer.
+
+In a cloud workspace the agent can fetch one such file when it needs it, with its tool `fetch_large_file`: source and documents
+by their name, up to 50 MB (`LARGE_FILE_MAX_BYTES`). The content comes from the large file storage of the repository's own
+host with the connection's token, and is kept only when its size and its checksum are the pointer's. The file stays in that folder
+and Git goes on seeing the pointer, so nothing of it is committed. Pictures, archives and other types are refused, with the reason.
+
+**The switch.** While `specs.submodules` is off, submodules stay as empty folders, no large file is fetched, and no submodule
+is named ([kill switches](../runbooks/kill-switches.md#specssubmodules)). Pointers are still counted as large files.
 
 ### Character sets
 

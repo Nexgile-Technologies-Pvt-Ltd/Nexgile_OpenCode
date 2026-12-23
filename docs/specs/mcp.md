@@ -772,7 +772,8 @@ page's note away; else null), `documents` (the documents
 whose links cover at least one file), `links`, `folders` (two levels, each with `path`, `depth`, `files` and `covered`;
 at most 500), `uncovered` (the folders with nothing covered, by name; at most 200), `truncated`, `partlyIndexed` (RPO-6:
 how much of a large repository the code search holds: `files`, `total` and `areas`, as `get_code_index_status` has them;
-null when it holds all) and `error`), `totals`
+null when it holds all), `submodules` (RPO-11: the folders that are other repositories, each with `path`, `repository`, `host` and
+`state`, `read` or why it is not; absent when there is none) and `error`), `totals`
 (`files`, `covered`, `documents`), `paused` and the page's `url`; the text answer lists the same ("412 files are not counted: 300 `.xyz` (unknown type), …",
 with a warning when many are of unknown type, and the types the code graph reads named as such), folders as code
 spans, and ends with the page's address (BRN-2.2: a reverse engineering report quotes it; a model that saw none made one
@@ -811,7 +812,8 @@ now), `filesIndexed`, `filesTotal` (RPO-6:
 the files it would hold with room for all; null when the runner did not say), `truncated` (not all of them are indexed),
 `areas` (the folders that come first, each with its `files`, how many are `indexed`, and `open` for one a run works on;
 the text says "42,000 of 90,000 files indexed", names them, and says that the search does not find the rest), `leftOut` (CIX-1: the files the index did not take, by reason, as `get_code_coverage` has
-them; null until the runner counted them), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
+them; null until the runner counted them), `submodules` (RPO-11: as `get_code_coverage` has them; the text names each one that is
+not read and says that its folder is not empty in the product), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
 and a fixed `message`) and `indexedAt`; then `ready` (at least one repository is connected and every one is not removed, and `ready` or opened on
 demand), `paused` and `cached`. While the agent workspace runs, the states are asked of its runner, as the
 Code index status route does; otherwise, or when the runner does not answer within 5 seconds, they are the last ones
@@ -1775,6 +1777,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (TRC-3):** `search_knowledge` leaves out files that were withdrawn (their original was archived or deleted, or a person
   said that they no longer apply), answers how many in `withdrawnLeftOut`, and takes `includeWithdrawn`; a hit in one has `withdrawn` (`at`,
   `reason`). `read_knowledge_file` answers `withdrawn` too, and a source in `read_spec_document`'s `changedSources` may have it.
+- **2026-12 (RPO-11):** each repository of `get_code_coverage` and `get_code_index_status` has `submodules` when it has any,
+  with why one is not read, and `leftOut` counts files kept in Git LFS as `too_large` with the label `Git LFS`.
 - **2026-12 (RPO-8):** `get_code_coverage` answers `newCode`: the folders that pushes added and that no document links yet.
   `propose_document` may be an automation's tool, as **Confirm** or **Deny** only: the call a person approves makes the
   system design document and answers `document` (its id, name, address, and how many suggestions hold the text) with

@@ -4,10 +4,11 @@
  * paused; no repository.
  */
 import { describe, expect, test } from 'bun:test'
-import type { CodeCoverage, RepositoryCoverage } from '@nexgile/platform-client'
+import { REPOSITORY_SUBMODULE_STATES, type CodeCoverage, type RepositoryCoverage } from '@nexgile/platform-client'
 import { render } from '../../__tests__/fixtures'
-import { codeAreasPath, codeFoldersPath } from '../../paths'
-import { CodeCoverageView, COVERAGE_ERROR_KEYS } from '../CodeCoveragePanel'
+import { SUBMODULE_REASON_KEYS, SUBMODULE_ROWS } from '../../code/Submodules'
+import { codeAreasPath, codeFoldersPath, projectSettingsPath } from '../../paths'
+import { CodeCoverageView, COVERAGE_ERROR_KEYS, type NoteActions } from '../CodeCoveragePanel'
 
 const REPO: RepositoryCoverage = {
   repositoryId: '01900000-0000-7000-8000-000000000001',
@@ -33,8 +34,10 @@ const REPO: RepositoryCoverage = {
   partlyIndexed: null,
   error: null,
 }
-const view = (coverage: Partial<CodeCoverage>) =>
-  render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: [REPO], totals: { files: 1234, covered: 456, documents: 3 }, paused: false, ...coverage }} readLeftOut={() => Promise.reject(new Error('not read in this test'))} />)
+/** What the page passes for whoever may change the project's settings. */
+const NOTE: NoteActions = { href: codeFoldersPath('acme', 'NEX'), areasHref: codeAreasPath('acme', 'NEX'), repositoriesHref: projectSettingsPath('acme', 'NEX', 'repositories'), dismiss: () => Promise.resolve() }
+const view = (coverage: Partial<CodeCoverage>, role = { canConnect: false }) =>
+  render(<CodeCoverageView orgSlug="acme" projectKey="NEX" note={role.canConnect ? NOTE : null} coverage={{ repositories: [REPO], totals: { files: 1234, covered: 456, documents: 3 }, paused: false, ...coverage }} readLeftOut={() => Promise.reject(new Error('not read in this test'))} />)
 
 describe('the Code coverage panel', () => {
   test("a repository's counts with the percentage rounded down, its folders and the uncovered ones by name", () => {
@@ -72,8 +75,7 @@ describe('the Code coverage panel', () => {
     const root = view(part({ files: 20_000, total: 90_000, areas: [] }))
     expect(root).toContain('The code search has 20,000 of 90,000 files: those nearest the root of the repository.')
     expect(root).toContain('An admin of this project can choose the folders that come first.')
-    const note = { href: codeFoldersPath('acme', 'NEX'), areasHref: codeAreasPath('acme', 'NEX'), dismiss: () => Promise.resolve() }
-    const admin = render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: part({ files: 20_000, total: null, areas: [] }).repositories, totals: { files: 1234, covered: 456, documents: 3 }, paused: false }} readLeftOut={() => Promise.reject(new Error('not read'))} note={note} />)
+    const admin = render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: part({ files: 20_000, total: null, areas: [] }).repositories, totals: { files: 1234, covered: 456, documents: 3 }, paused: false }} readLeftOut={() => Promise.reject(new Error('not read'))} note={NOTE} />)
     expect(admin).toContain('The code search does not have all files. It has 20,000, those nearest the root of the repository.')
     expect(admin).toContain('href="/o/acme/specs/NEX/settings/repositories#code-areas"')
     expect(admin).not.toContain('An admin of this project can choose')
@@ -86,8 +88,7 @@ describe('the Code coverage panel', () => {
     expect(reader).toContain('data-coverage-newly-left-out="3/15000"')
     expect(reader).toContain('3 folders are no longer counted: copied libraries and generated files are not this repository&#x27;s own code, so its figure has changed. An admin of this project can change that in its settings.')
     expect(reader).not.toContain('data-coverage-note-dismiss')
-    const note = { href: codeFoldersPath('acme', 'NEX'), areasHref: codeAreasPath('acme', 'NEX'), dismiss: () => Promise.resolve() }
-    const admin = render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: [{ ...REPO, newlyLeftOut: { folders: 1, files: 9 } }], totals: { files: 1234, covered: 456, documents: 3 }, paused: false }} readLeftOut={() => Promise.reject(new Error('not read'))} note={note} />)
+    const admin = render(<CodeCoverageView orgSlug="acme" projectKey="NEX" coverage={{ repositories: [{ ...REPO, newlyLeftOut: { folders: 1, files: 9 } }], totals: { files: 1234, covered: 456, documents: 3 }, paused: false }} readLeftOut={() => Promise.reject(new Error('not read'))} note={NOTE} />)
     expect(admin).toContain('1 folder is no longer counted')
     expect(admin).toContain('href="/o/acme/specs/NEX/settings/repositories#code-folders"')
     expect(admin).toContain('aria-label="Got it: hide the note about acme/shop"')
@@ -171,6 +172,61 @@ describe('the Code coverage panel', () => {
     expect(html).toContain('40 .xyz (unknown type)')
     expect(html).not.toContain('%')
     expect(html).not.toContain('data-coverage-folders')
+  })
+
+  describe('submodules (RPO-11)', () => {
+    const submodules: RepositoryCoverage['submodules'] = [
+      { path: 'libs/core', repository: 'acme/core', host: null, state: 'not_connected' },
+      { path: 'libs/<b>x', repository: null, host: null, state: 'refused' },
+      { path: 'libs/tool', repository: 'other/tool', host: 'git.example.test', state: 'other_host' },
+      { path: 'libs/api', repository: 'acme/api', host: null, state: 'read' },
+    ]
+    const asRole = (role: { canConnect: boolean }, list = submodules) => view({ repositories: [{ ...REPO, submodules: list }] }, role)
+
+    test('each that is not read, with its folder, its repository and why; Connect only for whoever may connect', () => {
+      const html = asRole({ canConnect: true })
+      expect(html).toContain('data-submodules="3/4"')
+      expect(html).toContain('3 submodules are not read. Their code is in other repositories, and nothing here counts it.')
+      expect(html).toContain('acme/core is not connected.')
+      expect(html).toContain('git.example.test/other/tool is on another Git host.')
+      expect(html).toContain('its address in .gitmodules is not a repository that can be connected.')
+      expect(html).toContain('1 submodule is read. Its files count in its own repository.')
+      // a folder's name is text
+      expect(html).toContain('libs/&lt;b&gt;x')
+      expect(html).not.toContain('<b>x')
+      // Connect stands beside the one that a connection helps, and goes to the setting
+      expect(html.match(/aria-label="Connect [^"]*"/g)).toEqual(['aria-label="Connect acme/core"'])
+      expect(html).toContain('href="/o/acme/specs/NEX/settings/repositories"')
+      expect(html).not.toContain('A project admin can connect')
+    })
+
+    test('for everyone else no button, but who can do it; nothing about that when a connection would not help', () => {
+      const html = asRole({ canConnect: false })
+      expect(html).toContain('acme/core is not connected.')
+      expect(html).not.toContain('Connect acme/core')
+      expect(html).toContain('A project admin can connect a repository.')
+      expect(asRole({ canConnect: false }, submodules!.slice(1))).not.toContain('A project admin can connect')
+    })
+
+    test('all read, many, and none', () => {
+      const all = asRole({ canConnect: true }, [submodules![3]!])
+      expect(all).toContain('data-submodules="0/1"')
+      expect(all).not.toContain('not read')
+      const many = asRole({ canConnect: true }, Array.from({ length: SUBMODULE_ROWS + 2 }, (_, i) => ({ ...submodules![0]!, path: `libs/m${i}` })))
+      expect(many.match(/data-submodule="/g)).toHaveLength(SUBMODULE_ROWS)
+      expect(many).toContain('Show 2 more submodules')
+      for (const html of [view({}), asRole({ canConnect: true }, [])]) expect(html).not.toContain('data-submodules')
+    })
+
+    test('every state has its words', () => {
+      const { read: _, ...unread } = Object.fromEntries(REPOSITORY_SUBMODULE_STATES.map((s) => [s, true]))
+      expect(Object.keys(SUBMODULE_REASON_KEYS).sort()).toEqual(Object.keys(unread).sort())
+      for (const state of Object.keys(SUBMODULE_REASON_KEYS) as Array<keyof typeof SUBMODULE_REASON_KEYS>) {
+        const html = asRole({ canConnect: true }, [{ path: 'libs/core', repository: 'acme/core', host: null, state }])
+        expect(html).not.toContain('{{')
+        expect(html).not.toContain('specs.submodules')
+      }
+    })
   })
 
   test('a repository with no code, paused, and no repository', () => {

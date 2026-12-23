@@ -29,6 +29,7 @@ import {
   type SpecAgentCheckoutError,
   type SpecAgentCheckoutRequest,
 } from '@nexgile/shared/specs'
+import { fillWorktreeSubmodules } from '../coding-repos/worktree-submodules.ts'
 import type { CodeIndexGit } from './repo-code-indexes.ts'
 
 /** The folder of the jobs' worktrees, inside the workspace root (beside the checkouts, never inside one). */
@@ -247,5 +248,6 @@ export async function prepareAgentJobCheckout(
   }
   const added = await deps.git(['-C', repo, 'worktree', 'add', '--detach', '--force', '--', path, commit], { timeoutMs: WORKTREE_TIMEOUT_MS })
   if (added.code !== 0 || !existsSync(path)) return fail('fetch_failed', added.timedOut ? 'worktree_timeout' : 'worktree')
+  await fillWorktreeSubmodules(path)
   return { ok: true, path, repositoryPath: repo, commit, ...(diffStat !== undefined ? { diffStat } : {}) }
 }

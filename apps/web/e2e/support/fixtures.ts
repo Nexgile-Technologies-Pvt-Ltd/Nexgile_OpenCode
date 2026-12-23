@@ -98,9 +98,10 @@ export interface FakeGithubHelpers {
   /**
    * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text),
    * commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With
-   * `replace` (BRN-1), the commit removes every file of the branch first, so it holds `files` alone.
+   * `replace` (BRN-1), the commit removes every file of the branch first, so it holds `files` alone. `submodules`
+   * (RPO-11): folder → the commit of another repository that it is; `.gitmodules` is one of `files`.
    */
-  pushCommit(repo: string, files: Record<string, string | Uint8Array>, message: string, options?: { replace?: boolean }): Promise<string>
+  pushCommit(repo: string, files: Record<string, string | Uint8Array>, message: string, options?: { replace?: boolean; submodules?: Record<string, string> }): Promise<string>
   /**
    * WEB-04 step 10: installs the fake App on a new GitHub account for `org` through PLT-05's real flow, as the
    * organisation's owner: `git.install`, the fake install page's Install (copies of the chosen fixture repositories,
@@ -307,9 +308,11 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
       remote.username = 'x-access-token'
       remote.password = token
+      // A machine with Git LFS would turn files that `.gitattributes` names into its pointers and send their content
+      const NO_LFS = ['clean', 'smudge', 'process'].flatMap(name => ['-c', `filter.lfs.${name}=`]).concat('-c', 'filter.lfs.required=false', '-c', 'core.hooksPath=/dev/null')
       // git tidies up in the background after a commit of many files, and would still write while the folder is deleted
       const git = (...args: string[]): string => {
-        const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
+        const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...NO_LFS, ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
         // The token is in the remote's address: never in an error
         if (run.status !== 0) throw new Error(`git ${args[0]} in a clone of ${repo} failed: ${`${run.stderr ?? ''}${run.error?.message ?? ''}`.replaceAll(token, '<token>').slice(0, 500)}`)
         return run.stdout.trim()
@@ -322,6 +325,7 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
           writeFileSync(join(dir, path), text)
         }
         git('add', '-A')
+        for (const [path, commit] of Object.entries(options.submodules ?? {})) git('update-index', '--add', '--cacheinfo', `160000,${commit},${path}`)
         git('commit', '--quiet', '-m', message)
         git('push', '--quiet', 'origin', 'HEAD')
         return git('rev-parse', 'HEAD')
