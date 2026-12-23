@@ -4,19 +4,25 @@
  *
  * The file is read twice: `check` says what it holds and stores nothing, `create` and `importAgain` read it once more with
  * what the person chose, and refuse what may not be stored whatever was chosen (`privacy.ts`). The file is not kept.
+ *
+ * A list of feature flags (DBR-5) goes the same way: `flags-file.ts` makes the five columns of one out of its file, and
+ * `flags.ts` says what its rows mean.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
   CONFIG_TABLE_LIMITS,
   type CheckConfigTableBody,
   type CheckedConfigTable,
+  type CheckedFlags,
   type ConfigTable,
   type ConfigTableDetail,
   type ConfigTableImported,
+  type ConfigTableKind,
   type CreateConfigTableBody,
   type ImportConfigTableBody,
   type RequirementSourceProblem,
 } from '@nexgile/platform-client'
+import { FLAG_COLUMNS } from '@nexgile/spec-model/feature-flags'
 import { ApiError } from '../../http/errors.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
@@ -25,8 +31,10 @@ import { tellOfChanges } from '../source-changes/tell.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { columnAt, differenceOf, guessKey, keyProblem, rowOf, type TableContent } from './compare.ts'
 import { ConfigTableRefused, foldName, readTableFile, type ReadTable } from './file.ts'
-import { judgeFile, type JudgedFile } from './privacy.ts'
-import { cellOf, contentOf, findTable, followSources, importsOf, rowsPage, tableJson, tablesNamed, tablesOf, writeImport, type NamedCell, type TableRow } from './store.ts'
+import { judgeFile, judgeFlags, type JudgedFile } from './privacy.ts'
+import { readFlagFile } from './flags-file.ts'
+import { flagDifference, sameSinceOf } from './flags.ts'
+import { cellOf, contentOf, findTable, followSources, importsOf, rowsPage, tableJson, tablesNamed, tablesOf, textArray, writeImport, type NamedCell, type TableRow } from './store.ts'
 
 /** The kill switch: nothing is imported, read or named, and no change of a cell is shown; what is stored stays. */
 export const CONFIG_TABLES_FLAG = 'specs.config_tables'
@@ -43,9 +51,22 @@ export interface ConfigTablesEnv {
 
 const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
 
-async function read(tx: OrgTx, file: { content: string }, sheet: string | undefined): Promise<{ table: ReadTable; judged: JudgedFile }> {
-  const table = readTableFile(Buffer.from(file.content, 'base64'), sheet)
-  return { table, judged: judgeFile(table, personalDataOn(tx.orgId) ? await personalDataPolicy(tx) : null) }
+/** The columns of a list of flags that hold our own words. */
+const OWN_WORDS = new Set<string>([FLAG_COLUMNS[2], FLAG_COLUMNS[3]])
+
+/** `flags`: the file is a list of flags (DBR-5), and becomes the five columns of one. */
+async function read(tx: OrgTx, body: { file: { content: string }; sheet?: string | undefined }, flags: { environment?: string | undefined; now: Date } | null): Promise<{ table: ReadTable; judged: JudgedFile; facts: CheckedFlags | null }> {
+  const bytes = Buffer.from(body.file.content, 'base64')
+  const policy = personalDataOn(tx.orgId) ? await personalDataPolicy(tx) : null
+  if (!flags) {
+    const table = readTableFile(bytes, body.sheet)
+    return { table, judged: judgeFile(table, policy), facts: null }
+  }
+  const { table, facts } = readFlagFile(bytes, { sheet: body.sheet, ...flags })
+  const judged = judgeFlags(table, policy, OWN_WORDS)
+  const names = [0, 1].filter((at) => judged.columns[at]!.found).map((at) => table.columns[at]!)
+  if (names.length > 0) throw new ConfigTableRefused('must_leave_out', { columns: names })
+  return { table, judged, facts }
 }
 
 export async function requireTable(tx: OrgTx, projectId: string, id: string, lock = false): Promise<TableRow> {
@@ -54,10 +75,18 @@ export async function requireTable(tx: OrgTx, projectId: string, id: string, loc
   return table
 }
 
+/** A list of feature flags (DBR-5); 409 `not_flags` for a table of settings. */
+export async function requireFlags(tx: OrgTx, projectId: string, id: string): Promise<TableRow> {
+  const table = await requireTable(tx, projectId, id)
+  if (table.kind !== 'flags') throw conflict('not_flags', 'This table holds settings, not feature flags.')
+  return table
+}
+
 /** What the file holds, and what would be left out of it. Nothing is stored. */
-export async function check(tx: OrgTx, projectId: string, body: CheckConfigTableBody): Promise<CheckedConfigTable> {
+export async function check(tx: OrgTx, projectId: string, body: CheckConfigTableBody, now: Date): Promise<CheckedConfigTable> {
   const before = body.tableId ? await requireTable(tx, projectId, body.tableId) : null
-  const { table, judged } = await read(tx, body.file, body.sheet)
+  const isFlags = before ? before.kind === 'flags' : body.flags !== undefined
+  const { table, judged, facts } = await read(tx, body, isFlags ? { ...body.flags, now } : null)
   const names = (list: readonly string[] | undefined) => new Set((list ?? []).map(foldName))
   const wasLeftOut = names(before?.leftOut)
   const wasKept = names(before?.kept)
@@ -67,7 +96,7 @@ export async function check(tx: OrgTx, projectId: string, body: CheckConfigTable
   })
   const stay = table.columns.flatMap((_, at) => (leave[at] ? [] : [at]))
   const cells = table.rows.map((_, row) => table.columns.map((_, column) => judged.cell(row, column)))
-  const key = before ? before.key.map((name) => columnAt(table.columns, name)).filter((at) => at >= 0) : guessKey(table.columns, cells, stay)
+  const key = isFlags ? [0, 1] : before ? before.key.map((name) => columnAt(table.columns, name)).filter((at) => at >= 0) : guessKey(table.columns, cells, stay)
   return {
     sheets: table.sheets,
     sheet: table.sheet,
@@ -81,18 +110,25 @@ export async function check(tx: OrgTx, projectId: string, body: CheckConfigTable
     })),
     key: key.map((at) => table.columns[at]!),
     hidden: judged.hidden(stay),
+    // what was chosen before is chosen again, as far as the file has it
+    flags: facts && { ...facts, live: before ? before.live.map((name) => sameName(facts.environments, name) ?? '').filter((name) => name !== '') : facts.live },
   }
 }
 
+const sameName = (names: readonly string[], name: string): string | undefined => names.find((n) => n === name) ?? names.find((n) => foldName(n) === foldName(name))
+
 interface Chosen {
   content: TableContent
+  /** Of a list of flags: the environments that customers use, as the file writes them. */
+  live: string[]
   leftOut: string[]
   kept: string[]
 }
 
 /** The file with what the person chose: only what may be stored, or `ConfigTableRefused`. `keptBefore`: columns somebody gave a reason for already. */
-async function choose(tx: OrgTx, body: { file: { content: string }; sheet?: string | undefined; leaveOut?: readonly string[] | undefined; keepReason?: string | undefined }, key: readonly string[], keptBefore: readonly string[]): Promise<Chosen> {
-  const { table, judged } = await read(tx, body.file, body.sheet)
+async function choose(tx: OrgTx, body: ChoiceBody, isFlags: boolean, key: readonly string[], keptBefore: readonly string[], now: Date): Promise<Chosen> {
+  const { table, judged, facts } = await read(tx, body, isFlags ? { environment: body.flags?.environment, now } : null)
+  const live = facts ? liveOf(table, facts, body) : []
   const left = new Set(
     (body.leaveOut ?? []).map((name) => {
       const at = columnAt(table.columns, name)
@@ -100,6 +136,8 @@ async function choose(tx: OrgTx, body: { file: { content: string }; sheet?: stri
       return at
     }),
   )
+  // without its state a flag says nothing
+  if (isFlags && left.has(FLAG_COLUMNS.indexOf('state'))) throw new ConfigTableRefused('flags_no_state')
   const stay = table.columns.flatMap((_, at) => (left.has(at) ? [] : [at]))
   const nameOf = (at: number) => table.columns[at]!
   const found = stay.filter((at) => judged.columns[at]!.found)
@@ -122,7 +160,30 @@ async function choose(tx: OrgTx, body: { file: { content: string }; sheet?: stri
   let chars = 0
   for (const row of rows) for (const cell of row) chars += cell.length
   if (chars > L.tableChars) throw new ConfigTableRefused('too_large')
-  return { content: { columns: stay.map(nameOf), key: keyAt.map(nameOf), rows }, leftOut: [...left].sort((a, b) => a - b).map(nameOf), kept: found.map(nameOf) }
+  return { live, content: { columns: stay.map(nameOf), key: keyAt.map(nameOf), rows }, leftOut: [...left].sort((a, b) => a - b).map(nameOf), kept: found.map(nameOf) }
+}
+
+interface ChoiceBody {
+  file: { content: string }
+  sheet?: string | undefined
+  leaveOut?: readonly string[] | undefined
+  keepReason?: string | undefined
+  takenOn: string
+  flags?: { environment?: string | undefined; live: readonly string[] } | undefined
+}
+
+/** The environments that customers use, checked against the file, with what else a list of flags needs. */
+function liveOf(table: ReadTable, facts: CheckedFlags, body: ChoiceBody): string[] {
+  if (facts.needsEnvironment && !body.flags?.environment) throw new ConfigTableRefused('flags_which_environment')
+  const environments = [...new Set(table.rows.map((row) => row.cells[1]!))]
+  const live = [...new Set((body.flags?.live ?? []).map((name) => sameName(environments, name.trim()) ?? name))]
+  if (live.length === 0) throw new ConfigTableRefused('flags_live')
+  const missing = live.find((name) => !environments.includes(name))
+  if (missing !== undefined) throw new ConfigTableRefused('flags_live', { column: missing })
+  // a flag that was changed after the export: the day of the export is not right
+  const latest = table.rows.reduce((day, row) => (row.cells[3]! > day ? row.cells[3]! : day), '')
+  if (latest > new Date(Date.parse(body.takenOn) + DAY_MS).toISOString().slice(0, 10)) throw new ConfigTableRefused('flags_since', { takenOn: latest })
+  return live
 }
 
 /** Today where the day begins first: the person's day may be ahead of the server's. */
@@ -136,10 +197,12 @@ interface Written {
   sourcesChanged: number
 }
 
-async function write(tx: OrgTx, env: ConfigTablesEnv, actor: SpecsChangeActor, projectId: string, table: { id: string; version: number }, chosen: Chosen, body: { takenOn: string; keepReason?: string | undefined }, was: { content: TableContent; keepReason: string | null } | null, now: Date): Promise<Written> {
-  const difference = was && differenceOf(was.content, chosen.content)
+async function write(tx: OrgTx, env: ConfigTablesEnv, actor: SpecsChangeActor, projectId: string, table: { id: string; version: number; kind: ConfigTableKind }, chosen: Chosen, body: { takenOn: string; keepReason?: string | undefined }, was: { content: TableContent; keepReason: string | null } | null, now: Date): Promise<Written> {
+  const isFlags = table.kind === 'flags'
+  const difference = was && (isFlags ? flagDifference(was.content, chosen.content) : differenceOf(was.content, chosen.content))
+  const sameSince = isFlags ? await sameSinceOf(tx, table.id, was?.content ?? null, chosen.content, body.takenOn) : undefined
   const keepReason = chosen.kept.length > 0 ? (body.keepReason ?? was?.keepReason ?? null) : null
-  await writeImport(tx, table.id, table.version, { ...chosen, keepReason, takenOn: body.takenOn, userId: actor.userId }, difference, now)
+  await writeImport(tx, table.id, table.version, { ...chosen, sameSince, keepReason, takenOn: body.takenOn, userId: actor.userId }, difference, now)
   // also for a table that was taken off the project before: sources that name a cell of it are followed again
   const sourcesChanged = await followSources(tx, { id: table.id, takenOn: body.takenOn, version: table.version }, chosen.content, now)
   await recordSpecsEvent(tx, env.events, {
@@ -157,7 +220,8 @@ export async function create(tx: OrgTx, env: ConfigTablesEnv, actor: SpecsChange
   const now = new Date(env.now())
   const system = body.system ?? null
   checkDay(body.takenOn, now, null)
-  const chosen = await choose(tx, body, body.key, [])
+  const kind: ConfigTableKind = body.flags ? 'flags' : 'settings'
+  const chosen = await choose(tx, body, body.flags !== undefined, body.flags ? FLAG_COLUMNS.slice(0, 2) : body.key, [], now)
   // one at a time in a project, so that the limit and the name hold
   await tx.named('specs.config_tables.create_lock')`select 1 from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for no key update`
   const there = await findTable(tx, projectId, { name: body.name, system }, { removed: true, lock: true })
@@ -166,15 +230,15 @@ export async function create(tx: OrgTx, env: ConfigTablesEnv, actor: SpecsChange
     env.onLimit?.('config_tables_per_project')
     throw new ApiError('limit_reached', `A project has at most ${L.perProject} configuration tables.`, { details: { limit: 'config_tables_per_project', max: L.perProject } })
   }
-  const table = { id: there?.id ?? Bun.randomUUIDv7(), version: (there?.version ?? 0) + 1 }
+  const table = { id: there?.id ?? Bun.randomUUIDv7(), version: (there?.version ?? 0) + 1, kind }
   if (there) {
     await tx.named('specs.config_tables.again')`
-      update config_tables set name = ${body.name}, system = ${system}, key_columns = (select array_agg(k order by n) from jsonb_array_elements_text(${JSON.stringify(chosen.content.key)}::text::jsonb) with ordinality x(k, n)), version = ${table.version}, removed_at = null, updated_at = ${now}
+      update config_tables set name = ${body.name}, system = ${system}, kind = ${kind}, live_environments = ${textArray(chosen.live)}::text[], key_columns = (select array_agg(k order by n) from jsonb_array_elements_text(${JSON.stringify(chosen.content.key)}::text::jsonb) with ordinality x(k, n)), version = ${table.version}, removed_at = null, updated_at = ${now}
       where org_id = ${tx.orgId} and id = ${table.id}`
   } else {
     await tx.named('specs.config_tables.new')`
-      insert into config_tables (id, org_id, project_id, name, system, key_columns, version, created_at, updated_at)
-      values (${table.id}, ${tx.orgId}, ${projectId}, ${body.name}, ${system}, (select array_agg(k order by n) from jsonb_array_elements_text(${JSON.stringify(chosen.content.key)}::text::jsonb) with ordinality x(k, n)), ${table.version}, ${now}, ${now})`
+      insert into config_tables (id, org_id, project_id, name, system, kind, live_environments, key_columns, version, created_at, updated_at)
+      values (${table.id}, ${tx.orgId}, ${projectId}, ${body.name}, ${system}, ${kind}, ${textArray(chosen.live)}::text[], (select array_agg(k order by n) from jsonb_array_elements_text(${JSON.stringify(chosen.content.key)}::text::jsonb) with ordinality x(k, n)), ${table.version}, ${now}, ${now})`
   }
   return imported(tx, await write(tx, env, actor, projectId, table, chosen, body, null, now))
 }
@@ -185,11 +249,12 @@ export async function importAgain(tx: OrgTx, env: ConfigTablesEnv, actor: SpecsC
   const there = await requireTable(tx, projectId, tableId, true)
   if (there.version !== body.version) throw conflict('changed_meanwhile', 'The table was imported again meanwhile: look at what it holds now first.', { version: there.version })
   checkDay(body.takenOn, now, there.takenOn)
-  const chosen = await choose(tx, body, there.key, there.kept)
+  const isFlags = there.kind === 'flags'
+  const chosen = await choose(tx, body, isFlags, there.key, there.kept, now)
   // its columns are called as they were first: another tool may write their names in another way
   const content = { ...chosen.content, key: there.key, columns: chosen.content.columns.map((name) => there.columns[columnAt(there.columns, name)] ?? name) }
-  const table = { id: there.id, version: there.version + 1 }
-  await tx.named('specs.config_tables.next')`update config_tables set version = ${table.version}, updated_at = ${now} where org_id = ${tx.orgId} and id = ${there.id}`
+  const table = { id: there.id, version: there.version + 1, kind: there.kind }
+  await tx.named('specs.config_tables.next')`update config_tables set version = ${table.version}, live_environments = ${textArray(chosen.live)}::text[], updated_at = ${now} where org_id = ${tx.orgId} and id = ${there.id}`
   return imported(tx, await write(tx, env, actor, projectId, table, { ...chosen, content }, body, { content: await contentOf(tx, there), keepReason: there.keepReason }, now))
 }
 

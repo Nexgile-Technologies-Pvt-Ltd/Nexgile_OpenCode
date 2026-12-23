@@ -3,13 +3,15 @@
  * small tables of the customer's database that hold limits, periods and switches, exported and imported by a person, so
  * that a rule can rest on the row that holds its number. Who edits the project's documents imports one here.
  *
+ * A list of feature flags (DBR-5) is one of them: **Import flag states** says which paths of the code customers go through.
+ *
  * Under them, the tables that the code reads like settings (`Candidates.tsx`), each with the query that exports it.
  */
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConfigTable, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -46,8 +48,8 @@ function Tables({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   const graphOn = useFlag('cloud.code_graph', org.orgId)
   const read = useCallback(() => client.call('specs.configTables.list', { params: { orgId: org.orgId, projectId: project.id } }), [client, org.orgId, project.id])
   const { state, reload } = useQuietRead(read, org.orgId, project.id)
-  /** The name that the new table begins with; null while none is imported. */
-  const [importing, setImporting] = useState<string | null>(null)
+  /** The name that the new table begins with, and whether it is a list of feature flags; null while none is imported. */
+  const [importing, setImporting] = useState<{ name: string; flags?: boolean } | null>(null)
   const pathOf = (tableId: string) => configTablesPath(org.slug, project.key, tableId)
   const mayImport = state.status === 'ready' && state.value.allowed.includes('import')
   return (
@@ -57,8 +59,14 @@ function Tables({ org, project, client }: { org: CurrentOrg; project: SpecProjec
           <div className="min-w-0 max-w-3xl">
             <h2 id="config-tables" className="text-label-lg font-semibold">{t('specs.configTables.list.title')}</h2>
             <p className="text-label-sm text-foreground/70">{t('specs.configTables.intro')}</p>
+            <p className="mt-2 text-label-sm text-foreground/70">{t('specs.configTables.flags.intro')}</p>
           </div>
-          {mayImport && <PrimaryButton onClick={() => setImporting('')} data-config-import="">{t('specs.configTables.list.import')}</PrimaryButton>}
+          {mayImport && (
+            <div className="flex min-w-0 flex-wrap gap-2">
+              <PrimaryButton onClick={() => setImporting({ name: '' })} data-config-import="">{t('specs.configTables.list.import')}</PrimaryButton>
+              <SecondaryButton onClick={() => setImporting({ name: '', flags: true })} data-config-import-flags="">{t('specs.configTables.flags.import')}</SecondaryButton>
+            </div>
+          )}
         </div>
         {state.status === 'loading' ? (
           <SkeletonRows rows={3} label={t('specs.configTables.loading')} />
@@ -68,14 +76,15 @@ function Tables({ org, project, client }: { org: CurrentOrg; project: SpecProjec
           <TableList items={state.value.items} mayImport={mayImport} pathOf={pathOf} />
         )}
       </section>
-      {graphOn && <Candidates org={org} project={project} client={client} tables={state.status === 'ready' ? state.value.items : []} mayImport={mayImport} pathOf={pathOf} onImport={setImporting} />}
+      {graphOn && <Candidates org={org} project={project} client={client} tables={state.status === 'ready' ? state.value.items : []} mayImport={mayImport} pathOf={pathOf} onImport={(name) => setImporting({ name })} />}
       {importing !== null && (
         <ImportTableDialog
           orgId={org.orgId}
           projectId={project.id}
           client={client}
           before={null}
-          name={importing}
+          name={importing.name}
+          flags={importing.flags ?? false}
           tablePath={pathOf}
           onImported={({ table }) => navigateShell(pathOf(table.id))}
           onClose={() => setImporting(null)}
@@ -95,6 +104,7 @@ export function TableList({ items, mayImport, pathOf }: { items: readonly Config
           <p className="min-w-0 wrap-anywhere">
             <ShellLink href={pathOf(table.id)} className={`font-mono ${USES_LINK}`}><bdi>{table.name}</bdi></ShellLink>
             {table.system && <span className="text-foreground/70"> {table.system}</span>}
+            {table.kind === 'flags' && <span className="ml-2 rounded-full border border-border px-2 py-0.5 whitespace-nowrap" data-config-kind="flags">{t('specs.configTables.flags.kind')}</span>}
           </p>
           <p className="flex min-w-0 flex-wrap gap-x-3 text-foreground/70 sm:shrink-0">
             <span>{t('specs.configTables.rows', { count: table.rows, rows: formatNumber(table.rows) })}</span>

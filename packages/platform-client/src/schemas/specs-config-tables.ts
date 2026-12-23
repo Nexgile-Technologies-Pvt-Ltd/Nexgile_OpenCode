@@ -7,6 +7,8 @@
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables                     specs.configTables.create      specs.document.edit (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/candidates          specs.configTables.candidates  specs.project.view
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId            specs.configTables.get         specs.project.view
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/flags      specs.configTables.flags       specs.project.view
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/reads      specs.configTables.flagReads   specs.project.view
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/imports    specs.configTables.import      specs.document.edit (201; Idempotency-Key)
  * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId            specs.configTables.remove      specs.document.edit
  *
@@ -21,6 +23,10 @@
  *
  * `candidates`: tables that the code reads and never writes, or whose names and columns look like settings, from the code
  * graph on the project's agent machine, each with a `select` statement that a person can run.
+ *
+ * A table of the kind `flags` (DBR-5, docs/specs/feature-flags.md) says which feature flags are on: five columns, a row for
+ * each flag and environment, from a table or JSON. `flags` answers each with its states, the path that customers go through
+ * and the rules that name it; `flagReads` where the code of a repository reads each.
  *
  * Everybody with a role on the project reads the tables. While the kill switch `specs.config_tables` is off, every route
  * here answers 403 `feature_disabled`; sources that name a row stay, and no change of one is shown.
@@ -62,6 +68,16 @@ export const CONFIG_TABLE_LIMITS = {
   imports: 100,
   /** Tables that the code makes look like settings. */
   candidates: 50,
+  /** Of a list of flags: the characters of a name and of an environment's, and its environments. */
+  flagChars: 200,
+  environmentChars: 100,
+  environments: 50,
+  /** Rules that are listed of one flag, and flags of one page. */
+  rulesOfFlag: 50,
+  flagsPage: 50,
+  /** Places of the code that are listed of one flag, and names and places that a report lists. */
+  readsOfFlag: 20,
+  reportedReads: 100,
   /** Files that one person has read, a minute. */
   filesPerMinute: 20,
 } as const
@@ -111,6 +127,17 @@ export const CONFIG_TABLE_REFUSALS = [
   /** The day of the export is before that of the last import (`takenOn`), or in the future. */
   'older',
   'future',
+  /** Of a list of flags: no column or field holds their names, or none their states. */
+  'flags_no_name',
+  'flags_no_state',
+  /** More environments than one list may have. */
+  'flags_environments',
+  /** The file names no environment for some flags, and neither did the person. */
+  'flags_which_environment',
+  /** The environment that customers use is not in the file (`column`), or was not chosen. */
+  'flags_live',
+  /** A flag was changed after the day of the export (`takenOn`). */
+  'flags_since',
 ] as const
 export type ConfigTableRefusal = (typeof CONFIG_TABLE_REFUSALS)[number]
 
@@ -123,12 +150,19 @@ export type ConfigTableFile = z.infer<typeof ConfigTableFile>
 
 const Sheet = z.string().min(1).max(200)
 
+/** DBR-5: `settings` a table of a system; `flags` the states of feature flags, a row for each flag and environment. */
+export const CONFIG_TABLE_KINDS = ['settings', 'flags'] as const
+export type ConfigTableKind = (typeof CONFIG_TABLE_KINDS)[number]
+const Environment = Word(L.environmentChars)
+
 export const CheckConfigTableBody = z.strictObject({
   file: ConfigTableFile,
   /** Of a workbook with several sheets; without it the first one that holds something. */
   sheet: Sheet.optional(),
   /** The table that is imported again: its columns and the ones left out before are chosen the same. */
   tableId: Id.optional(),
+  /** The file says the state of feature flags (also JSON). `environment`: of a file that names none. */
+  flags: z.strictObject({ environment: Environment.optional() }).optional(),
 })
 export type CheckConfigTableBody = z.infer<typeof CheckConfigTableBody>
 
@@ -151,6 +185,25 @@ export const CheckedConfigColumn = z.strictObject({
 })
 export type CheckedConfigColumn = z.infer<typeof CheckedConfigColumn>
 
+/** How the file says the states: a row for each flag and environment, a column for each environment, JSON, or the export of a tool. */
+export const CONFIG_FLAGS_FORMATS = ['rows', 'columns', 'json', 'unleash', 'launchdarkly'] as const
+export type ConfigFlagsFormat = (typeof CONFIG_FLAGS_FORMATS)[number]
+
+export const CheckedFlags = z.strictObject({
+  format: z.enum(CONFIG_FLAGS_FORMATS),
+  flags: count,
+  environments: z.array(z.string().max(L.environmentChars)).max(L.environments),
+  /** Some flags have no environment in the file: the person says which one it is of. */
+  needsEnvironment: z.boolean(),
+  /** The environments that seem to be the ones that customers use; empty when none does. */
+  live: z.array(z.string().max(L.environmentChars)).max(L.environments),
+  /** How many rows have each state. */
+  states: z.strictObject({ on: count, off: count, share: count, rule: count, unknown: count }),
+  /** Days that are not taken over: they can be read in two ways, or are none. */
+  unreadDays: count,
+})
+export type CheckedFlags = z.infer<typeof CheckedFlags>
+
 export const CheckedConfigTable = z.strictObject({
   /** The sheets that hold something; empty for a CSV file. */
   sheets: z.array(Sheet).max(L.sheets),
@@ -161,6 +214,8 @@ export const CheckedConfigTable = z.strictObject({
   key: z.array(Column).max(L.keyColumns),
   /** Single values in other columns that are hidden when the table is stored: personal data and secrets. */
   hidden: count,
+  /** Of a file of feature flags; null of any other. */
+  flags: CheckedFlags.nullable(),
 })
 export type CheckedConfigTable = z.infer<typeof CheckedConfigTable>
 
@@ -173,6 +228,8 @@ const Choice = {
   keepReason: PersonalDataReason.optional(),
   /** The day the table was exported on. */
   takenOn: ConfigTableDay,
+  /** Of a file of feature flags: the environment of those that the file names none for, and the environments that customers use. */
+  flags: z.strictObject({ environment: Environment.optional(), live: z.array(Environment).min(1).max(L.environments) }).optional(),
 }
 
 export const CreateConfigTableBody = z.strictObject({
@@ -194,6 +251,9 @@ export type ImportConfigTableBody = z.input<typeof ImportConfigTableBody>
 
 export const ConfigTable = z.strictObject({
   id: Id,
+  kind: z.enum(CONFIG_TABLE_KINDS),
+  /** Of a list of feature flags: the environments that customers use. */
+  live: z.array(z.string().max(L.environmentChars)).max(L.environments),
   name: z.string().max(L.nameChars),
   system: z.string().max(L.systemChars).nullable(),
   /** Counts its imports. */
@@ -282,6 +342,109 @@ export const ConfigTableImported = z.strictObject({
 })
 export type ConfigTableImported = z.infer<typeof ConfigTableImported>
 
+/** The state of a flag in one environment. */
+export const FeatureFlagState = z.strictObject({
+  environment: z.string().max(L.environmentChars),
+  /** Whether customers use this environment. */
+  live: z.boolean(),
+  state: z.enum(['on', 'off', 'share', 'rule', 'unknown']),
+  /** Of a `share`, when the file says it. */
+  percent: z.number().min(0).max(100).nullable(),
+  /** The day that the file gives; null without one. */
+  since: ConfigTableDay.nullable(),
+  /** The first export in a row that has this state. */
+  seenSince: ConfigTableDay,
+  /** What else the file says: whom a rule chooses, or the word that is no state. */
+  detail: Cell,
+})
+export type FeatureFlagState = z.infer<typeof FeatureFlagState>
+
+/** A rule of a feature document that names a flag. */
+export const RuleOfFeatureFlag = z.strictObject({
+  document: z.strictObject({ id: Id, title: z.string().max(500), name: z.string().max(200) }),
+  /** Its id (`REQ-CHK-001`), when it has one. */
+  ref: z.string().max(100).nullable(),
+  text: z.string().max(500),
+  /** False: it stands under the heading Not live. */
+  live: z.boolean(),
+})
+export type RuleOfFeatureFlag = z.infer<typeof RuleOfFeatureFlag>
+
+export const FLAG_LIVE_PATHS = ['on', 'off', 'both', 'unknown'] as const
+export type FlagLivePath = (typeof FLAG_LIVE_PATHS)[number]
+
+export const FeatureFlag = z.strictObject({
+  name: z.string().max(L.cellChars),
+  states: z.array(FeatureFlagState).max(L.environments),
+  /** The path of the code that customers go through: with the flag on, with it off, each for a part of them, or not known. */
+  livePath: z.enum(FLAG_LIVE_PATHS),
+  /** Since when it has one state in every environment, when that is more than 90 days before the export; else null. */
+  sameSince: ConfigTableDay.nullable(),
+  /** The first of `rulesTotal`. */
+  rules: z.array(RuleOfFeatureFlag).max(L.rulesOfFlag),
+  rulesTotal: count,
+  /** What the last import changed of it: null of the first import. `was` null: new; `now` null: the file does not have it any more. */
+  changed: z.array(z.strictObject({ environment: z.string().max(L.cellChars), was: z.string().max(L.cellChars).nullable(), now: z.string().max(L.cellChars).nullable() })).max(2 * L.environments).nullable(),
+})
+export type FeatureFlag = z.infer<typeof FeatureFlag>
+
+export const FEATURE_FLAG_VIEWS = ['all', 'changed', 'unknown', 'same'] as const
+export const ListFeatureFlagsQuery = z.strictObject({
+  /** `changed` by the last import, `unknown` for customers, `same` everywhere for more than 90 days. */
+  view: z.enum(FEATURE_FLAG_VIEWS).default('all'),
+  search: z.string().trim().max(L.searchChars).optional(),
+  offset: z.coerce.number().int().min(0).max(L.rows).default(0),
+})
+export type ListFeatureFlagsQuery = z.input<typeof ListFeatureFlagsQuery>
+export const FeatureFlags = z.strictObject({
+  /** The import that they are of. */
+  version: z.number().int().min(1),
+  items: z.array(FeatureFlag).max(L.flagsPage),
+  /** Of the view and the words. */
+  total: count,
+  counts: z.strictObject({ all: count, changed: count, unknown: count, same: count }),
+  /** The last import changed more states than are kept of one: some that changed are not under `changed`. */
+  changesCut: z.boolean(),
+})
+export type FeatureFlags = z.infer<typeof FeatureFlags>
+
+const Place = z.strictObject({ name: z.string().max(CODE_USES_LIMITS.nameChars), file: z.string().max(CODE_USES_LIMITS.fileChars), line: count, url: z.string().max(2048).nullable() })
+/** Where the code of a repository reads the flags of a list, from the project's agent machine. */
+export const FeatureFlagReads = z.discriminatedUnion('state', [
+  z.strictObject({
+    state: z.literal('answered'),
+    commit: z.string().max(64).nullable(),
+    /** Every flag of the list, in its order. */
+    flags: z.array(
+      z.strictObject({
+        name: z.string().max(L.cellChars),
+        /** As the list says it: `unknown` for one whose state for customers nobody knows. */
+        livePath: z.enum(FLAG_LIVE_PATHS),
+        /** Places that read it, tests left out, and the first of them; `through` the wrapper function or constant that names it there. */
+        reads: count,
+        at: z.array(Place.extend({ through: z.string().max(CODE_USES_LIMITS.nameChars).nullable() })).max(L.readsOfFlag),
+        tests: count,
+        /** A file that is no code and has the name. */
+        elsewhere: Place.nullable(),
+        /** Places that build a name from parts that this one fits. */
+        perhaps: count,
+      }),
+    ).max(L.rows),
+    /** Names that the code reads in the same way and the list does not have. */
+    unknown: z.array(z.strictObject({ name: z.string().max(CODE_USES_LIMITS.nameChars), reads: count, at: z.array(Place).max(3) })).max(L.reportedReads),
+    unknownTotal: count,
+    /** Reads whose name is built while the code runs: `pattern` its fixed parts (`pricing-…`), null without any. */
+    unresolved: z.array(Place.extend({ pattern: z.string().max(CODE_USES_LIMITS.nameChars).nullable() })).max(L.reportedReads),
+    unresolvedTotal: count,
+    /** The functions by which the code asks for a flag. */
+    readers: z.array(z.string().max(CODE_USES_LIMITS.nameChars)).max(20),
+    /** Not every file was looked through. */
+    cut: z.boolean(),
+  }),
+  ...CODE_NOT_ANSWERED,
+])
+export type FeatureFlagReads = z.infer<typeof FeatureFlagReads>
+
 /** Why a table looks like one of settings. */
 export const CONFIG_CANDIDATE_REASONS = ['never_written', 'name', 'columns'] as const
 export type ConfigCandidateReason = (typeof CONFIG_CANDIDATE_REASONS)[number]
@@ -355,6 +518,10 @@ export const SPECS_CONFIG_TABLE_ROUTES = {
   /** `repository`: one of the project's connections. */
   'specs.configTables.candidates': defineRoute({ ...own, id: 'specs.configTables.candidates', method: 'GET', path: `${base}/candidates`, params: ProjectParams, query: z.strictObject({ repository: Id }), response: ConfigTableCandidates }),
   'specs.configTables.get': defineRoute({ ...own, id: 'specs.configTables.get', method: 'GET', path: `${base}/:tableId`, params: TableParams, query: GetConfigTableQuery, response: ConfigTableDetail }),
+  /** Of a table of the kind `flags`; 409 `not_flags` for any other. */
+  'specs.configTables.flags': defineRoute({ ...own, id: 'specs.configTables.flags', method: 'GET', path: `${base}/:tableId/flags`, params: TableParams, query: ListFeatureFlagsQuery, response: FeatureFlags }),
+  /** `repository`: one of the project's connections. */
+  'specs.configTables.flagReads': defineRoute({ ...own, id: 'specs.configTables.flagReads', method: 'GET', path: `${base}/:tableId/reads`, params: TableParams, query: z.strictObject({ repository: Id }), response: FeatureFlagReads }),
   'specs.configTables.import': defineRoute({ ...own, id: 'specs.configTables.import', method: 'POST', path: `${base}/:tableId/imports`, params: TableParams, body: ImportConfigTableBody, response: ConfigTableImported, status: 201, idempotency: 'supported', maxBodyBytes: BODY_BYTES }),
   /** Sources that name a row of it stay, with what was read last. */
   'specs.configTables.remove': defineRoute({ ...own, id: 'specs.configTables.remove', method: 'DELETE', path: `${base}/:tableId`, params: TableParams, response: z.undefined(), status: 204 }),

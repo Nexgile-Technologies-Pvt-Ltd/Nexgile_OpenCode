@@ -809,6 +809,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.configTables.create': { action: 'document.edit', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables`, { file: EXPORT, name: `T_${crypto.randomUUID()}`, key: ['CODE'], takenOn: '2026-01-02' }) },
   'specs.configTables.candidates': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/candidates?repository=${crypto.randomUUID()}`) },
   'specs.configTables.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
+  // DBR-5 the flags of a list and where the code reads them (the rest: config-flags.integration.ts and flag-reads.integration.ts beside it)
+  'specs.configTables.flags': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/flags`) },
+  'specs.configTables.flagReads': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/reads?repository=${crypto.randomUUID()}`) },
   'specs.configTables.import': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/imports`, { file: EXPORT, takenOn: '2026-01-02', version: 1 }) },
   'specs.configTables.remove': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
   // DBR-10 programs without source: none of these ids is there (the rest: src/specs/lost-programs/__tests__/lost-programs.integration.ts)

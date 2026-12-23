@@ -21,6 +21,7 @@ export interface RefusedAt {
   count?: number
   max?: number
   takenOn?: string
+  environments?: string[]
 }
 /** 422 `config_table_refused`: why a file cannot become a table, for a person and for a program. Never a value of the file. */
 export class ConfigTableRefused extends ApiError {

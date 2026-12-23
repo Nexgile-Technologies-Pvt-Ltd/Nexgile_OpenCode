@@ -222,6 +222,13 @@ document or approves anything.
   and the day of the export, and rests on the lines of code and on the row. For a table nobody imported, the rule says
   which table holds the number and leaves the number open. A script in the repository that once filled the table is no
   source for the number of today.
+- **Only live paths of a feature flag** (DBR-5, skill version 25). Where a flag chooses between two ways in the code, the agent
+  writes the way that customers go through, with the flag, its state and the day: "Only while `new-pricing` is on (on in
+  production since 3 March 2026)". The way that is off for customers stands under **Not live** and is no requirement of today; a
+  flag that is on for a part of the customers gives both ways, each said of a part; a state that nobody knows is a question. You
+  import the states on the page [Configuration tables](config-tables.md), with **Import flag states**
+  ([feature-flags.md](feature-flags.md)). The report names flags that no code reads, reads without a known state, names that are
+  put together while the code runs, and flags with one state for more than 90 days.
 - **What the tests say** (DBR-7, skill version 24). Before it writes a feature, the agent looks for the tests that call its
   routines (the code graph names them; without one, the search does) and reads at most 20 of them. What a test expects is a
   second proof of the rule. A limit that only a test says becomes a rule with the test as its evidence, listed in the answer
@@ -423,7 +430,9 @@ accepts.
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
   without the graph does not find it, and the check says so. A made-up shop
   (`apps/platform-api/test/skill-harness/tests-as-evidence.ts`, DBR-7) has a limit that only a test says, a skipped test and a test that
-  contradicts the code: a run writes the first as a rule, names the second and proposes a point for the third. The
+  contradicts the code: a run writes the first as a rule, names the second and proposes a point for the third. Another one
+  (`feature-flags.ts`, DBR-5) has five flags: a run writes the ways that are live, puts the dead one under **Not live** and asks about
+  the state that nobody knows; a run that writes the dead way as a rule, or guesses a state, is told. The
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes
   through the platform's own `propose_document`, **Create** and accepting in `rule-evidence.integration.ts`
   ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).

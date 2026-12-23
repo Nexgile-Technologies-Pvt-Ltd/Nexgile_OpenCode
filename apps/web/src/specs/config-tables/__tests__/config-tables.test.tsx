@@ -25,7 +25,7 @@ const said = (error: unknown) => {
   return en(key, values)
 }
 const TODAY = '2027-03-10'
-const written = { name: 'T_LIMITS', system: '', takenOn: '2027-03-03', reason: '' }
+const written = { name: 'T_LIMITS', system: '', takenOn: '2027-03-03', reason: '', environment: '' }
 const form = (over: Partial<ImportForm> = {}): ImportForm => ({ ...formOf(checked(), written), ...over })
 const faults = (over: Partial<ImportForm> = {}, before: Parameters<typeof importFaults>[2] = null) => Object.fromEntries(Object.entries(importFaults(form(over), checked(), before, TODAY)).map(([field, words]) => [field, en(words!.key, words!.values)]))
 const FILE = { name: 'limits.csv', content: 'QTtCCjE7Mgo=' }
@@ -39,12 +39,13 @@ test('the addresses of the list and of a table', () => {
 
 describe('an import', () => {
   test('begins with what the platform would do: columns with personal data and secrets are left out, the key is chosen', () => {
-    expect(form()).toEqual({ ...written, stored: ['CUSTOMER_TYPE', 'COUNTRY', 'LIMIT_VALUE'], key: ['CUSTOMER_TYPE', 'COUNTRY'] })
+    expect(form()).toEqual({ ...written, stored: ['CUSTOMER_TYPE', 'COUNTRY', 'LIMIT_VALUE'], key: ['CUSTOMER_TYPE', 'COUNTRY'], live: [] })
     expect(importFaults(form(), checked(), null, TODAY)).toEqual({})
     expect(CreateConfigTableBody.parse(createBodyOf(FILE, form({ system: ' ERP ' }), checked()))).toMatchObject({ name: 'T_LIMITS', system: 'ERP', key: ['CUSTOMER_TYPE', 'COUNTRY'], leaveOut: ['EMAIL', 'API_KEY'], takenOn: '2027-03-03' })
     expect(createBodyOf(FILE, form(), checked())).not.toHaveProperty('sheet')
     expect(createBodyOf(FILE, form(), checked())).not.toHaveProperty('keepReason')
     expect(createBodyOf(FILE, form(), checked())).not.toHaveProperty('system')
+    expect(createBodyOf(FILE, form(), checked())).not.toHaveProperty('flags')
   })
 
   test('again sends the version that the person saw and the sheet, and neither a name nor a key', () => {

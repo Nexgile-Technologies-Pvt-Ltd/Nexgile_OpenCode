@@ -914,7 +914,7 @@ export const FLAGS = [
   {
     key: 'specs.config_tables',
     description:
-      'Configuration tables as evidence for rules (DBR-2): exports of small tables of a customer\'s database, whose cells rules rest on. While off, its routes answer 403 feature_disabled, no cell becomes a source, agents do not read the tables, and no source is shown as changed because its cell did. Tables, and sources that name a cell with the value it had, stay.',
+      'Configuration tables as evidence for rules (DBR-2): exports of small tables of a customer\'s database, whose cells rules rest on. The states of feature flags (DBR-5) are such a table. While off, its routes answer 403 feature_disabled, no cell becomes a source, agents do not read the tables, and no source is shown as changed because its cell did. Tables, and sources that name a cell with the value it had, stay.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,

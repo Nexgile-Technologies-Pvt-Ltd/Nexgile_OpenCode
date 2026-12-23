@@ -961,9 +961,10 @@ repository's symbols and the links between them (`src/code-graph.ts`; the work i
   `steps` 1 to 5, `limit` 1 to 200; anything else, or a repository that is not connected, is refused before the graph is
   asked. A question counts as one of the last 7 days. `codeGraph:reach` asks once for everything a change starts from (IMP-1,
   the impact report of a spec): up to 200 names, line ranges and files, answered in the same way. `codeGraph:settingTables` names
-  the tables that look like settings (DBR-2, the project's Configuration tables page).
+  the tables that look like settings (DBR-2, the project's Configuration tables page). `codeGraph:flagReads` says where the code reads
+  up to 2,000 feature flags (DBR-5, the page of a list of flags).
 - **Off.** `cloud.code_graph` in the heartbeat's `disabledFeatures`, or the workspace's Settings → App: the tools are not
-  offered, `codeGraph:uses`, `codeGraph:reach` and `codeGraph:settingTables` answer `failed` with `off`, and the graphs are deleted.
+  offered, `codeGraph:uses`, `codeGraph:reach`, `codeGraph:settingTables` and `codeGraph:flagReads` answer `failed` with `off`, and the graphs are deleted.
 
 ## History of lines (DBR-3)
 

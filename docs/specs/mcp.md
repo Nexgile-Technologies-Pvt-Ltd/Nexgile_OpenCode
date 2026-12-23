@@ -891,9 +891,9 @@ nothing of a frame reaches a log line. Errors: `not_found`, `ambiguous_item`, `i
 
 ### `read_config_tables`
 
-Read (DBR-2, `specs:read`, every client, the Ask the agent chat's included). Tables of the customer's systems whose rows
-are settings, such as limits, rates and switches, as people exported and imported them in a `project`
-([config-tables.md](config-tables.md)). When the code reads a value from a table, the value itself is here. `organisation` and
+Read (DBR-2, DBR-5, `specs:read`, every client, the Ask the agent chat's included). Tables of the customer's systems whose rows
+are settings, such as limits, rates and switches, and lists of feature flags, as people exported and imported them in a `project`
+([config-tables.md](config-tables.md), [feature-flags.md](feature-flags.md)). When the code reads a value from a table, the value itself is here. `organisation` and
 `cursor` are optional, and:
 
 - without `table`: `tables`, each with its `name`, `system`, the day of its export (`takenOn`), the columns that tell its rows
@@ -902,7 +902,15 @@ are settings, such as limits, rates and switches, as people exported and importe
   order of `columns`, at most 30,000 characters a call; `search` keeps the rows with these words in a cell. `system` says which one when
   tables of several systems have the name (`invalid_input` lists them). `total` counts the rows, `next` is the cursor of the
   next call. A table that nobody imported answers `not_found`, says which there are, and that its value is not to be guessed;
-- with `candidates: true`: which tables of a connected `repository` look like settings (without it, the project's first one):
+- with `table`, the name of a list of feature flags (`kind` is `flags`, `live` its environments that customers use): `flags` in the place of
+  the page, each with its `states`, and `whenOn` and `whenOff`: whether that way of the code is `live`, and the `words` that a rule of it
+  begins with ("Only while `new-pricing` is on (on in production since 3 March 2026)"). When nobody knows, both are null and
+  `ask` is the question for a person. `sameSince` is the day since which it has one state everywhere, when that is more than 90
+  days. A rule names the row by `flag` and `environment` and the column `state` as its source;
+- with `table`, a list of feature flags, and `candidates: true`: `reads`, where the code of `repository` reads each flag, names that it reads
+  and the list does not have (`unknown`), and names that are put together (`unresolved`). For a table of settings this is
+  `invalid_input`;
+- with `candidates: true` alone: which tables of a connected `repository` look like settings (without it, the project's first one):
   `items`, each with `why` (`never_written`, `name`, `columns`), where it is made and read, a `select` for a person to run, the columns that are
   not in it because their names look private (`without`), and the `tableId` of the one that was imported. The code graph on the project's agent machine answers;
   the call never wakes the machine, and `state` says so (`asleep`, `building`, `no_graph` and others).

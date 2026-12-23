@@ -3,6 +3,9 @@
  * project: where it is from and of which day, its rows as they were exported, 100 at a time, and what each import changed.
  * Who edits the project's documents imports a newer export here (**Import again**) or takes the table off the project.
  *
+ * A list of feature flags (DBR-5, docs/specs/feature-flags.md) shows its flags in place of its rows, and where the code reads
+ * them.
+ *
  * A table of another project, and one that is gone, is WEB-01's not-found page.
  */
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -23,8 +26,10 @@ import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { configTablesPath, sourcesToCheckPath } from '../paths'
+import { configTablesPath, featurePath, sourcesToCheckPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
+import { FlagList, type ReadFlags } from './FlagList'
+import { FlagReads } from './FlagReads'
 import { ImportTableDialog } from './ImportTableDialog'
 import { CHANGE_KEYS, dayWords, hasColumn, importWords, rowName, tableName, tablesProblem, type Words } from './model'
 
@@ -70,9 +75,13 @@ function Loader({ org, project, tableId, client }: PageProps) {
   const { state, reload } = useQuietRead(read, org.orgId, project.id)
   const [open, setOpen] = useState<{ what: 'import' | 'remove'; table: ConfigTable } | null>(null)
   const [imported, setImported] = useState<ConfigTableImported | null>(null)
+  const graphOn = useFlag('cloud.code_graph', org.orgId)
+  const readFlags = useCallback<ReadFlags>((query) => client.call('specs.configTables.flags', { params: { orgId: org.orgId, projectId: project.id, tableId }, query }), [client, org.orgId, project.id, tableId])
+  const onNewer = useCallback(() => void reload(true), [reload])
   const problem = state.status === 'error' ? tablesProblem(state.error) : null
   if (problem?.gone) return <NotFoundPage />
   const detail = state.status === 'ready' ? state.value : null
+  const flags = detail?.table.kind === 'flags'
   return (
     <Frame org={org} project={project} title={detail ? <bdi className="wrap-anywhere">{detail.table.name}</bdi> : t('specs.configTables.title')}>
       {state.status === 'loading' && <SkeletonRows rows={5} label={t('specs.configTables.loading')} />}
@@ -81,8 +90,24 @@ function Loader({ org, project, tableId, client }: PageProps) {
       {detail && (
         <>
           <About detail={detail} checkPath={sourcesToCheckPath(org.slug, project.key)} onImport={() => setOpen({ what: 'import', table: detail.table })} onRemove={() => setOpen({ what: 'remove', table: detail.table })} />
-          <Rows key={`${detail.table.version}`} detail={detail} read={(query) => client.call('specs.configTables.get', { params, query })} onNewer={() => void reload(true)} />
-          <Imports imports={detail.imports} />
+          {flags ? (
+            <>
+              <FlagList
+                key={detail.table.version}
+                orgId={org.orgId}
+                projectId={project.id}
+                version={detail.table.version}
+                first={imported?.table.version === detail.table.version && imported.table.version > 1 ? 'changed' : 'all'}
+                readPage={readFlags}
+                featurePath={(name) => featurePath(org.slug, project.key, name)}
+                onNewer={onNewer}
+              />
+              {graphOn && <FlagReads org={org} project={project} client={client} table={detail.table} />}
+            </>
+          ) : (
+            <Rows key={`${detail.table.version}`} detail={detail} read={(query) => client.call('specs.configTables.get', { params, query })} onNewer={() => void reload(true)} />
+          )}
+          <Imports imports={detail.imports} flags={flags} />
         </>
       )}
       {open?.what === 'import' && (
@@ -124,7 +149,7 @@ function Loader({ org, project, tableId, client }: PageProps) {
 /** What the import that this person just made did. */
 export function ImportedNotice({ result }: { result: ConfigTableImported }) {
   const { t } = useTranslation()
-  const said = importWords(result.import)
+  const said = importWords(result.import, result.table.kind === 'flags')
   return (
     <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm">
       {t('specs.configTables.imported', { day: dayWords(result.table.takenOn) })} {t(said.key, said.values)}
@@ -153,8 +178,14 @@ export function About({ detail: { table, allowed }, checkPath, onImport, onRemov
         {table.system && <Fact label={t('specs.configTables.about.system')}>{table.system}</Fact>}
         <Fact label={t('specs.configTables.about.day')}>{dayWords(table.takenOn)}</Fact>
         <Fact label={t('specs.configTables.about.imported')}>{table.importedBy?.name ? t('specs.configTables.about.importedBy', { when, name: table.importedBy.name }) : when}</Fact>
-        <Fact label={t('specs.configTables.about.rows')}>{formatNumber(table.rows)}</Fact>
-        <Fact label={t('specs.configTables.about.key')}>{table.key.join(', ')}</Fact>
+        {table.kind === 'flags' ? (
+          <Fact label={t('specs.configTables.flags.live')}><span data-config-live-now={table.live.length}>{table.live.join(', ')}</span></Fact>
+        ) : (
+          <>
+            <Fact label={t('specs.configTables.about.rows')}>{formatNumber(table.rows)}</Fact>
+            <Fact label={t('specs.configTables.about.key')}>{table.key.join(', ')}</Fact>
+          </>
+        )}
         <Fact label={t('specs.configTables.about.leftOut')}>{table.leftOut.length > 0 ? table.leftOut.join(', ') : t('specs.configTables.about.nothingLeftOut')}</Fact>
         <Fact label={t('specs.configTables.about.sources')}>{formatNumber(table.sources)}</Fact>
       </dl>
@@ -266,22 +297,22 @@ export function RowTable({ table, rows }: { table: Pick<ConfigTable, 'name' | 'c
 }
 
 /** Every import, the newest first, with the rows that it changed. */
-export function Imports({ imports }: { imports: readonly ConfigTableImport[] }) {
+export function Imports({ imports, flags = false }: { imports: readonly ConfigTableImport[]; flags?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`} data-config-imports={imports.length}>
       <h2 id={id} className="text-label-lg font-semibold">{t('specs.configTables.imports.title')}</h2>
       <ol className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
-        {imports.map((item) => <ImportEntry key={item.version} item={item} />)}
+        {imports.map((item) => <ImportEntry key={item.version} item={item} flags={flags} />)}
       </ol>
     </section>
   )
 }
 
-function ImportEntry({ item }: { item: ConfigTableImport }) {
+function ImportEntry({ item, flags }: { item: ConfigTableImport; flags: boolean }) {
   const { t } = useTranslation()
-  const said: Words = importWords(item)
+  const said: Words = importWords(item, flags)
   const when = formatDateTime(item.importedAt)
   const all = (item.added ?? 0) + (item.changed ?? 0) + (item.gone ?? 0)
   return (
@@ -301,7 +332,7 @@ function ImportEntry({ item }: { item: ConfigTableImport }) {
                 <p className="wrap-anywhere"><span className="text-foreground/70">{t(CHANGE_KEYS[change.what])}</span> <bdi className="font-mono font-medium">{rowName(change.key)}</bdi></p>
                 {change.cells.map((cell) => (
                   <p key={cell.column} className="wrap-anywhere">
-                    <bdi className="font-mono">{cell.column}</bdi>: {cell.was === null ? t('specs.configTables.imports.nowOnly', { now: shown(cell.now) }) : cell.now === null ? t('specs.configTables.imports.wasOnly', { was: shown(cell.was) }) : t('specs.configTables.imports.wasNow', { was: shown(cell.was), now: shown(cell.now) })}
+                    <bdi className="font-mono">{cell.column}</bdi>: {change.what !== 'changed' ? shown(cell.now ?? cell.was) : cell.was === null ? t('specs.configTables.imports.nowOnly', { now: shown(cell.now) }) : cell.now === null ? t('specs.configTables.imports.wasOnly', { was: shown(cell.was) }) : t('specs.configTables.imports.wasNow', { was: shown(cell.was), now: shown(cell.now) })}
                   </p>
                 ))}
               </li>

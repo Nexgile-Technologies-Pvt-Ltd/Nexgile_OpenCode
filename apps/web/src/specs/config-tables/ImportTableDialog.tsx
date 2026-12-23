@@ -3,6 +3,9 @@
  * the person sees every column before anything is stored: which ones hold personal data or secrets and are left out, and
  * which ones tell the rows apart. **Import again** keeps the name and the key of the table.
  *
+ * A list of feature flags (DBR-5, `flags`) is imported in the same way: the platform makes its columns, so the person says
+ * which environments customers use (`FlagChoices.tsx`) in place of the columns.
+ *
  * The file is read again with the import and is not kept. When something else than the person's choice stands in the way,
  * the dialog stays open with everything as it was.
  */
@@ -20,7 +23,8 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { againBodyOf, createBodyOf, fileOf, formOf, foundWords, hasColumn, importFaults, keptColumns, nameOfFile, TABLE_ACCEPT, tableName, tablesProblem, todayOf, withKey, withStored, type ImportedBefore, type ImportField, type ImportForm, type Words } from './model'
+import { FlagChoices } from './FlagChoices'
+import { againBodyOf, createBodyOf, environmentBefore, fileOf, formOf, foundWords, hasColumn, importFaults, keptColumns, nameOfFile, TABLE_ACCEPT, tableName, tablesProblem, todayOf, withKey, withStored, FLAGS_ACCEPT, type ImportedBefore, type ImportField, type ImportForm, type Words } from './model'
 
 const L = CONFIG_TABLE_LIMITS
 const FAULT = 'text-label-sm text-destructive'
@@ -31,6 +35,8 @@ export interface ImportTableDialogProps {
   client: SpecsClient
   /** The table that is imported again; null for a new one. */
   before: ImportedBefore | null
+  /** The new table is a list of feature flags; one that is imported again says so itself. */
+  flags?: boolean
   /** The name of a table that the code reads, for a new one. */
   name?: string
   tablePath(tableId: string): string
@@ -46,13 +52,15 @@ interface Read {
   checked: CheckedConfigTable
 }
 
-export function ImportTableDialog({ orgId, projectId, client, before, name = '', tablePath, onImported, onStale, onClose }: ImportTableDialogProps) {
+export function ImportTableDialog({ orgId, projectId, client, before, flags: listOfFlags = false, name = '', tablePath, onImported, onStale, onClose }: ImportTableDialogProps) {
   const { t } = useTranslation()
   const id = useId()
+  const flags = before ? before.kind === 'flags' : listOfFlags
+  const problemOf = (error: unknown) => tablesProblem(error, flags)
   const [today] = useState(() => todayOf(new Date()))
   const input = useRef<HTMLInputElement>(null)
   const [read, setRead] = useState<Read | null>(null)
-  const [form, setForm] = useState<ImportForm>({ name, system: '', takenOn: today, stored: [], key: [], reason: '' })
+  const [form, setForm] = useState<ImportForm>({ name, system: '', takenOn: today, stored: [], key: [], reason: '', environment: environmentBefore(before), live: [] })
   const [busy, setBusy] = useState<'reading' | 'importing' | null>(null)
   const [problem, setProblem] = useState<(SpecsProblem & { tableId?: string }) | null>(null)
   const [pressed, setPressed] = useState(false)
@@ -91,14 +99,14 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
     if (sheet === undefined) setRead(null)
     try {
       const file = await from()
-      const checked = await client.call('specs.configTables.check', { params: { orgId, projectId }, body: { file, ...(sheet === undefined ? {} : { sheet }), ...(before ? { tableId: before.id } : {}) } })
+      const checked = await client.call('specs.configTables.check', { params: { orgId, projectId }, body: { file, ...(sheet === undefined ? {} : { sheet }), ...(before ? { tableId: before.id } : flags ? { flags: {} } : {}) } })
       if (mine !== reading.current) return
       setRead({ file, checked })
       const [last, next] = [fromFile.current, nameOfFile(file.name)]
       fromFile.current = next
       setForm((was) => formOf(checked, { ...was, name: was.name === '' || was.name === last ? next : was.name }))
     } catch (error) {
-      if (mine === reading.current) setProblem(tablesProblem(error))
+      if (mine === reading.current) setProblem(problemOf(error))
     }
     if (mine === reading.current) setBusy(null)
   }
@@ -106,7 +114,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
   async function send() {
     if (!read || busy) return
     setPressed(true)
-    const first = (['name', 'takenOn', 'columns', 'key', 'reason'] as const).find((field) => faults[field])
+    const first = (['name', 'takenOn', 'environment', 'live', 'columns', 'key', 'reason'] as const).find((field) => faults[field])
     if (first) {
       // after the faults are shown: some of them are the only thing that can take the focus
       requestAnimationFrame(() => document.getElementById(`${id}-${first}`)?.focus())
@@ -118,7 +126,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
     if (outcome.kind === 'busy') return
     if (outcome.kind === 'done') return onImported(outcome.value)
     const tableId = reasonOf(outcome.error) === 'name_taken' ? detailString(outcome.error, 'tableId') : undefined
-    setProblem({ ...tablesProblem(outcome.error), ...(tableId ? { tableId } : {}) })
+    setProblem({ ...problemOf(outcome.error), ...(tableId ? { tableId } : {}) })
     setBusy(null)
     if (codeOf(outcome.error) === 'conflict' && reasonOf(outcome.error) === 'changed_meanwhile') onStale?.()
   }
@@ -130,8 +138,8 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
       name="import-config-table"
       wide="xl"
       scrollBody
-      title={before ? t('specs.configTables.import.titleAgain', { table: tableName(before) }) : t('specs.configTables.import.title')}
-      description={<p className="max-w-3xl">{t('specs.configTables.import.help', { max: formatNumber(L.rows) })}</p>}
+      title={before ? t('specs.configTables.import.titleAgain', { table: tableName(before) }) : t(flags ? 'specs.configTables.flags.title' : 'specs.configTables.import.title')}
+      description={<p className="max-w-3xl">{t(flags ? 'specs.configTables.flags.help' : 'specs.configTables.import.help', { max: formatNumber(L.rows) })}</p>}
       busy={busy === 'importing'}
       onClose={onClose}
       onSubmit={() => void send()}
@@ -147,7 +155,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
         <input
           ref={input}
           type="file"
-          accept={TABLE_ACCEPT}
+          accept={flags ? FLAGS_ACCEPT : TABLE_ACCEPT}
           className="hidden"
           aria-hidden="true"
           tabIndex={-1}
@@ -156,11 +164,12 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
             // the same file can be chosen again after it was changed
             event.target.value = ''
             if (!picked) return
-            if (picked.size > L.fileBytes) {
+            // both are refused before anything is sent: the platform would say of an empty one only that it is no file
+            if (picked.size === 0 || picked.size > L.fileBytes) {
               reading.current++
               setRead(null)
               setBusy(null)
-              return setProblem({ key: 'specs.configTables.refused.tooLarge', values: { megabytes: formatNumber(L.fileBytes / 1024 / 1024) } })
+              return setProblem(picked.size === 0 ? { key: 'specs.configTables.refused.empty' } : { key: 'specs.configTables.refused.tooLarge', values: { megabytes: formatNumber(L.fileBytes / 1024 / 1024) } })
             }
             void check(() => fileOf(picked))
           }}
@@ -172,10 +181,10 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
             {t(read ? 'specs.configTables.import.chooseOther' : 'specs.configTables.import.choose')}
           </SecondaryButton>
           <span role="status" className="min-w-0 text-label-sm wrap-anywhere" data-config-chosen="">
-            {busy === 'reading' ? t('specs.configTables.import.reading') : read ? t('specs.configTables.import.holds', { count: read.checked.rows, file: read.file.name, rows: formatNumber(read.checked.rows), columns: formatNumber(read.checked.columns.length) }) : ''}
+            {busy === 'reading' ? t('specs.configTables.import.reading') : read?.checked.flags ? t('specs.configTables.flags.holds', { count: read.checked.flags.flags, file: read.file.name, flags: formatNumber(read.checked.flags.flags) }) : read ? t('specs.configTables.import.holds', { count: read.checked.rows, file: read.file.name, rows: formatNumber(read.checked.rows), columns: formatNumber(read.checked.columns.length) }) : ''}
           </span>
         </div>
-        <p id={`${id}-file-hint`} className="text-label-sm text-foreground/70">{t('specs.configTables.import.fileHint', { max: formatNumber(L.rows), megabytes: formatNumber(L.fileBytes / 1024 / 1024) })}</p>
+        <p id={`${id}-file-hint`} className="text-label-sm text-foreground/70">{t(flags ? 'specs.configTables.flags.fileHint' : 'specs.configTables.import.fileHint', { max: formatNumber(L.rows), megabytes: formatNumber(L.fileBytes / 1024 / 1024) })}</p>
       </div>
       {read && (
         <>
@@ -190,13 +199,17 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
             {!before && (
               <>
-                <TextField id={`${id}-name`} label={t('specs.configTables.import.name')} hint={t('specs.configTables.import.nameHint')} error={shown('name')} value={form.name} maxLength={L.nameChars} disabled={off} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => change({ ...form, name: event.target.value })} data-config-name="" />
+                <TextField id={`${id}-name`} label={t(flags ? 'specs.configTables.flags.name' : 'specs.configTables.import.name')} hint={t(flags ? 'specs.configTables.flags.nameHint' : 'specs.configTables.import.nameHint')} error={shown('name')} value={form.name} maxLength={L.nameChars} disabled={off} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => change({ ...form, name: event.target.value })} data-config-name="" />
                 <TextField id={`${id}-system`} label={t('specs.configTables.import.system')} hint={t('specs.configTables.import.systemHint')} value={form.system} maxLength={L.systemChars} disabled={off} autoComplete="off" onChange={(event) => change({ ...form, system: event.target.value })} data-config-system="" />
               </>
             )}
             <TextField id={`${id}-takenOn`} type="date" min={before?.takenOn ?? '1970-01-01'} max={today} label={t('specs.configTables.import.day')} hint={t('specs.configTables.import.dayHint')} error={shown('takenOn')} value={form.takenOn} disabled={off} onChange={(event) => change({ ...form, takenOn: event.target.value })} data-config-day="" />
           </div>
-          <Columns id={id} checked={read.checked} form={form} again={before !== null} disabled={off} faults={{ columns: faults.columns && pressed ? faults.columns : null, key: faults.key && (pressed || before) ? faults.key : null }} onChange={change} />
+          {read.checked.flags ? (
+            <FlagChoices id={id} checked={read.checked} facts={read.checked.flags} form={form} disabled={off} faults={{ environment: shown('environment'), live: shown('live') }} onChange={change} />
+          ) : (
+            <Columns id={id} checked={read.checked} form={form} again={before !== null} disabled={off} faults={{ columns: faults.columns && pressed ? faults.columns : null, key: faults.key && (pressed || before) ? faults.key : null }} onChange={change} />
+          )}
           {kept.length > 0 && (
             <TextField id={`${id}-reason`} label={t('specs.configTables.import.reason')} hint={t('specs.configTables.import.reasonHint', { columns: kept.map((c) => c.name).join(', ') })} error={shown('reason')} value={form.reason} maxLength={PERSONAL_DATA_REASON_MAX_CHARS} disabled={off} onChange={(event) => change({ ...form, reason: event.target.value })} data-config-reason="" />
           )}

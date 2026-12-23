@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-942 channels.
+943 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 739 | 0 |
+| Served by runner | 740 | 0 |
 | Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 148 | |
@@ -1330,7 +1330,7 @@ Works in the cloud:
 
 ### codeGraph
 
-3 channels: 3 work.
+4 channels: 4 work.
 
 Works in the cloud:
 
@@ -1339,6 +1339,7 @@ Works in the cloud:
 | `codeGraph:uses` | Served by runner | platform services only | DBR-4: what uses a table, a routine or a program, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:reach` | Served by runner | platform services only | IMP-1: what a change to some code, tables or files reaches, for the impact report of a spec, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
 | `codeGraph:settingTables` | Served by runner | platform services only | DBR-2: the tables that look like settings, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
+| `codeGraph:flagReads` | Served by runner | platform services only | DBR-5: where the code reads feature flags, from the repository's code graph and files as names, files and lines, from platform-api's code-index service (runner only). |
 
 ### codeReading
 

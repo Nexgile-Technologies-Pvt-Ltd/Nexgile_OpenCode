@@ -5523,9 +5523,16 @@ a database can be the source of a requirement. Nexgile never opens a database. F
   the same one again.
 - **Kill switch** `specs.config_tables` (default on): nothing is imported and nothing new can be named; sources stay as they are. Audit:
   `specs.config_table.{imported,removed}` with counts only. No name of a column, value or statement is in a log line, an audit row or a label.
-- **Tests**: `__tests__/config-tables.test.ts` (files, keys, comparison, privacy), `config-tables.integration.ts` (routes, roles, sources),
-  `candidates.integration.ts`, `config-tables-agent.integration.ts`, `test/skill-harness` (a rule from code and row), and in the browser
-  `apps/web/e2e/specs/specs-config-tables.e2e.ts`.
+- **Lists of feature flags** (DBR-5, #1016, [docs/specs/feature-flags.md](../../docs/specs/feature-flags.md), migration
+  `0325_feature_flag_states.sql`) are tables with `kind = 'flags'`. `flags-file.ts` (pure) reads CSV, workbooks, JSON and the exports of two tools
+  into the five columns flag, environment, state, since and detail, before anything else sees the file; the key is flag and
+  environment. `flags.ts` puts the rows together by flag, with the rules of feature documents that name one
+  (`@nexgile/spec-model/feature-flags`, which also has the words for each path, so that the page, the agent and the rubric say
+  the same). `flag-reads.ts` asks the runner's `codeGraph:flagReads`; `flags-agent.ts` is what `read_config_tables` answers. Routes:
+  `specs.configTables.{flags,flagReads}`, 409 `not_flags` for another table.
+- **Tests**: `__tests__/config-tables.test.ts` (files, keys, comparison, privacy), `flags-file.test.ts`, `config-tables.integration.ts` (routes, roles, sources),
+  `candidates.integration.ts`, `config-tables-agent.integration.ts`, `config-flags.integration.ts`, `flag-reads.integration.ts`, `test/skill-harness` (a rule from
+  code and row; a shop with five flags), and in the browser `apps/web/e2e/specs/specs-config-tables.e2e.ts` and `specs-feature-flags.e2e.ts`.
 
 ## Search
 

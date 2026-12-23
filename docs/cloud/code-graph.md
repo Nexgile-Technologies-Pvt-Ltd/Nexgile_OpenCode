@@ -69,6 +69,15 @@ are (`customer_id`), logs and archives are left out. At most 50, the likeliest f
 and three pieces of code that read it. Values are not in the repository: a person exports them
 ([config-tables.md](../specs/config-tables.md)).
 
+**Feature flags.** The page of a list of feature flags (DBR-5) and the agent ask where the code reads them (`codeGraph:flagReads`,
+`packages/code-graph/host/flags.cjs`), with the names of the list, at most 2,000. A read is a flag's name between quotes, a Ruby symbol,
+a member of something called like flags (`flags.newPricing`), or a constant that holds the name; for a short function that only
+answers one flag, the places that call it, up to three such functions deep. The functions that are asked for these names, and
+those called like it (`isFeatureEnabled`), are then looked at in the whole repository: names that the list does not have are
+`unknown`, and one that is put together while the code runs is `unresolved`, with its fixed parts (`pricing-…`). This one reads
+the files of the checkout beside the graph, at most 50,000 of up to 1 MB each and for 9 seconds, and says when it did not get through
+(`cut`). Names, files and lines only ([feature-flags.md](../specs/feature-flags.md)).
+
 **Columns.** The engine knows the columns that a `CREATE TABLE` declares (as `field` symbols, `employees::salary`), but
 has no link from code to a column. The uses of a column are therefore the uses of its table, narrowed to code whose own
 lines hold the column's name as a word, in any case ("found by name"). That finds a column in SQL that is spelled out. It

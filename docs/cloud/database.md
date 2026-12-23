@@ -1369,6 +1369,10 @@ The base tables:
   otherwise. `vendor_upgrades` with its list, `vendor_upgrade_notes` (the knowledge files with the vendor's notes) and
   `vendor_upgrade_findings` (what the notes and people say of a component). A list goes when a later one is there and no upgrade
   uses it; everything goes with its project. Expand only.
+- `0325_feature_flag_states.sql` (DBR-5, [../specs/feature-flags.md](../specs/feature-flags.md)) adds three columns for lists of
+  feature flags, which are configuration tables. `config_tables.kind`: `settings` or `flags`; `config_tables.live_environments`: the
+  environments that customers use, at most 50; `config_table_rows.same_since`: the day of the first export in a row with the
+  state of now, null of any other table. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

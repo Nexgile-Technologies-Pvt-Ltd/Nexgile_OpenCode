@@ -3,6 +3,7 @@
  * project reads its tables; who edits its documents imports, imports again and removes them. A table that is not of the
  * project of the address is 404. Values are never logged, and no audit row has one.
  */
+import type { OrgTx } from '@nexgile/db'
 import { CONFIG_TABLE_ACTIONS, CONFIG_TABLE_LIMITS, type ConfigTables, type SPECS_CONFIG_TABLE_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -15,7 +16,9 @@ import { SpecsForbidden, specsCheckOf } from '../authz.ts'
 import { connectedRepository } from '../code-uses/machine.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { askCandidates } from './ask.ts'
-import { check, create, detail, importAgain, list, remove, type ConfigTablesEnv } from './service.ts'
+import { askFlagReads } from './flag-reads.ts'
+import { flagsPage } from './flags.ts'
+import { check, create, detail, importAgain, list, remove, requireFlags, type ConfigTablesEnv } from './service.ts'
 
 /** Each reads a file of up to 5 MB. */
 const FILES: RateLimitRule = { key: 'user', limit: CONFIG_TABLE_LIMITS.filesPerMinute, windowSeconds: 60 }
@@ -41,6 +44,13 @@ export function configTableHandlers(deps: AppDeps): Handlers<typeof SPECS_CONFIG
         throw err
       },
     )
+  /** A repository of the project that the person may read. */
+  const readable = async (orgId: string, projectId: string, userId: string, connectionId: string, before: (tx: OrgTx) => Promise<unknown> = async () => undefined) => {
+    const repo = await deps.db.withOrg(orgId, async (tx) => (await before(tx), await connectedRepository(tx, projectId, connectionId)), { userId, name: 'specs.config_tables.repository' })
+    const notRead = await repositoryNotRead(deps, { orgId, userId, repositoryId: repo.gitRepositoryId })
+    if (notRead) throw new ApiError('forbidden', 'Your organisation shows code only to people who can open it on the Git host.', { details: { reason: 'repository_not_read', why: notRead.reason } })
+    return repo
+  }
   const reads = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource } as const
   const writes = { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource } as const
 
@@ -62,7 +72,7 @@ export function configTableHandlers(deps: AppDeps): Handlers<typeof SPECS_CONFIG
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return check(orgScope(ctx).tx, params.projectId, body)
+        return check(orgScope(ctx).tx, params.projectId, body, new Date(deps.now()))
       },
     },
 
@@ -86,9 +96,7 @@ export function configTableHandlers(deps: AppDeps): Handlers<typeof SPECS_CONFIG
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const { orgId, projectId } = params
         const { userId } = actorOf(ctx)
-        const repo = await deps.db.withOrg(orgId, (tx) => connectedRepository(tx, projectId, query.repository), { userId, name: 'specs.config_tables.repository' })
-        const notRead = await repositoryNotRead(deps, { orgId, userId, repositoryId: repo.gitRepositoryId })
-        if (notRead) throw new ApiError('forbidden', 'Your organisation shows code only to people who can open it on the Git host.', { details: { reason: 'repository_not_read', why: notRead.reason } })
+        const repo = await readable(orgId, projectId, userId, query.repository)
         return askCandidates(deps, { orgId, projectId, userId }, repo)
       },
     },
@@ -100,6 +108,32 @@ export function configTableHandlers(deps: AppDeps): Handlers<typeof SPECS_CONFIG
       async handle(ctx, { params, query }) {
         traceProject(ctx, params.projectId)
         return { ...(await detail(orgScope(ctx).tx, params.projectId, params.tableId, { search: query.search ?? '', offset: query.offset })), allowed: await allowed(ctx, params.projectId) }
+      },
+    },
+
+    'specs.configTables.flags': {
+      authz: reads,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        traceProject(ctx, params.projectId)
+        const { tx } = orgScope(ctx)
+        return flagsPage(tx, params.projectId, await requireFlags(tx, params.projectId, params.tableId), { view: query.view, search: query.search ?? '', offset: query.offset })
+      },
+    },
+
+    'specs.configTables.flagReads': {
+      // as the candidates: the runner and, for the person's own access, the Git host are asked
+      authz: { ...reads, transaction: 'authz-only' },
+      rateLimit: QUESTIONS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        traceProject(ctx, params.projectId)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const { orgId, projectId, tableId } = params
+        const { userId } = actorOf(ctx)
+        const repo = await readable(orgId, projectId, userId, query.repository, (tx) => requireFlags(tx, projectId, tableId))
+        return askFlagReads(deps, { orgId, projectId, userId, tableId }, repo)
       },
     },
 

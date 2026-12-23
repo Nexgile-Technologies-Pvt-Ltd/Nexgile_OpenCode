@@ -14,6 +14,10 @@ import { specFinished, type FinishItemStatus, type FinishWorkflow } from './spec
 export const FEATURE_RULE_SECTIONS = ['requirements', 'behaviour'] as const;
 export type FeatureRuleSection = (typeof FEATURE_RULE_SECTIONS)[number];
 
+/** The heading, at any level, for the rules of code that no customer goes through (`feature-flags.ts`): none of them is a rule of today. */
+export const NOT_LIVE_HEADING = 'Not live';
+export const isNotLiveHeading = (name: string): boolean => name.toLowerCase() === NOT_LIVE_HEADING.toLowerCase();
+
 /** Most rules read of one feature document; the lines after them are not rules (a document of 256 KB holds fewer). */
 export const MAX_FEATURE_RULES = 2_000;
 /** The longest text kept of a rule. */
@@ -85,13 +89,15 @@ export function splitRuleRef(source: string): { ref: string | null; rest: string
  * The rules of a feature document, in its order: every list item (a nested one is a rule of its own) and every
  * paragraph of the two sections, and a heading that begins with a stable id. Not rules: a line of guidance or a note
  * in italics, a paragraph that only introduces the list after it (it ends with a colon), other headings, tables, code,
- * quotes and pictures.
+ * quotes and pictures, and what stands under a heading **Not live**.
  */
 export function parseFeatureRules(markdown: string): FeatureRule[] {
   const lines = markdown.split(/\r?\n/);
   const out: FeatureRule[] = [];
   let section: FeatureRuleSection | null = null;
   let heading: string | null = null;
+  /** The level of the heading **Not live** we are under, or null. */
+  let notLive: number | null = null;
   let fence: string | null = null;
   let start = 0;
   if (/^\ufeff?---[ \t]*$/.test(lines[0] ?? '')) {
@@ -100,7 +106,7 @@ export function parseFeatureRules(markdown: string): FeatureRule[] {
   }
 
   const push = (source: string, line: number, endLine: number, kind: 'item' | 'paragraph' | 'heading') => {
-    if (!section || out.length >= MAX_FEATURE_RULES) return;
+    if (!section || notLive !== null || out.length >= MAX_FEATURE_RULES) return;
     const whole = source.replace(/\s+/g, ' ').trim();
     const { ref, rest } = splitRuleRef(whole);
     if (!ref && isItalicNote(whole)) return;
@@ -128,6 +134,8 @@ export function parseFeatureRules(markdown: string): FeatureRule[] {
     if (h) {
       const level = h[1]!.length;
       const name = plainRuleText(h[2]!);
+      if (notLive !== null && level <= notLive) notLive = null;
+      if (level > 2 && notLive === null && isNotLiveHeading(name)) notLive = level;
       if (level <= 2) {
         section = SECTION_OF.find(([, re]) => re.test(name))?.[0] ?? null;
         heading = null;

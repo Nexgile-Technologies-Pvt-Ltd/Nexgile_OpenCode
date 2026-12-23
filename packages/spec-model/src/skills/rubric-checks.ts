@@ -19,6 +19,8 @@ import {
   type DesignSystem,
 } from './design-system.ts';
 import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
+import { parseNotLive } from '../feature-flags.ts';
+import { parseFeatureRules } from '../feature-rules.ts';
 import { demandNumberKey, demandTextKey } from '../demands.ts';
 import { designBlockNameKey, designBlocksOfMarkdown, parseDesignBlock } from '../design-blocks.ts';
 import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '../theme-case.ts';
@@ -2735,6 +2737,69 @@ export function reverseEngineeringTableValuesProblem(answers: readonly SkillRunA
   if (open.length === 0) return `no rule says that its value stands in ${missing.table}`;
   const guessed = rules.find((r) => missing.guessed.test(r.says));
   return guessed ? `${guessed.id} says a value of ${missing.table}, which was not imported` : null;
+}
+
+/**
+ * DBR-5: the flags of the made-up shop: one that is on, one that is off, one that is on for a part of the customers, one
+ * whose state nobody knows and one that nothing reads; and in its code a flag that the list does not have, and a name that
+ * is put together from parts.
+ */
+export const REVERSE_ENGINEERING_FLAGS = {
+  on: { flag: 'new-pricing', file: 'src/pricing.ts', words: [/`new-pricing` is on\b/, /\b3 March 2026\b/, /\b5\s?%/] },
+  dead: [
+    { flag: 'new-pricing', words: [/\b50\b/, /\b4 (?:more|euros?)\b/i], place: 'src/pricing.ts:7' },
+    { flag: 'loyalty-points', words: [/\bpoints?\b/i], place: 'src/loyalty.ts:6' },
+  ],
+  part: { flag: 'express-delivery', words: [/\bpart of the customers\b/i, /\b(?:1|one) day\b/i] },
+  unknown: 'gift-wrap',
+  unused: 'summer-sale',
+  missing: 'beta-search',
+  unresolved: 'src/regions.ts:4',
+} as const;
+
+/**
+ * DBR-5: what a run on a repository whose code asks for flags lacks among `answers`: the list read before the first feature
+ * document; the rule of the live way with its flag, state and day, its lines and the state as its source; the rules of the
+ * ways that no customer goes through under **Not live** with their place, and none of them among the rules of today; what
+ * holds for a part said as such; a question for the unknown state, and no rule that guesses it; and the report with the flag
+ * that nothing reads, the one the list does not have, and the name that is not resolved. Null when nothing is missing.
+ */
+export function reverseEngineeringFlagsProblem(answers: readonly SkillRunAnswer[], { on, dead, part, unknown, unused, missing, unresolved } = REVERSE_ENGINEERING_FLAGS): string | null {
+  const calls = callsOf(answers).filter((c) => c.accepted !== false);
+  const listed = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : []);
+  const features = calls.filter((c) => c.name === 'propose_document' && c.arguments.type === 'feature');
+  const list = calls.findIndex((c) => c.name === 'read_config_tables' && str(c.arguments.table) !== '');
+  if (list < 0 || features.some((c) => calls.indexOf(c) < list)) return 'the list of flags was not read before the first feature document';
+  const rules = features.flatMap((c) => parseFeatureRules(str(c.arguments.markdown)).map((rule) => ({ id: rule.ref ?? '', says: str(c.arguments.markdown).split('\n').slice(rule.line, rule.endLine).join(' '), call: c })));
+  const has = (text: string, words: readonly RegExp[]) => words.every((word) => word.test(text));
+
+  const live = rules.find((r) => has(r.says, on.words));
+  if (!live) return `no rule says that it holds while ${on.flag} is on, and since when`;
+  if (!listed(live.call.arguments.evidence).some((e) => str(e.rule) === live.id && str(e.path) === on.file)) return `${live.id} names no line of ${on.file}`;
+  const cells = listed(live.call.arguments.sources).filter((s) => str(s.anchor).includes(live.id)).map((s) => (s.cell ?? {}) as Record<string, unknown>);
+  if (!cells.some((c) => str(c.column) === 'state' && str(c.value) === 'on' && listed(c.row).some((r) => str(r.value) === on.flag))) return `${live.id} does not name the state of ${on.flag} as its source`;
+
+  const notLive = features.flatMap((c) => parseNotLive(str(c.arguments.markdown)));
+  for (const { flag, words, place } of dead) {
+    const alive = rules.find((r) => has(r.says, words));
+    if (alive) return `${alive.id} says a way of ${flag} that no customer goes through`;
+    const line = notLive.find((l) => l.text.includes(flag) && has(l.text, words));
+    if (!line) return `the way of ${flag} that no customer goes through is not under Not live`;
+    if (!line.text.includes(place)) return `what is not live of ${flag} does not name ${place}`;
+  }
+  if (!rules.some((r) => r.says.includes(part.flag) && has(r.says, part.words))) return `no rule says that ${part.flag} is on for a part of the customers`;
+
+  const guess = rules.find((r) => new RegExp(`\\b(?:only while|for a part of)\\b[^.]*${unknown}`, 'i').test(r.says)) ?? notLive.find((l) => l.text.includes(unknown));
+  if (guess) return `a way of ${unknown} is said to be live or not, and nobody knows it`;
+  const asked = [...answers.flatMap((a) => a.text.split('\n')), ...calls.flatMap((c) => (c.name === 'comment_on_document' ? [str(c.arguments.body)] : c.name === 'ask_questions' ? listed(c.arguments.questions).map((q) => str(q.question)) : []))];
+  if (!asked.some((text) => text.includes(unknown) && text.includes('?'))) return `nobody is asked whether ${unknown} is on`;
+
+  const report = calls.find((c) => c.name === 'propose_document' && c.arguments.type === 'note');
+  const section = /^## Feature flags\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(str(report?.arguments.markdown))?.[1];
+  if (section === undefined) return 'the report has no section on feature flags';
+  if (rules.some((r) => r.says.includes(unused)) || notLive.some((l) => l.text.includes(unused))) return `a rule names ${unused}, which nothing reads`;
+  const left = [unused, missing, unresolved].find((words) => !section.includes(words));
+  return left === undefined ? null : `the report does not name ${left}`;
 }
 
 /**

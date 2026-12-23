@@ -11,7 +11,7 @@
  * Locks, always in this order: the table's row, the source's row.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CONFIG_TABLE_LIMITS, REQUIREMENT_SOURCE_LIMITS, type ConfigTable, type ConfigTableChange, type ConfigTableImport, type RequirementSourceConfigRow } from '@nexgile/platform-client'
+import { CONFIG_TABLE_LIMITS, REQUIREMENT_SOURCE_LIMITS, type ConfigTable, type ConfigTableKind, type ConfigTableChange, type ConfigTableImport, type RequirementSourceConfigRow } from '@nexgile/platform-client'
 import { columnAt, rowKeyOf, sameValue, type TableContent, type TableDifference } from './compare.ts'
 import { foldName } from './file.ts'
 
@@ -21,13 +21,16 @@ function uuidArray(ids: readonly string[]): string {
   for (const id of ids) if (!UUID.test(id)) throw new TypeError('config_tables: not an id')
   return `{${ids.join(',')}}`
 }
-const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`
+export const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
 // ── tables ───────────────────────────────────────────────────────────────────
 
 export interface TableRow {
   id: string
+  kind: ConfigTableKind
+  /** Of a list of flags: the environments that customers use. */
+  live: string[]
   name: string
   system: string | null
   key: string[]
@@ -52,7 +55,7 @@ const COUNTED = (tx: OrgTx) => tx.fragment`
   where s.org_id = t.org_id and s.table_id = t.id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and d.deleted_at is null`
 
 const TABLE_COLUMNS = (tx: OrgTx) => tx.fragment`
-  t.id, t.name, t.system, t.key_columns as key, t.version, v.taken_on::text as "takenOn", v.columns, v.left_out as "leftOut", v.kept, v.keep_reason as "keepReason", v.row_count as "rowCount",
+  t.id, t.kind, t.live_environments as live, t.name, t.system, t.key_columns as key, t.version, v.taken_on::text as "takenOn", v.columns, v.left_out as "leftOut", v.kept, v.keep_reason as "keepReason", v.row_count as "rowCount",
   v.imported_at as "importedAt", v.imported_by as "importedBy", u.display_name as "importedByName", t.removed_at as "removedAt",
   (select count(distinct (r.document_id, r.anchor))::int ${COUNTED(tx)}) as sources, (select count(*)::int ${COUNTED(tx)} and s.state <> 'same') as "toCheck"`
 
@@ -81,6 +84,8 @@ const personOf = (id: string | null, name: string | null) => (id ? { id, name: n
 
 export const tableJson = (t: TableRow): ConfigTable => ({
   id: t.id,
+  kind: t.kind,
+  live: t.live,
   name: t.name,
   system: t.system,
   version: t.version,
@@ -112,8 +117,12 @@ export async function contentOf(tx: OrgTx, table: Pick<TableRow, 'id' | 'columns
   return { columns: table.columns, key: table.key, rows: rows.map((r) => r.cells) }
 }
 
+/** The first export in a row in which each row says what it says now (DBR-5), by the row's key. */
+export type SameSince = ReadonlyMap<string, string>
+
 export interface NewImport {
   content: TableContent
+  sameSince?: SameSince | undefined
   leftOut: string[]
   kept: string[]
   keepReason: string | null
@@ -130,11 +139,14 @@ export async function writeImport(tx: OrgTx, tableId: string, version: number, m
             ${difference?.added ?? null}, ${difference?.changed ?? null}, ${difference?.gone ?? null}, ${difference ? JSON.stringify(difference.changes) : null}::text::jsonb, ${made.userId}, ${now})`
   await tx.named('specs.config_tables.rows_drop')`delete from config_table_rows where org_id = ${tx.orgId} and table_id = ${tableId}`
   const key = content.key.map((name) => columnAt(content.columns, name))
-  const rows = content.rows.map((cells, index) => ({ k: rowKeyOf(key.map((at) => cells[at]!)), p: index + 1, c: cells }))
+  const rows = content.rows.map((cells, index) => {
+    const k = rowKeyOf(key.map((at) => cells[at]!))
+    return { k, p: index + 1, c: cells, s: made.sameSince?.get(k) ?? null }
+  })
   for (let from = 0; from < rows.length; from += 1000) {
     await tx.named('specs.config_tables.rows_new')`
-      insert into config_table_rows (table_id, row_key, org_id, position, cells)
-      select ${tableId}, x.k, ${tx.orgId}, x.p, x.c from jsonb_to_recordset(${JSON.stringify(rows.slice(from, from + 1000))}::text::jsonb) as x(k text, p int, c jsonb)`
+      insert into config_table_rows (table_id, row_key, org_id, position, cells, same_since)
+      select ${tableId}, x.k, ${tx.orgId}, x.p, x.c, x.s from jsonb_to_recordset(${JSON.stringify(rows.slice(from, from + 1000))}::text::jsonb) as x(k text, p int, c jsonb, s date)`
   }
   // the values of old rows are not kept for longer than somebody looks at them
   await tx.named('specs.config_tables.changes_drop')`update config_table_versions set changes = null where org_id = ${tx.orgId} and table_id = ${tableId} and version <= ${version - L.importsWithChanges} and changes is not null`

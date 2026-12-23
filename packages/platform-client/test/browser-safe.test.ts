@@ -955,6 +955,10 @@
  * the page Platform upgrades reads, add 8,540 bytes minified and 2,093 gzip (908,091 and 212,414 on Linux before them,
  * with SRC-12; 916,631 and 214,507 with them), past 887 KB by 8,343 bytes and past 208 KB gzip by 1,515. The budget is
  * now 896 KB minified and 210 KB gzip.
+ *
+ * DBR-5 (2026-12-23): the states of feature flags (two routes for the flags of a list and where the code reads them, the
+ * facts of a file of flags, six refusals): 3,567 bytes minified and 897 gzip (916,631 and 214,507 on Linux before them; 920,198 and 215,404
+ * with them). The budget is now 900 KB minified and 211 KB gzip (896 and 210 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -970,7 +974,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 896 * 1024, gzipBytes: 210 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 900 * 1024, gzipBytes: 211 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

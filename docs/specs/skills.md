@@ -1347,6 +1347,8 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    ([Code in another language](reverse-engineering.md#code-in-another-language), LNG-4, version 23);
    it reads up to 20 tests of a feature, names a rule that only a test says and the tests that are switched off, and proposes an
    open point where a test contradicts the code (DBR-7, version 24);
+   of two ways behind a feature flag it writes the live one as a rule, with the flag and its state as a second source, the dead
+   one under `## Not live`, and asks when nobody knows the state ([feature-flags.md](feature-flags.md), DBR-5, version 25);
 5. in autonomous mode shows no card and makes each question a comment on its document; where a knowledge file that
    reads like an old spec says the opposite of a feature's rule, it proposes an open point about the rule with the file's words
    ([open-points.md](open-points.md#a-rule-that-looks-wrong), RUL-4, version 17); on a product with 500 files or more that

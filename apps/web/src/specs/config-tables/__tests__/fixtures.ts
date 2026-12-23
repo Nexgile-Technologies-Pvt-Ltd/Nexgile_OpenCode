@@ -1,5 +1,5 @@
-/** DBR-2 test data: the made-up shop's table of limits, as the platform answers. */
-import { CheckedConfigTable, ConfigTable, ConfigTableCandidate, ConfigTableCandidates, ConfigTableDetail, ConfigTableImport } from '@nexgile/platform-client'
+/** DBR-2 test data: the made-up shop's table of limits, as the platform answers. DBR-5: its list of feature flags. */
+import { CheckedConfigTable, ConfigTable, ConfigTableCandidate, ConfigTableCandidates, ConfigTableDetail, ConfigTableImport, FeatureFlag, FeatureFlagReads, type CheckedFlags, type FeatureFlagState } from '@nexgile/platform-client'
 
 export const TABLE = '00000000-0000-4000-8000-00000000c001'
 const OLIVIA = { id: '00000000-0000-4000-8000-0000000000b1', name: 'Olivia Owner' }
@@ -19,12 +19,13 @@ export const checked = (over: Partial<CheckedConfigTable> = {}): CheckedConfigTa
     ],
     key: ['CUSTOMER_TYPE', 'COUNTRY'],
     hidden: 0,
+    flags: null,
     ...over,
   })
 
 export const table = (over: Partial<ConfigTable> = {}): ConfigTable =>
   ConfigTable.parse({
-    id: TABLE, name: 'T_LIMITS', system: 'ERP, production', version: 1, takenOn: '2027-03-03', importedAt: '2027-03-04T09:00:00.000Z', importedBy: OLIVIA,
+    id: TABLE, kind: 'settings', live: [], name: 'T_LIMITS', system: 'ERP, production', version: 1, takenOn: '2027-03-03', importedAt: '2027-03-04T09:00:00.000Z', importedBy: OLIVIA,
     columns: ['CUSTOMER_TYPE', 'COUNTRY', 'LIMIT_VALUE'], key: ['CUSTOMER_TYPE', 'COUNTRY'], leftOut: ['EMAIL'], rows: 3, sources: 0, toCheck: 0, ...over,
   })
 
@@ -57,3 +58,36 @@ export const candidate = (over: Partial<ConfigTableCandidate> = {}): ConfigTable
 
 export const candidates = (over: Partial<Extract<ConfigTableCandidates, { state: 'answered' }>> = {}): ConfigTableCandidates =>
   ConfigTableCandidates.parse({ state: 'answered', commit: 'c0ffee1234567890c0ffee1234567890c0ffee12', tables: 30, items: [candidate()], more: 0, ...over })
+
+// ── feature flags ───────────────────────────────────────────────────────────
+
+const FLAG_COLUMNS = ['flag', 'environment', 'state', 'since', 'detail']
+export const checkedFlags = (facts: Partial<CheckedFlags> = {}, over: Partial<CheckedConfigTable> = {}): CheckedConfigTable =>
+  checked({
+    rows: 6,
+    columns: FLAG_COLUMNS.map((name) => ({ name, filled: name === 'detail' ? 1 : 6, found: null, leave: false, mayKeep: true, sample: [] })),
+    key: ['flag', 'environment'],
+    flags: { format: 'rows', flags: 3, environments: ['production', 'test'], live: ['production'], needsEnvironment: false, states: { on: 2, off: 2, share: 1, rule: 0, unknown: 1 }, unreadDays: 0, ...facts },
+    ...over,
+  })
+
+export const flagTable = (over: Partial<ConfigTable> = {}): ConfigTable => table({ kind: 'flags', live: ['production'], name: 'Flags of the shop', system: null, columns: FLAG_COLUMNS, key: ['flag', 'environment'], leftOut: [], rows: 6, ...over })
+
+export const flagState = (over: Partial<FeatureFlagState> = {}): FeatureFlagState => ({ environment: 'production', live: true, state: 'on', percent: null, since: '2027-03-01', seenSince: '2027-03-03', detail: '', ...over })
+
+export const flag = (over: Partial<FeatureFlag> = {}): FeatureFlag =>
+  FeatureFlag.parse({
+    name: 'new-pricing', states: [flagState({ environment: 'test', live: false, since: null }), flagState()], livePath: 'on', sameSince: null, changed: null,
+    rules: [
+      { document: { id: '00000000-0000-4000-8000-00000000d001', title: 'Prices', name: 'prices' }, ref: 'REQ-PRC-001', text: 'The price has 10 % off.', live: true },
+      { document: { id: '00000000-0000-4000-8000-00000000d001', title: 'Prices', name: 'prices' }, ref: null, text: 'The old price is the list price.', live: false },
+    ],
+    rulesTotal: 2,
+    ...over,
+  })
+
+type Answered = Extract<FeatureFlagReads, { state: 'answered' }>
+export const flagPlace = (line: number, over: Partial<Answered['flags'][number]['at'][number]> = {}) => ({ name: 'priceOf', file: 'src/prices.ts', line, url: `https://github.com/octo-org/shop/blob/c0ffee1/src/prices.ts#L${line}`, through: null, ...over })
+export const flagRead = (over: Partial<Answered['flags'][number]> = {}): Answered['flags'][number] => ({ name: 'new-pricing', livePath: 'on', reads: 1, at: [flagPlace(4)], tests: 0, elsewhere: null, perhaps: 0, ...over })
+export const flagReads = (over: Partial<Answered> = {}): Answered =>
+  FeatureFlagReads.parse({ state: 'answered', commit: 'c0ffee1234567890c0ffee1234567890c0ffee12', flags: [flagRead()], unknown: [], unknownTotal: 0, unresolved: [], unresolvedTotal: 0, readers: ['isEnabled'], cut: false, ...over }) as Answered

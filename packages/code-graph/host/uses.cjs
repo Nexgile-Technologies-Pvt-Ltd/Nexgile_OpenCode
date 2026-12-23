@@ -375,7 +375,7 @@ function reader({ graph, db }, view, hiddenFiles) {
     }))
   }
 
-  return { graph, db, seen, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
+  return { graph, db, hiddenFiles: hidden, seen, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
 }
 
 function usesOf(entry, view, args) {

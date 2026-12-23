@@ -2104,7 +2104,7 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 
 ### specs.config_tables
 
-- **When**: configuration tables (DBR-2) misbehave: an import marks rules that nothing changed for, a file that is read
+- **When**: configuration tables (DBR-2) or lists of feature flags (DBR-5) misbehave: an import marks rules that nothing changed for, a file that is read
   loads a machine, or a table holds what it must not.
 - **What stops**: no table is listed, shown, imported or removed, and no code is searched for tables that look like settings (every
   `specs.configTables` route answers 403 `feature_disabled`). No cell becomes a source. The tool `read_config_tables` is
@@ -2114,7 +2114,8 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **What stays**: the tables, their rows and the sources. To take a table's rows out of the database, turn it on and remove
   the table.
 - **Command and back on**: `kill specs.config_tables`, then `set specs.config_tables --enabled true`. Changes that were
-  known before are shown again at once. Guide: [../specs/config-tables.md](../specs/config-tables.md).
+  known before are shown again at once. Guides: [../specs/config-tables.md](../specs/config-tables.md),
+  [../specs/feature-flags.md](../specs/feature-flags.md).
 
 ### specs.lost_programs
 

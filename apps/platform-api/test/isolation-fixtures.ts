@@ -2910,6 +2910,23 @@ function configTableFixture(make: (t: { tableId: string }) => { params?: Record<
   }
 }
 
+/** DBR-5: a list of feature flags of A's private Specs project, which has a repository, with one flag. */
+function configFlagsFixture(query: (p: ASpecProject) => Record<string, string>): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [p, k, tableId] = [await aSpecProject(ctx, { repository: true }), ++n, Bun.randomUUIDv7()]
+      const made = { name: `A secret list ${k}`, flag: `a-secret-flag-${k}`, detail: `a-secret-remark-${k}` }
+      await ctx.world.t.db.withOrg(A(ctx), async (tx) => {
+        await tx.named('test.config_flags')`insert into config_tables (id, org_id, project_id, name, kind, live_environments, key_columns, version, created_at, updated_at) values (${tableId}, ${tx.orgId}, ${p.projectId}, ${made.name}, 'flags', '{production}', '{flag,environment}', 1, now(), now())`
+        await tx.named('test.config_flags.version')`insert into config_table_versions (table_id, version, org_id, taken_on, columns, row_count, imported_at) values (${tableId}, 1, ${tx.orgId}, '2026-01-01', '{flag,environment,state,since,detail}', 1, now())`
+        await tx.named('test.config_flags.row')`insert into config_table_rows (table_id, row_key, org_id, position, cells, same_since) values (${tableId}, ${'b'.repeat(64)}, ${tx.orgId}, 1, ${JSON.stringify([made.flag, 'production', 'on', '', made.detail])}::text::jsonb, '2026-01-01')`
+      })
+      const input = { params: { orgId: A(ctx), projectId: p.projectId, tableId }, query: query(p) }
+      return { input, ids: [...p.ids, tableId, ...Object.values(made)], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DBR-10: a program without source of A's private Specs project, with a screen, a value that was tried and a note. */
 function lostProgramFixture(make: (t: { programId: string; screenId: string; tryId: string; noteId: string }) => { params?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
   return {
@@ -4857,6 +4874,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.configTables.check': configTableFixture((t) => ({ body: { file: CONFIG_FILE, tableId: t.tableId } })),
   'specs.configTables.create': configTableFixture(() => ({ body: { file: CONFIG_FILE, name: 'T_RATES', key: ['CODE'], takenOn: '2026-01-02' } })),
   'specs.configTables.get': configTableFixture((t) => ({ params: { tableId: t.tableId } })),
+  'specs.configTables.flags': configFlagsFixture(() => ({})),
+  'specs.configTables.flagReads': configFlagsFixture((p) => ({ repository: p.connectionId as string })),
   'specs.configTables.import': configTableFixture((t) => ({ params: { tableId: t.tableId }, body: { file: CONFIG_FILE, takenOn: '2026-01-02', version: 1 } })),
   'specs.configTables.remove': configTableFixture((t) => ({ params: { tableId: t.tableId } })),
   'specs.configTables.candidates': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repository: p.connectionId as string } }), { repository: true }),
