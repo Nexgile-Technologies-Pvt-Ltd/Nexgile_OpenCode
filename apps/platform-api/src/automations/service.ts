@@ -45,7 +45,7 @@ import type { Counter, Histogram } from '../observability/metrics.ts'
 import { agentJobKind } from '../specs/agent-jobs/service.ts'
 import type { SpecsLimits } from '../specs/store.ts'
 import { enqueueRun, enqueueStop } from './actions/queue.ts'
-import { agentToolWords, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
+import { agentToolWords, toolsThatAlwaysAsk, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import { recommendedViewOf, SHIPPED_CATALOGUE, type RecommendedCatalogue } from './recommended-catalogue.ts'
 import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTimeOf, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
@@ -206,6 +206,8 @@ async function checkAction(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, 
   if (action.type === 'agent_prompt') {
     const unknown = unknownAgentTools(action.tools)
     if (unknown.length > 0) throw invalid(`body.action.tools.${unknown[0]}`, 'is not a tool of the project agent')
+    const asks = toolsThatAlwaysAsk(action.tools)
+    if (asks.length > 0) throw invalid(`body.action.tools.${asks[0]}`, 'must be confirm or deny: a person approves each call of this tool')
     const before = previous?.type === 'agent_prompt' ? (previous.knowledgeFileId ?? null) : null
     if (action.knowledgeFileId && action.knowledgeFileId !== before) await checkKnowledgeFile(tx, env, callerId, projectId, action.knowledgeFileId, 'body.action.knowledgeFileId')
     return

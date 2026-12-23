@@ -45,6 +45,7 @@ import {
   PERMISSION_MODES,
   TOOL_POLICY_KEYS,
   toolsDraftOf,
+  toolAlwaysAsks,
   toolWords,
   TRIGGER_TYPE_KEYS,
   draftHasTestsTrigger,
@@ -196,9 +197,14 @@ function ToolTable({ id, tools, onChange, disabled, error, badTool }: { id: stri
                   <span id={`${id}-${tool}`} className="flex min-w-0 flex-col">
                     <span className="text-label-sm">{toolWords(tool, t)}</span>
                     <code className="break-all text-label-xs text-foreground/60">{tool}</code>
+                    {toolAlwaysAsks(tool) && (
+                      <span id={`${id}-${tool}-asks`} className="text-label-xs text-foreground/70">
+                        {t('specs.automations.editor.agentToolAsks')}
+                      </span>
+                    )}
                   </span>
-                  <span role="radiogroup" aria-labelledby={`${id}-${tool}`} aria-invalid={bad ? true : undefined} className="flex flex-wrap gap-x-3 gap-y-1">
-                    {AGENT_PROMPT_TOOL_POLICIES.map((policy) => (
+                  <span role="radiogroup" aria-labelledby={`${id}-${tool}`} aria-describedby={toolAlwaysAsks(tool) ? `${id}-${tool}-asks` : undefined} aria-invalid={bad ? true : undefined} className="flex flex-wrap gap-x-3 gap-y-1">
+                    {AGENT_PROMPT_TOOL_POLICIES.filter((policy) => policy !== 'allow' || !toolAlwaysAsks(tool)).map((policy) => (
                       <label key={policy} className="flex items-center gap-1.5 text-label-sm">
                         <input type="radio" name={`${id}-${tool}`} value={policy} checked={tools[tool] === policy} disabled={disabled} onChange={() => onChange({ ...tools, [tool]: policy })} data-agent-tool-option={policy} />
                         {t(TOOL_POLICY_KEYS[policy])}

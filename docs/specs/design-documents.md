@@ -482,6 +482,10 @@ counted, also those the code search has no room for (RPO-6): then the panel says
 files, chosen by area:" with the folders that come first, and links an Admin to
 [the setting](repository.md#folders-to-index-first). **Refresh** reads it again; the page reads it when it opens.
 
+**New code.** Between the documents and the components, **New code** lists by folder what came to the repositories and no
+document links, with **Write its document**, **Link to a document** and **Leave out** (RPO-8): see
+[new-code.md](new-code.md).
+
 **Link to code with agent.** In the toolbar of a spec's design, a system design document and a feature document, for
 a person of the project who may suggest changes to it (Commenter and up; not on a document only shared with them),
 while Ask the agent, the agent's writes and its skills are on (`specs.agent_chat`, `specs.agent_writes`,

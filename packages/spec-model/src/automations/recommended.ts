@@ -12,7 +12,7 @@
  * (SYNC-5) and **Triage feedback** (FB-3);
  * KB-5 ships **Weekly decision log** and **Release notes each Friday** (the skills Decision log and Release notes of
  * KB-4), which suggest knowledge at the end of the project's notes; FB-3 ships **Triage feedback**, whose changes wait
- * for a person (Confirm).
+ * for a person (Confirm); RPO-8 ships **Document new code**, whose new documents wait for a person too.
  * Each adds its file, `automations/recommended/<id>.ts` beside this one, and its line to `RECOMMENDED_AUTOMATIONS`. To
  * change an entry, change its file and raise its `version`: the projects that added it are offered the update; the
  * people's own trigger and restrictions stay.
@@ -23,6 +23,7 @@
 import { ARCHITECTURE_STANDARDS_ENTRY } from './recommended/architecture-standards.ts';
 import { CHECK_DESIGN_REFERENCES_ENTRY } from './recommended/check-design-references.ts';
 import { DETECT_CODE_DRIFT_ENTRY } from './recommended/detect-code-drift.ts';
+import { DOCUMENT_NEW_CODE_ENTRY } from './recommended/document-new-code.ts';
 import { RELEASE_NOTES_EACH_FRIDAY } from './recommended/release-notes-each-friday.ts';
 import { REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY } from './recommended/requirements-and-design-in-step.ts';
 import { TRIAGE_FEEDBACK_ENTRY } from './recommended/triage-feedback.ts';
@@ -89,6 +90,7 @@ export const RECOMMENDED_AUTOMATIONS: readonly RecommendedAutomationEntry[] = [
   REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY,
   CHECK_DESIGN_REFERENCES_ENTRY,
   ARCHITECTURE_STANDARDS_ENTRY,
+  DOCUMENT_NEW_CODE_ENTRY,
   WEEKLY_DECISION_LOG,
   RELEASE_NOTES_EACH_FRIDAY,
   TRIAGE_FEEDBACK_ENTRY,

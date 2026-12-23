@@ -837,6 +837,22 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // RPO-8: once a week while files come that no document links, and folders that wait longer than the project set (counts
+  // only, never a folder's name): to the project's Owners and Admins.
+  'specs.new_code.weekly': {
+    category: 'specs',
+    owner: 'RPO-8',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), fresh: z.number().int().min(1), folders: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.new_code.waiting': {
+    category: 'specs',
+    owner: 'RPO-8',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), folders: z.number().int().min(1), files: z.number().int().min(0), days: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SGN-5: another project asks the recipient's for something by a date, or changed, withdrew or no longer needs it: to
   // the person the project names for requests, else to its Owners and Admins.
   'specs.project_request.received': {

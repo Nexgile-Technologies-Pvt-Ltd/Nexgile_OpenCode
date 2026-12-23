@@ -980,6 +980,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   `set specs.rule_checks --enabled true`: the queues are as they were, and an accepted correction confirms its rule at the next
   change of its document. Guide: [rule-checks.md](../specs/rule-checks.md).
 
+### specs.new_code
+
+- **When**: the list of new code without a document (RPO-8) misbehaves: it lists what is not new or needs no document,
+  reads the Git hosts too much, or sends too many notices.
+- **What people see**: **New code** is gone from the Design page and its notices from the project's settings, the
+  agent's `get_code_coverage` has no `newCode`, and the routes that change the list answer 403 `feature_disabled`. No push
+  is looked at and nobody is told. The Recommended automation **Document new code** is not offered, and the runs of one
+  that was added are skipped. **Keeps working**: code coverage, the links and their checks, drift on push; the folders
+  on the list and those left out are kept.
+- **Command and back on**: `kill specs.new_code`, then `set specs.new_code --enabled true`. The next push to a repository
+  brings in what came meanwhile. Per organisation with a rule. Guide: [../specs/new-code.md](../specs/new-code.md).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too

@@ -60,6 +60,7 @@ import {
   KNOWLEDGE_SOURCES_PER_PLACE,
   KNOWLEDGE_SYNC_ASK_MINUTES,
   KNOWLEDGE_SYNC_MINUTES,
+  NEW_CODE_LIMITS,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
   CHANGE_REQUEST_LIMITS,
@@ -142,6 +143,7 @@ import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, t
 import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
 import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
 import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store.ts'
+import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
 import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent-jobs/sources.ts'
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
@@ -266,6 +268,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.codeUses.*', 'DBR-4'],
   ['specs.codeAreas.*', 'RPO-6'],
   ['specs.codePage.*', 'CIX-9'],
+  ['specs.newCode.*', 'RPO-8'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
@@ -970,6 +973,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Folders listed as not counted', key: 'repository of a project', limit: num(CODE_RULE_LIMITS.folders), window: '—', over: 'the ones with a choice and the most files first; the answer says so', owner: 'CIX-5' },
       { what: 'A file of source code, of a database or of page templates in the code index', key: 'file', limit: bytes(SOURCE_FILE_MAX_BYTES), window: '—', over: 'left out of the index and the code coverage as too large', owner: 'CIX-9' },
       { what: 'Any other file in the code index', key: 'file', limit: bytes(INDEXED_FILE_MAX_BYTES), window: '—', over: 'left out of the index and the code coverage as too large', owner: 'CIX-9' },
+      { what: 'Folders of new code listed; folders left out listed', key: 'project', limit: `${num(NEW_CODE_LIMITS.folders)}; ${num(NEW_CODE_LIMITS.folders)}`, window: '—', over: 'the ones that wait longest first, and the last left out; the answer says how many more wait', owner: 'RPO-8' },
+      { what: 'Folders of new code kept', key: 'repository of a project', limit: num(FOLDERS_KEPT), window: '—', over: 'the ones with the most files stay', owner: 'RPO-8' },
+      { what: 'Files named; files kept', key: 'folder of new code', limit: `${num(NEW_CODE_LIMITS.files)}; ${num(FILES_KEPT)}`, window: '—', over: 'the first by path; the rest are counted', owner: 'RPO-8' },
+      { what: 'Why a folder was left out', key: 'folder of new code', limit: `${num(NEW_CODE_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'RPO-8' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
       { what: 'Component, model and integration blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
       { what: 'The text inside one component, model or integration block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },
@@ -1655,6 +1662,7 @@ function agentRows(c: PlatformConfig): Limit[] {
     // TRC-1: what each requirement the agent wrote rests on
     { what: 'Sources one Draft or Refine names for its requirements', key: 'job', limit: num(SPEC_AGENT_NAMED_SOURCES_MAX), window: '—', over: 'the rest are left out', owner: 'TRC-1' },
     { what: 'Areas of a product partly built, partly new that Get started keeps, and the folders of one the home names', key: 'project; area', limit: `${num(WORKFLOW_STATE_LIMITS.productAreas)}; ${num(PROJECT_HOME_LIMITS.areaPaths)}`, window: '—', over: 'the save answers `invalid_input` and nothing is stored; the other folders are in the saved run', owner: 'RPL-4' },
+    { what: 'Folders of new code in `get_code_coverage`; files named for each', key: 'call', limit: `${num(SPECS_MCP_LIMITS.newCodeFolders)}; ${num(SPECS_MCP_LIMITS.newCodeNames)}`, window: '—', over: 'the ones that wait longest first; `newCode.more` counts the rest', owner: 'RPO-8' },
     { what: 'Folders or files one `get_code_coverage` call asks the last change of', key: 'call', limit: num(SPECS_MCP_LIMITS.lastChangedPaths), window: '—', over: '`invalid_input`', owner: 'RPL-4' },
     { what: 'Sources one suggestion or proposed document of an agent names', key: 'call', limit: num(SPECS_MCP_LIMITS.sourcesPerCall), window: '—', over: '`invalid_input`; nothing is written', owner: 'TRC-1' },
     { what: 'Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all', key: 'call', limit: `${num(SPECS_MCP_LIMITS.evidencePerCall)}; ${num(SPECS_MCP_LIMITS.evidenceChars)}`, window: '—', over: '`invalid_input`; nothing is written', owner: 'RUL-1' },

@@ -383,6 +383,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'specs.new_code.weekly': (data, ctx) => newCodeEmail('weekly', data.projectKey, { count: data.fresh, folders: data.folders }, ctx),
+  'specs.new_code.waiting': (data, ctx) => newCodeEmail('waiting', data.projectKey, { count: data.folders, files: data.files, days: data.days }, ctx),
   'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
   'specs.project_request.changed': (data, ctx) => projectRequestEmail(data.kind, data, null, ctx),
   'specs.project_request.answered': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
@@ -655,6 +657,19 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
     heading: subject,
     paragraphs: [{ key: `${P}.specs.urgent_fix.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.urgent_fix.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/urgent-fixes/${enc(data.fixId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RPO-8: how much new code no document links (counts only), with the way to the list on the Design page. */
+function newCodeEmail(kind: 'weekly' | 'waiting', projectKey: string, counts: Record<string, number>, ctx: RenderContext): EmailBody {
+  const params = { projectKey, ...counts }
+  const subject: Msg = { key: `${P}.specs.new_code.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.new_code.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.new_code.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/design#new-code` },
     reason: reason(ctx),
   }
 }

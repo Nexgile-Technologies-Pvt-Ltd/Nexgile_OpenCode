@@ -81,6 +81,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.urgent_fix.due', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.urgent_fix.due.title' },
   { type: 'specs.urgent_fix.overdue', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.urgent_fix.overdue.title' },
   { type: 'specs.urgent_fix.weekly', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.urgent_fix.weekly.title' },
+  { type: 'specs.new_code.weekly', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.new_code.weekly.title' },
+  { type: 'specs.new_code.waiting', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.new_code.waiting.title' },
   { type: 'specs.project_request.received', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.project_request.received.title' },
   { type: 'specs.project_request.changed', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.project_request.changed.title' },
   { type: 'specs.project_request.answered', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.project_request.answered.title' },

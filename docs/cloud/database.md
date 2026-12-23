@@ -1033,6 +1033,11 @@ The base tables:
   convention. Once a request is decided, triggers refuse every change of both, except that an accepted one becomes done
   and that a deleted account, frozen version or original is set to null; rows go with their project.
   `spec_phase_reopens.change_request_id` and `urgent_fix_id` say what a phase was reopened for. Expand only.
+- `0241_uncovered_code.sql` (RPO-8, [../specs/new-code.md](../specs/new-code.md)) adds `uncovered_code` on the tenant
+  convention: one row for each folder of a connected repository with new files that no document links, or that somebody
+  left out with a reason. The row goes with the project and with the connection. `spec_project_repositories` gets
+  `new_code_commit`, the commit the last look was at; `spec_projects` gets the two notices (`new_code_weekly`,
+  `new_code_alert_files`, `new_code_alert_days`) and `new_code_summary_at`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

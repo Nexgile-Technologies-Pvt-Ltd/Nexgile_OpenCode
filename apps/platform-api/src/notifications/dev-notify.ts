@@ -155,6 +155,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixId: crypto.randomUUID(), itemKey: 'NEX-1', dueOn: at(0).slice(0, 10) }
     case 'specs.urgent_fix.weekly':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', overdue: 2, open: 4 }
+    case 'specs.new_code.weekly':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', fresh: 2, folders: 5 }
+    case 'specs.new_code.waiting':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', folders: 1, files: 10, days: 14 }
     case 'specs.project_request.received':
       return requestOf()
     case 'specs.project_request.changed':

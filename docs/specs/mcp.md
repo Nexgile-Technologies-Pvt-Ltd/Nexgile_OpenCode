@@ -57,7 +57,8 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
-  either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
+  either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
+  `propose_document` (RPO-8), whose call waits for a person as any other Confirm tool's, never Allow. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
   GRN-1.1's `get_workflow_state` and `set_workflow_state` are never an automation's either: a guided workflow is
   followed with the person reading the chat. Nor is TST-5's `file_bug` (the test agent's, in a person's chat): an
@@ -747,6 +748,12 @@ the path. The text lists the days after the coverage.
 have rules and the `counts`, the same as on the project's home and, for one feature, as above its text. The text says
 "Rules of 5 feature documents: 42 rules: 30 read, 9 concluded, 3 confirmed." Absent as `ruleCertainty` is.
 
+`newCode` (RPO-8) names the folders that pushes added and that no document links, as the Design page lists them
+([new-code.md](new-code.md)): at most 50 `folders`, the longest waiting first, each with its `repository`, `folder`
+(empty for the files at the repository's root), `files`, the first 10 `names`, the `commit` that brought it and `since`,
+and `more` for those that are not listed. Folders a person left out are not in it. It is absent while no document of the
+project links code and while the kill switch `specs.new_code` is off.
+
 ### `get_code_index_status`
 
 Read (BRN-1.1). Whether the code of a `project`'s connected repositories (key or id, with `organisation` optional) can
@@ -999,7 +1006,7 @@ under the document's lock, so two calls at once make one thread. A comment witho
 
 ### `propose_document`
 
-Write, Ask the agent turns only (AGT-2.2). Adds a proposal for a new document to the turn's answer and answers its id
+Write, Ask the agent turns only (AGT-2.2; an automation's turn, see below). Adds a proposal for a new document to the turn's answer and answers its id
 (`proposal.id`, `p1`, `p2`, …); nothing is created until the person presses **Create** under the answer. `type`: `spec`
 (with `specType` `feature` or `bugfix` and `flow` `requirements-first`, `design-first` or `quick`), `product`,
 `steering`, `system_design` or `feature` (with `name`, the file name, made from the title without it, and for
@@ -1027,6 +1034,13 @@ reference from the repository's root, a link from the document's default file), 
 panel reads (`spec_link_check`, once a head commit). Nothing is added when it cannot be told: no link, no repository, not
 GitHub, a removed repository, `specs.repo_sync` off, GitHub not answering, or (BRN-4) a repository the agent may not
 read for the person. The proposal is made either way.
+
+RPO-8: an automation whose settings say **Confirm** for this tool may call it for a `system_design` (another `type` is
+`invalid_input`). The call waits for a person ([automations.md](automations.md#calls-that-wait-for-approval)). Before it
+waits it is refused with `invalid_input` for anything the approved call would be refused for, for a code link off the
+default branch and for a repository the project does not connect, so that the agent can correct it. Once approved it
+makes the document as the run-as person, with `markdown` as suggestions of the automation, and answers `proposal` null
+and `document`: `id`, `name`, `url`, `suggestions` and `skipped` (sections that could not be suggested).
 
 RPO-1: in a project with several repositories, a link that names one (`#[[file:owner/name//path]]`) is read against
 that repository's default branch; a path without a name that is not in the first repository but in exactly one other is
@@ -1677,13 +1691,15 @@ retries; pass `organisation` when asked.
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
-| Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call |
+| Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
 | Workflow state | `set_workflow_state`: 48 KB as JSON, 50 features, 15 areas (Get started), 60 areas (Reverse engineering), 20 paths each, 60 links between repositories |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
+| Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 15 areas (Get started), 30 areas (Reverse engineering), 20 paths each |
+| Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
 
 The limits are in [limits.md](../cloud/limits.md), with the others of the platform.
 
@@ -1710,6 +1726,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RPO-8):** `get_code_coverage` answers `newCode`: the folders that pushes added and that no document links yet.
+  `propose_document` may be an automation's tool, as **Confirm** or **Deny** only: the call a person approves makes the
+  system design document and answers `document` (its id, name, address, and how many suggestions hold the text) with
+  `proposal` null.
 - **2026-12 (SCP-1):** new chat-only tools `list_demands` (the demands that count, with the requirements that answer them)
   and `propose_demand_links` (the requirement that answers a demand; each link waits for a person).
 - **2026-12 (RPO-5.2):** new tool `search_code_all` for the answers of the project agent: words in the code of all of the

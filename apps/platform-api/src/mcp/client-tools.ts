@@ -89,6 +89,7 @@
  * (`agentOnly`) and only for a turn: it changes nothing of the project, so it is a read, and an automation's run has it too.
  * RPO-5.2 adds `search_code_all` (words in the code of all of the project's repositories), for the same callers.
  */
+import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES } from '@nexgile/platform-client'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
@@ -195,6 +196,12 @@ const isWrite = (tool: string): boolean => Object.hasOwn(SPECS_MCP_TOOLS, tool) 
 
 /** AGT-2.2: a tool only an Ask the agent turn lists and calls. */
 export const isChatOnlyTool = (tool: string): boolean => (SPECS_MCP_CHAT_ONLY_TOOLS as readonly string[]).includes(tool)
+
+/**
+ * RPO-8: the chat tools an automation may use too, though only while a person approves each call (Confirm; never Allow):
+ * the approved call of `propose_document` makes the system design document, with its text as suggestions.
+ */
+export const isConfirmOnlyTool = (tool: string): boolean => (AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES as readonly string[]).includes(tool)
 
 /** GRN-1.1: the tools of a guided workflow's progress, followed with the person reading the chat (never an automation's). */
 export const SPECS_AGENT_WORKFLOW_TOOLS: readonly SpecsMcpToolName[] = Object.freeze(['get_workflow_state', 'set_workflow_state'] as const)

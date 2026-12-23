@@ -182,6 +182,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // TRC-2: a new version of a file under requirements (named by nothing: the entry holds a count)
   'specs.source.changed': 'specs.project.activity.sourceChanged',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
+  'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
+  'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
+  'specs.new_code.settings_changed': 'specs.project.activity.newCodeSettingsChanged',
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
   'specs.urgent_fix.draft_started': 'specs.project.activity.urgentFixDraftStarted',

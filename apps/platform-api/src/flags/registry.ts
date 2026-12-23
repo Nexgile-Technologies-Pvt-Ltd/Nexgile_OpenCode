@@ -802,6 +802,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/rule-checks/service.ts (requireRuleChecks, startRuleChecks) and specs/rule-checks/reminders.ts (the hourly job, by organisation)',
   },
   {
+    key: 'specs.new_code',
+    description:
+      'New code without a document (RPO-8): the files a push to the default branch adds that no document links, listed by folder on the Design page. While off, no push is looked at, the list is gone from the Design page and from get_code_coverage, its changes answer 403 feature_disabled, nobody is told, and the Recommended automation Document new code is not offered and its runs are skipped. The rows stay; when it is back on, the next push brings in what came meanwhile.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.newCode.leaveOut', 'specs.newCode.putBack', 'specs.newCode.link', 'specs.newCode.settings'] },
+    enforcedIn: 'also specs/new-code/ (the pushes, the look, the list and the notices), per organisation',
+  },
+  {
     key: 'specs.urgent_fixes',
     description:
       "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",

@@ -794,6 +794,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.overlaps.list': { action: 'document.read', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/overlaps`) },
   'specs.overlaps.agree': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`, { how: 'Login flow goes first', key: AREA_KEY }) },
   'specs.overlaps.withdraw': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`) },
+  // RPO-8: new code without a document (a scene has none, so a change of a folder answers 404 to whoever may make it)
+  'specs.newCode.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/new-code`) },
+  'specs.newCode.leaveOut': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/leave-out`, { reason: 'Copied from another product' }) },
+  'specs.newCode.putBack': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/put-back`) },
+  'specs.newCode.link': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/link`, { documentId: crypto.randomUUID() }) },
+  'specs.newCode.settings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/new-code/settings`, { weekly: false, alert: { files: 10, days: 14 } }) },
   // IMP-5: urgent fixes: everyone who may view the project reads and exports them, whoever may edit work items records, changes and closes them
   'specs.urgentFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/urgent-fixes`) },
   'specs.urgentFixes.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/urgent-fixes`, { text: 'Payments no longer fail' }) },

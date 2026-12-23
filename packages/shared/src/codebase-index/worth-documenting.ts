@@ -1,0 +1,73 @@
+/**
+ * RPO-8: which files a design document should speak of, by their path alone. The code index and the code coverage take
+ * more: tests, settings and texts are read and searched like any code. Only the list of new code without a document asks
+ * this, because nobody misses a document about a test, a lock on a version or a README.
+ *
+ * `isWorthDocumenting` takes source files, pages and database code (`FILE_TYPES`), and leaves out tests, settings, build
+ * files, texts and drawings. What is copied or generated is not decided here: `repository-rules.ts` needs the whole list
+ * of files for that.
+ *
+ * Browser-safe and pure (`@nexgile/shared/codebase-index/worth-documenting`).
+ */
+import { fileTypeOf } from './file-types.ts'
+import { fileExtension } from './symbols.ts'
+
+/** Folders of tests, and of what tests read, in any letter case. */
+const TEST_FOLDERS: ReadonlySet<string> = new Set([
+  'test',
+  'tests',
+  '__tests__',
+  '__mocks__',
+  '__fixtures__',
+  '__snapshots__',
+  'testdata',
+  'test-data',
+  'test_data',
+  'fixtures',
+  'e2e',
+  'androidtest',
+  'unittest',
+  'unittests',
+  'integrationtest',
+  'integrationtests',
+  'cypress',
+])
+
+const TEST_NAMES: readonly RegExp[] = [
+  // refunds.test.ts, refunds.spec.tsx, refunds.e2e.ts, refunds.cy.js, refunds.integration.ts, refunds-test.js
+  /[.-](?:test|tests|spec|e2e|e2e-spec|cy|integration)\.[a-z0-9]+$/i,
+  // Go, Python, Ruby, PHP, C and C++, Rust, Elixir, Dart: refunds_test.go, refunds_spec.rb
+  /_(?:test|tests|spec|unittest)\.[a-z0-9]+$/i,
+  // Python: test_refunds.py, conftest.py
+  /^test_[^/]*\.py$/,
+  /^conftest\.py$/,
+  // Java, Kotlin, Scala, Groovy, C#, Swift, PHP, C++: RefundsTest.java, RefundsTests.cs, RefundsIT.java
+  /[a-z0-9](?:Test|Tests|TestCase|TestSuite)\.(?:java|kt|kts|scala|groovy|cs|vb|fs|swift|php|cpp|cc|cxx|m|mm)$/,
+  /[a-z0-9]IT\.(?:java|kt|groovy)$/,
+  // RefundsSpec.scala; not ProductSpec.java, which can be the product's own
+  /[a-z0-9]Spec\.(?:scala|groovy|swift)$/,
+]
+
+/**
+ * Whether `path` (from the repository's root, with `/`) is a test, or something only tests read: a folder of its path is
+ * one that test tools read, or its name follows the pattern of its language's test tools. A folder called `spec` or
+ * `specs` alone says nothing: products name features so.
+ */
+export function isTestPath(path: string): boolean {
+  const segments = path.split('/')
+  const name = segments.pop() ?? ''
+  if (segments.some(s => TEST_FOLDERS.has(s.toLowerCase()) || /\.(?:unit)?tests?$/i.test(s))) return true
+  return TEST_NAMES.some(p => p.test(name))
+}
+
+/** Data formats that hold a product's own rules or structure; the others hold settings. */
+const DATABASE_CODE: ReadonlySet<string> = new Set(['SQL', 'PL/SQL', 'Prisma'])
+
+/** Whether a document about the product's code would speak of the file. */
+export function isWorthDocumenting(path: string): boolean {
+  const base = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
+  const type = fileTypeOf(base, fileExtension(base))
+  if (!type || type.language === 'SVG') return false
+  const code = type.group === 'source' || type.group === 'page' || DATABASE_CODE.has(type.language)
+  return code && !isTestPath(path)
+}

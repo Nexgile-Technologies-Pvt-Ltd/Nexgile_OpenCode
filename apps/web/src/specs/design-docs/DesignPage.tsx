@@ -8,7 +8,8 @@
  * others in **Integrations**, each with who uses it and the questions its sheet leaves open. People who can create specs
  * get **New design document**; everyone gets EDT-6's **Download as one file** (every system design document in this
  * order, with a table of contents). RPO-1: links that are missing here and may be in another repository get a note
- * (MissingHereNote.tsx). RPO-13: while no automation compares those documents with the code, one line offers to turn it on
+ * (MissingHereNote.tsx). RPO-8: **New code** lists what came to the repositories and no document links, by folder
+ * (NewCodeSection.tsx). RPO-13: while no automation compares those documents with the code, one line offers to turn it on
  * (DriftOfferLine). DBR-1.2: under them, how an imported database differs from the project's repositories
  * (DatabaseComparison.tsx). DBR-4: a link to **Uses**, what uses a table or a routine in the code. Read again on the
  * project's events.
@@ -44,6 +45,7 @@ import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
 import { useProjectEventsOf } from './links-store'
 import { LinkAddress, linkStatusText } from './LinksPanel'
 import { MissingHereNote } from './MissingHereNote'
+import { NewCodeSection } from './NewCodeSection'
 import { NewDesignDocDialog } from './NewDesignDocDialog'
 import { listsIntegrations, useDesignRegistry } from './registry-store'
 import { UsedBy } from './UsedBy'
@@ -344,6 +346,15 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         maySuggest={projectAllows(project, 'document.suggest')}
         client={client}
         onChecked={() => void load(true)}
+      />
+      <NewCodeSection
+        orgId={org.orgId}
+        orgSlug={org.slug}
+        projectId={project.id}
+        projectKey={project.key}
+        rights={{ create: mayCreate, link: projectAllows(project, 'document.suggest'), leaveOut: projectAllows(project, 'document.edit'), notices: projectAllows(project, 'project.manage') }}
+        documents={state.status === 'ready' ? state.items : []}
+        client={client}
       />
       {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
       {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}

@@ -48,6 +48,10 @@ describe('specsNotificationLink', () => {
     for (const type of ['specs.urgent_fix.assigned', 'specs.urgent_fix.draft_ready', 'specs.urgent_fix.due', 'specs.urgent_fix.overdue']) {
       expect(link(type, { projectKey: 'NEX', fixId })).toBe(`/o/acme-dev/specs/NEX/urgent-fixes/${fixId.toLowerCase()}`)
     }
+    // RPO-8: new code without a document, on the Design page
+    expect(link('specs.new_code.weekly', { projectKey: 'NEX', fresh: 2, folders: 5 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
+    expect(link('specs.new_code.waiting', { projectKey: 'NEX', folders: 1, files: 10, days: 14 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
+    expect(link('specs.new_code.waiting', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
     expect(link('specs.urgent_fix.weekly', { projectKey: 'NEX', open: 3, overdue: 2 })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: 'NEX', fixId: '../x' })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')

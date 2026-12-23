@@ -1,0 +1,49 @@
+import { describe, expect, test } from 'bun:test'
+import { isTestPath, isWorthDocumenting } from '../worth-documenting.ts'
+
+describe('isTestPath (RPO-8)', () => {
+  test.each([
+    'src/refunds/__tests__/refund.ts',
+    'tests/refunds/helpers.ts',
+    'src/test/java/com/acme/Refunds.java',
+    'Acme.Refunds.Tests/Refund.cs',
+    'apps/web/e2e/refunds.ts',
+    'src/refunds/refund.test.ts',
+    'src/refunds/refund.spec.tsx',
+    'src/refunds/refund.integration.ts',
+    'ember/refund-test.js',
+    'pay/refunds_test.go',
+    'spec/models/refund_spec.rb',
+    'tools/test_refunds.py',
+    'tools/conftest.py',
+    'src/RefundTest.java',
+    'src/RefundTests.cs',
+    'src/RefundIT.java',
+    'src/RefundSpec.scala',
+    'src/Fixtures/refund.php',
+  ])('%s is a test', path => expect(isTestPath(path)).toBe(true))
+
+  test.each([
+    'src/refunds/refund.ts',
+    'src/spec/parser.ts',
+    'src/specs/projects.ts',
+    'src/attest/service.ts',
+    'src/contest/Contest.java',
+    'src/catalogue/ProductSpec.java',
+    'src/testing.ts',
+    'src/latest.go',
+    'src/fixtures.ts',
+    'src/Audit.java',
+  ])('%s is not', path => expect(isTestPath(path)).toBe(false))
+})
+
+describe('isWorthDocumenting (RPO-8)', () => {
+  test.each(['src/refunds/refund.ts', 'web/checkout.tsx', 'views/refund.jsp', 'db/refunds.sql', 'db/refund.pkb', 'prisma/schema.prisma', 'styles/pay.scss', 'src/ünïcødé/文件.py', 'main.go'])('%s', path =>
+    expect(isWorthDocumenting(path)).toBe(true),
+  )
+
+  test.each(['src/refunds/refund.test.ts', 'src/refunds/README.md', 'package.json', '.github/workflows/ci.yml', 'Dockerfile', 'build.gradle', 'icons/pay.svg', 'logo.png', 'data.unknowntype', 'LICENSE', ''])(
+    'not %s',
+    path => expect(isWorthDocumenting(path)).toBe(false),
+  )
+})

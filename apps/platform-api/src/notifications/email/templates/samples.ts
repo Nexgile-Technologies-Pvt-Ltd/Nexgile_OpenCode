@@ -121,6 +121,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.overlap.area': { projectId: TEST_CASE.projectId, projectKey: 'NEX', specSlug: 'refund-limits', others: 3 },
   'specs.overlap.asked': { projectId: TEST_CASE.projectId, projectKey: 'NEX', specSlug: 'refund-limits', personName: 'Ben Editor' },
   'specs.urgent_fix.weekly': { projectId: TEST_CASE.projectId, projectKey: 'NEX', overdue: 2, open: 4 },
+  'specs.new_code.weekly': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fresh: 2, folders: 5 },
+  'specs.new_code.waiting': { projectId: TEST_CASE.projectId, projectKey: 'NEX', folders: 1, files: 10, days: 14 },
   'specs.test_bug.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
   'specs.test_run.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', runId: '0195d8a4-6c1e-7a00-8000-0000000000e5', actorName: 'Dana Owner' },
   'automations.run_as_requested': {

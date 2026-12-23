@@ -1560,6 +1560,30 @@ export const AUDIT_ACTIONS = {
     description: 'An editor took rules back that waited for a person: they wait for nobody.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rules: 12 },
   },
+  'specs.new_code.left_out': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, folder_id: Uuid, files: Count }),
+    description: 'A folder of new code that no document links was left out of the list (RPO-8): its entry and how many files it had. Never the folder or the reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', folder_id: '01a2273d-97a2-7000-9e62-918f72541c91', files: 8 },
+  },
+  'specs.new_code.put_back': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, folder_id: Uuid, files: Count }),
+    description: 'A folder of new code that was left out is on the list again (RPO-8): its entry and how many files it has. Never the folder.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', folder_id: '01a2273d-97a2-7000-9e62-918f72541c91', files: 9 },
+  },
+  'specs.new_code.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      project_id: Uuid,
+      fields: z.array(z.enum(['weekly', 'alert'])).min(1).max(2),
+      weekly: z.boolean(),
+      alert_files: z.number().int().min(0).nullable(),
+      alert_days: z.number().int().min(1).nullable(),
+    }),
+    description: "A project's notices about new code without a document were changed (RPO-8): which, whether the weekly summary is sent, and after how many files and days a folder is worth a notice (none when null).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['alert'], weekly: true, alert_files: 10, alert_days: 14 },
+  },
   'specs.urgent_fix.recorded': {
     targetType: 'urgent_fix',
     details: z.strictObject({ project_id: Uuid, work_item_id: Uuid, origin: z.enum(['person', 'label']), owner_id: Uuid, due_on: z.iso.date(), has_pull_request: z.boolean() }),

@@ -753,6 +753,9 @@
   "tracker_sync": {
     "optional": true
   },
+  "uncovered_code": {
+    "optional": true
+  },
   "urgent_fixes": {
     "optional": true
   },

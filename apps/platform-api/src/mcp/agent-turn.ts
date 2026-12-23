@@ -19,7 +19,8 @@
  * the automation, its name and the run on the badge. Its tools are the run's: a tool set to Deny is not listed and
  * answers `forbidden`; every tool answers `forbidden` once the run ended or its automation was deleted. The chat's
  * proposal tools (AGT-2.2) are never an automation's: a proposal waits for the person reading the answer, and nobody
- * reads an automation's chat. Nor GRN-1.1's workflow progress (a guided workflow is followed with that person).
+ * reads an automation's chat. RPO-8: but for `propose_document`, whose call waits under Needs attention (Confirm) and
+ * makes the document once a person approved it. Nor GRN-1.1's workflow progress (a guided workflow is followed with that person).
  *
  * AGT-2.3: a turn's suggestions and comments count against its limits (`withTurnWrite`, the settings
  * `SPECS_AGENT_CHAT_*_PER_TURN`): each one reserves its place in the answer's `turn_writes` under the answer's row lock
@@ -36,7 +37,7 @@
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
-import { isChatOnlyTool, isWebTool, isWorkflowTool, REPORT_SECURITY_FINDING } from './client-tools.ts'
+import { isChatOnlyTool, isConfirmOnlyTool, isWebTool, isWorkflowTool, REPORT_SECURITY_FINDING } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
 
 /**
@@ -71,7 +72,9 @@ export function automationToolPolicy(turn: AgentTurnRef | null, tool: string): A
   if (a.runStatus === null) return 'deny'
   // IMP-10: a weakness has one place to go, whatever the automation may write
   if (tool === REPORT_SECURITY_FINDING) return 'allow'
-  return Object.hasOwn(a.tools, tool) ? (a.tools[tool] as AgentPromptToolPolicy) : 'deny'
+  const policy = Object.hasOwn(a.tools, tool) ? (a.tools[tool] as AgentPromptToolPolicy) : 'deny'
+  // RPO-8: never without a person, whatever the run's tools say
+  return policy === 'allow' && isConfirmOnlyTool(tool) ? 'confirm' : policy
 }
 
 /**
@@ -107,14 +110,14 @@ export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): 
   if (a.approved) {
     if (tool === 'ask_questions') return noQuestions
     if (web) return web
-    if (isChatOnlyTool(tool)) return chatOnly
+    if (isChatOnlyTool(tool) && !isConfirmOnlyTool(tool)) return chatOnly
     if (isWorkflowTool(tool)) return workflow
     return a.runStatus === 'running' || a.runStatus === 'waiting' ? null : 'This automation run has ended; nothing more can be done from it.'
   }
   if (a.runStatus !== 'running') return 'This automation run has ended; nothing more can be done from it.'
   if (tool === 'ask_questions') return noQuestions
   if (web) return web
-  if (isChatOnlyTool(tool)) return chatOnly
+  if (isChatOnlyTool(tool) && !isConfirmOnlyTool(tool)) return chatOnly
   if (isWorkflowTool(tool)) return workflow
   const policy = automationToolPolicy(turn, tool)
   if (policy === 'deny') return `The automation "${a.name}" does not allow ${tool} (its tool settings say Deny). Do not call it; say in your answer what you would have done.`

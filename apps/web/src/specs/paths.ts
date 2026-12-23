@@ -505,6 +505,9 @@ export const codeFoldersPath = (orgSlug: string, key: string): string => `${proj
 /** The folders of a repository that are indexed first, on the same tab (RPO-6). */
 export const CODE_AREAS_ANCHOR = 'code-areas'
 export const codeAreasPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}#${CODE_AREAS_ANCHOR}`
+/** RPO-8: the project's notices about new code, on the Drift checks tab. */
+export const NEW_CODE_NOTICES_ANCHOR = 'new-code-notices'
+export const newCodeNoticesPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'drift-checks')}#${NEW_CODE_NOTICES_ANCHOR}`
 
 /** A spec, on one of its documents when given, with a comment thread open when given (SPC-05's `?thread=`). */
 export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
@@ -547,6 +550,10 @@ export function isDocumentFileId(value: string): boolean {
 export function designPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/design`
 }
+
+/** RPO-8: the new code that no document of the project links, on that page. */
+export const NEW_CODE_ANCHOR = 'new-code'
+export const newCodePath = (orgSlug: string, key: string): string => `${designPath(orgSlug, key)}#${NEW_CODE_ANCHOR}`
 
 /** A system design document of the project (SPC-09). */
 export function designDocPath(orgSlug: string, key: string, name: string): string {

@@ -130,6 +130,7 @@ import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-
 import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
 import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
 import { guestExpiryEnv, registerGuestJobs } from './specs/guests/index.ts'
+import { registerNewCode, startNewCodePushes } from './specs/new-code/index.ts'
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { closeSpecsContracts } from './specs/contracts/runner.ts'
@@ -895,6 +896,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     const removeLinkRecheckPushes = registerLinkRecheckPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     deps.lifecycle.onShutdown('specs.links.pushes', async () => removeLinkRecheckPushes())
+    // RPO-8: the files a push to the default branch added that no document links, and the notices about them
+    registerNewCode(registry, deps)
+    const removeNewCodePushes = startNewCodePushes(deps, deps.git.bus)
+    deps.lifecycle.onShutdown('specs.new_code.pushes', async () => removeNewCodePushes())
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2

@@ -67,6 +67,7 @@ import { indexSpec } from '../src/specs/search/indexer.ts'
 import { importExport } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
+import { newCodeFolder } from './helpers/new-code.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
@@ -818,6 +819,24 @@ function deputyFixture(make: (d: { projectId: string; deputyId: string }, ctx: T
       )
       const input = make({ projectId: p.projectId, deputyId }, ctx)
       return { input, ids: [...p.ids, deputyId], ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+
+/** RPO-8: a folder of new code of A's project, named by a word only A knows. */
+function newCodeFixture(make: (f: ASpecProject & { folderId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }, leftOut = false): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const folder = `src/${crypto.randomUUID()}`
+      const folderId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => newCodeFolder(tx, { projectId: p.projectId, repositoryId: p.connectionId as string, folder, files: [`${folder}/a.ts`], now: ctx.world.clock.now, ...(leftOut ? { leftOut: { by: owner, reason: 'Of A alone' } } : {}) }),
+        { userId: owner },
+      )
+      const input = make({ ...p, folderId }, ctx)
+      return { input, ids: [...p.ids, folderId, folder], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3248,6 +3267,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'guest.documents.approve': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { revision: 1 } })),
   'guest.documents.withdrawApproval': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId } })),
   'guest.documents.sendBack': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { reason: 'Sent back by B' } })),
+  // RPO-8: another organisation's new code answers not_found, on every route
+  'specs.newCode.list': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.newCode.leaveOut': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId }, body: { reason: 'Left out by B' } })),
+  'specs.newCode.putBack': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId } }), true),
+  'specs.newCode.link': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId }, body: { documentId: f.documentIds[1] as string } })),
+  'specs.newCode.settings': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { weekly: false, alert: null } })),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),

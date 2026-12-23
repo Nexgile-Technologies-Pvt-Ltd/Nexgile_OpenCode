@@ -113,6 +113,15 @@ describe('activityWords', () => {
     expect(about('sent', { data: { project_id: 'p', request: 'Pay later' } })).not.toContain('Pay later')
   })
 
+  test('new code without a document (RPO-8), without the folder', () => {
+    const about = (verb: string) => say(entry({ verb: `specs.new_code.${verb}`, objectType: 'project', objectId: 'p', data: { project_id: 'p' } }))
+    expect(['left_out', 'put_back', 'settings_changed'].map(about)).toEqual([
+      'Alice left a folder of new code out of the list',
+      'Alice put a folder of new code back on the list',
+      'Alice changed the notices about new code',
+    ])
+  })
+
   test('requests between projects (SGN-5), without a name of the other side', () => {
     const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.project_request.${verb}`, objectType: 'project_request', objectId: 'r', data: { project_id: 'p' }, ...over }))
     expect(['sent', 'edited', 'withdrawn', 'accepted', 'refused', 'moved', 'done', 'reopened', 'settings_changed'].map(v => about(v))).toEqual([

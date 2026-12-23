@@ -51,6 +51,7 @@ import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
 import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
+import { SPECS_NEW_CODE_ROUTES } from './schemas/specs-new-code.ts'
 import { SPECS_URGENT_FIX_ROUTES } from './schemas/specs-urgent-fixes.ts'
 import { HANDOVER_ROUTES } from './schemas/handover.ts'
 import { SPECS_DEPUTY_ROUTES } from './schemas/specs-deputies.ts'
@@ -158,6 +159,7 @@ export const ROUTES = {
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_RULE_ID_ROUTES,
   ...SPECS_RULE_CHECK_ROUTES,
+  ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_PROJECT_REQUEST_ROUTES,
   ...SPECS_OVERLAP_ROUTES,

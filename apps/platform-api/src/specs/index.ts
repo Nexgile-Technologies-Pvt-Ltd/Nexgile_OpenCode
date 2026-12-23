@@ -22,6 +22,7 @@ import type {
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
+  SPECS_NEW_CODE_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
   SPECS_PROJECT_REQUEST_ROUTES,
@@ -84,6 +85,7 @@ import { overlapHandlers } from './overlaps/routes.ts'
 import { deputyHandlers } from './deputies/routes.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
+import { newCodeHandlers } from './new-code/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
 import { ruleConfirmationHandlers } from './rule-confirmations.ts'
@@ -174,6 +176,7 @@ export function specsHandlers(
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
+    typeof SPECS_NEW_CODE_ROUTES &
     typeof SPECS_URGENT_FIX_ROUTES &
     typeof SPECS_PROJECT_REQUEST_ROUTES &
     typeof SPECS_DEPUTY_ROUTES &
@@ -237,6 +240,7 @@ export function specsHandlers(
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),
     ...standardsHandlers(deps),
+    ...newCodeHandlers(deps),
     ...urgentFixHandlers(deps),
     ...projectRequestHandlers(deps),
     ...deputyHandlers(deps),

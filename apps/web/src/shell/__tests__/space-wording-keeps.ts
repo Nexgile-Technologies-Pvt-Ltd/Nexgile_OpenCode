@@ -244,6 +244,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.projectRequests.settings.personHint': 'team',
   'specs.projectRequests.settings.readOnly': 'team',
   // IMP-5: a personal space has one person, who may change the date and the settings
+  'specs.newCode.notices.readOnly': 'team',
   'specs.urgentFixes.edit.dateFixed': 'team',
   'specs.urgentFixes.settings.readOnly': 'team',
   'specs.workItems.sharedChats.errors.forbidden': 'team',

@@ -97,6 +97,11 @@ describe('the registry', () => {
       'specs.overlaps.withdraw': 'specs.overlaps',
       'specs.ruleIds.create': 'specs.rule_evidence',
       'specs.sources.codeFiles': 'specs.rule_evidence',
+      // RPO-8: new code without a document (the list answers the state `off`)
+      'specs.newCode.leaveOut': 'specs.new_code',
+      'specs.newCode.putBack': 'specs.new_code',
+      'specs.newCode.link': 'specs.new_code',
+      'specs.newCode.settings': 'specs.new_code',
       // IMP-5: urgent fixes
       'specs.urgentFixes.list': 'specs.urgent_fixes',
       'specs.urgentFixes.create': 'specs.urgent_fixes',

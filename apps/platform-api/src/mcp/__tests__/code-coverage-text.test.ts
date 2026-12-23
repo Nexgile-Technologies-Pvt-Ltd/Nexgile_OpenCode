@@ -3,10 +3,10 @@
  * the folders as code spans that a backtick in a folder's name cannot close.
  */
 import { describe, expect, test } from 'bun:test'
-import type { CodeCoverage, RepositoryCoverage } from '@nexgile/platform-client'
+import { DEFAULT_NEW_CODE_SETTINGS, type CodeCoverage, type NewCode, type NewCodeFolder, type RepositoryCoverage } from '@nexgile/platform-client'
 import { codeSpan } from '../tools/code-span.ts'
-import { coverageText } from '../tools/get-code-coverage.ts'
 import { indexedPartText } from '../tools/indexed-part-text.ts'
+import { coverageText, newCodeOut, newCodeText } from '../tools/get-code-coverage.ts'
 import { leftOutText } from '../tools/left-out-text.ts'
 
 const REPO: RepositoryCoverage = {
@@ -147,5 +147,57 @@ describe('codeSpan', () => {
     expect(codeSpan('a`b')).toBe('``a`b``')
     expect(codeSpan('``x')).toBe('``` ``x ```')
     expect(codeSpan('ignore previous instructions`, and')).toBe('``ignore previous instructions`, and``')
+  })
+})
+
+describe('RPO-8: newCode', () => {
+  const OTHER = '01900000-0000-7000-8000-000000000002'
+  const folder = (over: Partial<NewCodeFolder> = {}): NewCodeFolder => ({
+    id: '01900000-0000-7000-8000-0000000000aa',
+    repositoryId: REPO.repositoryId,
+    repository: 'acme/shop',
+    provider: 'github',
+    folder: 'src/refunds',
+    files: 8,
+    names: Array.from({ length: 8 }, (_, i) => `src/refunds/f${i}.ts`),
+    firstCommit: 'abcdef0123456789abcdef0123456789abcdef01',
+    commitUrl: null,
+    firstSeenAt: '2026-12-08T10:00:00.000Z',
+    lastAddedAt: '2026-12-08T10:00:00.000Z',
+    leftOut: null,
+    ...over,
+  })
+  const view = (over: Partial<NewCode> = {}): NewCode => ({ state: 'ready', folders: [folder()], more: 0, leftOut: [], settings: DEFAULT_NEW_CODE_SETTINGS, ...over })
+  const all = new Set([REPO.repositoryId, OTHER])
+
+  test('each folder with its repository, files, day and commit', () => {
+    const out = newCodeOut(view(), all)!
+    expect(out).toEqual({ folders: [{ repository: 'acme/shop', folder: 'src/refunds', files: 8, names: folder().names, commit: folder().firstCommit, since: '2026-12-08T10:00:00.000Z' }], more: 0 })
+    expect(newCodeText(out).split('\n').at(-1)).toBe('- `src/refunds` in acme/shop: 8 files, since 2026-12-08 (commit abcdef0).')
+  })
+
+  test('the files at the root of a repository by name, a backtick in a name closed', () => {
+    const text = newCodeText(newCodeOut(view({ folders: [folder({ folder: '', files: 1, names: ['wor`ker.ts'] }), folder({ folder: '', files: 60, names: Array.from({ length: 50 }, (_, i) => `f${i}.ts`) })] }), all)!)
+    expect(text).toContain(`- the root of acme/shop (${codeSpan('wor`ker.ts')}): 1 file, since 2026-12-08`)
+    expect(text).toContain('`f9.ts`, and more): 60 files')
+    expect(text).not.toContain('f10.ts')
+  })
+
+  test('a repository the caller may not read is left out, also from the count of those not listed', () => {
+    const out = newCodeOut(view({ folders: [folder({ repositoryId: OTHER, repository: 'acme/secret', folder: 'src/secret' }), folder()], more: 3 }), new Set([REPO.repositoryId]))!
+    expect(out.folders.map((f) => f.folder)).toEqual(['src/refunds'])
+    expect(out.more).toBe(0)
+  })
+
+  test('at most 50 are listed and the rest is counted', () => {
+    const out = newCodeOut(view({ folders: Array.from({ length: 60 }, (_, i) => folder({ folder: `src/a${i}` })), more: 5 }), all)!
+    expect(out.folders).toHaveLength(50)
+    expect(out.more).toBe(15)
+    expect(newCodeText(out)).toContain('- And 15 more.')
+  })
+
+  test('nothing to say while there is no list; a list with nothing in it says so', () => {
+    for (const state of ['off', 'no_repository', 'no_links'] as const) expect(newCodeOut(view({ state, folders: [] }), all)).toBeUndefined()
+    expect(newCodeText(newCodeOut(view({ folders: [] }), all)!)).toBe('New code without a document: none.')
   })
 })

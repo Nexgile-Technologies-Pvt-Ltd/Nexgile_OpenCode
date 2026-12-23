@@ -1143,6 +1143,23 @@ stands in for a person from one day to another. People read about it in
 Tests: `src/specs/deputies/__tests__/`, `test/isolation-fixtures.ts`, the web app's `src/specs/deputies/__tests__/` and
 `e2e/specs/specs-deputies.e2e.ts`.
 
+**New code without a document (RPO-8, `src/specs/new-code/`, migration `0241_uncovered_code.sql`).** The files a push adds
+to the default branch and that no document links, by folder. People read about it in
+[docs/specs/new-code.md](../../docs/specs/new-code.md); its routes are in the table of the documents below.
+
+- **The look.** `pushes.ts` queues one `specs.new_code.look` job for each project a pushed repository is connected to
+  (both hosts, the worker). `look.ts` starts from the commit of the last look, reads the host's comparison, or both lists
+  of files when it is cut (`changes.ts`, moves told by the files' hashes), and leaves out what needs no document
+  (`@nexgile/shared/codebase-index/worth-documenting`) and what is linked (`isCovered`). `folders.ts` (pure) makes the
+  rows of it. A host that limits calls is asked again later, 12 times.
+- **Reading.** `view.ts` takes away what documents link by now, for the route, the notices and `get_code_coverage`.
+- **Notices.** `specs.new_code.notices`, hourly from 06:00 UTC: the weekly summary on Mondays, and folders that wait long
+  where a project asked for it. The projects are found with the system role `specs.new_code`.
+- **Off.** The kill switch `specs.new_code`; looks also stop with `specs.repo_sync`.
+
+Tests: `src/specs/new-code/__tests__/` (the folders and moves; pushes of both hosts, a forced push, the first push of a
+branch, the routes and the notices), `apps/web/e2e/specs/specs-new-code.e2e.ts`.
+
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
 [docs/specs/urgent-fixes.md](../../docs/specs/urgent-fixes.md).
@@ -1281,6 +1298,12 @@ all under `/api/v1/orgs/:orgId`):
 | `PUT /spec-projects/:projectId/repositories/:repositoryId/code-page` `{ codePage }` | `specs.codePage.set` (CIX-9: the EBCDIC code page of the repository's mainframe files, null for none; the links into the repository are checked again; the same page again changes nothing; audited; kill switch `specs.code_files`) | `specs.repositories.manage` |
 | `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person cannot open the repository on its host and the organisation asks for that; `no-store`; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
 | `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`) | `specs.project.view` |
+`Idempotency-Key`)`PUT /spec-projects/:projectId/repositories/:repositoryId/code-areas` `{ folders, previous }` | `specs.codeAreas.set` (RPO-6: the whole list, at most 50; `previous` is the list as it was read: 409 `conflict` with `details.reason` `changed` when another one was saved meanwhile, `folder_not_found`, `never_counted` (with `details.folder`) or `repository_removed`; audited; kill switch `specs.code_areas`) | `specs.repositories.manage` |
+| `GET /spec-projects/:projectId/new-code` | `specs.newCode.list` (RPO-8: the folders of new code no document links, those left out, and the notices' settings; `state` `off`, `no_repository`, `no_links` or `ready`) | `specs.project.view` |
+| `POST /spec-projects/:projectId/new-code/:folderId/leave-out` `{ reason }` | `specs.newCode.leaveOut` (the new list; audited `specs.new_code.left_out`, without the folder or the reason) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/new-code/:folderId/put-back` | `specs.newCode.putBack` (the new list) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/new-code/:folderId/link` `{ documentId }` | `specs.newCode.link` (a link at the end of a system design document: `linked`, or `suggested` for who may only suggest and in an approved document; 409 `conflict` with `details.reason` `nothing_new` or `not_linkable`; `Idempotency-Key`) | `specs.document.suggest` |
+| `PUT /spec-projects/:projectId/new-code/settings` `{ weekly, alert }` | `specs.newCode.settings` (the two notices) | `specs.project.manage` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
