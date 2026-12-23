@@ -88,7 +88,9 @@ describe('platform roles without BYPASSRLS', () => {
   })
 
   test('without the policy nexgile_system sees nothing: no role attribute is doing the work', async () => {
-    expect(await asRole('nexgile_system', countBoth, `drop policy ${PLATFORM_ROLES_POLICY} on organizations`)).toBe(0)
+    // The other policies ask functions that only nexgile_app may call; the grant lets them answer instead of refusing the query.
+    const before = `drop policy ${PLATFORM_ROLES_POLICY} on organizations; grant execute on all functions in schema public to nexgile_system`
+    expect(await asRole('nexgile_system', countBoth, before)).toBe(0)
     // The rollback kept the policy.
     expect(await asRole('nexgile_system', countBoth)).toBe(2)
   })
