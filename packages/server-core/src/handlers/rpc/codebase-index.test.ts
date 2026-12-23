@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { RPC_CHANNELS, type CodeIndexRepoStatus, type CodeIndexSearchResult } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type ApiCallsAnswer, type CodeIndexRepoStatus, type CodeIndexSearchResult } from '@nexgile/shared/protocol'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { RepoCodeIndexes, spawnCodeIndexGit, type CodeIndexGit, type CodeIndexRoot } from '../../services/code-index'
 import { HANDLED_CHANNELS, registerCodebaseIndexHandlers } from './codebase-index'
@@ -163,6 +163,8 @@ afterAll(() => {
   rmSync(tmp, { recursive: true, force: true })
 })
 
+const ORDERS = { names: ['Orders'], servers: ['https://orders.example.test/v1'], routes: [{ method: 'get', path: '/orders/{id}', operationId: 'getOrder' }], fields: ['total', 'state'] }
+
 describe('registration', () => {
   it('without indexes (no GitHub access) answers an empty status and refuses every refresh and search', async () => {
     const { server, handlers, call } = fakeServer()
@@ -174,14 +176,16 @@ describe('registration', () => {
     expect(r1.reason).toBe('unknown_repository')
     const r2 = await refusal(call(RPC_CHANNELS.codebaseIndex.SEARCH, WORKSPACE_ID, { repository: 'acme/app', query: 'x' }) as Promise<unknown>)
     expect(r2.reason).toBe('unknown_repository')
+    const r4 = await refusal(call(RPC_CHANNELS.codebaseIndex.API_CALLS, WORKSPACE_ID, { repository: 'acme/app', ...ORDERS }) as Promise<unknown>)
+    expect(r4.reason).toBe('unknown_repository')
     const r3 = await refusal(call(RPC_CHANNELS.codebaseIndex.STATUS, 'no-such-workspace') as Promise<unknown>)
     expect(r3.reason).toBe('unknown_workspace')
   })
 
-  it('registers the three channels with the runner\'s indexes', () => {
+  it('registers its channels with the runner\'s indexes', () => {
     const h = harness([])
     expect([...h.handlers.keys()].sort()).toEqual([...HANDLED_CHANNELS].sort())
-    expect([...HANDLED_CHANNELS]).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'])
+    expect([...HANDLED_CHANNELS]).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls'])
   })
 })
 
@@ -417,6 +421,53 @@ describe('refresh and search', () => {
     const h = harness([root])
     const status = await h.refresh({ repository: 'acme/app', commit: git(f.work, 'rev-parse', 'HEAD') })
     expect(status).toMatchObject({ state: 'error', commit: '', lastError: { code: 'no_checkout' } })
+    expect(h.git.calls).toEqual([])
+  })
+})
+
+describe('who calls an API', () => {
+  const calls = (h: ReturnType<typeof harness>, request: unknown) => h.call(RPC_CHANNELS.codebaseIndex.API_CALLS, WORKSPACE_ID, request) as Promise<ApiCallsAnswer>
+  const caller = (total: string) => `export async function showOrder(id: string) {\n  const answer = await fetch(\`https://orders.example.test/v1/orders/\${id}\`)\n  const order = await answer.json()\n  return order.${total}\n}\n`
+
+  it('names the place, the routine and the fields near it, from the commit of the index, and follows a new commit', async () => {
+    const f = fixture()
+    write(f.work, 'src/orders.ts', caller('total'))
+    write(f.work, 'node_modules/orders/index.js', caller('state'))
+    const first = f.push('calls the orders')
+    const h = harness([f.root])
+    const request = { repository: 'acme/app', ...ORDERS }
+    await h.refresh({ repository: 'acme/app', commit: first })
+    expect(await calls(h, request)).toEqual({
+      state: 'answered',
+      commit: first,
+      files: 4,
+      isCut: false,
+      newer: false,
+      more: 0,
+      calls: [{ route: 0, file: 'src/orders.ts', line: 2, routine: 'showOrder', how: 'address', isSure: true, through: null, isTest: false, readers: [0] }],
+      readers: [{ file: 'src/orders.ts', names: [{ name: 'total', line: 4 }] }],
+    })
+    write(f.work, 'src/orders.ts', `// moved down\n${caller('state')}`)
+    const second = f.push('reads another field')
+    const [, answer] = await Promise.all([h.refresh({ repository: 'acme/app', commit: second }), calls(h, request)])
+    expect(answer).toMatchObject({ commit: second, newer: false, calls: [{ line: 3 }], readers: [{ names: [{ name: 'state', line: 5 }] }] })
+  })
+
+  it('starts the index of a repository that has none, and says that it is being built when that takes long', async () => {
+    const h = harness([fixture().root])
+    const release = h.git.holdWhile(() => true)
+    expect(await calls(h, { repository: 'acme/app', ...ORDERS })).toEqual({ state: 'building' })
+    release()
+    await h.indexes.settled()
+    expect(await calls(h, { repository: 'acme/app', ...ORDERS })).toMatchObject({ state: 'answered', files: 3, calls: [] })
+  }, 20_000)
+
+  it('refuses what is no description of an API, and a repository that is not connected', async () => {
+    const h = harness([fixture().root])
+    const repository = 'acme/app'
+    for (const request of [null, { repository }, { repository, ...ORDERS, routes: [{ method: 'fetch', path: '/orders' }] }, { repository, ...ORDERS, routes: [{ method: 'get', path: 'orders' }] }, { repository, ...ORDERS, fields: ['a\nb'] }, { repository, ...ORDERS, fields: Array.from({ length: 5_001 }, () => 'a') }])
+      expect((await refusal(calls(h, request))).reason).toBe('invalid_argument')
+    expect((await refusal(calls(h, { repository: 'acme/other', ...ORDERS }))).reason).toBe('unknown_repository')
     expect(h.git.calls).toEqual([])
   })
 })

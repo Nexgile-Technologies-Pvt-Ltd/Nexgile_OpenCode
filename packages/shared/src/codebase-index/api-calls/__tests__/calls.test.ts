@@ -1,0 +1,243 @@
+import { describe, expect, test } from 'bun:test'
+import { findApiCalls, type ApiCalls, type ApiDescription } from '../index.ts'
+
+/** The API of a made-up shop. */
+const ORDERS: ApiDescription = {
+  names: ['Orders API', 'orders.openapi'],
+  servers: ['https://api.shop.test/v2'],
+  routes: [
+    { method: 'get', path: '/orders', operationId: 'listOrders' },
+    { method: 'post', path: '/orders', operationId: 'createOrder' },
+    { method: 'get', path: '/orders/{orderId}', operationId: 'getOrder' },
+    { method: 'delete', path: '/orders/{orderId}', operationId: 'cancelOrder' },
+    { method: 'get', path: '/orders/{orderId}/lines', operationId: 'listOrderLines' },
+    { method: 'put', path: '/orders/{orderId}/lines/{line}', operationId: null },
+    { method: 'get', path: '/orders/search', operationId: 'searchOrders' },
+  ],
+}
+
+const inFiles = (files: Record<string, string>, api = ORDERS, fields: readonly string[] = []): Promise<ApiCalls> =>
+  findApiCalls({ files: Object.keys(files), read: async path => files[path] ?? null }, api, fields)
+
+const label = (api: ApiDescription, route: number) => `${api.routes[route]!.method.toUpperCase()} ${api.routes[route]!.path}`
+const said = (got: ApiCalls, api = ORDERS) => got.calls.map(c => `${label(api, c.route)} ${c.how}${c.isSure ? '' : '?'} ${c.file}:${c.line}`)
+/** The calls in one file, without its name. */
+const callsIn = async (path: string, text: string, others: Record<string, string> = {}, api = ORDERS): Promise<string[]> =>
+  (await inFiles({ ...others, [path]: text }, api)).calls.filter(c => c.file === path).map(c => `${label(api, c.route)} ${c.how}${c.isSure ? '' : '?'} :${c.line}`)
+
+describe('an address in the code', () => {
+  test.each([
+    ['a.ts', "const r = await fetch('https://api.shop.test/v2/orders/42')", 'GET /orders/{orderId} address :1'],
+    ['a.ts', 'await fetch(`https://api.shop.test/v2/orders/${id}/lines?all=1`)', 'GET /orders/{orderId}/lines address :1'],
+    ['a.ts', "await fetch('https://api.shop.test/v2/orders', { method: 'POST', body })", 'POST /orders address :1'],
+    ['a.js', "axios.delete('https://api.shop.test/v2/orders/' + id)", 'DELETE /orders/{orderId} address :1'],
+    ['a.js', "axios({\n  method: 'delete',\n  url: `https://api.shop.test/v2/orders/${id}`,\n})", 'DELETE /orders/{orderId} address :3'],
+    ['a.js', "$.ajax({ url: 'https://api.shop.test/v2/orders', type: 'POST', data })", 'POST /orders address :1'],
+    ['a.js', "$.getJSON('/v2/orders/search?q=' + q)", 'GET /orders/search address :1'],
+    ['a.vue', "<script>\nexport default { load() { this.$http.get('/v2/orders/' + this.id) } }\n</script>", 'GET /orders/{orderId} address :2'],
+    ['a.py', 'r = requests.get(f"https://api.shop.test/v2/orders/{order_id}/lines", timeout=5)', 'GET /orders/{orderId}/lines address :1'],
+    ['a.py', 'requests.post("https://api.shop.test/v2/orders", json=order)', 'POST /orders address :1'],
+    ['a.py', 'requests.get("https://api.shop.test/v2/orders/%s" % order_id)', 'GET /orders/{orderId} address :1'],
+    ['a.py', 'requests.get("https://api.shop.test/v2/orders/{}/lines".format(order_id))', 'GET /orders/{orderId}/lines address :1'],
+    ['A.java', 'class A {\n  Order get(String id) {\n    return rest.getForObject("https://api.shop.test/v2/orders/{id}", Order.class, id);\n  }\n}', 'GET /orders/{orderId} address :3'],
+    ['A.java', 'rest.exchange("https://api.shop.test/v2/orders/" + id, HttpMethod.DELETE, null, Void.class);', 'DELETE /orders/{orderId} address :1'],
+    ['A.java', 'HttpRequest r = HttpRequest.newBuilder().uri(URI.create("https://api.shop.test/v2/orders/" + id)).GET().build();', 'GET /orders/{orderId} address :1'],
+    ['A.java', 'String u = String.format("https://api.shop.test/v2/orders/%s/lines", id);\nHttpGet g = new HttpGet(u);', 'GET /orders/{orderId}/lines address :2'],
+    ['A.java', 'webClient.post()\n  .uri("https://api.shop.test/v2/orders")\n  .bodyValue(order).retrieve();', 'POST /orders address :2'],
+    ['A.kt', 'val order = client.get("https://api.shop.test/v2/orders/$id").body<Order>()', 'GET /orders/{orderId} address :1'],
+    ['A.cs', 'var r = await _http.GetFromJsonAsync<Order>($"https://api.shop.test/v2/orders/{id}");', 'GET /orders/{orderId} address :1'],
+    ['A.cs', 'await _http.PutAsJsonAsync($"/v2/orders/{order.Id}/lines/{line.No}", line);', 'PUT /orders/{orderId}/lines/{line} address :1'],
+    ['A.cs', 'var m = new HttpRequestMessage(HttpMethod.Delete, "https://api.shop.test/v2/orders/" + id);', 'DELETE /orders/{orderId} address :1'],
+    ['a.go', 'resp, err := http.Get(fmt.Sprintf("https://api.shop.test/v2/orders/%s", id))', 'GET /orders/{orderId} address :1'],
+    ['a.go', 'req, _ := http.NewRequest("DELETE", "https://api.shop.test/v2/orders/"+id, nil)', 'DELETE /orders/{orderId} address :1'],
+    ['a.go', 'req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.shop.test/v2/orders", body)', 'POST /orders address :1'],
+    ['a.rb', 'HTTParty.get("https://api.shop.test/v2/orders/#{id}")', 'GET /orders/{orderId} address :1'],
+    ['a.php', "<?php\n$r = $this->client->request('DELETE', 'https://api.shop.test/v2/orders/' . $id);", 'DELETE /orders/{orderId} address :2'],
+    ['a.php', '<?php\n$r = Http::get("https://api.shop.test/v2/orders/{$order->id}/lines");', 'GET /orders/{orderId}/lines address :2'],
+    ['a.swift', 'let url = URL(string: "https://api.shop.test/v2/orders/\\(id)")!\nlet (d, _) = try await URLSession.shared.data(from: url)', 'GET /orders/{orderId} address :2'],
+    ['a.rs', 'let r = reqwest::get(format!("https://api.shop.test/v2/orders/{}", id)).await?;', 'GET /orders/{orderId} address :1'],
+    ['a.sh', 'curl -s "https://api.shop.test/v2/orders/$ID/lines"', 'GET /orders/{orderId}/lines address :1'],
+    ['a.sh', 'curl https://api.shop.test/health\ncurl -X DELETE \\\n  "https://api.shop.test/v2/orders/$1"\ncurl -X POST https://api.shop.test/x', 'DELETE /orders/{orderId} address :3'],
+    ['a.ps1', 'Invoke-RestMethod -Method Delete -Uri "https://api.shop.test/v2/orders/$id"', 'DELETE /orders/{orderId} address :1'],
+    ['A.vb', 'Dim r = client.GetAsync("https://api.shop.test/v2/orders/" & id).Result', 'GET /orders/{orderId} address :1'],
+    ['a.pls', "req := utl_http.begin_request('https://api.shop.test/v2/orders/' || p_id, 'DELETE');", 'DELETE /orders/{orderId} address :1'],
+  ])('%s: %s', async (path, text, expected) => {
+    expect(await callsIn(path, text)).toEqual([expected])
+  })
+})
+
+describe('an address that is put together', () => {
+  const SETTINGS = { '.env': 'ORDERS_URL=http://orders:8080\n', 'config/application.yml': 'services:\n  orders:\n    url: http://orders:8080\n    path: /orders/{id}\n  billing:\n    url: http://billing:8080\n' }
+  test.each([
+    ['a.ts', 'const res = await fetch(`${process.env.ORDERS_URL}/orders/${id}`)', 'GET /orders/{orderId} configured :1'],
+    ['a.ts', "const base = process.env.ORDERS_URL ?? 'http://localhost:8080'\nexport const load = (id: string) => fetch(base + '/orders/' + id)", 'GET /orders/{orderId} configured :2'],
+    ['a.ts', "class C {\n  constructor(private config: ConfigService) { this.url = config.get<string>('ORDERS_URL') }\n  del(id: string) { return this.http.delete(`${this.url}/orders/${id}`) }\n}", 'DELETE /orders/{orderId} configured :3'],
+    ['a.ts', "const http = axios.create({ baseURL: process.env.ORDERS_URL, timeout: 1000 })\nexport const lines = (id) => http.get(`/orders/${id}/lines`)", 'GET /orders/{orderId}/lines configured :2'],
+    ['a.ts', "const url = new URL('/orders', process.env.ORDERS_URL)\nawait fetch(url, { method: 'POST' })", 'POST /orders configured :2'],
+    ['A.java', 'class A {\n  @Value("${services.orders.url}")\n  private String ordersUrl;\n  Order load(String id) {\n    return rest.getForObject(ordersUrl + "/orders/{id}", Order.class, id);\n  }\n}', 'GET /orders/{orderId} configured :5'],
+    ['A.java', 'class A {\n  A(@Value("${services.orders.url}") String base) { this.base = base; }\n  void del(String id) { rest.delete(base + "/orders/" + id); }\n}', 'DELETE /orders/{orderId} configured :3'],
+    ['A.java', 'class A {\n  private final String target = env.getProperty("services.orders.path");\n  Order load(String id) { return rest.getForObject(target, Order.class, id); }\n}', 'GET /orders/{orderId} configured :3'],
+    ['a.py', 'import os\nBASE = os.environ["ORDERS_URL"]\ndef load(i):\n    return requests.get(f"{BASE}/orders/{i}")', 'GET /orders/{orderId} configured :4'],
+    ['a.py', 'def load(i):\n    return requests.get(settings.ORDERS_URL + "/orders/" + str(i))', 'GET /orders/{orderId} configured :2'],
+    ['a.go', 'base := os.Getenv("ORDERS_URL")\nresp, err := http.Get(base + "/orders/" + id)', 'GET /orders/{orderId} configured :2'],
+    ['A.cs', 'var client = new HttpClient { BaseAddress = new Uri(configuration["Services:Orders:Url"]) };\nvar o = await client.GetAsync($"orders/{id}");', 'GET /orders/{orderId} configured :2'],
+    ['a.rb', "url = ENV.fetch('ORDERS_URL')\nRestClient.delete \"#{url}/orders/#{id}\"", 'DELETE /orders/{orderId} configured :2'],
+    ['a.php', "<?php\n$base = getenv('ORDERS_URL');\n$r = Http::get($base . '/orders/' . $id);", 'GET /orders/{orderId} configured :3'],
+    ['a.kt', 'val base: String = System.getenv("ORDERS_URL")\nval r = client.post("$base/orders") { setBody(o) }', 'POST /orders configured :2'],
+  ])('%s: %s', async (path, text, expected) => {
+    expect(await callsIn(path, text, SETTINGS)).toEqual([expected])
+  })
+
+  test('the setting is named by its key and its line, never by its value', async () => {
+    const got = await inFiles({ ...SETTINGS, 'a.ts': 'fetch(`${process.env.ORDERS_URL}/orders/${id}`)' })
+    expect(got.calls[0]!.through).toEqual({ key: 'ORDERS_URL', file: '.env', line: 1 })
+    expect(JSON.stringify(got)).not.toContain('8080')
+  })
+
+  test('a setting that no file of the repository holds is named by its key alone', async () => {
+    const got = await inFiles({ 'a.ts': 'fetch(`${process.env.ORDERS_URL}/orders/${id}`)' })
+    expect(said(got)).toEqual(['GET /orders/{orderId} configured a.ts:1'])
+    expect(got.calls[0]!.through).toEqual({ key: 'ORDERS_URL', file: null, line: null })
+  })
+
+  test('a setting named after another service does not make a call sure', async () => {
+    expect(await callsIn('a.ts', 'fetch(`${process.env.BILLING_URL}/orders/${id}`)', SETTINGS)).toEqual(['GET /orders/{orderId} configured? :1'])
+  })
+
+  test('constants, functions and the client of another file are followed', async () => {
+    const got = await inFiles({
+      '.env': 'ORDERS_URL=http://orders:8080\n',
+      'src/http.ts': "import axios from 'axios'\nexport const http = axios.create({ baseURL: process.env.ORDERS_URL })\n",
+      'src/paths.ts': 'export const order = (id: string) => `/orders/${id}`\n',
+      'src/orders.ts': "import { http } from './http'\nimport { order } from './paths'\nexport const cancel = (id: string) => http.delete('/orders/' + id)\nexport const load = (id: string) => http.get(order(id))\n",
+      'src/config.ts': 'export const config = { ordersUrl: process.env.ORDERS_URL }\n',
+      'src/lines.ts': "import { config } from './config'\nexport const lines = (id: string) => fetch(`${config.ordersUrl}/orders/${id}/lines`)\n",
+      'src/main/java/Paths.java': 'final class Paths {\n  static final String BY_ID = "/orders/{id}";\n}\n',
+      'src/main/java/Loader.java': 'class Loader {\n  Order load(String id) { return rest.getForObject(base + Paths.BY_ID, Order.class, id); }\n  String url(String id) { return base + "/orders/" + id; }\n  void stop(String id) { rest.delete(url(id)); }\n}\n',
+    })
+    expect(said(got)).toEqual([
+      'GET /orders/{orderId} configured src/orders.ts:4',
+      'GET /orders/{orderId} address? src/main/java/Loader.java:2',
+      'DELETE /orders/{orderId} configured src/orders.ts:3',
+      'DELETE /orders/{orderId} address? src/main/java/Loader.java:4',
+      'GET /orders/{orderId}/lines configured src/lines.ts:2',
+    ])
+  })
+
+  test('an address that only a setting holds is named where the setting is', async () => {
+    expect(said(await inFiles({ 'deploy/values.yaml': 'env:\n  - name: ORDER_LOOKUP\n    value: http://orders:8080/orders/{id}\n' }))).toEqual(['GET /orders/{orderId} configured? deploy/values.yaml:3', 'DELETE /orders/{orderId} configured? deploy/values.yaml:3'])
+  })
+})
+
+describe('a client that is written or generated for the API', () => {
+  test.each([
+    ['OrdersClient.java', '@FeignClient(name = "orders", url = "${services.orders.url}")\npublic interface OrdersClient {\n  @GetMapping("/orders/{id}")\n  Order get(@PathVariable("id") String id);\n  @RequestMapping(method = RequestMethod.DELETE, value = "/orders/{id}")\n  void cancel(@PathVariable String id);\n}', ['GET /orders/{orderId} configured :3', 'DELETE /orders/{orderId} configured :5']],
+    ['OrdersClient.java', '@FeignClient(name = "orders", path = "/v2/orders")\npublic interface OrdersClient {\n  @GetMapping("/{id}/lines")\n  List<Line> lines(@PathVariable String id);\n}', ['GET /orders/{orderId}/lines address :3']],
+    ['OrdersClient.java', '@HttpExchange("/orders")\ninterface OrdersClient {\n  @GetExchange("/{id}")\n  Order get(@PathVariable String id);\n  @PostExchange\n  Order create(@RequestBody Order o);\n}', ['GET /orders/{orderId} address :3', 'POST /orders address :5']],
+    ['OrdersClient.java', '@Path("/orders")\n@RegisterRestClient(configKey = "orders-api")\npublic interface OrdersClient {\n  @GET\n  @Path("/{id}")\n  Order get(@PathParam("id") String id);\n  @DELETE @Path("/{id}") void cancel(@PathParam("id") String id);\n}', ['GET /orders/{orderId} address :5', 'DELETE /orders/{orderId} address :7']],
+    ['OrdersApi.kt', 'import retrofit2.http.GET\ninterface OrdersApi {\n  @GET("orders/{id}")\n  suspend fun order(@Path("id") id: String): Order\n  @DELETE("orders/{id}") suspend fun cancel(@Path("id") id: String)\n}', ['GET /orders/{orderId} address :3', 'DELETE /orders/{orderId} address :5']],
+    ['IOrdersApi.cs', 'using Refit;\npublic interface IOrdersApi {\n  [Get("/orders/{id}")]\n  Task<Order> GetOrder(string id);\n  [Post("/orders")]\n  Task<Order> Create([Body] Order order);\n}', ['GET /orders/{orderId} address :3', 'POST /orders address :5']],
+    ['OrdersClient.java', 'interface OrdersClient {\n  @RequestLine("GET /orders/{id}")\n  Order get(@Param("id") String id);\n}', ['GET /orders/{orderId} address :2']],
+    ['orders.ts', "import createClient from 'openapi-fetch'\nconst client = createClient<paths>({ baseUrl: 'https://api.shop.test/v2' })\nconst { data } = await client.GET('/orders/{orderId}', { params: { path: { orderId } } })", ['GET /orders/{orderId} address :3']],
+  ])('%s: %s', async (path, text, expected) => {
+    expect((await callsIn(path, text)).sort()).toEqual([...expected].sort())
+  })
+
+  const GENERATED = `/**
+ * Orders API
+ * NOTE: This class is auto generated by OpenAPI Generator (https://openapi-generator.tech).
+ * Do not edit the class manually.
+ */
+export class OrdersApi extends BaseAPI {
+  public getOrder(orderId: string) {
+    const localVarPath = '/orders/{orderId}'.replace('{orderId}', encodeURIComponent(orderId))
+    return this.request({ path: localVarPath, method: 'GET' })
+  }
+}`
+
+  test('who calls a generated client is the caller, not the client', async () => {
+    const got = await inFiles({
+      'src/generated/api/OrdersApi.ts': GENERATED,
+      'src/invoice.ts': "import { OrdersApi } from './generated/api/OrdersApi'\nconst orders = new OrdersApi()\nexport async function invoice(id: string) {\n  const o = await orders.getOrder(id)\n  return o.total\n}\n",
+      'src/store.ts': 'class Store { getOrder(id: string) { return this.cache.getOrder(id) } }\n',
+    })
+    expect(said(got)).toEqual(['GET /orders/{orderId} generated src/invoice.ts:4'])
+    expect(got.calls[0]!.routine).toBe('invoice')
+  })
+
+  test.each([
+    ['A.java', 'import com.shop.orders.client.OrdersApi;\nclass A {\n  Order load(String id) { return ordersApi.getOrderWithHttpInfo(id).getData(); }\n}', ['GET /orders/{orderId} generated :3']],
+    ['a.py', 'from orders_client import OrdersApi\ndef load(i):\n    return orders_api.get_order(i)', ['GET /orders/{orderId} generated :3']],
+    ['A.cs', 'using Shop.Orders.Client;\nvar o = await _ordersClient.GetOrderAsync(id);', ['GET /orders/{orderId} generated :2']],
+    // no operationId: openapi-generator makes a name from the path
+    ['a.ts', "import { OrdersApi } from '@shop/orders-client'\nawait ordersApi.ordersOrderIdLinesLinePut(id, line, body)", ['PUT /orders/{orderId}/lines/{line} generated :2']],
+    // a method of the same name that belongs to something else
+    ['a.ts', 'const o = repository.getOrder(id)\nconst p = this.orderService.getOrder(id)', []],
+    ['A.java', 'class OrderController {\n  Order get(String id) { return orderRepository.getOrder(id); }\n}', []],
+  ])('%s: %s', async (path, text, expected) => {
+    expect(await callsIn(path, text)).toEqual(expected)
+  })
+})
+
+describe('what is no call', () => {
+  test.each([
+    ['server.js', "app.get('/orders/:id', (req, res) => res.json(find(req.params.id)))\nrouter.delete('/orders/:id', cancel)"],
+    ['server.js', "app.get('/orders', list)\napp.route('/orders/search').get(search)"],
+    ['server.ts', "fastify.route({ method: 'GET', url: '/orders/:id', handler: load })"],
+    ['orders.controller.ts', "@Controller('orders')\nexport class OrdersController {\n  @Get('/orders/search') search() {}\n  @Delete('/orders/:id') cancel() {}\n}"],
+    ['OrderController.java', '@RestController\nclass OrderController {\n  @GetMapping("/orders/{id}") Order get(@PathVariable String id) { return s.find(id); }\n  @DeleteMapping("/orders/{id}") void del(@PathVariable String id) {}\n}'],
+    ['OrderResource.java', '@Path("/orders")\npublic class OrderResource {\n  @GET @Path("/orders/{id}") public Order get(@PathParam("id") String id) { return null; }\n}'],
+    ['OrdersController.cs', '[ApiController]\npublic class OrdersController : ControllerBase {\n  [HttpGet("/orders/{id}")]\n  public Order Get(string id) => _s.Find(id);\n}'],
+    ['Program.cs', 'app.MapGet("/orders/{id}", (string id) => store.Find(id));\napp.MapDelete("/orders/{id}", Cancel);'],
+    ['main.go', 'mux.HandleFunc("GET /orders/{id}", h.get)\nr.DELETE("/orders/:id", h.cancel)\nhttp.HandleFunc("/orders/search", func(w http.ResponseWriter, r *http.Request) {})'],
+    ['app.py', '@app.route("/orders/<id>", methods=["GET"])\ndef get(id): ...\n@router.delete("/orders/{id}")\ndef cancel(id): ...'],
+    ['urls.py', 'urlpatterns = [path("orders/<int:id>/lines", views.lines), re_path(r"^orders/search$", views.search)]'],
+    ['routes.rb', "get '/orders/search', to: 'orders#search'\ndelete '/orders/:id' => 'orders#destroy'"],
+    ['web.php', "<?php\nRoute::get('/orders/{id}', [OrderController::class, 'show']);"],
+    ['main.rs', '#[get("/orders/{id}")]\nasync fn get(id: Path<String>) -> impl Responder {}'],
+    ['App.tsx', "<Route path=\"/orders/:id\" element={<Order />} />\nconst go = () => navigate(`/orders/${id}`)\nrouter.push('/orders/search')\n<Link to={`/orders/${id}`}>Open</Link>"],
+    ['routes.ts', "export const routes = [{ path: '/orders/search', component: Search }]"],
+    ['a.ts', "log.info('/orders/search is slow')\nlogger.warn(`https://api.shop.test/v2/orders/${id} failed`)\nif (url.startsWith('/orders')) skip()"],
+    ['a.ts', "// fetch('https://api.shop.test/v2/orders/42')\n/* axios.get('/v2/orders/search') */"],
+    ['a.py', '# requests.get("https://api.shop.test/v2/orders/42")\nx = 1'],
+    ['Security.java', 'http.authorizeRequests().antMatchers("/orders/**").hasRole("X").requestMatchers("/orders/search").permitAll();'],
+    ['a.ts', "await fetch('https://api.other.test/v2/customers/1')\nawait fetch('https://api.stripe.com/v1/orders/' + id)"],
+    ['a.ts', "await fetch(`/customers/${c}/orders/${id}`)"],
+    ['README.md', "`fetch('https://api.shop.test/v2/orders/42')`"],
+  ])('%s: %s', async (path, text) => {
+    expect(await callsIn(path, text)).toEqual([])
+  })
+
+  test('the description of the API itself is none', async () => {
+    expect(said(await inFiles({ 'api/orders.openapi.yaml': 'openapi: 3.1.0\npaths:\n  /orders/{orderId}:\n    get: {}\n', 'api.yml': 'openapi: 3.0.0\nservers:\n  - url: /orders/search\n' }))).toEqual([])
+  })
+
+  test('a test is told apart', async () => {
+    const got = await inFiles({ 'src/orders.test.ts': "await fetch('https://api.shop.test/v2/orders/42')", 'src/orders.ts': "await fetch('https://api.shop.test/v2/orders/42')" })
+    expect(got.calls.map(c => [c.file, c.isTest])).toEqual([['src/orders.ts', false], ['src/orders.test.ts', true]])
+  })
+})
+
+describe('which route an address names', () => {
+  test('the route with the most words of the address; a value never hides one', async () => {
+    const at = (url: string) => callsIn('a.ts', `await fetch('${url}')`)
+    expect(await at('https://api.shop.test/v2/orders/search')).toEqual(['GET /orders/search address :1'])
+    expect(await at('https://api.shop.test/v2/orders/recent')).toEqual(['GET /orders/{orderId} address? :1'])
+    expect(await at('https://api.shop.test/v2/orders/4711')).toEqual(['GET /orders/{orderId} address :1'])
+    expect(await at('https://api.shop.test/orders/4711')).toEqual(['GET /orders/{orderId} address :1'])
+    expect(await at('https://staging.shop.test/v2/orders/4711')).toEqual(['GET /orders/{orderId} address :1'])
+    expect(await at('/orders/4711')).toEqual(['GET /orders/{orderId} address? :1'])
+    expect(await at('/api/orders/4711')).toEqual(['GET /orders/{orderId} address? :1'])
+    expect(await at('/v2/orders/4711/')).toEqual(['GET /orders/{orderId} address :1'])
+    expect(await at('/shop/orders/4711')).toEqual([])
+  })
+
+  test('a method that nobody can tell leaves each route of the path possible', async () => {
+    expect(await callsIn('a.ts', "await fetch('https://api.shop.test/v2/orders', init)")).toEqual(['GET /orders address? :1', 'POST /orders address? :1'])
+  })
+
+  test('a route of values only cannot be looked for', async () => {
+    const api: ApiDescription = { names: ['Files'], servers: [], routes: [{ method: 'get', path: '/{bucket}/{key}', operationId: null }] }
+    expect(await callsIn('a.ts', 'await fetch(`/${b}/${k}`)\nawait fetch("/a/b")', {}, api)).toEqual([])
+  })
+})

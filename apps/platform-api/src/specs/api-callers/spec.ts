@@ -1,0 +1,93 @@
+/**
+ * What the contracts of one spec change for those who call their APIs (IMP-4): each compared with what clients have, for the
+ * impact report, the Approve dialog and an approval whose policy asks for a plan (`requireBreakingChangePlans`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { IMPACT_LIMITS, type ApprovedContract, type ImpactApi } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
+import { changeJson, compareContract, type ComparedContract, type ContractsEnv } from '../contracts/compare.ts'
+import { listContracts } from '../contracts/store.ts'
+import { isKnown, planAnswer, planStateOf, touchedTogether, type TouchedBy } from './changes.ts'
+import { touchedByChanges, type ApiCallersEnv } from './service.ts'
+import { plansOf } from './store.ts'
+
+const L = IMPACT_LIMITS
+
+export interface ComparedApi {
+  documentId: string
+  name: string
+  /** Null when the comparison did not end. */
+  compared: ComparedContract | null
+}
+
+/** The spec's contracts, each compared with what clients have. */
+export async function apisOfSpec(env: ContractsEnv, orgId: string, userId: string, specId: string): Promise<ComparedApi[]> {
+  const contracts = await env.db.withOrg(orgId, (tx) => listContracts(tx, specId), { userId, name: 'specs.api_callers.contracts' })
+  return Promise.all(
+    contracts.map(async ({ id, name }) => {
+      try {
+        return { documentId: id, name, compared: await compareContract(env, orgId, userId, id, 'last') }
+      } catch (err) {
+        // one that takes too long, or whose repository does not answer, says so and does not hold the others up
+        if (err instanceof ApiError) return { documentId: id, name, compared: null }
+        throw err
+      }
+    }),
+  )
+}
+
+const baseJson = (base: ComparedContract['result']['base']): ImpactApi['base'] => base && { release: base.release?.name ?? null, repository: base.repository?.fullName ?? null, at: base.at }
+
+/** Those that touch most callers on top. */
+const changesJson = (compared: ComparedContract, touched: readonly TouchedBy[] | null): ImpactApi['changes'] => {
+  const by = new Map(touched?.map((t) => [t.change.id, t.json]))
+  const rows = (compared.found?.breaking ?? []).map((change) => {
+    const { id, place, message, messageKey, values, routes, routeCount } = changeJson(change)
+    const { inside = 0, maybe = 0, outside = 0 } = by.get(id) ?? {}
+    return { id, place, message, messageKey, values, route: routes[0] ?? null, routeCount, inside, maybe, outside }
+  })
+  return rows.sort((a, b) => b.inside + b.outside - a.inside - a.outside || b.maybe - a.maybe).slice(0, L.apiChanges)
+}
+
+export async function impactApis(env: ApiCallersEnv, orgId: string, userId: string, specId: string): Promise<ImpactApi[]> {
+  const apis = await apisOfSpec(env.contracts, orgId, userId, specId)
+  if (apis.length === 0) return []
+  const plans = await env.contracts.db.withOrg(orgId, (tx) => plansOf(tx, apis.map((a) => a.documentId)), { userId, name: 'specs.api_callers.plans' })
+  const done = apis.flatMap((a) => (a.compared ? [a.compared] : []))
+  const touched = new Map((await touchedByChanges(env, orgId, userId, done)).map((t, i) => [done[i]!, t]))
+  return apis.map(({ documentId, name, compared }) => {
+    const of = compared && touched.get(compared)
+    return {
+      documentId,
+      name,
+      state: compared?.result.state ?? 'not_compared',
+      base: compared ? baseJson(compared.result.base) : null,
+      breaking: compared?.result.breaking ?? 0,
+      isKnown: of ? isKnown(of.known) : false,
+      lookedAt: of?.known.look?.finishedAt?.toISOString() ?? null,
+      ...touchedTogether(of?.touched ?? []),
+      changes: compared ? changesJson(compared, of?.touched ?? null) : [],
+      plan: planAnswer(compared, plans.get(documentId)),
+    }
+  })
+}
+
+// ---- approval ----
+
+/** The plans of contracts as an approval keeps them. */
+export async function approvedPlans(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, NonNullable<ApprovedContract['plan']>>> {
+  return new Map([...(await plansOf(tx, documentIds))].map(([id, { version, due, told }]) => [id, { version, due, told }]))
+}
+
+/** 409 `conflict` (`breaking_change_plan_missing`, with the contracts) while a contract breaks those who call its API and has no plan that covers it. */
+export async function requirePlans(tx: OrgTx, apis: readonly ComparedApi[]): Promise<void> {
+  const plans = await plansOf(tx, apis.map((a) => a.documentId))
+  const contracts = apis.flatMap(({ documentId, name, compared }) => {
+    const state = planStateOf(compared, plans.get(documentId))
+    return state === 'ready' || state === 'none_needed' ? [] : [{ documentId, name, state }]
+  })
+  if (contracts.length === 0) return
+  throw new ApiError('conflict', 'This design breaks those who call an API and has no plan for it: somebody who edits the spec writes which version brings the change, when it comes and who is told.', {
+    details: { reason: 'breaking_change_plan_missing', contracts },
+  })
+}

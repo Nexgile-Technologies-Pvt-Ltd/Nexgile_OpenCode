@@ -1,7 +1,7 @@
 /**
  * The routes of a spec's API contracts (`SPECS_CONTRACT_ROUTES`, DSI-1). Reading them, and comparing one with an
  * earlier text, needs `specs.document.read`; adding one needs `specs.document.edit` on the spec, and changing,
- * replacing and taking one out the same right on its project (`requireEditor`: an approved contract then answers 409
+ * replacing and taking one out the same right on its project (`requireContractEditor`: an approved contract then answers 409
  * `document_locked`, which says what to do, where the document's own right would only say 403). Another
  * organisation's id, or one of a project the caller cannot see, is 404.
  *
@@ -16,12 +16,14 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { API_CALLERS_FLAG } from '../api-callers/job.ts'
+import { compareWithCallers } from '../api-callers/service.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
 import { repoSyncHost } from '../repo-sync/hosts.ts'
 import { getSpecRow } from '../store.ts'
-import { compareContract, type ContractsEnv } from './compare.ts'
+import type { ContractsEnv } from './compare.ts'
 import { replaceContract } from './replace.ts'
 import { repositoryContract } from './repository.ts'
 import { contractJson, createContract, deleteContract, getContract, listContracts, listProjectContracts, updateContract } from './store.ts'
@@ -34,7 +36,7 @@ export function contractsEnv(deps: AppDeps): ContractsEnv & Required<Pick<Contra
 }
 
 /** 404 unless `documentId` is a contract of a project the person sees, 403 unless they may edit its documents. */
-async function requireEditor(tx: OrgTx, userId: string, documentId: string): Promise<void> {
+export async function requireContractEditor(tx: OrgTx, userId: string, documentId: string): Promise<void> {
   const contract = await getContract(tx, documentId)
   const project = contract ? await findLiveProject(tx, contract.projectId) : null
   if (!project) throw new ApiError('not_found', 'There is no such API contract.')
@@ -127,7 +129,7 @@ export function contractHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        await requireEditor(tx, actorOf(ctx).userId, params.documentId)
+        await requireContractEditor(tx, actorOf(ctx).userId, params.documentId)
         const contract = await updateContract(tx, specsContext(deps, ctx), actorOf(ctx), params.documentId, body)
         traceProject(ctx, contract.projectId)
         return contractJson(contract)
@@ -141,7 +143,7 @@ export function contractHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { userId } = actorOf(ctx)
-        await deps.db.withOrg(params.orgId, (tx) => requireEditor(tx, userId, params.documentId), { userId, name: 'specs.contracts.replace.rights' })
+        await deps.db.withOrg(params.orgId, (tx) => requireContractEditor(tx, userId, params.documentId), { userId, name: 'specs.contracts.replace.rights' })
         const env = { db: deps.db, specs: specsContext(deps, ctx), logger: deps.logger, maxDocumentBytes: deps.config.specs.maxDocumentBytes, onVersionWritten: (kind: string) => deps.metrics.specsVersionsWritten.inc({ kind }) }
         const { projectId, result } = await replaceContract(env, params.orgId, actorOf(ctx), params.documentId, body.text, body.revision)
         traceProject(ctx, projectId)
@@ -155,7 +157,7 @@ export function contractHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
-        await requireEditor(tx, actorOf(ctx).userId, params.documentId)
+        await requireContractEditor(tx, actorOf(ctx).userId, params.documentId)
         const { projectId } = await deleteContract(tx, specsContext(deps, ctx), actorOf(ctx), params.documentId)
         traceProject(ctx, projectId)
         return undefined
@@ -167,7 +169,20 @@ export function contractHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: COMPARE_RATE,
       audit: null,
       async handle(ctx, { params, query }) {
-        const { projectId, result } = await compareContract(contractsEnv(deps), params.orgId, actorOf(ctx).userId, params.documentId, query.base)
+        const { orgId, documentId } = params
+        const { userId } = actorOf(ctx)
+        // SGN-7: with a role on a part of the project nobody sees who calls it
+        const isWhole = await deps.db.withOrg(
+          orgId,
+          async (tx) => {
+            const contract = await getContract(tx, documentId)
+            const project = contract && (await findLiveProject(tx, contract.projectId))
+            return project !== null && !(await allowedSpecsActions(tx, { userId }, project)).areas
+          },
+          { userId, name: 'specs.contracts.compare.rights' },
+        )
+        const isOn = isWhole && deps.flags.isEnabled(API_CALLERS_FLAG, { orgId, userId })
+        const { projectId, result } = await compareWithCallers({ contracts: contractsEnv(deps), access: deps, events: specsContext(deps, ctx), now: deps.now }, orgId, userId, documentId, query.base, isOn)
         traceProject(ctx, projectId)
         return result
       },

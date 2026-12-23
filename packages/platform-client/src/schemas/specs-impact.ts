@@ -3,6 +3,7 @@
  * and from what Nexgile has on the same code, and kept as it was.
  *
  * GET  /api/v1/orgs/:orgId/specs/:specId/impact   specs.impact.get    specs.document.read
+ * GET  /api/v1/orgs/:orgId/specs/:specId/impact/apis   specs.impact.apis   specs.document.read
  * POST /api/v1/orgs/:orgId/specs/:specId/impact   specs.impact.look   specs.document.edit   (202)
  * PUT  /api/v1/orgs/:orgId/specs/:specId/impact/marks   specs.impact.mark   specs.document.edit
  * POST /api/v1/orgs/:orgId/specs/:specId/impact/holds   specs.impact.hold   specs.workItem.write   (201)
@@ -27,6 +28,9 @@
  * held twice. `rulesWithoutTest` counts the rules that are known to have none; whether a rule has one is not known
  * (`tested` null) while the code was not looked at.
  *
+ * `apis` (IMP-4) is not of the report: it is what the spec's API contracts change now for those who call them, with the plan
+ * of each. It has the kill switch `specs.api_callers`.
+ *
  * `oddities` (IMP-7) are the points of what looks wrong whose code is in a file that is touched, or whose rule the spec
  * changes: what is kept on purpose, what is to be fixed, and what nobody decided yet.
  *
@@ -36,7 +40,9 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CODE_USE_KINDS, CODE_USES_LIMITS, CODE_USES_NO_GRAPH } from './specs-code-uses.ts'
+import { ApiPlanAnswer } from './specs-api-callers.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
+import { CONTRACT_LIMITS, ContractChangeSchema, ContractComparisonResult } from './specs-contracts.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
@@ -58,6 +64,8 @@ export const IMPACT_LIMITS = {
   marks: 20,
   /** Files of tests that are named of a rule that is held. */
   holdTests: 20,
+  /** Breaking changes that are named of one contract. */
+  apiChanges: 5,
   requestsPerMinute: 10,
 } as const
 
@@ -257,6 +265,33 @@ export const ImpactReport = z.strictObject({
 })
 export type ImpactReport = z.output<typeof ImpactReport>
 
+/** What a contract of the spec changes for those who call its API (IMP-4), read now: it is compared with what clients have. */
+export const ImpactApi = z.strictObject({
+  documentId: Id,
+  name: z.string().max(200),
+  /** `not_compared`: the comparison took too long. */
+  state: z.enum([...ContractComparisonResult.shape.state.options, 'not_compared']),
+  /** The release, the approval (neither name) or the repository's file that it is compared with; null when there is none. */
+  base: z.strictObject({ release: z.string().max(200).nullable(), repository: z.string().max(512).nullable(), at: Timestamp.nullable() }).nullable(),
+  breaking: count,
+  /** Whether anybody had the code looked at, imported a log or added a caller: the numbers say nothing without. */
+  isKnown: z.boolean(),
+  /** When somebody last looked for callers in the code; null: nobody did. */
+  lookedAt: Timestamp.nullable(),
+  /** Calls in code that have to change, those whose code does not say, and callers outside, of all breaking changes together. */
+  inside: count,
+  maybe: count,
+  outside: count,
+  /** The first breaking changes, those that touch most callers on top. */
+  changes: z
+    .array(ContractChangeSchema.pick({ id: true, place: true, message: true, messageKey: true, values: true }).extend({ route: z.string().max(1100).nullable(), routeCount: count, inside: count, maybe: count, outside: count }))
+    .max(IMPACT_LIMITS.apiChanges),
+  plan: ApiPlanAnswer,
+})
+export type ImpactApi = z.output<typeof ImpactApi>
+export const ImpactApis = z.strictObject({ items: z.array(ImpactApi).max(CONTRACT_LIMITS.perSpec) })
+export type ImpactApis = z.output<typeof ImpactApis>
+
 export const SpecImpact = z.strictObject({
   specId: Id,
   /** The newest report; null before the first. */
@@ -324,6 +359,15 @@ export const SPECS_IMPACT_ROUTES = {
     params: SpecParams,
     query: z.strictObject({ approval: Id.optional() }),
     response: SpecImpact,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.impact.apis': defineRoute({
+    id: 'specs.impact.apis',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/specs/:specId/impact/apis',
+    params: SpecParams,
+    response: ImpactApis,
     auth: 'session',
     scope: 'org',
   }),

@@ -64,6 +64,7 @@ import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
 import { SPECS_QUESTION_SET_ROUTES } from './schemas/specs-question-sets.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
+import { SPECS_API_CALLER_ROUTES } from './schemas/specs-api-callers.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
 import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
 import { SPECS_NEW_CODE_ROUTES } from './schemas/specs-new-code.ts'
@@ -201,6 +202,7 @@ export const ROUTES = {
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_CONTRACT_ROUTES,
+  ...SPECS_API_CALLER_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_CONFIG_TABLE_ROUTES,
   ...SPECS_LOST_PROGRAM_ROUTES,

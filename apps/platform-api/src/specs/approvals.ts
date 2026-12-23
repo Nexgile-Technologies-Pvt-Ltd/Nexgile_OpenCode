@@ -134,6 +134,8 @@ import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
 import { checkBody, checkCommentRate, commentsEnv, insertThread, type CommentsEnv } from './comments.ts'
 import { finishRequestsOf, gateOf, NO_WARRANT, warrantOfReopen, warrantOfSuggestions, type Warrant } from './change-requests/gate.ts'
+import { API_CALLERS_FLAG } from './api-callers/job.ts'
+import { apisOfSpec, approvedPlans, requirePlans, type ComparedApi } from './api-callers/spec.ts'
 import { approvedContracts, contractsForApproval, lockContracts } from './contracts/approval.ts'
 import type { ContractsEnv } from './contracts/compare.ts'
 import { deputiesAt, deputiesOf, deputiesToTell, forgetDeputiesOf, standsInFor, type DeputiesAt } from './deputies/store.ts'
@@ -182,6 +184,8 @@ export interface ApprovalsEnv {
   check?: SpecsCheck
   /** DSI-1: counts a comparison of an API contract that was stopped. */
   contractStopped?: ContractsEnv['stopped']
+  /** IMP-4: reads the file of a repository that a contract was taken from; such a contract is compared with nothing without it (tests). */
+  contractHost?: ContractsEnv['host']
   /** IMP-1: the repositories of an impact report whose code a person cannot open; none without it (tests). */
   codeNotRead?: (who: { orgId: string; userId: string }, report: DoneReport) => Promise<Set<string>>
   /** OPS-16's switches; every one is on without it (tests). */
@@ -207,6 +211,7 @@ export function approvalsEnv(deps: AppDeps): ApprovalsEnv {
     notifier: createSpecsNotifier(deps.notifier),
     check: specsCheckOf(deps),
     contractStopped: m.specsChecksStopped,
+    contractHost: repoSyncHost(deps, 'repository_read'),
     codeNotRead: (who, report) => unreadRepositories(deps, who, report),
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
   }
@@ -773,6 +778,18 @@ async function impactLook(env: ApprovalsEnv, actor: SpecsActor, orgId: string, s
 
 const impactMustBeLookedAt = (spec: SpecLocked, phase: SpecPhase) => phase === 'design' && spec.approvalPolicy.requireImpactLookedAt === true
 
+const contractsEnvOf = (env: ApprovalsEnv): ContractsEnv => ({ db: env.db, logger: env.logger, stopped: env.contractStopped ?? { inc: () => {} } })
+
+const plansMustBeThere = (spec: SpecLocked, phase: SpecPhase) => phase === 'design' && spec.approvalPolicy.requireBreakingChangePlans === true
+
+/** IMP-4: the spec's contracts against what clients have, before the rows are held; null while the policy asks for no plan, or the switch is off. */
+async function apisForPlans(env: ApprovalsEnv, actor: SpecsActor, orgId: string, specId: string, phase: SpecPhase): Promise<ComparedApi[] | null> {
+  const { userId } = actor
+  if (phase !== 'design' || !(env.flagEnabled?.(API_CALLERS_FLAG, { orgId, userId }) ?? true)) return null
+  const isAsked = await env.db.withOrg(orgId, async (tx) => plansMustBeThere(await lockSpec(tx, specId, { forUpdate: false }), phase), { userId, name: 'specs.approvals.plans' })
+  return isAsked ? apisOfSpec({ ...contractsEnvOf(env), ...(env.contractHost ? { host: env.contractHost } : {}) }, orgId, userId, specId) : null
+}
+
 const sumOf = (counts: Iterable<number>) => [...counts].reduce((sum, n) => sum + n, 0)
 
 /** The phase approved (see `completeIfReady`); returns the new workflow. */
@@ -863,7 +880,8 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
   try {
     const impact = await impactLook(env, actor, orgId, specId, input.asGuest)
     // compared before the rows are held: it may take seconds
-    const compared = phase === 'design' ? await contractsForApproval({ db: env.db, logger: env.logger, stopped: env.contractStopped ?? { inc: () => {} } }, orgId, actor.userId, specId) : []
+    const compared = phase === 'design' ? await contractsForApproval(contractsEnvOf(env), orgId, actor.userId, specId) : []
+    const apis = await apisForPlans(env, actor, orgId, specId, phase)
     ran = await env.db.withOrg(
       orgId,
       async (tx) => {
@@ -902,7 +920,11 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
         if (version.materialized) after.push(version.materialized)
         const reasons = spec.approvalPolicy.requireBreakingChangeReasons === true
         if (reasons && input.asGuest) await requireReasonsGiven(tx, specId, compared.filter((c) => c.asks.length > 0).map((c) => c.documentId))
-        const contracts = approvedContracts(compared, versions, input.contracts, reasons && !input.asGuest)
+        const taken = approvedContracts(compared, versions, input.contracts, reasons && !input.asGuest)
+        // the contracts are held, and are what was compared
+        if (apis && plansMustBeThere(spec, phase)) await requirePlans(tx, apis)
+        const plans = taken.length > 0 ? await approvedPlans(tx, taken.map((c) => c.documentId)) : new Map()
+        const contracts = taken.map((c) => (plans.has(c.documentId) ? { ...c, plan: plans.get(c.documentId)! } : c))
         const signer = input.asGuest ? await guestSigner(tx, actor.userId) : null
         const approvalId = Bun.randomUUIDv7()
         const at = new Date(env.now())
@@ -967,6 +989,7 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
 export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase): Promise<SpecPhaseApprovalResult> {
   try {
     const impact = await impactLook(env, actor, orgId, specId, false)
+    const apis = await apisForPlans(env, actor, orgId, specId, phase)
     const result = await env.db.withOrg(
       orgId,
       async (tx) => {
@@ -986,6 +1009,7 @@ export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
         // the lock is the text the newest approval approved: a document that changed after it needs a new approval
         const version = await writeDocumentVersion(tx, doc.id, { kind: 'approval', createdBy: actor.userId }, versionCtx(env))
         const contracts = await writeContractVersions(env, tx, actor, specId, phase, [])
+        if (apis && plansMustBeThere(spec, phase)) await requirePlans(tx, apis)
         if (open.stepped) {
           // the text stored by now decides which approvals count
           open = await standingOf(tx, spec, phase)

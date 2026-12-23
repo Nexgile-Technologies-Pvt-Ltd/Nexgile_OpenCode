@@ -1845,6 +1845,61 @@ export const AUDIT_ACTIONS = {
     description: 'A push changed a file of an impact report, or more than 50 commits came since it was made.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
+  // IMP-4: who calls an API (specs/api-callers/)
+  'specs.api_callers.asked': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, wake: z.boolean() }),
+    description: "A person had the code of the project's repositories looked at for callers of a contract's API (IMP-4), and whether the agent's machine was woken for it.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', wake: false },
+  },
+  'specs.api_callers.found': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, repositories: Count, missing: Count, calls: Count }),
+    description: 'Callers of an API were looked for (IMP-4): how many repositories were read, how many could not be, and how many calls were found. Never a file or a route. Written by the job.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', repositories: 3, missing: 0, calls: 12 },
+  },
+  'specs.api_callers.log_imported': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, rows: Count, matched: Count, routes: Count, callers: Count, replaced: Count }),
+    description: 'A person imported a log of who calls an API (IMP-4): its rows, those with a route of the contract, the routes and callers in them, and how many earlier imports it took the place of. Never a name or a route.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rows: 240, matched: 236, routes: 14, callers: 9, replaced: 1 },
+  },
+  'specs.api_callers.log_removed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid }),
+    description: 'A person took an imported log of the callers of an API away (IMP-4).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.api_callers.caller_added': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, routes: Count }),
+    description: 'A person added a caller of an API by hand (IMP-4), and of how many routes. Never its name or its contact.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', routes: 2 },
+  },
+  'specs.api_callers.caller_changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, routes: Count }),
+    description: 'A person changed a caller of an API that was added by hand (IMP-4), and of how many routes it is now. Never its name or its contact.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', routes: 3 },
+  },
+  'specs.api_callers.caller_removed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid }),
+    description: 'A person took a caller of an API away that was added by hand (IMP-4).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.api_callers.plan_set': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid, changes: Count, told: Count }),
+    description: 'A person wrote or changed the plan for the breaking changes of an API contract (IMP-4): how many changes it is for, and how many are told. Never the version, the day, the note or who is told.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', changes: 2, told: 1 },
+  },
+  'specs.api_callers.plan_removed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, spec_id: Uuid }),
+    description: 'A person took the plan for the breaking changes of an API contract away (IMP-4).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
   'specs.urgent_fix.recorded': {
     targetType: 'urgent_fix',
     details: z.strictObject({ project_id: Uuid, work_item_id: Uuid, origin: z.enum(['person', 'label']), owner_id: Uuid, due_on: z.iso.date(), has_pull_request: z.boolean() }),
@@ -3029,7 +3084,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(15),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'requireBreakingChangeReasons', 'requireBreakingChangePlans', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(16),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,

@@ -130,6 +130,16 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.impact.outdated': 'specs.project.activity.impactOutdated',
   'specs.impact.marked': 'specs.project.activity.impactMarked',
   'specs.impact.held': 'specs.project.activity.impactHeld',
+  // IMP-4: who calls an API (the entry holds counts, never a caller, a route or a file)
+  'specs.api_callers.asked': 'specs.project.activity.apiCallersAsked',
+  'specs.api_callers.found': 'specs.project.activity.apiCallersFound',
+  'specs.api_callers.log_imported': 'specs.project.activity.apiCallersLogImported',
+  'specs.api_callers.log_removed': 'specs.project.activity.apiCallersLogRemoved',
+  'specs.api_callers.caller_added': 'specs.project.activity.apiCallersCallerAdded',
+  'specs.api_callers.caller_changed': 'specs.project.activity.apiCallersCallerChanged',
+  'specs.api_callers.caller_removed': 'specs.project.activity.apiCallersCallerRemoved',
+  'specs.api_callers.plan_set': 'specs.project.activity.apiCallersPlanSet',
+  'specs.api_callers.plan_removed': 'specs.project.activity.apiCallersPlanRemoved',
   // SPC-08: product and steering documents (named by kind; the entry holds no name)
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',

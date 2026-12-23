@@ -48,6 +48,8 @@ export interface WalkedFile {
 export interface WalkResult {
   /** The files that belong in the index, in the order in which it takes them. */
   paths: string[]
+  /** Files that their folder, their name or the attributes say a tool wrote. */
+  generated: string[]
   /** Relative folder paths that can hold such a file ('' is the root). */
   dirs: string[]
   /** More files or folders than the listing takes: some are not in `paths`. */
@@ -211,13 +213,17 @@ export async function walkIndexableFiles(
   const tree = await listTree(root, ignores, max)
   const rules = new RepositoryRules({ files: tree.files, ruleFiles: await readRuleFiles(root, tree.files), rules: codeRules, ...(max.maxFileBytes === null ? {} : { maxBytes: max.maxFileBytes }) })
   const paths: string[] = []
+  const generated: string[] = []
   let seen = 0
   for (const rel of tree.files) {
     if (++seen % YIELD_EVERY === 0) await new Promise<void>(resolve => setImmediate(resolve))
-    if (rules.verdict(rel, null).verdict === 'indexed') paths.push(rel)
+    const { verdict } = rules.verdict(rel, null)
+    if (verdict === 'indexed') paths.push(rel)
+    else if (verdict === 'generated') generated.push(rel)
   }
   return {
     paths: areas.length > 0 ? byArea(paths, areas) : paths,
+    generated,
     dirs: tree.dirs.filter(dir => !dir || !rules.leavesOutFolder(dir)),
     truncated: tree.truncated,
     rules,

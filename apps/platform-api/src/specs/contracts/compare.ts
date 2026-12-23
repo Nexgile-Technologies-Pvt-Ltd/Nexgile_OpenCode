@@ -11,6 +11,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import type { ContractChangeJson, ContractComparisonResult } from '@nexgile/platform-client'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { ContractChange, ContractComparison } from '@nexgile/spec-model/contracts/compare'
+import type { ApiSurface } from '@nexgile/spec-model/contracts/surface'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
@@ -109,9 +110,11 @@ export function comparisonJson(result: ContractComparison): Pick<ContractCompari
   }
 }
 
-interface Compared {
+export interface Compared {
   id: string
   projectId: string
+  /** Its file name. */
+  name: string
   path: string
   sha: string
   sizeBytes: number
@@ -126,7 +129,7 @@ async function comparedContract(tx: OrgTx, documentId: string): Promise<Compared
     select s.slug, d.markdown_sha256 as sha, d.revision::float8 as revision, d.size_bytes as "sizeBytes" from spec_documents d join specs s on s.id = d.spec_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId}`
   if (!row) return null
-  return { id: contract.id, projectId: contract.projectId, path: contractPath(row.slug, contract.name), sha: row.sha, sizeBytes: row.sizeBytes, revision: row.revision, approvedVersionId: contract.approvedVersionId }
+  return { id: contract.id, projectId: contract.projectId, name: contract.name, path: contractPath(row.slug, contract.name), sha: row.sha, sizeBytes: row.sizeBytes, revision: row.revision, approvedVersionId: contract.approvedVersionId }
 }
 
 const contractFile = (query: Query, c: Compared): ContractFile => ({ path: c.path, sha: c.sha, bytes: c.sizeBytes, text: () => currentText(query, c.id) })
@@ -196,23 +199,65 @@ async function heldContract(tx: OrgTx, documentId: string, releaseId: string): P
 
 const RELEASE_BASE = 'release:'
 
-/** The contract `documentId` against `base`: its last approved version, its file in the repository, the text a release holds, or a version of it. */
-export async function compareContract(env: ContractsEnv, orgId: string, userId: string, documentId: string, base: string): Promise<{ projectId: string; result: ContractComparisonResult }> {
-  const work = env.work ?? contractWork()
-  const query: Query = (run) => env.db.withOrg(orgId, run, { userId, name: 'specs.contracts.compare' })
+/** Where to find what clients have of the API now: a version of a contract with the same file name, in the newest frozen release that holds one, or approved. */
+interface LastText {
+  versionId: string
+  release: { id: string; name: string; at: Date; path: string } | null
+}
+
+/**
+ * `last` of `ContractBase`. An approval of another spec's contract comes before this one's own: what was approved for this
+ * spec is what it is about to change, not what clients have.
+ */
+async function lastText(tx: OrgTx, contract: Compared): Promise<LastText | null> {
+  const [held] = await tx.named('specs.contracts.last_released')<{ versionId: string; id: string; name: string; at: Date; slug: string; file: string }>`
+    select h.version_id as "versionId", r.id, r.name, r.frozen_at as at, h.spec_slug as slug, h.name as file
+    from spec_releases r join spec_release_documents h on h.org_id = r.org_id and h.release_id = r.id
+    where r.org_id = ${tx.orgId} and r.project_id = ${contract.projectId} and r.state = 'frozen' and r.deleted_at is null and h.kind = 'contract' and lower(h.name) = lower(${contract.name})
+    order by r.frozen_at desc, r.id desc, (h.document_id = ${contract.id}) desc, h.spec_slug limit 1`
+  if (held) return { versionId: held.versionId, release: { id: held.id, name: held.name, at: held.at, path: contractPath(held.slug, held.file) } }
+  const [approved] = await tx.named('specs.contracts.last_approved')<{ versionId: string }>`
+    select v.id as "versionId" from spec_documents d join specs s on s.org_id = d.org_id and s.id = d.spec_id join spec_document_versions v on v.org_id = d.org_id and v.id = d.approved_version_id
+    where d.org_id = ${tx.orgId} and d.project_id = ${contract.projectId} and d.kind = 'contract' and lower(d.name) = lower(${contract.name}) and d.deleted_at is null and s.deleted_at is null
+    order by (d.id <> ${contract.id}) desc, v.created_at desc, v.id desc limit 1`
+  return approved ? { versionId: approved.versionId, release: null } : null
+}
+
+export interface CurrentContract {
+  contract: Compared
+  /** The contract as it is now, with the files it refers to. */
+  after(): Promise<ContractWithFiles>
+}
+
+/** A contract and what it is compared with; `before` null where there is no such text (`state` says why). */
+export interface ContractSides extends CurrentContract {
+  base: ContractComparisonResult['base']
+  before: ContractWithFiles | null
+  state: ContractComparisonResult['state']
+}
+
+const queryOf = (env: Pick<ContractsEnv, 'db'>, orgId: string, userId: string | null): Query => (run) => env.db.withOrg(orgId, run, { ...(userId === null ? {} : { userId }), name: 'specs.contracts.compare' })
+
+/** The contract as it is now. `userId`: null for a job. */
+export async function currentContract(env: ContractsEnv, orgId: string, userId: string | null, documentId: string): Promise<CurrentContract> {
+  const query = queryOf(env, orgId, userId)
   const contract = await query((tx) => comparedContract(tx, documentId))
   if (!contract) throw new ApiError('not_found', 'There is no such API contract.')
-  const answer = (rest: Omit<ContractComparisonResult, 'documentId' | 'revision'>) => ({ projectId: contract.projectId, result: { documentId, revision: contract.revision, ...rest } })
-  const nothing = (state: ContractComparisonResult['state'], of: ContractComparisonResult['base'] = null) => answer({ ...NOTHING, base: of, state })
-  const compareWith = (before: ContractWithFiles, of: NonNullable<ContractComparisonResult['base']>) =>
-    contractRun(env, documentId, async () => {
-      const after = await withReferences(work, contractFile(query, contract), projectFiles(query, contract.projectId))
-      const result = await comparison(work, before, after)
-      if (!result) throw new ApiError('not_found', 'There is no such API contract.')
-      return answer({ base: of, ...comparisonJson(result) })
-    })
+  let after: Promise<ContractWithFiles> | undefined
+  return { contract, after: () => (after ??= withReferences(env.work ?? contractWork(), contractFile(query, contract), projectFiles(query, contract.projectId))) }
+}
 
-  if (base === 'repository') {
+/** The two texts of a comparison with `base`. */
+export async function contractSides(env: ContractsEnv, orgId: string, userId: string | null, documentId: string, base: string): Promise<ContractSides> {
+  const work = env.work ?? contractWork()
+  const query = queryOf(env, orgId, userId)
+  const common = await currentContract(env, orgId, userId, documentId)
+  const { contract } = common
+  const nothing = (state: ContractSides['state'], of: ContractSides['base'] = null): ContractSides => ({ ...common, base: of, before: null, state })
+
+  const last = base === 'last' ? await query((tx) => lastText(tx, contract)) : null
+  const hasFile = base === 'last' && !last && env.host !== undefined && (await query((tx) => getContract(tx, documentId)))?.repositoryPath != null
+  if (base === 'repository' || hasFile) {
     if (!env.host) throw new TypeError('compareContract: no repository host')
     const chosen = await query(async (tx) => {
       const row = await getContract(tx, documentId)
@@ -231,18 +276,18 @@ export async function compareContract(env: ContractsEnv, orgId: string, userId: 
       repository: { repositoryId: chosen.repo.id, fullName: read.fullName, path: chosen.path, branch: read.branch, commitSha: read.commitSha },
     }
     if (!read.file || (await read.file.text()) === null) return nothing('repository_file_missing', of)
-    const before = await contractRun(env, documentId, () => withReferences(work, read.file!, read.files))
-    return compareWith(before, of)
+    return { ...common, base: of, before: await contractRun(env, documentId, () => withReferences(work, read.file!, read.files)), state: 'compared' }
   }
 
-  const releaseId = base.startsWith(RELEASE_BASE) ? base.slice(RELEASE_BASE.length) : null
-  const held = releaseId === null ? null : await query((tx) => heldContract(tx, documentId, releaseId))
+  const releaseId = base.startsWith(RELEASE_BASE) ? base.slice(RELEASE_BASE.length) : (last?.release?.id ?? null)
+  const held = last?.release ? { ...last.release, versionId: last.versionId } : releaseId === null ? null : await query((tx) => heldContract(tx, documentId, releaseId))
   if (releaseId !== null && !held) throw new ApiError('not_found', 'There is no such release with this API contract.')
-  const versionId = held ? held.versionId : base === 'approved' ? contract.approvedVersionId : base
+  const versionId = held ? held.versionId : base === 'last' ? (last?.versionId ?? null) : base === 'approved' ? contract.approvedVersionId : base
   if (versionId === null) return nothing('never_approved')
   const version = await query((tx) => versionRow(tx, versionId))
   if (!version) throw new ApiError('not_found', 'There is no such version.')
-  if (version.documentId !== documentId) throw new ApiError('different_documents')
+  // `last` can be the contract of another spec, for the same API
+  if (version.documentId !== documentId && base !== 'last') throw new ApiError('different_documents')
   const before = await contractRun(env, documentId, () =>
     withReferences(
       work,
@@ -250,8 +295,8 @@ export async function compareContract(env: ContractsEnv, orgId: string, userId: 
       held && releaseId ? releaseFiles(query, contract.projectId, releaseId, held.at) : projectFilesAt(query, contract.projectId, version.createdAt),
     ),
   )
-  return compareWith(before, {
-    kind: held ? 'release' : base === 'approved' ? 'approved' : 'version',
+  const of = {
+    kind: held ? ('release' as const) : base === 'approved' || base === 'last' ? ('approved' as const) : ('version' as const),
     versionId: version.id,
     versionKind: version.kind,
     versionName: version.name,
@@ -259,5 +304,40 @@ export async function compareContract(env: ContractsEnv, orgId: string, userId: 
     at: (held?.at ?? version.createdAt).toISOString(),
     release: held && releaseId ? { id: releaseId, name: held.name } : null,
     repository: null,
+  }
+  return { ...common, base: of, before, state: 'compared' }
+}
+
+export interface ComparedContract {
+  projectId: string
+  /** The file name of the contract. */
+  name: string
+  result: Omit<ContractComparisonResult, 'callers' | 'plan'>
+  /** All that the comparison found, where there was one. */
+  found: Extract<ContractComparison, { ok: true }> | null
+}
+
+/** The contract `documentId` against `base`: its last approved version, its file in the repository, the text a release holds, a version of it, or what clients have now (`last`). */
+export async function compareContract(env: ContractsEnv, orgId: string, userId: string | null, documentId: string, base: string): Promise<ComparedContract> {
+  const sides = await contractSides(env, orgId, userId, documentId, base)
+  const { contract, before } = sides
+  const common = { projectId: contract.projectId, name: contract.name }
+  const top = { documentId, revision: contract.revision, base: sides.base }
+  if (!before) return { ...common, result: { ...top, ...NOTHING, state: sides.state }, found: null }
+  const found = await contractRun(env, documentId, async () => comparison(env.work ?? contractWork(), before, await sides.after()))
+  if (!found) throw new ApiError('not_found', 'There is no such API contract.')
+  return { ...common, result: { ...top, ...comparisonJson(found) }, found: found.ok ? found : null }
+}
+
+/** What to look for of an API in the code of others (`contracts/surface.ts`), kept as comparisons are; null for a text that cannot be read. */
+export async function surfaceOf(env: ContractsEnv, documentId: string, text: ContractWithFiles): Promise<ApiSurface | null> {
+  const work = env.work ?? contractWork()
+  const kept = work.surfaces.get(text.key)
+  if (kept !== undefined) return kept
+  return contractRun(env, documentId, async () => {
+    const input = await text.input()
+    const surface = input && (await work.runner.run({ task: 'surface', contract: input }))
+    work.surfaces.set(text.key, surface)
+    return surface
   })
 }

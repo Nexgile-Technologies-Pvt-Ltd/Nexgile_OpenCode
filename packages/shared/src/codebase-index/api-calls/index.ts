@@ -1,0 +1,312 @@
+/**
+ * Who calls an API in the code of one repository (IMP-4): the files are read once for settings, constants and candidates,
+ * the candidates again for calls, and what is near a call for the names of the API's fields.
+ *
+ * Rules, not a model: the same code gives the same answer. What is found is a place and names; no line of code, no address
+ * and no value of a setting is in the answer.
+ */
+import { fileTypeOf } from '../file-types.ts'
+import { fileExtension } from '../symbols.ts'
+import { fileWord, importsOf, isGeneratedClient, Lines, operationKey, SourceFile, type FileFacts, type FoundCall, type RepositoryNames } from './calls.ts'
+import { definitionKey, expressionsOf, resolve, type Definition } from './expressions.ts'
+import { addressOf, Routes, type ApiDescription } from './routes.ts'
+import { Settings, settingsFormat, settingsOf } from './settings.ts'
+
+export type { CallKind, FoundCall } from './calls.ts'
+export type { ApiDescription, ApiRoute } from './routes.ts'
+
+export const API_CALL_LIMITS = {
+  /** Calls one repository answers with. */
+  calls: 500,
+  /** Files whose names of fields are given. */
+  readers: 400,
+  /** Places of names in all of them together. */
+  names: 10_000,
+  /** Files near a call that are looked at for names. */
+  near: 12,
+} as const
+
+/** The names of the API's fields that a file has, each where it is first. */
+export interface NamesOfFile {
+  file: string
+  names: Array<{ name: string; line: number }>
+}
+
+export interface ApiCalls {
+  calls: Array<FoundCall & { /** Places in `readers`: the calling file, the types it names, and who uses it. */ readers: number[] }>
+  readers: NamesOfFile[]
+  /** Calls past the limit. */
+  more: number
+  files: number
+  /** Not every file was read in the time there was. */
+  isCut: boolean
+}
+
+export interface ApiCallSource {
+  /** Paths from the repository's root, with `/`. */
+  files: readonly string[]
+  /** Files that a tool wrote, where the caller knows them: read for the names of the operations they offer, never for calls. */
+  generated?: readonly string[]
+  /** null: gone, too large or no text. */
+  read(path: string): Promise<string | null>
+  /** No more time. */
+  isLate?: () => boolean
+}
+
+const READS_ENVIRONMENT = /process\.env|import\.meta\.env|getenv|environ|GetEnvironmentVariable|@Value|@ConfigProperty|\bENV\b|\benv\(|[cC]onfig/
+/** A constant or member with an address, or one that is read from a setting; the value is read as an expression. */
+const DEFINES = /(?:^|[\s,{(;])["']?([A-Za-z_$][\w$]*)["']?\s*(?::\s*[A-Za-z_][\w<>?.]*\s*)?(?::=|=|:)\s*(?=[^\n;]*(?:process\.env|meta\.env|getenv|Getenv|environ|\benv\(|\bENV\b|GetEnvironmentVariable|[cC]onfig|["'`][^"'`\n]*\/))(?=([^\n;]{1,300}))/gm
+/** `(id: string) => …`, `id => …`: the name is a function. */
+const ARROW = /^(?:async\s+)?(?:\([^()]*\)(?:\s*:\s*[\w<>]+)?|\w+)\s*=>\s*/
+const MAX_DEFINITIONS = 20_000
+
+const groupOf = (path: string) => {
+  const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
+  return fileTypeOf(name, fileExtension(name))
+}
+const isCode = (path: string): boolean => {
+  const type = groupOf(path)
+  return type !== undefined && (type.group === 'source' || type.group === 'page' || type.group === 'build' || type.language === 'PL/SQL') && !/^(?:CSS|SVG|XAML)$/.test(type.language)
+}
+
+/** The names under which generators offer each operation. */
+function operationsOf(api: ApiDescription): Map<string, number> {
+  const out = new Map<string, number>()
+  const twice = new Set<string>()
+  for (const [i, r] of api.routes.entries()) {
+    // without an operationId the generators put a name together from the path: /orders/{orderId} is ordersOrderIdGet
+    const name = r.operationId ?? `${r.path.replace(/[{}]/g, '')}/${r.method}`
+    const key = operationKey(name)
+    if (key.length < 4 || /^(?:get|post|put|patch|delete|create|update|find|list|search|save|remove|status|health|login)$/.test(key)) continue
+    if (out.has(key)) twice.add(key)
+    out.set(key, i)
+  }
+  for (const key of twice) out.delete(key)
+  return out
+}
+
+const alternatives = (words: Iterable<string>, before = '', after = ''): RegExp | null => {
+  const list = [...new Set(words)].filter(w => w.length > 0).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return list.length > 0 ? new RegExp(`${before}(?:${list.join('|')})${after}`) : null
+}
+
+/** A name as its fields, getters and columns have it: `getTotalAmount`, `total_amount`, `totalAmount`. */
+export const fieldKey = (name: string): string => name.replace(/^(?:get|set|is|has|with)(?=[A-Z_])/, '').toLowerCase().replace(/[^a-z\d]/g, '')
+
+export async function findApiCalls(source: ApiCallSource, api: ApiDescription, fields: readonly string[]): Promise<ApiCalls> {
+  const routes = new Routes(api)
+  const operations = operationsOf(api)
+  const settings = new Settings()
+  const definitions = new Map<string, Definition[]>()
+  const byWord = new Map<string, string[]>()
+  let defined = 0
+  let isCut = false
+  const isLate = () => (isCut ||= source.isLate?.() ?? false)
+
+  // a word of a route as a part of an address: `/orders/`, `"orders"`, never the word in a sentence
+  const hasRoute = alternatives(routes.needles, '[/"\'`]', '(?=[/"\'`?#\\s{$%:<\\\\]|$)')
+  const hasOperation = operations.size > 0 ? new RegExp(`[.](?:${[...operations.keys()].map(k => [...k].join('_?')).join('|')})(?:Async|WithHttpInfo|WithResponse|Raw|_with_http_info|_async)?(?:<[^>\\n]*>)?\\s*\\(`, 'i') : null
+  const candidates = new Set<string>()
+  const generated = new Set<string>()
+  const code: string[] = []
+  const noteOperations = (text: string): void => {
+    for (const m of text.matchAll(/\b([A-Za-z]\w{3,100})\s*(?:<[^>\n]*>)?\s*\(/g)) if (operations.has(operationKey(m[1]!))) generated.add(operationKey(m[1]!))
+  }
+  for (const path of source.generated ?? []) {
+    if (!isCode(path)) continue
+    if (isLate()) break
+    const text = await source.read(path)
+    if (text !== null && hasRoute?.test(text)) noteOperations(text)
+  }
+  for (const path of source.files) {
+    const word = fileWord(path)
+    byWord.set(word, [...(byWord.get(word) ?? []), path])
+    const isSettings = settingsFormat(path) !== null
+    if (!isSettings && !isCode(path)) continue
+    if (isLate()) break
+    const text = await source.read(path)
+    if (text === null) continue
+    if (isSettings) {
+      settings.add(settingsOf(path, text))
+      if (!isCode(path)) continue
+    }
+    code.push(path)
+    if (hasRoute?.test(text) || hasOperation?.test(text)) candidates.add(path)
+    if (hasRoute?.test(text) && isGeneratedClient(path, text)) noteOperations(text)
+    if (defined < MAX_DEFINITIONS && (READS_ENVIRONMENT.test(text) || text.includes('://') || /["'`]\//.test(text))) {
+      for (const d of definitionsIn(path, text)) {
+        definitions.set(d.name, [...(definitions.get(d.name) ?? []), d])
+        if (++defined >= MAX_DEFINITIONS) break
+      }
+    }
+  }
+
+  const names = repositoryNames(settings, definitions)
+  // an address that a setting holds whole is called where its key is read
+  const whole = settings.all().filter(s => {
+    const address = addressOf(s.value.replace(/\$\{[^{}]*\}/g, '\u0000'), { isConfigured: true })
+    return address !== null && routes.match(address, null).length > 0
+  })
+  // the same for a constant of another file
+  const constants = [...definitions.values()].flat().filter(d => {
+    const got = resolve(d.pieces, { settings, definitionOf: () => null })
+    const address = addressOf(got.text, { isConfigured: got.through.length > 0 })
+    return address !== null && routes.match(address, null).length > 0
+  })
+  const named = alternatives([...whole.flatMap(s => spellings(s.key)), ...constants.map(d => d.name)].filter(w => w.length > 3))
+  const hits: Array<{ call: FoundCall; constant: string | null }> = []
+  const usedConstants = new Set<string>()
+  const usedSettings = new Set<string>()
+  for (const path of code) {
+    if (!candidates.has(path) && !named) continue
+    if (isLate()) break
+    const text = await source.read(path)
+    if (text === null || (!candidates.has(path) && !named!.test(text))) continue
+    const file = new SourceFile(path, text)
+    const { calls: direct, used } = file.calls(routes, names, words => hasRoute?.test(words) === true || named?.test(words) === true)
+    for (const u of used) usedConstants.add(u)
+    const lines = new Set(direct.map(({ call: c }) => `${c.route}:${c.line}`))
+    const calls = [...direct, ...file.clientCalls(operations, key => generated.has(key), routes).filter(c => !lines.has(`${c.route}:${c.line}`)).map(call => ({ call, constant: null }))]
+    for (const { call: c } of calls) if (c.through?.file) usedSettings.add(`${c.through.file}:${c.through.line}`)
+    // the generated client's own files have every route: who calls the client is what counts
+    if (isGeneratedClient(path, text)) continue
+    hits.push(...calls)
+  }
+  // the constant that holds an address is no call where the one that uses it was found
+  const found = hits.filter(h => h.constant === null || !usedConstants.has(h.constant)).map(h => h.call)
+  // nobody was seen reading it, and yet somebody set the address up
+  for (const s of whole) {
+    if (usedSettings.has(`${s.file}:${s.line}`) || found.some(c => c.through && c.through.file === null && c.through.key === s.key)) continue
+    const address = addressOf(s.value.replace(/\$\{[^{}]*\}/g, '\u0000'), { isConfigured: true })!
+    for (const m of routes.match(address, null)) found.push({ route: m.route, file: s.file, line: s.line, routine: null, how: 'configured', isSure: false, through: { key: s.key, file: s.file, line: s.line }, isTest: false })
+  }
+  const place = (a: FoundCall, b: FoundCall) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line)
+  // what does not fit is a test before it is a call, and a guess before it is sure
+  const kept = found
+    .sort((a, b) => Number(a.isTest) - Number(b.isTest) || Number(b.isSure) - Number(a.isSure) || a.route - b.route || place(a, b))
+    .slice(0, API_CALL_LIMITS.calls)
+    .sort((a, b) => a.route - b.route || Number(a.isTest) - Number(b.isTest) || Number(b.isSure) - Number(a.isSure) || place(a, b))
+  const { readers, of } = await readersOf(source, kept, fields, byWord, code, isLate)
+  return { calls: kept.map(c => ({ ...c, readers: of.get(c.file) ?? [] })), readers, more: found.length - kept.length, files: source.files.length, isCut }
+}
+
+/** How code can write a setting's key: whole, and by its last words. */
+function spellings(key: string): string[] {
+  const parts = key.split(/[.:]|__/).filter(Boolean)
+  const last = parts.at(-1) ?? key
+  const camel = (words: string[]) => words.map((w, i) => (i === 0 ? w.toLowerCase() : w[0]!.toUpperCase() + w.slice(1).toLowerCase())).join('')
+  const words = parts.slice(-2).flatMap(p => p.split(/[-_]/)).filter(Boolean)
+  return [key, words.join('_').toUpperCase(), camel(words), ...(last.length > 6 ? [last, camel(last.split(/[-_]/).filter(Boolean))] : [])]
+}
+
+function* definitionsIn(file: string, text: string): Generator<Definition> {
+  const lines = new Lines(text)
+  for (const m of text.matchAll(DEFINES)) {
+    const value = m[2]!
+    const arrow = ARROW.exec(value)?.[0].length ?? 0
+    const { pieces } = expressionsOf(value.slice(arrow), file).value(0)
+    if (pieces.length === 0 || pieces.every(p => p === null)) continue
+    const at = m.index + m[0].indexOf(m[1]!)
+    yield { name: m[1]!, file, at, end: at + m[0].length, line: lines.at(at), pieces, isFunction: arrow > 0 }
+  }
+}
+
+function repositoryNames(settings: Settings, definitions: ReadonlyMap<string, Definition[]>): RepositoryNames {
+  const byFile = Map.groupBy([...definitions.values()].flat(), d => d.file)
+  const words = new Map<string, string[]>()
+  for (const file of byFile.keys()) words.set(fileWord(file), [...(words.get(fileWord(file)) ?? []), file])
+  const imported = new Map<string, ReadonlySet<string>>()
+  const importedBy = (from: FileFacts): ReadonlySet<string> => {
+    let files = imported.get(from.file)
+    if (!files) imported.set(from.file, (files = new Set([...from.imports].flatMap(i => words.get(i) ?? []).filter(f => f !== from.file))))
+    return files
+  }
+  const prints = new Map<Definition, string>()
+  const print = (d: Definition): string => {
+    const known = prints.get(d) ?? JSON.stringify(d.pieces)
+    prints.set(d, known)
+    return known
+  }
+  return {
+    settings,
+    definitionOf(name, from) {
+      const parts = name.split('.')
+      const all = (definitions.get(parts.at(-1)!) ?? []).filter(d => d.file !== from.file)
+      if (all.length === 0) return null
+      const imports = importedBy(from)
+      // OrdersRoutes.BY_ID: the file of the class in front
+      const near = all.filter(d => imports.has(d.file) || (parts.length > 1 && fileWord(d.file).toLowerCase() === parts.at(-2)!.toLowerCase()))
+      const of = near.length > 0 ? near : parts.at(-1)!.length >= 6 ? all : []
+      return of.length > 0 && of.every(d => print(d) === print(of[0]!)) ? of[0]! : null
+    },
+    basesOf: from => [...importedBy(from)].flatMap(f => byFile.get(f) ?? []),
+  }
+}
+
+/**
+ * Which of the API's fields the code near each call names: the file of the call, the types it names, and the files that
+ * use it. A call often stands in a client of its own; the field is read by whoever uses that.
+ */
+async function readersOf(source: ApiCallSource, calls: readonly FoundCall[], fields: readonly string[], byWord: ReadonlyMap<string, string[]>, code: readonly string[], isLate: () => boolean): Promise<{ readers: NamesOfFile[]; of: Map<string, number[]> }> {
+  const wanted = new Map<string, string[]>()
+  for (const f of fields) if (fieldKey(f) !== '') wanted.set(fieldKey(f), [...(wanted.get(fieldKey(f)) ?? []), f])
+  const files = [...new Set(calls.map(c => c.file))]
+  const near = new Map<string, Set<string>>(files.map(f => [f, new Set([f])]))
+  if (wanted.size === 0 || files.length === 0) return { readers: [], of: new Map() }
+  for (const file of files) {
+    const text = await source.read(file)
+    if (text === null) continue
+    // types by the name of their file: Order in Order.java, order.ts, order.py
+    for (const type of new Set([...text.matchAll(/\b[A-Z][A-Za-z\d]{2,60}\b/g)].map(m => m[0]))) {
+      const at = byWord.get(type) ?? byWord.get(type[0]!.toLowerCase() + type.slice(1)) ?? byWord.get(type.replace(/([a-z\d])([A-Z])/g, '$1-$2').toLowerCase()) ?? []
+      if (at.length === 1 && near.get(file)!.size < API_CALL_LIMITS.near && !settingsFormat(at[0]!)) near.get(file)!.add(at[0]!)
+    }
+  }
+  // who uses the files with calls
+  const users = new Map<string, string[]>()
+  for (const f of files) users.set(fileWord(f), [...(users.get(fileWord(f)) ?? []), f])
+  const hasUser = alternatives([...users.keys()].filter(w => w.length > 3 && !/^(?:index|main|utils?|helpers?|common|types?|constants?)$/i.test(w)))
+  if (hasUser) {
+    for (const path of code) {
+      if (near.has(path) && files.length > 50) continue
+      if (isLate()) break
+      const text = await source.read(path)
+      if (text === null || !hasUser.test(text)) continue
+      const imports = importsOf(text)
+      for (const [word, of] of users) {
+        if (!imports.has(word) && !(word.length > 5 && /^[A-Z]/.test(word) && new RegExp(`\\b${word}\\b`).test(text))) continue
+        for (const f of of) if (f !== path && near.get(f)!.size < 2 * API_CALL_LIMITS.near) near.get(f)!.add(path)
+      }
+    }
+  }
+  const readers: NamesOfFile[] = []
+  const places = new Map<string, number>()
+  let total = 0
+  const read = async (path: string): Promise<number | null> => {
+    const known = places.get(path)
+    if (known !== undefined) return known < 0 ? null : known
+    const names = new Map<string, number>()
+    const text = readers.length < API_CALL_LIMITS.readers && total < API_CALL_LIMITS.names ? await source.read(path) : null
+    for (const [i, line] of (text ?? '').split('\n').entries()) {
+      for (const m of line.matchAll(/[A-Za-z_$][\w$]*(?:-[a-z][\w]*)*/g)) for (const f of wanted.get(fieldKey(m[0])) ?? []) if (!names.has(f)) names.set(f, i + 1)
+    }
+    if (names.size === 0) {
+      places.set(path, -1)
+      return null
+    }
+    total += names.size
+    readers.push({ file: path, names: [...names].slice(0, API_CALL_LIMITS.names).map(([name, line]) => ({ name, line })) })
+    places.set(path, readers.length - 1)
+    return readers.length - 1
+  }
+  const of = new Map<string, number[]>()
+  for (const [file, paths] of near) {
+    const list: number[] = []
+    for (const p of paths) {
+      const at = await read(p)
+      if (at !== null) list.push(at)
+    }
+    of.set(file, list)
+  }
+  return { readers, of }
+}

@@ -6,7 +6,9 @@
  * - `codebaseIndex:status` (workspaceId) → `CodeIndexRepoStatus[]`;
  * - `codebaseIndex:refresh` (workspaceId, `CodeIndexRefreshRequest`) → `CodeIndexRepoStatus` once the refresh ran
  *   (a refresh that failed answers its status with `lastError`, the previous index kept);
- * - `codebaseIndex:search` (workspaceId, `CodeIndexSearchRequest`) → `CodeIndexSearchResult`, hit texts masked.
+ * - `codebaseIndex:search` (workspaceId, `CodeIndexSearchRequest`) → `CodeIndexSearchResult`, hit texts masked;
+ * - `codebaseIndex:apiCalls` (workspaceId, `ApiCallsRequest`) → `ApiCallsAnswer`: who calls the routes of an API in the
+ *   repository's files (IMP-4), as places and names.
  *
  * The arguments reach `git`, so they are checked before anything runs: `repository` must be one of the roots' names
  * exactly (`unknown_repository`, so no path is built from it), `commit` a full hex id (`invalid_commit`, never read as
@@ -21,11 +23,13 @@
  */
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
+  checkApiCallsRequest,
   checkCodeIndexRefreshRequest,
   checkCodeIndexSearchRequest,
   CodedError,
   CodeIndexRequestError,
   RPC_CHANNELS,
+  type ApiCallsAnswer,
   type CodeIndexRepoStatus,
   type CodeIndexSearchResult,
 } from '@nexgile/shared/protocol'
@@ -36,10 +40,11 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.codebaseIndex.STATUS,
   RPC_CHANNELS.codebaseIndex.REFRESH,
   RPC_CHANNELS.codebaseIndex.SEARCH,
+  RPC_CHANNELS.codebaseIndex.API_CALLS,
 ] as const
 
 /** What the handlers use of the runner's code indexes. */
-export type CodebaseIndexes = Pick<RepoCodeIndexes, 'repositories' | 'status' | 'refresh' | 'search'>
+export type CodebaseIndexes = Pick<RepoCodeIndexes, 'repositories' | 'status' | 'refresh' | 'search' | 'apiCalls'>
 
 function refusal(error: unknown): unknown {
   if (error instanceof CodeIndexRequestError) return new CodedError('HANDLER_ERROR', `${error.code}: ${error.message}`, { reason: error.code })
@@ -81,5 +86,16 @@ export function registerCodebaseIndexHandlers(server: RpcServer, indexes: Codeba
       throw refusal(error)
     }
     return indexes!.search(request)
+  })
+
+  server.handle(RPC_CHANNELS.codebaseIndex.API_CALLS, async (_ctx, workspaceId: unknown, raw: unknown): Promise<ApiCallsAnswer> => {
+    checkWorkspace(workspaceId)
+    let request
+    try {
+      request = checkApiCallsRequest(raw, repositories())
+    } catch (error) {
+      throw refusal(error)
+    }
+    return indexes!.apiCalls(request)
   })
 }

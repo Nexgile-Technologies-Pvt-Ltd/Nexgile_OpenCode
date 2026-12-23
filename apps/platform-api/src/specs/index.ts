@@ -31,6 +31,7 @@ import type {
   SPECS_PROGRAMME_RELEASE_ROUTES,
   SPECS_PROGRAMME_ROUTES,
   GUEST_ROUTES,
+  SPECS_API_CALLER_ROUTES,
   SPECS_IMPACT_ROUTES,
   SPECS_OVERLAP_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
@@ -106,6 +107,7 @@ import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
+import { apiCallerHandlers } from './api-callers/routes.ts'
 import { impactHandlers } from './impact/routes.ts'
 import { overlapHandlers } from './overlaps/routes.ts'
 import { deputyHandlers } from './deputies/routes.ts'
@@ -253,6 +255,7 @@ export function specsHandlers(
     typeof SPECS_PROGRAMME_RELEASE_ROUTES &
     typeof GUEST_ROUTES &
     typeof SPECS_OVERLAP_ROUTES &
+    typeof SPECS_API_CALLER_ROUTES &
     typeof SPECS_IMPACT_ROUTES
 > {
   return withProjectSpans({
@@ -341,6 +344,7 @@ export function specsHandlers(
     ...programmeReleaseHandlers(deps),
     ...guestHandlers(deps),
     ...overlapHandlers(deps),
+    ...apiCallerHandlers(deps),
     ...impactHandlers(deps),
   })
 }

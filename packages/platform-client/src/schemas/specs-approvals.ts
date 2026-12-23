@@ -29,6 +29,9 @@
  * IMP-1: with `requireImpactLookedAt` the Design phase is not approved while nobody looked at what the spec touches, or
  * entries of its impact report have no mark (409 `impact_not_looked_at`, with their number).
  *
+ * IMP-4: with `requireBreakingChangePlans` the Design phase is not approved while a contract breaks those who call its API
+ * and has no plan for it: a version, a day and who is told (409 `conflict`, reason `breaking_change_plan_missing`).
+ *
  * SGN-1: a policy may have `steps`, for every phase or for one (`phases`): ordered groups with a number of approvals
  * each (the rules are @nexgile/spec-model's `approval-steps`). Every field of it is optional, in the policy and in the
  * answers, so a spec without steps reads as it did before; `required` and `count` are then the totals of all steps.
@@ -36,6 +39,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { ApiChangePlan } from './specs-api-callers.ts'
 import { SpecWorkflow } from './specs.ts'
 
 /** The phases a flow can have (`flowPhases` of @nexgile/spec-model). */
@@ -140,6 +144,9 @@ const blockOnAssumptions = z.boolean().optional()
 /** IMP-1: the design is approved only once every entry of the spec's impact report that the approver may see is marked. Off for every new spec. */
 const requireImpactLookedAt = z.boolean().optional()
 
+/** IMP-4: the design is approved only once each contract that breaks a caller of its API has a plan. Off for every new spec. */
+const requireBreakingChangePlans = z.boolean().optional()
+
 /** Who may approve a spec's phases and how many approvals a phase needs. */
 export const ApprovalPolicy = z.strictObject({
   ...WHO,
@@ -157,12 +164,13 @@ export const ApprovalPolicy = z.strictObject({
   blockOnOpenPoints,
   blockOnAssumptions,
   requireImpactLookedAt,
+  requireBreakingChangePlans,
   ...STEP_RULES,
 })
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
 /** The fields of a policy that are stored beside it, those of its steps above all (unknown fields of a later release are left out). */
-export const ApprovalStepRules = z.object({ blockOnOpenPoints, blockOnAssumptions, requireImpactLookedAt, ...STEP_RULES })
+export const ApprovalStepRules = z.object({ blockOnOpenPoints, blockOnAssumptions, requireImpactLookedAt, requireBreakingChangePlans, ...STEP_RULES })
 export type ApprovalStepRules = z.infer<typeof ApprovalStepRules>
 
 /** Standard: the policy of a new spec whose project chose no template. */
@@ -213,6 +221,8 @@ export const ApprovedContract = z.strictObject({
   notes: z.number().int().min(0),
   /** The reasons given for the breaking changes: each with how many changes it is for, and the first of them in words. */
   reasons: z.array(z.strictObject({ reason: z.string().max(APPROVAL_LIMITS.reasonChars), count: z.number().int().min(1), changes: z.array(z.string().max(200)).max(APPROVAL_LIMITS.contractReasonChanges) })).max(APPROVAL_LIMITS.contractReasons),
+  /** IMP-4: the plan for what breaks a caller, as it was then; absent without one. */
+  plan: ApiChangePlan.pick({ version: true, due: true, told: true }).optional(),
 })
 export type ApprovedContract = z.infer<typeof ApprovedContract>
 
