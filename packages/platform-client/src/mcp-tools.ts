@@ -2910,8 +2910,8 @@ const TableValuesNote = z.strictObject({
         system: z.string().max(CONFIG_TABLE_LIMITS.systemChars).nullable(),
         row: z.array(z.strictObject({ column: z.string().max(CONFIG_TABLE_LIMITS.columnChars), value: z.string().max(CONFIG_TABLE_LIMITS.cellChars) })).max(CONFIG_TABLE_LIMITS.keyColumns),
         column: z.string().max(CONFIG_TABLE_LIMITS.columnChars),
-        was: z.string().max(CONFIG_TABLE_LIMITS.cellChars),
-        now: z.string().max(CONFIG_TABLE_LIMITS.cellChars).nullable(),
+        was: z.string().max(CONFIG_TABLE_LIMITS.longCellChars),
+        now: z.string().max(CONFIG_TABLE_LIMITS.longCellChars).nullable(),
         /** The day of the export that has it. */
         takenOn: ConfigTableDay,
       }),
@@ -4117,7 +4117,7 @@ const SuggestSpecChangeOutput = z.strictObject({
 })
 
 const ConfigTableFacts = z.strictObject({
-  /** `flags` (DBR-5): which feature flags are on, a row for each flag and environment. */
+  /** `flags` (DBR-5): which feature flags are on, a row for each flag and environment. `jobs` (DBR-6): the plan of a night batch. */
   kind: z.enum(CONFIG_TABLE_KINDS),
   /** Of a list of flags: the environments that customers use. */
   live: z.array(z.string().max(CONFIG_TABLE_LIMITS.environmentChars)),
@@ -4151,7 +4151,7 @@ const ReadConfigTablesOutput = z.strictObject({
   url: z.string().max(2048),
   tables: z.array(ConfigTableFacts).max(CONFIG_TABLE_LIMITS.perProject).optional(),
   /** `page`: rows in the order of `columns`. */
-  table: ConfigTableFacts.extend({ page: z.array(z.array(z.string().max(CONFIG_TABLE_LIMITS.cellChars))) }).optional(),
+  table: ConfigTableFacts.extend({ page: z.array(z.array(z.string().max(CONFIG_TABLE_LIMITS.longCellChars))) }).optional(),
   /** Of a table that is a list of flags, in the place of its page. */
   flags: z.array(FlagForAgent).optional(),
   /** Where the code reads the flags of a list. */

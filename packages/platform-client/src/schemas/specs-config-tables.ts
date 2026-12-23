@@ -9,6 +9,10 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId            specs.configTables.get         specs.project.view
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/flags      specs.configTables.flags       specs.project.view
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/reads      specs.configTables.flagReads   specs.project.view
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs       specs.configTables.jobs        specs.project.view
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs/code  specs.configTables.jobsCode    specs.project.view
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs/document      specs.configTables.jobsDocument      specs.document.edit
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/jobs/measurements  specs.configTables.jobsMeasurements  specs.document.edit
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/imports    specs.configTables.import      specs.document.edit (201; Idempotency-Key)
  * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId            specs.configTables.remove      specs.document.edit
  *
@@ -27,6 +31,12 @@
  * A table of the kind `flags` (DBR-5, docs/specs/feature-flags.md) says which feature flags are on: five columns, a row for
  * each flag and environment, from a table or JSON. `flags` answers each with its states, the path that customers go through
  * and the rules that name it; `flagReads` where the code of a repository reads each.
+ *
+ * A table of the kind `jobs` (DBR-6, docs/specs/batch-jobs.md) is the plan of a night batch: eleven columns, a row for each job,
+ * from a table, JSON or the export of a scheduler. `jobs` answers its order, its chains and its circles; `jobsCode` compares it
+ * with what the jobs read and write in the code of a repository; `jobsDocument` writes the map as a system design document, or
+ * suggests in it what is different since; `jobsMeasurements` hands its durations and latest ends to the measurements. While the
+ * kill switch `specs.job_plans` is off, no plan is imported and these four answer 403.
  *
  * Everybody with a role on the project reads the tables. While the kill switch `specs.config_tables` is off, every route
  * here answers 403 `feature_disabled`; sources that name a row stay, and no change of one is shown.
@@ -78,6 +88,14 @@ export const CONFIG_TABLE_LIMITS = {
   /** Places of the code that are listed of one flag, and names and places that a report lists. */
   readsOfFlag: 20,
   reportedReads: 100,
+  /** Of a plan of batch jobs: the characters of a job's name and of a cell that lists what it waits for. */
+  jobChars: 200,
+  longCellChars: 10_000,
+  /** Jobs of one page, chains and circles that are listed, and lines of each list of what the code says. */
+  jobsPage: 100,
+  jobChains: 200,
+  jobCircles: 50,
+  jobFindings: 200,
   /** Files that one person has read, a minute. */
   filesPerMinute: 20,
 } as const
@@ -88,7 +106,8 @@ const count = z.number().int().min(0)
 const Word = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
 /** A day, `2027-03-03`. */
 export const ConfigTableDay = z.iso.date()
-const Cell = z.string().max(L.cellChars)
+/** A cell of a plan of jobs may list many names. */
+const Cell = z.string().max(L.longCellChars)
 const Column = z.string().max(L.columnChars)
 const NewColumn = Word(L.columnChars)
 
@@ -138,6 +157,15 @@ export const CONFIG_TABLE_REFUSALS = [
   'flags_live',
   /** A flag was changed after the day of the export (`takenOn`). */
   'flags_since',
+  /** Of a plan of batch jobs: no column or field holds the names of the jobs, or none anything else of them. */
+  'jobs_no_name',
+  'jobs_nothing_said',
+  /** An XML file of another program than those that are read. */
+  'jobs_unknown_xml',
+  /** The file only adds to the plan (durations, owners), and the plan has none of its jobs. */
+  'jobs_none_known',
+  /** A plan without this column says nothing of the order (`column`). */
+  'jobs_needs_column',
 ] as const
 export type ConfigTableRefusal = (typeof CONFIG_TABLE_REFUSALS)[number]
 
@@ -150,8 +178,11 @@ export type ConfigTableFile = z.infer<typeof ConfigTableFile>
 
 const Sheet = z.string().min(1).max(200)
 
-/** DBR-5: `settings` a table of a system; `flags` the states of feature flags, a row for each flag and environment. */
-export const CONFIG_TABLE_KINDS = ['settings', 'flags'] as const
+/**
+ * DBR-5: `settings` a table of a system; `flags` the states of feature flags, a row for each flag and environment. DBR-6:
+ * `jobs` the plan of a night batch, a row for each job.
+ */
+export const CONFIG_TABLE_KINDS = ['settings', 'flags', 'jobs'] as const
 export type ConfigTableKind = (typeof CONFIG_TABLE_KINDS)[number]
 const Environment = Word(L.environmentChars)
 
@@ -163,6 +194,8 @@ export const CheckConfigTableBody = z.strictObject({
   tableId: Id.optional(),
   /** The file says the state of feature flags (also JSON). `environment`: of a file that names none. */
   flags: z.strictObject({ environment: Environment.optional() }).optional(),
+  /** The file is the plan of batch jobs (also JSON, XML and a crontab). */
+  jobs: z.strictObject({}).optional(),
 })
 export type CheckConfigTableBody = z.infer<typeof CheckConfigTableBody>
 
@@ -204,6 +237,36 @@ export const CheckedFlags = z.strictObject({
 })
 export type CheckedFlags = z.infer<typeof CheckedFlags>
 
+/** Which program the plan is from, or whether it is a table or JSON with a row for each job. */
+export const CONFIG_JOBS_FORMATS = ['table', 'json', 'control_m_xml', 'control_m_json', 'cron', 'task_scheduler'] as const
+export type ConfigJobsFormat = (typeof CONFIG_JOBS_FORMATS)[number]
+const JobName = z.string().max(L.longCellChars)
+
+export const CheckedJobs = z.strictObject({
+  format: z.enum(CONFIG_JOBS_FORMATS),
+  jobs: count,
+  /** Waits of all jobs, for jobs and for files, and how many chains they make. */
+  waits: count,
+  chains: count,
+  withDuration: count,
+  withLatestEnd: count,
+  /** Jobs that wait for each other: each waits for the next one, the last for the first. The first of `circlesTotal`. */
+  circles: z.array(z.array(JobName).max(20)).max(5),
+  circlesTotal: count,
+  /** Names that jobs wait for and the plan does not have. */
+  unknownWaits: count,
+  /** Of a plan that is here already: the file says nothing of the order, and only fills in what it says of the jobs. */
+  fills: z.boolean(),
+  /** Columns that the file has nothing for and that stay as they were. */
+  kept: z.array(Column).max(L.columns),
+  /** Jobs of a file that fills in, which the plan does not have: they are left out. */
+  unknownJobs: count,
+  /** The first rows or lines with a time or a duration that does not read, and how many there are. */
+  unread: z.array(count).max(10),
+  unreadTotal: count,
+})
+export type CheckedJobs = z.infer<typeof CheckedJobs>
+
 export const CheckedConfigTable = z.strictObject({
   /** The sheets that hold something; empty for a CSV file. */
   sheets: z.array(Sheet).max(L.sheets),
@@ -216,6 +279,8 @@ export const CheckedConfigTable = z.strictObject({
   hidden: count,
   /** Of a file of feature flags; null of any other. */
   flags: CheckedFlags.nullable(),
+  /** Of a plan of batch jobs; null of any other. */
+  jobs: CheckedJobs.nullable(),
 })
 export type CheckedConfigTable = z.infer<typeof CheckedConfigTable>
 
@@ -230,6 +295,8 @@ const Choice = {
   takenOn: ConfigTableDay,
   /** Of a file of feature flags: the environment of those that the file names none for, and the environments that customers use. */
   flags: z.strictObject({ environment: Environment.optional(), live: z.array(Environment).min(1).max(L.environments) }).optional(),
+  /** The file is the plan of batch jobs. */
+  jobs: z.strictObject({}).optional(),
 }
 
 export const CreateConfigTableBody = z.strictObject({
@@ -408,6 +475,84 @@ export const FeatureFlags = z.strictObject({
 })
 export type FeatureFlags = z.infer<typeof FeatureFlags>
 
+// ── a plan of batch jobs ─────────────────────────────────────────────────────
+
+const Clock = z.string().max(5)
+const Minutes = z.number().min(0)
+
+export const PlannedBatchJob = z.strictObject({
+  /** Its place in the order of the whole plan, from 1. */
+  place: count,
+  name: JobName,
+  /** Times of a day, `22:00`. */
+  starts: z.array(Clock).max(1440),
+  /** `known` false: the plan has no such job. */
+  waitsForJobs: z.array(z.strictObject({ name: JobName, known: z.boolean() })).max(L.longCellChars),
+  waitsForFiles: z.array(JobName).max(L.longCellChars),
+  calendar: Cell,
+  minutes: Minutes.nullable(),
+  latestEnd: Clock.nullable(),
+  owner: Cell,
+  /** `-`: nothing; empty: the plan does not say. */
+  runs: Cell,
+  group: Cell,
+  remarks: Cell,
+  /** The number of its chain; null: it waits for no job, and none for it. */
+  chain: count.nullable(),
+  /** It waits for itself, by itself or through others. */
+  inCircle: z.boolean(),
+  /** When it ends by the usual durations, at the earliest; null when that cannot be said. */
+  ends: Clock.nullable(),
+  /** By how many minutes that is after its latest end; null when it is not. */
+  lateBy: Minutes.nullable(),
+})
+export type PlannedBatchJob = z.infer<typeof PlannedBatchJob>
+
+export const BatchJobChain = z.strictObject({
+  number: count,
+  jobs: count,
+  first: JobName,
+  last: JobName,
+  begins: Clock.nullable(),
+  /** The way from job to job that takes the longest: `minutes` null when none of its jobs has a duration, `unknown` how many have none. */
+  longest: z.strictObject({ jobs: z.array(JobName).max(100), jobsTotal: count, minutes: Minutes.nullable(), unknown: count }),
+})
+export type BatchJobChain = z.infer<typeof BatchJobChain>
+
+export const BATCH_JOB_VIEWS = ['all', 'look'] as const
+export const ListBatchJobsQuery = z.strictObject({
+  /** `look`: in a circle, too late, or waiting for a job that the plan does not have. */
+  view: z.enum(BATCH_JOB_VIEWS).default('all'),
+  /** The jobs of one chain. */
+  chain: z.coerce.number().int().min(1).max(L.rows).optional(),
+  search: z.string().trim().max(L.searchChars).optional(),
+  offset: z.coerce.number().int().min(0).max(L.rows).default(0),
+})
+export type ListBatchJobsQuery = z.input<typeof ListBatchJobsQuery>
+
+const MapDocument = z.strictObject({ id: Id, name: z.string().max(200), title: z.string().max(500) })
+export const BatchJobs = z.strictObject({
+  /** The import that they are of. */
+  version: z.number().int().min(1),
+  /** In their order. */
+  items: z.array(PlannedBatchJob).max(L.jobsPage),
+  /** Of the view, the chain and the words. */
+  total: count,
+  counts: z.strictObject({ all: count, look: count }),
+  /** The largest first. */
+  chains: z.array(BatchJobChain).max(L.jobChains),
+  chainsTotal: count,
+  circles: z.array(z.array(JobName).max(100)).max(L.jobCircles),
+  circlesTotal: count,
+  /** The map that was written of this plan, while it is there. */
+  document: MapDocument.nullable(),
+  /** Durations, starts and latest ends that can be handed to the measurements. */
+  measurable: count,
+  /** What the person may do with it. */
+  mayWrite: z.boolean(),
+})
+export type BatchJobs = z.infer<typeof BatchJobs>
+
 const Place = z.strictObject({ name: z.string().max(CODE_USES_LIMITS.nameChars), file: z.string().max(CODE_USES_LIMITS.fileChars), line: count, url: z.string().max(2048).nullable() })
 /** Where the code of a repository reads the flags of a list, from the project's agent machine. */
 export const FeatureFlagReads = z.discriminatedUnion('state', [
@@ -444,6 +589,68 @@ export const FeatureFlagReads = z.discriminatedUnion('state', [
   ...CODE_NOT_ANSWERED,
 ])
 export type FeatureFlagReads = z.infer<typeof FeatureFlagReads>
+
+const FileName = z.string().max(CODE_USES_LIMITS.nameChars)
+const InCode = { file: z.string().max(CODE_USES_LIMITS.fileChars), line: count, url: z.string().max(2048).nullable() }
+export const BATCH_FILE_FINDINGS = ['missing', 'both', 'earlier'] as const
+/** A plan beside the code of a repository, from the project's agent machine. Each list is the first of its total. */
+export const BatchJobsCode = z.discriminatedUnion('state', [
+  z.strictObject({
+    state: z.literal('answered'),
+    commit: z.string().max(64).nullable(),
+    /** Jobs of the plan that were found in the code, and those of them whose files are known. */
+    found: count,
+    withFiles: count,
+    /**
+     * `missing`: `job` reads what `other` writes, and nothing makes it wait; `both`: both change it, and nothing says which one
+     * goes first; `earlier`: `job` reads it and runs before `other`, which writes it.
+     */
+    findings: z.array(z.strictObject({ what: z.enum(BATCH_FILE_FINDINGS), job: JobName, other: JobName, files: z.array(FileName).max(20), filesTotal: count })).max(L.jobFindings),
+    findingsTotal: count,
+    /** Jobs of the plan that the code has nothing of; `runs` what was looked for. */
+    notInCode: z.array(z.strictObject({ job: JobName, runs: JobName })).max(L.jobFindings),
+    notInCodeTotal: count,
+    /** Programs that a job of the plan runs, and that the code does not have. */
+    noProgram: z.array(z.strictObject({ job: JobName, program: FileName, ...InCode })).max(L.jobFindings),
+    noProgramTotal: count,
+    /** Jobs of the code that the plan does not have. */
+    notInPlan: z.array(z.strictObject({ job: FileName, programs: z.array(FileName).max(20), ...InCode })).max(L.jobFindings),
+    notInPlanTotal: count,
+    /** Files that a job waits for and no job of the code writes. */
+    unknownFiles: z.array(z.strictObject({ job: JobName, files: z.array(JobName).max(20) })).max(L.jobFindings),
+    unknownFilesTotal: count,
+    /** The code has more jobs or files than are looked at. */
+    cut: z.boolean(),
+  }),
+  ...CODE_NOT_ANSWERED,
+])
+export type BatchJobsCode = z.infer<typeof BatchJobsCode>
+
+export const WriteJobMapBody = z.strictObject({
+  /** The version that the person saw (409 `changed_meanwhile`). */
+  version: z.number().int().min(1),
+  /** One of the project's connections: the map says what its code says too. Without it the plan alone. */
+  repository: Id.optional(),
+})
+export type WriteJobMapBody = z.infer<typeof WriteJobMapBody>
+export const WrittenJobMap = z.strictObject({
+  document: MapDocument,
+  /** False: it was there already, and has `suggestions` now. */
+  created: z.boolean(),
+  suggestions: count,
+})
+export type WrittenJobMap = z.infer<typeof WrittenJobMap>
+
+export const JobMeasurementsImported = z.strictObject({
+  /** Names that were handed over; `left`: more than one import may have. */
+  names: count,
+  left: count,
+  /** The same values were there already. */
+  already: z.boolean(),
+  /** Requirements that need a look because of it. */
+  marked: count,
+})
+export type JobMeasurementsImported = z.infer<typeof JobMeasurementsImported>
 
 /** Why a table looks like one of settings. */
 export const CONFIG_CANDIDATE_REASONS = ['never_written', 'name', 'columns'] as const
@@ -522,6 +729,13 @@ export const SPECS_CONFIG_TABLE_ROUTES = {
   'specs.configTables.flags': defineRoute({ ...own, id: 'specs.configTables.flags', method: 'GET', path: `${base}/:tableId/flags`, params: TableParams, query: ListFeatureFlagsQuery, response: FeatureFlags }),
   /** `repository`: one of the project's connections. */
   'specs.configTables.flagReads': defineRoute({ ...own, id: 'specs.configTables.flagReads', method: 'GET', path: `${base}/:tableId/reads`, params: TableParams, query: z.strictObject({ repository: Id }), response: FeatureFlagReads }),
+  /** Of a table of the kind `jobs`; 409 `not_jobs` for any other. */
+  'specs.configTables.jobs': defineRoute({ ...own, id: 'specs.configTables.jobs', method: 'GET', path: `${base}/:tableId/jobs`, params: TableParams, query: ListBatchJobsQuery, response: BatchJobs }),
+  /** `repository`: one of the project's connections. */
+  'specs.configTables.jobsCode': defineRoute({ ...own, id: 'specs.configTables.jobsCode', method: 'GET', path: `${base}/:tableId/jobs/code`, params: TableParams, query: z.strictObject({ repository: Id }), response: BatchJobsCode }),
+  /** 409 `code_not_answered` when the code of `repository` does not answer, `nothing_new` when the map says it all already. */
+  'specs.configTables.jobsDocument': defineRoute({ ...own, id: 'specs.configTables.jobsDocument', method: 'POST', path: `${base}/:tableId/jobs/document`, params: TableParams, body: WriteJobMapBody, response: WrittenJobMap }),
+  'specs.configTables.jobsMeasurements': defineRoute({ ...own, id: 'specs.configTables.jobsMeasurements', method: 'POST', path: `${base}/:tableId/jobs/measurements`, params: TableParams, body: z.strictObject({ version: z.number().int().min(1) }), response: JobMeasurementsImported }),
   'specs.configTables.import': defineRoute({ ...own, id: 'specs.configTables.import', method: 'POST', path: `${base}/:tableId/imports`, params: TableParams, body: ImportConfigTableBody, response: ConfigTableImported, status: 201, idempotency: 'supported', maxBodyBytes: BODY_BYTES }),
   /** Sources that name a row of it stay, with what was read last. */
   'specs.configTables.remove': defineRoute({ ...own, id: 'specs.configTables.remove', method: 'DELETE', path: `${base}/:tableId`, params: TableParams, response: z.undefined(), status: 204 }),

@@ -45,6 +45,8 @@ export interface TableRow {
   importedBy: string | null
   importedByName: string | null
   removedAt: Date | null
+  /** Of a plan of jobs: the map that was written of it (DBR-6). */
+  documentId: string | null
   sources: number
   toCheck: number
 }
@@ -56,7 +58,7 @@ const COUNTED = (tx: OrgTx) => tx.fragment`
 
 const TABLE_COLUMNS = (tx: OrgTx) => tx.fragment`
   t.id, t.kind, t.live_environments as live, t.name, t.system, t.key_columns as key, t.version, v.taken_on::text as "takenOn", v.columns, v.left_out as "leftOut", v.kept, v.keep_reason as "keepReason", v.row_count as "rowCount",
-  v.imported_at as "importedAt", v.imported_by as "importedBy", u.display_name as "importedByName", t.removed_at as "removedAt",
+  v.imported_at as "importedAt", v.imported_by as "importedBy", u.display_name as "importedByName", t.removed_at as "removedAt", t.document_id as "documentId",
   (select count(distinct (r.document_id, r.anchor))::int ${COUNTED(tx)}) as sources, (select count(*)::int ${COUNTED(tx)} and s.state <> 'same') as "toCheck"`
 
 /** The tables of a project; those that were taken off it are left out. */

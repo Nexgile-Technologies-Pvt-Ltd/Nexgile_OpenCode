@@ -46,12 +46,12 @@ const opens = (value: string) => value !== '' && value !== REDACTED_VALUE && !PL
 
 /**
  * DBR-5: a list of flags, each of its columns by itself: a flag called `reset-password` is no password, and its state no
- * secret. Its own words (`state`, `since`) hold nothing of anybody.
+ * secret. Its own words (`state`, `since`) hold nothing of anybody. DBR-6: so is a plan of batch jobs.
  */
-export function judgeFlags(table: Pick<ReadTable, 'columns' | 'rows'>, policy: PersonalDataPolicy | null, own: ReadonlySet<string>): JudgedFile {
+export function judgeEach(table: Pick<ReadTable, 'columns' | 'rows'>, policy: PersonalDataPolicy | null, own: ReadonlySet<string>): JudgedFile {
   const judged = table.columns.map((name, at) => (own.has(name) ? null : judgeFile({ columns: [name], rows: table.rows.map((row) => ({ number: row.number, cells: [row.cells[at]!] })) }, policy)))
   return {
-    // nobody needs a person's name to know whom a flag is for: such a column is left out whatever the rule says
+    // nobody needs a person's name to know whom a flag is for, or which team owns a job: such a column is left out whatever the rule says
     columns: judged.map((of) => (of?.columns[0]!.found ? { found: of.columns[0]!.found, mayKeep: false } : { found: null, mayKeep: true })),
     cell: (row, column) => judged[column]?.cell(row, 0) ?? table.rows[row]!.cells[column]!,
     hidden: (of) => of.reduce((n, column) => n + (judged[column]?.hidden([0]) ?? 0), 0),

@@ -274,6 +274,7 @@
     "./codebase-index/repository-rules": "./src/codebase-index/repository-rules.ts",
     "./codebase-index/test-code": "./src/codebase-index/test-code.ts",
     "./codebase-index/worth-documenting": "./src/codebase-index/worth-documenting.ts",
+    "./codebase-index/xml-elements": "./src/codebase-index/xml-elements.ts",
     "./skills/types": "./src/skills/types.ts",
     "./skills/overrides": "./src/skills/overrides.ts",
     "./skills/skill-list": "./src/skills/skill-list.ts",

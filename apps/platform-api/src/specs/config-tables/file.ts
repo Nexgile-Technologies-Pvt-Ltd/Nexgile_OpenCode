@@ -62,7 +62,7 @@ function rowsOf(bytes: Uint8Array, wanted: string | undefined): { sheets: string
 }
 
 /** Reads the file; throws `ConfigTableRefused` for one that is no table of settings. */
-export function readTableFile(bytes: Uint8Array, sheet?: string): ReadTable {
+export function readTableFile(bytes: Uint8Array, sheet?: string, cellChars: number = L.cellChars): ReadTable {
   if (bytes.length > L.fileBytes) throw new ConfigTableRefused('too_large')
   const file = rowsOf(bytes, sheet)
   const [heading, ...rows] = file.rows.map((row) => ({ number: row.number, cells: row.cells.map((c) => c.trim()) })).filter((row) => !isBlank(row.cells))
@@ -94,7 +94,7 @@ export function readTableFile(bytes: Uint8Array, sheet?: string): ReadTable {
       number: row.number,
       cells: at.map((column, i) => {
         const cell = row.cells[column] ?? ''
-        if (cell.length > L.cellChars) throw new ConfigTableRefused('cell_too_long', { row: row.number, column: columns[i]!, max: L.cellChars })
+        if (cell.length > cellChars) throw new ConfigTableRefused('cell_too_long', { row: row.number, column: columns[i]!, max: cellChars })
         return cell
       }),
     })),
