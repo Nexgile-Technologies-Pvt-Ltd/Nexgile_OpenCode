@@ -2005,6 +2005,87 @@ describe('knowledge snippets (SAG-02)', () => {
     })
   })
 
+  describe('the open points a draft names (REG-1.2)', () => {
+    const question = 'How long may a refund take?'
+    const points = (specId: string) =>
+      w.t.admin`select p.number, p.state, p.title, p.source, p.source_ref as ref, p.owner_user_id as owner, p.created_by as by, (select array_agg(s.quote order by s.position) from open_point_sides s where s.point_id = p.id) as says from open_points p join open_point_links l on l.point_id = p.id where l.spec_id = ${specId} order by p.number`
+    /** A draft whose criteria name the questions, with the block that has the words of their sides. */
+    const reply = (criteria: string[], ...items: unknown[]) =>
+      `${replyWith(['# Requirements Document: Session timeout', '', '## Requirements', '', '### Requirement 1: Refunds', '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`), ''].join('\n'))}\n\`\`\`open-points\n${items.map((i) => JSON.stringify(i)).join('\n')}\n\`\`\`\n`
+    async function twoFiles(word: string): Promise<{ sides: Array<{ fileId: string; quote: string }>; files: string[] }> {
+      const quotes = [`The ${word} policy pays a refund within 14 days.`, `The ${word} handbook pays a refund within 30 days.`]
+      const files = [await note(projectId, `policy-${word}.md`, `# Policy\n\n${quotes[0]}\n`), await note(projectId, `handbook-${word}.md`, `# Handbook\n\n${quotes[1]}\n`)]
+      return { files, sides: quotes.map((quote, i) => ({ fileId: files[i]!, quote })) }
+    }
+    const draft = async (specId: string, word: string) => {
+      const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId, instruction: `Apply the ${word} policy` })).id
+      await dispatchAll()
+      expect((await jobRow(id))!.status).toBe('succeeded')
+      return id
+    }
+    const drafted = async (documentId: string) => ((await w.t.admin`select after_text as text from spec_suggestions where document_id = ${documentId} and status = 'pending' order by created_at, id`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+    afterAll(async () => {
+      await w.t.admin`update knowledge_files set status = 'deleted' where org_id = ${A} and name ~ '(orchard|harbour|willow)'`
+      await w.t.admin`delete from knowledge_chunks where file_id in (select id from knowledge_files where org_id = ${A} and name ~ '(orchard|harbour|willow)')`
+    })
+
+    test('a contradiction becomes a proposal about the spec, and the text has its key; drafted again, the same point is named', async () => {
+      const word = `orchard${Date.now().toString(36)}`
+      const { sides } = await twoFiles(word)
+      const spec = await newSpec()
+      const criteria = ['WHEN a refund is accepted THEN THE system SHALL pay it within [open: which limit holds, 14 or 30 days, #1]', 'WHEN a refund is paid THEN THE system SHALL say so to [open: who is told, #2]']
+      script = () => ({
+        reply: reply(criteria, { n: 1, title: question, note: 'The payment job depends on it.', sides, state: 'decided', ownerId: P.editor.userId, decision: '14 days' }, { n: 2, title: 'Who is told?', sides: [sides[0], { ...sides[1]!, quote: `The ${word} handbook tells the buyer.` }] }),
+      })
+      const id = await draft(spec.specId, word)
+      const prompt = requestOf(id)!.prompt
+      expect(prompt).toContain('tagged `open-points`')
+      expect(prompt).toContain('When list_open_points has the question already')
+      // the one with words its file does not have is not kept; nothing the answer adds decides or assigns
+      const [point, ...more] = [...(await points(spec.specId))]
+      expect(more).toEqual([])
+      expect(point).toEqual({ number: expect.any(Number), state: 'proposed', title: question, source: 'agent', ref: { agentRunId: id }, owner: null, by: P.editor.userId, says: sides.map((s) => s.quote) })
+      const text = await drafted(spec.docs.requirements!)
+      expect(text).toContain(`pay it within [open: which limit holds, 14 or 30 days, OP-${point.number}]`)
+      expect(text).toContain('say so to [open: who is told]')
+      const line = w.lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.event === 'specs.agent_job.open_points' && l.job_id === id)
+      expect(line).toMatchObject({ named: 2, proposed: 1, there: 0, refused: 1, left_out: 0 })
+      // the same contradiction in another draft: the point there is
+      const second = await newSpec()
+      await draft(second.specId, word)
+      expect(await drafted(second.docs.requirements!)).toContain(`14 or 30 days, OP-${point.number}]`)
+      expect([...(await points(second.specId))]).toEqual([])
+      expect(w.lines.some((l) => l.includes(question) || l.includes(sides[0]!.quote))).toBe(false)
+    })
+
+    test("a file of another project is no side, and a draft of two passages of no contradiction names nothing", async () => {
+      const word = `harbour${Date.now().toString(36)}`
+      const { sides } = await twoFiles(word)
+      const theirs = await note(otherProjectId, `theirs-${word}.md`, `# Theirs\n\nThe ${word} policy of others pays in 60 days.\n`)
+      const spec = await newSpec()
+      script = () => ({ reply: reply(['WHEN a refund is accepted THEN THE system SHALL pay it within [open: which limit holds, #1]'], { n: 1, title: question, sides: [sides[0], { fileId: theirs, quote: `The ${word} policy of others pays in 60 days.` }] }) })
+      await draft(spec.specId, word)
+      expect([...(await points(spec.specId))]).toEqual([])
+      expect(await drafted(spec.docs.requirements!)).toContain('within [open: which limit holds]')
+    })
+
+    test('with the switch off the prompt says nothing about contradictions, and the block is not read', async () => {
+      const word = `willow${Date.now().toString(36)}`
+      const { sides } = await twoFiles(word)
+      const spec = await newSpec()
+      configureAgentJobs({ ...env, openPoints: { ...env.openPoints!, flagEnabled: () => false } })
+      try {
+        script = () => ({ reply: reply(['WHEN a refund is accepted THEN THE system SHALL pay it within [open: which limit holds, #1]'], { n: 1, title: question, sides }) })
+        const id = await draft(spec.specId, word)
+        expect(requestOf(id)!.prompt).not.toContain('open-points')
+        expect(requestOf(id)!.prompt).not.toContain('list_open_points')
+        expect([...(await points(spec.specId))]).toEqual([])
+      } finally {
+        configureAgentJobs(env)
+      }
+    })
+  })
+
   test('a file linked to the target document comes first; at most 5 passages', async () => {
     const word = `beacon${Date.now().toString(36)}`
     const strong: string[] = []

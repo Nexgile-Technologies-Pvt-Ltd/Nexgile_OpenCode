@@ -45,8 +45,8 @@
  * client, not listed while `specs.repository_templates` is off.
  * SCP-1 added the turn's `read_demand_section` and `propose_demands` (chat-only); neither is listed while `specs.demands`
  * is off.
- * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client; it is not listed
- * while `specs.open_points` is off.
+ * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client, and the turn's
+ * `propose_open_point` (chat-only); neither is listed while `specs.open_points` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -92,6 +92,7 @@ import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { DONE_WORK_ITEMS_OFF, doneWorkItemsOn, listDoneWorkItemsTool } from './list-done-work-items.ts'
 import { proposeTermsTool } from './propose-terms.ts'
+import { proposeOpenPointTool } from './propose-open-point.ts'
 import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
 import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
 import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
@@ -178,6 +179,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeWorkItemChangesTool,
   proposeWireframeTool,
   proposeContractTool,
+  proposeOpenPointTool,
   proposeTermsTool,
   proposeParityTool,
   suggestQualityTargetsTool,
@@ -246,7 +248,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // SCP-1: the demands of a tender only while their kill switch is on
   const demandsOff = (name: string) => (name === 'read_demand_section' || name === 'propose_demands') && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // REG-1: the project's open points only while their kill switch is on
-  const pointsOff = (name: string) => name === 'list_open_points' && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  const pointsOff = (name: string) => (name === 'list_open_points' || name === 'propose_open_point') && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // RPL-1: what the agent proposes for a parity plan only while its kill switch is on (list_parity goes on reading)
   const parityOff = (name: string) => (name === 'read_parity_folder' || name === 'propose_parity') && !parityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !pointsOff(name) && !trackerItemsOff(name) && !parityOff(name)

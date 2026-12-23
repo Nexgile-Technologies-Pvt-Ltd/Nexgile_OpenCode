@@ -215,6 +215,8 @@ export {
   SPEC_AGENT_GUESS_TEXT_MAX_CHARS,
   SPEC_AGENT_GUESSES_LANGUAGE,
   parseSpecAgentNamedSources,
+  parseSpecAgentOpenPoints,
+  withOpenPointKeys,
   SPEC_AGENT_NAMED_SOURCES_LANGUAGE,
   SPEC_AGENT_NAMED_SOURCES_MAX,
   explainSpecAgentDocumentReply,

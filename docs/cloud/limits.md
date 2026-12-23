@@ -485,6 +485,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.openPoints.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.link` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.openPoints.log` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/decision-log) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.unlink` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.orgTemplates.get` (GET /api/v1/orgs/:orgId/spec-templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
@@ -1123,6 +1124,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Comparing lines again while the repository does not answer | suggestion or document | 12 tries | — | they stay not checked yet | RUL-1 |
 | Sentences of a knowledge file in one answer of **Add source** | request | 50 | — | the first are answered, with `more` | TRC-1 |
 | Open points, decided and dismissed ones too | project | 2,000 | — | 422 `limit_reached` (`details.limit`: `open_points`) | REG-1 |
+| Open points an agent proposed that wait for a person | project | 100 | — | 422 `limit_reached` (`details.limit`: `open_points_proposed`) | REG-1 |
 | Sides of an open point | point | 2 to 6 | — | 400 `validation_failed` | REG-1 |
 | Specs, documents and places an open point concerns | point | 50 | — | 422 `limit_reached` (`details.limit`: `open_point_links`) | REG-1 |
 | Lines of the history of an open point, comments among them | point | 1,000 | — | 422 `limit_reached` (`details.limit`: `open_point_history`) | REG-1 |

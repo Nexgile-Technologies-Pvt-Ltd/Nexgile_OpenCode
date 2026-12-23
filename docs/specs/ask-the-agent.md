@@ -491,6 +491,7 @@ token and its session allow, whatever the text says:
 | `add_comment` | A comment in a work item's discussion | The same; counted with the comments above |
 | `list_document_comments` | Reads a document's comment threads | A read, of what the person may read |
 | `propose_document`, `propose_work_items`, `propose_rename`, `propose_move`, `propose_delete`, `propose_test_cases` | A proposal under the answer | Nothing happens until the person presses its button, with the person's own rights; a move and a delete ask again in a dialog naming the item; test cases are always made as Draft; at most 30 an answer |
+| `propose_open_point` | A point on the project's page **Open points**, proposed | Two sources that cannot both hold: a person accepts, decides or dismisses it ([open-points.md](open-points.md#from-the-agent)); the agent names it in what it writes and chooses no side |
 
 - The tools that decide are not the agent's: `update_work_item_status`, `link_pull_request` and `submit_feedback` are
   not in its token's list (HND-01's allow-list for `nexgile-specs-agent`) and are refused if called. No tool accepts

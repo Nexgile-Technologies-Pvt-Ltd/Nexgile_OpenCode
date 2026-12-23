@@ -845,6 +845,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Comparing lines again while the repository does not answer', key: 'suggestion or document', limit: `${num(EVIDENCE_CHECK_MAX_ATTEMPTS)} tries`, window: '—', over: 'they stay not checked yet', owner: 'RUL-1' },
       { what: 'Sentences of a knowledge file in one answer of **Add source**', key: 'request', limit: num(KNOWLEDGE_QUOTES_MAX), window: '—', over: 'the first are answered, with `more`', owner: 'TRC-1' },
       { what: 'Open points, decided and dismissed ones too', key: 'project', limit: num(OPEN_POINT_LIMITS.perProject), window: '—', over: reached('open_points'), owner: 'REG-1' },
+      { what: 'Open points an agent proposed that wait for a person', key: 'project', limit: num(OPEN_POINT_LIMITS.proposedPerProject), window: '—', over: reached('open_points_proposed'), owner: 'REG-1' },
       { what: 'Sides of an open point', key: 'point', limit: `${num(OPEN_POINT_LIMITS.sidesMin)} to ${num(OPEN_POINT_LIMITS.sidesMax)}`, window: '—', over: '400 `validation_failed`', owner: 'REG-1' },
       { what: 'Specs, documents and places an open point concerns', key: 'point', limit: num(OPEN_POINT_LIMITS.links), window: '—', over: reached('open_point_links'), owner: 'REG-1' },
       { what: 'Lines of the history of an open point, comments among them', key: 'point', limit: num(OPEN_POINT_LIMITS.events), window: '—', over: reached('open_point_history'), owner: 'REG-1' },

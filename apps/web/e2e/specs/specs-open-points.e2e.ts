@@ -9,10 +9,14 @@
  * - Who may do what: a Commenter adds a point and a comment and takes it for themselves, and decides nothing; a Viewer
  *   reads; somebody of no project, or of another organisation, gets the not-found page.
  * - Filters in the address through a reload and Back; axe on the list, the point and each form, and 320 px.
+ * - After a decision (REG-1.2): one press writes it to the decision log, whose document names the point; the agent is
+ *   asked for the changes, and to find contradictions, with a request that nobody sent yet. While Ask the agent is off
+ *   for the organisation, neither shows.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import type { NotificationItem, OpenPoint } from '@nexgile/platform-client'
+import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -320,5 +324,100 @@ test('a Commenter adds and takes a point and decides nothing; a Viewer reads; a 
     await expectNoSeriousViolations(page)
     await page.setViewportSize({ width: 320, height: 700 })
     await noSideScroll(page)
+  })
+})
+
+test('a decision goes to the decision log with one press; the agent is asked for the changes and to find contradictions, and nothing is sent', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const { target, files } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter', [VIEWER]: 'viewer' })
+  const point = await addPoint(team, target, files)
+  const params = { orgId: team.orgId, projectId: target.project.id, number: point.number }
+  await clientOf(team).call('specs.openPoints.decide', { params, body: { outcome: 'decided', sideId: point.sides[0]!.id, decision: 'Fourteen days hold.', reason: '# The policy is newer', updatedAt: point.updatedAt } }, { idempotencyKey: randomUUID() })
+  // the drawer shows its question box only with a connection it can use; nothing is sent to it
+  const owner = clientOf(team)
+  await owner.call('ai.connections.create', {
+    params: { orgId: team.orgId },
+    body: { slug: 'none', name: 'Never called', presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://models.example.com/v1', models: ['none'], defaultModel: 'none', apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
+  })
+  const { policy } = await owner.call('ai.policy.get', { params: { orgId: team.orgId } })
+  const { version: expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } = policy
+  await owner.call('ai.policy.put', { params: { orgId: team.orgId }, body: { expectedVersion, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: 'none' } })
+  const at = `${listPath(team, target)}/OP-1`
+  const editor = team.people[EDITOR]!.page
+  const drawer = editor.locator('[data-agent-drawer]')
+  const question = drawer.locator('[data-chat-question]')
+
+  await test.step('by keyboard, pressed twice: one document; the page leads to it', async () => {
+    await openShown(editor, team, at, action(editor, 'log'))
+    await action(editor, 'log').focus()
+    await editor.keyboard.press('Enter')
+    await editor.keyboard.press('Enter')
+    const link = editor.locator('[data-point-log] a')
+    await expect(link).toHaveText(TITLE)
+    await expect(action(editor, 'log')).toHaveCount(0)
+    // the button is gone, so the title has the focus
+    await expect(editor.locator('[data-point-heading]')).toBeFocused()
+    await expect(editor.locator('[data-point-link-kind="place"]')).toHaveCount(1)
+    await expectNoSeriousViolations(editor)
+    await editor.setViewportSize({ width: 320, height: 700 })
+    await noSideScroll(editor)
+    await editor.setViewportSize({ width: 1280, height: 720 })
+    await link.click()
+    const text = editor.locator('.ProseMirror').first()
+    await expect(text).toContainText('Fourteen days hold.', { timeout: 30_000 })
+    await expect(text).toContainText('Reason: # The policy is newer')
+    await expect(text).toContainText('the open point OP-1')
+    // the mark of its source, the point, stands beside the heading Decision
+    await expect(text.getByRole('heading', { level: 2 })).toHaveText(['Context', /^Decision/, 'Consequences', 'Status', 'Date'])
+    const { items } = await clientOf(team).call('specs.projectDocs.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: { kind: 'system_design' } })
+    expect(items.map((d) => d.title)).toEqual([TITLE])
+  })
+
+  await test.step('ask for the changes: the request waits in the box of a new chat', async () => {
+    await openShown(editor, team, at, action(editor, 'changes'))
+    await action(editor, 'changes').click()
+    await expect(question).toHaveValue(en('specs.openPoints.agent.changesRequest', { key: 'OP-1' }))
+    await expect(drawer.locator('[data-chat-message]')).toHaveCount(0)
+    await expect(drawer.locator('[data-chat-skill]')).toHaveCount(0)
+    await expectNoSeriousViolations(editor)
+  })
+
+  await test.step('find contradictions: with the skill, which gives way to a request without one', async () => {
+    await openShown(editor, team, listPath(team, target, '?state=decided'), row(editor, 'OP-1'))
+    await editor.locator('[data-points-find]').click()
+    await expect(question).toHaveValue(new RegExp(`^${en('specs.openPoints.agent.findRequest')}`))
+    await expect(drawer.locator('[data-chat-skill="find-contradictions"]')).toBeVisible()
+    await expect(drawer.locator('[data-chat-message]')).toHaveCount(0)
+  })
+
+  await test.step('a Commenter may find contradictions, and a Viewer neither; both read where the decision is', async () => {
+    const [commenter, viewer] = [team.people[COMMENTER]!.page, team.people[VIEWER]!.page]
+    for (const person of [commenter, viewer]) {
+      await openShown(person, team, at, person.locator('[data-point-log]'))
+      await expect(person.locator('[data-point-action="log"], [data-point-action="changes"]')).toHaveCount(0)
+    }
+    await openShown(commenter, team, listPath(team, target), commenter.locator('[data-points-find]'))
+    await openShown(viewer, team, listPath(team, target), list(viewer))
+    await expect(viewer.locator('[data-points-find]')).toHaveCount(0)
+  })
+
+  await test.step('Ask the agent off for the organisation: neither button', async () => {
+    await setFlag('specs.agent_chat', '--deny-org', team.orgSlug)
+    try {
+      await expect
+        .poll(
+          async () => {
+            await openShown(page, team, at, page.locator('[data-point-log]'))
+            return action(page, 'changes').count()
+          },
+          { timeout: 90_000, intervals: [2_000] },
+        )
+        .toBe(0)
+      await openShown(page, team, listPath(team, target), page.locator('[data-point-add]'))
+      await expect(page.locator('[data-points-find]')).toHaveCount(0)
+    } finally {
+      await setFlag('specs.agent_chat', '--remove-deny-org', team.orgSlug)
+    }
   })
 })

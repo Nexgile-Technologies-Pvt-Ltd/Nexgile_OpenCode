@@ -429,9 +429,12 @@ automation, the MCP client and version, the token's id and name) come from the a
   a document's words in its text (`documentPassages` of `@nexgile/spec-model`). A point about the same passages is refused
   409 `open_point_exists` (`samePassages`). Every change names the `updatedAt` it saw, under a row lock (409
   `version_conflict`, `already_decided`, with the point in `details.current`). A criterion a point concerns has a
-  `requirement_sources` row of the kind `open_point`, which the decision replaces (`placesFollowDecision`). The routes
-  take a session only; agents read with `list_open_points`. Kill switch `specs.open_points`. Tests:
-  `src/specs/__tests__/open-points.integration.ts`, `open-points-agent.integration.ts`.
+  `requirement_sources` row of the kind `open_point`, which the decision replaces (`placesFollowDecision`), and
+  `POST …/decision-log` writes the decision as a decision document (`logDecision`, `decidedDocMarkdown`). The routes
+  take a session only; agents read with `list_open_points` and propose through `agent.ts`: the chat with
+  `propose_open_point`, a draft with an `open-points` block after its document (`agent-jobs/document-kinds.ts`). Kill
+  switch `specs.open_points`. Tests: `src/specs/__tests__/open-points.integration.ts`,
+  `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,

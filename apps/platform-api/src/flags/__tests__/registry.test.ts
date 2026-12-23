@@ -277,6 +277,7 @@ describe('the registry', () => {
       'specs.openPoints.get': 'specs.open_points',
       'specs.openPoints.update': 'specs.open_points',
       'specs.openPoints.decide': 'specs.open_points',
+      'specs.openPoints.log': 'specs.open_points',
       'specs.openPoints.comment': 'specs.open_points',
       'specs.openPoints.link': 'specs.open_points',
       'specs.openPoints.unlink': 'specs.open_points',

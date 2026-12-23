@@ -56,6 +56,8 @@ export const OPEN_POINT_LIMITS = {
   links: 50,
   /** Points of one project, whatever their state (422 `limit_reached`, `open_points`). */
   perProject: 2000,
+  /** Of them, what agents proposed and nobody has accepted or dismissed yet (422 `limit_reached`, `open_points_proposed`). */
+  proposedPerProject: 100,
   /** Lines of one point's history (422 `limit_reached`, `open_point_history`). */
   events: 1000,
   /** Points of one page of the list. */
@@ -142,6 +144,10 @@ export const DecideOpenPointBody = z.discriminatedUnion('outcome', [
   z.strictObject({ outcome: z.literal('reopened'), reason: Reason, ...seen }),
 ])
 export type DecideOpenPointBody = z.infer<typeof DecideOpenPointBody>
+
+/** Writes the decision of a decided point to the project's decision log. */
+export const LogOpenPointBody = z.strictObject({ ...seen })
+export type LogOpenPointBody = z.infer<typeof LogOpenPointBody>
 
 export const CommentOpenPointBody = z.strictObject({ body: text(L.commentChars) })
 export type CommentOpenPointBody = z.infer<typeof CommentOpenPointBody>
@@ -253,7 +259,12 @@ export const OpenPointEvent = z.strictObject({
 export type OpenPointEvent = z.infer<typeof OpenPointEvent>
 
 /** One point with everything that happened to it, oldest first. */
-export const OpenPointDetail = z.strictObject({ point: OpenPoint, history: z.array(OpenPointEvent).max(L.events) })
+export const OpenPointDetail = z.strictObject({
+  point: OpenPoint,
+  history: z.array(OpenPointEvent).max(L.events),
+  /** The document of the project's decision log that has the decision: one it concerns, made since; null while there is none. */
+  log: OpenPointDocument.nullable(),
+})
 export type OpenPointDetail = z.infer<typeof OpenPointDetail>
 
 export const ListOpenPointsQuery = z.strictObject({
@@ -331,6 +342,18 @@ export const SPECS_OPEN_POINT_ROUTES = {
     params: PointParams,
     body: DecideOpenPointBody,
     response: OpenPointDetail,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.log': defineRoute({
+    id: 'specs.openPoints.log',
+    method: 'POST',
+    path: `${BASE}/:number/decision-log`,
+    params: PointParams,
+    body: LogOpenPointBody,
+    response: OpenPointDetail,
+    status: 201,
     idempotency: 'supported',
     auth: 'session',
     scope: 'org',

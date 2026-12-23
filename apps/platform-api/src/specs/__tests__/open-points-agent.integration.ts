@@ -1,14 +1,16 @@
 /**
  * REG-1 on PostgreSQL, through the Specs MCP server (HTTP, the MCP client): `list_open_points` answers what is not
  * settled in a project with what each side says as the person may read it, one point with its history, and nothing while
- * the kill switch `specs.open_points` is off; an agent has no tool that decides. Run by `bun run test:platform`.
+ * the kill switch `specs.open_points` is off. `propose_open_point` (REG-1.2) writes a proposal with checked words, names
+ * each side that is refused, answers the point there is about the same passages whatever became of it, and no tool
+ * assigns, decides or dismisses. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { OpenPointDetail, type OpenPoint } from '@nexgile/platform-client'
+import { OPEN_POINT_LIMITS, OpenPointDetail, type OpenPoint } from '@nexgile/platform-client'
 import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
-import { BASE, orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
@@ -88,7 +90,7 @@ afterAll(async () => {
 }, 60_000)
 
 /** A chat of `who` in the project with an answer streaming, called through a client with its token. */
-async function withTurn<T>(who: { userId: string }, fn: (client: Client) => Promise<T>, scopes: string[] = ['specs:read', 'specs:write']): Promise<T> {
+async function withTurn<T>(who: { userId: string }, fn: (client: Client, chat: { chatId: string; messageId: string }) => Promise<T>, scopes: string[] = ['specs:read', 'specs:write']): Promise<T> {
   const chatId = Bun.randomUUIDv7()
   const messageId = Bun.randomUUIDv7()
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${who.userId})`
@@ -98,7 +100,7 @@ async function withTurn<T>(who: { userId: string }, fn: (client: Client) => Prom
   const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${issued.accessToken}` } } }))
   try {
-    return await fn(client)
+    return await fn(client, { chatId, messageId })
   } finally {
     await client.close()
   }
@@ -207,4 +209,236 @@ describe('list_open_points', () => {
       await flags.refresh()
     }
   })
+})
+
+describe('propose_open_point', () => {
+  let files = 0
+  /** A knowledge file with one passage of its own, and the side that quotes it. */
+  async function passage(text: string, project: string | null = projectId): Promise<{ fileId: string; quote: string }> {
+    const fileId = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: project, name: `Passage ${++files}.md`, createdBy: c.members.A.owner.userId, chunks: [{ path: ['Limits'], text: `${text}. ${SECRET.operations}.` }] })
+    return { fileId, quote: text }
+  }
+  let questions = 0
+  /** Two files that disagree about a thing no other test asks. */
+  const pair = async () => [await passage(`Thing ${++questions} takes 14 days`), await passage(`Thing ${questions} takes 30 days`)]
+  const read = async (key: string): Promise<OpenPointDetail> => {
+    const res = await w.call(c.members.A.editor, 'GET', `${base()}/${key.slice(3)}`)
+    expect(res.status).toBe(200)
+    return OpenPointDetail.parse(res.body)
+  }
+  const decide = async (key: string, body: Record<string, unknown>) => {
+    const res = await w.call(c.members.A.editor, 'POST', `${base()}/${key.slice(3)}/decisions`, { updatedAt: (await read(key)).point.updatedAt, ...body })
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+  }
+  const propose = (client: Client, args: Record<string, unknown>) => call(client, 'propose_open_point', { title: SECRET.title, ...args })
+  const count = async () => Number(((await w.t.admin`select count(*) as n from open_points where project_id = ${projectId}`) as Array<{ n: string }>)[0]!.n)
+
+  test("a Commenter's agent proposes: it waits as proposed under its number, with both passages, what it concerns and the chat it is from", async () => {
+    const { commenter } = await people()
+    const sides = await pair()
+    await withTurn(commenter, async (client, chat) => {
+      const res = await propose(client, { note: 'The payment job depends on it.', sides: [{ ...sides[0]!, section: 'Limits', date: '2026-03-01' }, sides[1]!], concerns: [{ spec: 'refunds' }, { documentId: spec.documentId, place: '1.1' }] })
+      expect(codeOf(res)).toBeNull()
+      const { result, key, state, url } = res.structuredContent
+      expect([result, state]).toEqual(['proposed', 'proposed'])
+      expect(url).toEndWith(`/o/${c.orgA.slug}/specs/OPA/open-points/${key}`)
+      expect(textOf(res)).toContain(`[open: what has to be decided, ${key}]`)
+      const { point, history } = await read(key)
+      expect(point).toMatchObject({ state: 'proposed', title: SECRET.title, note: 'The payment job depends on it.', ownerId: null, dueOn: null, decision: null, source: 'agent', createdBy: commenter.userId })
+      expect(point.sides.map((s) => [s.kind, s.says, s.date === '2026-03-01'])).toEqual([['knowledge', sides[0]!.quote, true], ['knowledge', sides[1]!.quote, false]])
+      expect(point.links.map((l) => [l.kind, l.anchor ?? null])).toEqual([['spec', null], ['place', '1.1']])
+      expect(history.map((h) => h.event)).toEqual(['created'])
+      const [row] = (await w.t.admin`select source_ref from open_points where id = ${point.id}`) as Array<{ source_ref: unknown }>
+      expect(row!.source_ref).toEqual({ agentChatId: chat.chatId, agentChatMessageId: chat.messageId })
+      // nobody is told of a proposal, and the list of open ones does not have it
+      expect((await call(client, 'list_open_points', { project: 'OPA', state: 'open' })).structuredContent.points.map((p: { key: string }) => p.key)).not.toContain(key)
+      expect((await call(client, 'list_open_points', { project: 'OPA', state: 'proposed' })).structuredContent.points.map((p: { key: string }) => p.key)).toContain(key)
+    })
+  })
+
+  test('a quote that is not in its file is refused by name with the side it is on, and nothing is written', async () => {
+    const [a, b] = await pair()
+    const theirs = await passage('Thing of others takes 60 days', await otherProject())
+    const before = await count()
+    await withTurn(c.members.A.editor, async (client) => {
+      const words = await propose(client, { sides: [a, { ...b, quote: 'Thing takes 45 days, as nobody wrote' }, theirs] })
+      expect([codeOf(words), words.structuredContent.details.sides]).toEqual(['source_refused', [{ index: 1, problem: 'quote_not_found' }, { index: 2, problem: 'not_found' }]])
+      expect(textOf(words)).toContain('sides[1] (“Thing takes 45 days, as nobody wrote”)')
+      expect(textOf(words)).not.toContain('sides[0]')
+      expect(codeOf(await propose(client, { sides: [a, a] }))).toBe('source_refused')
+      for (const bad of [{ sides: [a] }, { sides: [a, { ...b, fileId: 'the-handbook' }] }, { sides: [a, { quote: 'no file' }] }, { sides: [a, { ...b, documentId: spec.documentId }] }, { title: ' ', sides: [a, b] }, { sides: [a, b], state: 'decided' }, { sides: [a, b], ownerId: c.members.A.editor.userId }, { sides: [{ ...a, date: 'soon' }, b] }]) {
+        expect([bad, codeOf(await propose(client, bad))]).toEqual([bad, 'invalid_input'])
+      }
+      expect(codeOf(await propose(client, { sides: [a, b], concerns: [{ spec: 'nothing-like-it' }] }))).toBe('not_found')
+      expect(codeOf(await propose(client, { sides: [a, b], concerns: [{ documentId: Bun.randomUUIDv7() }] }))).toBe('not_found')
+      expect(codeOf(await propose(client, { sides: [a, b], concerns: [{ documentId: spec.documentId, place: '9.9' }] }))).toBe('source_refused')
+    })
+    expect(await count()).toBe(before)
+  })
+
+  test('a document of the project and a file of the chat are sides too; the file of another person\'s chat is none', async () => {
+    const a = await passage(`Thing ${++questions} takes 14 days`)
+    const criterion = 'WHEN a refund is accepted THE SYSTEM SHALL pay it.'
+    const attach = async (chatId: string, userId: string) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into spec_agent_chat_attachments (id, org_id, chat_id, user_id, name, content_type, size_bytes, sha256, status, text) values (${id}, ${A}, ${chatId}, ${userId}, 'Mail.txt', 'text/plain', 10, ${'0'.repeat(64)}, 'ready', ${`# Mail\n\nThe thing of mail ${id} takes 7 days.\n`})`
+      return { fileId: id, quote: `The thing of mail ${id} takes 7 days.` }
+    }
+    let foreign: { fileId: string; quote: string } | null = null
+    await withTurn(c.members.A.owner, async (_, chat) => {
+      foreign = await attach(chat.chatId, c.members.A.owner.userId)
+    })
+    await withTurn(c.members.A.editor, async (client, chat) => {
+      const mine = await attach(chat.chatId, c.members.A.editor.userId)
+      const res = await propose(client, { sides: [a, { documentId: spec.documentId, quote: criterion }, mine] })
+      expect(codeOf(res)).toBeNull()
+      expect((await read(res.structuredContent.key)).point.sides.map((s) => [s.kind, s.name])).toEqual([['knowledge', `Passage ${files}.md`], ['document', 'Requirements'], ['attachment', 'Mail.txt']])
+      const refused = await propose(client, { sides: [mine, foreign] })
+      expect([codeOf(refused), refused.structuredContent.details.sides]).toEqual(['source_refused', [{ index: 1, problem: 'not_found' }]])
+    })
+  })
+
+  test('the same passages once, whatever became of the point; one that a person dismissed is proposed again only once a passage changed', async () => {
+    const [a, b] = await pair()
+    await withTurn(c.members.A.editor, async (client) => {
+      const again = async () => {
+        const res = await propose(client, { title: 'Asked in other words?', sides: [b, a] })
+        expect(codeOf(res)).toBeNull()
+        return [res.structuredContent.result, res.structuredContent.key, res.structuredContent.state, textOf(res)] as const
+      }
+      const first = (await propose(client, { sides: [a, b] })).structuredContent
+      const [, key] = await again()
+      expect(key).toBe(first.key)
+      expect((await again()).slice(0, 3)).toEqual(['exists', first.key, 'proposed'])
+      await decide(first.key, { outcome: 'accepted' })
+      expect((await again()).slice(0, 3)).toEqual(['exists', first.key, 'open'])
+      await decide(first.key, { outcome: 'decided', decision: '14 days', reason: 'The policy is newer' })
+      expect((await again())[3]).toContain('read the decision with list_open_points')
+      await decide(first.key, { outcome: 'reopened', reason: 'The policy was withdrawn' })
+      await decide(first.key, { outcome: 'dismissed', reason: 'Two regions' })
+      const dismissed = await again()
+      expect(dismissed.slice(0, 3)).toEqual(['exists', first.key, 'dismissed'])
+      expect(dismissed[3]).toContain('do not propose it again')
+      // a new version that leaves the passage as it was changes nothing about it
+      await w.t.admin`update knowledge_chunks set text = 'A new introduction. ' || text where file_id = ${b!.fileId}`
+      expect((await again()).slice(0, 3)).toEqual(['exists', first.key, 'dismissed'])
+      // the passage says something else now
+      const now = b!.quote.replace('30 days', '45 days')
+      await w.t.admin`update knowledge_chunks set text = replace(text, ${b!.quote}, ${now}) where file_id = ${b!.fileId}`
+      expect(codeOf(await propose(client, { sides: [a, b] }))).toBe('source_refused')
+      const anew = (await propose(client, { sides: [a, { ...b, quote: now }] })).structuredContent
+      expect([anew.result, anew.state, anew.key === first.key]).toEqual(['proposed', 'proposed', false])
+      // what it was before stays as it is
+      expect((await read(first.key)).point.state).toBe('dismissed')
+    })
+  })
+
+  test('two proposals of the same passages at once make one; a call sent again with its request id answers the first', async () => {
+    const sides = await pair()
+    const before = await count()
+    await withTurn(c.members.A.editor, async (client) => {
+      const both = await Promise.all([propose(client, { sides }), propose(client, { sides })])
+      expect(both.map((r) => r.structuredContent.result).sort()).toEqual(['exists', 'proposed'])
+      expect(new Set(both.map((r) => r.structuredContent.key)).size).toBe(1)
+      const args = { sides: await pair(), requestId: 'one-and-the-same' }
+      const first = await propose(client, args)
+      const second = await propose(client, args)
+      expect([first.structuredContent.result, second.structuredContent]).toEqual(['proposed', first.structuredContent])
+      expect(codeOf(await propose(client, { ...args, title: 'Another question?' }))).toBe('request_id_reused')
+    })
+    expect(await count()).toBe(before + 2)
+  })
+
+  test('no tool assigns, decides or dismisses, and the token of an answer is refused by the routes that do', async () => {
+    const { editor } = c.members.A
+    const sides = await pair()
+    await withTurn(editor, async (client, chat) => {
+      const names = (await client.listTools()).tools.map((t) => t.name)
+      expect(names.filter((n) => n.includes('open_point'))).toEqual(['list_open_points', 'propose_open_point'])
+      const { key } = (await propose(client, { sides })).structuredContent
+      const { point } = await read(key)
+      const issued = await issueInternalAgentToken(w.t.db, { userId: editor.userId, orgId: A, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: chat })
+      tokens.push(issued.accessToken)
+      const send = (method: string, path: string, body: unknown) =>
+        app.fetch(`${BASE}${base()}/${point.number}${path}`, { method, headers: { Authorization: `Bearer ${issued.accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ updatedAt: point.updatedAt, ...(body as object) }) }).then((r) => r.status)
+      expect([await send('POST', '/decisions', { outcome: 'accepted' }), await send('POST', '/decisions', { outcome: 'decided', decision: 'x', reason: 'y' }), await send('POST', '/decisions', { outcome: 'dismissed', reason: 'y' }), await send('PATCH', '', { ownerId: editor.userId })]).toEqual([401, 401, 401, 401])
+      expect((await read(key)).point).toEqual(point)
+    })
+  })
+
+  test("a Viewer's agent, a token that reads only and a client that is no answer add nothing", async () => {
+    const sides = await pair()
+    const before = await count()
+    await withTurn(c.members.A.viewer, async (client) => expect(codeOf(await propose(client, { sides }))).toBe('forbidden'))
+    await withTurn(c.members.A.editor, async (client) => {
+      expect((await client.listTools()).tools.map((t) => t.name)).not.toContain('propose_open_point')
+      expect(codeOf(await propose(client, { sides }))).not.toBeNull()
+    }, ['specs:read'])
+    expect(await count()).toBe(before)
+  })
+
+  test('a secret in the title or the note is hidden, and a long one is cut to what a point holds', async () => {
+    const key = `ghp_${'a1B2c3D4e5F6g7H8i9J0'.repeat(2).slice(0, 36)}`
+    await withTurn(c.members.A.editor, async (client) => {
+      const res = await propose(client, { title: `Does ${key} still work?`, note: `The token ${key}.`, sides: await pair() })
+      const { point } = await read(res.structuredContent.key)
+      expect([point.title.includes(key), point.note!.includes(key), point.title.startsWith('Does ')]).toEqual([false, false, true])
+      const longest = '長'.repeat(OPEN_POINT_LIMITS.titleChars)
+      expect((await read((await propose(client, { title: longest, sides: await pair() })).structuredContent.key)).point.title).toBe(longest)
+      expect(codeOf(await propose(client, { title: `${longest}長`, sides: await pair() }))).toBe('invalid_input')
+    })
+  })
+
+  test('at most 100 proposals wait: the next is refused until a person takes one up; a point that is there is still answered', async () => {
+    const { owner } = c.members.A
+    const sides = await pair()
+    await withTurn(c.members.A.editor, async (client) => {
+      const { key } = (await propose(client, { sides })).structuredContent
+      const [{ n }] = (await w.t.admin`select count(*)::int as n from open_points where project_id = ${projectId} and state = 'proposed'`) as [{ n: number }]
+      await w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source, created_by) select gen_random_uuid(), ${A}, ${projectId}, 900 + g, 'contradiction', 'proposed', 'Waiting ' || g, 'agent', ${owner.userId} from generate_series(1, ${OPEN_POINT_LIMITS.proposedPerProject - n}) g`
+      try {
+        const res = await propose(client, { sides: await pair() })
+        expect([codeOf(res), res.structuredContent.details]).toEqual(['limit_reached', { limit: 'open_points_proposed', max: 100 }])
+        expect((await propose(client, { sides })).structuredContent).toMatchObject({ result: 'exists', key })
+        await decide(key, { outcome: 'dismissed' })
+        expect((await propose(client, { sides: await pair() })).structuredContent.result).toBe('proposed')
+      } finally {
+        await w.t.admin`delete from open_points where project_id = ${projectId} and number > 900 and title like 'Waiting %'`
+      }
+    })
+  })
+
+  test('switched off, the tool is not listed, a call says so, and nothing is written', async () => {
+    const sides = await pair()
+    const before = await count()
+    flagRows.rows.set('specs.open_points', { enabled: false })
+    await flags.refresh()
+    try {
+      await withTurn(c.members.A.editor, async (client) => {
+        expect((await client.listTools()).tools.map((t) => t.name)).not.toContain('propose_open_point')
+        expect(codeOf(await propose(client, { sides }))).toBe('feature_disabled')
+      })
+    } finally {
+      flagRows.rows.delete('specs.open_points')
+      await flags.refresh()
+    }
+    expect(await count()).toBe(before)
+  })
+
+  /** A person who may comment, and nothing more, on the project. */
+  let guest: Person | null = null
+  async function people(): Promise<{ commenter: Person }> {
+    if (!guest) {
+      guest = await w.signIn(`opa-commenter-${Date.now().toString(36)}@a.test`)
+      await addMember(w, A, guest, 'editor')
+      await asOwner((tx) => putMember(tx, sctx, { userId: c.members.A.owner.userId, source: 'person' }, projectId, guest!.userId, 'commenter'))
+    }
+    return { commenter: guest }
+  }
+  let elsewhere = ''
+  async function otherProject(): Promise<string> {
+    if (!elsewhere) elsewhere = await asOwner(async (tx) => (await createProject(tx, sctx, { userId: c.members.A.owner.userId, source: 'person' }, { name: 'Elsewhere', key: 'OPE', description: '', visibility: 'private' })).id)
+    return elsewhere
+  }
+  const asOwner = <T>(fn: Parameters<typeof w.t.db.withOrg<T>>[1]) => w.t.db.withOrg(A, fn, { userId: c.members.A.owner.userId })
 })

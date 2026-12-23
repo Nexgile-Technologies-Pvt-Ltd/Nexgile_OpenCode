@@ -257,6 +257,8 @@ export interface CreateDesignDocInput {
   categoryId?: string
   exportPath?: string
   repositoryId?: string
+  /** REG-1: what a decided open point makes of the starting text. Not a field of the create route. */
+  compose?: (start: string) => string
 }
 
 export interface CreateSkillDocInput {
@@ -301,7 +303,10 @@ export function skillMarkdownOf(input: CreateSkillDocInput): string {
 /** A new document's text: a skill's (SSK-1), else the project's own template of its type (DOC-5) or the built-in one. */
 function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: string, category?: DesignCategoryRef, language?: SpecLanguage): string {
   // DOC-3: a decision's day, and a category's starting text
-  if (input.kind === 'system_design') return newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}), ...(language ? { language } : {}) })
+  if (input.kind === 'system_design') {
+    const start = newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}), ...(language ? { language } : {}) })
+    return input.compose ? input.compose(start) : start
+  }
   if (input.kind === 'skill') return skillMarkdownOf(input)
   if (input.kind === 'feature') return input.titleOnly ? `# ${input.title.replace(/\s+/g, ' ').trim() || 'Untitled feature'}\n` : newFeatureMarkdown(input.title)
   return newProjectDocMarkdown(input.kind, input.title, input.template, projectTemplate)

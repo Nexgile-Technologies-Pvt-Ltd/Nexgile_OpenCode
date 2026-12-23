@@ -69,7 +69,8 @@
  * (`agentOnly`): a weakness the agent came across goes to the project's security contacts instead of its answer. A turn
  * that only reads (Plan first, `specs.agent_writes` off) reports too, and so does an automation's run, whose settings
  * cannot take it away (`automationToolPolicy`).
- * REG-1 adds the read tool `list_open_points` (what is not settled in a project; coding agents have it too).
+ * REG-1 adds the read tool `list_open_points` (what is not settled in a project; coding agents have it too) and the
+ * chat's `propose_open_point` (two sources that contradict each other, which waits for a person), chat-only.
  * DSI-4 adds the read tool `list_terms` (the project's word for each thing; coding agents have it too) and the chat's
  * `propose_terms` (rows of the list in state `proposed`, which nothing uses until a person agrees), chat-only.
  * SCP-5 adds the read tool `list_quality_questions` (the questions that turn "fast" into a number, for every client) and
@@ -155,6 +156,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_work_item_changes',
   'propose_wireframe',
   'propose_contract',
+  'propose_open_point',
   'propose_terms',
   'suggest_quality_targets',
   'propose_demands',

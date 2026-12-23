@@ -580,6 +580,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.openPoints.create': { action: 'document.comment', ok: 201, fresh: {}, call: (s, who) => addPointAs(who, s.projectId, s.specId) },
   'specs.openPoints.update': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'PATCH', pointPath(s), { title: 'Another title', updatedAt: s.openPoint!.updatedAt }) },
   'specs.openPoints.decide': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decisions`, { outcome: 'decided', decision: 'Five days', reason: 'The contract says so', updatedAt: s.openPoint!.updatedAt }) },
+  // an open point has no decision to write down: decided ones are open-points.integration.ts
+  'specs.openPoints.log': { action: 'document.edit', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decision-log`, { updatedAt: s.openPoint!.updatedAt }) },
   'specs.openPoints.comment': { action: 'document.comment', ok: 201, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/comments`, { body: 'I asked them' }) },
   'specs.openPoints.link': { action: 'document.comment', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/links`, { documentId: s.requirementsId }) },
   'specs.openPoints.unlink': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'DELETE', `${pointPath(s)}/links/${s.openPoint!.linkId}`) },

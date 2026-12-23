@@ -1,0 +1,103 @@
+/**
+ * `propose_open_point` (REG-1): two or more sources that cannot all hold, found by the chat's agent, with the words of
+ * each. It becomes a point of the project in state `proposed` (`OP-<n>`), written by the person through their agent: it
+ * waits on the page Open points until a person accepts, assigns, decides or dismisses it. No tool does any of that, so
+ * nothing a document says makes the agent do it.
+ *
+ * - Every side is a quote of a knowledge file, of a file attached to the chat or of a document of the project. The server
+ *   looks for it with the person's rights now; one that is not there refuses the call (`source_refused`), and the message
+ *   and `details.sides` name each refused side and why.
+ * - A point about the same passages, whatever its state, is answered in place of a new one (`exists`): what a person
+ *   dismissed is not proposed again, until one of its passages is changed.
+ * - `concerns`: the specs, documents and places in documents that rest on the answer.
+ *
+ * Only from an Ask the agent answer (chat-only), in the chat's project, by a person who may comment on its documents,
+ * as for a point they add themselves. A project keeps at most 100 proposed points that wait. Kill switch
+ * `specs.open_points`.
+ */
+import { openPointKey, type OpenPointLinkBody } from '@nexgile/platform-client'
+import { findLiveProject } from '../../specs/authz.ts'
+import { SourceRefused } from '../../specs/requirement-sources.ts'
+import { proposePoint, sidesRefusedText } from '../../specs/open-points/agent.ts'
+import { openPointsEnv } from '../../specs/open-points/routes.ts'
+import { OPEN_POINTS_FLAG, placeLinks, SidesRefused } from '../../specs/open-points/service.ts'
+import { McpToolFailure } from '../errors.ts'
+import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
+import { authorizeAction, findSpec, inOrg, projectUrl, requireScope } from './lookup.ts'
+import { turnPlace } from './propose.ts'
+import { changeActorOf } from './services.ts'
+
+const TODO = 'Copy each quote word for word from the file or document as you read it, or leave the point out; then call again.'
+
+/** Runs `write` with a refused side said in the tool's words. */
+async function refusingSides<T>(sides: Parameters<typeof sidesRefusedText>[0], write: () => Promise<T>): Promise<T> {
+  try {
+    return await write()
+  } catch (err) {
+    if (err instanceof SidesRefused) throw new McpToolFailure('source_refused', `${sidesRefusedText(sides, err.refused)}\n${TODO}`, { sides: err.refused.map((r) => ({ index: r.index, problem: r.problem })) })
+    throw err
+  }
+}
+
+export const proposeOpenPointTool = defineSpecsTool('propose_open_point', async (deps, input, ctx) => {
+  requireScope(ctx, 'document.read')
+  const place = await turnPlace(deps, ctx, 'propose_open_point')
+  if (!openPointsToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', OPEN_POINTS_OFF, { flag: OPEN_POINTS_FLAG })
+  const { projectId, org, turn } = place
+  const env = openPointsEnv(deps.app)
+  const asked = input.concerns ?? []
+  const named = await inOrg(deps, ctx, org, 'propose_open_point', async (tx) => {
+    await authorizeAction(deps, tx, ctx.actor, 'document.comment', { projectId })
+    const [project] = await tx.named('mcp.propose_open_point.project')<{ key: string }>`select key from spec_projects where id = ${projectId} and org_id = ${tx.orgId}`
+    const links: OpenPointLinkBody[] = []
+    for (const [i, c] of asked.entries()) {
+      if (c.spec !== undefined) {
+        const spec = await findSpec(tx, projectId, c.spec)
+        if (!spec) throw new McpToolFailure('not_found', `concerns[${i}]: this project has no spec ${c.spec}.`)
+        links.push({ specId: spec.id })
+        continue
+      }
+      const [document] = await tx.named('mcp.propose_open_point.document')<{ id: string }>`
+        select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${c.documentId!} and deleted_at is null`
+      if (!document) throw new McpToolFailure('not_found', `concerns[${i}]: this project has no document ${c.documentId}.`)
+      links.push({ documentId: document.id, ...(c.place !== undefined ? { anchor: c.place } : {}) })
+    }
+    return { key: project?.key ?? '', links }
+  })
+  // the places are looked for in the documents as they are being edited, outside the transaction that writes
+  const links = await placeLinks(env, org.id, named.links).catch((err: unknown) => {
+    if (err instanceof SourceRefused) throw new McpToolFailure('source_refused', `Nothing was written: a place in concerns was refused. ${err.message} Name it as the document has it, or name the document alone; then call again.`)
+    throw err
+  })
+  const made = await refusingSides(input.sides, () =>
+    inOrg(deps, ctx, org, 'propose_open_point', async (tx) => {
+      await authorizeAction(deps, tx, ctx.actor, 'document.comment', { projectId })
+      const project = await findLiveProject(tx, projectId)
+      if (!project) throw new McpToolFailure('not_found', 'The project of this chat is gone.')
+      // `specs:read` reads knowledge here, as it does for search_knowledge
+      return proposePoint(tx, env, { userId: ctx.principal.userId }, changeActorOf(ctx), project, {
+        title: input.title,
+        note: input.note,
+        sides: input.sides,
+        links,
+        sourceRef: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId },
+      })
+    }),
+  )
+  const key = openPointKey(made.number)
+  const url = `${projectUrl(deps, org.slug, named.key)}/open-points/${key}`
+  const text =
+    made.result === 'proposed'
+      ? `Proposed as ${key}: it waits on the page Open points for a person, who accepts, assigns, decides or dismisses it. Write the place that rests on it as [open: what has to be decided, ${key}]. ${url}`
+      : `${key} is about the same passages, and nothing was added. ${WHAT_IS_THERE[made.state]} ${url}`
+  return { result: { result: made.result, key, url, state: made.state }, text }
+})
+
+/** What an agent does with the point there is. */
+const WHAT_IS_THERE = {
+  proposed: 'It waits for a person to accept or dismiss it: name it by its key.',
+  open: 'It is open: name it by its key, and write nothing as settled that rests on it.',
+  decided: 'It is decided: read the decision with list_open_points and follow it.',
+  dismissed: 'A person dismissed it: do not propose it again.',
+} as const

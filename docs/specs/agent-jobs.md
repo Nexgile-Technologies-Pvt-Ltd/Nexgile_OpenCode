@@ -346,6 +346,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   each: the words of its document, and what it assumed). Each becomes a comment thread by the agent for the person
   who asked (the run's id and model on it), and the job keeps how many (`guess_count`). An operator can turn this off
   with `specs.agent_job_guesses`: the agent is then not asked, and an answer's guesses are ignored.
+- Where its sources contradict each other, a draft or refine is asked not to choose: the document names the question
+  ("[open: which limit holds, OP-12]"), and an `open-points` block after it has the words of each side. Each becomes an
+  open point that waits for a person ([open-points.md](open-points.md#from-the-agent)). Only where the person may read a
+  knowledge file, and while `specs.open_points` and `specs.knowledge` are on.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

@@ -268,7 +268,7 @@ describe('specs:agentChatSend', () => {
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
     // the five read patterns (UX-3's read_wireframe is one of read_*), twenty-one write tools by name (GRN-1.1:
     // set_workflow_state; TST-2: propose_test_cases; TST-5: file_bug; WI-2: propose_work_item_changes; UX-1:
-    // propose_wireframe; DSI-1: propose_contract; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-1: propose_demands; RPL-1: propose_parity; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
+    // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-1: propose_demands; RPL-1: propose_parity; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
     // IMP-10's report_security_finding
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(28)
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_work_item_changes$')

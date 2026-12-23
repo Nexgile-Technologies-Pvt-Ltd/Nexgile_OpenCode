@@ -37,7 +37,9 @@ import {
 } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { documentPassages, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, samePassages, sentencesTouched, type Passage, type QuotePassage, type SourceAnchor } from '@nexgile/spec-model'
+import { documentPassages, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, samePassages, sentencesTouched, sourceAnchorsOf, type Passage, type QuotePassage, type SourceAnchor } from '@nexgile/spec-model'
+import { decidedDocMarkdown, isDecisionHeading } from '@nexgile/spec-model/decided-doc'
+import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
@@ -45,10 +47,12 @@ import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from '../authz.ts'
 import { checkSourceTarget, foundOr, headingsOf, insertSources, livePlaces, PROBLEM_TEXT, QuotedFiles, recordSourcesAdded, SourceRefused, type CheckedSource, type RequirementSourcesEnv, type SourceReader } from '../requirement-sources.ts'
+import { createProjectDoc, designPlace, lockProject } from '../project-docs.ts'
 import { lockSourceDocument } from '../source-rows.ts'
-import { touchProject, type SpecsChangeActor } from '../store.ts'
+import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { projectWritingStandard } from '../templates.ts'
 import { notifyAssigned, notifyDecided } from './notify.ts'
-import { historyOf, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, type NewEvent, type OpenPointRow } from './store.ts'
+import { decisionDocumentOf, historyOf, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, type NewEvent, type OpenPointRow } from './store.ts'
 
 const L = OPEN_POINT_LIMITS
 const DAY_MS = 86_400_000
@@ -123,12 +127,12 @@ export class SidesRefused extends ApiError {
 }
 
 /** What a side stands on, so that two points of the same passages are known: hashes, never the words. */
-function passageOf(source: string, words: string | null, passages: readonly QuotePassage[] = []): Passage {
+export function passageOf(source: string, words: string | null, passages: readonly QuotePassage[] = []): Passage {
   const sentences = words === null ? [] : sentencesTouched(words, passages)
   return { source, sentences: (sentences.length > 0 ? sentences : ['']).slice(0, 200).map(sha256Hex) }
 }
 /** The thing a side names, as `passageOf` and the stored rows write it. */
-const sourceName = (s: { kind: OpenPointSideKind; fileId: string | null; documentId: string | null; url: string | null; refId: string | null }) => [s.kind, s.fileId ?? s.documentId ?? s.url ?? s.refId ?? ''].join(' ')
+export const sourceName = (s: { kind: OpenPointSideKind; fileId: string | null; documentId: string | null; url: string | null; refId: string | null }) => [s.kind, s.fileId ?? s.documentId ?? s.url ?? s.refId ?? ''].join(' ')
 
 async function checkSide(tx: OrgTx, reader: SourceReader, projectId: string, body: OpenPointSideBody, files: QuotedFiles): Promise<CheckedSide> {
   const datedOn = body.datedOn ?? null
@@ -322,7 +326,7 @@ async function record(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeActor, po
 
 /** A point with its history, as this reader may see it. */
 export async function pointDetail(tx: OrgTx, reader: SourceReader, row: OpenPointRow): Promise<OpenPointDetail> {
-  return { point: (await pointsFor(tx, reader, row.projectId, [row]))[0]!, history: await historyOf(tx, row.id) }
+  return { point: (await pointsFor(tx, reader, row.projectId, [row]))[0]!, history: await historyOf(tx, row.id), log: await decisionDocumentOf(tx, row) }
 }
 
 const detailOf = async (tx: OrgTx, reader: SourceReader, projectId: string, number: number) => pointDetail(tx, reader, (await readPoint(tx, projectId, number))!)
@@ -377,11 +381,14 @@ export async function createPoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   await requireOwner(tx, project, body.ownerId)
   requireDue(body.dueOn, env.now())
   const sides = await checkSides(tx, reader, project.id, body.sides)
-  const { count, next } = await lockProjectPoints(tx, project.id)
+  const { count, next, proposed } = await lockProjectPoints(tx, project.id)
   if (count >= L.perProject) throw new ApiError('limit_reached', `A project has at most ${L.perProject} open points, decided ones included.`, { details: { limit: 'open_points', max: L.perProject } })
   if (!body.evenIfThere) {
     const there = await pointOfPassages(tx, project.id, sides)
     if (there) throw new OpenPointExists(there)
+  }
+  if (input.state === 'proposed' && proposed >= L.proposedPerProject) {
+    throw new ApiError('limit_reached', `${L.proposedPerProject} proposed points wait for a person: somebody has to accept or dismiss some of them first.`, { details: { limit: 'open_points_proposed', max: L.proposedPerProject } })
   }
   const id = Bun.randomUUIDv7()
   const note = body.note ? await enforceText(tx, body.note, L.noteChars) : null
@@ -578,6 +585,65 @@ export async function linkPoint(env: OpenPointsEnv, reader: SourceReader, actor:
     },
     run,
   )
+}
+
+/** Names tried for a decision document before the last one is refused as taken. */
+const LOG_NAMES = 50
+
+/** A free name for the decision document of a point, `op-12-how-long-may-a-refund-take`: its file is free too. */
+async function logName(tx: OrgTx, projectId: string, point: OpenPointRow): Promise<string> {
+  const key = openPointKey(point.number).toLowerCase()
+  const slug = `${key}-${slugifySpecName(point.title)}`.slice(0, 58).replace(/-+$/, '')
+  const names = Array.from({ length: LOG_NAMES }, (_, i) => (i === 0 ? slug : `${slug}-${i + 1}`))
+  const rows = await tx.named('specs.open_points.log_names')<{ name: string }>`
+    select name from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and name = any(${textArray(names)}::text[])`
+  const taken = new Set(rows.map((r) => r.name))
+  for (const name of names) {
+    if (taken.has(name)) continue
+    try {
+      await designPlace(tx, projectId, name, {}, null)
+      return name
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.code !== 'export_path_taken') throw err
+    }
+  }
+  return slug
+}
+
+/**
+ * Writes a decided point to the project's decision log (DOC-3): a decision document with the question, the decision, its
+ * reason and who took it, which the point concerns from then on, so the document's **Decision** names the point as its
+ * source. What each side says is not copied: not everyone who reads the document may open every side. A decision that is
+ * in the log already (`log`) is left as it is.
+ */
+export async function logDecision(tx: OrgTx, env: OpenPointsEnv, docs: SpecsContext, reader: SourceReader, actor: SpecsChangeActor, projectId: string, number: number, seen: string): Promise<OpenPointDetail> {
+  requireOpenPoints(env, tx.orgId, reader.userId)
+  if (!(await rightsOn(tx, reader, projectId)).edit) throw new ApiError('forbidden')
+  const point = await lockedPoint(tx, reader, projectId, number, seen)
+  if (point.state !== 'decided') throw invalid('params.number', 'the point is not decided')
+  if (await decisionDocumentOf(tx, point)) return pointDetail(tx, reader, point)
+  if (((await linksFor(tx, [point.id])).get(point.id) ?? []).length >= L.links) throw new ApiError('limit_reached', `A point concerns at most ${L.links} specs, documents and places.`, { details: { limit: 'open_point_links', max: L.links } })
+  await requireRoom(tx, point.id)
+  await lockProject(tx, projectId)
+  const { language } = await projectWritingStandard(tx, projectId)
+  const question = oneLine(point.title)
+  const title = cut(question, docs.limits.maxTitleChars)
+  const asked = { key: openPointKey(point.number), question: title === question ? null : question, note: point.note, decision: point.decision ?? '', reason: point.reason, byName: point.decidedByName }
+  const document = await createProjectDoc(tx, docs, actor, projectId, {
+    kind: 'system_design',
+    scope: 'decision',
+    name: await logName(tx, projectId, point),
+    title,
+    compose: (start) => decidedDocMarkdown(start, asked, language),
+  })
+  const place = sourceAnchorsOf(document.markdown, document.kind).find((a) => a.kind === 'heading' && !a.repeated && isDecisionHeading(a.text))
+  const now = new Date(env.now())
+  const made = await writeLink(tx, env, actor, point, { documentId: document.id, ...(place ? { anchor: place.id, place } : {}) }, now)
+  if (made) {
+    await insertEvent(tx, point, { userId: actor.userId, source: actor.source }, { event: 'linked', body: cut(oneLine(made.label), L.titleChars) }, now)
+    await record(tx, env, actor, point, { verb: 'specs.open_point.linked', data: { to: made.to } })
+  }
+  return pointDetail(tx, reader, point)
 }
 
 /** Takes a link away; one that is gone already is fine. */

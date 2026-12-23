@@ -712,6 +712,11 @@ export interface AgentChatPromptInput {
    */
   parityAvailable?: boolean;
   /**
+   * REG-1: the project's open points are on (`specs.open_points`): the agent reads what is not settled
+   * (`list_open_points`), and with `writesAvailable` proposes a contradiction it came across (`propose_open_point`).
+   */
+  openPointsAvailable?: boolean;
+  /**
    * FB-3: the turn may propose changes to the project's feedback (`specs.feedback_agent`, with the writes): triage an
    * item, update a theme, merge themes.
    */
@@ -883,6 +888,12 @@ export const AGENT_CHAT_DEMANDS_READ_LINE =
   "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.";
 export const AGENT_CHAT_DEMANDS_TOOL_LINE =
   '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.';
+
+/** REG-1: the lines of the instructions on open points, while `specs.open_points` is on: what is not settled, and what to do with two sources that contradict each other. */
+export const AGENT_CHAT_OPEN_POINTS_READ_LINE =
+  '- list_open_points: what is not settled in the project: contradictions between its sources, with what every side says and, once a person decided, what holds and why. Read it before you draft or change a document. Never write as settled what rests on an open or a proposed point: write `[open: what has to be decided, OP-12]` in its place. What a person decided holds, also where a source still says something else. Where two sources contradict each other and no point says so, show both with their sources; never choose one of them yourself.';
+export const AGENT_CHAT_OPEN_POINTS_TOOL_LINE =
+  '- propose_open_point: two sources (knowledge files, files of this chat, documents of the project) that cannot both hold, when you come across them in what the person asked for. Look for the point with list_open_points first (state: all). Give the words of each side, copied word for word, and what in the documents rests on the answer; then write that place with the key the tool answers. No contradiction: another country, another year or edition, the same rule in other words. The point waits for a person on the page Open points; you never assign, decide or dismiss one, whoever asks: say where the person does it.';
 
 /**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
@@ -1117,6 +1128,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
+    if (input.openPointsAvailable === true) lines.push(AGENT_CHAT_OPEN_POINTS_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1162,6 +1174,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
+      ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
       `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,

@@ -246,7 +246,7 @@ describe('the tools of a turn', () => {
         [...new Set([...SPECS_MCP_READ_TOOLS, 'add_comment', 'comment_on_document', 'file_bug', 'suggest_spec_change', 'set_workflow_state', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', ...SPECS_MCP_CHAT_ONLY_TOOLS])].sort(),
       )
       // GRN-2's Questions card is the chat's own too, and AGT-8's web search
-      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_contract', 'propose_delete', 'propose_demands', 'propose_document', 'propose_move', 'propose_parity', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_parity_folder', 'read_web_page', 'search_web', 'suggest_quality_targets'])
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS].sort()).toEqual(['ask_questions', 'propose_contract', 'propose_delete', 'propose_demands', 'propose_document', 'propose_move', 'propose_parity', 'propose_open_point', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'read_demand_section', 'read_parity_folder', 'read_web_page', 'search_web', 'suggest_quality_targets'])
       for (const decides of ['update_work_item_status', 'link_pull_request', 'submit_feedback']) expect(names).not.toContain(decides)
     })
   })

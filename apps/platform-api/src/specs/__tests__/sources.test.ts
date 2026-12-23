@@ -231,6 +231,7 @@ describe('the specs module sources', () => {
         'specs.openPoints.get specs.project.view spec_project',
         'specs.openPoints.link specs.document.comment spec_project',
         'specs.openPoints.list specs.project.view spec_project',
+        'specs.openPoints.log specs.document.edit spec_project',
         'specs.openPoints.unlink specs.document.comment spec_project',
         'specs.openPoints.update specs.document.comment spec_project',
         'specs.phases.approve specs.document.read spec',
