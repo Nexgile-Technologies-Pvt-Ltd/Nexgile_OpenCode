@@ -658,6 +658,14 @@ describe('somebody outside the organisation', () => {
       return tx`select user_id::text as id from guests_of_project(${p.id})`
     })) as Array<{ id: string }>
     expect(roles.map((r) => r.id)).toEqual([whole.userId])
+    // nor does it hide from them what a guest of single documents may read, such as the names in a discussion
+    const limited = (who: Person) =>
+      w.t.db.withOrg(A, async (tx) => (await tx.named('test.question_sets.guest_open')<{ open: boolean }>`select guest_open() as open`)[0]!.open, { userId: who.userId }).then((open) => !open)
+    expect([await limited(asked), await limited(whole)]).toEqual([false, true])
+    // the sets of the project are not for a guest of it, whatever a query of the app leaves out; the asked one reads theirs
+    const setsOf = async (who: Person) =>
+      (await w.t.db.withOrg(A, async (tx) => tx.named('test.question_sets.of_guest')<{ id: string }>`select id::text from question_sets where org_id = ${A} and project_id = ${p.id}`, { userId: who.userId })).map((s) => s.id)
+    expect([await setsOf(asked), await setsOf(whole)]).toEqual([[set.id], []])
     const entries = ProjectGuests.parse(ok(await call(P.lead, 'GET', `/api/v1/orgs/${A}/spec-projects/${p.id}/guests`))).items
     expect(entries.map((g) => [g.name, g.grants.map((x) => [x.wholeProject, x.questions?.setId, x.role])]).toSorted()).toEqual([['Dana Asked', [[undefined, set.id, 'viewer']]], ['Wanda Whole', [[true, undefined, 'viewer']]]])
 
@@ -669,6 +677,9 @@ describe('somebody outside the organisation', () => {
     expect(await about('guest.access_ending')).toEqual([])
     const before = w.clock.now
     try {
+      await w.t.admin`update org_guest_grants set ends_at = ${new Date(before + 10 * DAY)}, ending_told = null where org_id = ${A} and project_id = ${p.id}`
+      await minute()
+      expect((await about('guest.access_ending')).map((x) => x.guestName)).toEqual(['Wanda Whole'])
       await w.t.admin`update org_guest_grants set confirmed_at = ${new Date(before - 100 * DAY)}, ends_at = ${new Date(before + 200 * DAY)}, ending_told = null where org_id = ${A} and project_id = ${p.id}`
       await minute()
       expect(await about('guest.review_due')).toMatchObject([{ guests: 1 }])
