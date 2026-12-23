@@ -24,6 +24,12 @@ describe('codeUrl', () => {
     expect(codeUrl({ ...repo, defaultBranch: 'release/1.0' }, 'a.ts', null, null)).toBe('https://github.com/acme/app/blob/release/1.0/a.ts')
   })
 
+  test('a file of an imported database opens in the web app, its path in the query (DBR-1.2)', () => {
+    const imported = { fullName: 'database/shop', htmlUrl: 'https://app.test/o/acme/specs/NC/database/7', defaultBranch: 'main', provider: 'import' }
+    expect(codeUrl(imported, 'sales/a b&c.sql', 4, COMMIT)).toBe(`https://app.test/o/acme/specs/NC/database/7?file=sales%2Fa+b%26c.sql&commit=${COMMIT}#L4`)
+    expect(codeUrl(imported, 'sales/orders.sql', null, null)).toBe('https://app.test/o/acme/specs/NC/database/7?file=sales%2Forders.sql')
+  })
+
   test('only http(s) repositories; too long a link is none', () => {
     expect(codeUrl({ ...repo, htmlUrl: 'javascript:alert(1)' }, 'a.ts', 1, null)).toBeNull()
     expect(codeUrl({ ...repo, htmlUrl: 'file:///etc' }, 'a.ts', 1, null)).toBeNull()

@@ -8,7 +8,8 @@
  * others in **Integrations**, each with who uses it and the questions its sheet leaves open. People who can create specs
  * get **New design document**; everyone gets EDT-6's **Download as one file** (every system design document in this
  * order, with a table of contents). RPO-1: links that are missing here and may be in another repository get a note
- * (MissingHereNote.tsx). Read again on the project's events.
+ * (MissingHereNote.tsx). DBR-1.2: under them, how an imported database differs from the project's repositories
+ * (DatabaseComparison.tsx). Read again on the project's events.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,6 +25,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { FileText, Palette, Plus } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { DatabasePanel } from '../database/DatabaseComparison'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designComponentPath, designDocPath } from '../paths'
@@ -335,6 +337,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       />
       {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
       {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
+      <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
       <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} client={client} />
       {creating && (
         <NewDesignDocDialog

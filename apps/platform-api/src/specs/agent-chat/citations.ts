@@ -23,7 +23,7 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
-import { repositoryUrlSql } from '../code-imports/address.ts'
+import { importedFileUrl, repositoryUrlSql } from '../code-imports/address.ts'
 import { storedNotRead } from './store.ts'
 import { webPagesByKey, webReadsOf } from './web-reads.ts'
 
@@ -66,6 +66,8 @@ interface RepoInfo {
   fullName: string
   htmlUrl: string
   defaultBranch: string | null
+  /** The kind of host; left out for one whose addresses are as GitHub's. */
+  provider?: string
 }
 
 const encodePath = (p: string) => p.split('/').map(encodeURIComponent).join('/')
@@ -79,8 +81,10 @@ export function codeUrl(repo: RepoInfo, path: string, line: number | null, commi
     return null
   }
   if (base.protocol !== 'https:' && base.protocol !== 'http:') return null
-  const ref = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : (repo.defaultBranch ?? 'HEAD')
-  const url = `${repo.htmlUrl.replace(/\/+$/, '')}/blob/${encodePath(ref)}/${encodePath(path)}${line ? `#L${line}` : ''}`
+  const sha = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : null
+  const ref = sha ?? repo.defaultBranch ?? 'HEAD'
+  const lines = line ? `#L${line}` : ''
+  const url = repo.provider === 'import' ? importedFileUrl(repo.htmlUrl, { path, commit: sha, lines }) : `${repo.htmlUrl.replace(/\/+$/, '')}/blob/${encodePath(ref)}/${encodePath(path)}${lines}`
   return url.length <= 2048 ? url : null
 }
 
@@ -235,7 +239,7 @@ async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string):
 /** The repositories connected to the project (not removed), by `owner/name` in lower case. A file of an imported database (DBR-1.2) opens in the web app. */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<Map<string, RepoInfo>> {
   const rows = await tx.named('specs.agent_chat.citation_repositories')<RepoInfo>`
-    select r.full_name as "fullName", r.default_branch as "defaultBranch", ${repositoryUrlSql(tx)} as "htmlUrl"
+    select r.full_name as "fullName", r.default_branch as "defaultBranch", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
     from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null`
   return new Map(rows.map((r) => [r.fullName.toLowerCase(), r]))

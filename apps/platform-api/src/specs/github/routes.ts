@@ -63,7 +63,7 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
       from spec_project_repositories c
       join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
       left join git_installations i on i.org_id = r.org_id and i.id = r.installation_id
-      where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.provider <> 'import'
       order by lower(r.full_name), c.id
       limit 100`
   const deliveries = await tx.named('specs.pr_sync.last_delivery')<{ at: Date | null }>`
@@ -162,8 +162,8 @@ export function prSyncHandlers(deps: AppDeps): Handlers<R> {
         await projectSettingsRow(tx, params.projectId)
         const found = await tx.named('specs.pr_sync.rescan_repository')<{ gitRepositoryId: string }>`
           select c.git_repository_id as "gitRepositoryId"
-          from spec_project_repositories c
-          where c.org_id = ${tx.orgId} and c.project_id = ${params.projectId} and c.id = ${params.repositoryId}`
+          from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
+          where c.org_id = ${tx.orgId} and c.project_id = ${params.projectId} and c.id = ${params.repositoryId} and r.provider <> 'import'`
         const connection = found[0]
         if (!connection) throw new ApiError('not_found')
         // every connection of the repository, locked: the 10 minutes count across the projects that use it

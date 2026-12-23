@@ -6,7 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type CodeSourceState, type RequirementSourceCode } from '@nexgile/platform-client'
 import { codeSigns } from '@nexgile/spec-model/code-evidence'
-import { repositoryUrlSql } from '../code-imports/address.ts'
+import { importedFileUrl, repositoryUrlSql } from '../code-imports/address.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 /** What `requirement_source_code.lines` holds at most: masking a credential can make the text longer. */
@@ -82,7 +82,10 @@ export function codeLinesUrl(repo: { provider: string | null; htmlUrl: string | 
   if (!/^https?:\/\//.test(repo.htmlUrl)) return null
   const lines = code.lineTo > code.lineFrom ? `#L${code.lineFrom}-${repo.provider === 'gitlab' ? '' : 'L'}${code.lineTo}` : `#L${code.lineFrom}`
   // a Markdown file opens as text, or its lines cannot be shown
-  const url = `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${code.commit}/${encodePath(code.path)}${repo.provider !== 'import' && /\.(?:md|markdown|mdx)$/i.test(code.path) ? '?plain=1' : ''}${lines}`
+  const url =
+    repo.provider === 'import'
+      ? importedFileUrl(repo.htmlUrl, { path: code.path, commit: code.commit, lines })
+      : `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${code.commit}/${encodePath(code.path)}${/\.(?:md|markdown|mdx)$/i.test(code.path) ? '?plain=1' : ''}${lines}`
   return url.length <= 4096 ? url : null
 }
 

@@ -30,6 +30,7 @@ import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
@@ -222,7 +223,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       () => undefined,
     )
     client.call('specs.repositories.list', { params, query: { limit: 100 } }).then(
-      (page) => live && setRepositories(page.items.filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName }))),
+      (page) => live && setRepositories(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName }))),
       () => undefined,
     )
     client.call('specs.skills.list', { params }).then(

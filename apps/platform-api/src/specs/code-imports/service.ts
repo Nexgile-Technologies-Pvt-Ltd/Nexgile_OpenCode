@@ -240,6 +240,9 @@ export async function removeImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsC
   const row = await requireImport(tx, importId, { lock: true })
   const versions = await versionsOf(tx, [importId])
   await dropImport(tx, env, row)
+  const ready = versions.filter((v) => v.state === 'ready').length
+  // an upload that was stopped or failed never was a repository of the project
+  if (ready === 0) return
   await recordSpecsEvent(tx, env.specs, {
     projectId: row.projectId,
     verb: 'specs.code_import.deleted',
@@ -247,7 +250,7 @@ export async function removeImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsC
     objectId: importId,
     source: actor.source,
     actorUserId: actor.userId,
-    data: { project_id: row.projectId, versions: versions.filter((v) => v.state === 'ready').length },
+    data: { project_id: row.projectId, versions: ready },
     ...(actor.meta ? { meta: actor.meta } : {}),
   })
 }

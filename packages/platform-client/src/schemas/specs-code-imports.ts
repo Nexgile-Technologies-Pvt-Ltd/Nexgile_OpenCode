@@ -211,8 +211,8 @@ export const ComparedRoutine = z.strictObject({
 export type ComparedRoutine = z.infer<typeof ComparedRoutine>
 
 export const DifferentRoutine = ComparedRoutine.extend({
-  /** Where the project's other repository has it. */
-  other: z.strictObject({ repositoryId: Id, path: Path, line: z.number().int().min(1), endLine: z.number().int().min(1) }),
+  /** Where the project's other repository has it. `url`: its lines at the Git host; null when the repository is gone. */
+  other: z.strictObject({ repositoryId: Id, path: Path, line: z.number().int().min(1), endLine: z.number().int().min(1), url: z.string().max(4_096).nullable() }),
 })
 export type DifferentRoutine = z.infer<typeof DifferentRoutine>
 
@@ -222,8 +222,6 @@ export const COMPARISON_REPOSITORY_NOTES = ['not_read', 'too_many_files', 'part'
 export const ComparedRepository = z.strictObject({
   repositoryId: Id,
   fullName: z.string().max(512),
-  /** The repository's page at its Git host: `<url>/blob/<commit>/<path>` is a file; null when it is not connected any more. */
-  url: z.string().max(2048).nullable(),
   /** The commit that was read; null when it was not. */
   commitSha: z.string().max(64).nullable(),
   files: Count,

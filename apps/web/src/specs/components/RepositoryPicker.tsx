@@ -5,6 +5,8 @@
  * (defaults `.nexgile/specs` and `.nexgile/steering`). A repository connected to another project of the organisation
  * can be connected too (projects may share one): it is shown with a note, as far as the person can see the other
  * projects. Below the list: the folders of the connected repositories that are not counted (`CodeFolders.tsx`, CIX-5).
+ * An imported database (DBR-1.2) is a repository of the project too, but it is not in this list: it has its own section,
+ * `database/DatabaseImports.tsx`.
  * Under it, a new repository from one of the organisation's templates (`new-repository/`, SCP-9).
  * Without a GitHub installation, the empty state links to the organisation's Git settings (WEB-07).
  */
@@ -17,6 +19,8 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { DatabaseImports } from '../database/DatabaseImports'
+import { hostedRepositories } from '../database/model'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -132,6 +136,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     },
   ]
 
+  const hosted = useMemo(() => hostedRepositories(connected.items), [connected.items])
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
   const noInstallation = choices.status === 'ready' && choices.installations === 0
 
@@ -139,7 +144,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     <div className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
       <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t('specs.project.repositories.description')} />
       {notice && <Notice tone="info">{notice}</Notice>}
-      {connected.status === 'ready' && connected.items.length === 0 && (
+      {connected.status === 'ready' && hosted.length === 0 && (
         <ProjectEmpty icon={FolderGit2} data-specs-empty={noInstallation ? 'no-installation' : 'repositories'}>
           <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
           {noInstallation
@@ -152,12 +157,12 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
             : <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.emptyConnect')}</p>}
         </ProjectEmpty>
       )}
-      {(connected.status !== 'ready' || connected.items.length > 0) && (
+      {(connected.status !== 'ready' || hosted.length > 0) && (
         <SettingsTable
           name="project-repositories"
           caption={t('specs.project.repositories.caption', { project: project.name })}
           columns={columns}
-          snapshot={connected}
+          snapshot={{ ...connected, items: hosted }}
           rowKey={r => r.id}
           rowLabel={r => r.fullName}
           emptyText={t('specs.project.repositories.emptyTitle')}
@@ -192,6 +197,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           onConnected={({ repository }) => connectedList.update(items => [...items.filter(r => r.id !== repository.id), repository])}
         />
       )}
+      <DatabaseImports orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
       {disconnecting && (
         <ConfirmDialog
           name="disconnect-repository"

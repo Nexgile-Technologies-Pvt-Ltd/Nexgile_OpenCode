@@ -34,6 +34,9 @@
  *   '<KEY>/features'                     the project's living feature documents (DOC-1)
  *   '<KEY>/features/<name>'              a feature document, with its Changes (DOC-1)
  *   '<KEY>/design/components/<Name>'     a component or model of the registry (DOC-3)
+ *   '<KEY>/database/<id>'                an imported database (DBR-1.2), one of its versions with `?version=…`, and one of
+ *                                        its files with `?file=…&commit=…#L5-L9`: in the query and not in the path, as
+ *                                        an address that ends in `.sql` is answered with a file of the web app's build
  *   '<KEY>/items'                        the project's work items (SPC-10; SPC-11 puts its table on the same route)
  *   '<KEY>/items/board', '…/roadmap'      the same items on SPC-11's board and roadmap
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10)
@@ -117,6 +120,8 @@ export type SpecsRoute =
   | { page: 'features'; key: string }
   | { page: 'feature'; key: string; name: string }
   | { page: 'designComponent'; key: string; name: string }
+  /** DBR-1.2: an imported database, by its id (a UUID). */
+  | { page: 'databaseImport'; key: string; importId: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -267,6 +272,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'designDoc', key, name: third }
   }
+  if (second === 'database') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'databaseImport', key, importId: third.toLowerCase() } : NOT_FOUND
   if (second === 'skills') {
     if (third === undefined) return { page: 'skills', key }
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
@@ -399,6 +405,18 @@ export function projectPath(orgSlug: string, key: string): string {
 
 export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsTab): string {
   return `${projectPath(orgSlug, key)}/settings/${tab}`
+}
+
+/** DBR-1.2: an imported database, at one of its versions when given. */
+export function databaseImportPath(orgSlug: string, key: string, importId: string, version?: number): string {
+  return `${projectPath(orgSlug, key)}/database/${enc(importId)}${version ? `?version=${version}` : ''}`
+}
+
+/** DBR-1.2: a file of an imported database, as the platform's links have it: at a commit (the newest version without one), with lines marked, or as what changed since `before`. */
+export function databaseFilePath(orgSlug: string, key: string, importId: string, path: string, at: { commit?: string | null; before?: string | null; lines?: { from: number; to: number } | null } = {}): string {
+  const query = new URLSearchParams({ file: path, ...(at.commit ? { commit: at.commit } : {}), ...(at.before ? { before: at.before } : {}) })
+  const lines = at.lines ? `#L${at.lines.from}${at.lines.to > at.lines.from ? `-L${at.lines.to}` : ''}` : ''
+  return `${databaseImportPath(orgSlug, key, importId)}?${query}${lines}`
 }
 
 /** CIX-5: the folders of the project's repositories that are not counted, on the Repositories tab. */

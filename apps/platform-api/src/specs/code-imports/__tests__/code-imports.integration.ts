@@ -336,9 +336,11 @@ describe('the database against the repository', () => {
     const first = await compared(importId)
     expect(first.state).toBe('ready')
     const r = first.result!
-    expect(r.repositories).toMatchObject([{ fullName: ALPHA, routines: 2, note: null, url: `${gh.webUrl}/${ALPHA}` }])
+    expect(r.repositories).toMatchObject([{ fullName: ALPHA, routines: 2, note: null }])
     expect([r.same, r.different.total, r.onlyInDatabase.total, r.unreadable.total]).toEqual([1, 1, 2, 1])
     expect(r.different.items[0]).toMatchObject({ kind: 'procedure', schema: 'sales', name: 'close_day', path: 'sales/procedures/close_day.sql', other: { path: 'db/day.sql', line: 2 } })
+    const { url, line, endLine } = r.different.items[0]!.other
+    expect(url).toBe(`${gh.webUrl}/${ALPHA}/blob/${r.repositories[0]!.commitSha}/db/day.sql#L${line}-L${endLine}`)
     expect(r.onlyInDatabase.items.map((x) => [x.kind, x.name, x.detail])).toEqual([['trigger', 'no_weekend', 'orders'], ['procedure', 'send_orders', null]])
     expect(r.unreadable.items.map((x) => x.name)).toEqual(['sealed'])
 
@@ -433,7 +435,7 @@ describe('links into the database', () => {
     const cited = await w.t.db.withOrg(A, (tx) =>
       resolveCitations(tx, { userId: P.viewer.userId, projectId }, [{ kind: 'code', marker: '[code:x]', repository: name, path: 'sales/triggers/no_weekend.sql', line: 2 }] as never, { commits: new Map([[name, commit]]) }),
     )
-    expect(cited.citations).toMatchObject([{ kind: 'code', url: `${BASE}/o/${c.orgA.slug}/specs/${key}/database/${importId}/blob/${commit}/sales/triggers/no_weekend.sql#L2` }])
+    expect(cited.citations).toMatchObject([{ kind: 'code', url: `${BASE}/o/${c.orgA.slug}/specs/${key}/database/${importId}?file=sales%2Ftriggers%2Fno_weekend.sql&commit=${commit}#L2` }])
   })
 
   test('a rule that is only in a trigger has its lines as evidence; words that are not there are refused', async () => {
@@ -450,7 +452,7 @@ describe('links into the database', () => {
     const made = await source({})
     expect([made.status, made.body]).toMatchObject([
       201,
-      { kind: 'code', code: { repository: name, commit, state: 'checked', text: NO_WEEKEND, url: `${BASE}/o/${c.orgA.slug}/specs/${key}/database/${importId}/blob/${commit}/sales/triggers/no_weekend.sql#L1-L2` } },
+      { kind: 'code', code: { repository: name, commit, state: 'checked', text: NO_WEEKEND, url: `${BASE}/o/${c.orgA.slug}/specs/${key}/database/${importId}?file=sales%2Ftriggers%2Fno_weekend.sql&commit=${commit}#L1-L2` } },
     ])
     expect((await source({ lineFrom: 1, lineTo: 1 })).body.error).toMatchObject({ code: 'source_refused', details: { problem: 'lines_wrong' } })
     expect((await source({ quote: 'no order above 5000 euros is taken' })).body.error.details).toMatchObject({ problem: 'quote_not_found' })

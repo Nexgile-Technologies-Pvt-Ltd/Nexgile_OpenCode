@@ -21,6 +21,7 @@ import type { TreeFile } from '../design-docs/tree-cache.ts'
 import { knownBlob, TreeReadingError } from '../design-docs/tree-store.ts'
 import { blobUpTo, type GitHostClient, type RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
+import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import type { ComparedFile, CompareRequest, CompareResult } from './compare-worker.ts'
 import { getImport, readyVersion, routinesOfVersion } from './store.ts'
 
@@ -86,7 +87,7 @@ interface StoredResult {
   different: { total: number; items: RoutineComparison['different'] }
   onlyInDatabase: { total: number; items: RoutineComparison['onlyInDatabase'] }
   unreadable: { total: number; items: RoutineComparison['unreadable'] }
-  repositories: Array<Omit<ComparedRepository, 'url'> & { gitRepositoryId: string }>
+  repositories: Array<ComparedRepository & { gitRepositoryId: string }>
 }
 
 export async function readComparison(tx: OrgTx, importId: string): Promise<CodeComparison> {
@@ -95,10 +96,10 @@ export async function readComparison(tx: OrgTx, importId: string): Promise<CodeC
   if (!row) return { state: 'none', result: null }
   const r = row.result
   if (!r || row.version === null || !row.finishedAt) return { state: row.state, result: null }
-  const urls = new Map<string, string>()
-  for (const { id, url } of await tx.named('specs.code_imports.compared_urls')<{ id: string; url: string }>`
-    select id, html_url as url from repositories where org_id = ${tx.orgId} and removed_at is null and id = any(${`{${r.repositories.map((x) => x.gitRepositoryId).join(',')}}`}::uuid[])`)
-    urls.set(id, url)
+  const hosts = new Map<string, { provider: string; htmlUrl: string }>()
+  for (const { id, ...host } of await tx.named('specs.code_imports.compared_hosts')<{ id: string; provider: string; htmlUrl: string }>`
+    select id, provider, html_url as "htmlUrl" from repositories where org_id = ${tx.orgId} and removed_at is null and id = any(${`{${r.repositories.map((x) => x.gitRepositoryId).join(',')}}`}::uuid[])`)
+    hosts.set(id, host)
   const routine = <T extends { detail?: string }>(x: T) => ({ ...x, detail: x.detail ?? null })
   return {
     state: row.state,
@@ -108,11 +109,15 @@ export async function readComparison(tx: OrgTx, importId: string): Promise<CodeC
       same: r.same,
       different: {
         total: r.different.total,
-        items: r.different.items.map(({ other: { repository, ...place }, ...x }) => ({ ...routine(x), other: { repositoryId: r.repositories[repository]!.repositoryId, ...place } })),
+        items: r.different.items.map(({ other: { repository, ...place }, ...x }) => {
+          const { repositoryId, gitRepositoryId, commitSha } = r.repositories[repository]!
+          const host = hosts.get(gitRepositoryId) ?? { provider: null, htmlUrl: null }
+          return { ...routine(x), other: { repositoryId, ...place, url: codeLinesUrl(host, { path: place.path, lineFrom: place.line, lineTo: place.endLine, commit: commitSha }) } }
+        }),
       },
       onlyInDatabase: { total: r.onlyInDatabase.total, items: r.onlyInDatabase.items.map(routine) },
       unreadable: { total: r.unreadable.total, items: r.unreadable.items.map(routine) },
-      repositories: r.repositories.map(({ gitRepositoryId, ...x }) => ({ ...x, url: urls.get(gitRepositoryId) ?? null })),
+      repositories: r.repositories.map(({ gitRepositoryId: _, ...x }) => x),
     },
   }
 }
