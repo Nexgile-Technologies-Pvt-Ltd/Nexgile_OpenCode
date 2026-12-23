@@ -178,6 +178,18 @@ export const FLAGS = [
       'modules/git/bitbucket/connection.ts (requireBitbucket, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, modules/git/bitbucket/webhooks.ts (the bitbucket.webhook job), modules/git/push-look.ts, modules/git/token-credentials.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
   },
   {
+    key: 'cloud.git_relay',
+    description:
+      "Git servers inside customers' networks (RPO-9): while on for an organisation, its Owners and Admins connect a GitLab, a Bitbucket Data Center or another Git server that a relay of theirs names, and Specs and workspaces read, clone and push its repositories through the relay. Off by default, because it lets workspaces into a customer's network: it is turned on for one organisation at a time, after its steps on #1104, and needs specs.knowledge_relay and specs.knowledge_connections. Off: 403 feature_disabled for connecting, nothing is asked of the relay for Git, a workspace gets no address for these repositories and one that has it hears that it is turned off, and webhooks from the relay are refused. Connections stay in the list and can be removed.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    enforcedIn:
+      'relay/service.ts (requireGit), relay/git.ts (GitRelay: every request), relay/workspace-git.ts, modules/git/relay-connection.ts (requireGitRelay, through modules/git/connections.ts), and modules/git/token-credentials.ts, per organisation',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,

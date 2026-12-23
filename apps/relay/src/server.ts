@@ -7,7 +7,7 @@
  * the answer says what time it is, and the request is signed again with that.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { RELAY_HEADERS, RelayOrder, relaySignedText, type RelayAnswerBody, type RelayPairBody, type RelayPairResult, type RelayWorkBody } from '@nexgile/platform-client/schemas/relay'
+import { RELAY_HEADERS, RelayOrder, RelayPartResult, relaySignedText, type RelayAnswerBody, type RelayEndBody, type RelayEventBody, type RelayPairBody, type RelayPairResult, type RelayWorkBody } from '@nexgile/platform-client/schemas/relay'
 import { z } from 'zod'
 import { signedWith, type Identity } from './identity.ts'
 
@@ -16,6 +16,9 @@ const PAIR_MS = 30_000
 const WORK_MS = 60_000
 const ANSWER_MS = 120_000
 const FILE_MS = 10 * 60_000
+/** A part waits up to 20 seconds for whoever reads. */
+const PART_MS = 90_000
+const EVENT_MS = 30_000
 
 /**
  * This program can be a year older than Nexgile. So what an answer has besides these is left out, and an order that is not wholly
@@ -24,6 +27,7 @@ const FILE_MS = 10 * 60_000
 const Paired = z.object({ relayId: z.uuid(), name: z.string() })
 const Work = z.object({ orders: z.array(z.unknown()).max(100), endsAt: z.string().nullable() })
 const Named = z.object({ id: z.uuid() })
+const Part = z.object({ state: RelayPartResult.shape.state })
 
 /** A yes without what Nexgile says is a page of something between, such as a proxy, and no answer of Nexgile's. */
 async function readAs<T extends z.ZodType>(shape: T, res: Response): Promise<z.output<T>> {
@@ -31,6 +35,9 @@ async function readAs<T extends z.ZodType>(shape: T, res: Response): Promise<z.o
   if (!read.success) throw new Refused(res.status, 'unknown', null, null, null)
   return read.data
 }
+
+/** What a relay without a Git server leaves out is as it was before there were any. */
+export type RelayWorkInput = z.input<typeof RelayWorkBody>
 
 export interface GivenWork {
   orders: RelayOrder[]
@@ -80,7 +87,7 @@ export class Server {
     return readAs(Paired, res)
   }
 
-  async work(me: Identity, body: RelayWorkBody, signal: AbortSignal): Promise<GivenWork> {
+  async work(me: Identity, body: RelayWorkInput, signal: AbortSignal): Promise<GivenWork> {
     const text = JSON.stringify(body)
     const res = await this.signed(me, 'POST', '/api/v1/relay/work', 'application/json', text, digestOf(text), AbortSignal.any([signal, AbortSignal.timeout(WORK_MS)]))
     const { orders: given, endsAt } = await readAs(Work, res)
@@ -103,7 +110,30 @@ export class Server {
     await this.signed(me, 'PUT', `/api/v1/relay/orders/${orderId}/file`, 'application/octet-stream', file.body, file.digest, AbortSignal.timeout(FILE_MS))
   }
 
-  private async signed(me: Identity, method: string, path: string, contentType: string, body: string | Blob, digest: string, signal: AbortSignal): Promise<Response> {
+  /** RPO-9: what a request to a Git server sends along, when that is long. */
+  async gitBody(me: Identity, orderId: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    const res = await this.signed(me, 'GET', `/api/v1/relay/orders/${orderId}/body`, 'application/octet-stream', null, digestOf(''), AbortSignal.any([signal, AbortSignal.timeout(FILE_MS)]))
+    return res.body ?? new Blob([]).stream()
+  }
+
+  /** RPO-9: a part of a Git server's long answer. */
+  async gitPart(me: Identity, orderId: string, part: number, bytes: Uint8Array, signal: AbortSignal): Promise<RelayPartResult['state']> {
+    const res = await this.signed(me, 'PUT', `/api/v1/relay/orders/${orderId}/parts/${part}`, 'application/octet-stream', bytes, digestOf(bytes), AbortSignal.any([signal, AbortSignal.timeout(PART_MS)]))
+    return (await readAs(Part, res)).state
+  }
+
+  async gitEnd(me: Identity, orderId: string, body: RelayEndBody): Promise<void> {
+    const text = JSON.stringify(body)
+    await this.signed(me, 'POST', `/api/v1/relay/orders/${orderId}/end`, 'application/json', text, digestOf(text), AbortSignal.timeout(EVENT_MS))
+  }
+
+  /** RPO-9: what a Git server's webhook said. */
+  async event(me: Identity, body: RelayEventBody): Promise<void> {
+    const text = JSON.stringify(body)
+    await this.signed(me, 'POST', '/api/v1/relay/events', 'application/json', text, digestOf(text), AbortSignal.timeout(EVENT_MS))
+  }
+
+  private async signed(me: Identity, method: string, path: string, contentType: string, body: string | Blob | Uint8Array | null, digest: string, signal: AbortSignal): Promise<Response> {
     const once = () => {
       const time = String((this.opts.now ?? Date.now)() + this.behindMs)
       const nonce = randomBytes(18).toString('base64url')
@@ -120,7 +150,7 @@ export class Server {
     }
   }
 
-  private async send(method: string, path: string, headers: Record<string, string>, body: string | Blob, signal: AbortSignal): Promise<Response> {
+  private async send(method: string, path: string, headers: Record<string, string>, body: string | Blob | Uint8Array | null, signal: AbortSignal): Promise<Response> {
     const { proxy, ca } = this.opts
     // a redirect is no answer of Nexgile's: a sign-in page of the network, or the wrong address
     const res = await (this.opts.fetch ?? fetch)(`${this.origin}${path}`, { method, headers, body, signal, redirect: 'manual', ...(proxy ? { proxy } : {}), ...(ca ? { tls: { ca } } : {}) } as RequestInit)

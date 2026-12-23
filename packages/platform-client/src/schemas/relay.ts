@@ -6,14 +6,23 @@
  * POST /api/v1/relay/work                     relay.work     what it reads and what it is busy with; answers with orders, after 25 s with none
  * POST /api/v1/relay/orders/:orderId/answer   relay.answer   what came of an order
  * PUT  /api/v1/relay/orders/:orderId/file     relay.file     the bytes of an original, before the answer of its order
+ * GET  /api/v1/relay/orders/:orderId/body     relay.body     what a request to a Git server sends along, when it is long (RPO-9)
+ * PUT  /api/v1/relay/orders/:orderId/parts/:part  relay.part a part of a Git server's long answer, while it comes
+ * POST /api/v1/relay/orders/:orderId/end      relay.end      the last part was sent, or the answer broke off
+ * POST /api/v1/relay/events                   relay.event    what a Git server's webhook said, inside the network
  *
  * **Every request but the first is signed** (`RELAY_HEADERS`): Ed25519 over `relaySignedText`, which has the method, the path,
  * the time, a word that is used once and the SHA-256 of the body. A recorded request cannot be sent again or changed, and what
  * someone reads in it does not let them make another.
  *
- * **An order is one of three** (`RelayOrder`): list, read one original, read who may open some. It names a source by the
- * relay's own word for it, never an address, so nobody here can send the relay anywhere. The relay's file says where the
+ * **An order for documents is one of three** (`RelayOrder`): list, read one original, read who may open some. It names a source
+ * by the relay's own word for it, never an address, so nobody here can send the relay anywhere. The relay's file says where the
  * source is and which hosts it may call at all.
+ *
+ * **An order for a Git server** (RPO-9, #983) is one of two: which repositories there are, and one request of Git or of the
+ * server's REST API, named by its path below the server's address. The relay lets through what
+ * `apps/platform-api/src/relay/git-requests.ts` names, for the repositories that its file lists, and adds the credential, which
+ * nobody else has.
  *
  * What the relay says of a source has no address in it, unless its file allows links (`links`).
  *
@@ -25,7 +34,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 
 /** The version of the relay in this repository. */
-export const RELAY_VERSION = '1.0.0'
+export const RELAY_VERSION = '1.1.0'
 
 export const RELAY_LIMITS = {
   /** Sources of one relay. */
@@ -46,6 +55,24 @@ export const RELAY_LIMITS = {
   itemsPerList: 1000,
   itemsPerReaders: 200,
   markerChars: 8000,
+  /** RPO-9: Git servers of one relay, and the repositories of one of them. */
+  gitHosts: 20,
+  gitRepositories: 2000,
+  /** Requests to Git servers that a relay works on beside its other orders. */
+  gitAtOnce: 16,
+  /** What a request sends along, or is answered with, goes with the order or the answer up to this. */
+  gitInlineBytes: 256 * 1024,
+  /** What a request sends along at most: a push, or a file. */
+  gitBodyBytes: 480 * 1024 * 1024,
+  /** What a request of the REST API sends along at most, such as the files of an export: the relay reads all of it before it passes it on. */
+  gitJsonBytes: 64 * 1024 * 1024,
+  /** An answer that is no pack: the list of a repository's branches, or of the REST API. Whoever asked keeps it in memory. A pack has no limit. */
+  gitListBytes: 100 * 1024 * 1024,
+  /** One part of a longer answer, and how many of them are on their way at the same time. */
+  gitPartBytes: 2 * 1024 * 1024,
+  gitPartsAhead: 4,
+  gitPathChars: 4000,
+  eventBytes: 256 * 1024,
 } as const
 
 export const RELAY_HEADERS = { relay: 'x-relay-id', time: 'x-relay-time', nonce: 'x-relay-nonce', digest: 'x-relay-digest', signature: 'x-relay-signature' } as const
@@ -76,6 +103,25 @@ export const RelaySource = z.strictObject({
 })
 export type RelaySource = z.infer<typeof RelaySource>
 
+/** RPO-9: the Git servers that a relay can pass requests to; `generic`: one that has Git over HTTPS and no REST API that is known here. */
+export const RELAY_GIT_KINDS = ['gitlab', 'bitbucket', 'generic'] as const
+export type RelayGitKind = (typeof RELAY_GIT_KINDS)[number]
+
+export const RelayGitHost = z.strictObject({
+  ref: RelaySourceRef,
+  kind: z.enum(RELAY_GIT_KINDS),
+  name: z.string().min(1).max(RELAY_LIMITS.nameChars),
+  /** Its address inside the network. People there open its pages with it, and Git in a workspace knows the repositories by it. */
+  address: z.url({ protocol: /^https$/ }).max(500),
+  /** Why it cannot be used now: `unreachable`, `address_unknown`, `credential_refused`, `host_not_listed` or `wrong_answer`; null: it can. */
+  problem: Word.nullable(),
+  /** The relay takes this server's webhooks. */
+  webhooks: z.boolean(),
+  /** Another one when the repositories that the relay's file lists for this server are others, so that they are read again at once. */
+  list: z.string().regex(/^[0-9a-f]{16}$/),
+})
+export type RelayGitHost = z.infer<typeof RelayGitHost>
+
 // ── pairing ──────────────────────────────────────────────────────────────────
 
 export const RelayPairBody = z.strictObject({
@@ -94,6 +140,15 @@ const ExternalId = z.string().min(1).max(500)
 const Known = z.strictObject({ externalId: ExternalId, attachedTo: ExternalId.nullable() })
 const GroupAsked = z.strictObject({ externalId: ExternalId, name: z.string().max(500).nullable() })
 
+/** A name of a header, and what it says. `RELAY_GIT_HEADERS` says which there are. */
+const HeaderFields = z.record(z.string().max(40).regex(/^[a-z][a-z0-9-]*$/), z.string().max(8000))
+/** RPO-9: the headers that go to a Git server and that come back, in small letters. No other one is passed on, in either direction. */
+export const RELAY_GIT_HEADERS = {
+  request: ['accept', 'content-type', 'content-encoding', 'git-protocol', 'user-agent', 'x-atlassian-token'],
+  answer: ['content-type', 'cache-control', 'etag', 'last-modified', 'link', 'retry-after', 'x-ausername', 'x-gitlab-blob-id', 'x-gitlab-size', 'x-next-page', 'x-page', 'x-per-page', 'x-prev-page', 'x-total', 'x-total-pages', 'ratelimit-limit', 'ratelimit-remaining', 'ratelimit-reset', 'x-ratelimit-limit', 'x-ratelimit-remaining'],
+} as const
+const Base64 = z.string().max(Math.ceil(RELAY_LIMITS.gitInlineBytes / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/)
+
 /** The whole of what a relay can be asked to do. */
 export const RelayOrder = z.discriminatedUnion('do', [
   /** A page of what is there. `marker`: where to go on, as the relay said it; `runId`: the same for all pages of one list. */
@@ -109,6 +164,19 @@ export const RelayOrder = z.discriminatedUnion('do', [
     groups: z.array(GroupAsked).max(RELAY_LIMITS.itemsPerReaders),
     wide: z.boolean(),
   }),
+  /** RPO-9: the repositories of a Git server that the relay's file lists. */
+  z.strictObject({ do: z.literal('git_repositories'), id: Id, source: RelaySourceRef }),
+  /** RPO-9: one request to a Git server. `path`: below its address, with the query. It is given once: a push must not be done twice. */
+  z.strictObject({
+    do: z.literal('git'),
+    id: Id,
+    source: RelaySourceRef,
+    method: z.enum(['GET', 'HEAD', 'POST', 'PUT']),
+    path: z.string().max(RELAY_LIMITS.gitPathChars).regex(/^\/[\x21-\x7e]*$/),
+    headers: HeaderFields,
+    /** `bytes`: it is longer, and the relay asks for it (`relay.body`). */
+    body: z.union([z.strictObject({ inline: Base64 }), z.strictObject({ bytes: z.number().int().min(1).max(RELAY_LIMITS.gitBodyBytes) })]).nullable(),
+  }),
 ])
 export type RelayOrder = z.infer<typeof RelayOrder>
 
@@ -116,13 +184,18 @@ export const RelayWorkBody = z.strictObject({
   version: Version,
   sources: z.array(RelaySource).max(RELAY_LIMITS.sources),
   /** The orders it works on, which nobody else gets then. */
-  busy: z.array(Id).max(RELAY_LIMITS.atOnce),
+  busy: z.array(Id).max(RELAY_LIMITS.atOnce + RELAY_LIMITS.gitAtOnce),
   /** How many more it takes. */
   free: z.number().int().min(0).max(RELAY_LIMITS.atOnce),
+  /** RPO-9: its Git servers, and how many more requests to them it takes. A relay before 1.1.0 has none. */
+  git: z.array(RelayGitHost).max(RELAY_LIMITS.gitHosts).default([]),
+  freeGit: z.number().int().min(0).max(RELAY_LIMITS.gitAtOnce).default(0),
+  /** RPO-9: whether the request stays open until there is work. One that has no room for orders of one kind asks again soon. */
+  wait: z.boolean().default(true),
 })
 export type RelayWorkBody = z.infer<typeof RelayWorkBody>
 export const RelayWorkResult = z.strictObject({
-  orders: z.array(RelayOrder).max(RELAY_LIMITS.atOnce),
+  orders: z.array(RelayOrder).max(RELAY_LIMITS.atOnce + RELAY_LIMITS.gitAtOnce),
   /** The newest version there is. */
   newest: Version,
   /** When the relay's own stops being served; null: nothing says so yet. */
@@ -187,16 +260,67 @@ export const RelayReaders = z.strictObject({
 })
 export type RelayReaders = z.infer<typeof RelayReaders>
 
+/** RPO-9: a repository that the relay's file lists, as its Git server knows it. */
+export const RelayRepository = z.strictObject({
+  /** The server's own id; of a server without a REST API its path. */
+  externalId: z.string().min(1).max(200),
+  /** `group/sub/project`, `PROJECT/repository`, or the path. */
+  fullName: z.string().min(1).max(512),
+  /** Below the server's address: where Git finds it, and its page. */
+  clonePath: z.string().max(1000).regex(/^\/[\x21-\x7e]+$/),
+  webPath: z.string().max(1000).regex(/^\/[\x21-\x7e]*$/),
+  defaultBranch: z.string().max(255).nullable(),
+  private: z.boolean(),
+  archived: z.boolean(),
+  pushedAt: Timestamp.nullable(),
+  /** The relay's file lets pushes, comments and merge requests through. */
+  push: z.boolean(),
+})
+export type RelayRepository = z.infer<typeof RelayRepository>
+export const RelayRepositories = z.strictObject({
+  repositories: z.array(RelayRepository).max(RELAY_LIMITS.gitRepositories),
+  /** There are more than fit. */
+  more: z.boolean(),
+  /** The name that the server has for whose credential it is; null: nobody's, or it does not say. */
+  account: z.string().max(200).nullable(),
+})
+export type RelayRepositories = z.infer<typeof RelayRepositories>
+
+/** RPO-9: what a Git server answered. `body` null: it is longer and comes in parts (`relay.part`), after this. */
+export const RelayGitAnswer = z.strictObject({ status: z.number().int().min(200).max(599), headers: HeaderFields, body: Base64.nullable() })
+export type RelayGitAnswer = z.infer<typeof RelayGitAnswer>
+
 /**
  * `failed`: a word of `ConnectorErrorCode`, or of `RELAY_REFUSALS` when the relay did not do it at all. `retryAfter`: the
  * source's own, seconds or a date.
  */
 export const RelayFailed = z.strictObject({ failed: Word, retryAfter: z.string().max(40).nullable().optional() })
-export const RelayAnswerBody = z.union([RelayFailed, z.strictObject({ listed: RelayListed }), z.strictObject({ read: RelayRead }), z.strictObject({ readers: RelayReaders })])
+export const RelayAnswerBody = z.union([RelayFailed, z.strictObject({ listed: RelayListed }), z.strictObject({ read: RelayRead }), z.strictObject({ readers: RelayReaders }), z.strictObject({ repositories: RelayRepositories }), z.strictObject({ git: RelayGitAnswer })])
 export type RelayAnswerBody = z.infer<typeof RelayAnswerBody>
 
-/** Orders the relay turns down by its own file: no source has this name, or its address is on a host that the file does not list. */
-export const RELAY_REFUSALS = ['source_not_listed', 'host_not_listed'] as const
+/** RPO-9: how a longer answer ended. `failed`: it broke off, and what came before is not the whole. */
+export const RelayEndBody = z.strictObject({ parts: z.number().int().min(0).max(1_000_000), failed: Word.nullable() })
+export type RelayEndBody = z.infer<typeof RelayEndBody>
+/** `full`: whoever reads it has not read enough of the parts before; the relay sends this one again. */
+export const RelayPartResult = z.strictObject({ state: z.enum(['taken', 'full']) })
+export type RelayPartResult = z.infer<typeof RelayPartResult>
+
+/** RPO-9: an event of a Git server's webhook, without what nobody here reads (`apps/platform-api/src/relay/git-events.ts`). */
+export const RelayEventBody = z.strictObject({
+  source: RelaySourceRef,
+  /** The server's id of the request: the same when it is sent again. */
+  id: z.string().max(60).regex(/^[0-9A-Za-z_.:-]{1,60}$/),
+  event: z.string().max(64).regex(/^[A-Za-z][A-Za-z0-9_:. -]{0,63}$/),
+  content: z.record(z.string(), z.unknown()),
+})
+export type RelayEventBody = z.infer<typeof RelayEventBody>
+
+/**
+ * Orders the relay turns down by its own file: no source has this name, or its address is on a host that the file does not
+ * list. RPO-9: the repository is not one that the file lists, nothing may be pushed to it, or the request is none of those that a
+ * relay passes on at all.
+ */
+export const RELAY_REFUSALS = ['source_not_listed', 'host_not_listed', 'repository_not_listed', 'push_not_allowed', 'request_not_allowed'] as const
 export type RelayRefusal = (typeof RELAY_REFUSALS)[number]
 
 /** Why a signed request is refused (401 `unauthenticated`, `details.reason`); `clock`: `details.time` is ours, in milliseconds. */
@@ -246,6 +370,47 @@ export const RELAY_ROUTES = {
     response: Done,
     rawBody: { contentTypes: ['application/octet-stream'], timeoutSeconds: 600 },
     maxBodyBytes: RELAY_LIMITS.fileBytes,
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'relay.body': defineRoute({
+    id: 'relay.body',
+    method: 'GET',
+    path: '/api/v1/relay/orders/:orderId/body',
+    params: z.strictObject({ orderId: Id }),
+    response: { kind: 'stream', contentTypes: ['application/octet-stream'] },
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'relay.part': defineRoute({
+    id: 'relay.part',
+    method: 'PUT',
+    path: '/api/v1/relay/orders/:orderId/parts/:part',
+    params: z.strictObject({ orderId: Id, part: z.coerce.number().int().min(0).max(1_000_000) }),
+    response: RelayPartResult,
+    rawBody: { contentTypes: ['application/octet-stream'], timeoutSeconds: 120 },
+    maxBodyBytes: RELAY_LIMITS.gitPartBytes,
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'relay.end': defineRoute({
+    id: 'relay.end',
+    method: 'POST',
+    path: '/api/v1/relay/orders/:orderId/end',
+    params: z.strictObject({ orderId: Id }),
+    response: Done,
+    rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 },
+    maxBodyBytes: 4096,
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'relay.event': defineRoute({
+    id: 'relay.event',
+    method: 'POST',
+    path: '/api/v1/relay/events',
+    response: Done,
+    rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 },
+    maxBodyBytes: RELAY_LIMITS.eventBytes,
     auth: 'webhook',
     scope: 'none',
   }),

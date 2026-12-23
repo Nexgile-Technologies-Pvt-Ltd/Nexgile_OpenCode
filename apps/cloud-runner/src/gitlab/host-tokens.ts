@@ -14,7 +14,8 @@
  *   Bitbucket's (RPO-4) are `workspace/repository`, below the connection's workspace, or on a server of one's own
  *   `PROJECT/repository`, which its clone addresses write as `scm/<project>/<repository>` after the server's sub-path
  *   (`@nexgile/shared/threads/bitbucket`), all compared case-insensitively.
- * - Two connections on one host (two project tokens) are told apart by their repositories.
+ * - Two connections on one host (two project tokens) are told apart by their repositories, and two servers behind relays
+ *   (RPO-9), which the platform stands for at one host of its own, by their sub-paths: `/api/v1/git-relay/<connection>`.
  * - Read again when the last answer is older than 15 minutes, when a token expires within 5 minutes, when the
  *   connected list names a repository no entry covers, or after `invalidate()` (a clone or push the host refused): a
  *   token replaced in PLT-06 reaches the runner without a restart. One request at a time; on failure the entries still
@@ -51,6 +52,8 @@ export interface HostToken {
   pathPrefix: string
   /** The connection's URL without a trailing slash (`https://gitlab.com`, `https://git.example.com/gitlab`). */
   webBase: string
+  /** The address that people use for the server: `webBase`, or its own inside a network that only a relay reaches (RPO-9). */
+  webUrl: string
   /**
    * The REST API: GitLab's `<webBase>/api/v4`, Azure DevOps' `webBase`, which names its organisation, Bitbucket's own host
    * for Cloud or a path of the server; null for a generic server.
@@ -135,6 +138,7 @@ export function hostTokenOf(c: GitTokenCredential, allowHttp: boolean): HostToke
     protocol,
     pathPrefix: prefix,
     webBase,
+    webUrl: c.webUrl?.replace(/\/+$/, '') ?? webBase,
     apiBase: apiBaseOf(c.provider, base.host.toLowerCase(), webBase),
     username: c.username,
     token: c.token,
@@ -260,12 +264,13 @@ export class GitHostTokens {
 
   /**
    * Whether a connected repository can be cloned or fetched now: its connection's entry (after a refresh when due),
-   * or why not, with the text the checkout status shows.
+   * or why not, with the text the checkout status shows. `cloneUrl` tells two servers at one host apart.
    */
-  async forRepository(host: string, fullName: string): Promise<{ ok: true; entry: HostToken } | { ok: false; code: 'auth_failed' | 'platform_unavailable' | 'not_connected'; message: string }> {
+  async forRepository(host: string, fullName: string, cloneUrl?: string): Promise<{ ok: true; entry: HostToken } | { ok: false; code: 'auth_failed' | 'platform_unavailable' | 'not_connected'; message: string }> {
     const h = host.toLowerCase()
     await this.refreshIfDue()
-    const entry = this.entries.find(e => e.host === h && e.repositories.some(r => sameName(e.provider, r, fullName)))
+    const named = this.entries.filter(e => e.host === h && e.repositories.some(r => sameName(e.provider, r, fullName)))
+    const entry = named.find(e => cloneUrl?.startsWith(`${e.webBase}/`)) ?? named[0]
     if (entry) {
       if (entry.expiresAt !== null && entry.expiresAt <= this.now()) return { ok: false, code: 'auth_failed', message: `The access token of the Git connection to ${entry.host} has expired: an owner or admin must replace it.` }
       return { ok: true, entry }
@@ -325,7 +330,7 @@ export class GitHostTokens {
   }
 
   private hostKey(entries: readonly HostToken[]): string {
-    return [...new Set(entries.map(e => `${e.provider} ${e.webBase}`))].sort().join('\n')
+    return [...new Set(entries.map(e => `${e.provider} ${e.webBase} ${e.webUrl}`))].sort().join('\n')
   }
 
   private async refresh(): Promise<void> {

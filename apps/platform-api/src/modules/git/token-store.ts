@@ -4,11 +4,14 @@
  * certificate with the key) is encrypted with the organisation's data key (PLT-09; label `git-token`, the installation id
  * as the row id) and decrypted only by `tokenOf`, to validate, list and hand to a runner. Nothing here returns it in
  * any other way.
+ *
+ * A connection whose server is behind a relay (RPO-9, `relay-connection.ts`) has no credential here: `relay` says how it is reached.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { EncryptForOrg, DecryptForOrg } from '../../notifications/email-data.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { StoredSignIn } from './azure-devops/entra.ts'
+import type { RelayedCredential } from './relay-connection.ts'
 
 export const TOKEN_LABEL = 'git-token'
 
@@ -43,6 +46,8 @@ export interface CredentialRow extends StoredSignIn {
   rotatedAt: Date | null
   webhook: boolean
   createdAt: Date
+  /** RPO-9: the server is reached through this relay; null: from here. */
+  relay: RelayedCredential | null
 }
 
 interface DbRow {
@@ -65,6 +70,9 @@ interface DbRow {
   sign_in: StoredSignIn['signIn']
   tenant: string | null
   client_id: string | null
+  relay_source: string | null
+  relay_connection_id: string | null
+  relay: { kind: RelayedCredential['kind']; name: string | null; lastSeenAt: string | null; host: { problem: string | null; webhooks: boolean } | null } | null
 }
 
 const toRow = (r: DbRow): CredentialRow => ({
@@ -87,11 +95,25 @@ const toRow = (r: DbRow): CredentialRow => ({
   signIn: r.sign_in,
   tenant: r.tenant,
   clientId: r.client_id,
+  relay: r.relay_source === null ? null : {
+    connectionId: r.relay_connection_id,
+    source: r.relay_source,
+    kind: r.relay!.kind,
+    name: r.relay!.name,
+    lastSeenAt: r.relay!.lastSeenAt === null ? null : new Date(r.relay!.lastSeenAt),
+    isNamed: r.relay!.host !== null,
+    problem: r.relay!.host?.problem ?? null,
+    webhooks: r.relay!.host?.webhooks ?? false,
+  },
 })
 
 const columns = (tx: OrgTx) =>
   tx.fragment`installation_id, org_id, base_url, host, username, label, scopes, can_push, target_id, token_expires_at, state, validated_at, last_error, rotated_at,
-    (webhook_secret_hash is not null or webhook_signing_key_encrypted is not null) as webhook, created_at, sign_in, tenant, client_id`
+    (webhook_secret_hash is not null or webhook_signing_key_encrypted is not null) as webhook, created_at, sign_in, tenant, client_id, relay_source, relay_connection_id,
+    case when relay_source is not null then (
+      select jsonb_build_object('kind', i.provider, 'name', k.name, 'lastSeenAt', r.last_seen_at, 'host', (select h from jsonb_array_elements(r.git_hosts) h where h ->> 'ref' = relay_source limit 1))
+      from git_installations i left join relays r on r.org_id = git_token_credentials.org_id and r.connection_id = relay_connection_id left join knowledge_connections k on k.org_id = r.org_id and k.id = r.connection_id
+      where i.id = git_token_credentials.installation_id) end as relay`
 
 export async function encryptToken(tx: OrgTx, encrypt: EncryptForOrg, installationId: string, token: string): Promise<Uint8Array> {
   return packEncrypted(await encrypt(tx, { label: TOKEN_LABEL, id: installationId }, token))
@@ -111,6 +133,8 @@ export interface NewCredential {
   validatedAt: Date
   /** A token when left out. */
   signIn?: StoredSignIn
+  /** RPO-9: the server is behind this relay. */
+  relay?: { connectionId: string; source: string }
 }
 
 const TOKEN_SIGN_IN: StoredSignIn = { signIn: 'token', tenant: null, clientId: null }
@@ -118,9 +142,9 @@ const TOKEN_SIGN_IN: StoredSignIn = { signIn: 'token', tenant: null, clientId: n
 export async function insertCredential(tx: OrgTx, c: NewCredential): Promise<void> {
   const by = c.signIn ?? TOKEN_SIGN_IN
   await tx.named('git_tokens.insert')`
-    insert into git_token_credentials (installation_id, org_id, base_url, host, username, label, token_encrypted, scopes, can_push, target_id, token_expires_at, state, validated_at, created_at, sign_in, tenant, client_id)
+    insert into git_token_credentials (installation_id, org_id, base_url, host, username, label, token_encrypted, scopes, can_push, target_id, token_expires_at, state, validated_at, created_at, sign_in, tenant, client_id, relay_connection_id, relay_source)
     values (${c.installationId}, ${tx.orgId}, ${c.baseUrl}, ${c.host}, ${c.username}, ${c.label}, ${c.tokenEncrypted}, ${scopeArray(c.scopes)}::text[], ${c.canPush}, ${c.targetId},
-      ${c.tokenExpiresAt}, 'valid', ${c.validatedAt}, ${c.validatedAt}, ${by.signIn}, ${by.tenant}, ${by.clientId})`
+      ${c.tokenExpiresAt}, 'valid', ${c.validatedAt}, ${c.validatedAt}, ${by.signIn}, ${by.tenant}, ${by.clientId}, ${c.relay?.connectionId ?? null}, ${c.relay?.source ?? null})`
 }
 
 export async function credentialOf(tx: OrgTx, installationId: string, opts: { lock?: boolean } = {}): Promise<CredentialRow | null> {
@@ -161,6 +185,11 @@ export async function replaceToken(tx: OrgTx, installationId: string, v: Validat
       token_expires_at = ${v.tokenExpiresAt}, state = 'valid', validated_at = ${v.validatedAt}, last_error = null, rotated_at = ${v.validatedAt},
       sign_in = ${by.signIn}, tenant = ${by.tenant}, client_id = ${by.clientId}
     where installation_id = ${installationId}`
+}
+
+/** RPO-9: another relay reaches the server from now on. */
+export async function setRelay(tx: OrgTx, installationId: string, relay: { connectionId: string; source: string }): Promise<void> {
+  await tx.named('git_tokens.relay_set')`update git_token_credentials set relay_connection_id = ${relay.connectionId}, relay_source = ${relay.source} where installation_id = ${installationId} and relay_source is not null`
 }
 
 /** What a validation found: a good token (with what it can do), or the state and error it leaves. */

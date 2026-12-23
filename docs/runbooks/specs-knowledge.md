@@ -836,6 +836,10 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
 - **A relay is heard of and nothing is copied**: `select kind, state, tries, created_at from relay_orders where relay_id = '<id>'; rollback;`. A row
   that is `waiting` for minutes: the relay asks with no free hands, or the switch `specs.knowledge_relay` is off. One that is `taken` is given again after 90 seconds
   without a word. The log lines `relay.*` have ids and codes, and the relay's own log has the same words.
+- **Git through a relay does not work** (RPO-9, `cloud.git_relay`): Git prints the reason in the workspace, and the same words are on the repository's connection. `select
+  kind, state, tries, created_at from relay_orders where relay_id = '<id>' and kind like 'git%'; rollback;` as the organisation: a `git_write` that is `taken` is a push on its way
+  and is never given again. A clone that ends with "was cut" is started again by whoever wants it. Do not copy `relays.git_hosts` into a ticket: it has
+  addresses of the customer's network.
 - **401 of a relay** (`relay_requests_refused_total` by reason): `relay_unknown` is one whose connection was removed, or that another relay took the place of; the
   program asks again every 30 seconds until somebody stops it.
   `clock` mends itself. `signature_invalid` in number, or `replayed`, is somebody else: tell the security owner.

@@ -43,7 +43,7 @@ beforeAll(async () => {
   mia = bitbucket.user('mia', 'Mia Example')
   server = await serveSources([bitbucket], { now: () => now })
   PAGE = `${bitbucket.baseUrl}/projects/SHOP/repos/web`
-  entries = [{ provider: 'bitbucket', host: 'bitbucket.contoso.test', protocol: 'https', pathPrefix: 'git', webBase: bitbucket.baseUrl, apiBase: `${bitbucket.baseUrl}/rest`, username: 'x-token-auth', token: PERSON, authScheme: 'bearer', expiresAt: null, repositories: [FULL_NAME], scopes: null }]
+  entries = [{ provider: 'bitbucket', host: 'bitbucket.contoso.test', protocol: 'https', pathPrefix: 'git', webBase: bitbucket.baseUrl, webUrl: bitbucket.baseUrl, apiBase: `${bitbucket.baseUrl}/rest`, username: 'x-token-auth', token: PERSON, authScheme: 'bearer', expiresAt: null, repositories: [FULL_NAME], scopes: null }]
 })
 afterAll(async () => {
   await server?.stop()

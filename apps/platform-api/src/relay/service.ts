@@ -17,12 +17,15 @@
  * - **A relay says no** to an order for a source that its file does not have, or whose host the file does not list
  *   (`RELAY_REFUSALS`). That is written on the relay, for the page of the connection, and into the audit log.
  *
+ * **Orders for Git servers** (RPO-9) are taken and answered with the others, in places of their own; git.ts asks for them.
+ *
  * Nothing here can name an address: an order has the relay's own word for a source. The kill switch `specs.knowledge_relay` is
  * asked before anything else; off, a relay hears `feature_disabled` and comes back later, and no order is written.
  */
 import { createHash, randomBytes } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
 import {
+  RELAY_GIT_KINDS,
   RELAY_LIMITS,
   RELAY_REFUSALS,
   RELAY_SOURCE_KINDS,
@@ -32,6 +35,7 @@ import {
   type RelayListed,
   type RelayPairBody,
   type RelayPairResult,
+  type RelayPartResult,
   type RelayRead,
   type RelayRefusal,
   type RelayReaders,
@@ -49,19 +53,17 @@ import { textArray } from '../modules/oauth/clients.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Logger } from '../observability/logger.ts'
+import { GIT_RELAY_FLAG, GitRelay } from './git.ts'
+import { GitStreams, type Part } from './git-stream.ts'
+import { ANSWER_LABEL, LEASE_MS, ORDER_LABEL, ORDER_LIVES_MS, TRIES } from './order-rules.ts'
 import { digestOf, isPublicKey, signatureProblem, signedHeaders, type SignedHeaders } from './signatures.ts'
 import { RELAY_ANSWERS_CHANNEL, RELAY_ORDERS_CHANNEL, RelaySignals } from './signals.ts'
 import { foundOf, isSilent, relayOfConnection, type RelayRow } from './store.ts'
 import { isServed, standingOf } from './versions.ts'
 
 export const RELAY_FLAG = 'specs.knowledge_relay'
+export { GIT_RELAY_FLAG }
 
-/** A relay that says nothing of an order it took for this long does not work on it any more. */
-const LEASE_MS = 90_000
-/** One that ended the relay that took it, again and again, is not given to it for ever. */
-const TRIES = 3
-/** Whoever waits is gone by then. */
-const ORDER_LIVES_MS = 15 * 60_000
 /** A wait looks by itself this often, for a message that was lost. */
 const LOOK_MS = 1_000
 /** The same refusal again within this time is written once. */
@@ -69,12 +71,11 @@ const REFUSED_AGAIN_MS = 60 * 60_000
 /** A signed word cannot come again once its time is too old: the clocks differ by this much at most, in both directions. */
 const NONCE_LIVES_MS = 2 * RELAY_LIMITS.clockMs
 
-const ORDER_LABEL = 'relay-order'
-const ANSWER_LABEL = 'relay-answer'
 const CODE_LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
-export type RelayAsk = WithoutId<RelayOrder>
+/** An order for documents. Those for Git servers are git.ts's. */
+export type RelayAsk = WithoutId<Exclude<RelayOrder, { do: 'git' | 'git_repositories' }>>
 export interface RelayOriginal extends RelayRead {
   body: ReadableStream<Uint8Array>
 }
@@ -101,6 +102,10 @@ export interface RelayDeps {
   now(): number
   /** The kill switch `specs.knowledge_relay`, and `specs.knowledge_connections`. */
   enabled(orgId: string): boolean
+  /** RPO-9: the switch `cloud.git_relay`, which needs the one before it; off when left out. */
+  gitEnabled?(orgId: string): boolean
+  /** RPO-9: the relay says something else of its Git servers than before; these connections go to one of them. */
+  onGitServers?(tx: OrgTx, installationIds: readonly string[]): Promise<void>
   metrics?: { orders(kind: string, result: string): void; refusedRequests(reason: string): void; waitedSeconds(kind: string, seconds: number): void }
 }
 
@@ -155,9 +160,23 @@ interface TakenRow {
 
 export class RelayService implements RelayPort {
   private readonly signals: RelaySignals
+  private readonly streams: GitStreams
+  /** RPO-9: requests to the Git servers of a relay. */
+  readonly git: GitRelay
 
   constructor(private readonly deps: RelayDeps) {
     this.signals = new RelaySignals(deps)
+    this.streams = new GitStreams({ ...deps, signals: this.signals })
+    this.git = new GitRelay({
+      ...deps,
+      signals: this.signals,
+      streams: this.streams,
+      enabled: (orgId) => this.isGitOn(orgId),
+      count: (kind, result, seconds) => {
+        deps.metrics?.orders(kind, result)
+        deps.metrics?.waitedSeconds(kind, seconds)
+      },
+    })
   }
 
   enabled(orgId: string): boolean {
@@ -166,6 +185,15 @@ export class RelayService implements RelayPort {
 
   close(): Promise<void> {
     return this.signals.close()
+  }
+
+  /** 403 while Git through relays is off for the organisation. */
+  requireGit(orgId: string): void {
+    if (!this.isGitOn(orgId)) throw new ApiError('feature_disabled', 'Git servers behind a relay are turned off for now.', { details: { flag: GIT_RELAY_FLAG } })
+  }
+
+  private isGitOn(orgId: string): boolean {
+    return this.deps.enabled(orgId) && this.deps.gitEnabled?.(orgId) === true
   }
 
   private requireOn(orgId: string): void {
@@ -300,21 +328,29 @@ export class RelayService implements RelayPort {
       async (tx) => {
         await tx.named('relay.seen')`
           update relays set last_seen_at = ${new Date(now())}, version = ${body.version}, sources = ${JSON.stringify(uniqueSources(body.sources))}::text::jsonb where org_id = ${tx.orgId} and id = ${me.relayId}`
+        await this.storeGitHosts(tx, me, body.git)
         if (body.busy.length > 0) {
           await tx.named('relay.still_busy')`
             update relay_orders set taken_until = ${new Date(now() + LEASE_MS)} where org_id = ${tx.orgId} and relay_id = ${me.relayId} and state = 'taken' and id = any(${textArray(body.busy)}::uuid[])`
         }
+        // RPO-9: a relay asks for work with one request at a time, so what it took and does not name is lost. Somebody waits for it now
+        await tx.named('relay.git_lost')`
+          update relay_orders set taken_until = ${new Date(now() - 1)} where org_id = ${tx.orgId} and relay_id = ${me.relayId} and state = 'taken' and kind like 'git%' and taken_until >= ${new Date(now())}
+            and not (id = any(${textArray(body.busy)}::uuid[]))`
         await tx.named('relay.old_nonces')`delete from relay_nonces where org_id = ${tx.orgId} and relay_id = ${me.relayId} and until < ${new Date(now())}`
         await this.tellConnection(tx, me.connectionId)
       },
       { name: 'relay.seen' },
     )
     const answer = (orders: RelayOrder[]): RelayWorkResult => ({ orders, newest: standing.newest, endsAt: standing.endsAt?.toISOString() ?? null })
-    if (body.free === 0 || me.isPaused || !isServed(standing, now())) return answer([])
-    const until = performance.now() + RELAY_LIMITS.waitMs
+    // a connection that is paused copies no documents; Git goes on
+    const free = me.isPaused ? 0 : body.free
+    const freeGit = this.isGitOn(me.orgId) ? body.freeGit : 0
+    if (free + freeGit === 0 || !isServed(standing, now())) return answer([])
+    const until = performance.now() + (body.wait ? RELAY_LIMITS.waitMs : 0)
     for (;;) {
       const woken = this.signals.next(me.relayId, Math.max(0, Math.min(LOOK_MS, until - performance.now())), signal)
-      const orders = await this.take(me, body.free).catch((err: unknown) => {
+      const orders = await this.take(me, free, freeGit).catch((err: unknown) => {
         woken.cancel()
         throw err
       })
@@ -326,17 +362,22 @@ export class RelayService implements RelayPort {
     }
   }
 
-  private async take(me: SignedIn, free: number): Promise<RelayOrder[]> {
+  private async take(me: SignedIn, free: number, freeGit: number): Promise<RelayOrder[]> {
     const { db, now, decryptForOrg } = this.deps
     return db.withOrg(
       me.orgId,
       async (tx) => {
         const at = new Date(now())
+        const open = tx.fragment`org_id = ${tx.orgId} and relay_id = ${me.relayId} and expires_at > ${at} and tries < ${TRIES}`
+        // what writes at a Git server is given once, and nothing is given again whose answer began
         const rows = await tx.named('relay.take')<TakenRow>`
-          with next as materialized (
-            select id from relay_orders where org_id = ${tx.orgId} and relay_id = ${me.relayId} and expires_at > ${at} and tries < ${TRIES} and (state = 'waiting' or (state = 'taken' and taken_until < ${at}))
-            order by created_at limit ${free} for update skip locked)
-          update relay_orders o set state = 'taken', tries = o.tries + 1, taken_until = ${new Date(now() + LEASE_MS)} from next where o.org_id = ${tx.orgId} and o.id = next.id
+          with documents as materialized (
+            select id from relay_orders where ${open} and kind not like 'git%' and (state = 'waiting' or (state = 'taken' and taken_until < ${at})) order by created_at limit ${free} for update skip locked),
+          git as materialized (
+            select id from relay_orders where ${open} and kind like 'git%' and (state = 'waiting' or (state = 'taken' and taken_until < ${at} and kind <> 'git_write' and answer_encrypted is null))
+            order by created_at limit ${freeGit} for update skip locked)
+          update relay_orders o set state = 'taken', tries = o.tries + 1, taken_until = ${new Date(now() + LEASE_MS)}
+          where o.org_id = ${tx.orgId} and o.id in (select id from documents union all select id from git)
           returning o.id, o.order_encrypted as "order"`
         const orders: RelayOrder[] = []
         for (const row of rows) {
@@ -389,6 +430,30 @@ export class RelayService implements RelayPort {
     return rows.length > 0
   }
 
+  // ── a Git server's long answer, and what is sent along (RPO-9) ──────────────
+
+  /** What a request to a Git server sends along, when that is long; 404 when nobody waits for it any more. */
+  async gitBody(me: SignedIn, orderId: string): Promise<ReadableStream<Uint8Array>> {
+    const objectId = await this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        const [row] = await tx.named('relay.git_body')<{ id: string | null }>`
+          select body_object_id as id from relay_orders where org_id = ${tx.orgId} and relay_id = ${me.relayId} and id = ${orderId} and state = 'taken' and expires_at > ${new Date(this.deps.now())}`
+        return row?.id ?? null
+      },
+      { name: 'relay.git_body' },
+    )
+    if (!objectId) throw new ApiError('not_found')
+    return this.deps.objects().read(me.orgId, objectId)
+  }
+
+  /** A part of a long answer, or its end; 404 when nobody waits for it any more. */
+  async gitPart(me: SignedIn, orderId: string, part: number, what: Part, signal: AbortSignal): Promise<RelayPartResult> {
+    const state = await this.streams.arrived(me, orderId, part, what, signal)
+    if (!state) throw new ApiError('not_found')
+    return { state }
+  }
+
   /** What came of an order; 404 when nobody waits for it any more. */
   async answer(me: SignedIn, orderId: string, body: RelayAnswerBody): Promise<void> {
     const { db, encryptForOrg } = this.deps
@@ -397,8 +462,10 @@ export class RelayService implements RelayPort {
       async (tx) => {
         if (!(await this.isTaken(tx, me, orderId))) throw new ApiError('not_found')
         const answer = packEncrypted(await encryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, JSON.stringify(body)))
+        // RPO-9: a long answer begins with this, and the relay goes on with it
+        const goesOn = 'git' in body && body.git.body === null
         const [row] = await tx.named('relay.answer')<{ order: Uint8Array }>`
-          update relay_orders set state = 'answered', answer_encrypted = ${answer}, taken_until = null where org_id = ${tx.orgId} and relay_id = ${me.relayId} and id = ${orderId} and state = 'taken'
+          update relay_orders set state = ${goesOn ? 'taken' : 'answered'}, answer_encrypted = ${answer}, taken_until = ${goesOn ? new Date(this.deps.now() + LEASE_MS) : null} where org_id = ${tx.orgId} and relay_id = ${me.relayId} and id = ${orderId} and state = 'taken'
           returning order_encrypted as "order"`
         if (!row) throw new ApiError('not_found')
         if ('failed' in body && isRefusal(body.failed)) await this.noteRefusal(tx, me, orderId, row.order, body.failed)
@@ -413,7 +480,7 @@ export class RelayService implements RelayPort {
     const order = RelayOrder.parse(JSON.parse(new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, unpackEncrypted(new Uint8Array(encrypted))))))
     const relay = await relayOfConnection(tx, me.connectionId, { lock: true })
     if (!relay) return
-    const known = relay.sources.find((s) => s.ref === order.source)
+    const known = order.do === 'git' || order.do === 'git_repositories' ? relay.gitHosts.find((h) => h.ref === order.source) : relay.sources.find((s) => s.ref === order.source)
     const source = known?.name ?? order.source
     const at = new Date(this.deps.now())
     const again = relay.refused && relay.refused.source === source && relay.refused.reason === reason && at.getTime() - Date.parse(relay.refused.at) < REFUSED_AGAIN_MS
@@ -426,11 +493,20 @@ export class RelayService implements RelayPort {
         actor: { type: 'system', id: 'relay' },
         target: { type: 'knowledge_connection', id: me.connectionId },
         outcome: 'failure',
-        details: { reason, order: order.do, system: RELAY_SOURCE_KINDS.find((k) => k === known?.kind) ?? null },
+        details: { reason, order: order.do, system: [...RELAY_SOURCE_KINDS, ...RELAY_GIT_KINDS].find((k) => k === known?.kind) ?? null },
       },
       tx,
     )
     this.deps.logger.info('A relay refused an order', { event: 'relay.order_refused', org_id: tx.orgId, connection_id: me.connectionId, reason, kind: order.do })
+  }
+
+  /** RPO-9: the Git servers it names, and what that means for the connections that go through it. */
+  private async storeGitHosts(tx: OrgTx, me: SignedIn, given: RelayWorkBody['git']): Promise<void> {
+    const hosts = JSON.stringify(uniqueSources(given))
+    const changed = await tx.named('relay.git_hosts')`update relays set git_hosts = ${hosts}::text::jsonb where org_id = ${tx.orgId} and id = ${me.relayId} and git_hosts <> ${hosts}::text::jsonb returning 1`
+    if (changed.length === 0) return
+    const connections = await tx.named('relay.git_connections')<{ id: string }>`select installation_id as id from git_token_credentials where org_id = ${tx.orgId} and relay_connection_id = ${me.connectionId}`
+    if (connections.length > 0) await this.deps.onGitServers?.(tx, connections.map((c) => c.id))
   }
 
   /** The connection says what its relay says, once it is something else than before. */
@@ -575,7 +651,7 @@ export class RelayService implements RelayPort {
 }
 
 /** Each word once: a file that names two sources alike has the first of them. */
-const uniqueSources = (sources: RelayWorkBody['sources']): RelayWorkBody['sources'] => [...new Map([...sources].reverse().map((s) => [s.ref, s])).values()].reverse()
+const uniqueSources = <T extends { ref: string }>(sources: readonly T[]): T[] => [...new Map([...sources].reverse().map((s) => [s.ref, s])).values()].reverse()
 
 /** Writes what the relay says of itself on its connection, when it is something else than there. Whether it was. */
 export async function storeRelayFound(tx: OrgTx, connectionId: string, relay: RelayRow, at: Date, logger: Logger): Promise<boolean> {

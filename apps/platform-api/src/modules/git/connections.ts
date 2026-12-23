@@ -16,11 +16,12 @@
  * - Azure DevOps: every repository of the organisation that the service principal can read (at most 2000, by project and
  *   name), push per repository (`azure-devops/`);
  * - Bitbucket: the repositories of the workspace or the project, or the one repository (at most 2000, the last changed
- *   first; `bitbucket/`).
+ *   first; `bitbucket/`);
+ * - a GitLab, a Bitbucket or a Git server behind a relay (RPO-9): what the relay's file lists, push per repository (`relay-connection.ts`).
  */
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
-import type { AzureDevOpsSignIn } from '@nexgile/platform-client'
+import type { AzureDevOpsSignIn, RelayGitHost } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -52,8 +53,11 @@ import {
   type FetchRules,
   type GitLabProject,
 } from './gitlab.ts'
+import type { GitRelayPort } from '../../relay/git.ts'
+import { relayOfConnection } from '../../relay/store.ts'
+import { readRelayedServer, relayedRepo, relayedToken, requireGitRelay, viaRelay, type RelayedServer } from './relay-connection.ts'
 import { fetchAdvertisement, probeRepository, SmartHttpError, type RepositoryProbe } from './smart-http.ts'
-import { credentialOf, encryptToken, insertCredential, replaceToken, tokenOf, type CredentialRow } from './token-store.ts'
+import { credentialOf, encryptToken, insertCredential, replaceToken, setRelay, tokenOf, type CredentialRow } from './token-store.ts'
 import { CLONE_URLS_MAX, normaliseBaseUrl, normaliseCloneUrl, repositoryNameOf, type NormalisedBase } from './url-normalise.ts'
 
 export const TOKEN_PROVIDERS = ['gitlab', 'generic', 'azure_devops', 'bitbucket'] as const
@@ -80,6 +84,8 @@ export interface GitTokenDeps {
   bitbucket: BitbucketShared
   /** The kill switch `cloud.bitbucket`; on when left out. */
   bitbucketEnabled?(orgId: string): boolean
+  /** RPO-9: the way to the Git servers inside customers' networks; none when left out. */
+  relay?: GitRelayPort
   /** Tests: the resolver and fetch of the fake hosts (`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` still applies). */
   fetchRules?: Pick<FetchRules, 'resolve' | 'fetch' | 'timeoutMs'>
   /** Each validation (`git_token_validations_total{provider,result}`). */
@@ -106,6 +112,7 @@ export function createGitTokenDeps(base: {
   now(): number
   azureEnabled?(orgId: string): boolean
   bitbucketEnabled?(orgId: string): boolean
+  relay?: GitRelayPort
 }): GitTokenDeps {
   let counters = validationCounters.get(base.registry)
   if (!counters) {
@@ -141,6 +148,7 @@ export function createGitTokenDeps(base: {
     onIssued: (provider) => issued.inc({ provider }),
     onWebhook: (result, provider = 'gitlab') => webhooks.inc({ provider, result }),
     ...(base.notifier ? { notifier: base.notifier } : {}),
+    ...(base.relay ? { relay: base.relay } : {}),
   }
 }
 
@@ -165,7 +173,10 @@ export interface ConnectionResult {
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 
-export function rulesOf(deps: GitTokenDeps): FetchRules {
+/** How the server of a connection is called: from here, or through the relay in its network (RPO-9). Without `at`: a new one, from here. */
+export function rulesOf(deps: GitTokenDeps, at?: { orgId: string; credential: Pick<CredentialRow, 'baseUrl' | 'relay'> }): FetchRules {
+  const relay = at?.credential.relay
+  if (at && relay) return { ...(deps.fetchRules?.timeoutMs ? { timeoutMs: deps.fetchRules.timeoutMs } : {}), via: viaRelay(deps.relay, at.orgId, { baseUrl: at.credential.baseUrl, relay }) }
   return { ...deps.fetchRules, allowAddresses: deps.config.gitHosts.allowPrivateAddresses }
 }
 
@@ -242,11 +253,12 @@ interface Checked {
   kind: 'project' | 'group' | 'server' | 'organization' | BitbucketPlace['kind']
   namespace: string
   targetId: number | null
-  validationPath: 'self' | 'fallback' | 'smart_http' | 'organization' | 'place'
+  validationPath: 'self' | 'fallback' | 'smart_http' | 'organization' | 'place' | 'relay'
   gitlabProjects?: { projects: GitLabProject[]; limitReached: boolean }
   generic?: Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>
   azure?: AzureOrganisationInfo
   bitbucket?: BitbucketPlaceInfo
+  relayed?: RelayedServer
   /** What is stored of it: the text to encrypt, and how it signs in when that is not a token. */
   secretText: string
   signIn?: StoredSignIn
@@ -377,16 +389,71 @@ export async function createConnection(
     }
     throw err
   }
-  const at = new Date(deps.now())
+  return storeConnection(deps, caller, { provider: body.provider, base, label, checked, installationId: Bun.randomUUIDv7() })
+}
+
+/** RPO-9: how long a person waits for the relay to list the repositories of a server. */
+const RELAY_LIST_MS = 60_000
+
+/** RPO-9: a Git server that a relay of the organisation names. One server of a relay is connected once. */
+export async function createRelayedConnection(deps: GitTokenDeps, caller: Caller, body: { connectionId: string; source: string; label: string }): Promise<ConnectionResult> {
+  requireGitRelay(deps.relay, caller.orgId)
+  const label = body.label.trim()
+  if (!label) throw inputRefused(new ConnectionInputError('label', 'label must not be blank', 'label_blank'))
+  const { host, checked } = await checkRelayed(deps, caller, body, 'create', null)
   const installationId = Bun.randomUUIDv7()
+  return storeConnection(deps, caller, { provider: host.kind, base: checked.base, label, checked: { ...checked, secretText: relayedToken(installationId) }, installationId, relay: { connectionId: body.connectionId, source: host.ref } })
+}
+
+const alreadyConnected = () => new ApiError('conflict', 'This Git server is connected through this relay already.', { details: { reason: 'already_connected' } })
+
+/** Whether another connection goes to this server through this relay. */
+async function relayedElsewhere(tx: OrgTx, relay: { connectionId: string; source: string }, installationId: string | null): Promise<boolean> {
+  const rows = await tx.named('git_tokens.relayed')`
+    select 1 from git_token_credentials where org_id = ${tx.orgId} and relay_connection_id = ${relay.connectionId} and relay_source = ${relay.source} and installation_id is distinct from ${installationId}::uuid`
+  return rows.length > 0
+}
+
+/** The server that the relay names, and its repositories, before anything is stored. */
+async function checkRelayed(deps: GitTokenDeps, caller: Caller, input: { connectionId: string; source: string }, operation: 'create' | 'rotate', installationId: string | null, same?: { provider: string; baseUrl: string }): Promise<{ host: RelayGitHost; checked: Checked }> {
+  const [relay, isTaken] = await deps.db.withOrg(caller.orgId, async (tx) => [await relayOfConnection(tx, input.connectionId), await relayedElsewhere(tx, input, installationId)] as const, { name: 'git_tokens.relay_read' })
+  const host = relay?.gitHosts.find((h) => h.ref === input.source)
+  if (isTaken) throw alreadyConnected()
+  try {
+    if (!relay) throw new ConnectionInputError('connectionId', 'there is no such relay', 'relay_unknown')
+    if (!host) throw new ConnectionInputError('source', "the relay's file names no such Git server", 'source_not_listed')
+    if (host.kind === 'bitbucket') requireBitbucket(deps, caller.orgId)
+    const relayed = await readRelayedServer(deps.relay!, caller.orgId, input.connectionId, host, AbortSignal.timeout(RELAY_LIST_MS))
+    if (same && (same.provider !== host.kind || same.baseUrl !== relayed.base.baseUrl)) throw new ConnectionInputError('source', "this is another server than the connection's", 'other_target')
+    if (relayed.repositories.length === 0) throw new ConnectionInputError('source', "the server has none of the repositories that the relay's file lists", 'no_repository')
+    deps.onValidation?.(host.kind, 'valid')
+    const { base, username, scopes, canPush } = relayed
+    return { host, checked: { base, username, scopes: [...scopes], canPush, tokenExpiresAt: null, kind: 'server', namespace: base.host, targetId: null, validationPath: 'relay', relayed, secretText: installationId === null ? '' : relayedToken(installationId) } }
+  } catch (err) {
+    if (!(err instanceof ConnectionInputError)) throw err
+    if (host) deps.onValidation?.(host.kind, 'unreachable')
+    await auditRefusal(deps, caller, host?.kind ?? 'generic', null, err.reason, operation, installationId)
+    throw new ApiError('validation_failed', 'The connection could not be validated.', { details: [{ path: err.path, message: err.message, reason: err.reason }] })
+  }
+}
+
+async function storeConnection(
+  deps: GitTokenDeps,
+  caller: Caller,
+  { provider, base, label, checked, installationId, relay }: { provider: TokenProvider; base: NormalisedBase; label: string; checked: Checked; installationId: string; relay?: { connectionId: string; source: string } },
+): Promise<ConnectionResult> {
+  const at = new Date(deps.now())
   const warnings = new Set<ConnectionWarning>()
   if (!checked.canPush) warnings.add('cannot_push')
   const repositoryIds = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
+      // two that connect the same server at once: the second waits here, and sees the first
+      if (relay && !(await relayOfConnection(tx, relay.connectionId, { lock: true }))) throw new ApiError('not_found')
+      if (relay && (await relayedElsewhere(tx, relay, null))) throw alreadyConnected()
       await tx.named('git_tokens.installation_insert')`
         insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
-        values (${installationId}, ${tx.orgId}, ${body.provider}, ${installationId}, ${checked.namespace}, ${checked.kind}, ${'selected'}, ${'{}'}::jsonb, ${caller.userId}, ${at}, ${at})`
+        values (${installationId}, ${tx.orgId}, ${provider}, ${installationId}, ${checked.namespace}, ${checked.kind}, ${'selected'}, ${'{}'}::jsonb, ${caller.userId}, ${at}, ${at})`
       await insertCredential(tx, {
         installationId,
         baseUrl: base.baseUrl,
@@ -400,8 +467,9 @@ export async function createConnection(
         tokenExpiresAt: checked.tokenExpiresAt,
         validatedAt: at,
         ...(checked.signIn ? { signIn: checked.signIn } : {}),
+        ...(relay ? { relay } : {}),
       })
-      const ids = await storeRepositories(tx, installationId, body.provider, checked, base, at, warnings)
+      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, warnings)
       await deps.auditSink.record(
         {
           action: 'git.connection.created',
@@ -410,7 +478,7 @@ export async function createConnection(
           target: { type: 'git_installation', id: installationId },
           outcome: 'success',
           details: {
-            provider: body.provider,
+            provider,
             host: base.host,
             kind: checked.kind,
             scopes: checked.scopes,
@@ -428,12 +496,30 @@ export async function createConnection(
     },
     { name: 'git_tokens.create', userId: caller.userId },
   )
-  deps.logger.info('Git connection validated', { event: 'git_connection_validated', result: 'valid', provider: body.provider, host: base.host, installation_id: installationId, validation_path: checked.validationPath, repositories: repositoryIds.length })
+  deps.logger.info('Git connection validated', { event: 'git_connection_validated', result: 'valid', provider, host: base.host, installation_id: installationId, validation_path: checked.validationPath, repositories: repositoryIds.length })
   return { installationId, repositoryIds, warnings: [...warnings], unfinished: Boolean(checked.bitbucket?.branchesLeft) }
+}
+
+/** What may be pushed to, where a connection has that for each repository. */
+async function storePushRights(tx: OrgTx, installationId: string, provider: TokenProvider, repos: ReadonlyArray<{ externalId: string; canPush: boolean | null }>): Promise<void> {
+  const rows = repos.map((r) => ({ external_id: r.externalId, can_push: r.canPush }))
+  await tx.named('git_tokens.repository_pushes')`
+    update repositories r set can_push = i.can_push
+    from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as i(external_id text, can_push boolean)
+    where r.installation_id = ${installationId} and r.provider = ${provider} and r.external_id = i.external_id and r.can_push is distinct from i.can_push`
 }
 
 /** Upserts the checked repositories of a connection; a host that lists them itself also marks the ones no longer listed removed. */
 async function storeRepositories(tx: OrgTx, installationId: string, provider: TokenProvider, checked: Checked, base: NormalisedBase, at: Date, warnings: Set<ConnectionWarning>, opts: { removeMissing?: boolean } = {}): Promise<string[]> {
+  if (checked.relayed) {
+    const { relayed } = checked
+    if (relayed.limitReached) warnings.add('project_limit_reached')
+    const repos = relayed.repositories.map((r) => relayedRepo(r, relayed, installationId))
+    const { ids } = await upsertRepositories(tx, installationId, provider, repos, at)
+    await storePushRights(tx, installationId, provider, repos)
+    if (opts.removeMissing) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
+    return ids
+  }
   if (provider === 'gitlab') {
     const list = checked.gitlabProjects!
     if (list.limitReached) warnings.add('project_limit_reached')
@@ -454,11 +540,7 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
     const repos = repositories.map((r) => azureRepo(r, organisation, installationId))
     // the list shows the newest push first and then the newest id; Azure DevOps tells no push, so the first name gets the last id
     const { ids } = await upsertRepositories(tx, installationId, 'azure_devops', [...repos].reverse(), at)
-    const rows = repos.map((r) => ({ external_id: r.externalId, can_push: r.canPush }))
-    await tx.named('git_tokens.repository_pushes')`
-      update repositories r set can_push = i.can_push
-      from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as i(external_id text, can_push boolean)
-      where r.installation_id = ${installationId} and r.provider = 'azure_devops' and r.external_id = i.external_id and r.can_push is distinct from i.can_push`
+    await storePushRights(tx, installationId, 'azure_devops', repos)
     if (opts.removeMissing) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
     return ids
   }
@@ -492,7 +574,7 @@ export async function connectionOf(tx: OrgTx, installationId: string, opts: { lo
 }
 
 /** A new token in place of the old one, validated first: a refused one answers 400 and the old token stays. */
-export async function rotateToken(deps: GitTokenDeps, caller: Caller, installationId: string, body: { token?: string | undefined; username?: string | undefined; expiresAt?: string | null | undefined; signIn?: AzureDevOpsSignIn | undefined }): Promise<ConnectionResult> {
+export async function rotateToken(deps: GitTokenDeps, caller: Caller, installationId: string, body: { token?: string | undefined; username?: string | undefined; expiresAt?: string | null | undefined; signIn?: AzureDevOpsSignIn | undefined; relay?: { connectionId: string; source: string } | undefined }): Promise<ConnectionResult> {
   const { installation, credential, cloneUrls, known, atBitbucket } = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
@@ -506,13 +588,16 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
   )
   const provider = installation.provider as TokenProvider
   const base = { baseUrl: credential.baseUrl, host: credential.host }
+  if ((credential.relay === null) !== (body.relay === undefined)) throw inputRefused(credential.relay ? new ConnectionInputError('relay', 'this connection goes through a relay, whose file has the credential', 'relay_missing') : new ConnectionInputError('relay', 'this connection has a credential of its own', 'not_relayed'))
+  if (body.relay) requireGitRelay(deps.relay, caller.orgId)
   if (provider !== 'generic' && body.username !== undefined) throw inputRefused(new ConnectionInputError('username', `${HOST_LABELS[provider]} connections take no user name`, 'username_not_allowed'), provider)
   if (provider !== 'bitbucket' && body.expiresAt !== undefined) throw inputRefused(new ConnectionInputError('expiresAt', `is for Bitbucket: a ${HOST_LABELS[provider]} connection takes no day here`, 'expiry_not_allowed'), provider)
   if (provider === 'azure_devops') requireAzure(deps, caller.orgId)
   if (provider === 'bitbucket') requireBitbucket(deps, caller.orgId)
   let checked: Checked
   try {
-    if (provider === 'azure_devops') {
+    if (body.relay) checked = (await checkRelayed(deps, caller, body.relay, 'rotate', installationId, { provider, baseUrl: base.baseUrl })).checked
+    else if (provider === 'azure_devops') {
       if (!body.signIn) throw new ConnectionInputError('signIn', 'an Azure DevOps connection needs signIn', 'sign_in_missing')
       checked = await checkAzure(deps, base, body.signIn, known)
     } else {
@@ -521,7 +606,7 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
         provider === 'bitbucket' ? await checkBitbucket(deps, placeOfConnection({ ...base, ...installation }), body.token, body.expiresAt, atBitbucket)
         : await check(deps, provider, base, body.token, provider === 'generic' ? (body.username ?? credential.username) : undefined, cloneUrls)
     }
-    if (provider === 'gitlab' && (checked.targetId !== credential.targetId || checked.kind !== installation.accountType)) {
+    if (provider === 'gitlab' && !checked.relayed && (checked.targetId !== credential.targetId || checked.kind !== installation.accountType)) {
       throw new ConnectionInputError('token', `the new token reaches another ${checked.kind} than this connection's`, 'other_target')
     }
   } catch (err) {
@@ -538,8 +623,13 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
     caller.orgId,
     async (tx) => {
       await connectionOf(tx, installationId, { lock: true })
+      if (body.relay) {
+        if (!(await relayOfConnection(tx, body.relay.connectionId, { lock: true }))) throw new ApiError('not_found')
+        if (await relayedElsewhere(tx, body.relay, installationId)) throw alreadyConnected()
+        await setRelay(tx, installationId, body.relay)
+      }
       await replaceToken(tx, installationId, { tokenEncrypted: await encryptToken(tx, deps.encryptForOrg, installationId, checked.secretText), username: checked.username, scopes: checked.scopes, canPush: checked.canPush, tokenExpiresAt: checked.tokenExpiresAt, validatedAt: at, ...(checked.signIn ? { signIn: checked.signIn } : {}) })
-      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, warnings, { removeMissing: listsItself(provider) })
+      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, warnings, { removeMissing: listsItself(provider) || checked.relayed !== undefined })
       await deps.auditSink.record(
         {
           action: 'git.connection.token_rotated',
@@ -564,6 +654,8 @@ const notGeneric = (provider: string) =>
   new ApiError('conflict', provider === 'gitlab' ? 'GitLab connections list their projects themselves.' : `${HOST_LABELS[provider as TokenProvider]} connections list their repositories themselves.`, { details: { reason: 'not_generic' } })
 
 /** Generic: more repositories, each proven readable with the connection's token. */
+const relayListsThem = () => new ApiError('conflict', "The relay's file lists the repositories of this connection.", { details: { reason: 'not_generic' } })
+
 export async function addRepositories(deps: GitTokenDeps, caller: Caller, installationId: string, cloneUrls: readonly string[]): Promise<ConnectionResult> {
   const { installation, credential, token } = await deps.db.withOrg(
     caller.orgId,
@@ -574,6 +666,7 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
     { name: 'git_tokens.add_read' },
   )
   if (installation.provider !== 'generic') throw notGeneric(installation.provider)
+  if (credential.relay) throw relayListsThem()
   if (credential.state !== 'valid') throw new ApiError('conflict', 'The connection\'s token is not valid; rotate it first.', { details: { reason: 'credential_invalid' } })
   const base = { baseUrl: credential.baseUrl, host: credential.host }
   let probes: Checked['generic']
@@ -618,8 +711,9 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
 
 /** Generic: one repository less (marked removed; its workspaces lose it through PLT-05's hook). */
 export async function removeRepository(tx: OrgTx, deps: GitTokenDeps, caller: Caller, installationId: string, repositoryId: string): Promise<string[]> {
-  const { installation } = await connectionOf(tx, installationId)
+  const { installation, credential } = await connectionOf(tx, installationId)
   if (installation.provider !== 'generic') throw notGeneric(installation.provider)
+  if (credential.relay) throw relayListsThem()
   const [repo] = await repositoriesByIds(tx, [repositoryId])
   if (!repo || repo.installationId !== installationId || repo.removedAt) throw new ApiError('not_found')
   const removed = await removeRepositories(tx, installationId, [repo.externalId], new Date(deps.now()))
@@ -648,7 +742,8 @@ export async function syncConnection(
       const installation = await getInstallation(tx, installationId)
       if (!installation || installation.removedAt) return null
       const credential = await credentialOf(tx, installationId)
-      if (!credential || credential.state !== 'valid') return null
+      // a server that refused the relay's credential may take it again: only the relay can tell
+      if (!credential || (credential.state !== 'valid' && !credential.relay)) return null
       const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
       return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), known: installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined, atBitbucket: await knownAtBitbucket(tx, installation) }
     },
@@ -658,10 +753,14 @@ export async function syncConnection(
   const provider = read.installation.provider as TokenProvider
   if (isTurnedOff(deps, orgId, provider)) return null
   const base = { baseUrl: read.credential.baseUrl, host: read.credential.host }
-  const rules = rulesOf(deps)
+  const rules = rulesOf(deps, { orgId, credential: read.credential })
   let checked: Checked
   try {
-    if (provider === 'gitlab') {
+    if (read.credential.relay) {
+      if (!deps.relay) return null
+      const { kind, source, connectionId } = read.credential.relay
+      checked = { base, relayed: await readRelayedServer(deps.relay, orgId, connectionId, { ref: source, kind, address: base.baseUrl }, AbortSignal.timeout(RELAY_LIST_MS)) } as Checked
+    } else if (provider === 'gitlab') {
       const list = await listGitLabProjects(base.baseUrl, read.token, { kind: read.installation.accountType as 'project' | 'group', targetId: read.credential.targetId! }, rules)
       checked = { base, username: read.credential.username, scopes: read.credential.scopes, canPush: read.credential.canPush, tokenExpiresAt: read.credential.tokenExpiresAt, kind: 'project', namespace: '', targetId: read.credential.targetId, validationPath: 'self', gitlabProjects: list, secretText: '' }
     } else if (provider === 'azure_devops') {
@@ -683,7 +782,7 @@ export async function syncConnection(
     orgId,
     async (tx) => {
       const before = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
-      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, new Set(), { removeMissing: listsItself(provider) })
+      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, new Set(), { removeMissing: listsItself(provider) || checked.relayed !== undefined })
       const after = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
       const removed = [...before].filter((id) => !after.has(id))
       // in the same transaction, with the time the rows were marked removed at (PLT-05's job finds them by it)
@@ -708,7 +807,7 @@ export async function tokenBranches(deps: GitTokenDeps, orgId: string, repo: { i
     },
     { name: 'git_tokens.branches_read' },
   )
-  const rules = rulesOf(deps)
+  const rules = rulesOf(deps, { orgId, credential })
   try {
     if (repo.provider === 'gitlab') return await listGitLabBranches(credential.baseUrl, token!, Number(repo.externalId.split('@')[0]), rules)
     if (repo.provider === 'azure_devops') return await listAzureBranches(azureApi(deps, rules, credential.baseUrl, credentialOfStored(credential, token!)), repo.externalId.split('@')[0]!)
@@ -723,6 +822,8 @@ export async function tokenBranches(deps: GitTokenDeps, orgId: string, repo: { i
       const seconds = Math.max(1, Math.ceil((err.resetAt - deps.now()) / 1000))
       throw new ApiError('unavailable', err.message, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds, reason: 'git_host_unavailable' } })
     }
-    throw new ApiError('unavailable', 'The Git host could not be reached.', { headers: { 'Retry-After': '30' }, details: { retryAfterSeconds: 30, reason: 'git_host_unavailable' } })
+    // behind a relay it is the relay that says what is wrong, such as since when it was not heard of
+    const said = credential.relay && (err instanceof SafeFetchError || err instanceof ConnectionInputError) ? err.message : 'The Git host could not be reached.'
+    throw new ApiError('unavailable', said, { headers: { 'Retry-After': '30' }, details: { retryAfterSeconds: 30, reason: 'git_host_unavailable' } })
   }
 }

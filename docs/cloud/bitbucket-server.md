@@ -16,7 +16,8 @@ see [Connect Bitbucket to Nexgile](/guides/connect-bitbucket).
 - An Owner or Admin of your organisation in Nexgile.
 - Nexgile must reach the server with HTTPS, at the address that people open in their browser, with a certificate that browsers
   trust without a setting of their own. Nexgile's cloud calls no address that is only in your own network. A server without an
-  address on the internet can be connected when Nexgile itself is installed in your network.
+  address on the internet is connected [through a relay](/guides/connect-git-relay), a program that runs in your network. That guide
+  then takes the place of this one.
 
 ## Which token
 

@@ -16,6 +16,8 @@
  *   `_git` of its HTTPS ones, so no prefix can rewrite them: its hosts get the helper lines alone (`sshHost` null).
  *   RPO-4: the SSH addresses of Bitbucket Cloud name the workspace, which the connection's URL has too, and those of a
  *   Data Center server lack its `scm/` and have a port: `sshBase` is what the names after `git@<host>:` follow.
+ *   RPO-9: a server behind a relay is reached at an address of the platform, so its own (`insteadOf`), which a submodule or a
+ *   person may name, becomes that.
  * - `[user]`: the App's bot (PLT-05's `botIdentity()`, from the token answer).
  * - RUN-19, development and test only: `[http "https://<NEXGILE_DEV_GITLAB_HOST>/"] sslCAInfo`, the fake GitLab's
  *   certificate for its address only (`gitlab/dev-ca.ts`).
@@ -39,7 +41,7 @@ export interface GitConfigOptions {
   allowHttp: boolean
   identity?: { name: string; email: string } | null
   /** RUN-19: the other hosts (`webBase` with its sub-path, and the host name SSH remotes use; null: no rewrite). */
-  extraHosts?: ReadonlyArray<{ webBase: string; sshHost: string | null; sshBase?: string; sshPort?: number }>
+  extraHosts?: ReadonlyArray<{ webBase: string; insteadOf?: string; sshHost: string | null; sshBase?: string; sshPort?: number }>
   /** RUN-19, development and test only: the fake GitLab's certificate for its address. */
   devGitLabCa?: DevGitLabCa | null
 }
@@ -96,6 +98,11 @@ function extraHostLines(opts: GitConfigOptions, q: (v: string) => string, helper
     if (!/^https?:\/\/[^\s"\\]+$/.test(web) || seen.has(web.toLowerCase())) continue
     seen.add(web.toLowerCase())
     lines.push(`[credential ${q(web)}]`, '\thelper =', `\thelper = ${q(helper)}`, '\tuseHttpPath = true')
+    const own = h.insteadOf?.replace(/\/+$/, '')
+    if (own && /^https?:\/\/[^\s"\\]+$/.test(own) && !seen.has(own.toLowerCase())) {
+      seen.add(own.toLowerCase())
+      lines.push(`[url ${q(`${web}/`)}]`, `\tinsteadOf = ${q(`${own}/`)}`)
+    }
     const sshHost = h.sshHost?.toLowerCase()
     // one SSH rewrite per host name (two sub-paths on one host cannot both take `git@host:`)
     const base = (h.sshBase ?? web).replace(/\/+$/, '')

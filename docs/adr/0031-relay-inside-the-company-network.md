@@ -29,7 +29,7 @@ C. It is the only one where an administrator can read, in one file of their own,
 
 The relay is `apps/relay`, a program for Linux and Windows and a container image (2026-12-23).
 
-- **It only calls out.** It asks `POST /api/v1/relay/work` over HTTPS and waits up to 25 seconds for an order. It opens no port. `apps/relay/test/bundle.test.ts` fails when code that listens or starts another program gets into it, and `infra/tests/relay-image.test.ts` looks for a socket that listens in the running container.
+- **It only calls out.** It asks `POST /api/v1/relay/work` over HTTPS and waits up to 25 seconds for an order. It opens no port, unless its file has the webhooks of a Git server ([ADR 0032](0032-git-through-the-relay.md)). `apps/relay/test/bundle.test.ts` fails when code that listens or starts another program gets into it, and `infra/tests/relay-image.test.ts` looks for a socket that listens in the running container.
 - **Three orders, and no other**: list a source, send one original, say who may read some (`RelayOrder` in `packages/platform-client/src/schemas/relay.ts`). An order names a source by the relay's own word for it and never has an address, a path or a query. The relay refuses an item that is not in that source.
 - **The customer's file decides** (`apps/relay/src/config.ts`): the sources, the accounts, and every host that may be called. Nothing that we send changes it. What the relay refuses by it is shown to the organisation.
 - **A key instead of a password.** An Owner or Admin makes a code that works once and for 15 minutes. The relay makes an Ed25519 key, sends the public half with the code and signs each request with the other: method, path, time, a number used once and the digest of the body. We keep nothing that could sign for a relay (`apps/platform-api/src/relay/signatures.ts`).
@@ -51,7 +51,7 @@ The relay is `apps/relay`, a program for Linux and Windows and a container image
 
 ## Issues this unblocks
 
-RPO-9 (#983): a company's own Git server through the relay, as a second kind of order.
+RPO-9 (#983): a company's own Git server through the relay, as a second kind of order ([ADR 0032](0032-git-through-the-relay.md)).
 
 ## Until accepted
 

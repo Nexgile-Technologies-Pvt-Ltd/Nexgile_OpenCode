@@ -1,10 +1,11 @@
 /** What the database tests of the relay share (SRC-10): the sync's world with the switches on, and a relay that is paired. */
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
+import type { AppDeps } from '../../http/deps.ts'
 import { MemoryRateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionDeps } from '../../knowledge/connections/service.ts'
 import { A, log, openSyncWorld, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import type { Person, WorldApp } from '../../../test/helpers/two-orgs.ts'
-import { RelayService } from '../service.ts'
+import { RelayService, type RelayDeps } from '../service.ts'
 import { MadeUpRelay } from './made-up-relay.ts'
 import type { KnowledgeConnection } from '@nexgile/platform-client'
 
@@ -17,7 +18,8 @@ let n = 0
 
 export type Reply = { status: number; text: string; body: any }
 
-export async function openRelayWorld(slug: string): Promise<void> {
+/** `more`: what else the service of the world is made of, for the tests of Git (git-world.ts). */
+export async function openRelayWorld(slug: string, more: { relay?: Partial<RelayDeps>; deps?: () => Partial<AppDeps> } = {}): Promise<void> {
   await openSyncWorld(slug)
   turn('specs.knowledge_relay', true)
   turn('specs.knowledge_connected_sources', true)
@@ -32,9 +34,11 @@ export async function openRelayWorld(slug: string): Promise<void> {
     objects: () => w.deps.objects,
     now: () => w.clock.now,
     enabled: (orgId) => flags.isEnabled('specs.knowledge_relay', { orgId }),
+    gitEnabled: (orgId) => flags.isEnabled('cloud.git_relay', { orgId }),
+    ...more.relay,
   })
   connections = { ...w.deps.knowledgeConnections, logger: log.logger, relays }
-  app = await w.app({ deps: { flags, relays, knowledgeConnections: connections, logger: log.logger, rateLimitStore: new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 }) } })
+  app = await w.app({ deps: { flags, relays, knowledgeConnections: connections, logger: log.logger, rateLimitStore: new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 }), ...more.deps?.() } })
 }
 
 export async function closeRelayWorld(): Promise<void> {

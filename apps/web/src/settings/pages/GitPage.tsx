@@ -8,14 +8,15 @@
  * RPO-3: while `cloud.azure_devops` is on, they also connect an Azure DevOps organisation and replace what it signs in with
  * (`AzureDevOpsDialog.tsx`), and get the password for its service hooks (`HostHooksDialog.tsx`, RPO-3.3). RPO-4: while
  * `cloud.bitbucket` is on, the same of a workspace, a project or a repository of Bitbucket (`BitbucketDialog.tsx`) and of its
- * webhook.
+ * webhook. RPO-9: while `cloud.git_relay` is on, a Git server inside the company's network, which a relay there reaches
+ * (`RelayGitDialog.tsx`); its card says how that relay does (`RelayedConnection.tsx`), and is read again while the page is open.
  *
  * PLT-05's install callback lands here: `?installed=1` shows a banner with "Create a workspace", `?error=<code>` the
  * words of `cloud.github.installError.<code>` (never an unknown value as it came) with Try again; the query is then
  * taken out of the address, so a reload does not say it again. This page replaces WEB-04's install return page.
  */
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, GitBranch, Globe, KeyRound, LockKeyhole, RefreshCw, Unplug, Webhook } from 'lucide-react'
+import { BookOpen, Cable, GitBranch, Globe, KeyRound, LockKeyhole, RefreshCw, Unplug, Webhook } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
 import type { GitInstallation, Repository } from '@nexgile/platform-client'
@@ -23,7 +24,7 @@ import { canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-
 import { InstallButton } from '../../cloud/agents/InstallButton'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
-import { useFlag } from '../../shell/flags'
+import { flagsStore, useFlag } from '../../shell/flags'
 import { hostNameKey } from '../../shell/git-host-name'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -39,6 +40,7 @@ import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageH
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { useCountdown } from '../components/use-countdown'
 import { usePagedList } from '../components/use-paged-list'
+import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatNumber } from '../../format'
 import { formatDate } from '../format'
 import type { SettingsProblem } from '../settings-errors'
@@ -50,21 +52,29 @@ import { ConnectionFunctions } from './ConnectionFunctions'
 import { gitControls, gitProblem, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
 import type { HostConnected } from './HostConnectionDialog'
 import { HostHooksDialog, hooksHostOf, hooksWords, type HooksHost } from './HostHooksDialog'
+import { RelayedConnection } from './RelayedConnection'
+import { RelayGitDialog } from './RelayGitDialog'
 
 /** After "Refresh list" is queued, the list is read again this much later (PLT-05's sync job runs in the background). */
 export const SYNC_REREAD_MS = 3_000
+/** How often the connections are read again while one goes through a relay, which can stop and come back at any time. */
+const RELAYED_REREAD_MS = 30_000
 
 /** The hosts that are connected in a dialog of this page, each while its switch is on: the words of what it says of them. */
 const HOSTS = {
   azure_devops: { Dialog: AzureDevOpsDialog, words: { connect: 'web.settings.git.azure.connect', connected: 'web.settings.git.azure.connected', replaced: 'web.settings.git.azure.replaced', limitReached: 'web.settings.git.azure.limitReached', cannotPush: 'web.settings.git.azure.cannotPush' } },
   bitbucket: { Dialog: BitbucketDialog, words: { connect: 'web.settings.git.bitbucket.connect', connected: 'web.settings.git.bitbucket.connected', replaced: 'web.settings.git.bitbucket.replaced', limitReached: 'web.settings.git.bitbucket.limitReached', cannotPush: 'web.settings.git.bitbucket.cannotPush' } },
+  relay: { Dialog: RelayGitDialog, words: { connect: 'web.settings.git.relay.connect', connected: 'web.settings.git.relay.connected', replaced: 'web.settings.git.relay.replaced', limitReached: 'web.settings.git.relay.limitReached', cannotPush: 'web.settings.git.relay.cannotPush' } },
 } as const
 type DialogHost = keyof typeof HOSTS
 const DIALOG_HOSTS = Object.keys(HOSTS) as DialogHost[]
-const isDialogHost = (provider: string): provider is DialogHost => Object.hasOwn(HOSTS, provider)
+/** The host whose dialog a connection was made in; null for one of another page or of the API. */
+const dialogHostOf = ({ provider, connection }: GitInstallation): DialogHost | null => (connection?.relay ? 'relay' : provider === 'azure_devops' || provider === 'bitbucket' ? provider : null)
 
 interface Removed {
   account: string
+  /** Its relay's file still names it (RPO-9). */
+  relayed: boolean
   linkKey: string
   url: string | null
   repositories: number
@@ -80,7 +90,9 @@ export default function GitPage() {
   const [round, setRound] = useState(0)
   const [removing, setRemoving] = useState<GitInstallation | null>(null)
   const [removed, setRemoved] = useState<Removed | null>(null)
-  const on: Record<DialogHost, boolean> = { azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId) }
+  useFlag('cloud.git_relay', org.orgId)
+  // behind a rollout flag (RPO-9): offered only once the platform answered that it is on
+  const on: Record<DialogHost, boolean> = { azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
   const offered = DIALOG_HOSTS.filter(host => on[host])
   const [connecting, setConnecting] = useState<{ host: DialogHost; replacing?: GitInstallation } | null>(null)
   const [saved, setSaved] = useState<(HostConnected & { host: DialogHost; replaced: boolean }) | null>(null)
@@ -103,6 +115,20 @@ export default function GitPage() {
       live = false
     }
   }, [org.orgId, round])
+
+  // How a relay does changes while nobody does anything here. A read that a change on this page overtook is dropped
+  const relayed = installations?.some(i => i.connection?.relay) ?? false
+  const latest = useRef(installations)
+  latest.current = installations
+  usePeriodicRefresh(() => {
+    const before = latest.current
+    if (!relayed || connecting || removing || hooksOf) return
+    platform.call('git.installations.list', { params: { orgId: org.orgId } }).then(
+      answer => setInstallations(items => (items === before ? answer.items : items)),
+      // the next one may come through; what is shown stays
+      () => {},
+    )
+  }, RELAYED_REREAD_MS)
 
   const count = installations?.length ?? 0
   const Connect = HOSTS[connecting?.host ?? 'azure_devops'].Dialog
@@ -154,6 +180,7 @@ export default function GitPage() {
         <Notice tone="info">
           <span data-git-removed="">
             {t('web.settings.git.removed', { account: removed.account, count: removed.repositories })}
+            {removed.relayed && <> {t('web.settings.git.relay.stillInFile')}</>}
           </span>
           {removed.url && (
             <>
@@ -183,13 +210,15 @@ export default function GitPage() {
         </SettingsCard>
       )}
       {installations?.map((inst) => {
-        const host = hostOf(inst, on)
+        const its = dialogHostOf(inst)
+        const host = its && on[its] ? its : null
         const hooks = host && hooksHostOf(inst)
         return (
           <InstallationSection
             key={`${inst.id}:${inst.connection?.validatedAt ?? ''}`}
             inst={inst}
             canManage={canManage}
+            relaysOn={on.relay}
             onRemove={() => setRemoving(inst)}
             onReplace={host ? () => setConnecting({ host, replacing: inst }) : undefined}
             onHooks={hooks ? () => setHooksOf({ host: hooks, installation: inst }) : undefined}
@@ -206,7 +235,7 @@ export default function GitPage() {
       {connecting && (
         <Connect
           replacing={connecting.replacing}
-          connected={installations?.filter(i => i.provider === connecting.host)}
+          connected={installations?.filter(i => dialogHostOf(i) === connecting.host)}
           onClose={() => setConnecting(null)}
           onSaved={(result) => {
             const { installation } = result
@@ -247,7 +276,7 @@ export default function GitPage() {
             const answer = await platform.call('git.installations.detach', { params: { orgId: org.orgId, id: inst.id }, body: { confirm: typed } })
             setInstallations(items => items?.filter(i => i.id !== inst.id) ?? null)
             setSaved(null)
-            setRemoved({ account: inst.accountLogin, linkKey: removedLinkKey(inst), url: safeExternalUrl(answer.uninstallUrl), repositories: answer.repositoriesRemoved })
+            setRemoved({ account: inst.accountLogin, relayed: inst.connection?.relay !== undefined, linkKey: removedLinkKey(inst), url: inst.connection?.relay ? null : safeExternalUrl(answer.uninstallUrl), repositories: answer.repositoriesRemoved })
             setRemoving(null)
           }}
         />
@@ -256,13 +285,11 @@ export default function GitPage() {
   )
 }
 
-/** The host of a connection whose sign-in this page can replace now. */
-const hostOf = ({ provider }: GitInstallation, on: Record<DialogHost, boolean>): DialogHost | null => (isDialogHost(provider) && on[provider] ? provider : null)
-
 /** One installation: what it is, its repositories, and (owners and admins) Refresh list and Remove. */
-function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: {
+function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, onHooks }: {
   inst: GitInstallation
   canManage: boolean
+  relaysOn: boolean
   onRemove(): void
   /** Replaces what the connection signs in with; none where this page cannot. */
   onReplace?(): void
@@ -310,7 +337,9 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
   const selection = selectionKey(inst.repositorySelection)
   const created = formatDate(inst.createdAt, locale)
   // the cards of these hosts say it themselves, with what to do
-  const credential = inst.connection && !isDialogHost(inst.provider) && inst.connection.credentialState !== 'valid' ? inst.connection.credentialState : null
+  const host = dialogHostOf(inst)
+  const relay = inst.connection?.relay
+  const credential = inst.connection && !host && inst.connection.credentialState !== 'valid' ? inst.connection.credentialState : null
 
   const columns: Column<Repository>[] = [
     {
@@ -320,6 +349,8 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono font-medium" data-repository={r.fullName} {...nameProps(r.fullName, 120)} />
           {r.archived && <span className="text-foreground/60">{t('web.settings.git.archived')}</span>}
+          {/* RPO-9: the relay's file says it of each repository */}
+          {relay && !r.canPush && !r.archived && <span className="text-foreground/60" data-repository-read-only="">{t('web.settings.git.relay.readOnly')}</span>}
         </div>
       ),
     },
@@ -375,9 +406,9 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
               {syncing ? t('web.settings.git.syncing') : t('web.settings.git.sync')}
             </SecondaryButton>
             {onReplace && (
-              <SecondaryButton className="gap-2" onClick={onReplace} aria-label={t('web.settings.connections.credentialTitle', { name: inst.accountLogin })} data-replace-sign-in="">
-                <KeyRound aria-hidden="true" className="size-4" />
-                {t('web.settings.connections.replaceCredential')}
+              <SecondaryButton className="gap-2" onClick={onReplace} aria-label={t(relay ? 'web.settings.git.relay.changeOf' : 'web.settings.connections.credentialTitle', { name: inst.accountLogin })} data-replace-sign-in="">
+                {relay ? <Cable aria-hidden="true" className="size-4" /> : <KeyRound aria-hidden="true" className="size-4" />}
+                {t(relay ? 'web.settings.git.relay.change' : 'web.settings.connections.replaceCredential')}
               </SecondaryButton>
             )}
             {onHooks && hooks && (
@@ -409,13 +440,11 @@ function InstallationSection({ inst, canManage, onRemove, onReplace, onHooks }: 
           {wait.left > 0 && <p role="status" className="text-label-sm text-foreground/70" data-sync-wait="">{t('web.settings.git.syncWait', { seconds: wait.left })}</p>}
           {syncNotice && wait.left === 0 && <p role="status" className="text-label-sm text-foreground/70">{t('web.settings.git.syncQueued', { host: t(hostNameKey(inst.provider)) })}</p>}
           <ProblemNotice problem={problem} />
-          {inst.provider === 'gitlab' && inst.connection && <ConnectionFunctions provider="gitlab" connection={inst.connection} />}
-          {isDialogHost(inst.provider) && inst.connection && (
-            <>
-              <ConnectionCredential connection={inst.connection} kind={t(inst.provider === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={Date.now()} />
-              <ConnectionFunctions provider={inst.provider} connection={inst.connection} />
-            </>
+          {inst.connection && relay && <RelayedConnection connection={{ ...inst.connection, relay }} isOn={relaysOn} now={Date.now()} />}
+          {inst.connection && host && host !== 'relay' && (
+            <ConnectionCredential connection={inst.connection} kind={t(host === 'azure_devops' ? METHOD_KEYS[inst.connection.signIn].label : 'web.settings.git.bitbucket.token')} now={Date.now()} />
           )}
+          {inst.connection && inst.provider !== 'github' && <ConnectionFunctions provider={inst.provider} connection={inst.connection} />}
           <SettingsTable
             className="[&_thead]:bg-sunken [&_td]:py-3 [&_tbody_tr:hover]:bg-fill-hover"
             filter={{

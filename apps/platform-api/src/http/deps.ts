@@ -20,6 +20,8 @@ import { identityProviderFor, type IdentityProvider } from '../modules/identity/
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
+import { enqueueTokenSync } from '../modules/git/token-jobs.ts'
+import { enqueueTokenValidation } from '../modules/git/token-validate.ts'
 import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { withOAuthTokens } from '../modules/oauth/auth.ts'
 import { withMcpApiTokens } from '../mcp/auth.ts'
@@ -41,6 +43,7 @@ import { developmentRules } from '../knowledge/connections/development.ts'
 import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import { createRelayMetrics } from '../relay/metrics.ts'
+import { GIT_RELAY_FLAG } from '../relay/git.ts'
 import { RELAY_FLAG, RelayService } from '../relay/service.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
@@ -329,6 +332,14 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       objects: () => objects,
       now,
       enabled: (orgId) => flags.isEnabled(RELAY_FLAG, { orgId }) && flags.isEnabled('specs.knowledge_connections', { orgId }),
+      gitEnabled: (orgId) => flags.isEnabled(GIT_RELAY_FLAG, { orgId }),
+      // the list of repositories, or whether the server takes the relay's credential, is another one now
+      onGitServers: async (tx, installationIds) => {
+        for (const id of installationIds) {
+          await enqueueTokenSync(git.queue, tx, id, `relay:${now()}`)
+          await enqueueTokenValidation(git.queue, tx, id, `relay:${now()}`)
+        }
+      },
       metrics: createRelayMetrics(metrics.registry),
     })
   const knowledgeConnections: ConnectionDeps = overrides.knowledgeConnections ?? {
@@ -396,7 +407,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       log: logger,
       metrics: storageMetrics,
     })
-  const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now, azureEnabled: (orgId) => flags.isEnabled('cloud.azure_devops', { orgId }), bitbucketEnabled: (orgId) => flags.isEnabled('cloud.bitbucket', { orgId }) })
+  const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now, azureEnabled: (orgId) => flags.isEnabled('cloud.azure_devops', { orgId }), bitbucketEnabled: (orgId) => flags.isEnabled('cloud.bitbucket', { orgId }), relay: relays.git })
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   const originals =

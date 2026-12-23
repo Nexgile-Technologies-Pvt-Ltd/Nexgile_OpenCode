@@ -752,6 +752,9 @@
   "relay_orders": {
     "optional": true
   },
+  "relay_parts": {
+    "optional": true
+  },
   "relays": {
     "optional": true
   },

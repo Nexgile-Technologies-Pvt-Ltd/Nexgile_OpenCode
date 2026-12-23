@@ -35,6 +35,8 @@ export interface BitbucketAccess {
   cloneUrl: string
   /** Its page. */
   webUrl: string
+  /** RPO-9: a relay in its network calls it, whose file says what may be written to; a push that it does not allow is refused before it is sent. */
+  isRelayed?: boolean
 }
 
 export type BitbucketAccessSource = () => Promise<BitbucketAccess>

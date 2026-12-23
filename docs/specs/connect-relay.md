@@ -4,15 +4,19 @@ This page is for the person who runs your servers. A colleague asked you to let 
 reachable inside your network: a Confluence Data Center, a SharePoint Server, or folders on a file share. For that you run a small
 program in your network, the relay. It takes about 30 minutes. You do not need an account at Nexgile.
 
+The same program can pass Git through to a GitLab, a Bitbucket Data Center or another Git server in your network. That is a page of its own:
+[Connect a Git server in your own network](/guides/connect-git-relay). What is said here of the program, its file and its pairing holds for both.
+
 ## What the relay is, and what it is not
 
 - **It only calls out.** It asks Nexgile for work over HTTPS, port 443, and sends the answers back. It opens no port, so your
-  firewall needs no rule for anything that comes in.
+  firewall needs no rule for anything that comes in. (Only for the webhooks of a Git server in your network can you give it one, inside.)
 - **You say what it reads.** The addresses, the accounts and the passwords stand in a file on your server, and stay there. Nexgile
   sees the name that you give to each source, and never its address or what the relay signs in with.
 - **It calls only the servers that you list.** Nexgile can ask it for three things: what is in a source, one document of it, and who
   may open some of them. There is no way to have it call another address, also not for somebody who took over an account at Nexgile.
-- **It only reads.** Please give it accounts that can do nothing else.
+- **It only reads** documents. Please give it accounts that can do nothing else. In a Git server it changes only the repositories for which your
+  file says so.
 
 ## What you need
 
@@ -138,6 +142,7 @@ library of SharePoint Server and a folder on a file share. Take out what you do 
 | `"hosts"` | Every server in your network that the relay may call, by name or number, with the port when it is not the usual one (`wiki.contoso.com:8443`). There are no wildcards. A source on a server that is not here is not read, and your colleague sees that. |
 | `"certificates"` | A file with the certificates of your own certificate authority, as PEM, when your servers use one. |
 | `"links"` | `true` when Nexgile may keep the address of each document, so that people can open the original from there. Without this line no address of your network reaches Nexgile. |
+| `"git"`, `"webhooks"` | Git servers in your network, see [their own page](/guides/connect-git-relay). |
 | `"state"` | The folder for the key of the relay and its list of files. You need it only when the usual one does not suit you. |
 
 ### For each source
@@ -266,7 +271,8 @@ version came out that made it two versions old. To put a new one in, stop the re
 - **Who may open each copy**, when the same people are to read the copies: the ids of people and groups, and the email address of each
   person. Nexgile asks again at least once a day, and before a document is shown when that was more than 60 minutes ago. They are deleted
   when the source is no longer connected.
-- The addresses of your servers, your accounts and your passwords are never sent. Addresses that people wrote into the text of a document are part of it, and are copied with it.
+- The addresses of your servers, your accounts and your passwords are never sent. The one exception is the address of a Git server that you list under
+  `"git"`, because a workspace clones from it. Addresses that people wrote into the text of a document are part of it, and are copied with it.
 - Backups hold what was deleted for 35 days more.
 
 ## How to stop it
@@ -285,4 +291,4 @@ and its key is of no use any more. Nexgile asks whether the copies stay or are d
 - Out: HTTPS on port 443 to the address of Nexgile, and to nothing else outside.
 - Its requests in your network carry the `User-Agent` that starts with `Nexgile-Relay/`.
 - In your network: only the servers in `hosts`, with HTTPS (443), LDAPS (636) and file sharing (445), or the ports that you wrote there.
-- In: nothing.
+- In: nothing, unless you give it a port for the webhooks of a Git server in your network.

@@ -11,11 +11,12 @@ import { HostNotListed, isListed, type HostEntry } from './hosts.ts'
 /** Bytes of an answer that is read whole. */
 const ANSWER_MAX_BYTES = 32 * 1024 * 1024
 const ANSWER_MS = 30_000
+const CREDENTIALS = new Set(['authorization', 'private-token'])
 
 export interface NetworkRequest {
   method?: string
   headers?: Record<string, string>
-  body?: string | Uint8Array
+  body?: string | Uint8Array | Blob
   signal?: AbortSignal | undefined
   timeoutMs?: number
   maxBytes?: number
@@ -57,7 +58,7 @@ export function networkOf(hosts: readonly HostEntry[], opts: { ca?: string[]; fe
             await res.body?.cancel()
             const to = URL.parse(next, url.href)
             if (!to) throw new NoAnswer('unreachable')
-            if (to.origin !== url.origin) headers = Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'authorization'))
+            if (to.origin !== url.origin) headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !CREDENTIALS.has(name.toLowerCase())))
             url = to
             continue
           }

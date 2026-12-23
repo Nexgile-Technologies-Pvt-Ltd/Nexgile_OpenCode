@@ -1,6 +1,6 @@
 /**
  * The dialog that connects a Git host on the Git settings page, and the one that replaces what a connection signs in with:
- * the frame and the requests that Azure DevOps (RPO-3) and Bitbucket (RPO-4) share. Each has its own fields.
+ * the frame and the requests that Azure DevOps (RPO-3), Bitbucket (RPO-4) and a Git server behind a relay (RPO-9) share. Each has its own fields.
  *
  * What is typed as a credential lives only in the dialog's state: it is emptied when the dialog saves or closes, and never
  * put in a URL, browser storage, `console` or a crash report.
@@ -37,16 +37,20 @@ export interface HostDialogProps {
 
 type FormState<F extends Record<K, string>, K extends string> = ReturnType<typeof useCheckedForm<F, K, HostRefusal<K>>>
 
-export function HostConnectionDialog<F extends Record<K, string>, K extends string>({ name, title, help, guide, form, body, replacing, onSaved, onClose, children }: Pick<HostDialogProps, 'replacing' | 'onSaved' | 'onClose'> & {
+export function HostConnectionDialog<F extends Record<K, string>, K extends string>({ name, title, change, help, guide, form, body, empty = false, replacing, onSaved, onClose, children }: Pick<HostDialogProps, 'replacing' | 'onSaved' | 'onClose'> & {
   /** `<name>-connect` or `<name>-credential` is the dialog's. */
   name: string
   /** The title of the dialog that connects. */
   title: string
+  /** The title and the button of the one that replaces, where that is not a sign-in. */
+  change?: { title: string; save: string }
   help: { connect: string; replace: string }
   /** The guide that the dialog links; of a host with two, the one for what is typed. */
   guide: GuideId | ((form: F) => GuideId)
   form: Omit<CheckedFormOptions<F, K, HostRefusal<K>>, 'send'>
   body: { create(form: F): CreateConnectionBody; rotate(form: F): RotateTokenBody }
+  /** There is nothing to fill in, so nothing to save. */
+  empty?: boolean
   children(state: FormState<F, K>): ReactNode
 }) {
   const { t } = useTranslation()
@@ -71,13 +75,13 @@ export function HostConnectionDialog<F extends Record<K, string>, K extends stri
     state.clear()
     onClose()
   }
-  const label = replacing ? t('web.settings.connections.credentialSave') : t('web.settings.connections.connect')
+  const label = replacing ? change?.save ?? t('web.settings.connections.credentialSave') : t('web.settings.connections.connect')
   return (
     <SettingsDialog
       name={replacing ? `${name}-credential` : `${name}-connect`}
       wide="lg"
       scrollBody
-      title={replacing ? t('web.settings.connections.credentialTitle', { name: replacing.accountLogin }) : title}
+      title={replacing ? change?.title ?? t('web.settings.connections.credentialTitle', { name: replacing.accountLogin }) : title}
       description={
         <>
           <p>{replacing ? help.replace : help.connect}</p>
@@ -95,10 +99,12 @@ export function HostConnectionDialog<F extends Record<K, string>, K extends stri
       actions={
         <>
           {/* The press keeps the focus in the field: the message a left field shows would move the button away from the click */}
-          <SecondaryButton onClick={close} onMouseDown={event => event.preventDefault()} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || waiting > 0} data-host-save="">
-            {busy ? t('web.settings.connections.connecting') : waiting > 0 ? t('web.settings.connections.saveIn', { seconds: waiting }) : label}
-          </PrimaryButton>
+          <SecondaryButton onClick={close} onMouseDown={event => event.preventDefault()} disabled={busy}>{t(empty ? 'common.close' : 'cloud.common.cancel')}</SecondaryButton>
+          {!empty && (
+            <PrimaryButton type="submit" disabled={busy || waiting > 0} data-host-save="">
+              {busy ? t('web.settings.connections.connecting') : waiting > 0 ? t('web.settings.connections.saveIn', { seconds: waiting }) : label}
+            </PrimaryButton>
+          )}
         </>
       }
     >

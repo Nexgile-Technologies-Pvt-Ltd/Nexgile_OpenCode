@@ -34,6 +34,7 @@ import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageH
 import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { ShellLink } from '../../specs/components/parts'
+import { orgGitSettingsPath } from '../../specs/paths'
 import { reportSettingsProblem } from '../settings-crash'
 import { connectionProblem, FAMILY_KEYS, familyOf, relayRefreshMs, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
@@ -183,6 +184,7 @@ export default function ConnectionsPage() {
             days={daysOn && hasColumns(connection.kind)}
             owner={ownersOn && hasColumns(connection.kind)}
             me={careOn ? (session?.user.id ?? null) : null}
+            gitPage={orgGitSettingsPath(org.slug)}
             onAction={action => act(connection, action)}
           />
           {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}

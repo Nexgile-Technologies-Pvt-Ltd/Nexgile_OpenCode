@@ -52,6 +52,7 @@ import { ApiError } from '../../http/errors.ts'
 import { bearerToken, type Authenticator } from '../../http/middleware/authenticate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
+import { relayedServerUrl } from '../../relay/workspace-git.ts'
 import { importCloneUrl } from '../../specs/code-imports/token.ts'
 import { inWorkspace } from '../../specs/code-imports/workspaces.ts'
 import type { GitServices } from '../git/index.ts'
@@ -211,10 +212,12 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
     select id, org_id, name, kind, idle_stop_minutes from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const w = rows[0]
   if (!w) return null
-  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string; copy?: boolean; reading: boolean }>`
-    select r.id, r.provider, r.full_name, r.default_branch, r.clone_url, wr.reading
+  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string; copy?: boolean; reading: boolean; behind_relay: string | null }>`
+    select r.id, r.provider, r.full_name, r.default_branch, r.clone_url, wr.reading,
+      case when c.relay_source is not null then c.installation_id::text || substr(r.clone_url, length(c.base_url) + 1) end as behind_relay
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
+    left join git_token_credentials c on c.org_id = r.org_id and c.installation_id = r.installation_id
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null and ${inWorkspace(tx)}
     order by wr.position, r.id`
   const codeFolders = await codeFoldersOfWorkspace(tx, workspaceId)
@@ -235,7 +238,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       // RUN-19: absent means github for runners before it, so GitHub entries stay as they were
       ...(r.provider === 'github' ? {} : { provider: hostProviderOf(r.provider) }),
       fullName: r.full_name,
-      cloneUrl: reachable(r.clone_url),
+      // RPO-9: a server behind a relay is cloned from here; its folder is named after the server's own address
+      cloneUrl: reachable(r.behind_relay ? relayedServerUrl(config, r.behind_relay) : r.clone_url),
       // An empty repository has no default branch yet; RUN-03 creates `main` there.
       defaultBranch: r.default_branch ?? 'main',
       mountPath: mountPaths[i]!,

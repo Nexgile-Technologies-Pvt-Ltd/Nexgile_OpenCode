@@ -3661,6 +3661,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'relay.file': {
     exempt: "signed with the key of one relay; another relay's order is a 404 and gets no bytes (src/relay/__tests__/relay.integration.ts)",
   },
+  // RPO-9: what the relay asks and tells about requests to Git servers
+  'relay.body': {
+    exempt: "signed with the key of one relay; what is sent along with another relay's order is a 404 (src/relay/__tests__/git-relay.integration.ts)",
+  },
+  'relay.part': {
+    exempt: "signed with the key of one relay; another relay's order is a 404 and gets no bytes (src/relay/__tests__/git-relay.integration.ts)",
+    // the last part of its address is a number
+    signedOut: { request: { params: { orderId: '00000000-0000-7000-8000-000000000000', part: '0' } }, status: 401, code: 'unauthenticated' },
+  },
+  'relay.end': {
+    exempt: "signed with the key of one relay; another relay's order is a 404 and does not end (src/relay/__tests__/git-relay.integration.ts)",
+  },
+  'relay.event': {
+    exempt: "signed with the key of one relay; only the connections of its own organisation hear of the event (src/relay/__tests__/git-relay.integration.ts)",
+  },
   'webhooks.azure_devops': {
     exempt: "Azure DevOps' service hook: signed in with the connection's password and takes no organisation id; an unknown connection, a wrong password and none all answer 401 and store nothing (azure-webhooks.integration.ts)",
   },
@@ -3722,6 +3737,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
         ids: [inst.id, inst.login],
         mixed: { params: { orgId: B(ctx), id: inst.id }, body: { confirm: inst.login } },
       }
+    },
+  },
+  // RPO-9: the names and addresses of the Git servers in A's network
+  'git.relays.list': {
+    setup: async (ctx) => {
+      const c = await aDocumentConnection(ctx)
+      const server = { ref: `a-secret-ref-${++n}`, name: `A secret Git server ${n}`, kind: 'gitlab', address: `https://a-secret-git-${n}.internal`, webhooks: false, list: 'a'.repeat(16), problem: null }
+      await ctx.world.t.admin`insert into relays (id, org_id, connection_id, git_hosts) values (${crypto.randomUUID()}, ${A(ctx)}, ${c.id}, ${JSON.stringify([server])}::text::jsonb)`
+      return { input: { params: { orgId: A(ctx) } }, ids: [c.id, server.ref, server.name, server.address] }
     },
   },
   // PLT-06: B's people get 404 for A's organisation, and B's admin in B for A's connection, before any host is called

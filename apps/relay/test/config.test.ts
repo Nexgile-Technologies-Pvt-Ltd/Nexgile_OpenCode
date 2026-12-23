@@ -78,3 +78,44 @@ describe('a secret', () => {
     expect(() => secretOf({ env: 'RELAY_TEST_NOT_THERE' })).toThrow('A secret is empty.')
   })
 })
+
+describe('RPO-9: the Git servers of the file', () => {
+  const GITLAB = { ref: 'gitlab', name: 'GitLab of the plant', kind: 'gitlab', address: 'https://git.example.test', token: 'glpat-made-up-0001', repositories: [{ path: 'plant/control', push: true }, { path: 'shop/*' }], webhook: { secret: 'made-up-hook-secret' } }
+  const PLAIN = { ref: 'gitea', name: 'Gitea', kind: 'generic', address: 'https://gitea.example.test/code', account: 'relay', token: { env: 'GITEA_TOKEN' }, repositories: [{ path: 'team/app.git' }] }
+  const own = { listen: '127.0.0.1:8480' }
+
+  test('are taken as they are; pushing is off where it is not turned on', () => {
+    const read = parsed({ sources: undefined, git: [GITLAB, PLAIN], webhooks: { listen: ':8443', certificate: 'hook.pem', key: '/keys/hook.key' } })
+    expect(read).toMatchObject({ sources: [], git: [{ ref: 'gitlab', repositories: [{ path: 'plant/control', push: true }, { path: 'shop/*', push: false }] }, { ref: 'gitea', account: 'relay' }] })
+    expect(read.webhooks).toEqual({ host: null, port: 8443, tls: { certificate: '/etc/nexgile-relay/hook.pem', key: '/keys/hook.key' } })
+    expect(parsed({ git: [PLAIN] })).toMatchObject({ webhooks: null })
+    expect(parsed({ webhooks: { listen: '[::1]:8480' } }).webhooks).toEqual({ host: '::1', port: 8480, tls: null })
+  })
+
+  test.each<[string, object, string]>([
+    ['an address without encryption', { git: [{ ...PLAIN, address: 'http://gitea.example.test' }] }, 'git.0.address: is not an address that begins with https://'],
+    ['a token in the address', { git: [{ ...PLAIN, address: 'https://me:hunter2@gitea.example.test' }] }, 'git.0.address: is not an address'],
+    ['no repository', { git: [{ ...PLAIN, repositories: [] }] }, 'git.0.repositories'],
+    ['a repository that leads out', { git: [{ ...PLAIN, repositories: [{ path: 'team/../other.git' }] }] }, 'git.0.repositories.0.path: is not a repository'],
+    ['a repository with a slash in front', { git: [{ ...PLAIN, repositories: [{ path: '/team/app.git' }] }] }, 'git.0.repositories.0.path: is not a repository'],
+    ['a star in the middle', { git: [{ ...GITLAB, webhook: undefined, repositories: [{ path: 'plant/*/control' }] }] }, 'git.0.repositories.0.path: is not a repository'],
+    ['every repository of a server', { git: [{ ...GITLAB, webhook: undefined, repositories: [{ path: '*' }] }] }, 'git.0.repositories.0.path: is not a repository'],
+    ['a group of a server without a list', { git: [{ ...PLAIN, repositories: [{ path: 'team/*' }] }] }, 'git.0.repositories.0.path: names no repository'],
+    ['a project of GitLab without its group', { git: [{ ...GITLAB, webhook: undefined, repositories: [{ path: 'control' }] }] }, 'git.0.repositories.0.path: has no group'],
+    ['three parts for Bitbucket', { git: [{ ...GITLAB, kind: 'bitbucket', webhook: undefined, repositories: [{ path: 'A/b/c' }] }] }, 'git.0.repositories.0.path: is not PROJECT/repository'],
+    ['a repository twice, in other letters', { git: [{ ...GITLAB, webhook: undefined, repositories: [{ path: 'plant/control' }, { path: 'Plant/Control', push: true }] }] }, 'git.0.repositories.1.path: is there twice'],
+    ['the ref of a source', { git: [{ ...PLAIN, ref: 'wiki' }] }, 'git.0.ref: is the ref of another source or Git server'],
+    ['a webhook of a server that has none', { git: [{ ...PLAIN, webhook: { secret: 'hunter2' } }], webhooks: own }, 'git.0.webhook: is for a GitLab or a Bitbucket'],
+    ['a webhook, and no port for it', { git: [GITLAB] }, 'git.0.webhook: needs "webhooks"'],
+    ['a port that anybody can call without encryption', { webhooks: { listen: ':8443' } }, 'webhooks.certificate: is missing: only a program of this computer'],
+    ['a name that only begins like this computer', { webhooks: { listen: '127.0.0.1.example.test:8443' } }, 'webhooks.certificate: is missing'],
+    ['a certificate without its key', { webhooks: { listen: ':8443', certificate: 'a.pem' } }, 'webhooks.key: is missing'],
+    ['no port', { webhooks: { listen: '127.0.0.1' } }, 'webhooks.listen: is not an address with a port'],
+    ['a port that there is not', { webhooks: { listen: ':70000' } }, 'webhooks.listen: is not an address with a port'],
+    ['an account that ends where the token begins', { git: [{ ...PLAIN, account: 'me:hunter2' }] }, 'git.0.account: is not a user name'],
+  ])('with %s', (_, over, said) => {
+    const text = wrong(over)
+    expect(text).toContain(said)
+    for (const secret of ['hunter2', 'glpat-made-up-0001', 'made-up-hook-secret']) expect(text).not.toContain(secret)
+  })
+})

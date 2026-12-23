@@ -69,6 +69,8 @@ export interface GitLabAccess {
   /** The GitLab project's number. */
   projectId: number
   token: string
+  /** RPO-9: how this server is called, when that is not from here but through a relay in its network. */
+  rules?: FetchRules
   /** The scopes PLT-06's validation recorded. */
   scopes: readonly string[]
 }
@@ -299,7 +301,7 @@ export class GitLabHostClient implements GitHostClient {
     let res: SafeResponse
     try {
       res = await safeFetch(url, {
-        ...this.rules,
+        ...(a.rules ?? this.rules),
         method: c.method ?? 'GET',
         headers,
         sensitiveHeaders: ['private-token'],

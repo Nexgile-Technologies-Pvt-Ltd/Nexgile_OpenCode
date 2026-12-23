@@ -36,6 +36,7 @@ import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../
 import { githubUnavailable } from '../git/handlers.ts'
 import type { GitServices } from '../git/index.ts'
 import type { KeyServices } from '../keys/index.ts'
+import { relayedServerUrl } from '../../relay/workspace-git.ts'
 import { IMPORT_TOKEN_USER, importsBaseUrl, signImportToken } from '../../specs/code-imports/token.ts'
 import { inWorkspace } from '../../specs/code-imports/workspaces.ts'
 import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
@@ -79,6 +80,8 @@ interface WorkspaceRepository {
   cloneUrl: string
   /** RPO-5.1: opened on demand. */
   reading: boolean
+  /** RPO-9: its server is behind a relay. */
+  relayed: boolean
 }
 
 /** The workspace's connected repositories (not removed), with their installation. */
@@ -86,13 +89,14 @@ async function workspaceRepositories(tx: OrgTx, workspaceId: string): Promise<Wo
   const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
     select id from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and state <> 'deleted'`
   if (ws.length === 0) return null
-  const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null; provider: string; clone_url: string; reading: boolean }>`
-    select r.id, r.full_name, r.installation_id, r.provider, r.clone_url, wr.reading
+  const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null; provider: string; clone_url: string; reading: boolean; relayed: boolean }>`
+    select r.id, r.full_name, r.installation_id, r.provider, r.clone_url, wr.reading, c.relay_source is not null as relayed
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
+    left join git_token_credentials c on c.org_id = r.org_id and c.installation_id = r.installation_id
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null and ${inWorkspace(tx)}
     order by wr.position, r.id`
-  return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id, provider: r.provider, cloneUrl: r.clone_url, reading: r.reading }))
+  return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id, provider: r.provider, cloneUrl: r.clone_url, reading: r.reading, relayed: r.relayed }))
 }
 
 /** `host[:port]` of a URL as Git's credential protocol sends it (the port only when the URL has one). */
@@ -140,6 +144,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     }
     const credentials: GitCredential[] = []
     const unavailable: GitCredentialUnavailable[] = []
+    const ownToken = () => signImportToken(o.keys, o.config.publicUrl, { orgId: p.orgId, workspaceId: p.workspaceId }, o.now())
     // DBR-1.2, RPO-17: the imports of the workspace, read from this service with a token of its own (git-http.ts)
     if (imports.length > 0) {
       const baseUrl = reachable(importsBaseUrl(o.config))
@@ -152,7 +157,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
         else unavailable.push({ provider: 'generic', host, repositories: mine, reason: 'credential_invalid', message: `${kind === 'database' ? 'Imported databases are' : 'Uploaded code is'} turned off for now.` })
       }
       if (names.length > 0) {
-        const { token, expiresAt } = await signImportToken(o.keys, o.config.publicUrl, { orgId: p.orgId, workspaceId: p.workspaceId }, o.now())
+        const { token, expiresAt } = await ownToken()
         credentials.push({ provider: 'generic', host, username: IMPORT_TOKEN_USER, token, expiresAt, repositories: names, baseUrl, scopes: [] })
       }
     }
@@ -168,14 +173,14 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
           for (const [installationId, list] of byConnection) {
             const names = list.map((r) => r.fullName)
             try {
-              const c = await tokenCredential(tokens, tx, installationId, names, { runnerInstanceId: p.runnerInstanceId, requestId: meta.requestId }, issued.get(installationId))
+              const c = await tokenCredential(tokens, tx, installationId, names, { runnerInstanceId: p.runnerInstanceId, requestId: meta.requestId }, issued.get(installationId), async (id) => ({ ...(await ownToken()), baseUrl: relayedServerUrl(o.config, id) }))
               // as the runner reaches them, like the repositories' `cloneUrl` (the fake GitLab of the Docker dev stack)
               const baseUrl = c.baseUrl ? reachable(c.baseUrl).replace(/\/+$/, '') : undefined
               credentials.push({ ...c, ...(baseUrl ? { host: gitHostOf(baseUrl), baseUrl } : {}) })
             } catch (err) {
               if (!(err instanceof GitTokenUnavailableError)) throw err
               // RUN-19: this connection's repositories fail with PLT-06's message; the other entries are still handed out
-              unavailable.push({ provider: hostProviderOf(list[0]!.provider), host: gitHostOf(reachable(list[0]!.cloneUrl)), repositories: [...names].sort(), reason: err.reason, message: err.message })
+              unavailable.push({ provider: hostProviderOf(list[0]!.provider), host: gitHostOf(reachable(list[0]!.relayed ? importsBaseUrl(o.config) : list[0]!.cloneUrl)), repositories: [...names].sort(), reason: err.reason, message: err.message })
             }
           }
         },

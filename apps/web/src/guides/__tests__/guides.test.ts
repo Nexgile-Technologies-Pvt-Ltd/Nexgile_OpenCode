@@ -134,12 +134,12 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of ACCOUNTS) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma|Slack|Microsoft Teams|your own network) to Nexgile Specs|(?:Azure DevOps|Bitbucket|a Bitbucket Data Center server) to Nexgile)$/)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma|Slack|Microsoft Teams|your own network) to Nexgile Specs|(?:Azure DevOps|Bitbucket|a Bitbucket Data Center server|a Git server in your own network) to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)
-      // a relay keeps what it signs in with, so nothing of it is encrypted here (SRC-10)
-      for (const wanted of [...(SYSTEMS.includes(id) ? ['Who can read the copies'] : []), '35 days', 'User-Agent', id === 'connect-relay' ? 'your passwords are never sent' : 'Encrypted with a key of your organisation']) expect({ id, wanted, there: text.includes(wanted) }).toEqual({ id, wanted, there: true })
+      // a relay keeps what it signs in with, so nothing of it is encrypted here (SRC-10, RPO-9)
+      for (const wanted of [...(SYSTEMS.includes(id) ? ['Who can read the copies'] : []), '35 days', 'User-Agent', id.endsWith('-relay') ? 'your passwords are never sent' : 'Encrypted with a key of your organisation']) expect({ id, wanted, there: text.includes(wanted) }).toEqual({ id, wanted, there: true })
     }
   })
 

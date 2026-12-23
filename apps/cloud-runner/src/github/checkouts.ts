@@ -384,7 +384,7 @@ export class Checkouts {
       retry: async (repo, stderr) => {
         if (providerOf(repo) === 'github' || !opts.hostTokens || classifyGitError(stderr, false) !== 'auth_failed') return false
         opts.hostTokens.invalidate()
-        return (await opts.hostTokens.forRepository(cloneHostOf(repo), repo.fullName)).ok
+        return (await opts.hostTokens.forRepository(cloneHostOf(repo), repo.fullName, repo.cloneUrl)).ok
       },
       ...(opts.now ? { now: opts.now } : {}),
     })
@@ -488,7 +488,7 @@ export class Checkouts {
       this.announce()
     }
     if (providerOf(repo) === 'github') return this.opts.broker.get().then(() => null, (error: unknown) => (error instanceof GitHubAccessError ? error.code : 'platform_unavailable'))
-    const access = this.opts.hostTokens ? await this.opts.hostTokens.forRepository(cloneHostOf(repo), repo.fullName) : { ok: false as const, code: 'platform_unavailable' as const }
+    const access = this.opts.hostTokens ? await this.opts.hostTokens.forRepository(cloneHostOf(repo), repo.fullName, repo.cloneUrl) : { ok: false as const, code: 'platform_unavailable' as const }
     return access.ok ? null : access.code
   }
 
@@ -546,7 +546,7 @@ export class Checkouts {
       const access = this.opts.broker.current()
       return access ? { username: 'x-access-token', password: tokenForRepository(access, repo.fullName) } : null
     }
-    const access = await this.opts.hostTokens?.forRepository(cloneHostOf(repo), repo.fullName)
+    const access = await this.opts.hostTokens?.forRepository(cloneHostOf(repo), repo.fullName, repo.cloneUrl)
     return access?.ok ? { username: access.entry.username, password: access.entry.token } : null
   }
 
@@ -717,7 +717,7 @@ export class Checkouts {
       }
     } else {
       // RUN-19: the connection's token, asked before Git runs (an invalid one shows PLT-06's message)
-      const access = this.opts.hostTokens ? await this.opts.hostTokens.forRepository(cloneHostOf(entry.repo), entry.repo.fullName) : { ok: false as const, code: 'platform_unavailable' as const, message: 'This runner has no access to GitLab or other Git hosts.' }
+      const access = this.opts.hostTokens ? await this.opts.hostTokens.forRepository(cloneHostOf(entry.repo), entry.repo.fullName, entry.repo.cloneUrl) : { ok: false as const, code: 'platform_unavailable' as const, message: 'This runner has no access to GitLab or other Git hosts.' }
       if (!access.ok) {
         this.finish(entry, action, started, { code: access.code, message: access.message }, hasCheckout)
         return
@@ -731,7 +731,7 @@ export class Checkouts {
     const retryWithNewToken = async (run: GitRun): Promise<boolean> => {
       if (github || usedToken === null || run.timedOut || !this.opts.hostTokens || classifyGitError(run.stderr, false) !== 'auth_failed') return false
       this.opts.hostTokens.invalidate()
-      const again = await this.opts.hostTokens.forRepository(cloneHostOf(entry.repo), entry.repo.fullName)
+      const again = await this.opts.hostTokens.forRepository(cloneHostOf(entry.repo), entry.repo.fullName, entry.repo.cloneUrl)
       if (!again.ok || again.entry.token === usedToken) return false
       usedToken = again.entry.token
       logEvent('github.checkout', { repository: entry.repo.fullName, action, result: 'retry', reason: 'token_replaced' })

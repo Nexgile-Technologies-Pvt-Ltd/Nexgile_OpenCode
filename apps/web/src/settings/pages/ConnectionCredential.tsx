@@ -31,7 +31,7 @@ export function ConnectionCredential({ connection, kind, now }: { connection: Gi
   )
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-caption text-secondary">{label}</dt>
@@ -40,7 +40,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Finding({ tone, children }: { tone: 'error' | 'warning'; children: ReactNode }) {
+export function Finding({ tone, children }: { tone: 'error' | 'warning'; children: ReactNode }) {
   const Icon = tone === 'error' ? CircleAlert : TriangleAlert
   return (
     <p className={`flex items-start gap-2 rounded-md border px-3 py-2 text-label-sm ${tone === 'error' ? 'border-destructive/40 bg-destructive/5 text-destructive' : 'border-info-border bg-info-tint text-info-text'}`}>

@@ -11,12 +11,15 @@ import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTI
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
+import { relayProblemKey } from '../../shell/relay-state'
+import { ShellLink } from '../../specs/components/parts'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
 import { SettingsCard } from '../components/SettingsCard'
 import { ToldValue, ToldValues } from '../components/ToldValues'
 import { saveBlobAs } from '../audit-export'
 import { formatDate, formatShortDateTime } from '../format'
 import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { SERVER_KIND_KEYS } from './relay-git-model'
 import { firstExpiryDay } from './secret-rules'
 import { slackManifest } from './slack-manifest'
 
@@ -42,6 +45,8 @@ export interface ConnectionCardProps {
   owner: boolean
   /** SRC-9: the person who looks at the page, who can say that they look after it; null while that is switched off. */
   me: string | null
+  /** RPO-9: the address of the page where a relay's Git servers are connected. */
+  gitPage: string
   onAction(action: CardAction): void
 }
 
@@ -52,7 +57,7 @@ export const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> 
   paused: 'bg-fill-selected text-secondary',
 }
 
-export function ConnectionCard({ connection: c, locale, now, running, enabled, states, days, owner, me, onAction }: ConnectionCardProps) {
+export function ConnectionCard({ connection: c, locale, now, running, enabled, states, days, owner, me, gitPage, onAction }: ConnectionCardProps) {
   const { t } = useTranslation()
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
@@ -60,6 +65,8 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
   const words = FAMILY_KEYS[familyOf(c.kind)]
   const notStarted = isNotStarted(c)
   const waits = isUnpaired(c) || notStarted
+  const gitServers = c.relay?.gitServers ?? []
+  const hasGit = gitServers.length > 0
   const button = (action: CardAction, label: string, busy: string, off = false, danger = false) => (
     <SecondaryButton
       className={`${SMALL_BUTTON} ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
@@ -141,7 +148,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
         )}
 
         <div className="flex flex-col gap-2">
-          <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(words.places)}</h3>
+          {!(hasGit && c.places.length === 0) && <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(words.places)}</h3>}
           {c.places.length > 0 && <ul aria-labelledby={`${id}-places`} className="flex flex-col divide-y divide-border rounded-md border border-border">
             {c.places.map(place => (
               <li key={place.ref} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-place={place.ref} data-place-access={place.access}>
@@ -155,9 +162,10 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
               </li>
             ))}
           </ul>}
-          {c.places.length === 0 && <p className="text-label-sm text-secondary">{t(waits ? 'web.settings.connections.relay.noSourcesYet' : words.noPlaces)}</p>}
+          {c.places.length === 0 && !hasGit && <p className="text-label-sm text-secondary">{t(waits ? 'web.settings.connections.relay.noSourcesYet' : words.noPlaces)}</p>}
           {isTrackerKind(c.kind) && <p className="text-label-sm text-secondary" data-connection-next="">{t(c.kind === 'azure_devops' ? 'web.settings.connections.azureDevOps.next' : 'web.settings.connections.jira.next')}</p>}
         </div>
+        {hasGit && <RelayGitServers servers={gitServers} gitPage={gitPage} />}
       </SettingsCard>
     </div>
   )
@@ -202,6 +210,42 @@ function PlaceAccess({ kind, place }: { kind: KnowledgeConnectionKind; place: Kn
       <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
       {t('web.settings.connections.canRead')}
     </span>
+  )
+}
+
+/** RPO-9: the Git servers that the relay's file names, which are connected on the Git page. */
+function RelayGitServers({ servers, gitPage }: { servers: NonNullable<KnowledgeRelay['gitServers']>; gitPage: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 id={id} className="text-label-sm font-semibold">{t('web.settings.connections.relay.gitServers')}</h3>
+      <ul aria-labelledby={id} className="flex flex-col divide-y divide-border rounded-md border border-border">
+        {servers.map(server => (
+          <li key={server.ref} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-git-server={server.ref}>
+            <span className="flex min-w-0 flex-col">
+              <span className="font-medium [overflow-wrap:anywhere]">{server.name}</span>
+              <span className="text-caption text-secondary [overflow-wrap:anywhere]">{t('web.settings.connections.relay.sourceIs', { system: t(SERVER_KIND_KEYS[server.kind]), ref: server.address })}</span>
+            </span>
+            {server.problem ? (
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-destructive">
+                <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+                {t(relayProblemKey(server.problem))}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-secondary">
+                <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
+                {t('web.settings.connections.relay.gitReached')}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="text-label-sm text-secondary">
+        {t('web.settings.connections.relay.gitNext')}{' '}
+        <ShellLink href={gitPage} className="font-medium text-accent underline underline-offset-2">{t('web.settings.connections.relay.gitLink')}</ShellLink>
+      </p>
+    </div>
   )
 }
 

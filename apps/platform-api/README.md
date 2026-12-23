@@ -3730,6 +3730,34 @@ Tests: `place.test.ts`, `cloud.test.ts`, `server.test.ts`, `events.test.ts`, `gi
 `test/bitbucket-workspaces.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`,
 `drift-bitbucket.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and `apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
 
+### A Git server behind a relay
+
+`src/relay/` and `src/modules/git/relay-*.ts` (RPO-9, #983; migration `0347_git_relay.sql`;
+[docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#a-server-behind-a-relay), [ADR 0032](../../docs/adr/0032-git-through-the-relay.md), for a
+customer's IT [docs/cloud/git-relay.md](../../docs/cloud/git-relay.md)): a Git server that only the relay in the customer's network
+reaches ([the relay itself](#knowledge-files), "What a relay reads, as a source").
+
+- **What may be asked** (`relay/git-requests.ts`): the one list of requests, by method and path, which the relay and this service read with the
+  same function. A new call of a REST API needs a line there, a new version of the relay, and is then missing until the customer has it.
+- **An order** (`relay/git.ts`, `gitRequest`): `git` for what only reads, `git_write` for the rest, which is given to the relay once. What is sent
+  along lies in object storage when it is long. `relay/order-rules.ts` has the times.
+- **The answer** (`relay/git-stream.ts`): parts of 2 MB, in memory from one request to the other, or through `relay_parts` when they came to
+  another process. At most four are ahead of the reader. `relay/git-wire.ts` ends a broken one with a line that Git prints.
+- **A connection** (`modules/git/relay-connection.ts`): `viaRelay` is the fetch that GitLab's, Bitbucket's and the generic client get, so nothing
+  above it knows of relays. `connections.ts` and `token-validate.ts` read the repositories from the relay's file.
+- **A workspace** (`relay/workspace-git.ts`): `/api/v1/git-relay/:connectionId/…` with the token of the workspace's imports. It reads for each
+  request which repositories the workspace has.
+- **Webhooks** (`relay/git-events.ts` on the relay's side, `modules/git/relay-events.ts` here): `POST /api/v1/relay/events`, then the jobs that
+  webhooks from outside have.
+- **Words** (`relay/git-errors.ts`): what Git and people read when something is in the way.
+
+Rollout flag `cloud.git_relay` (off; [kill switches](../../docs/runbooks/kill-switches.md#cloudgit_relay)), and `specs.knowledge_relay` for relays at all. Metrics: `relay_orders_total`
+with the kinds `git`, `git_write` and `git_repositories`. Tests: `git-requests.test.ts` (every request that a client of ours makes, and what is refused),
+`git-events.test.ts`, `git-relay.integration.ts` with a made-up relay, and `git-relay-program.integration.ts` with the real program, a made-up
+company (`company-git.ts`), Git itself as a workspace runs it and this service, each in a process of its own, and the relay's
+traffic recorded. `RELAY_TEST_CLONE_MB` sets the size of its big repository, `RELAY_TEST_CUTS` how often a clone is cut at random. No test
+ran against a real GitLab or Bitbucket behind a relay yet (#1104).
+
 ### Demands
 
 `src/specs/demands/` (SCP-1, #1047 and #1048; SCP-2, #1049; migrations `0201_demands.sql`, `0216_demand_requirements.sql` and
@@ -5520,7 +5548,7 @@ anyone else gets 404, signed out 401.
     relay bundles them. `apps/relay/test/bundle.test.ts` names each file that may go in.
   - Rollout flag `specs.knowledge_relay` (off). Audit: `specs.knowledge.relay_{code_made,paired,refused}`. Metrics: `relay_orders_total`, `relay_requests_refused_total`,
     `relay_order_seconds`. Tests: `relay/__tests__/relay.integration.ts` with a made-up relay, and `relay-program.integration.ts` with the
-    real program, a made-up company network and this service in three processes: the traffic of the relay is recorded, and it opens no port. The size of its share is
+    real program, a made-up company network and this service in three processes: the traffic of the relay is recorded, and it opens no port. Orders for Git servers are in [A Git server behind a relay](#a-git-server-behind-a-relay). The size of its share is
     `RELAY_TEST_FILES` (600), and `RELAY_TEST_MINUTES` adds a long run with cuts at random. No test ran against a real server yet (#1104).
 - **Files that had to go** (SRC-19, `removal/`, migrations `0247_knowledge_removals.sql` and `0248_knowledge_removals_indexes.sql`;
   [removed-files.md](../../docs/specs/removed-files.md) for people). `remove.ts` is the one way a file goes with everything that was made of it.

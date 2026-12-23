@@ -51,6 +51,12 @@ export function hostAndPath(url: string): { host: string; hostname: string; path
   return { host: parsed.host.toLowerCase(), hostname: parsed.hostname.toLowerCase(), path, ssh }
 }
 
+/** An address of a server behind a relay (RPO-9), such as its page of a merge request, as the runner reaches it. */
+function asReached(url: string, entries: readonly HostToken[]): string {
+  const behind = entries.find(e => e.webUrl !== e.webBase && url.toLowerCase().startsWith(`${e.webUrl.toLowerCase()}/`))
+  return behind ? `${behind.webBase}${url.slice(behind.webUrl.length)}` : url
+}
+
 const sameAddress = (a: { host: string; path: string }, b: { host: string; path: string } | null) => {
   const name = (path: string) => path.replace(/\/+$/, '').replace(/\.git$/, '')
   return b !== null && a.host === b.host && name(a.path) === name(b.path)
@@ -58,7 +64,7 @@ const sameAddress = (a: { host: string; path: string }, b: { host: string; path:
 
 /** The GitLab project a remote or merge request address names, when one of `entries` serves it. */
 export function gitLabProjectOf(url: string, entries: readonly HostToken[]): GitLabProjectRef | null {
-  const at = hostAndPath(url)
+  const at = hostAndPath(asReached(url, entries))
   if (!at) return null
   let path = at.path.replace(/\/+$/, '')
   const mr = path.indexOf('/-/')
@@ -67,7 +73,7 @@ export function gitLabProjectOf(url: string, entries: readonly HostToken[]): Git
   for (const e of entries) {
     if (e.provider !== 'gitlab' || !e.apiBase) continue
     // An SSH remote names the host without the HTTPS port (Git's insteadOf rewrites it to the entry's URL)
-    const hostMatches = at.ssh ? at.hostname === e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '') : at.host === e.host
+    const hostMatches = at.ssh ? at.hostname === new URL(e.webUrl).hostname : at.host === e.host
     if (!hostMatches) continue
     let rest = path
     if (e.pathPrefix && !at.ssh) {
@@ -76,7 +82,7 @@ export function gitLabProjectOf(url: string, entries: readonly HostToken[]): Git
     }
     const segments = pathSegments(rest)
     if (!segments || segments.length < 2) continue
-    return { apiBase: e.apiBase, webBase: e.webBase, projectPath: segments.join('/') }
+    return { apiBase: e.apiBase, webBase: e.webUrl, projectPath: segments.join('/') }
   }
   return null
 }
@@ -90,7 +96,7 @@ export function gitLabProjectOfCoords(coords: { host: string; owner: string; rep
     if (e.provider !== 'gitlab' || !e.apiBase) continue
     if (e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '') !== coords.host.toLowerCase()) continue
     if (!e.repositories.some(r => r.toLowerCase() === projectPath.toLowerCase())) continue
-    return { apiBase: e.apiBase, webBase: e.webBase, projectPath }
+    return { apiBase: e.apiBase, webBase: e.webUrl, projectPath }
   }
   return null
 }
@@ -121,7 +127,7 @@ function azureRefOf(host: string, fullName: string, entries: readonly HostToken[
 
 /** RPO-4: the repository of Bitbucket a clone URL or a pull request's address names, when a connection of the workspace serves it. */
 export function bitbucketRepositoryOf(url: string, entries: readonly HostToken[]): BitbucketRepoRef | null {
-  const at = hostAndPath(url)
+  const at = hostAndPath(asReached(url, entries))
   if (!at || at.ssh) return null
   const named = bitbucketAddressOf(at.host, at.path)
   return named && bitbucketRefOf(at.host, named.fullName, entries, { pathPrefix: named.pathPrefix })
@@ -139,7 +145,7 @@ function bitbucketRefOf(host: string, fullName: string, entries: readonly HostTo
     if (product === 'data_center' && where.pathPrefix !== undefined && where.pathPrefix !== e.pathPrefix) continue
     // As the connection lists it, so every address of the repository makes the same calls
     const listed = e.repositories.find(r => r.toLowerCase() === fullName.toLowerCase())
-    if (listed) return { product, apiBase: e.apiBase, webBase: e.webBase, fullName: listed }
+    if (listed) return { product, apiBase: e.apiBase, webBase: e.webUrl, fullName: listed }
   }
   return null
 }

@@ -44,7 +44,7 @@ beforeAll(async () => {
   repository.write('main', { 'README.md': '# shop\n' })
   server = await serveSources([azure])
   const webBase = `${server.url}/contoso`
-  entries = [{ provider: 'azure_devops', host: new URL(server.url).host, protocol: 'http', pathPrefix: 'contoso', webBase, apiBase: webBase, username: 'nexgile', token: TOKEN, authScheme: 'basic', expiresAt: null, repositories: [FULL_NAME], scopes: null }]
+  entries = [{ provider: 'azure_devops', host: new URL(server.url).host, protocol: 'http', pathPrefix: 'contoso', webBase, webUrl: webBase, apiBase: webBase, username: 'nexgile', token: TOKEN, authScheme: 'basic', expiresAt: null, repositories: [FULL_NAME], scopes: null }]
 })
 afterAll(async () => {
   await server?.stop()

@@ -33,7 +33,7 @@ let mia: FakeAccount
 let bot: FakeAccount
 let token = TOKEN
 let now = Date.parse('2026-12-23T10:00:00Z')
-const entries: HostToken[] = [{ provider: 'bitbucket', host: 'bitbucket.org', protocol: 'https', pathPrefix: 'contoso', webBase: 'https://bitbucket.org/contoso', apiBase: 'https://api.bitbucket.org/2.0', username: 'x-token-auth', token: TOKEN, authScheme: 'bearer', expiresAt: null, repositories: [FULL_NAME], scopes: null }]
+const entries: HostToken[] = [{ provider: 'bitbucket', host: 'bitbucket.org', protocol: 'https', pathPrefix: 'contoso', webBase: 'https://bitbucket.org/contoso', webUrl: 'https://bitbucket.org/contoso', apiBase: 'https://api.bitbucket.org/2.0', username: 'x-token-auth', token: TOKEN, authScheme: 'bearer', expiresAt: null, repositories: [FULL_NAME], scopes: null }]
 
 beforeAll(async () => {
   restoreLog = setLogWriters({ info: () => {}, warn: () => {}, error: () => {} })

@@ -29,6 +29,7 @@ import { completeLink, isLinkCallback } from './github/identity-link.ts'
 import { completeInstall, startInstall } from './github/install.ts'
 import { claimSyncRequest, getInstallation, getRepository, listInstallations, listRepositories, removeInstallation, type InstallationRow, type RepositoryRow } from './github/store.ts'
 import { tokenBranches } from './connections.ts'
+import { relayedProblem, type RelayedCredential } from './relay-connection.ts'
 import { enqueueTokenSync } from './token-jobs.ts'
 import { credentialOf, credentialsOf, deleteCredential, type CredentialRow } from './token-store.ts'
 import type { GitProvider } from '@nexgile/platform-client'
@@ -55,7 +56,9 @@ const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 const iso = (d: Date) => d.toISOString()
 
 /** A token connection, as owners and admins see it (never the token). */
-export function connectionJson(c: CredentialRow) {
+const relayState = (relay: RelayedCredential, now: number) => ({ name: relay.name, lastSeenAt: relay.lastSeenAt ? iso(relay.lastSeenAt) : null, problem: relayedProblem(relay, now) })
+
+export function connectionJson(c: CredentialRow, now: number) {
   return {
     baseUrl: c.baseUrl,
     host: c.host,
@@ -70,13 +73,14 @@ export function connectionJson(c: CredentialRow) {
     validatedAt: iso(c.validatedAt),
     lastError: c.lastError,
     webhook: c.webhook,
+    ...(c.relay ? { relay: { ...relayState(c.relay, now), connectionId: c.relay.connectionId, source: c.relay.source, webhooks: c.relay.webhooks } } : {}),
   }
 }
 
-export function installationJson(i: InstallationRow, c: CredentialRow | null = null) {
+export function installationJson(i: InstallationRow, c: CredentialRow | null = null, now: number = Date.now()) {
   return {
     id: i.id,
-    connection: c ? connectionJson(c) : null,
+    connection: c ? connectionJson(c, now) : null,
     provider: i.provider as GitProvider,
     accountLogin: i.accountLogin,
     accountType: i.accountType,
@@ -91,12 +95,13 @@ export interface RepositoryContext {
   githubHost: string
   installations: Map<string, InstallationRow>
   credentials: Map<string, CredentialRow>
+  now: number
 }
 
-export async function repositoryContext(tx: Parameters<typeof listInstallations>[0], githubWebUrl: string): Promise<RepositoryContext> {
+export async function repositoryContext(tx: Parameters<typeof listInstallations>[0], githubWebUrl: string, now: number = Date.now()): Promise<RepositoryContext> {
   const installations = new Map((await listInstallations(tx)).map((i) => [i.id, i]))
   const tokenIds = [...installations.values()].filter((i) => i.provider !== 'github').map((i) => i.id)
-  return { githubHost: new URL(githubWebUrl).host, installations, credentials: await credentialsOf(tx, tokenIds) }
+  return { githubHost: new URL(githubWebUrl).host, installations, credentials: await credentialsOf(tx, tokenIds), now }
 }
 
 export function repositoryJson(r: RepositoryRow, c: RepositoryContext) {
@@ -117,6 +122,7 @@ export function repositoryJson(r: RepositoryRow, c: RepositoryContext) {
     cloneUrl: r.cloneUrl,
     pushedAt: r.pushedAt ? iso(r.pushedAt) : null,
     syncedAt: iso(r.syncedAt),
+    ...(cred?.relay ? { relay: relayState(cred.relay, c.now) } : {}),
   }
 }
 
@@ -176,6 +182,8 @@ export function uninstallUrl(webUrl: string, i: InstallationRow): string {
 
 /** Where the token of a connection is revoked on its host (detaching here does not revoke it). */
 export function tokenSettingsUrl(i: InstallationRow, c: CredentialRow): string {
+  // behind a relay the credential is in the relay's file
+  if (c.relay) return c.baseUrl
   // Azure DevOps: a person's own tokens, or the organisation's users, where the service principal is one
   if (i.provider === 'azure_devops') return c.signIn === 'token' ? `${c.baseUrl}/_usersSettings/tokens` : `${c.baseUrl}/_settings/users`
   if (i.provider === 'bitbucket') return tokensPageOf(placeOfConnection({ baseUrl: c.baseUrl, host: c.host, ...i }))
@@ -241,7 +249,7 @@ export function gitHandlers(deps: AppDeps): {
         const items = await listInstallations(tx)
         const creds = await credentialsOf(tx, items.filter((i) => i.provider !== 'github').map((i) => i.id))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: items.map((i) => installationJson(i, creds.get(i.id) ?? null)) }
+        return { items: items.map((i) => installationJson(i, creds.get(i.id) ?? null, deps.now())) }
       },
     },
 
@@ -317,7 +325,7 @@ export function gitHandlers(deps: AppDeps): {
         const rows = await listRepositories(tx, { limit: query.limit, ...(query.query ? { query: query.query } : {}), ...(query.installationId ? { installationId: query.installationId } : {}), ...(after ? { after } : {}) })
         const page = rows.slice(0, query.limit)
         const more = rows.length > query.limit
-        const c = await repositoryContext(tx, git.github.webUrl)
+        const c = await repositoryContext(tx, git.github.webUrl, deps.now())
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { items: page.map((r) => repositoryJson(r, c)), nextCursor: more && page.length > 0 ? encodeRepositoryCursor(page[page.length - 1]!) : null }
       },

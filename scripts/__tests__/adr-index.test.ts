@@ -244,6 +244,7 @@ const EXPECTED_ADRS = [
   '0029-recorded-meetings.md',
   '0030-incoming-mail.md',
   '0031-relay-inside-the-company-network.md',
+  '0032-git-through-the-relay.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -279,9 +280,10 @@ const UNBLOCKS: Record<string, string[]> = {
   D29: [],
   D30: [],
   D31: ['RPO-9'],
+  D32: [],
 }
 
-/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D31 came after the epic: each ADR's own default). */
+/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D32 came after the epic: each ADR's own default). */
 const EPIC_DEFAULTS: Record<string, string> = {
   D1: 'Yes',
   D2: 'A `RunnerProvider` interface; local Docker provider first',
@@ -314,6 +316,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D29: 'Recordings are refused, as before.',
   D30: 'Emails are uploaded by hand, as before.',
   D31: 'Nothing waits: the choice is made.',
+  D32: 'Nothing waits: the choice is made.',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {

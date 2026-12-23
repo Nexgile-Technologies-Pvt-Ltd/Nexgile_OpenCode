@@ -1052,6 +1052,12 @@
  * order, the chains, the plan beside the code, the map and the measurements; mcp-tools.ts: what the agent reads of it)
  * add 4,042 bytes minified and 854 gzip (1,004,719 and 237,138 on Linux before them, with DBR-8; 1,008,761 and 237,992
  * with them). The budget is now 986 KB minified and 233 KB gzip (982 and 232 before).
+ *
+ * RPO-9 (2026-12-23): a company's own Git server through the relay (the Git servers that a relay names, with their
+ * repositories and whether they may be pushed to, the relay of a Git connection, what a relay answers about a clone or
+ * a push, the state of a repository behind one) and the switch, which the Git page, a new workspace, a project's
+ * repositories and the relay's card read, add 4,856 bytes minified and 1,258 gzip (1,008,807 and 238,017 on Linux before
+ * them; 1,013,663 and 239,275 with them). The budget is now 990 KB minified and 234 KB gzip (986 and 233 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1067,7 +1073,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 986 * 1024, gzipBytes: 233 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 990 * 1024, gzipBytes: 234 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

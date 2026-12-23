@@ -39,6 +39,7 @@ const WITHOUT: Record<string, string> = {
   published_page_edits: 'ids and sums of changes on published pages (SRC-18): written and read by the job that publishes, and counted together with `published_pages`, which has the filter',
   relay_nonces: 'the requests of a relay in the last minutes, so that none counts twice (SRC-10)',
   relay_orders: 'encrypted orders to a relay and their answers (SRC-10): read by the relay and by the job that waits',
+  relay_parts: 'encrypted parts of the answer to such an order, for milliseconds (RPO-9): read by the request of the workspace that waits for them, which has the order already',
   relays: 'the program of a connection of the organisation (SRC-10): only its Owners and Admins see one, and no such route is open to a guest',
   shared_requirement_versions: 'read of a place of use in their project, which says what the newest version changed (SGN-6); no route open to a guest lists them',
   shared_requirements: 'the same',

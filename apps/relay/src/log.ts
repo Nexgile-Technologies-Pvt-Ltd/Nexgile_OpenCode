@@ -2,7 +2,8 @@
  * SRC-10 (#913): the relay's log, one JSON object a line on the standard output. It names orders and sources by the words of the
  * relay's own file. The name of a document, a person or a host is in no line, and no error's text is: it can hold one.
  */
-export type LogFields = Record<string, string | number | boolean | null | undefined>
+/** None may have the name of what each line begins with. */
+export type LogFields = Record<string, string | number | boolean | null | undefined> & { time?: never; level?: never; event?: never }
 export interface Log {
   info(event: string, fields?: LogFields): void
   warn(event: string, fields?: LogFields): void

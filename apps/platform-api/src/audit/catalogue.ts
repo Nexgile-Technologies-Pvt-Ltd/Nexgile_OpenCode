@@ -140,6 +140,7 @@ import {
   PROJECT_REQUEST_KEY_PATTERN,
   QUALITY_ENTRY_SYSTEMS,
   RELAY_REFUSALS,
+  RELAY_GIT_KINDS,
   RELAY_SOURCE_KINDS,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
@@ -870,7 +871,7 @@ export const AUDIT_ACTIONS = {
       scopes: z.array(GitScope).max(50),
       expires_at: z.iso.datetime({ offset: true }).nullable(),
       repositories: Count,
-      validation_path: z.enum(['self', 'fallback', 'smart_http', 'organization', 'place']),
+      validation_path: z.enum(['self', 'fallback', 'smart_http', 'organization', 'place', 'relay']),
       sign_in: GitSignInKind.optional(),
     }),
     description: 'An admin connected a GitLab project or group, or a Git server, with an access token, or an Azure DevOps organisation with a service principal or a personal token (`sign_in`), or a workspace, project or repository of Bitbucket with an access token, after it was validated (PLT-06, RPO-3.1, RPO-4).',
@@ -5110,8 +5111,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.relay_refused': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ reason: z.enum(RELAY_REFUSALS), order: z.enum(['list', 'read', 'readers']), system: z.enum(RELAY_SOURCE_KINDS).nullable() }),
-    description: "SRC-10: a relay did not do what it was asked for, because its own file does not have the source (`source_not_listed`), or does not list the host that the source, or something in it, is on (`host_not_listed`). Neither the source's name nor the host is recorded. The same within an hour is one row.",
+    details: z.strictObject({ reason: z.enum(RELAY_REFUSALS), order: z.enum(['list', 'read', 'readers', 'git', 'git_repositories']), system: z.enum([...RELAY_SOURCE_KINDS, ...RELAY_GIT_KINDS]).nullable() }),
+    description: "SRC-10: a relay did not do what it was asked for, because its own file does not have the source (`source_not_listed`), or does not list the host that the source, or something in it, is on (`host_not_listed`). RPO-9: of a request to a Git server also, because the file does not list the repository (`repository_not_listed`) or lets nobody push to it (`push_not_allowed`), or because a relay passes on no such request (`request_not_allowed`). Neither the source's name, the repository nor the host is recorded. The same within an hour is one row.",
     sample: { reason: 'host_not_listed', order: 'list', system: 'confluence' },
   },
   'specs.knowledge.connection_refused': {

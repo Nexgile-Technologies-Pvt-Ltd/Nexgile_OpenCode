@@ -3,6 +3,7 @@
  * `git-connections.ts`), for owners and admins (`git.installation.manage`):
  *
  * POST   /api/v1/orgs/:orgId/git/connections                                              git.connections.create
+ * GET    /api/v1/orgs/:orgId/git/relays                                                   git.relays.list
  * PUT    /api/v1/orgs/:orgId/git/connections/:installationId/token                        git.connections.rotate
  * POST   /api/v1/orgs/:orgId/git/connections/:installationId/repositories                 git.connections.repositories.add
  * DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId   git.connections.repositories.remove
@@ -27,13 +28,14 @@ import { requireAzure } from './azure-devops/connection.ts'
 import { AZURE_WEBHOOK_USER, AZURE_WEBHOOKS } from './azure-devops/webhooks.ts'
 import { requireBitbucket } from './bitbucket/connection.ts'
 import { BITBUCKET_WEBHOOKS } from './bitbucket/webhooks.ts'
-import { addRepositories, connectionOf, createConnection, removeRepository, rotateToken, type Caller, type ConnectionResult } from './connections.ts'
+import { addRepositories, connectionOf, createConnection, createRelayedConnection, removeRepository, rotateToken, type Caller, type ConnectionResult } from './connections.ts'
 import { newSecretToken, parseSigningToken, secretTokenHash } from './gitlab-webhook-signature.ts'
 import { GITLAB_WEBHOOKS_PER_CONNECTION_SECOND, receiveGitLabWebhook, type GitLabReceiveResult } from './gitlab-webhooks.ts'
 import { getInstallation, repositoriesByIds } from './github/store.ts'
 import { enqueueRepositoriesRemoved } from './github/sync.ts'
 import { installationJson, repositoryContext, repositoryJson } from './handlers.ts'
 import { receiveHostWebhook, type HostReceiveResult, type WebhookHost } from './host-webhooks.ts'
+import { gitRelaysOf, requireGitRelay } from './relay-connection.ts'
 import { enqueueTokenSync } from './token-jobs.ts'
 import { credentialOf, setWebhookSecret, WEBHOOK_KEY_LABEL } from './token-store.ts'
 
@@ -64,6 +66,7 @@ function webhookAnswer(result: GitLabReceiveResult | HostReceiveResult) {
 
 export function gitConnectionHandlers(deps: AppDeps): {
   'git.connections.create': HandlerDef<Routes['git.connections.create']>
+  'git.relays.list': HandlerDef<Routes['git.relays.list']>
   'git.connections.rotate': HandlerDef<Routes['git.connections.rotate']>
   'git.connections.repositories.add': HandlerDef<Routes['git.connections.repositories.add']>
   'git.connections.repositories.remove': HandlerDef<Routes['git.connections.repositories.remove']>
@@ -89,9 +92,9 @@ export function gitConnectionHandlers(deps: AppDeps): {
         const installation = await getInstallation(tx, result.installationId)
         const credential = await credentialOf(tx, result.installationId)
         if (!installation || !credential) throw new ApiError('not_found')
-        const context = await repositoryContext(tx, deps.git.github.webUrl)
+        const context = await repositoryContext(tx, deps.git.github.webUrl, deps.now())
         const repositories = (await repositoriesByIds(tx, result.repositoryIds)).filter((r) => !r.removedAt).sort((a, b) => (a.fullName < b.fullName ? -1 : a.fullName > b.fullName ? 1 : 0))
-        return { installation: installationJson(installation, credential), repositories: repositories.map((r) => repositoryJson(r, context)), warnings: result.warnings }
+        return { installation: installationJson(installation, credential, deps.now()), repositories: repositories.map((r) => repositoryJson(r, context)), warnings: result.warnings }
       },
       { name: 'git_tokens.answer' },
     )
@@ -128,7 +131,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const caller = callerOf(ctx, params.orgId)
         await quota('git.connections.create', params.orgId, CONNECTION_CREATES_PER_ORG_HOUR)
-        const result = await createConnection(deps.gitTokens, caller, body.provider === 'azure_devops' || body.provider === 'bitbucket' ? body : {
+        const result = body.provider === 'relay' ? await createRelayedConnection(deps.gitTokens, caller, body) : await createConnection(deps.gitTokens, caller, body.provider === 'azure_devops' || body.provider === 'bitbucket' ? body : {
           provider: body.provider,
           baseUrl: body.baseUrl,
           token: body.token,
@@ -138,6 +141,17 @@ export function gitConnectionHandlers(deps: AppDeps): {
         })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return answer(params.orgId, result)
+      },
+    },
+
+    'git.relays.list': {
+      authz: { action: 'git.installation.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: null,
+      async handle(ctx, { params }) {
+        requireGitRelay(deps.gitTokens.relay, params.orgId)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { items: await gitRelaysOf(orgScope(ctx).tx, deps.now()) }
       },
     },
 
@@ -192,6 +206,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
         await quota('git.connections.webhook', params.orgId, WEBHOOK_SETUPS_PER_ORG_HOUR)
         const { installation, credential } = await connectionOf(tx, params.installationId, { lock: true })
         const { provider } = installation
+        if (credential.relay) throw new ApiError('conflict', 'The relay in the network of this server takes its webhooks.', { details: { reason: 'relayed' } })
         if (provider !== 'gitlab' && provider !== 'azure_devops' && provider !== 'bitbucket') throw new ApiError('conflict', 'Webhooks are for connections to GitLab, Azure DevOps and Bitbucket.', { details: { reason: 'not_gitlab' } })
         if (provider === 'azure_devops') requireAzure(deps.gitTokens, params.orgId)
         if (provider === 'bitbucket') requireBitbucket(deps.gitTokens, params.orgId)

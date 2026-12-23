@@ -114,7 +114,7 @@ async function gitlabHost(deps: HostDeps, orgId: string, installation: Installat
   if (!read) throw new TemplateHostError('connection_removed')
   const { credential, token } = read
   if (!token) throw new TemplateHostError('credential_invalid')
-  const rules = rulesOf(deps.gitTokens)
+  const rules = rulesOf(deps.gitTokens, { orgId, credential })
   return {
     installation,
     webUrl: credential.baseUrl,

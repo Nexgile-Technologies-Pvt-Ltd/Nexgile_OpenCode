@@ -41,7 +41,7 @@ beforeAll(() => {
   gl.addToken(readToken, { kind: 'group', targetId: 10, scopes: ['read_api', 'read_repository', 'write_repository'] })
   const url = new URL(gl.baseUrl)
   entries = [{
-    provider: 'gitlab', host: url.host, protocol: 'http', pathPrefix: 'gitlab', webBase: gl.baseUrl, apiBase: `${gl.baseUrl}/api/v4`,
+    provider: 'gitlab', host: url.host, protocol: 'http', pathPrefix: 'gitlab', webBase: gl.baseUrl, webUrl: gl.baseUrl, apiBase: `${gl.baseUrl}/api/v4`,
     username: 'nexgile', token: apiToken, authScheme: 'basic', expiresAt: null, repositories: [PROJECT, 'acme/squashed'], scopes: ['api'],
   }]
 })

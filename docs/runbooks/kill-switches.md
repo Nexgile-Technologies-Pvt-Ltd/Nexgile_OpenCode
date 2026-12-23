@@ -210,6 +210,24 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Back on**: `bun run admin flags set cloud.bitbucket --enabled true …`. The next look (15 minutes) finds what was pushed to
   the default branches meanwhile, as one push each. Pushes to other branches and pull requests of that time are not made up for.
 
+### cloud.git_relay
+
+Not a kill switch: the rollout of Git servers behind a relay (RPO-9, [ADR 0032](../adr/0032-git-through-the-relay.md)), off by default. While it is on
+for an organisation, its Owners and Admins connect a Git server that their relay names ([the guide](../cloud/git-relay.md)). Do not turn it on for a
+customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) are done.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.git_relay --allow-org <slug> …`. It needs `specs.knowledge_relay` and
+  `specs.knowledge_connections` too.
+- **When to take it away**: a workspace reached something in a customer's network that it should not, or clones through relays slow the service down
+  (`relay_orders_total{kind=~"git.*"}`). `bun run admin flags kill cloud.git_relay …`, or `--remove-allow-org <slug>` for one organisation. To stop one relay
+  only, its Owner or Admin removes the connection, or whoever looks after it stops the program.
+- **What people see**: connecting such a server, exports, imports and the path search of its repositories answer 403 `feature_disabled` or say "Git
+  through a relay is turned off for this organisation."; Git in a workspace prints the same for a clone, a fetch and a push. An answer that is on its way
+  is not cut. A relay is told `feature_disabled` for a webhook, which the Git server's own page of deliveries shows.
+- **What keeps working**: the documents that the relay reads (`specs.knowledge_relay` stops those), the list of connections, removing one, and the files
+  that a workspace already has.
+- **Back on**: `--allow-org <slug>` again. The next look (15 minutes) finds what was pushed to the default branches meanwhile.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.

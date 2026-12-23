@@ -16,7 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { dlopen, ptr } from 'bun:ffi'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { KnowledgeConnection } from '@nexgile/platform-client'
 import descriptors from '../../../../relay/test/fixtures/descriptors.json'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../../knowledge/config.ts'
@@ -24,10 +24,9 @@ import { connectorsFor } from '../../knowledge/connectors/registry.ts'
 import type { SyncDeps } from '../../knowledge/sync.ts'
 import { A, clearSources, converted, drain, files, lastRun, MANY, nextJob, P, project, runJob, start, w } from '../../knowledge/__tests__/sync-world.ts'
 import type { Ask, Started } from './company-network.ts'
-import { app, call, closeRelayWorld, codeOf, connections, create, flip, ok, openRelayWorld, shown } from './relay-world.ts'
+import { Beside, RelayPrograms, until, Wire } from './relay-process.ts'
+import { call, closeRelayWorld, codeOf, connections, create, flip, ok, openRelayWorld, shown } from './relay-world.ts'
 
-const HERE = import.meta.dir
-const RELAY = resolve(HERE, '../../../../relay/src/main.ts')
 const [TOKEN, ACCOUNT, PASSWORD] = ['made-up-token-of-the-wiki-7f3a', 'PLANT\\svc-relay', 'Made-up-Pass-of-the-directory-1']
 const FILES = Number(process.env.RELAY_TEST_FILES ?? 600)
 const MINUTES = Number(process.env.RELAY_TEST_MINUTES ?? 0)
@@ -37,63 +36,27 @@ const HOUR = 3_600_000
 
 let folder: string
 let share: string
-let network: Bun.Subprocess
 let at: Started
-let api: Bun.Server<undefined> | null = null
-let port = 0
 
-/** Everything that came from the relay. */
-interface Sent {
-  path: string
-  headers: string
-  body: Buffer
-}
-let sent: Sent[] = []
-
-function listen(): void {
-  api = Bun.serve({
-    port,
-    hostname: '127.0.0.1',
-    idleTimeout: 120,
-    async fetch(req) {
-      const body = Buffer.from(await req.arrayBuffer())
-      const { pathname } = new URL(req.url)
-      sent.push({ path: pathname, headers: JSON.stringify([...req.headers]), body })
-      return await app.fetch(`http://api.test${pathname}`, { method: req.method, headers: Object.fromEntries(req.headers), body, signal: req.signal })
-    },
-  })
-  port = api.port!
-}
-async function cut(): Promise<void> {
-  await api?.stop(true)
-  api = null
-}
-
-let asks = 0
-const waiting = new Map<number, (answer: unknown) => void>()
-const ask = <T>(what: Ask): Promise<T> =>
-  new Promise((done) => {
-    waiting.set(++asks, done as (answer: unknown) => void)
-    network.send({ id: asks, ask: what })
-  })
+const wire = new Wire()
+const network = new Beside<Started, Ask>()
+const ask = <T>(what: Ask): Promise<T> => network.ask<T>(what)
+const programs = new RelayPrograms(() => folder, { PLANT_PASSWORD: PASSWORD, NEXGILE_RELAY_ACL_ATTRIBUTE: ATTRIBUTE })
 
 beforeAll(async () => {
   await openRelayWorld('relay-program')
   folder = mkdtempSync(join(tmpdir(), 'relay-program-'))
   share = join(folder, 'share')
   mkdirSync(share)
-  listen()
-  at = await new Promise<Started>((started) => {
-    waiting.set(0, started as (answer: unknown) => void)
-    network = Bun.spawn([process.execPath, join(HERE, 'company-network.ts'), TOKEN, ACCOUNT, PASSWORD], { stdio: ['ignore', 'inherit', 'inherit'], ipc: ({ id, answer }: { id: number; answer: unknown }) => waiting.get(id)?.(answer) })
-  })
+  wire.listen()
+  at = await network.start(join(import.meta.dir, 'company-network.ts'), TOKEN, ACCOUNT, PASSWORD)
   writeFileSync(join(folder, 'ca.pem'), at.certificate)
   writeFileSync(join(folder, 'token'), `${TOKEN}\n`)
 }, 120_000)
 afterAll(async () => {
-  for (const relay of running) relay.kill('SIGKILL')
-  network?.kill()
-  await cut()
+  programs.killAll()
+  network.stop()
+  await wire.cut()
   await closeRelayWorld()
   if (folder) rmSync(folder, { recursive: true, force: true })
 })
@@ -101,13 +64,12 @@ beforeEach(async () => {
   await clearSources()
   await w.t.admin`delete from knowledge_connections where org_id = ${A}`
   await flip('specs.knowledge_relay', true)
-  if (!api) listen()
-  sent = []
+  wire.listen()
+  wire.sent = []
 })
 
 // ── the program ──────────────────────────────────────────────────────────────
 
-const running = new Set<Bun.Subprocess>()
 const hostOf = (address: string) => new URL(address).host
 const WIKI = { ref: 'wiki', name: 'Wiki of the plant', kind: 'confluence', space: 'SHOP', token: { file: 'token' } }
 const SHARE = { ref: 'plans', name: 'Plans of the plant', kind: 'files', permissions: 'windows', shareReaders: 'everyone', directory: 'ad' }
@@ -116,7 +78,7 @@ const SHARE = { ref: 'plans', name: 'Plans of the plant', kind: 'files', permiss
 function configured(name: string, over: object = {}): string {
   const path = join(folder, `${name}.json`)
   writeFileSync(path, JSON.stringify({
-    server: `http://127.0.0.1:${port}`,
+    server: wire.url,
     hosts: [hostOf(at.wiki), hostOf(at.directory)],
     sources: [{ ...WIKI, address: at.wiki }, { ...SHARE, path: share }],
     directories: { ad: { address: at.directory, base: at.base, account: ACCOUNT, password: { env: 'PLANT_PASSWORD' } } },
@@ -126,47 +88,17 @@ function configured(name: string, over: object = {}): string {
   }))
   return path
 }
-function relay(config: string, ...command: string[]): Bun.Subprocess<'ignore', 'pipe', 'pipe'> {
-  const { HTTPS_PROXY: _, https_proxy: __, ...env } = process.env
-  const started = Bun.spawn([process.execPath, RELAY, ...command, '--config', config], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, PLANT_PASSWORD: PASSWORD, NEXGILE_RELAY_ACL_ATTRIBUTE: ATTRIBUTE } })
-  running.add(started)
-  void started.exited.then(() => running.delete(started))
-  return started
-}
-async function command(config: string, ...words: string[]): Promise<{ code: number; text: string }> {
-  const started = relay(config, ...words)
-  const [text, wrong] = await Promise.all([new Response(started.stdout).text(), new Response(started.stderr).text()])
-  return { code: await started.exited, text: text + wrong }
-}
-/** The lines of the relay's log so far. */
-const logs = new Map<Bun.Subprocess, string>()
-function run(config: string): Bun.Subprocess {
-  const started = relay(config, 'run')
-  logs.set(started, '')
-  for (const stream of [started.stdout, started.stderr]) void (async () => {
-    for await (const chunk of stream) logs.set(started, logs.get(started)! + new TextDecoder().decode(chunk))
-  })()
-  return started
-}
-async function until(what: string, holds: () => boolean | Promise<boolean>, ms = 60_000): Promise<void> {
-  const end = Date.now() + ms
-  while (!(await holds())) {
-    if (Date.now() > end) throw new Error(`it did not come: ${what}`)
-    await Bun.sleep(50)
-  }
-}
 async function stopped(program: Bun.Subprocess): Promise<void> {
-  program.kill('SIGTERM')
-  expect(await program.exited).toBe(0)
+  expect(await programs.stop(program)).toBe(0)
 }
 
 /** A connection whose relay runs and has told of its sources. */
 async function connected(name: string, over: object = {}): Promise<{ id: string; config: string; program: Bun.Subprocess }> {
   const { id } = await create()
   const config = configured(name, over)
-  const paired = await command(config, 'pair', await codeOf(id))
+  const paired = await programs.command(config, 'pair', await codeOf(id))
   if (paired.code !== 0) throw new Error(`pairing said ${paired.text}`)
-  const program = run(config)
+  const program = programs.run(config)
   await until('the relay in contact', async () => ((await shown(id)) as KnowledgeConnection).places.length > 0)
   return { id, config, program }
 }
@@ -207,19 +139,19 @@ test('pairing, a space that is copied and stays current, and what goes over the 
   const config = configured('first')
 
   // nothing is known of it before it is paired, and a code that is wrong says so
-  expect(await command(config, 'check')).toMatchObject({ code: 1, text: expect.stringContaining('This relay is not paired yet') })
-  expect(await command(config, 'pair', 'AAAA-BBBB-CCCC-DDDD')).toMatchObject({ code: 1, text: expect.stringContaining('This code does not work') })
+  expect(await programs.command(config, 'check')).toMatchObject({ code: 1, text: expect.stringContaining('This relay is not paired yet') })
+  expect(await programs.command(config, 'pair', 'AAAA-BBBB-CCCC-DDDD')).toMatchObject({ code: 1, text: expect.stringContaining('This code does not work') })
   const code = await codeOf(id)
-  expect(await command(config, 'pair', code)).toMatchObject({ code: 0, text: expect.stringContaining('This relay is now "Plant in Ulm" in Nexgile') })
-  expect(await command(config, 'pair', code)).toMatchObject({ code: 1, text: expect.stringContaining('This code does not work') })
+  expect(await programs.command(config, 'pair', code)).toMatchObject({ code: 0, text: expect.stringContaining('This relay is now "Plant in Ulm" in Nexgile') })
+  expect(await programs.command(config, 'pair', code)).toMatchObject({ code: 1, text: expect.stringContaining('This code does not work') })
   const keyFile = join(folder, 'state-first', 'relay-key.json')
   if (process.platform !== 'win32') expect(statSync(keyFile).mode & 0o077).toBe(0)
-  const checked = await command(config, 'check')
+  const checked = await programs.command(config, 'check')
   expect(checked.code).toBe(0)
   expect(checked.text).toContain('wiki (Wiki of the plant): can be read. Who may open its files is known.')
   expect(checked.text).toContain('Nexgile answers, and knows this relay as "Plant in Ulm".')
 
-  const program = run(config)
+  const program = programs.run(config)
   await until('the sources', async () => (await shown(id)).places.length === 2)
   expect(await shown(id)).toMatchObject({ state: 'ok', places: [{ ref: 'wiki', system: 'confluence', access: 'read', readers: 'all' }, { ref: 'plans', system: 'files', access: 'read' }] })
   const source = await copied(id, 'wiki')
@@ -230,7 +162,7 @@ test('pairing, a space that is copied and stays current, and what goes over the 
   await ask({ do: 'change', page: below[0]!, body: '<p>Vouchers are valid for two years now.</p>' })
   await ask({ do: 'remove', page: below[1]! })
   await ask({ do: 'pages', titles: ['Gift cards'] })
-  const reads = () => sent.filter((s) => s.path.endsWith('/file')).length
+  const reads = () => wire.sent.filter((s) => s.path.endsWith('/file')).length
   const before = reads()
   expect(await again(source)).toMatchObject({ state: 'done', added: 1, changed: 1, withdrawn: 1, failed: 0 })
   expect(reads() - before).toBe(2)
@@ -240,14 +172,14 @@ test('pairing, a space that is copied and stays current, and what goes over the 
   const { privateKey } = JSON.parse(readFileSync(keyFile, 'utf8')) as { privateKey: string }
   const seed = Buffer.from(privateKey, 'base64').subarray(-32)
   const secrets = [TOKEN, PASSWORD, ACCOUNT, 'svc-relay', hostOf(at.wiki), hostOf(at.directory), share, at.base]
-  const all = Buffer.concat(sent.flatMap((s) => [Buffer.from(s.path + s.headers), s.body]))
-  expect(sent.length).toBeGreaterThan(10)
+  const all = wire.bytes()
+  expect(wire.sent.length).toBeGreaterThan(10)
   for (const secret of secrets) for (const form of [secret, JSON.stringify(secret).slice(1, -1), Buffer.from(secret).toString('base64').replace(/=+$/, ''), Buffer.from(secret).toString('hex'), encodeURIComponent(secret)]) expect([secret === TOKEN || secret === PASSWORD ? 'a secret' : secret, all.includes(form)]).toEqual([expect.any(String), false])
   for (const form of [seed, Buffer.from(privateKey), Buffer.from(seed.toString('hex')), Buffer.from(seed.toString('base64url'))]) expect(all.includes(form)).toBe(false)
   // the test would see one: a page's text is in it
   expect(all.includes('valid for two years')).toBe(true)
   // nor is a name of a document, an address or a secret in the relay's log
-  const log = logs.get(program)!
+  const log = programs.logOf(program)
   expect(log).toContain('order.done')
   for (const word of [...secrets, 'Vouchers', 'Checkout']) expect([word === TOKEN || word === PASSWORD ? 'a secret' : word, log.includes(word)]).toEqual([expect.any(String), false])
 
@@ -255,7 +187,7 @@ test('pairing, a space that is copied and stays current, and what goes over the 
 
   // it is removed: its next request is refused, and it asks for nothing more
   ok(await call('DELETE', `/knowledge-connections/${id}?copies=keep`), 204)
-  await until('the refusal', () => logs.get(program)!.includes('"relay_unknown"'))
+  await until('the refusal', () => programs.logOf(program).includes('"relay_unknown"'))
   await stopped(program)
 })
 
@@ -302,7 +234,7 @@ test('a page whose label says that it is confidential has that label here, and o
     expect(labels).toEqual([{ name: 'Margins.html', label: 'confidential' }] as never)
     const left = (await w.t.admin`select external_id, error_code from knowledge_sync_items where source_id = ${source} and state = 'left_out'`) as Array<Record<string, unknown>>
     expect(left).toEqual([{ external_id: secret, error_code: 'label_no_copy' }] as never)
-    const bytes = Buffer.concat(sent.map((s) => s.body))
+    const bytes = Buffer.concat(wire.sent.map((s) => s.body))
     expect([bytes.includes('What Takeover says.'), bytes.includes('What Margins says.')]).toEqual([false, true])
     await stopped(program)
   } finally {
@@ -325,7 +257,7 @@ test('two hours without a connection, and a relay that is killed, lose nothing',
   await later(HOUR)
   await converted(source)
   expect(await start(source)).not.toBeNull()
-  const took = () => sent.filter((s) => s.path.endsWith('/file')).length
+  const took = () => wire.sent.filter((s) => s.path.endsWith('/file')).length
   const [began, base] = [w.clock.now, took()]
   let job = await nextJob(source)
   const step = async () => {
@@ -337,11 +269,11 @@ test('two hours without a connection, and a relay that is killed, lose nothing',
   // the way ends while originals are on it
   const cutting = (async () => {
     await until('the first originals', () => took() - base >= 20)
-    await cut()
+    await wire.cut()
     // nothing is heard of it for three minutes, so whoever waits for an answer stops waiting
     w.clock.now += 3 * 60_000
   })()
-  while (job && api) await step()
+  while (job && wire.isUp) await step()
   await cutting
   const until2h = began + 2 * HOUR
   let steps = 0
@@ -354,11 +286,10 @@ test('two hours without a connection, and a relay that is killed, lose nothing',
   await ask({ do: 'pages', titles: ['Written meanwhile'] })
 
   // the relay is killed too, and both are back
-  program.kill('SIGKILL')
-  await program.exited
-  listen()
-  const next = run(config)
-  await until('the relay back', () => logs.get(next)!.includes('order.done') || sent.some((s) => s.path.endsWith('/work')))
+  await programs.kill(program)
+  wire.listen()
+  const next = programs.run(config)
+  await until('the relay back', () => programs.logOf(next).includes('order.done') || wire.sent.some((s) => s.path.endsWith('/work')))
   while (job) await step()
   expect(await lastRun(source)).toMatchObject({ state: 'done', failed: 0, withdrawn: 0 })
   await again(source)
@@ -404,17 +335,16 @@ test.skipIf(MINUTES === 0)(`for ${MINUTES} minutes with cuts at random`, async (
       if (Math.random() < 0.6) {
         await Bun.sleep(Math.random() * 1500)
         counts.cuts++
-        await cut()
+        await wire.cut()
         w.clock.now += 3 * 60_000
         await Bun.sleep(Math.random() * 6000)
-        listen()
+        wire.listen()
       }
       if (Math.random() < 0.3) {
         await Bun.sleep(Math.random() * 1000)
         counts.kills++
-        now.kill('SIGKILL')
-        await now.exited
-        now = run(config)
+        await programs.kill(now)
+        now = programs.run(config)
       }
     })()
     for (let job = await nextJob(source); job; job = await nextJob(source)) {
@@ -434,7 +364,7 @@ test.skipIf(MINUTES === 0)(`for ${MINUTES} minutes with cuts at random`, async (
     if (Number(run_.failed) > 0) await again(source)
     const here = (await files(source)).filter((f) => f.source_state === 'current' && f.name.startsWith('Note '))
     expect(here.map((f) => f.name.replace(/\.html$/, '')).sort()).toEqual([...there.keys()].sort())
-    sent = []
+    wire.sent = []
     const texts = (await w.t.admin`select count(*)::int as n from relay_orders`) as Array<{ n: number }>
     expect(texts[0]!.n).toBeLessThan(20)
   }

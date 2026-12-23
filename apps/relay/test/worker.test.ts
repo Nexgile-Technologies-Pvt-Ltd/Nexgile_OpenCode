@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { RelayAnswerBody, RelayOrder, RelayWorkBody } from '@nexgile/platform-client/schemas/relay'
+import { RELAY_VERSION, type RelayAnswerBody, type RelayOrder } from '@nexgile/platform-client/schemas/relay'
 import { ConnectorError } from '../../platform-api/src/knowledge/connectors/connector.ts'
 import { HostNotListed } from '../src/hosts.ts'
 import { newKey, type Identity } from '../src/identity.ts'
 import type { LogFields } from '../src/log.ts'
-import { Refused, type Server } from '../src/server.ts'
+import { Refused, type RelayWorkInput, type Server } from '../src/server.ts'
 import type { Source } from '../src/sources.ts'
 import { Worker, type WorkerSource } from '../src/worker.ts'
 
@@ -18,7 +18,7 @@ let stop: AbortController
 let waits: number[]
 let logged: Array<[string, LogFields]>
 /** What Nexgile was asked and told. */
-let asked: RelayWorkBody[]
+let asked: RelayWorkInput[]
 let answers: Array<[string, RelayAnswerBody]>
 let files: Array<[string, string]>
 /** Each answer to a request for work, in turn; then the relay is stopped. */
@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
 const nexgile = {
-  async work(_me: Identity, body: RelayWorkBody) {
+  async work(_me: Identity, body: RelayWorkInput) {
     asked.push(structuredClone(body))
     const turn = turns.shift()
     // whatever is worked on ends first
@@ -224,7 +224,7 @@ describe('its sources', () => {
   test('are told by the name and the word of the file, and with nothing else of it', async () => {
     turns = [[]]
     await worked(WIKI())
-    expect(asked[0]).toEqual({ version: '1.0.0', sources: [{ ref: 'wiki', name: 'Wiki', kind: 'confluence', problem: null, readers: 'all' }], busy: [], free: 8 })
+    expect(asked[0]).toEqual({ version: RELAY_VERSION, sources: [{ ref: 'wiki', name: 'Wiki', kind: 'confluence', problem: null, readers: 'all' }], busy: [], free: 8 })
   })
 })
 

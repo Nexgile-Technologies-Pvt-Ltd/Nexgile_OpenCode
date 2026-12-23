@@ -5,7 +5,7 @@
  * row, and no function here logs one. The names of the sources are the customer's words, which an Owner or Admin sees.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
-import { KNOWLEDGE_CONNECTION_PROBLEMS, type KnowledgeConnectionProblem, type KnowledgeRelay, type RelaySource } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_PROBLEMS, type KnowledgeConnectionProblem, type KnowledgeRelay, type RelayGitHost, type RelaySource } from '@nexgile/platform-client'
 import type { ConnectionConfig, StoredPlace } from '../knowledge/connections/kinds.ts'
 import { oneLine } from '../knowledge/sync-rules.ts'
 import { isServed, standingOf } from './versions.ts'
@@ -23,12 +23,14 @@ export interface RelayRow {
   codeExpiresAt: Date | null
   version: string | null
   sources: RelaySource[]
+  /** RPO-9: the Git servers that its file names. */
+  gitHosts: RelayGitHost[]
   lastSeenAt: Date | null
   refused: { at: string; source: string; reason: string } | null
   waiting: number
 }
 
-const columns = (tx: Tx | OrgTx) => tx.fragment`r.id, r.connection_id as "connectionId", r.public_key as "publicKey", r.paired_at as "pairedAt", r.code_expires_at as "codeExpiresAt", r.version, r.sources,
+const columns = (tx: Tx | OrgTx) => tx.fragment`r.id, r.connection_id as "connectionId", r.public_key as "publicKey", r.paired_at as "pairedAt", r.code_expires_at as "codeExpiresAt", r.version, r.sources, r.git_hosts as "gitHosts",
   r.last_seen_at as "lastSeenAt", r.refused, (select count(*)::int from relay_orders o where o.org_id = r.org_id and o.relay_id = r.id and o.state <> 'answered' and o.expires_at > now()) as waiting`
 
 export async function relayOfConnection(tx: OrgTx, connectionId: string, opts: { lock?: boolean } = {}): Promise<RelayRow | null> {
@@ -65,12 +67,12 @@ export const placesOfRelay = (relay: Pick<RelayRow, 'sources'>): StoredPlace[] =
     return { ref: s.ref, id: s.ref, name: oneLine(s.name, 255) || s.ref, access: problem ? 'none' : 'read', writable: false, readers: s.readers, system: s.kind, ...(problem ? { problem } : {}) }
   })
 
-/** What is wrong with the connection; null: the relay asks for work, and can read at least one of its sources. */
-export function relayProblem(relay: Pick<RelayRow, 'publicKey' | 'version' | 'lastSeenAt' | 'sources'>, now: number): KnowledgeConnectionProblem | null {
+/** What is wrong with the connection; null: the relay asks for work, and can read at least one of its sources or Git servers. */
+export function relayProblem(relay: Pick<RelayRow, 'publicKey' | 'version' | 'lastSeenAt' | 'sources' | 'gitHosts'>, now: number): KnowledgeConnectionProblem | null {
   if (!relay.publicKey) return 'relay_unpaired'
   if (relay.version && !isServed(standingOf(relay.version), now)) return 'relay_outdated'
   if (isSilent(relay, now)) return 'relay_away'
-  const problems = new Set(relay.sources.map((s) => problemOf(s.problem)))
+  const problems = new Set([...relay.sources, ...relay.gitHosts].map((s) => problemOf(s.problem)))
   if (problems.has(null)) return null
   // the same thing wrong with all of them is what is wrong
   return problems.size === 1 ? [...problems][0]! : 'places_closed'
@@ -92,5 +94,6 @@ export function relayJson(relay: RelayRow, now: number): KnowledgeRelay {
     endsAt: standing?.endsAt?.toISOString() ?? null,
     waiting: Number(relay.waiting),
     refused: relay.refused,
+    ...(relay.gitHosts.length > 0 ? { gitServers: relay.gitHosts.map((h) => ({ ref: h.ref, kind: h.kind, name: h.name, address: h.address, problem: h.problem })) } : {}),
   }
 }

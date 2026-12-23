@@ -162,7 +162,9 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   let trust: TrustHooks | null = null
   const decorated = (status: CloudWorkspaceStatus) => (trust ? trust.decorate(status) : status)
   let identity: GitHubAccess['commitIdentity'] | null = null
-  const sshHostOf = (e: HostToken) => e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
+  const hostNameOf = (host: string) => host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
+  /** The server's own host name, as its SSH addresses have it. */
+  const sshHostOf = (e: HostToken) => hostNameOf(new URL(e.webUrl).host)
   /** What the SSH addresses of a host become: the first of an entry's addresses that the names in them follow. */
   const sshOf = (e: HostToken): { sshHost: string | null; sshBase?: string; sshPort?: number } => {
     if (e.provider === 'azure_devops') return { sshHost: null }
@@ -170,11 +172,11 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     return e.host === BITBUCKET_CLOUD_HOST ? { sshHost: e.host, sshBase: `https://${e.host}` } : { sshHost: sshHostOf(e), sshBase: `${e.webBase}/scm`, sshPort: BITBUCKET_SSH_PORT }
   }
   const gitConfig = () =>
-    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, ...sshOf(e) })), devGitLabCa: cfg.devGitLabCa })
+    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, ...(e.webUrl === e.webBase ? {} : { insteadOf: e.webUrl }), ...sshOf(e) })), devGitLabCa: cfg.devGitLabCa })
 
   /** RUN-19: the chat chip's watcher reads the remotes of the connections to GitLab, Azure DevOps and Bitbucket. */
   const remoteHosts = (h: GitHubHostHooks) =>
-    h.setExtraRemoteHosts(hostTokens.current().flatMap(e => (e.provider === 'generic' ? [] : [{ host: sshHostOf(e), pathPrefix: e.pathPrefix, kind: e.provider }])))
+    h.setExtraRemoteHosts(hostTokens.current().flatMap(e => (e.provider === 'generic' ? [] : [{ host: hostNameOf(e.host), pathPrefix: e.pathPrefix, kind: e.provider }])))
   const hostTokens: GitHostTokens = new GitHostTokens({
     api: opts.api,
     sessionToken: opts.sessionToken,
@@ -194,7 +196,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   const bots = new Map<string, Promise<{ name: string; email: string } | null>>()
   const identityFor = async (repo: RunnerRepository): Promise<{ name: string; email: string } | null> => {
     const host = new URL(repo.cloneUrl).host.toLowerCase()
-    const found = await hostTokens.forRepository(host, repo.fullName)
+    const found = await hostTokens.forRepository(host, repo.fullName, repo.cloneUrl)
     if (!found.ok) return null
     const entry = found.entry
     const hostname = sshHostOf(entry)

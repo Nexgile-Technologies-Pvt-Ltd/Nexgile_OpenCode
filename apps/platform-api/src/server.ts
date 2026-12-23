@@ -11,6 +11,7 @@
  * and client IP from the same helpers as the middleware.
  */
 import type { Server, ServerWebSocket } from 'bun'
+import { RELAY_LIMITS } from '@nexgile/platform-client'
 import { BUN_WS_MAX_MESSAGE_BYTES } from '@nexgile/shared/protocol'
 import type { PlatformConfig } from './config.ts'
 import type { PlatformApp } from './http/app.ts'
@@ -138,6 +139,12 @@ export interface RunningServers {
   forceClose(): void
 }
 
+/**
+ * What the public listener takes in one request at most. Each route has a limit of its own, most of them far below; the
+ * longest are an original and a push that come through a relay (`RELAY_LIMITS`). Without this, Bun answers 413 above 128 MB.
+ */
+export const MAX_REQUEST_BYTES = Math.max(RELAY_LIMITS.fileBytes, RELAY_LIMITS.gitBodyBytes) + 1024 * 1024
+
 function idleTimeoutSeconds(config: PlatformConfig): number {
   // Bun closes a connection after `idleTimeout` seconds without data; keep it above the request time limit.
   return Math.min(255, Math.max(30, Math.ceil(config.requestTimeoutMs / 1000) + 10))
@@ -240,6 +247,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     port: config.port,
     development: false,
     idleTimeout: idleTimeoutSeconds(config),
+    maxRequestBodySize: MAX_REQUEST_BYTES,
     async fetch(req, server) {
       inFlight++
       try {
@@ -247,7 +255,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
         if (!edgeAllows(req, config.edgeSecrets)) return refuseOutsideEdge(req, server)
         const route = webSockets.match(new URL(req.url))
         if (route) return await handleUpgrade(route, req, server)
-        return finish(await publicApp.app.fetch(req, { socketIp: server.requestIP(req)?.address }))
+        return finish(await publicApp.app.fetch(req, { socketIp: server.requestIP(req)?.address, allowSilence: (seconds) => server.timeout(req, seconds) }))
       } finally {
         inFlight--
       }

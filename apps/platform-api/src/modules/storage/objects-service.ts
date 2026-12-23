@@ -238,10 +238,11 @@ const counted = (spec: ObjectClassSpec | undefined, state: ObjectState) => Boole
 
 const limitOf = (spec: ObjectClassSpec, orgId: string | null | undefined, mediaType: string | null): number => (orgId && mediaType ? spec.limitOf?.(orgId, mediaType) : undefined) ?? spec.maxBytes
 
-/** A stream that errors once more than `maxBytes` pass through it. */
-function limitBytes(body: ReadableStream<Uint8Array> | Uint8Array, maxBytes: number): ReadableStream<Uint8Array> | Uint8Array {
+/** A stream that errors once more than `maxBytes` pass through it, and tells `onTooLong` why: a store names every stream that breaks off its own failure. */
+function limitBytes(body: ReadableStream<Uint8Array> | Uint8Array, maxBytes: number, onTooLong: (why: ApiError) => void): ReadableStream<Uint8Array> | Uint8Array {
+  const tooLong = () => new ApiError('payload_too_large', undefined, { details: { maxBytes } })
   if (body instanceof Uint8Array) {
-    if (body.byteLength > maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes } })
+    if (body.byteLength > maxBytes) throw tooLong()
     return body
   }
   let seen = 0
@@ -249,8 +250,10 @@ function limitBytes(body: ReadableStream<Uint8Array> | Uint8Array, maxBytes: num
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         seen += chunk.byteLength
-        if (seen > maxBytes) controller.error(new ApiError('payload_too_large', undefined, { details: { maxBytes } }))
-        else controller.enqueue(chunk)
+        if (seen <= maxBytes) return controller.enqueue(chunk)
+        const why = tooLong()
+        onTooLong(why)
+        controller.error(why)
       },
     }),
   )
@@ -525,13 +528,14 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const { spec, mediaType, personal } = serverClass(input)
       const id = Bun.randomUUIDv7()
       const key = objectKey({ class: input.class, orgId: input.orgId, ownerUserId: input.ownerUserId ?? null, id })
+      let tooLong: ApiError | null = null
       try {
-        const put = await store.put(spec.bucket, key, limitBytes(input.body, limitOf(spec, input.orgId, mediaType)), { contentType: mediaType })
+        const put = await store.put(spec.bucket, key, limitBytes(input.body, limitOf(spec, input.orgId, mediaType), (why) => (tooLong = why)), { contentType: mediaType })
         return await insertStored({ ...input, id, key, mediaType, personal, put }, onInsert)
       } catch (err) {
         // No row (or a write that stopped part-way): the stored bytes go too.
         await store.deleteObject(spec.bucket, key).catch(() => {})
-        throw err
+        throw tooLong ?? err
       }
     },
 

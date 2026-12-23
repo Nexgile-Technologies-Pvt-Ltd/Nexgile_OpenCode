@@ -11,6 +11,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
+import { RELAY_VERSION } from '@nexgile/platform-client'
 import { A, B, log, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import { ConnectorError } from '../../knowledge/connectors/connector.ts'
 import { watchRelays } from '../jobs.ts'
@@ -215,7 +216,7 @@ describe('what the connection says', () => {
     relay.sources = [SPACE, { ref: 'files', kind: 'files', name: 'Drawings\u0007 of the plant', problem: 'host_not_listed', readers: 'none' }]
     await relay.work({ free: 0 })
     const now = await shown(id)
-    expect(now).toMatchObject({ state: 'ok', lastErrorCode: null, relay: { version: '1.0.0', newest: '1.0.0', endsAt: null, lastSeenAt: new Date(w.clock.now).toISOString() } })
+    expect(now).toMatchObject({ state: 'ok', lastErrorCode: null, relay: { version: '1.0.0', newest: RELAY_VERSION, endsAt: null, lastSeenAt: new Date(w.clock.now).toISOString() } })
     expect(now.places).toMatchObject([
       { ref: 'wiki', name: 'Wiki of the plant', access: 'read', system: 'confluence', readers: 'all' },
       { ref: 'files', access: 'none', system: 'files', problem: 'host_not_listed' },

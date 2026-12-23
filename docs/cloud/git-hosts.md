@@ -16,6 +16,7 @@ repositories, sync), `gitlab.ts` (GitLab's REST API), `smart-http.ts` (Git's `in
 - [Connecting a generic Git server](#connecting-a-generic-git-server)
 - [Azure DevOps Services](#azure-devops-services)
 - [Bitbucket](#bitbucket)
+- [A server behind a relay](#a-server-behind-a-relay)
 - [Routes](#routes)
 - [What is checked before anything is stored](#what-is-checked-before-anything-is-stored)
 - [Private hosts and the network rules](#private-hosts-and-the-network-rules)
@@ -218,6 +219,34 @@ a customer ([private hosts](#private-hosts-and-the-network-rules)), also below a
   write to; what is missing for a call shows as `bitbucket_scope_missing` with **Repository read** or **Repository write**.
 - **Drift checks**: a check that compared nothing has the state `CANCELLED`, the server's word for `STOPPED`.
 - **Merging** with a token is refused by the server, so a person merges in Bitbucket.
+
+## A server behind a relay
+
+A GitLab, a Bitbucket Data Center or a plain Git server that only the customer's network reaches (RPO-9,
+[ADR 0032](../adr/0032-git-through-the-relay.md)). The customer's IT adds it to the file of the relay that runs there
+([connect-git-relay](git-relay.md), the guide for them), and an Owner or Admin connects it here with
+
+```
+POST /api/v1/orgs/:orgId/git/connections
+{ "provider": "relay", "connectionId": "<the relay's knowledge connection>", "source": "<the relay's word for the server>", "label": "GitLab" }
+```
+
+`GET /api/v1/orgs/:orgId/git/relays` lists the relays with the servers that their files name.
+
+- **It is a connection of its kind** (`gitlab`, `bitbucket` or `generic`) with `relay_connection_id` and `relay_source` in
+  `git_token_credentials` and no credential. `base_url` is the server's own address, so links to files and to merge requests
+  are those that people know. Whoever calls the server here does it with the fetch of `viaRelay` (`relay-connection.ts`), which makes
+  an order for the relay of each request.
+- **Which repositories there are** comes from the relay's file, and so does `canPush` of each. The list is read again when the relay
+  says that its file changed, and every six hours.
+- **A workspace** gets `<platform>/api/v1/git-relay/<connection>` as `baseUrl` and a token of its own for it, and an `insteadOf` in Git's
+  configuration leads from the server's address there. The runner may reach the platform's host for it, never the server.
+- **What goes through** is the list in `src/relay/git-requests.ts`: Git over HTTPS, and the REST calls that workspaces and Specs make. No
+  SSH, no Git LFS.
+- **Webhooks** come from the relay (`POST /api/v1/relay/events`), when the relay's file says where it listens for them. Without
+  them the 15 minute look finds pushes, as for every connection.
+- **When the relay is away** the connection stays `valid`, for its credential is no matter of ours. Every page with its repositories
+  says since when, and Git prints it.
 
 ## Routes
 

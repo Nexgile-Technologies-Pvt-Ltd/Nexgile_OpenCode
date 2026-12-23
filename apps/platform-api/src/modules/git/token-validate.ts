@@ -8,6 +8,7 @@
  *   the token self endpoint, user and target; generic: `info/refs` of each repository; Azure DevOps: the sign-in, the
  *   organisation, the access level and the repositories, `azure-devops/organisation.ts`;
  *   Bitbucket: the repositories of the place, `bitbucket/cloud.ts`):
+ *   behind a relay: the relay, which has the credential (RPO-9, also right after it says that the server refused or took it):
  *   - the host accepts it: `state = 'valid'`, `validated_at` now, the scopes, push right and expiry it reports;
  *   - the host refuses it (401 or 403, a missing scope, a revoked or personal token): `state = 'invalid'`;
  *   - `token_expires_at` has passed: `state = 'expired'` without calling the host;
@@ -17,7 +18,7 @@
  *   most) and is audited `git.connection.validation_failed` with operation `daily`. A valid token that expires within
  *   14 days, then 3, notifies them `git.token_expiring` (dedupe keys `git-token-expiring:<id>:14` and `…:3`).
  */
-import type { OrgTx } from '@nexgile/db'
+import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Gauge, MetricsRegistry } from '../../observability/metrics.ts'
 import { SafeFetchError } from '../../http/safe-fetch.ts'
@@ -31,13 +32,20 @@ import { placeOfConnection } from './bitbucket/place.ts'
 import { isTokenProvider, isTurnedOff, knownAtBitbucket, probeAll, rulesOf, TOKEN_PROVIDERS, type GitTokenDeps, type TokenProvider } from './connections.ts'
 import { allAttachedInstallations, getInstallation } from './github/store.ts'
 import { ConnectionInputError, HostUnavailableError, validateGitLabToken } from './gitlab.ts'
+import { readRelayedServer } from './relay-connection.ts'
 import { credentialOf, recordValidation, tokenOf, type CredentialState } from './token-store.ts'
 
 export const TOKEN_VALIDATE_JOB = 'git.token.validate'
 export const TOKEN_VALIDATE_ONE_JOB = 'git.token.validate_one'
 const DAY_MS = 86_400_000
+/** How long a relay has for the list of a server's repositories. */
+const RELAY_MS = 60_000
 /** Days before expiry at which owners and admins are told, latest last. */
 export const EXPIRY_NOTICE_DAYS = [14, 3] as const
+
+/** One connection's check, soon: `key` tells one reason from the next. */
+export const enqueueTokenValidation = (queue: JobQueue, tx: OrgTx, installationId: string, key: string): Promise<string> =>
+  queue.enqueue({ kind: TOKEN_VALIDATE_ONE_JOB, orgId: tx.orgId, payload: { installation_id: installationId }, dedupeKey: `${TOKEN_VALIDATE_ONE_JOB}:${installationId}:${key}` }, tx)
 
 export type ValidationResult = 'valid' | 'invalid' | 'expired' | 'unreachable'
 
@@ -84,7 +92,12 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
     verdict = { state: 'expired', result: 'expired', lastError: `the token expired on ${credential.tokenExpiresAt.toISOString()}`, reason: 'token_expired' }
   } else {
     try {
-      if (provider === 'gitlab') {
+      if (credential.relay) {
+        if (!deps.relay?.enabled(orgId)) return null
+        const { kind, source, connectionId } = credential.relay
+        const { canPush, username } = await readRelayedServer(deps.relay, orgId, connectionId, { ref: source, kind, address: credential.baseUrl }, AbortSignal.timeout(RELAY_MS))
+        verdict = { state: 'valid', result: 'valid', lastError: null, canPush, username }
+      } else if (provider === 'gitlab') {
         const info = await validateGitLabToken(credential.baseUrl, read.token, rulesOf(deps))
         verdict = { state: 'valid', result: 'valid', lastError: null, scopes: info.scopes, canPush: info.canPush, tokenExpiresAt: info.expiresAt }
       } else if (provider === 'azure_devops') {
@@ -102,7 +115,10 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
       }
     } catch (err) {
       const problem = provider === 'azure_devops' ? azureProblem(err) : provider === 'bitbucket' ? bitbucketProblem(err) : null
-      if (problem?.refused) {
+      if (credential.relay && err instanceof ConnectionInputError) {
+        const isRefused = err.reason === 'credential_refused'
+        verdict = { state: isRefused ? 'invalid' : credential.state, result: isRefused ? 'invalid' : 'unreachable', lastError: err.message, reason: err.reason }
+      } else if (problem?.refused) {
         const expired = problem.error.reason === 'credential_expired'
         verdict = { state: expired ? 'expired' : 'invalid', result: expired ? 'expired' : 'invalid', lastError: problem.error.message, reason: problem.error.reason }
       } else if (problem) {

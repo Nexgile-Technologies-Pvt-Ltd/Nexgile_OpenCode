@@ -139,6 +139,8 @@ export interface AppVariables {
 export interface AppBindings {
   /** The socket address of the caller, set by the server's fetch wrapper. */
   socketIp?: string
+  /** Lets this request go without data for so many seconds before the server closes its connection; set like `socketIp`. */
+  allowSilence?: (seconds: number) => void
 }
 
 export interface AppEnv {

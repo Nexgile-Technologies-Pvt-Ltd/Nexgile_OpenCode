@@ -70,7 +70,7 @@ import {
   KnowledgeSourceResult,
 } from './specs-knowledge.ts'
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
-import { RELAY_CODE, RELAY_SOURCE_KINDS } from './relay.ts'
+import { RELAY_CODE, RELAY_SOURCE_KINDS, RelayGitHost } from './relay.ts'
 
 export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'relay', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'figma', 'slack', 'teams'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
@@ -376,6 +376,8 @@ export const KnowledgeRelay = z.strictObject({
   waiting: z.number().int().min(0),
   /** The last order that the relay turned down by its own file (`RELAY_REFUSALS`): which source it was for, by its name there. */
   refused: z.strictObject({ at: Timestamp, source: z.string().max(100), reason: z.string().max(60) }).nullable(),
+  /** RPO-9: the Git servers that its file names, which are connected on the Git settings page. */
+  gitServers: z.array(RelayGitHost.pick({ ref: true, kind: true, name: true, address: true, problem: true })).max(20).optional(),
 })
 export type KnowledgeRelay = z.infer<typeof KnowledgeRelay>
 /** The code works once, and only until then. The one before does not work any more. */

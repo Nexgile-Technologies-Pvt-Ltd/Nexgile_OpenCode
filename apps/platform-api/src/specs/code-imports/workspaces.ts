@@ -27,8 +27,8 @@ const mayTake = (tx: OrgTx, userId: ReturnType<OrgTx['fragment']> | string) => t
 export const inWorkspace = (tx: OrgTx) => tx.fragment`(r.provider <> 'import' or w.kind <> 'interactive' or ${mayTake(tx, tx.fragment`w.owner_user_id`)})`
 
 /**
- * A workspace that has an import fetches it from this service (`importCloneUrl`), so its runner may reach that host too; one
- * that has none may not. Returns a function that removes the registration (PLT-07's `registerWorkspaceEgressHosts`).
+ * A workspace that has an import fetches it from this service (`importCloneUrl`), as it does a repository whose Git server is
+ * behind a relay (RPO-9, `relayedServerUrl`), so its runner may reach that host too; one that has none may not. Returns a function that removes the registration (PLT-07's `registerWorkspaceEgressHosts`).
  */
 export function registerImportHosts(db: Db, config: Pick<PlatformConfig, 'specsAgent'>): () => void {
   return registerWorkspaceEgressHosts(async (orgId, workspaceId) => {
@@ -36,7 +36,8 @@ export function registerImportHosts(db: Db, config: Pick<PlatformConfig, 'specsA
       orgId,
       (tx) => tx.named('specs.code_imports.egress_hosts')`
         select 1 from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
-        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.provider = 'import' and r.removed_at is null limit 1`,
+        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
+          and (r.provider = 'import' or exists (select 1 from git_token_credentials c where c.org_id = r.org_id and c.installation_id = r.installation_id and c.relay_source is not null)) limit 1`,
       { name: 'specs.code_imports.egress_hosts' },
     )
     return rows.length > 0 ? egressHostsOf(config.specsAgent.mcpUrl) : []

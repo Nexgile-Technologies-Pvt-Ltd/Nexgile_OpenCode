@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1.7
 # The image of the relay (SRC-10, apps/relay), which a customer runs inside their own network: it reads Confluence Data
-# Center, SharePoint Server and file shares there and only calls out. It listens on no port. Its administrators' guide is
-# docs/specs/connect-relay.md; docs/adr/0031-relay-inside-the-company-network.md says why it is as it is.
+# Center, SharePoint Server and file shares there, passes on requests to Git servers, and only calls out. It opens a port only
+# for the webhooks of a Git server, when its file has one. Its administrators' guides are docs/specs/connect-relay.md and
+# docs/cloud/git-relay.md; docs/adr/0031-relay-inside-the-company-network.md says why it is as it is.
 #
 #   docker build -f infra/Dockerfile.relay -t nexgile/relay:dev .
 #   docker run -d --name nexgile-relay -v /etc/nexgile-relay:/etc/nexgile-relay:ro -v nexgile-relay:/var/lib/nexgile-relay nexgile/relay:dev
@@ -67,9 +68,10 @@ RUN bun /app/scripts/licenses/collect.ts --entry apps/relay --check --out /licen
 FROM deps AS build
 COPY apps/relay/src apps/relay/src
 COPY packages/platform-client/src packages/platform-client/src
-# The code that reads documents is platform-api's own; apps/relay/test/bundle.test.ts names each file that goes in
+# The code that reads documents and requests to Git servers is platform-api's own; apps/relay/test/bundle.test.ts names each file that goes in
 COPY apps/platform-api/src/knowledge apps/platform-api/src/knowledge
 COPY apps/platform-api/src/modules/git apps/platform-api/src/modules/git
+COPY apps/platform-api/src/relay apps/platform-api/src/relay
 WORKDIR /
 RUN bun build /app/apps/relay/src/main.ts --target=bun --outfile=/out/relay.js
 
@@ -101,7 +103,7 @@ ENV NEXGILE_RELAY_CONFIG=/etc/nexgile-relay/relay.json \
 USER 10001:10001
 WORKDIR /var/lib/nexgile-relay
 
-# It opens no port, so its health is a file that it writes while it works (`health` in apps/relay/src/main.ts).
+# It has no port to be asked at, so its health is a file that it writes while it works (`health` in apps/relay/src/main.ts).
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
   CMD ["nexgile-relay", "health"]
 

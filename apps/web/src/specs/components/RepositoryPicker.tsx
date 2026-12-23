@@ -11,6 +11,7 @@
  * of the project too, but it is not in this list: it has its own section, `database/DatabaseImports.tsx`, and so has
  * uploaded code (RPO-17), `uploads/UploadedCode.tsx`.
  * Under it, a new repository from one of the organisation's templates (`new-repository/`, SCP-9).
+ * A repository whose server is behind a relay says when nothing comes through to it now (RPO-9).
  * Without a Git connection, the empty state links to the organisation's Git settings (WEB-07).
  */
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
@@ -23,6 +24,7 @@ import { SettingsTable, type SettingsColumn } from '../../settings/components/Se
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { relayProblem } from '../../shell/relay-state'
 import { DatabaseImports } from '../database/DatabaseImports'
 import { isUploadedCode } from '../uploads/model'
 import { UploadedCode } from '../uploads/UploadedCode'
@@ -91,7 +93,7 @@ async function loadChoices(client: SpecsClient, orgId: string, projectId: string
 }
 
 export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [connected, connectedList] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
@@ -134,6 +136,12 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     setChanging(null)
   }
 
+  function relayNote(gitRepositoryId: string) {
+    const relay = choices.status === 'ready' ? choices.repositories.find(r => r.id === gitRepositoryId)?.relay : undefined
+    const stop = relayProblem(relay, i18n.language || 'en', Date.now())
+    return stop && <span className="text-destructive" data-relay-problem={relay?.problem}>{t(stop.key, stop.values)}</span>
+  }
+
   const columns: SettingsColumn<SpecProjectRepository>[] = [
     {
       key: 'name',
@@ -142,6 +150,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
           {r.removed && <span className="text-destructive">{t('specs.project.repositories.removed')}</span>}
+          {!r.removed && relayNote(r.gitRepositoryId)}
           {choosesReads && !r.removed && (
             <span className="text-foreground/70" data-agent-reads={r.agentReads}>
               {t(r.agentReads === 'kept_open' ? 'specs.project.repositories.keptOpen' : opensOthers ? 'specs.project.repositories.whenNeeded' : 'specs.project.repositories.notReadNow')}

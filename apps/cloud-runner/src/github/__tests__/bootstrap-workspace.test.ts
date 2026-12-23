@@ -116,6 +116,39 @@ describe('~/.gitconfig', () => {
     expect(readFileSync(file, 'utf8')).toContain('127.0.0.1:4110')
   })
 
+  test("RPO-9: the own address of a server behind a relay becomes the platform's, for what a submodule or a person names", () => {
+    const home = join(dir, 'home-relay')
+    mkdirSync(home)
+    const restore = setLogWriters({ info: () => {}, warn: () => {} })
+    const at = (id: string) => `https://app.nexgile.test/api/v1/git-relay/${id}`
+    try {
+      writeRunnerGitConfig({
+        homeDir: home, host: fakeHost, helpersDir: '/opt/nexgile/bin', allowHttp: true,
+        extraHosts: [
+          { webBase: at('one'), insteadOf: 'https://git.plant.internal:8443', sshHost: 'git.plant.internal' },
+          { webBase: at('two'), insteadOf: 'https://git.office.internal/gitlab/', sshHost: 'git.office.internal' },
+          { webBase: at('three'), insteadOf: 'https://evil.example/"]\n[core]\n\tsshCommand = x', sshHost: null },
+          // two connections to one server: the one that was made first has its address (the ids of connections are in that order)
+          { webBase: at('zero'), insteadOf: 'https://git.plant.internal:8443', sshHost: null },
+        ],
+      })
+    } finally {
+      restore()
+    }
+    const file = join(home, '.gitconfig')
+    const became = (url: string) => {
+      const r = spawnSync('git', ['ls-remote', '--get-url', url], { cwd: home, env: { ...process.env, GIT_CONFIG_GLOBAL: file, GIT_CONFIG_NOSYSTEM: '1' }, encoding: 'utf8' })
+      return r.stdout.trim()
+    }
+    expect(became('https://git.plant.internal:8443/plant/control.git')).toBe(`${at('one')}/plant/control.git`)
+    expect(became('git@git.plant.internal:plant/control.git')).toBe(`${at('one')}/plant/control.git`)
+    expect(became('https://git.office.internal/gitlab/plant/control.git')).toBe(`${at('two')}/plant/control.git`)
+    // another port, and another path of the same host, are other servers
+    for (const other of ['https://git.plant.internal/plant/control.git', 'https://git.office.internal/gitlab2/a.git']) expect(became(other)).toBe(other)
+    expect(readFileSync(file, 'utf8')).not.toContain('sshCommand')
+    expect(get(file, '--get', `credential.${at('two')}.useHttpPath`)).toBe('true')
+  })
+
   test('RUN-19: each GitLab or generic host gets the helper and an SSH rewrite to its URL (with its sub-path); odd or repeated ones are left out', () => {
     const home = join(dir, 'home-gl')
     mkdirSync(home)

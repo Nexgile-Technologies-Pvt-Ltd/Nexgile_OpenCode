@@ -217,9 +217,9 @@ describe('kill switches inside the runner and the runner start', () => {
       await change('cloud.terminal', () => ({ enabled: true, denyOrgs: [ctx.orgA.id] }))
       const ms = await within(30_000, async () => (await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.includes('cloud.terminal') === true)
       console.log(`[ops-16] cloud.terminal denied for A: in A's heartbeat disabledFeatures after ${ms} ms (${Date.now() - at} ms with the change)`)
-      // the rollout flags that are off by default (the beta allow-list, ACC-5's Nexgile's model, SRC-4.2's places, DRD-14's recordings, SRC-13's emails and threads) are off for both
-      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.terminal', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads'])
-      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads'])
+      // the rollout flags that are off by default (the beta allow-list, RPO-9's Git through a relay, ACC-5's Nexgile's model, SRC-4.2's places, DRD-14's recordings, SRC-13's emails and threads) are off for both
+      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads'])
+      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads'])
     } finally {
       remove()
       await change('cloud.terminal', () => ({ enabled: true }))

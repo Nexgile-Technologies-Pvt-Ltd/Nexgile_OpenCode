@@ -4,6 +4,8 @@
  *
  * - **One request for work is open at a time**, for up to 25 seconds; up to eight orders are worked on beside it. Each request says
  *   which orders are still worked on, so that nobody else gets them.
+ * - **Requests to Git servers** (RPO-9) have places of their own (git/work.ts), so a long clone and a large sync do not wait for each other.
+ *   While all places of one kind are taken, a request for work is answered at once, and made again as soon as one is free, or in a second.
  * - **An order is done only when the relay's file allows it**: it names a source of the file, whose host the file lists. Otherwise the
  *   answer is `source_not_listed` or `host_not_listed`, and nothing was called.
  * - **An original** goes through a file of this computer, because its SHA-256 is signed before the first byte is sent. It is taken
@@ -20,6 +22,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { RELAY_LIMITS, type RelayAnswerBody, type RelayOrder, type RelaySource } from '@nexgile/platform-client/schemas/relay'
 import { ConnectorError } from '../../platform-api/src/knowledge/connectors/connector.ts'
 import { HostNotListed } from './hosts.ts'
+import type { GitWork } from './git/work.ts'
 import type { Identity } from './identity.ts'
 import { errorWords, type Log } from './log.ts'
 import { Refused, type Server } from './server.ts'
@@ -27,7 +30,8 @@ import type { Source, SourceState } from './sources.ts'
 import { VERSION } from './version.ts'
 
 /** Whoever asked waits for two minutes, and five for an original. */
-const ORDER_MS: Readonly<Record<RelayOrder['do'], number>> = { list: 110_000, read: 280_000, readers: 110_000 }
+type DocumentOrder = Exclude<RelayOrder, { do: 'git' | 'git_repositories' }>
+const ORDER_MS: Readonly<Record<DocumentOrder['do'], number>> = { list: 110_000, read: 280_000, readers: 110_000 }
 /** Orders that are worked on are named this often. */
 const BEAT_MS = 25_000
 const CHECK_MS = 60_000
@@ -37,6 +41,8 @@ const SEND_FOR_MS = 10 * 60_000
 const WAIT_MAX_MS = 60_000
 /** No order came, and sooner than a request stays open: the connection is paused. */
 const PAUSED_MS = 10_000
+/** While all places of a kind are taken. */
+const FULL_MS = 1_000
 const NOT_PAIRED_MS = 10_000
 const REMOVED_MS = 30_000
 const OUTDATED_MS = 10 * 60_000
@@ -54,6 +60,7 @@ export interface WorkerDeps {
   /** Read again whenever Nexgile does not know this relay (any more). */
   identity(): Identity | null
   sources: readonly WorkerSource[]
+  git?: GitWork
   /** A folder for the originals on their way. */
   temp: string
   log: Log
@@ -63,6 +70,7 @@ export interface WorkerDeps {
 
 export class Worker {
   private readonly busy = new Map<string, Promise<void>>()
+  private readonly busyGit = new Map<string, Promise<void>>()
   private readonly states = new Map<string, SourceState>()
   private readonly bySource: ReadonlyMap<string, WorkerSource>
   private checked = 0
@@ -92,11 +100,16 @@ export class Worker {
       }
       if (this.checked === 0) await this.check()
       else if (Date.now() - this.checked > CHECK_EVERY_MS) void this.check()
-      if (this.busy.size >= RELAY_LIMITS.atOnce) await Promise.race([...this.busy.values(), this.wait(BEAT_MS)])
+      const git = this.deps.git?.hasServers ? this.deps.git : null
+      const full = [this.busy, ...(git ? [this.busyGit] : [])].filter((places) => places.size >= (places === this.busy ? RELAY_LIMITS.atOnce : RELAY_LIMITS.gitAtOnce))
+      // without a Git server there is nothing to ask for until a place is free
+      if (full.length > 0) await Promise.race([...full.flatMap((places) => [...places.values()]), this.wait(git ? FULL_MS : BEAT_MS)])
       const began = Date.now()
       const free = RELAY_LIMITS.atOnce - this.busy.size
+      const freeGit = RELAY_LIMITS.gitAtOnce - this.busyGit.size
+      const wait = !git || (free > 0 && freeGit > 0)
       try {
-        const { orders, unknown, endsAt } = await this.deps.server.work(me, { version: VERSION, sources: this.told(), busy: [...this.busy.keys()], free }, signal)
+        const { orders, unknown, endsAt } = await this.deps.server.work(me, { version: VERSION, sources: this.told(), busy: [...this.busy.keys(), ...this.busyGit.keys()], free, ...(git ? { git: git.told(), freeGit, wait } : {}) }, signal)
         if (failures > 0) log.info('relay.in_contact')
         failures = 0
         for (const order of orders) this.begin(me, order)
@@ -104,7 +117,7 @@ export class Worker {
         if (endsAt && Date.parse(endsAt) <= Date.now()) {
           log.warn('relay.outdated', { version: VERSION })
           await this.wait(OUTDATED_MS)
-        } else if (orders.length + unknown.length === 0 && free > 0 && Date.now() - began < PAUSED_MS / 2) await this.wait(PAUSED_MS)
+        } else if (orders.length + unknown.length === 0 && free > 0 && wait && Date.now() - began < PAUSED_MS / 2) await this.wait(PAUSED_MS)
       } catch (err) {
         if (signal.aborted) break
         if (err instanceof Refused && err.status === 401) {
@@ -118,7 +131,7 @@ export class Worker {
         await this.wait(turnedOff ? WAIT_MAX_MS : err instanceof Refused && err.retryAfterSeconds ? err.retryAfterSeconds * 1000 : waitAfter(failures))
       }
     }
-    await Promise.race([Promise.allSettled(this.busy.values()), sleep(5_000)])
+    await Promise.race([Promise.allSettled([...this.busy.values(), ...this.busyGit.values()]), sleep(5_000)])
   }
 
   /** Ends early when the relay stops. */
@@ -134,18 +147,19 @@ export class Worker {
     return this.deps.sources.map(({ ref, name, kind, source }) => ({ ref, name, kind, ...(source ? (this.states.get(ref) ?? { problem: null, readers: 'none' }) : { problem: 'host_not_listed', readers: 'none' }) }))
   }
 
-  /** Looks at each source; one at a time, however often it is asked for. */
+  /** Looks at each source and Git server; one at a time, however often it is asked for. */
   check(): Promise<void> {
     this.checked = Date.now()
-    this.checking ??= Promise.all(
-      this.deps.sources.map(async ({ ref, source }) => {
+    this.checking ??= Promise.all([
+      this.deps.git?.check(AbortSignal.any([this.stopping.signal, AbortSignal.timeout(CHECK_MS)])),
+      ...this.deps.sources.map(async ({ ref, source }) => {
         if (!source) return
         const state = await source.check(AbortSignal.any([this.stopping.signal, AbortSignal.timeout(CHECK_MS)])).catch((err: unknown): SourceState => ({ problem: err instanceof HostNotListed ? 'host_not_listed' : 'unreachable', readers: 'none' }))
         const before = this.states.get(ref)
         if (before?.problem !== state.problem || !before) this.deps.log[state.problem ? 'warn' : 'info']('source.checked', { source: ref, problem: state.problem, readers: state.readers })
         this.states.set(ref, state)
       }),
-    )
+    ])
       .then(() => undefined)
       .finally(() => (this.checking = null))
     return this.checking
@@ -155,11 +169,20 @@ export class Worker {
 
   private begin(me: Identity, order: RelayOrder): void {
     // the same order twice: its answer is on its way
-    if (this.busy.has(order.id)) return
-    const work = this.work(me, order)
+    if (this.busy.has(order.id) || this.busyGit.has(order.id)) return
+    const isGit = order.do === 'git' || order.do === 'git_repositories'
+    const places = isGit ? this.busyGit : this.busy
+    const work = (isGit ? this.workOnGit(me, order) : this.work(me, order))
       .catch((err: unknown) => this.deps.log.warn('order.failed', { order: order.id, ...errorWords(err) }))
-      .finally(() => this.busy.delete(order.id))
-    this.busy.set(order.id, work)
+      .finally(() => places.delete(order.id))
+    places.set(order.id, work)
+  }
+
+  private async workOnGit(me: Identity, order: Exclude<RelayOrder, DocumentOrder>): Promise<void> {
+    // a file without Git servers was asked for one all the same
+    if (!this.deps.git) return this.send(() => this.deps.server.answer(me, order.id, { failed: 'source_not_listed' }))
+    const looksWrong = await this.deps.git.work(me, order, this.stopping.signal)
+    if (looksWrong && Date.now() - this.checked > CHECK_AFTER_FAILURE_MS) void this.check()
   }
 
   /** An order of a later version: whoever asked hears at once that it is not done. */
@@ -168,7 +191,7 @@ export class Worker {
     void this.send(() => this.deps.server.answer(me, id, { failed: 'unavailable' })).catch((err: unknown) => this.deps.log.warn('order.failed', { order: id, ...errorWords(err) }))
   }
 
-  private async work(me: Identity, order: RelayOrder): Promise<void> {
+  private async work(me: Identity, order: DocumentOrder): Promise<void> {
     const began = Date.now()
     const answer = await this.answerTo(me, order)
     const failed = 'failed' in answer ? answer.failed : null
@@ -178,7 +201,7 @@ export class Worker {
   }
 
   /** What came of the order; an original's bytes are sent already. Public for tests. */
-  async answerTo(me: Identity, order: RelayOrder): Promise<RelayAnswerBody> {
+  async answerTo(me: Identity, order: DocumentOrder): Promise<RelayAnswerBody> {
     const found = this.bySource.get(order.source)
     if (!found) return { failed: 'source_not_listed' }
     const { source } = found
@@ -225,8 +248,8 @@ export class Worker {
   }
 
   /** Again until it was heard; nobody waits for it after ten minutes, or when the answer says so (404). */
-  private async send(once: () => Promise<void>): Promise<void> {
-    const until = Date.now() + SEND_FOR_MS
+  async send(once: () => Promise<void>, forMs = SEND_FOR_MS): Promise<void> {
+    const until = Date.now() + forMs
     for (let tries = 1; ; tries++) {
       try {
         return await once()

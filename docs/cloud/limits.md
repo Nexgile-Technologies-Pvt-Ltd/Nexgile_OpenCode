@@ -51,6 +51,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `git.install` (POST /api/v1/orgs/:orgId/git/github/install) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.detach` (DELETE /api/v1/orgs/:orgId/git/installations/:id) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.list` (GET /api/v1/orgs/:orgId/git/installations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.relays.list` (GET /api/v1/orgs/:orgId/git/relays) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
 | `git.settings.get` (GET /api/v1/orgs/:orgId/git/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `git.settings.update` (PUT /api/v1/orgs/:orgId/git/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | BRN-4 |
 | `guest.changeRequests.decide` (POST /api/v1/orgs/:orgId/guest/change-requests/:requestId/decisions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-3 |
@@ -177,9 +178,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `relay.answer` (POST /api/v1/relay/orders/:orderId/answer) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.body` (GET /api/v1/relay/orders/:orderId/body) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
+| `relay.end` (POST /api/v1/relay/orders/:orderId/end) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
+| `relay.event` (POST /api/v1/relay/events) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
 | `relay.file` (PUT /api/v1/relay/orders/:orderId/file) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `relay.pair` (POST /api/v1/relay/pair) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `relay.pair` (POST /api/v1/relay/pair) | all callers together | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.part` (PUT /api/v1/relay/orders/:orderId/parts/:part) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
 | `relay.work` (POST /api/v1/relay/work) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `repositories.branches.list` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/branches) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -1476,8 +1481,11 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `relay.answer` | request | 16 MiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `relay.end` | request | 4 KiB | — | 413 `payload_too_large` | RPO-9 |
+| A request body of `relay.event` | request | 256 KiB | — | 413 `payload_too_large` | RPO-9 |
 | A request body of `relay.file` | request | 480 MiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `relay.pair` | request | 4 KiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `relay.part` | request | 2 MiB | — | 413 `payload_too_large` | RPO-9 |
 | A request body of `relay.work` | request | 64 KiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `runner.codeIndex.report` | request | 1 MiB | — | 413 `payload_too_large` | CIX-5 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
@@ -2079,6 +2087,15 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sources of one relay | connection | 50 | — | the relay does not start with such a file, and says so | SRC-10 |
 | Orders that a relay works on at the same time | relay | 8 | — | the others wait | SRC-10 |
 | How far the clock of a relay may be from ours | request | 5 min | — | 401 `unauthenticated` (`details.reason`: `clock`) with our time, which the relay goes by from then on | SRC-10 |
+| Git servers of one relay | relay | 20 | — | the relay does not start with such a file, and says so | RPO-9 |
+| Repositories of one Git server behind a relay | connection | 2,000 | — | the others are left out, and the connection says so | RPO-9 |
+| Requests to Git servers that a relay works on at the same time | relay | 16 | — | the others wait; after 45 seconds Git is told to try again in a minute | RPO-9 |
+| Requests of workspaces to Git servers behind a relay | workspace | 600 | 1 minute | 429 `rate_limited` with `Retry-After` | RPO-9 |
+| The same, from one address | IP address | 3,000 | 1 minute | 429 `rate_limited` with `Retry-After` | RPO-9 |
+| A push through a relay | request | 480 MiB | — | 413; Git says to push fewer commits at a time | RPO-9 |
+| What a workspace sends to a Git server's REST API behind a relay | request | 1 MiB | — | 413 | RPO-9 |
+| What an export sends to a Git server's REST API behind a relay | request | 64 MiB | — | the export fails, and says so | RPO-9 |
+| An answer of a Git server behind a relay that is no pack (a pack has no limit) | request | 100 MiB | — | it ends there, and Git says so | RPO-9 |
 | Projects of Jira and Azure DevOps that are copied | project | 20 | — | 422 `limit_reached` (`details.limit`: `trackers_per_project`) | JSY-1 |
 | Tickets of one project of Jira or Azure DevOps | copied project of Jira or Azure DevOps | 100,000 | — | the reading ends as failed, `too_many_tickets` | JSY-1 |
 | A ticket's text, and one of its own fields | ticket | 100,000 and 20,000 characters | — | the rest is cut | JSY-1 |

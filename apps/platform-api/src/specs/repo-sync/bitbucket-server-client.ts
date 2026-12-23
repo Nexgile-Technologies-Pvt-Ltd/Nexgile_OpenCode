@@ -80,7 +80,8 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
   async assertCanWrite(_repo: RepoRef): Promise<void> {
     const repository = await this.find('repos.get', '', { scope: READ })
     if (!repository) throw new BitbucketHostRequestError('repos.get', 404, 'The repository is not there, or the connection may not see it.', false)
-    const { address } = await this.connection()
+    const { address, isRelayed } = await this.connection()
+    if (isRelayed) return
     const list = await this.pages('repos.list', `//api/latest/repos?projectkey=${enc(address.split('/')[0]!)}&permission=REPO_WRITE&limit=1000`, 10_000, { scope: READ })
     if (list && !list.items.some((r) => r.id === repository.id)) throw new BitbucketHostScopeError('repos.list', WRITE, true)
   }

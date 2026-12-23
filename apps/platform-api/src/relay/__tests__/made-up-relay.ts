@@ -3,7 +3,7 @@
  * one of the two is found. `send` can be told to do it wrongly.
  */
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
-import type { RelayAnswerBody, RelayOrder, RelaySource, RelayWorkResult } from '@nexgile/platform-client'
+import type { RelayAnswerBody, RelayGitHost, RelayOrder, RelaySource, RelayWorkResult } from '@nexgile/platform-client'
 import type { WorldApp } from '../../../test/helpers/two-orgs.ts'
 
 export interface Sent {
@@ -31,6 +31,8 @@ export class MadeUpRelay {
   readonly publicKey = (this.keys.publicKey.export({ format: 'jwk' }) as { x: string }).x
   relayId = ''
   sources: RelaySource[] = [SPACE]
+  /** RPO-9: the Git servers of its file. */
+  git: RelayGitHost[] = []
   version = '1.0.0'
 
   constructor(
@@ -46,6 +48,11 @@ export class MadeUpRelay {
   }
 
   async send(method: string, path: string, body: string | Uint8Array, wrong: Wrong = {}, contentType = 'application/json', signal?: AbortSignal): Promise<Sent> {
+    const res = await this.signed(method, path, body, wrong, contentType, signal)
+    return { status: res.status, body: await res.json().catch(() => null), headers: res.headers }
+  }
+
+  private signed(method: string, path: string, body: string | Uint8Array, wrong: Wrong = {}, contentType = 'application/json', signal?: AbortSignal): Promise<Response> {
     const sha = (b: string | Uint8Array) => createHash('sha256').update(b).digest('hex')
     const time = String(wrong.time ?? this.clock.now)
     const nonce = wrong.nonce ?? randomBytes(16).toString('hex')
@@ -53,12 +60,11 @@ export class MadeUpRelay {
     const text = `nexgile-relay-1\n${wrong.signed?.method ?? method}\n${wrong.signed?.path ?? path}\n${time}\n${nonce}\n${digest}`
     const signature = sign(null, Buffer.from(text), wrong.key ?? this.keys.privateKey).toString('base64url')
     const headers = { 'content-type': contentType, 'x-relay-id': wrong.relayId ?? this.relayId, 'x-relay-time': time, 'x-relay-nonce': nonce, 'x-relay-digest': digest, 'x-relay-signature': signature, ...wrong.headers }
-    const res = await this.app.fetch(`http://api.test${path}`, { method, headers, body: body as NonNullable<RequestInit['body']>, ...(signal ? { signal } : {}) })
-    return { status: res.status, body: await res.json().catch(() => null), headers: res.headers }
+    return this.app.fetch(`http://api.test${path}`, { method, headers, ...(method === 'GET' ? {} : { body: body as NonNullable<RequestInit['body']> }), ...(signal ? { signal } : {}) })
   }
 
   workBody(over: object = {}): string {
-    return JSON.stringify({ version: this.version, sources: this.sources, busy: [], free: 8, ...over })
+    return JSON.stringify({ version: this.version, sources: this.sources, busy: [], free: 8, ...(this.git.length > 0 ? { git: this.git, freeGit: 16 } : {}), ...over })
   }
   /** `free: 0` answers at once. */
   work(over: object = {}, wrong: Wrong = {}, signal?: AbortSignal): Promise<Sent> {
@@ -74,6 +80,23 @@ export class MadeUpRelay {
   }
   file(orderId: string, bytes: Uint8Array, wrong: Wrong = {}): Promise<Sent> {
     return this.send('PUT', `/api/v1/relay/orders/${orderId}/file`, bytes, wrong, 'application/octet-stream')
+  }
+
+  /** RPO-9: what a long request to a Git server sends along. */
+  async body(orderId: string, wrong: Wrong = {}): Promise<{ status: number; bytes: Uint8Array }> {
+    const res = await this.signed('GET', `/api/v1/relay/orders/${orderId}/body`, '', wrong)
+    return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) }
+  }
+  /** RPO-9: a part of a Git server's long answer, and its end. */
+  part(orderId: string, part: number, bytes: Uint8Array, wrong: Wrong = {}, signal?: AbortSignal): Promise<Sent> {
+    return this.send('PUT', `/api/v1/relay/orders/${orderId}/parts/${part}`, bytes, wrong, 'application/octet-stream', signal)
+  }
+  end(orderId: string, parts: number, failed: string | null = null, wrong: Wrong = {}): Promise<Sent> {
+    return this.send('POST', `/api/v1/relay/orders/${orderId}/end`, JSON.stringify({ parts, failed }), wrong)
+  }
+  /** RPO-9: what a Git server's webhook said. */
+  event(body: object, wrong: Wrong = {}): Promise<Sent> {
+    return this.send('POST', '/api/v1/relay/events', JSON.stringify(body), wrong)
   }
 
   /** Does what it is asked until `stop`, with an answer for each order. */

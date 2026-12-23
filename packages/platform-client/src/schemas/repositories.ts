@@ -12,7 +12,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
-import { GIT_CREDENTIAL_STATES, GIT_PROVIDERS } from './git.ts'
+import { GIT_CREDENTIAL_STATES, GIT_PROVIDERS, GitRelayState } from './git.ts'
 
 /** Shortest time between two syncs of one installation asked for through the API. */
 export const REPOSITORY_SYNC_MIN_SECONDS = 300
@@ -35,6 +35,8 @@ export const Repository = z.strictObject({
   /** The connection's credentials may push (a token without `write_repository` clones only). */
   canPush: z.boolean(),
   credentialState: z.enum(GIT_CREDENTIAL_STATES),
+  /** RPO-9: its server is behind a relay. */
+  relay: GitRelayState.optional(),
 })
 
 export const RepositoriesQuery = z.strictObject({

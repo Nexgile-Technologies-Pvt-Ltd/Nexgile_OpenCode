@@ -235,6 +235,8 @@ export const GitTokenCredential = z.strictObject({
   expiresAt: iso.nullable(),
   repositories: z.array(z.string().min(1).max(512)).max(100),
   baseUrl: z.url({ protocol: /^https?$/ }).max(2048).optional(),
+  /** RPO-9: the address that people use for the server, when `baseUrl` is the platform's own for it (behind a relay). */
+  webUrl: z.url({ protocol: /^https?$/ }).max(2048).optional(),
   scopes: z.array(z.string().min(1).max(64)).max(50).optional(),
   authScheme: z.enum(['basic', 'bearer']).optional(),
 })

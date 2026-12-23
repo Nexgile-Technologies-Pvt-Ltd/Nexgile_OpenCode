@@ -42,7 +42,7 @@ const connection = (over: Partial<KnowledgeConnection> = {}): KnowledgeConnectio
   updatedAt: '2026-12-01T10:00:00.000Z',
   ...over,
 })
-const card = (over: Partial<KnowledgeConnection> = {}, props: Partial<ConnectionCardProps> = {}) => render(<ConnectionCard connection={connection(over)} locale="en" now={NOW} running={null} enabled states days owner me={ME} onAction={nothing} {...props} />)
+const card = (over: Partial<KnowledgeConnection> = {}, props: Partial<ConnectionCardProps> = {}) => render(<ConnectionCard connection={connection(over)} locale="en" now={NOW} running={null} enabled states days owner me={ME} gitPage="/o/acme/settings/git" onAction={nothing} {...props} />)
 /** Each button of a card: its action, whether it can be pressed, and its words. */
 const buttons = (html: string) => [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attrs, inner]) => [/data-connection-action="(\w+)"/.exec(attrs!)?.[1], !/\sdisabled=""/.test(attrs!), textOf(inner!)])
 const findings = (html: string) => [...html.matchAll(/data-connection-finding="([\w-]+)"/g)].map(([, name]) => name)

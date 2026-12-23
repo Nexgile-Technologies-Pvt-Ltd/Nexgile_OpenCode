@@ -294,6 +294,7 @@ describe('bun run db:migrate', () => {
       'recovery_runs',
       'relay_nonces',
       'relay_orders',
+      'relay_parts',
       'relays',
       'release_branches',
       'release_fixes',

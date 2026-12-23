@@ -27,6 +27,7 @@ import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
+import { relayProblem } from '../../shell/relay-state'
 import { navigateShell } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
@@ -236,7 +237,7 @@ function ChosenList({ selection, onRemove }: { selection: RepositorySelection; o
 }
 
 export default function NewWorkspacePage(props: ShellPageProps & { client?: AgentsClient }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
   const org = useCurrentOrg()
   const client = props.client ?? platform
@@ -389,6 +390,8 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   }
 
   const currentInstallation = installations?.find(i => i.id === current) ?? null
+  // RPO-9: a workspace can be made while a relay is away, and does not get its repository until it is back
+  const relayStop = relayProblem(currentInstallation?.connection?.relay, i18n.language || 'en', Date.now())
   const showNameError = (nameTouched || name.edited) && nameFault
   const nameError = problem?.field === 'name' ? t(problem.key) : showNameError ? t(NAME_FAULT_KEYS[nameFault]) : null
   const timeZoneError = problem?.field === 'timeZone' ? t(problem.key) : null
@@ -457,6 +460,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                       {mayInstall ? t('cloud.newWorkspace.installations.suspendedFix') : t('cloud.newWorkspace.installations.suspendedAsk')}
                     </Notice>
                   )}
+                  {relayStop && <Notice><span data-relay-problem="">{t(relayStop.key, relayStop.values)} {t('cloud.newWorkspace.installations.relayStops')}</span></Notice>}
                   {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key)}</Notice> : <RequestError problem={syncNote} />)}
                 </>
               )}

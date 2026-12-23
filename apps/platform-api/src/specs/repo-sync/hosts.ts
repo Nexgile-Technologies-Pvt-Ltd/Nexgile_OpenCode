@@ -58,7 +58,7 @@ export function gitlabHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>): (orgId: str
             if (!Number.isSafeInteger(projectId) || projectId <= 0) throw new GitLabAccessError('no_credential')
             const token = await tokenOf(tx, deps.gitTokens.decryptForOrg, repo.installationId)
             if (!token) throw new GitLabAccessError('no_credential')
-            return { baseUrl: credential.baseUrl, projectId, token, scopes: credential.scopes }
+            return { baseUrl: credential.baseUrl, projectId, token, scopes: credential.scopes, ...(credential.relay ? { rules: rulesOf(deps.gitTokens, { orgId, credential }) } : {}) }
           },
           { name: 'specs.repo_sync.gitlab_access' },
         ),
@@ -125,7 +125,7 @@ export function bitbucketHost(deps: Pick<AppDeps, 'db' | 'gitTokens'>, opts: { p
       )
       if (!row || !token) throw new BitbucketHostAccessError('no_credential')
       const address = productOf(credential.host) === 'cloud' ? `${credential.baseUrl.split('/').at(-1)!}/{${row.externalId.split('@')[0]!}}` : row.fullName
-      return { api: bitbucketApi(gitTokens, rulesOf(gitTokens), credential, token), address, cloneUrl: row.cloneUrl, webUrl: row.htmlUrl }
+      return { api: bitbucketApi(gitTokens, rulesOf(gitTokens, { orgId, credential }), credential, token), address, cloneUrl: row.cloneUrl, webUrl: row.htmlUrl, isRelayed: credential.relay !== null }
     }, { ...(opts.parts ? { parts: opts.parts(orgId) } : {}), ...(opts.maxTreeBytes ? { maxTreeBytes: opts.maxTreeBytes } : {}) })
 }
 

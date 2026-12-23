@@ -234,12 +234,13 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'is refused before anything is stored (400, billing.webhook_rejected at most once a minute), a repeated event id is ' +
       'acknowledged and dropped, and each event is applied by a billing.apply job, never in the request.',
   },
-  ...(['relay.work', 'relay.answer', 'relay.file'] as const).map((route): LimitExemption => ({
+  ...(['relay.work', 'relay.answer', 'relay.file', 'relay.body', 'relay.part', 'relay.end', 'relay.event'] as const).map((route): LimitExemption => ({
     route,
     bound: 'webhook',
     reason:
-      'No webhook: a program in the customer\'s network that an Owner or Admin paired (SRC-10) asks for its work and brings the ' +
+      'No webhook: a program in the customer\'s network that an Owner or Admin paired (SRC-10; RPO-9 for Git) asks for its work and brings the ' +
       'answers, each request signed with its own key. It is counted for itself (RELAY_REQUESTS_PER_MINUTE), and over that it ' +
-      'answers 429 with Retry-After: a dropped answer would lose a file, and the program tries again.',
+      'answers 429 with Retry-After: a dropped answer would lose a file or cut a clone, and the program tries again. A webhook ' +
+      'of a Git server that it passes on (relay.event) also counts for its connection, as one that comes here itself does.',
   })),
 ]

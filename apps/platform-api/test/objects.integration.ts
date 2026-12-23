@@ -17,7 +17,7 @@ import { MemoryRateLimitStore } from '../src/http/middleware/rate-limit.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { OBJECT_CLASSES, type ObjectClass, type ObjectClassRegistry, type ObjectClassSpec } from '../src/modules/storage/classes.ts'
 import { registerStorageJobs } from '../src/modules/storage/jobs.ts'
-import type { ObjectStore } from '../src/modules/storage/object-store.ts'
+import { ObjectStoreUnavailableError, type ObjectStore } from '../src/modules/storage/object-store.ts'
 import { createObjectsService, DELETE_JOB, PENDING_LIFETIME_MS, VERIFY_JOB, type ObjectsService } from '../src/modules/storage/objects-service.ts'
 import { addMember, createOrg, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
@@ -459,9 +459,11 @@ describe('exports and personal exports', () => {
     expect(await refusal(insert(null, 'personal_export', owner.userId))).toBe('inserted')
   })
 
-  test('putFromServer refuses a body above the class’s size and stores nothing', async () => {
+  test.each(['as it is', 'as its own failure, as the stores of the clouds do'])('putFromServer refuses a body above the class’s size and stores nothing: the store tells it %s', async (how) => {
     const tiny: ObjectClassSpec = { ...OBJECT_CLASSES.export, maxBytes: 4 }
-    const svc = createObjectsService({ db: w.t.db, auditSink: w.deps.auditSink, store: w.deps.objectStore, env: 'test', queue: createJobQueue(w.t.db), classes: { ...OBJECT_CLASSES, export: tiny } })
+    const { objectStore } = w.deps
+    const store: ObjectStore = how === 'as it is' ? objectStore : { ...objectStore, put: (bucket, key, body, meta) => objectStore.put(bucket, key, body, meta).catch((err: Error) => Promise.reject(new ObjectStoreUnavailableError('put', bucket, err.name))) }
+    const svc = createObjectsService({ db: w.t.db, auditSink: w.deps.auditSink, store, env: 'test', queue: createJobQueue(w.t.db), classes: { ...OBJECT_CLASSES, export: tiny } })
     const before = (await w.t.admin`select count(*)::int as n from objects where org_id = ${A()}`)[0]!.n
     const body = new ReadableStream<Uint8Array>({
       start(c) {
@@ -470,7 +472,7 @@ describe('exports and personal exports', () => {
         c.close()
       },
     })
-    await expect(svc.putFromServer({ orgId: A(), class: 'export' as ObjectClass, fileName: 'x.zip', contentType: 'application/zip', body, createdBy: null })).rejects.toThrow()
+    await expect(svc.putFromServer({ orgId: A(), class: 'export' as ObjectClass, fileName: 'x.zip', contentType: 'application/zip', body, createdBy: null })).rejects.toMatchObject({ code: 'payload_too_large', details: { maxBytes: 4 } })
     expect((await w.t.admin`select count(*)::int as n from objects where org_id = ${A()}`)[0]!.n).toBe(before)
   })
 })

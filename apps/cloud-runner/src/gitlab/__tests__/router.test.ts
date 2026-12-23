@@ -12,7 +12,7 @@ import { HostRequestError } from '../../host-rest.ts'
 import type { ThreadGitLab } from '../thread-gitlab.ts'
 
 const entry = (over: Partial<HostToken> = {}): HostToken => ({
-  provider: 'gitlab', host: 'gitlab.example.com', protocol: 'https', pathPrefix: '', webBase: 'https://gitlab.example.com', apiBase: 'https://gitlab.example.com/api/v4',
+  provider: 'gitlab', host: 'gitlab.example.com', protocol: 'https', pathPrefix: '', webBase: 'https://gitlab.example.com', webUrl: over.webBase ?? 'https://gitlab.example.com', apiBase: 'https://gitlab.example.com/api/v4',
   username: 'nexgile', token: 'not-read-here', authScheme: 'basic', expiresAt: null, repositories: ['acme/platform/api'], scopes: ['api'], ...over,
 })
 
@@ -20,7 +20,7 @@ const SUB = entry({ host: 'git.example.com:8443', pathPrefix: 'gitlab', webBase:
 const GENERIC = entry({ provider: 'generic', host: 'git.other.example', webBase: 'https://git.other.example', apiBase: null, repositories: ['x/y'] })
 const AZURE_NAME = 'Contoso/Rückgaben & Zahlung/Web Shop'
 const AZURE = entry({ provider: 'azure_devops', host: 'dev.azure.com', pathPrefix: 'Contoso', webBase: 'https://dev.azure.com/Contoso', apiBase: 'https://dev.azure.com/Contoso', authScheme: 'bearer', repositories: [AZURE_NAME, 'Contoso/Shop/Shop'] })
-const AZURE_TWO = entry({ ...AZURE, pathPrefix: 'fabrikam', webBase: 'https://dev.azure.com/fabrikam', apiBase: 'https://dev.azure.com/fabrikam', repositories: ['fabrikam/Shop/api'] })
+const AZURE_TWO = entry({ ...AZURE, pathPrefix: 'fabrikam', webBase: 'https://dev.azure.com/fabrikam', webUrl: 'https://dev.azure.com/fabrikam', apiBase: 'https://dev.azure.com/fabrikam', repositories: ['fabrikam/Shop/api'] })
 const CLOUD_API = 'https://api.bitbucket.org/2.0'
 const BITBUCKET = entry({ provider: 'bitbucket', host: 'bitbucket.org', pathPrefix: 'contoso', webBase: 'https://bitbucket.org/contoso', apiBase: CLOUD_API, authScheme: 'bearer', repositories: ['contoso/Shop', 'contoso/api'] })
 const BITBUCKET_SERVER = entry({ provider: 'bitbucket', host: 'code.example.com:8443', pathPrefix: 'bitbucket', webBase: 'https://code.example.com:8443/bitbucket', apiBase: 'https://code.example.com:8443/bitbucket/rest', authScheme: 'bearer', repositories: ['PAY/shop', '~ada/notes'] })
@@ -177,6 +177,35 @@ describe('bitbucketRepositoryOf', () => {
     expect(bitbucketRepositoryOfCoords({ host: 'bitbucket.org', owner: 'Contoso', repo: 'shop' }, ENTRIES)).toEqual(cloud)
     expect(bitbucketRepositoryOfCoords({ host: 'code.example.com', owner: 'pay', repo: 'shop' }, ENTRIES)).toEqual(server)
     expect(bitbucketRepositoryOfCoords({ host: 'bitbucket.org', owner: 'contoso', repo: 'other' }, ENTRIES)).toBeNull()
+  })
+})
+
+describe('RPO-9: servers behind relays', () => {
+  const at = (id: string) => `https://app.nexgile.test/api/v1/git-relay/${id}`
+  const relayed = (id: string, over: Partial<HostToken>) => entry({ host: 'app.nexgile.test', pathPrefix: `api/v1/git-relay/${id}`, webBase: at(id), apiBase: `${at(id)}/api/v4`, repositories: ['plant/control'], ...over })
+  const PLANT = relayed('one', { webUrl: 'https://git.plant.internal:8443' })
+  const OFFICE = relayed('two', { webUrl: 'https://git.office.internal/gitlab' })
+  const SHOP = relayed('three', { webUrl: 'https://code.plant.internal', provider: 'bitbucket', apiBase: `${at('three')}/rest`, repositories: ['PLANT/control'] })
+  const ALL = [entry(), PLANT, OFFICE, SHOP]
+
+  test.each([
+    ['the address that the runner clones', `${at('one')}/plant/control.git`, PLANT],
+    ['the same project of the other server', `${at('two')}/plant/control.git`, OFFICE],
+    ["a merge request's page, as people open it", 'https://git.plant.internal:8443/plant/control/-/merge_requests/7', PLANT],
+    ['one of a server with a path', 'https://git.office.internal/gitlab/plant/control/-/merge_requests/7', OFFICE],
+    ["an SSH remote with the server's own name", 'git@git.plant.internal:plant/control.git', PLANT],
+  ])('GitLab: %s leads through its relay, and links lead to the server', (_, url, server) => {
+    expect(gitLabProjectOf(url, ALL)).toEqual({ apiBase: server.apiBase!, webBase: server.webUrl, projectPath: 'plant/control' })
+  })
+
+  test('Bitbucket: its clone address and its pages', () => {
+    const ref = { product: 'data_center' as const, apiBase: `${at('three')}/rest`, webBase: 'https://code.plant.internal', fullName: 'PLANT/control' }
+    expect(bitbucketRepositoryOf(`${at('three')}/scm/plant/control.git`, ALL)).toEqual(ref)
+    expect(bitbucketRepositoryOf('https://code.plant.internal/projects/PLANT/repos/control/pull-requests/5', ALL)).toEqual(ref)
+  })
+
+  test('an address that only begins like the one of a server is not of it', () => {
+    for (const url of ['https://git.plant.internal/plant/control', 'https://git.plant.internal:84430/plant/control', 'https://git.office.internal/gitlab2/plant/control', `${at('four')}/plant/control.git`]) expect([url, gitLabProjectOf(url, ALL)]).toEqual([url, null])
   })
 })
 

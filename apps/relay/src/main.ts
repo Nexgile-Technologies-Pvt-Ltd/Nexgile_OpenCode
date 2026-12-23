@@ -1,6 +1,7 @@
 /**
- * SRC-10 (#913): the relay, a program that a customer runs inside their network. It reads the systems that its own file names, and only
- * calls out: to them, and to Nexgile. Nothing calls it, and it opens no port.
+ * SRC-10 (#913): the relay, a program that a customer runs inside their network. It reads the systems that its own file names, passes
+ * requests to the Git servers there (RPO-9), and only calls out: to them, and to Nexgile. Nothing calls it, and it opens no port, unless
+ * its file asks for one where these Git servers can bring their webhooks.
  *
  *     nexgile-relay pair <code>   makes a key, and exchanges the one-time code for the right to use it
  *     nexgile-relay run           asks for work until it is stopped
@@ -14,13 +15,16 @@
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { rootCertificates } from 'node:tls'
-import { RELAY_CODE, type RelaySource } from '@nexgile/platform-client/schemas/relay'
+import { RELAY_CODE, type RelayGitHost, type RelaySource } from '@nexgile/platform-client/schemas/relay'
 import { ConfigProblem, DEFAULT_CONFIG, readConfig, type RelayConfig, type SourceConfig } from './config.ts'
 import { confluenceSource } from './confluence.ts'
 import { directoryOf, type Directory } from './directory.ts'
 import { FileIndex } from './files/index-store.ts'
 import { listReader } from './files/permissions.ts'
 import { filesSource } from './files/source.ts'
+import { gitServer } from './git/server.ts'
+import { listenForWebhooks } from './git/webhooks.ts'
+import { GitWork, type GitWorkServer } from './git/work.ts'
 import { entryFor, isListed, serverOfPath } from './hosts.ts'
 import { newKey, readIdentity, writeIdentity } from './identity.ts'
 import { consoleLog } from './log.ts'
@@ -47,6 +51,7 @@ interface Opened {
   config: RelayConfig
   server: Server
   sources: WorkerSource[]
+  git: GitWorkServer[]
   close(): Promise<void>
 }
 
@@ -77,8 +82,13 @@ export function open(config: RelayConfig, proxy: string | undefined, now: () => 
     const address = addressOf(source)
     return { ref: source.ref, name: source.name, kind: source.kind, source: address === null || isListed(config.hosts, address) ? sourceOf(source) : null }
   })
+  const git = config.git.map((one): GitWorkServer => {
+    const server = gitServer(one, network, now)
+    return { ref: one.ref, told: server.told, server: isListed(config.hosts, one.address) ? server : null }
+  })
   return {
     config,
+    git,
     server: new Server(config.server, { proxy: config.proxy ?? proxy, ca }),
     sources,
     async close() {
@@ -114,15 +124,19 @@ const ADVICE: Readonly<Record<string, string>> = {
   credential_refused: 'the system refused the account or token, or the credential could not be read',
   address_unknown: 'the name of its host is not known on this computer',
   unreachable: 'its host does not answer, or not with a certificate that this computer trusts ("certificates" in the file)',
+  wrong_answer: 'what answers at this address is no Git server of this kind',
   not_confluence: 'what answers at this address is not Confluence',
   version_too_old: 'this Confluence is older than version 7.18',
   places_closed: 'the space, library or folder does not exist, or this account may not open it',
   too_many_requests: 'the system asks to wait: try again in a minute',
 }
 
+/** The same word of a Git server. */
+const GIT_ADVICE: Readonly<Record<string, string>> = { places_closed: 'it has none of the repositories that the file lists, or does not show them to this account' }
+
 const notListed = (address: string) => `"${entryFor(address)}" is not in "hosts" of the file, so nothing was called`
 
-async function check({ config, sources, server }: Opened): Promise<number> {
+async function check({ config, sources, git, server }: Opened): Promise<number> {
   let wrong = 0
   const told: RelaySource[] = []
   for (const { ref, name, kind, source } of sources) {
@@ -134,20 +148,34 @@ async function check({ config, sources, server }: Opened): Promise<number> {
     const advice = address === null ? (ADVICE[problem ?? ''] ?? problem) : notListed(address)
     say(problem ? `${ref} (${name}): NOT READ, ${advice}.` : `${ref} (${name}): can be read. ${readers === 'none' ? 'Who may open its files is NOT known here: nobody would see them, unless people are chosen in Nexgile.' : 'Who may open its files is known.'}`)
   }
+  const servers: RelayGitHost[] = []
+  for (const { ref, told: one, server: found } of git) {
+    const problem = found ? await found.check(AbortSignal.timeout(60_000)) : 'host_not_listed'
+    servers.push({ ...one, problem })
+    if (problem) {
+      wrong++
+      say(`Git server ${ref} (${one.name}): NOT USED, ${found ? (GIT_ADVICE[problem] ?? ADVICE[problem] ?? problem) : notListed(one.address)}.`)
+      continue
+    }
+    const { repositories, more } = await found!.repositories(AbortSignal.timeout(110_000)).catch(() => ({ repositories: [], more: false }))
+    const push = repositories.filter((r) => r.push).length
+    if (repositories.length === 0) wrong++
+    say(repositories.length === 0 ? `Git server ${ref} (${one.name}): answers, and NONE of the repositories in the file is there.` : `Git server ${ref} (${one.name}): ${more ? 'more than ' : ''}${repositories.length} ${repositories.length === 1 ? 'repository' : 'repositories'}, ${push} of them can be pushed to.`)
+  }
   // without its directory a source is read, and nobody is told who may open its files
   for (const [name, { address }] of Object.entries(config.directories)) {
     if (isListed(config.hosts, address)) continue
     wrong++
     say(`Directory ${name}: NOT USED, ${notListed(address)}.`)
   }
-  if (sources.length === 0) say('The file names no source yet.')
+  if (sources.length + git.length === 0) say('The file names no source and no Git server yet.')
   const me = readIdentity(config.state)
   if (!me) {
     say('This relay is not paired yet: make a code in Nexgile, under Settings, Connections.')
     return 1
   }
   try {
-    await server.work(me, { version: VERSION, sources: told, busy: [], free: 0 }, AbortSignal.timeout(60_000))
+    await server.work(me, { version: VERSION, sources: told, busy: [], free: 0, ...(servers.length > 0 ? { git: servers, freeGit: 0 } : {}) }, AbortSignal.timeout(60_000))
     say(`Nexgile answers, and knows this relay as "${me.name}".`)
   } catch (err) {
     wrong++
@@ -165,7 +193,7 @@ function health(config: RelayConfig): number {
   return Date.now() - written < 4 * BEAT_MS ? 0 : 1
 }
 
-async function run({ config, server, sources }: Opened): Promise<number> {
+async function run({ config, server, sources, git }: Opened): Promise<number> {
   const alive = aliveIn(config)
   mkdirSync(config.state, { recursive: true, mode: 0o700 })
   writeFileSync(alive, '')
@@ -181,13 +209,18 @@ async function run({ config, server, sources }: Opened): Promise<number> {
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => stop.abort())
   // the Windows service (windows/Service.cs) has no signal to send: it closes the input, and so does its end
   if (process.env.NEXGILE_RELAY_STOPS_WITH_INPUT === '1') process.stdin.once('close', () => stop.abort()).once('end', () => stop.abort()).resume()
-  consoleLog.info('relay.started', { version: VERSION, sources: sources.length })
+  consoleLog.info('relay.started', { version: VERSION, sources: sources.length, git: git.length })
   const identity = () => {
     const me = readIdentity(config.state)
     // a key is of no use at another address, and must not be tried there
     return me && me.server.replace(/\/+$/, '') === config.server.replace(/\/+$/, '') ? me : null
   }
-  await new Worker({ server, identity, sources, temp: join(config.state, 'temp'), log: consoleLog }).run(stop.signal)
+  const temp = join(config.state, 'temp')
+  const send = (once: () => Promise<void>, forMs: number) => worker.send(once, forMs)
+  const worker: Worker = new Worker({ server, identity, sources, temp, log: consoleLog, git: new GitWork({ server, servers: git, temp, log: consoleLog, send }) })
+  const webhooks = config.webhooks ? listenForWebhooks(config.webhooks, { servers: config.git.map((one, i) => ({ config: one, server: git[i]!.server })), nexgile: server, identity, log: consoleLog, send }) : null
+  await worker.run(stop.signal)
+  await webhooks?.stop()
   clearInterval(beat)
   rmSync(alive, { force: true })
   consoleLog.info('relay.stopped')
@@ -221,7 +254,8 @@ export async function main(args: readonly string[]): Promise<number> {
   try {
     return await (command === 'pair' ? pair(opened, rest) : command === 'check' ? check(opened) : run(opened))
   } catch (err) {
-    if (err instanceof Refused) say(err.reason === 'code_invalid' || err.code === 'validation_failed' ? 'This code does not work: it is wrong, was used already, or is older than 15 minutes. Make a new one in Nexgile.' : err.code === 'unknown' ? `${NOT_NEXGILE} (${err.status}).` : err.message)
+    if (err instanceof ConfigProblem) say(err.message)
+    else if (err instanceof Refused) say(err.reason === 'code_invalid' || err.code === 'validation_failed' ? 'This code does not work: it is wrong, was used already, or is older than 15 minutes. Make a new one in Nexgile.' : err.code === 'unknown' ? `${NOT_NEXGILE} (${err.status}).` : err.message)
     else say(`Nexgile does not answer (${(err as NodeJS.ErrnoException).code ?? (err as Error).name}). The way out is HTTPS on port 443, through HTTPS_PROXY when that is set.`)
     return 1
   } finally {

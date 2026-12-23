@@ -317,6 +317,52 @@ describe('GitHostTokens.forGit', () => {
   })
 })
 
+describe('RPO-9: servers behind relays, for which the platform stands at one host', () => {
+  const RELAYED = 'https://app.nexgile.test/api/v1/git-relay'
+  const [ONE, TWO, THREE] = ['one', 'two', 'three'].map(id => `${RELAYED}/${id}`) as [string, string, string]
+  const behind = (id: string, webUrl: string, extra: Partial<GitTokenCredential> = {}) => gitlab({ host: 'app.nexgile.test', baseUrl: `${RELAYED}/${id}`, webUrl, token: `${GL_TOKEN}-${id}`, repositories: ['plant/control'], ...extra })
+  const three = () => ({
+    credentials: [behind('one', 'https://git.plant.internal'), behind('two', 'https://git.office.internal/gitlab/'), behind('three', 'https://code.plant.internal', { provider: 'bitbucket', repositories: ['PLANT/control'] })],
+  }) as GitCredentialsResponse
+
+  test('Git gets the token of the server that the path is of', async () => {
+    const { t } = tokens(three)
+    for (const [id, path] of [['one', 'api/v1/git-relay/one/plant/control.git'], ['two', 'api/v1/git-relay/two/Plant/Control.git'], ['three', 'api/v1/git-relay/three/scm/plant/control.git']]) {
+      expect([id, await t.forGit('https', 'app.nexgile.test', path)]).toEqual([id, expect.objectContaining({ kind: 'ok', entry: expect.objectContaining({ token: `${GL_TOKEN}-${id}` }) })])
+    }
+    for (const path of ['api/v1/git-relay/four/plant/control.git', 'api/v1/git-relay/one/plant/other.git', 'plant/control.git', 'api/v1/orgs']) expect([path, (await t.forGit('https', 'app.nexgile.test', path)).kind]).toEqual([path, 'not_connected'])
+  })
+
+  test('the same name on two servers: the clone address says which', async () => {
+    const { t } = tokens(three)
+    for (const [address, id] of [[`${ONE}/plant/control.git`, 'one'], [`${TWO}/plant/control.git`, 'two'], [`${THREE}/scm/plant/control.git`, 'three']] as const) {
+      const found = await t.forRepository('app.nexgile.test', 'plant/control', address)
+      expect([address, found.ok && found.entry.token]).toEqual([address, `${GL_TOKEN}-${id}`])
+    }
+    // whoever names no address gets one that has the name
+    expect((await t.forRepository('app.nexgile.test', 'plant/control')).ok).toBe(true)
+  })
+
+  test("the address for people is the server's own; without one it is the address that is called", async () => {
+    const { t } = tokens(() => ({ credentials: [...three().credentials, gitlab()] }) as GitCredentialsResponse)
+    await t.refreshIfDue()
+    expect(t.current().map(e => [e.webBase, e.webUrl, e.apiBase])).toEqual([
+      [ONE, 'https://git.plant.internal', `${ONE}/api/v4`], [TWO, 'https://git.office.internal/gitlab', `${TWO}/api/v4`], [THREE, 'https://code.plant.internal', `${THREE}/rest`], ['https://gitlab.example.com', 'https://gitlab.example.com', 'https://gitlab.example.com/api/v4'],
+    ])
+  })
+
+  test('a server that gets another address of its own changes what Git is told', async () => {
+    let own = 'https://git.plant.internal'
+    const heard: string[] = []
+    const { t, advance } = tokens(() => ({ credentials: [behind('one', own)] }) as GitCredentialsResponse, { onHostsChanged: e => heard.push(e[0]!.webUrl) })
+    await t.refreshIfDue()
+    own = 'https://gitlab.plant.internal'
+    advance(16 * MIN)
+    await t.refreshIfDue()
+    expect(heard).toEqual(['https://git.plant.internal', 'https://gitlab.plant.internal'])
+  })
+})
+
 describe('GitHostTokens: when the entries are read again', () => {
   test('after 15 minutes; a token expiring within 5 minutes at most once a minute; a new connected repository; invalidate()', async () => {
     let expiresAt: string | null = null

@@ -66,6 +66,11 @@ export interface SafeFetchOptions {
   allowAddresses?: readonly string[]
   /** The fetch to use (tests: a TLS fake with its own CA). */
   fetch?: (input: string, init: RequestInit) => Promise<Response>
+  /**
+   * RPO-9: another way than the network of this process, for a host inside a customer's network that their relay calls. Nothing is
+   * looked up or called from here, so the rules for addresses do not apply; the relay calls only what its own file names.
+   */
+  via?: (url: URL, init: RequestInit) => Promise<Response>
   signal?: AbortSignal
 }
 
@@ -233,7 +238,8 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
   if (!Number.isInteger(maxRedirects) || maxRedirects < 0 || maxRedirects > SAFE_FETCH_MAX_REDIRECTS) {
     throw new TypeError(`safeFetch follows 0 to ${SAFE_FETCH_MAX_REDIRECTS} redirects`)
   }
-  let url = await checkTarget(input, opts)
+  const { via } = opts
+  let url = via ? new URL(String(input)) : await checkTarget(input, opts)
   const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS
   // a streamed body has as long as its caller gives it: this ends with the headers
   const waited = opts.stream ? new AbortController() : null
@@ -241,7 +247,7 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
   timer?.unref()
   const timeout = waited ? waited.signal : AbortSignal.timeout(timeoutMs)
   const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout
-  const doFetch = opts.fetch ?? ((u: string, init: RequestInit) => fetch(u, init))
+  const doFetch = via ? (u: string, init: RequestInit) => via(new URL(u), init) : (opts.fetch ?? ((u: string, init: RequestInit) => fetch(u, init)))
   const timedOut = () => new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
   let method = opts.method ?? 'GET'
   let body = opts.body
@@ -264,10 +270,10 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
     if (res.status < 300 || res.status >= 400) break
     await res.body?.cancel().catch(() => {})
     const location = res.headers.get('location')
-    if (hop >= maxRedirects || !location) {
+    if (hop >= maxRedirects || !location || via) {
       throw new SafeFetchError(
         'redirect',
-        maxRedirects === 0 ? 'the host answered with a redirect, which is not followed' : `the host answered with more than ${maxRedirects} redirects, or one without a Location`,
+        maxRedirects === 0 || via ? 'the host answered with a redirect, which is not followed' : `the host answered with more than ${maxRedirects} redirects, or one without a Location`,
         String(res.status),
       )
     }

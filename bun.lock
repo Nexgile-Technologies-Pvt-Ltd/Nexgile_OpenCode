@@ -285,7 +285,7 @@
     },
     "apps/relay": {
       "name": "@nexgile/relay",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "@nexgile/platform-client": "workspace:*",
         "ldapts": "9.3.11",

@@ -8,6 +8,7 @@
  * POST   /api/v1/orgs/:orgId/git/connections/:installationId/repositories                 git.connections.repositories.add
  * DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId   git.connections.repositories.remove
  * POST   /api/v1/orgs/:orgId/git/connections/:installationId/webhook                      git.connections.webhook
+ * GET    /api/v1/orgs/:orgId/git/relays                                                   git.relays.list
  * POST   /api/v1/webhooks/gitlab/:installationId                                          webhooks.gitlab (GitLab calls it)
  * POST   /api/v1/webhooks/azure-devops/:installationId                                    webhooks.azure_devops (Azure DevOps calls it)
  * POST   /api/v1/webhooks/bitbucket/:installationId                                       webhooks.bitbucket (Bitbucket calls it)
@@ -28,6 +29,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { EntraClientId, EntraPem, EntraSecret, EntraTenant } from './entra.ts'
 import { GitInstallation } from './git.ts'
+import { RelayGitHost, RelaySourceRef } from './relay.ts'
 import { Repository } from './repositories.ts'
 
 const Token = z.string().min(8).max(512).regex(/^[\x21-\x7e]+$/, 'printable characters without spaces')
@@ -130,13 +132,19 @@ const BitbucketConnectionBody = z.strictObject({
   token: Token,
   expiresAt: Timestamp.nullable().optional(),
 })
-export const CreateConnectionBody = z.discriminatedUnion('provider', [TokenConnectionBody, AzureDevOpsConnectionBody, BitbucketConnectionBody])
+/** RPO-9: a Git server inside a network, which a relay there reaches. The relay has the credential, and says what kind of server it is. */
+const RelayedConnection = { connectionId: Id, source: RelaySourceRef }
+const RelayConnectionBody = z.strictObject({ provider: z.literal('relay'), ...RelayedConnection, label: z.string().min(1).max(80) })
+export const CreateConnectionBody = z.discriminatedUnion('provider', [TokenConnectionBody, AzureDevOpsConnectionBody, BitbucketConnectionBody, RelayConnectionBody])
 export type CreateConnectionBody = z.infer<typeof CreateConnectionBody>
 
-/** GitLab, generic and Bitbucket: the new `token`, and for Bitbucket the day it ends. Azure DevOps: the new `signIn`, which may be of another method. */
+/**
+ * GitLab, generic and Bitbucket: the new `token`, and for Bitbucket the day it ends. Azure DevOps: the new `signIn`, which may be of
+ * another method. Behind a relay (RPO-9): the `relay` that reaches the same server from now on.
+ */
 export const RotateTokenBody = z
-  .strictObject({ token: Token.optional(), username: z.string().min(1).max(100).regex(/^[^\s:]+$/, 'no spaces or colons').optional(), expiresAt: Timestamp.nullable().optional(), signIn: AzureDevOpsSignIn.optional() })
-  .refine((b) => (b.token === undefined) !== (b.signIn === undefined), { message: 'either token or signIn', path: ['token'] })
+  .strictObject({ token: Token.optional(), username: z.string().min(1).max(100).regex(/^[^\s:]+$/, 'no spaces or colons').optional(), expiresAt: Timestamp.nullable().optional(), signIn: AzureDevOpsSignIn.optional(), relay: z.strictObject(RelayedConnection).optional() })
+  .refine((b) => [b.token, b.signIn, b.relay].filter((v) => v !== undefined).length === 1, { message: 'either token, signIn or relay', path: ['token'] })
 export type RotateTokenBody = z.infer<typeof RotateTokenBody>
 export const AddRepositoriesBody = z.strictObject({ cloneUrls: CloneUrls })
 
@@ -176,7 +184,28 @@ export const ConnectionAnswer = z.strictObject({
   warnings: z.array(z.enum(GIT_CONNECTION_WARNINGS)).max(10),
 })
 
+/** RPO-9: the relays of the organisation with the Git servers that their files name, for choosing one to connect. */
+export const GitRelay = z.strictObject({
+  connectionId: Id,
+  name: z.string().max(255),
+  lastSeenAt: Timestamp.nullable(),
+  /** Nothing was heard of it for a while, or it was never paired. */
+  isAway: z.boolean(),
+  servers: z.array(RelayGitHost.pick({ ref: true, kind: true, name: true, address: true, problem: true }).extend({ /** The connection that goes to it already. */ installationId: Id.nullable() })).max(20),
+})
+export type GitRelay = z.infer<typeof GitRelay>
+export const GitRelaysList = z.strictObject({ items: z.array(GitRelay).max(100) })
+
 export const GIT_CONNECTION_ROUTES = {
+  'git.relays.list': defineRoute({
+    id: 'git.relays.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/git/relays',
+    params: z.strictObject({ orgId: Id }),
+    response: GitRelaysList,
+    auth: 'session',
+    scope: 'org',
+  }),
   'git.connections.create': defineRoute({
     id: 'git.connections.create',
     method: 'POST',

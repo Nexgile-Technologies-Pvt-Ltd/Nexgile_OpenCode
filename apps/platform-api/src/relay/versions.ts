@@ -18,7 +18,11 @@ export interface RelayRelease {
 }
 
 /** Oldest first. */
-export const RELAY_RELEASES: readonly RelayRelease[] = [{ version: RELAY_VERSION, releasedOn: '2026-12-23' }]
+export const RELAY_RELEASES: readonly RelayRelease[] = [
+  { version: '1.0.0', releasedOn: '2026-12-23' },
+  // Git servers (RPO-9)
+  { version: RELAY_VERSION, releasedOn: '2026-12-24' },
+]
 
 /** How long a version works on once it is two versions old. */
 export const SERVED_DAYS = 90

@@ -1479,6 +1479,12 @@ The base tables:
   was written of it, null again when that document is deleted. A value that a source rests on may have 10,000 characters
   (`requirement_source_config_rows`; it was 2,000), because a job may wait for hundreds of others. The index is made while the table is in use.
   Expand only.
+- `0347_git_relay.sql` (RPO-9, [ADR 0032](../adr/0032-git-through-the-relay.md)) adds `relays.git_hosts` (the Git servers that a relay's own
+  file names, with their addresses), `relay_orders.body_object_id` (where a long push lies until the relay fetched it), and
+  `git_token_credentials.relay_connection_id` and `relay_source`: the connection's server is reached through this relay, and no credential
+  is stored. `relay_parts` is a new table on the tenant convention, without a log (unlogged): the parts of a long answer that came to
+  another process than the one whose workspace waits. Each lies there for milliseconds, encrypted; after a crash the table is empty and
+  the clone is asked for again. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

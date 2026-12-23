@@ -241,6 +241,7 @@ import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '.
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
 import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
+import { GIT_RELAY_API_BODY_BYTES, GIT_RELAY_PER_ADDRESS_MINUTE, GIT_RELAY_PER_WORKSPACE_MINUTE } from '../../apps/platform-api/src/relay/workspace-git.ts'
 import { NOTION_CALLS_AT_ONCE } from '../../apps/platform-api/src/knowledge/connectors/notion.ts'
 import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
 import { LIST_ROWS_MAX, OWN_MAX, ROWS_PER_FILE } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-lists.ts'
@@ -455,7 +456,12 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledgeConnections.recount', 'SRC-3.2'],
   ['specs.knowledgeConnections.discard', 'SRC-3.2'],
   ['specs.knowledgeConnections.pairingCode', 'SRC-10'],
+  ['relay.body', 'RPO-9'],
+  ['relay.part', 'RPO-9'],
+  ['relay.end', 'RPO-9'],
+  ['relay.event', 'RPO-9'],
   ['relay.*', 'SRC-10'],
+  ['git.relays.list', 'RPO-9'],
   ['specs.knowledgeConnections.validity.*', 'TRC-4'],
   ['specs.knowledgeConnections.owner.*', 'TRC-5'],
   ['specs.search.*', 'SPC-14'],
@@ -1641,6 +1647,15 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Sources of one relay', key: 'connection', limit: num(RELAY_LIMITS.sources), window: '—', over: "the relay does not start with such a file, and says so", owner: 'SRC-10' },
     { what: 'Orders that a relay works on at the same time', key: 'relay', limit: num(RELAY_LIMITS.atOnce), window: '—', over: 'the others wait', owner: 'SRC-10' },
     { what: 'How far the clock of a relay may be from ours', key: 'request', limit: duration(RELAY_LIMITS.clockMs / 1000), window: '—', over: '401 `unauthenticated` (`details.reason`: `clock`) with our time, which the relay goes by from then on', owner: 'SRC-10' },
+    { what: 'Git servers of one relay', key: 'relay', limit: num(RELAY_LIMITS.gitHosts), window: '—', over: 'the relay does not start with such a file, and says so', owner: 'RPO-9' },
+    { what: 'Repositories of one Git server behind a relay', key: 'connection', limit: num(RELAY_LIMITS.gitRepositories), window: '—', over: 'the others are left out, and the connection says so', owner: 'RPO-9' },
+    { what: 'Requests to Git servers that a relay works on at the same time', key: 'relay', limit: num(RELAY_LIMITS.gitAtOnce), window: '—', over: 'the others wait; after 45 seconds Git is told to try again in a minute', owner: 'RPO-9' },
+    { what: 'Requests of workspaces to Git servers behind a relay', key: 'workspace', limit: num(GIT_RELAY_PER_WORKSPACE_MINUTE), window: '1 minute', over: '429 `rate_limited` with `Retry-After`', owner: 'RPO-9' },
+    { what: 'The same, from one address', key: 'IP address', limit: num(GIT_RELAY_PER_ADDRESS_MINUTE), window: '1 minute', over: '429 `rate_limited` with `Retry-After`', owner: 'RPO-9' },
+    { what: 'A push through a relay', key: 'request', limit: bytes(RELAY_LIMITS.gitBodyBytes), window: '—', over: '413; Git says to push fewer commits at a time', owner: 'RPO-9' },
+    { what: "What a workspace sends to a Git server's REST API behind a relay", key: 'request', limit: bytes(GIT_RELAY_API_BODY_BYTES), window: '—', over: '413', owner: 'RPO-9' },
+    { what: "What an export sends to a Git server's REST API behind a relay", key: 'request', limit: bytes(RELAY_LIMITS.gitJsonBytes), window: '—', over: 'the export fails, and says so', owner: 'RPO-9' },
+    { what: 'An answer of a Git server behind a relay that is no pack (a pack has no limit)', key: 'request', limit: bytes(RELAY_LIMITS.gitListBytes), window: '—', over: 'it ends there, and Git says so', owner: 'RPO-9' },
     { what: 'Projects of Jira and Azure DevOps that are copied', key: 'project', limit: num(TRACKER_LIMITS.perProject), window: '—', over: reachedAt('trackers_per_project'), owner: 'JSY-1' },
     { what: 'Tickets of one project of Jira or Azure DevOps', key: 'copied project of Jira or Azure DevOps', limit: num(TRACKER_LIMITS.tickets), window: '—', over: 'the reading ends as failed, `too_many_tickets`', owner: 'JSY-1' },
     { what: "A ticket's text, and one of its own fields", key: 'ticket', limit: `${num(TRACKER_LIMITS.bodyChars)} and ${num(TRACKER_LIMITS.fieldChars)} characters`, window: '—', over: 'the rest is cut', owner: 'JSY-1' },

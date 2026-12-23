@@ -1,7 +1,8 @@
 /**
  * The Git credential of a runner for the imports of its workspace (DBR-1.2): a short-lived token that the platform signs,
  * for one organisation and one workspace. It opens an import only while the import is in that workspace: `git-http.ts` looks
- * at the rows for each request, so taking a repository away or deleting it counts at once.
+ * at the rows for each request, so taking a repository away or deleting it counts at once. The Git servers behind a relay
+ * (RPO-9, `relay/workspace-git.ts`) are reached with the same token, by the same rule.
  */
 import { createLocalJWKSet, jwtVerify } from 'jose'
 import type { PlatformConfig } from '../../config.ts'
@@ -15,12 +16,13 @@ export const IMPORT_TOKEN_SECONDS = 3600
 export const IMPORT_TOKEN_USER = 'nexgile-runner'
 
 /**
- * Where a runner's Git finds the imports: this service's API at the address where runners reach it (`SPECS_AGENT_MCP_URL`,
- * whose host the network of every agent workspace lets through already).
+ * This service's API at the address where runners reach it (`SPECS_AGENT_MCP_URL`, whose host the network of every agent
+ * workspace lets through already).
  */
-export function importsBaseUrl(config: Pick<PlatformConfig, 'specsAgent'>): string {
-  return `${config.specsAgent.mcpUrl.replace(/\/+$/, '').replace(/\/mcp$/, '')}/api/v1/git`
-}
+export const runnersApiBase = (config: Pick<PlatformConfig, 'specsAgent'>): string => `${config.specsAgent.mcpUrl.replace(/\/+$/, '').replace(/\/mcp$/, '')}/api/v1`
+
+/** Where a runner's Git finds the imports. */
+export const importsBaseUrl = (config: Pick<PlatformConfig, 'specsAgent'>): string => `${runnersApiBase(config)}/git`
 
 export const importCloneUrl = (config: Pick<PlatformConfig, 'specsAgent'>, fullName: string): string => `${importsBaseUrl(config)}/${fullName}.git`
 

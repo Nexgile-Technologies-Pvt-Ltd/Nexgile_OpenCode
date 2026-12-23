@@ -31,6 +31,8 @@ export type HooksHost = 'azure_devops' | 'bitbucket' | 'bitbucket_server'
 
 /** The host whose words the hooks of a connection have; null for one that has none here. */
 export function hooksHostOf({ provider, connection }: Pick<GitInstallation, 'provider' | 'connection'>): HooksHost | null {
+  // a relay takes the webhooks of its server inside the network (RPO-9)
+  if (connection?.relay) return null
   if (provider === 'bitbucket') return connection && connection.host !== 'bitbucket.org' ? 'bitbucket_server' : 'bitbucket'
   return provider === 'azure_devops' ? provider : null
 }

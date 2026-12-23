@@ -436,7 +436,15 @@ export const relayRefreshMs = (connections: ReadonlyArray<Pick<KnowledgeConnecti
 export const isOldRelay = (relay: Pick<KnowledgeRelay, 'version' | 'newest'>): boolean => relay.version !== null && relay.version !== relay.newest
 
 /** The sentence of an order that the relay turned down by its own file (`RELAY_REFUSALS`). */
-export const refusedKey = (reason: string): string => (reason === 'source_not_listed' ? 'web.settings.connections.relay.refusedSource' : 'web.settings.connections.relay.refusedHost')
+const REFUSED_KEYS: Readonly<Record<string, string>> = {
+  source_not_listed: 'web.settings.connections.relay.refusedSource',
+  host_not_listed: 'web.settings.connections.relay.refusedHost',
+  // of a Git server (RPO-9)
+  repository_not_listed: 'web.settings.connections.relay.refusedRepository',
+  push_not_allowed: 'web.settings.connections.relay.refusedPush',
+  request_not_allowed: 'web.settings.connections.relay.refusedRequest',
+}
+export const refusedKey = (reason: string): string => (Object.hasOwn(REFUSED_KEYS, reason) ? REFUSED_KEYS[reason]! : 'web.settings.connections.relay.refusedRequest')
 
 /** How it is written to the program's administrator, with the code where it goes. */
 export const pairCommand = (code: string): string => `nexgile-relay pair ${code}`
