@@ -4,6 +4,7 @@ import { createHash, generateKeyPairSync, sign as signWith } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { madeUpCertificate, signedInWith } from './fakes/certificate.ts'
 import { createFakeGraph, type FakeGraph, type FakeLibrary, type FakeSite } from './fakes/fake-graph.ts'
 import { createFakeNetwork } from './fakes/fake-network.ts'
 import { serveSources, type SourceServer } from './fakes/source-server.ts'
@@ -236,14 +237,62 @@ describe('rights', () => {
     const outer = graph.group('Outer', [inner, ...people.slice(100)])
     inner.members.push(outer) // a circle ends
     expect((await get(`/groups/${outer.id}/transitiveMembers`)).status).toBe(403)
-    graph.app({ clientId: 'app-groups', secret: 'secret of app-groups', permissions: ['GroupMember.Read.All'] })
+    graph.app({ clientId: 'app-groups', secret: 'secret of app-groups', permissions: ['GroupMember.Read.All', 'User.ReadBasic.All'] })
     const members = await all(`/groups/${outer.id}/transitiveMembers/microsoft.graph.user`, 'app-groups')
     expect(members.pages).toBe(3)
     expect(new Set(members.items.map((m) => m.mail)).size).toBe(250)
     expect(members.items).toHaveLength(250)
     expect((await all(`/groups/${outer.id}/members?$top=999`, 'app-groups')).items).toHaveLength(151)
     expect((await get('/groups/none/members', 'app-groups')).status).toBe(404)
-    expect((await get(`/users/${people[0]!.id}`, 'app-groups')).status).toBe(403)
+    expect((await get(`/users/${people[0]!.id}`, 'app-groups')).body.mail).toBe('person-0@fabrikam.test')
+
+    // without a right to read people their ids are all it gets, and one person not at all
+    graph.app({ clientId: 'app-ids', secret: 'secret of app-ids', permissions: ['GroupMember.ReadBasic.All'] })
+    const ids = await all(`/groups/${outer.id}/transitiveMembers/microsoft.graph.user`, 'app-ids')
+    expect(ids.items).toHaveLength(250)
+    expect(ids.items[0]).toEqual({ '@odata.type': '#microsoft.graph.user', id: people[0]!.id, displayName: null, mail: null, userPrincipalName: null, userType: null })
+    // a group in the group: its name needs `GroupMember.Read.All`
+    const inGroup = (await all(`/groups/${outer.id}/members?$top=999`, 'app-ids')).items.find((m) => m['@odata.type'] === '#microsoft.graph.group')
+    expect(inGroup).toMatchObject({ id: inner.id, displayName: null })
+    expect((await get(`/users/${people[0]!.id}`, 'app-ids')).status).toBe(403)
+  })
+
+  test("a site's own groups: from SharePoint itself, for an app with a certificate and full control of the site", async () => {
+    const mia = graph.person('Mia Member', 'mia@fabrikam.test')
+    const team = graph.group('Rules team', [mia])
+    const members = site.siteGroup('Finance Members', [mia, team, 'everyone-except-external'])
+    expect(site.siteGroup('finance members')).toBe(members)
+    expect(site.siteGroup('Auditors').id).toBe(20)
+    const own = madeUpCertificate()
+    const app = (clientId: string, more: { certificate?: string; sharePointPermissions?: string[] }, role: 'read' | 'fullcontrol') => {
+      graph.app({ clientId, secret: `secret of ${clientId}`, permissions: ['Sites.Selected'], ...more })
+      site.grant(clientId, role)
+    }
+    const users = async (clientId: string, fields: Record<string, string> = {}, id: number | string = members.id, scope = `https://${graph.host}/.default`) => {
+      const { access_token: token } = (await (await login(clientId, { scope, ...fields })).json()) as { access_token: string }
+      const answer = await server.ask(`${site.address}/_api/web/sitegroups/getbyid(${id})/users`, { headers: { authorization: `Bearer ${token}` } })
+      return { status: answer.status, body: (await answer.json()) as any }
+    }
+    const signed = (clientId: string) => signedInWith(own, clientId, graph.tenantId, clock)
+
+    app('app-own', { certificate: own.certificate, sharePointPermissions: ['Sites.Selected'] }, 'fullcontrol')
+    const { body } = await users('app-own', signed('app-own'))
+    expect(body.value.map((u: any) => [u.Title, u.PrincipalType, u.Email, u.LoginName])).toEqual([
+      ['Mia Member', 1, 'mia@fabrikam.test', 'i:0#.f|membership|mia@fabrikam.test'],
+      ['Rules team', 4, '', `c:0o.c|federateddirectoryclaimprovider|${team.id}`],
+      ['Everyone except external users', 4, '', `c:0-.f|rolemanager|spo-grid-all-users/${graph.tenantId}`],
+    ])
+    expect((await users('app-own', signed('app-own'), 99)).status).toBe(404)
+    // "all other options are blocked by SharePoint Online": a secret, and a token that was made for Graph
+    expect(await users('app-own')).toEqual({ status: 401, body: { error_description: 'Unsupported app only token.' } })
+    expect((await users('app-own', signed('app-own'), members.id, 'https://graph.microsoft.com/.default')).status).toBe(401)
+    // full control in Graph alone, or a site it only reads
+    app('app-graph', { certificate: own.certificate }, 'fullcontrol')
+    app('app-reads', { certificate: own.certificate, sharePointPermissions: ['Sites.Selected'] }, 'read')
+    for (const clientId of ['app-graph', 'app-reads']) expect([clientId, (await users(clientId, signed(clientId))).status]).toEqual([clientId, 403])
+    // and SharePoint's token opens nothing of Graph
+    const { access_token: token } = (await (await login('app-own', { scope: `https://${graph.host}/.default`, ...signed('app-own') })).json()) as { access_token: string }
+    expect((await server.ask(`${GRAPH}/sites/${site.id}`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(401)
   })
 })
 

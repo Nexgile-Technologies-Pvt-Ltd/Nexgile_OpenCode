@@ -261,6 +261,30 @@ describe('Cloud', () => {
       const team = wiki.group('Team', [reader, shy])
       expect((await get(`/rest/api/group/${team.id}/membersByGroupId`)).body.results.map((p: any) => p.email)).toEqual(['reader@fabrikam.test', ''])
       expect((await get(`/rest/api/user?accountId=${shy.accountId}`)).body).toMatchObject({ displayName: 'Shy', email: '' })
+      const bulk = (accountIds: string[], token = 'reader') => get('/api/v2/users-bulk', token, { method: 'POST', body: JSON.stringify({ accountIds }) })
+      expect((await bulk([shy.accountId, 'nobody', reader.accountId])).body.results.map((p: any) => [p.displayName, p.email])).toEqual([['Shy', ''], [reader.name, 'reader@fabrikam.test']])
+      expect([(await bulk([])).status, (await bulk(Array.from({ length: 251 }, (_, i) => String(i)))).status]).toEqual([400, 400])
+      wiki.token('no-people', { account: reader, scopes: SCOPES.filter((s) => !s.includes('user')) })
+      expect((await bulk([shy.accountId], 'no-people')).status).toBe(401)
+    })
+
+    test("the organisation knows every address, for a key of its own with the scope", async () => {
+      const shy = wiki.person('Shy', 'shy@fabrikam.test', { emailShown: false })
+      const ask = async (path: string, key: string, body?: object) => {
+        const answer = await server.ask(`https://api.atlassian.com/admin${path}`, { headers: { authorization: `Bearer ${key}` }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
+        return { status: answer.status, body: (await answer.json()) as any }
+      }
+      const search = `/v2/orgs/${wiki.organisationId}/directories/-/users/search`
+      wiki.organisationKey('org-key', { scopes: ['read:directories:admin'] })
+      wiki.organisationKey('org-other', { scopes: ['read:groups:admin'] })
+      wiki.organisationKey('org-old', { scopes: ['read:directories:admin'], expiresAt: clock - 1 })
+      expect((await ask('/v1/orgs', 'org-key')).body.data.map((o: any) => o.id)).toEqual([wiki.organisationId])
+      expect((await ask(search, 'org-key', { accountIds: [shy.accountId] })).body.data.map((p: any) => [p.accountId, p.email, p.emailVerified])).toEqual([[shy.accountId, 'shy@fabrikam.test', true]])
+      const first = (await ask(search, 'org-key', { limit: 1 })).body
+      expect((await ask(search, 'org-key', { limit: 1, cursor: first.links.next })).body.data[0].accountId).not.toBe(first.data[0].accountId)
+      expect(await Promise.all(['org-other', 'org-old', 'reader'].map(async (key) => (await ask(search, key, {})).status))).toEqual([403, 401, 401])
+      // the key opens no page
+      expect((await get('/api/v2/spaces', 'org-key')).status).toBe(401)
     })
   })
 
@@ -403,6 +427,9 @@ describe('Data Center', () => {
     expect((await get('/rest/api/space/RULES/permissions', 'admin')).body.map((r: any) => r.subject?.name ?? r.subject?.username ?? 'anonymous')).toEqual(['Rules team', 'ada', 'anonymous'])
     expect((await get('/rest/api/space/RULES/permissions/anonymous', 'admin')).body).toHaveLength(1)
     expect((await get('/rest/api/group/member?groupName=Rules%20team', 'admin')).body.results[0].username).toBe('reader')
+    // the only answer with addresses is the list of active people
+    expect((await get('/rest/api/admin/users/list/active')).status).toBe(403)
+    expect((await get('/rest/api/admin/users/list/active', 'admin')).body.results.find((p: any) => p.username === 'reader')).toMatchObject({ userKey: reader.userKey, email: 'reader@fabrikam.test' })
   })
 
   test('writing needs a right of the account; failures have its own error body', async () => {

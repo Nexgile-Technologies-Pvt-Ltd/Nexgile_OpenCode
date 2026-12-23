@@ -14,6 +14,9 @@
  *   pages in them (`addFolder`), bodies in storage format, labels,
  *   versions, drafts, archived and trashed pages, attachments, restrictions of pages (they hold for the pages below),
  *   permissions of spaces for people, groups and everyone, and groups.
+ * - **People's addresses:** Cloud answers an empty one when the profile hides it (`emailShown: false`), which is what a
+ *   new account does. The organisation above the site has them all: `api.atlassian.com/admin/v2/orgs/{orgId}/…` with a
+ *   key of the organisation (`organisationKey`). Data Center shows addresses in its list of active people only.
  * - **Who sees what:** the token's account sees a page when the space and each restriction above the page let it in;
  *   anything else answers 404, as if it were not there.
  * - **Search** knows `space`, `type`, `label`, `title`, `id`, `ancestor`, `parent` and `lastmodified` with `=`, `!=`,
@@ -137,10 +140,14 @@ export interface FakeConfluence extends SourceFake {
   readonly address: string
   /** Cloud: the id its gateway address has. */
   readonly cloudId: string
+  /** Cloud: the id of the organisation the site belongs to. */
+  readonly organisationId: string
   /** Data Center: false is one before version 7.18, which has no `content/scan`. */
   hasScan: boolean
   token(token: string, holder: ConfluenceToken): void
   revoke(token: string): void
+  /** Cloud: a key of the organisation, with its scopes (`read:directories:admin`). */
+  organisationKey(key: string, holder: { scopes: string[]; expiresAt?: number }): void
   person(name: string, email: string, options?: { username?: string; emailShown?: boolean; admin?: boolean; editor?: boolean }): ConfluencePerson
   group(name: string, members: ConfluencePerson[]): ConfluenceGroup
   space(key: string, name: string, options?: { type?: 'global' | 'personal'; status?: 'current' | 'archived'; readers?: Reader[] }): ConfluenceSpace
@@ -183,6 +190,7 @@ const SCOPES = {
   restriction: ['read:content-details:confluence', 'read:confluence-content.all'],
   state: ['read:content-details:confluence', 'read:confluence-content.summary'],
   user: ['read:content-details:confluence', 'read:confluence-user'],
+  people: ['read:user:confluence'],
   group: ['read:group:confluence read:user:confluence', 'read:confluence-groups'],
   write: ['write:page:confluence'],
   remove: ['delete:page:confluence'],
@@ -199,7 +207,9 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
 
   let nextId = 65_536
   const newId = () => String((nextId += 32))
+  const organisationId = guidOf(`organisation:${base.host}`)
   const tokens = new Map<string, ConfluenceToken>()
+  const organisationKeys = new Map<string, { scopes: string[]; expiresAt?: number }>()
   const spaces = new Map<string, SpaceState>()
   const pages = new Map<string, Page>()
   const labels = new Map<string, { id: string; name: string }>()
@@ -468,6 +478,23 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     return { status: 200, body: inV2(request) ? pageV2(page, 'storage') : contentV1(page, new Set(['version', 'space', 'body.storage'])) }
   }
 
+  /** Cloud's organisation, `path` after `/admin`: its people with their addresses, whatever their profiles hide. */
+  function organisation(request: SourceRequest, path: string): SourceAnswer {
+    // Not documented: the fields of these errors beyond `code` and `title`
+    const no = (status: number, code: string, title: string): SourceAnswer => ({ status, body: { errors: [{ id: guidOf(`${now()}`), status: String(status), code, title }] } })
+    const key = organisationKeys.get(/^Bearer (.+)$/i.exec(request.headers.authorization ?? '')?.[1] ?? '')
+    if (!key || (key.expiresAt !== undefined && key.expiresAt <= now())) return no(401, 'ADMIN-401-1', 'Unauthorized')
+    if (path === '/v1/orgs') return { status: 200, body: { data: [{ id: organisationId, type: 'orgs', attributes: { name: 'Fabrikam' }, links: { self: `https://${GATEWAY_HOST}/admin/v1/orgs/${organisationId}` } }], links: { self: `https://${GATEWAY_HOST}/admin/v1/orgs` } } }
+    if (!path.startsWith(`/v2/orgs/${organisationId}/directories/-/users/search`) || request.method !== 'POST') return no(404, 'ADMIN-404-1', 'Not Found')
+    // the page of this call names no scope; the call it replaces needs this one
+    if (!key.scopes.includes('read:directories:admin')) return no(403, 'ADMIN-403-1', 'Forbidden')
+    const wanted = JSON.parse(Buffer.from(request.body).toString() || '{}') as { accountIds?: string[]; cursor?: string; limit?: number }
+    const found = [...people.values()].filter((p) => !wanted.accountIds || wanted.accountIds.includes(p.accountId))
+    const { page, next } = pageOf(found, Number(wanted.cursor ?? 0), Math.min(wanted.limit ?? 100, 100))
+    const data = page.map((p) => ({ accountId: p.accountId, accountType: 'atlassian', status: 'active', accountStatus: 'active', membershipStatus: 'active', addedToOrg: iso(now()), name: p.name, nickname: p.name, email: p.email, emailVerified: true, claimStatus: 'managed' }))
+    return { status: 200, body: { data, links: next === null ? {} : { next: String(next) } } }
+  }
+
   /** Cloud's version 2, `path` after `/api/v2`. */
   function v2(request: SourceRequest, path: string, who: ConfluencePerson, may: (kind: keyof typeof SCOPES) => boolean, mayWrite: boolean): SourceAnswer {
     const q = request.url.searchParams
@@ -501,6 +528,13 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
         return listV2(request, rows, (r) => r.row)
       }
       return missing(request)
+    }
+    if (kind === 'users-bulk' && request.method === 'POST') {
+      if (!may('people')) return outOfScope()
+      const { accountIds = [] } = JSON.parse(Buffer.from(request.body).toString() || '{}') as { accountIds?: string[] }
+      if (accountIds.length < 1 || accountIds.length > 250) return refused(request, 'accountIds must have between 1 and 250 entries')
+      const results = accountIds.flatMap((id) => people.get(id) ?? []).map((p) => ({ displayName: p.name, timeZone: 'Europe/Berlin', personalSpaceId: null, isExternalCollaborator: false, accountStatus: 'active', accountId: p.accountId, email: p.emailShown ? p.email : '', accountType: 'atlassian', publicName: p.name, profilePicture: { path: picture.path, isDefault: true } }))
+      return { status: 200, body: { results, _links: { base: address } } }
     }
     if (kind === 'pages') {
       if (request.method === 'POST' && !id) return !may('write') ? outOfScope() : mayWrite ? createPage(request, who) : missing(request)
@@ -599,6 +633,11 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       const found = [...people.values()].find((p) => (cloud ? p.accountId === q.get('accountId') : p.userKey === q.get('key') || p.username === q.get('username')))
       return found ? { status: 200, body: userV1(found) } : errorV1(404, 'No user found', 'Not Found')
     }
+    if (kind === 'admin' && !cloud && path === '/admin/users/list/active') {
+      // Not documented: whether an account that is no administrator may ask; here it may not
+      if (!who.admin) return errorV1(403, 'User not permitted to view users', 'Forbidden')
+      return listV1(request, [...people.values()].map((p) => ({ ...userV1(p), email: p.email })), 100)
+    }
     if (kind === 'group') {
       if (!may('group')) return outOfScope()
       const group = [...groups.values()].find((g) => (cloud ? g.id === id : g.name === (id === 'member' ? q.get('groupName') : id)))
@@ -678,6 +717,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     product,
     address,
     cloudId,
+    organisationId,
     hasScan: true,
     answersFor: (host) => host === base.host || (cloud && (host === GATEWAY_HOST || host === 'api.media.atlassian.com')),
     handle(request) {
@@ -690,6 +730,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       }
       if (cloud && request.host === base.host && pathname === '/_edge/tenant_info') return { status: 200, body: { cloudId } }
       const gateway = request.host === GATEWAY_HOST
+      if (gateway && pathname.startsWith('/admin/')) return organisation(request, pathname.slice('/admin'.length))
       const prefix = gateway ? `/ex/confluence/${cloudId}/wiki` : basePath
       if (!pathname.startsWith(`${prefix}/`)) return { status: 404, body: { code: 404, message: 'Not Found' } }
       const rest = pathname.slice(prefix.length)
@@ -726,6 +767,10 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     },
     revoke(token) {
       tokens.delete(token)
+      organisationKeys.delete(token)
+    },
+    organisationKey(key, holder) {
+      organisationKeys.set(key, holder)
     },
     person(name, email, o = {}) {
       return person(name, email, o)
