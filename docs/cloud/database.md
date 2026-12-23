@@ -1315,6 +1315,11 @@ The base tables:
   that are there), and on `knowledge_files` what a person said, of which version, who and when. `knowledge_chunks.left_out` has the
   words of a passage that agents do not get. The checks on new columns read no row, and the foreign key is added `not valid` and
   then validated. `0311_knowledge_trust_indexes.sql` builds one index concurrently. Expand only.
+- `0312_spec_variants.sql` (SCP-10, [../specs/variants.md](../specs/variants.md)) adds `spec_project_variants` on the tenant
+  convention, with `area_limit`: a row for each project that has a list of variants (countries, customers, editions), as
+  JSON that the API checks, and a `version` for two people who change it at once. What holds for which variant is in the
+  documents, not here. `test_cases.variant_mark` says for which variants a case is and `test_runs.variant` for which one a
+  run was made; both are null for all others, and their checks are added `not valid`, then validated. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

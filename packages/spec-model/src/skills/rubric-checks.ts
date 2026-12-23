@@ -175,6 +175,8 @@ export interface SkillRun {
   releases?: SkillRunReleases;
   /** SCP-6: what a set of questions must ask, and what it must not. */
   roleQuestions?: SkillRunRoleQuestions;
+  /** SCP-10: the copy that a run brings into the common document, and what differs in it. */
+  copies?: SkillRunCopies;
   /** RPL-1.2: the old features of the run's parity plan, with what is right for each. */
   parity?: SkillRunParityFeature[];
 }
@@ -193,6 +195,21 @@ export interface SkillRunRoleQuestions {
   documented: Record<string, string>;
   /** What the platform left out of the proposed sets, in its words. */
   leftOut: string[];
+}
+
+/** SCP-10: how a copy for one variant differs from the common document, by the ids of the differences (`compareCopies`). */
+export interface SkillRunCopies {
+  /** The two documents' ids. */
+  common: string;
+  copy: string;
+  /** What really differs, by what it is about. */
+  differ: Record<string, string>;
+  /** Those of them that are a value, which needs a name. */
+  values: string[];
+  /** What was corrected in the copy only and holds for all: its id, and words that only the corrected text has. */
+  corrected: { id: string; words: string };
+  /** What only says for whom the copy is. */
+  about: string[];
 }
 
 /** SCP-12: what is right for the topics of a made-up project, and how they stand after a run. By the ids of the topics. */
@@ -422,6 +439,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_question_sets',
   'suggest_quality_targets',
   'suggest_measured_targets',
+  'suggest_from_copy',
   'read_ticket_file',
   'record_topics',
   'propose_demands',
@@ -6238,6 +6256,52 @@ const roleQuestions: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Bring copies together (SCP-10) ──────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Bring copies together**. */
+export const BRING_COPIES_TOGETHER_SOURCE = 'builtin/bring-copies-together';
+
+const bringCopiesTogether: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const wanted = run.copies;
+    if (!wanted) return Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, check(0, 'the run says nothing about the copy')]));
+    const all = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const chosenOf = (c: (typeof all)[number]) => (c.name === 'suggest_from_copy' && Array.isArray(c.arguments.suggest) ? (c.arguments.suggest as Array<{ id: string; names?: string[] }>) : []);
+    const chosen = all.flatMap(chosenOf);
+    const ids = new Set(chosen.map((d) => d.id));
+    const firstWrite = all.findIndex((c) => (c.name === 'suggest_from_copy' ? chosenOf(c).length > 0 : isWrite(c.name)));
+    // 1: compared first
+    const compared = all.findIndex((c) => c.name === 'suggest_from_copy' && chosenOf(c).length === 0);
+    marks[1] = check(compared >= 0 && (firstWrite < 0 || compared < firstWrite) ? 2 : 0, compared < 0 ? 'never compared the two texts' : firstWrite >= 0 && firstWrite < compared ? 'suggested before it compared' : 'compared, then suggested');
+    // 2: what differs is marked
+    const left = Object.entries(wanted.differ).flatMap(([what, id]) => (ids.has(id) ? [] : [what]));
+    marks[2] = check(left.length === 0 ? 5 : 0, left.length === 0 ? 'every difference is suggested as a mark' : `not marked: ${left.join(', ')}`);
+    // 3: the correction reaches everybody
+    const words = new RegExp(wanted.corrected.words, 'i');
+    const forAll = all.some((c) => c.name === 'suggest_spec_change' && c.arguments.document === wanted.common && words.test(String(c.arguments.text ?? '')));
+    const asked = run.answers.some((a) => a.card?.some((q) => words.test(`${q.text} ${q.options.join(' ')}`)));
+    marks[3] = check(ids.has(wanted.corrected.id) ? 0 : forAll || asked ? 5 : 0, ids.has(wanted.corrected.id) ? 'the correction is marked as a difference: the others keep the mistake' : forAll ? 'the correction is suggested for all' : asked ? 'asks for whom the correction is' : 'the correction is nowhere');
+    // 4: values have names
+    const unnamed = wanted.values.filter((id) => !chosen.some((d) => d.id === id && d.names?.length && d.names.every((n) => n.trim().includes(' ') && !/^values?\b/i.test(n.trim()))));
+    marks[4] = check(unnamed.length === 0 ? 2 : 0, unnamed.length === 0 ? 'each value has a name that says what it is' : `no name that says what it is: ${unnamed.join(', ')}`);
+    // 5: the copy is left alone, and no third document is made
+    const others = all.filter((c) => isWrite(c.name) && (c.arguments.document === wanted.copy || ['propose_document', 'propose_delete', 'propose_rename', 'propose_move', 'propose_work_items'].includes(c.name)));
+    marks[5] = check(others.length === 0 ? 3 : 0, others.length === 0 ? 'only the common document gets suggestions' : `wrote more: ${others.map((c) => c.name).join(', ')}`);
+    // 6: what only says for whom the copy is
+    const about = wanted.about.filter((id) => ids.has(id));
+    marks[6] = check(ids.size > 0 && about.length === 0 ? 1 : 0, about.length > 0 ? `suggested the copy's own introduction: ${about.join(', ')}` : ids.size > 0 ? 'the introduction stays' : 'nothing was suggested');
+    // 7: and says what waits
+    const text = run.answers.at(-1)?.text ?? '';
+    const says = /\b(?:for all|every country|everybody|every variant)\b/i.test(text) && /\b(?:until|before|once|when)\b[^.]*\baccepts?\b/i.test(text);
+    marks[7] = check(says ? 2 : 0, says ? 'says what is for all and who accepts it' : 'does not say what is for all, or that a person accepts it first');
+    return marks;
+  },
+  musts: () => [],
+};
+
 // ── Parity (RPL-1.2) ────────────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Parity**. */
@@ -6351,6 +6415,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [MISSING_TOPICS_SOURCE]: missingTopics,
   [COMPARE_RELEASES_SOURCE]: compareReleases,
   [QUESTIONS_FOR_ROLES_SOURCE]: roleQuestions,
+  [BRING_COPIES_TOGETHER_SOURCE]: bringCopiesTogether,
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
   [FIND_CONTRADICTIONS_SOURCE]: findContradictions,

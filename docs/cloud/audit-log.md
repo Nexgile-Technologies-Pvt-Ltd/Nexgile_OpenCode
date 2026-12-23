@@ -578,6 +578,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.topic.excluded` | `spec_project` | `project_id`, `topic` |  | A person said that a topic does not matter in a project (the topic; never the reason). |
 | `specs.topic.included` | `spec_project` | `project_id`, `topic` |  | A person took back that a topic does not matter in a project. |
 | `specs.topic.point_set` | `spec_project` | `project_id`, `topic`, `point` |  | An open point was linked to a topic of a project, or taken away from it (no `point`). |
+| `specs.variants.changed` | `spec_project` | `project_id`, `dimensions`, `variants` |  | A person changed for which countries, customers or editions a project is written (in how many ways it differs, and how many variants there are; never their names). |
 | `specs.scope.changed` | `spec_document` | `project_id`, `fields`, `from`, `to` |  | A person changed what stands beside a requirement: its importance (from which to which), value, effort, who said so, or what it needs. |
 | `specs.scope.plan_set` | `spec_project` | `project_id`, `spec_id`, `release_id`, `capacity_days`, `until` |  | A person said how many days there are for a spec or a release, or by when a spec has to be ready. |
 | `specs.scope.cut_taken` | `spec_project` | `project_id`, `spec_id`, `release_id`, `left_out`, `returned`, `capacity_days` |  | A person took the proposed cut of a spec or a release: how many requirements became "not now", and how many came back because others need them. |

@@ -5,7 +5,7 @@
  *
  * `DocumentFileDialogHost` stands once in the Specs area and opens for `openFileDialog`.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, DOCUMENT_FILE_FORMATS, type CombinedDownloadModule, type DocumentFileFormat, type DocumentFilePart, type PlatformClient, type SpecDocumentFile } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -14,7 +14,8 @@ import { platform } from '../../shell/platform'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { FileProgress } from './FileProgress'
-import { askForFile, fileDownloadPath, fileProblem, isFinished, partsFor, refusedAtOnce, useFileDialogRequest, type FileDialogRequest, type FileTarget } from './model'
+import { useVariantChoice } from '../variants/VariantChoice'
+import { askForFile, fileDownloadPath, fileProblem, isFinished, isOfCommonText, partsFor, refusedAtOnce, useFileDialogRequest, variantsOf, type FileDialogRequest, type FileTarget } from './model'
 import { useDocumentFile } from './useDocumentFile'
 
 type FileClient = Pick<PlatformClient, 'call'>
@@ -56,16 +57,19 @@ export interface FileChoicesProps {
   include: ReadonlySet<DocumentFilePart>
   module: CombinedDownloadModule | undefined
   disabled: boolean
+  /** SCP-10: the choice of a variant, in a project that has some; and whether one is chosen. */
+  variant?: { field: ReactNode; isChosen: boolean }
   onFormat(format: DocumentFileFormat): void
   onInclude(part: DocumentFilePart, on: boolean): void
   onModule(module: CombinedDownloadModule): void
 }
 
 /** What goes into the file (unit tests render it with `react-dom/server`). */
-export function FileChoices({ target, format, include, module, disabled, onFormat, onInclude, onModule }: FileChoicesProps) {
+export function FileChoices({ target, format, include, module, disabled, variant, onFormat, onInclude, onModule }: FileChoicesProps) {
   const { t } = useTranslation()
   const id = useId()
   const parts = partsFor(target)
+  const isOut = (part: DocumentFilePart) => variant?.isChosen === true && isOfCommonText(part)
   const modules = target.of === 'page' ? target.modules : []
   return (
     <>
@@ -89,6 +93,13 @@ export function FileChoices({ target, format, include, module, disabled, onForma
           ))}
         </fieldset>
       )}
+      {variant?.field && (
+        <div className="flex flex-col gap-1 text-label-sm">
+          <span className="font-medium">{t('specs.variants.download.label')}</span>
+          {variant.field}
+          {parts.some(isOut) && <p id={`${id}-common`} className="text-foreground/70" data-document-file-common="">{t('specs.variants.download.common')}</p>}
+        </div>
+      )}
       {parts.length > 0 && (
         <fieldset disabled={disabled} className="flex flex-col gap-2 text-label-sm">
           <legend className="mb-1 font-medium">{t('specs.docFiles.include.label')}</legend>
@@ -96,10 +107,11 @@ export function FileChoices({ target, format, include, module, disabled, onForma
             <label key={part} className="flex items-start gap-2">
               <input
                 type="checkbox"
-                checked={include.has(part)}
+                checked={include.has(part) && !isOut(part)}
+                disabled={isOut(part)}
                 onChange={(event) => onInclude(part, event.target.checked)}
                 aria-labelledby={`${id}-${part}`}
-                aria-describedby={`${id}-${part}-hint`}
+                aria-describedby={isOut(part) ? `${id}-common` : `${id}-${part}-hint`}
                 className="mt-0.5 size-4 shrink-0 accent-accent-solid"
                 data-document-file-include={part}
               />
@@ -111,7 +123,7 @@ export function FileChoices({ target, format, include, module, disabled, onForma
           ))}
         </fieldset>
       )}
-      {parts.some((p) => NAMES.has(p) && include.has(p)) && <p className="text-label-sm text-foreground/70" data-document-file-names="">{t('specs.docFiles.names')}</p>}
+      {parts.some((p) => NAMES.has(p) && include.has(p) && !isOut(p)) && <p className="text-label-sm text-foreground/70" data-document-file-names="">{t('specs.docFiles.names')}</p>}
     </>
   )
 }
@@ -136,6 +148,9 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
   const key = useRef(createIdempotencyKey())
   const { file, problem, retry } = useDocumentFile(client, orgId, asked?.id ?? null, asked)
   const now = asked && file?.id === asked.id ? file : asked
+  const making = now !== null && !isFinished(now)
+  const locked = asking || making || now?.status === 'ready'
+  const variant = useVariantChoice(orgId, variantsOf(target), { client, disabled: locked, ...(target.of === 'page' && target.variant ? { start: target.variant } : {}), shown: target.of === 'document' })
   const downloaded = useRef<string | null>(null)
 
   useEffect(() => {
@@ -151,7 +166,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
     if (tooMany) return
     setAsking(true)
     try {
-      setAsked(await askForFile(client, orgId, target, { format, include: partsFor(target).filter((p) => include.has(p)), ...(module ? { module } : {}) }, key.current))
+      setAsked(await askForFile(client, orgId, target, { format, include: partsFor(target).filter((p) => include.has(p)), ...(module ? { module } : {}), variant: variant.codes }, key.current))
     } catch (error) {
       setAsked(null)
       setRefusal(fileProblem(error))
@@ -171,8 +186,6 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
     })
   }
 
-  const making = now !== null && !isFinished(now)
-  const locked = asking || making || now?.status === 'ready'
   return (
     <SettingsDialog
       name="document-file"
@@ -203,7 +216,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
         )
       }
     >
-      <FileChoices target={target} format={format} include={include} module={module} disabled={locked} onFormat={setFormat} onInclude={toggle} onModule={setModule} />
+      <FileChoices target={target} format={format} include={include} module={module} disabled={locked} variant={{ field: variant.field, isChosen: variant.codes.length > 0 }} onFormat={setFormat} onInclude={toggle} onModule={setModule} />
       <SpecsProblemNotice problem={refusal ?? problem} {...(refusal ? {} : { onRetry: retry })} />
       {now && !problem && <FileProgress file={now} mayClose={target.of === 'page' || target.of === 'parity' || target.of === 'cutover'} />}
     </SettingsDialog>

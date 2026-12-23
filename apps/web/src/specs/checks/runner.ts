@@ -20,6 +20,8 @@
  *   each run; until they are known, nothing is said about any target.
  * - TRC-7: where the project wants a source for every requirement, the places that have one go with each run
  *   (`sources/coverage.ts`); a source that is added or taken away starts another one.
+ * - SCP-10: the variants of the project go with each run, so a mark for a variant the project does not have, and a value a
+ *   variant leaves empty, are found (`variants/project-variants.ts`); another list starts another run.
  * - SCP-11: the requirements that are "not now" go with each run (`scope/document-scope.ts`): nothing has to cover them.
  * - TST-1.3: the acceptance criteria the run's traceability finds in the open document are placed on their lines too,
  *   for their test counts (`tests/criterion-tests.ts`), in the same transaction as the underlines.
@@ -46,6 +48,7 @@ import { hasQualityTarget, testedCriteria } from '../quality/tested'
 import { COUNT_CHANGING_VERBS } from '../tests/useCriterionTests'
 import { followNotNow } from '../scope/document-scope'
 import { followCoverage } from '../sources/coverage'
+import { followProjectVariants } from '../variants/project-variants'
 import { onProjectEvent } from '../versions/store'
 import { checksStore, type ShownFinding } from './store'
 import { ChecksFailed, type ChecksClient } from './worker-client'
@@ -286,9 +289,10 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const started = now()
     const sourced = coverage?.sourced()
     const notNow = scope?.notNow().ids
+    const variants = differs?.variants() ?? []
     let result
     try {
-      result = await client.run(files, { ...options, ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
+      result = await client.run(files, { ...options, ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return
@@ -319,6 +323,8 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
 
   const coverage = api ? followCoverage(api, target, () => schedule()) : null
   const scope = api && SPEC_KINDS.has(target.kind) ? followNotNow(api, target, () => schedule()) : null
+
+  const differs = api ? followProjectVariants(api, target, () => schedule()) : null
 
   const schedule = () => {
     if (stopped) return
@@ -402,6 +408,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     stopEvents?.()
     coverage?.stop()
     scope?.stop()
+    differs?.stop()
     detach()
     if (editor.isDestroyed || !checkDecorationsKey.getState(editor.state)) return
     if (ownPlugin) editor.unregisterPlugin(checkDecorationsKey)

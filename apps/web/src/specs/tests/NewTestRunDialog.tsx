@@ -10,12 +10,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_RUN_LIMITS, type CreateTestRunAnswer, type CreateTestRunBody } from '@nexgile/platform-client'
+import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { CasePicker } from './CasePicker'
 import { testsProblem, type TestsProblem } from './errors'
+import { VariantSelects } from '../variants/fields'
 import { faultOf, type CaseFault } from './model'
 import { FIELD, FieldFault, LABEL, TestsProblemNotice } from './parts'
 import { runFaults } from './runs-model'
@@ -23,6 +25,8 @@ import { runFaults } from './runs-model'
 export interface RunValues {
   name: string
   environment: string
+  /** SCP-10: the variant the run is for, one code of each dimension at most; none for a run that is for none. */
+  variant: readonly string[]
   /** '' for nobody. */
   tester: string
   /** Ticked cases: id → key. */
@@ -32,7 +36,7 @@ export interface RunValues {
 }
 
 export function emptyRun(): RunValues {
-  return { name: '', environment: '', tester: '', cases: new Map(), testers: new Map() }
+  return { name: '', environment: '', variant: [], tester: '', cases: new Map(), testers: new Map() }
 }
 
 /** The create route's body of the dialog's values. */
@@ -42,6 +46,7 @@ export function createRunBody(v: RunValues): CreateTestRunBody {
   return {
     name: v.name.trim(),
     ...(v.environment.trim() ? { environment: v.environment.trim() } : {}),
+    ...(v.variant.length > 0 ? { variant: [...v.variant] } : {}),
     caseIds,
     skipInactive: true,
     ...(v.tester ? { testerId: v.tester } : {}),
@@ -109,11 +114,13 @@ export interface NewTestRunDialogProps {
   client: SpecsClient
   /** Members who may test (editors and up). */
   people: People
+  /** SCP-10: the variants of the project; none in a project without them. */
+  variants?: ProjectVariants
   onClose(): void
   onCreated(answer: CreateTestRunAnswer): void
 }
 
-export function NewTestRunDialog({ orgId, projectId, client, people, onClose, onCreated }: NewTestRunDialogProps) {
+export function NewTestRunDialog({ orgId, projectId, client, people, variants = [], onClose, onCreated }: NewTestRunDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [values, setValues] = useState<RunValues>(emptyRun)
@@ -169,6 +176,24 @@ export function NewTestRunDialog({ orgId, projectId, client, people, onClose, on
       }
     >
       <RunFields values={values} faults={faults} busy={busy} onChange={(next) => setValues((v) => ({ ...v, ...next }))} />
+      {variants.length > 0 && (
+        <div role="group" aria-labelledby={`${id}-variant`} className="flex min-w-0 flex-col gap-1" data-run-variant-choice={values.variant.join(',')}>
+          <span id={`${id}-variant`} className={LABEL}>{t('specs.variants.tests.run')}</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {/* another variant has other cases: what was ticked for the one before is taken back */}
+            <VariantSelects
+              variants={variants}
+              codes={values.variant}
+              onChange={(variant) => setValues((v) => ({ ...v, variant, cases: new Map(), testers: new Map() }))}
+              none={t('specs.variants.tests.runForNone')}
+              label={t('specs.variants.tests.run')}
+              disabled={busy}
+              describedBy={`${id}-variant-hint`}
+            />
+          </div>
+          <p id={`${id}-variant-hint`} className="text-label-sm text-foreground/70">{t('specs.variants.tests.runHint')}</p>
+        </div>
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-tester`} className={LABEL}>{t('specs.tests.runs.new.tester')}</label>
         <select id={`${id}-tester`} className={`${FIELD} max-w-64`} value={values.tester} disabled={busy} onChange={(event) => setValues((v) => ({ ...v, tester: event.target.value }))} aria-describedby={`${id}-tester-hint`} data-run-tester-input="">
@@ -181,6 +206,7 @@ export function NewTestRunDialog({ orgId, projectId, client, people, onClose, on
         orgId={orgId}
         projectId={projectId}
         client={client}
+        variant={values.variant}
         selected={values.cases}
         busy={busy}
         onSelected={(cases) => setValues((v) => ({ ...v, cases, testers: new Map([...v.testers].filter(([caseId]) => cases.has(caseId))) }))}

@@ -860,6 +860,9 @@
   "spec_project_repositories": {
     "optional": true
   },
+  "spec_project_variants": {
+    "optional": true
+  },
   "spec_projects": {
     "optional": true
   },

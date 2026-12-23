@@ -2132,6 +2132,21 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
   passed meanwhile is closed within the hour: move the last day first where people should still answer. Guide:
   [../specs/question-sets.md](../specs/question-sets.md).
 
+### specs.variants
+
+- **When**: the variants of a project's text (SCP-10) misbehave: the text shown for a country lacks rules it should have or
+  has wrong values, a file for one variant is wrong, or the checks report marks that are right.
+- **What people see**: no project has the settings tab **Variants**, no document has **Show for**, and the toolbar's
+  **Variants and values**, **Text for** in the download dialogs and the choices for a variant on the pages of tests are gone.
+  A document, a file or a test run for one variant, and a change of the list, answer 403 `feature_disabled`. The checks say
+  nothing of the marks. The agent reads documents without `variants`, and `suggest_from_copy` is not listed. **Keeps
+  working**: everything else. The marks in the documents, the lists, what test cases are for and the results of runs stay;
+  in the text the marks are two lines such as `_Variants: DE_`, which people can read and change.
+- **While it is off**, nobody gets the text for one country from the app: whoever needs it reads the common text with its
+  marks.
+- **Command and back on**: `kill specs.variants`, then `set specs.variants --enabled true`. An open page has it again after a
+  reload. Guide: [../specs/variants.md](../specs/variants.md).
+
 ### specs.hosted_model
 
 Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for
