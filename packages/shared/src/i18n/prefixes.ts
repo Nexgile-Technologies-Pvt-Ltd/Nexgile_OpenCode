@@ -270,6 +270,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: RPL epic (does the new system do everything the old one did, RPL-1; the steps in which both run, RPL-3).
   parity: 'specs',
   cutover: 'specs',
+  places: 'specs',
   transition: 'specs',
   // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2;
   // passing on what somebody looks after, SGN-9; who stands in for whom, SGN-8).
@@ -294,6 +295,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   openPoints: 'specs',
   // RPO-6: the folders of a large repository that are indexed first (project settings, the Design page, the index dialog).
   codeAreas: 'specs',
+  // RPO-11: the submodules of a repository that are not read, and why.
+  submodules: 'specs',
   // DBR-4: what uses a table or a routine (the Uses page, a rule's evidence, a component's page).
   codeUses: 'specs',
   // CIX-9: the code page of a repository's mainframe files, in the project's settings

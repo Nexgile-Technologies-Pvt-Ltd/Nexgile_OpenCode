@@ -27,6 +27,7 @@
  *   phrase in quotes, and when the question's vector does not come in time.
  * - REG-2: files that another one replaces (copies/store.ts) come after all the others for a person, each with the file
  *   that counts. An agent gets the files that count alone (`searchCounting`), and how many others would have been there.
+ * - TRC-3: so do withdrawn files, before the replaced ones, each with since when and why; an agent gets them when it asks.
  * - Each snippet is at most `maxChars / limit` characters and passes `redactSecretsInText` before it leaves, a second
  *   guard after the ingest's secret check.
  */
@@ -45,11 +46,23 @@ import { hasReplaced, replacementsOf } from './copies/store.ts'
 import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
 import { originFields, originsOf } from './origins.ts'
 import { stateMarksOf } from './states/read.ts'
+import { hasWithdrawn, withdrawnOf } from './withdrawals/store.ts'
 import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
 import { readingReportsOf } from './report-store.ts'
 
 export type { KnowledgeHit }
+
+/** What sets a file aside: another one counts instead (REG-2), or it was withdrawn (TRC-3). One that is both is `replaced`. */
+export type SetAside = 'replaced' | 'withdrawn'
+/** In the order a person reads them in, after the files that count. */
+const SET_ASIDE = ['withdrawn', 'replaced'] as const satisfies readonly SetAside[]
+
+export interface FoundCounting {
+  hits: KnowledgeHit[]
+  /** How many files of each kind would have been among the hits. */
+  leftOut: Record<SetAside, number>
+}
 
 export interface KnowledgeSearchInput {
   /** The project searched from: its files and the organisation's. Without it, the organisation's files only. */
@@ -63,14 +76,16 @@ export interface KnowledgeSearchInput {
   maxChars?: number
   /** Files linked to the target (step 8): their hits come first. */
   preferFileIds?: readonly string[]
+  /** `searchCounting` only: also files of these kinds, after those that count. */
+  include?: readonly SetAside[]
   /** `all` (default): every word of the query, as `websearch_to_tsquery` reads it; `any`: one of them (agent snippets). */
   match?: 'all' | 'any'
 }
 
 export interface KnowledgeRetriever {
   search(tx: OrgTx, input: KnowledgeSearchInput): Promise<KnowledgeHit[]>
-  /** REG-2: without the files another one replaces; `leftOut`: how many of them would have been among the hits. */
-  searchCounting(tx: OrgTx, input: KnowledgeSearchInput): Promise<{ hits: KnowledgeHit[]; leftOut: number }>
+  /** Without the files that another one replaces, and those that were withdrawn, but for the kinds that `include` names. */
+  searchCounting(tx: OrgTx, input: KnowledgeSearchInput): Promise<FoundCounting>
 }
 
 /** `c_ranked` of migration 0230_knowledge_search_many: how many passages a search by words ranks for each language. */
@@ -127,28 +142,29 @@ interface AskInput {
   scopes: { org: boolean; projectId: string | null }
   prefer: readonly string[]
   languages: boolean
-  /** REG-2: only files that another one replaces (true), or only the others (false); null: all of them. */
-  replaced: boolean | null
+  /** What sets a file aside here, and which files are asked for: those that count, or those of one kind; null: all of them. */
+  aside: readonly SetAside[]
+  standing: 'counts' | SetAside | null
 }
 
 /** The hits by words, those of preferred files first, then the best of each file by rank. */
-async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, replaced }: AskInput, limit: number): Promise<HitRow[]> {
+async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, aside, standing }: AskInput, limit: number): Promise<HitRow[]> {
   if (!questions) return []
-  // A function (migration 0230_knowledge_search_many, after REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
+  // A function (migration 0249_withdrawn_files, after SRC-3.2's 0230, REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
   // this transaction's organisation (app.org_id), and the scopes say which files.
   return tx.named('knowledge.search')<HitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score
     from knowledge_search_languages(
       ${questions.english}::tsquery, ${languages ? questions.configs : null}::text[], ${languages ? questions.queries : null}::text[]::tsquery[],
-      ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}, ${replaced}::boolean
+      ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}, ${textArray(aside)}::text[], ${standing}::text
     ) k`
 }
 
 /** The passages nearest to the question, by the same rights; the least similar ones are left out. */
-async function byMeaning(tx: OrgTx, model: string, vector: Float32Array, { scopes, replaced }: AskInput): Promise<HitRow[]> {
+async function byMeaning(tx: OrgTx, model: string, vector: Float32Array, { scopes, aside, standing }: AskInput): Promise<HitRow[]> {
   return tx.named('knowledge.search_meaning')<HitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.similarity::float8 as score
-    from knowledge_search_meaning(${model}, ${vectorLiteral(vector)}::real[], ${scopes.org}, ${scopes.projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real, ${replaced}::boolean) k`
+    from knowledge_search_meaning(${model}, ${vectorLiteral(vector)}::real[], ${scopes.org}, ${scopes.projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real, ${textArray(aside)}::text[], ${standing}::text) k`
 }
 
 /**
@@ -192,8 +208,8 @@ export function knowledgeRetrieverOf(deps: Pick<AppDeps, 'metrics' | 'flags' | '
 }
 
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
-  async function find(tx: OrgTx, input: KnowledgeSearchInput, counting: boolean): Promise<{ hits: KnowledgeHit[]; leftOut: number }> {
-    const nothing = { hits: [], leftOut: 0 }
+  async function find(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<FoundCounting> {
+    const nothing = { hits: [], leftOut: { replaced: 0, withdrawn: 0 } }
     // PostgreSQL's text takes no NUL
     const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
     const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
@@ -208,9 +224,11 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     const asked = meaning?.enabled(tx.orgId) && asksForMeaning(query, any ? 'any' : 'all') && (await meaning.questions.ready(tx)) ? meaning.questions.read(query) : null
     const questions = any ? await anyWordQueries(tx, breakTags(plainWords(query) ?? query), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
     const languages = options.languages?.(tx.orgId) ?? true
+    const has: Record<SetAside, boolean> = { replaced: await hasReplaced(tx, scopes), withdrawn: await hasWithdrawn(tx, scopes) }
 
-    async function read(replaced: boolean | null, most: number): Promise<HitRow[]> {
-      const ask: AskInput = { scopes, prefer, languages, replaced }
+    const aside = SET_ASIDE.filter((kind) => has[kind])
+    async function read(standing: AskInput['standing'], most: number): Promise<HitRow[]> {
+      const ask: AskInput = { scopes, prefer, languages, aside, standing }
       const words = await byWords(tx, questions, ask, asked ? NEAREST : most)
       const vector = await asked
       if (!vector) return words
@@ -218,17 +236,24 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       return byBoth(tx, { query, any, model: meaning!.questions.model, vector: vector.vector }, words, ask, most)
     }
 
-    const isReplaced = await hasReplaced(tx, scopes)
-    let rows = await read(isReplaced && !counting ? false : null, limit)
-    let leftOut = 0
+    // with something to leave out, first everything: to say how much was, and mostly that is the answer
+    const counts = aside.some((kind) => !include.includes(kind))
+    let rows = await read(aside.length > 0 && !counts ? 'counts' : null, limit)
+    const { leftOut } = nothing
     let replacements = new Map<string, KnowledgeFileRef>()
-    if (isReplaced && counting) {
-      leftOut = (await replacementsOf(tx, rows.map((r) => r.fileId))).size
-      if (leftOut > 0) rows = await read(false, limit)
-    } else if (isReplaced && rows.length < limit) {
-      const older = await read(true, limit - rows.length)
-      replacements = await replacementsOf(tx, older.map((r) => r.fileId))
-      rows = [...rows, ...older]
+    if (counts) {
+      const fileIds = [...new Set(rows.map((r) => r.fileId))]
+      const replaced = has.replaced ? await replacementsOf(tx, fileIds) : replacements
+      const withdrawn = has.withdrawn ? await withdrawnOf(tx, fileIds) : new Map<string, unknown>()
+      leftOut.replaced = include.includes('replaced') ? 0 : replaced.size
+      leftOut.withdrawn = include.includes('withdrawn') ? 0 : fileIds.filter((id) => withdrawn.has(id) && !replaced.has(id)).length
+      if (replaced.size > 0 || withdrawn.size > 0) rows = await read('counts', limit)
+    }
+    for (const kind of aside) {
+      if (!include.includes(kind) || rows.length >= limit) continue
+      const more = await read(kind, limit - rows.length)
+      if (kind === 'replaced') replacements = await replacementsOf(tx, more.map((r) => r.fileId))
+      rows = [...rows, ...more]
     }
     const vector = await asked
     if (vector) meaning!.results?.inc({ route: options.route ?? 'rest', result: 'vector' in vector ? 'used' : vector.without })
@@ -257,10 +282,10 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     return { hits, leftOut }
   }
 
-  async function timed(tx: OrgTx, input: KnowledgeSearchInput, counting: boolean): Promise<{ hits: KnowledgeHit[]; leftOut: number }> {
+  async function timed(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<FoundCounting> {
     const started = performance.now()
     try {
-      return await find(tx, input, counting)
+      return await find(tx, input, include)
     } finally {
       options.seconds?.observe({ route: options.route ?? 'rest' }, (performance.now() - started) / 1000)
     }
@@ -268,8 +293,8 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
 
   return {
     async search(tx, input) {
-      return (await timed(tx, input, false)).hits
+      return (await timed(tx, input, SET_ASIDE)).hits
     },
-    searchCounting: (tx, input) => timed(tx, input, true),
+    searchCounting: (tx, input) => timed(tx, input, input.include ?? []),
   }
 }

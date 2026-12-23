@@ -675,6 +675,26 @@
  * words still stand, the rule of a source and three dates) add 3,055 bytes minified and 703 gzip (698,991 and 162,856 on
  * Linux before them, with IMP-1; 702,046 and 163,559 with them), past 683 KB by 2,654 bytes. The budget is now 686 KB
  * minified; 160 KB gzip holds.
+ *
+ * TRC-3 (2026-12-23): withdrawn knowledge files (`specs.knowledge.withdrawal.set`, the reasons, the mark of a file, of a hit and
+ * of a source with from when on it is asked about, another source in the place of one, the two fields of `search_knowledge`), which
+ * the Knowledge page, the Sources tab, Sources to check and the agents' tools read, adds 1,296 bytes minified and 346 gzip (703,338
+ * and 163,932 on Linux with it). The budget is now 688 KB minified and 161 KB gzip (686 and 160 before).
+ *
+ * RPO-7.1 (2026-12-23): long recovery runs (the twelve `specs.recovery` routes with their runs, areas, estimate and
+ * bodies, `RECOVERY_LIMITS`, the states, the reasons and refusals, the audit entry's changes and the kill switch's
+ * key), which the page of a run will read, add 6,506 bytes minified and 1,589 gzip (703,359 and 163,939 on Linux before
+ * them, with TRC-3; 709,865 and 165,528 with them). The budget is now 696 KB minified and 162 KB gzip (688 and 161
+ * before).
+ *
+ * RPL-7 (2026-12-23): the schemas and routes of the places of a project (schemas/specs-places.ts: the states, the actions
+ * and their undo, the steps that are over, a feature's own states) and the search's place add 6,108 bytes minified and
+ * 1,398 gzip (709,865 and 165,528 on Linux before them, with RPO-7.1; 715,973 and 166,926 with them). The budget is now 702
+ * KB minified and 164 KB gzip (696 and 162 before).
+ *
+ * RPO-11 (2026-12-23): the submodules of a repository in two answers, the switch and the report of pointers add 498 bytes
+ * minified and 181 gzip (715,973 and 166,926 on Linux before them, with RPL-7; 716,471 and 167,107 with them), within the
+ * 702 KB minified and 164 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -690,7 +710,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 686 * 1024, gzipBytes: 160 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 702 * 1024, gzipBytes: 164 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -13,6 +13,7 @@
  * out of range is refused before any process starts. Browser-safe: types and checks only.
  */
 import type { CodebaseIndexStatus, CodebaseSearchResult, LeftOut } from '@nexgile/shared/codebase-index'
+import type { Submodule } from '@nexgile/shared/codebase-index/git-pointers'
 import { CodeIndexRequestError, record, repositoryOf, wholeNumber } from './code-request'
 
 export { CodeIndexRequestError }
@@ -64,6 +65,11 @@ export interface CodeIndexRepoStatus extends CodebaseIndexStatus {
    * absent until counted, and when Git could not list the commit's files.
    */
   leftOut?: LeftOut
+  /**
+   * RPO-11: the submodules of the repository's checkout, by folder, with what became of each. The files of one that is
+   * read belong to its own repository, whose index has them. Absent when there is none, and while they are switched off.
+   */
+  submodules?: Submodule[]
 }
 
 export interface CodeIndexRefreshRequest {

@@ -170,6 +170,27 @@ describe('which rule decides', () => {
     expect(verdicts(plsql, { content, rules: { choices: [], off: true } })('db/pay.plb')).toBe('indexed')
   })
 
+  test('RPO-11: a file kept in Git LFS is a large file: by what the runner read, and in a list of blobs by .gitattributes', () => {
+    const lfs = ['db/plan.sql', 'db/own.sql', 'db/logo.png', 'src/a.ts', 'dist/b.sql']
+    const attributes = root('*.sql filter=lfs diff=lfs merge=lfs -text\ndb/own.sql -filter\n*.png filter=lfs\n*.ts filter=other\n')
+    // the blobs of Git: what is so small and kept there is a pointer; what has a reason of its own by its name keeps it
+    expect(lfs.map(verdicts(lfs, { ...attributes, blobs: true }))).toEqual(['too_large:Git LFS', 'indexed', 'binary', 'indexed', 'generated:dist'])
+    // a checkout can have the real content: only the runner's look at the file says it
+    expect(lfs.map(verdicts(lfs, attributes))).toEqual(['indexed', 'indexed', 'binary', 'indexed', 'generated:dist'])
+    const content = contentFactsOf({ pointer: ['db/own.sql', 'src/'] })
+    expect(lfs.map(verdicts(lfs, { content }))).toEqual(['indexed', 'too_large:Git LFS', 'binary', 'too_large:Git LFS', 'generated:dist'])
+    // a blob that is no pointer by its size was committed as it is
+    const rules = new RepositoryRules({ files: lfs, ...attributes, blobs: true })
+    expect([1023, 1024, 5_000_000, null].map(size => rules.verdict('db/plan.sql', size))).toEqual([
+      { verdict: 'too_large', label: 'Git LFS', cause: 'type' },
+      { verdict: 'indexed', label: null, cause: null },
+      { verdict: 'too_large', label: null, cause: 'type' },
+      { verdict: 'too_large', label: 'Git LFS', cause: 'type' },
+    ])
+    // a choice of the project cannot bring back what is not there
+    expect(verdicts(lfs, { ...attributes, blobs: true, rules: { choices: [{ folder: 'db', choice: 'count' }] } })('db/plan.sql')).toBe('too_large:Git LFS')
+  })
+
   test('switched off: only what held before the rules, and the ignore file', () => {
     const v = verdicts([...files, 'web/a.min.js'], {
       rules: { choices: [{ folder: 'src', choice: 'leave_out' }], off: true },

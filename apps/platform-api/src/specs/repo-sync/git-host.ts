@@ -113,6 +113,11 @@ export interface GitHostClient {
    * is not there.
    */
   changedFiles?(repo: RepoRef, from: string, to: string): Promise<{ files: ChangedTreeFile[]; truncated: boolean } | null>
+  /**
+   * RPO-11: the entries of one folder of a commit (`''` is the root), without those of the folders in it, for a host with
+   * `readTreePage`; null when it is no folder there.
+   */
+  readFolder?(repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry[] | null>
   /** RPO-2.1: a file's blob and size at a commit, for a tree entry whose blob is not known; null when it is not there. */
   blobAt?(repo: RepoRef, commitSha: string, path: string): Promise<{ sha: string; size: number | null } | null>
   /** `readBlob` that stops at `maxBytes` (null): for a host whose tree does not tell the size of a file. */

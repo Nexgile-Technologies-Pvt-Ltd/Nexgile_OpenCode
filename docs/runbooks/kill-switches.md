@@ -581,6 +581,28 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   by its path, and links to a line. The code pages that were chosen are kept.
 - **Command and back on**: `kill specs.code_files`, then `set specs.code_files --enabled true`. A runner hears the switch
   with its heartbeat and goes through its code index again, one repository at a time.
+### specs.recovery_runs
+
+- **When**: long recovery runs (RPO-7) misbehave: a plan is wrong or fills the job queue, areas cost more than they should, or
+  a run does not stop.
+- **What stops**: nobody plans, starts, changes, pauses or stops a run or says what it may cost (403 `feature_disabled`), and a run
+  whose areas are still being listed ends as failed, with the reason `paused`.
+- **What stays**: runs, their plans and what they made can be read. In the chat the agent goes on recovering a project area by
+  area with the person.
+- **Command and back on**: `kill specs.recovery_runs`, then `set specs.recovery_runs --enabled true`. Guide:
+  [../specs/recovery-runs.md](../specs/recovery-runs.md).
+
+### specs.submodules
+
+- **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread
+  waits long for them, a link into one gets a wrong status, or large files are fetched that nobody asked for.
+- **What people see**: new checkouts and threads have empty folders where submodules are, and those that are there stay as
+  they are; the Design page and the Code index dialog name no submodules; links into one say "not checked"; the agent
+  cannot fetch a large file. **Keeps working**: the repositories themselves, their index, and the submodules' own
+  repositories where they are connected.
+- **Command and back on**: `kill specs.submodules`, then `set specs.submodules --enabled true`. A runner hears it with its
+  next heartbeat (within a minute) and checks the submodules out again; the next change to a document, or "Check again",
+  checks its links.
 
 ### specs.gitlab_code
 
@@ -1112,6 +1134,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_states`, then `set specs.knowledge_states --enabled true`. What people said holds again at
   once, and files that came meanwhile are read. Runbook: [specs-knowledge.md](specs-knowledge.md#drafts-and-replaced-files).
 
+### specs.knowledge_withdrawals
+
+- **When**: withdrawn knowledge files (TRC-3) misbehave: files are said to be withdrawn whose original is still there, the search leaves
+  out what it should find, or people are told of withdrawals by mistake.
+- **What people see**: a file whose original is gone is shown and searched like before this release, "No longer at the source" without a
+  date or a reason, for people and agents; **Mark as withdrawn** is gone (403 `feature_disabled`); nobody is asked or told whether what
+  rests on such a file still holds, and none of it blocks an approval. **Keeps working**: the syncs, which go on marking and unmarking
+  files, and the comparison of files that changed (`specs.source_changes`).
+- **Command and back on**: `kill specs.knowledge_withdrawals`, then `set specs.knowledge_withdrawals --enabled true`. Everything that was withdrawn
+  meanwhile counts as withdrawn at once, and the people concerned are told then. Runbook: [specs-knowledge.md](specs-knowledge.md#withdrawn-files).
+
 ### specs.source_changes
 
 - **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a
@@ -1518,6 +1551,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
   switches.
 - **Command and back on**: `kill specs.cutover`, then `set specs.cutover --enabled true`; a page shows the change when it is
   loaded again, a run's page within seconds. Guide: [../specs/switch-over.md](../specs/switch-over.md).
+
+### specs.places
+
+- **When**: the page that says where each feature is live (RPL-7) misbehaves: an action changes cells nobody chose, an undo puts
+  the wrong states back, or a name of a place is shown to somebody who should not see it. For names in an export or on the page the
+  switch is not enough: roll back, because reading goes on.
+- **What stops**: nobody adds, renames, groups or deletes a place, sets or takes back a state, or answers what a transition step
+  proposes (403 `feature_disabled`), and no transition step can name places. The links to the page and **Show for…** on a feature are hidden.
+- **What stays**: the page can be read and exported by its address, and the search, the agent and other clients still answer for a
+  place (`list_live_features`). Transition steps keep the places they have.
+- **Command and back on**: `kill specs.places`, then `set specs.places --enabled true`; a page shows the change when it is loaded
+  again. Guide: [../specs/places.md](../specs/places.md).
 
 ### specs.transition
 

@@ -1066,9 +1066,30 @@ The base tables:
   is gone at its source, kept by a trigger. `passage_removed_at` of `requirement_sources` and `open_point_sides`, and
   `spec_past_versions.proof_removed_at`, say since when the quoted words are gone from the row. `0248_knowledge_removals_indexes.sql`
   builds two indexes concurrently. Expand only.
-- `0249_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
+- `0249_withdrawn_files.sql` (TRC-3, [../specs/knowledge.md](../specs/knowledge.md#withdrawn-files)) adds to `knowledge_files` since when
+  and why a file is withdrawn, who marked it and their note, and when people were told. Files that were withdrawn before get the date of
+  their last change and count as told. `knowledge_search_languages` and `knowledge_search_meaning` get two parameters in functions beside the old
+  ones, which answer as before: what sets a file aside, and which files are found. Expand only.
+- `0250_withdrawn_files_indexes.sql` adds three indexes, `concurrently`: the withdrawn files of an organisation, those whose people
+  were not told yet, and who marked one.
+- `0251_recovery_runs.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds `recovery_runs` (a long
+  recovery run of a project: its state, what it may cost and did cost, what the plan found in each repository; one that has
+  not ended for each project) and `recovery_areas` (the folders and files of each area in the run's order, with the work on
+  it), on the tenant convention. Rows go with their project; an area outlives the connection of its repository. Expand only.
+- `0252_feature_places.sql` (RPL-7, [../specs/places.md](../specs/places.md)) adds three tables on the tenant convention for
+  where each feature is live. `project_places`: the countries, customers or sites of a project, each in one group or none.
+  `feature_place_states`: the state of a feature in a place with the day it began; no row means not yet.
+  `feature_place_changes`: one row for each action, with the cells before and after by id, so that it can be taken back as one;
+  the service keeps the latest 100 of a project. `spec_projects.places_word` is what the team calls the places, and `parity_steps`
+  gets the places a transition step is for (`places`) and what a person said once it was over (`places_answer`).
+- `0253_specs_submodule_links.sql` (RPO-11, [../specs/design-documents.md](../specs/design-documents.md#links-into-submodules))
+  adds to `spec_document_links` where a linked file really is when the path leads into a submodule: the project's connection
+  to that repository (`submodule_repository_id`, set to null with it) and the path there (`submodule_path`, empty for the
+  whole repository). The link check writes both. `0254_specs_submodule_links_index.sql` builds the index concurrently.
+  Expand only.
+- `0255_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
   `requirement_sources.kind` be `change`: what somebody wrote about a change of a rule's code. Its `ref_id` is the connection of
-  the repository. The answers to **Why?** are in `agent_jobs.result`; `0250_rule_why_index.sql` builds the index
+  the repository. The answers to **Why?** are in `agent_jobs.result`; `0256_rule_why_index.sql` builds the index
   that finds them by the rule, concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:

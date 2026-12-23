@@ -264,8 +264,8 @@ GitLab. The service reads the branch's file list (once per repository and commit
 - **`missing`**: it is not ("Not on main at `<commit>`"), the anchor is past the file's last line, or an anchor points
   at a folder.
 - **`unchecked`**: not checked yet; the file list stopped early (over 300,000 files and folders) and does not list it; the
-  anchor is on a file over 4 MB, or on one that is no text (its lines are not counted); the link is past the 500th; or it names a repository that
-  is not connected to this project.
+  anchor is on a file over 4 MB, or on one that is no text (its lines are not counted); the link is past the 500th; it names a repository that
+  is not connected to this project; or it points into a submodule that is not read ([below](#links-into-submodules)).
 - **`outside_repo`**: set when the link is stored, and never sent to the Git host. Outside links are never opened.
 
 A line anchor reads the file once to count its lines; the file's text is never stored, logged or returned.
@@ -342,6 +342,23 @@ answer 403 `feature_disabled`, a push queues no checks, a queued check does noth
 `paused`. The switch `specs.gitlab_code` does the same for GitLab repositories alone
 ([kill switches](../runbooks/kill-switches.md#specsgitlab_code)).
 
+### Links into submodules
+
+A path such as `libs/core/src/order.ts` can be in a submodule: a folder that holds a commit of another repository (RPO-11).
+The check reads `.gitmodules` at the branch's head and looks the rest of the path up in that repository, at the pinned commit,
+when the project is connected to it.
+
+- **Connected**: the link is `ok` or `missing` as every other, with its line anchor. It counts for the repository that the file is in:
+  in the code coverage, in what a pull request there leaves uncovered, in the evidence of a rule, and when somebody asks
+  which documents link a file. The document keeps the link as it was written.
+- **Not connected**, on another host, more than three levels down or not readable: `unchecked`. Nobody can say from here
+  whether the file is there. Nothing is asked of a repository that the project is not connected to.
+- **The folder itself** (`libs/core`) is `ok` either way, because the branch has it; when it is connected, the link covers the whole
+  repository.
+
+Connecting the repository checks these links again, as a push to the repository that has the submodule does: the push may
+pin another commit. When a linked file moves inside the submodule's repository, nothing is suggested here.
+
 ## Checking against the company's standards
 
 The side panel's **Standards** tab says which of the organisation's rules the document breaks, when the organisation
@@ -405,6 +422,10 @@ reverse engineering run can leave out what is covered and name what is not.
   more than 5 % of the repository's files are of an unknown type: the share then says less than it seems.
   `GET …/code-coverage/left-out?repositoryId=&reason=&label=` names the files of one row, the first 200 by path, to
   whoever can view the project; it answers 403 `feature_disabled` while `specs.repo_sync` is off.
+- **Submodules** (RPO-11) are other repositories, so their files count there and not here. Each repository of the answer that has some
+  names them as `submodules`: the folder, the repository and whether it is read, else why not
+  ([the states](../cloud/code-index.md#submodules)). The panel lists the ones that are not read, with **Connect** for an
+  Admin of the project beside each one that is only not connected. A file kept in Git LFS is under `too_large`, with the label `Git LFS`.
 - **What the project decides** (CIX-5). An Admin counts a folder the rules leave out, or leaves another one out, in
   the project's settings ([Folders that are not counted](repository.md#folders-that-are-not-counted)); the next read of
   the coverage has it.

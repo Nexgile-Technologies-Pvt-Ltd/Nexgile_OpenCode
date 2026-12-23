@@ -82,6 +82,9 @@ interface StoredLink {
   status: DocumentLink['status']
   checkedCommitSha: string | null
   checkedAt: Date | null
+  /** RPO-11: where the check found the file of a link into a submodule. */
+  submoduleRepositoryId: string | null
+  submodulePath: string | null
 }
 
 const sameTarget = (a: StoredLink, b: ResolvedLink, repositoryId: string | null) =>
@@ -117,7 +120,8 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
   await rebuildDocumentBlocks(tx, documentId, doc.projectId, doc.markdown)
   const existing = await tx.named('specs.design_docs.links.stored')<StoredLink>`
     select href, kind, link_repository as repository, link_repository_id as "repositoryId", target_path as "targetPath", target_document_id as "targetDocumentId",
-           line_from as "lineFrom", line_to as "lineTo", status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
+           line_from as "lineFrom", line_to as "lineTo", status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt",
+           submodule_repository_id as "submoduleRepositoryId", submodule_path as "submodulePath"
     from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId} order by position`
   const storable = found.filter((l) => mayStore(l.href, l.referencePath))
   // a link that names a repository was stored as a path alone by the release before RPO-1: it is resolved again
@@ -167,14 +171,19 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
         status: keep ? old.status : l.status,
         checked_commit_sha: keep ? old.checkedCommitSha : null,
         checked_at: keep ? iso(old.checkedAt) : null,
+        submodule_repository_id: keep ? old.submoduleRepositoryId : null,
+        submodule_path: keep && old.submoduleRepositoryId ? old.submodulePath : null,
       }
     })
   await tx.named('specs.design_docs.links.clear')`delete from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}`
   if (rows.length > 0) {
     await tx.named('specs.design_docs.links.insert')`
-      insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, link_repository, link_repository_id, target_path, target_document_id, line_from, line_to, status, checked_commit_sha, checked_at)
-      select r.id, ${tx.orgId}, ${doc.projectId}, ${documentId}, r.position, r.kind, r.href, r.link_repository, r.link_repository_id, r.target_path, r.target_document_id, r.line_from, r.line_to, r.status, r.checked_commit_sha, r.checked_at
-      from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, position int, kind text, href text, link_repository text, link_repository_id uuid, target_path text, target_document_id uuid, line_from int, line_to int, status text, checked_commit_sha text, checked_at timestamptz)`
+      insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, link_repository, link_repository_id, target_path, target_document_id, line_from, line_to, status, checked_commit_sha, checked_at,
+        submodule_repository_id, submodule_path)
+      select r.id, ${tx.orgId}, ${doc.projectId}, ${documentId}, r.position, r.kind, r.href, r.link_repository, r.link_repository_id, r.target_path, r.target_document_id, r.line_from, r.line_to, r.status, r.checked_commit_sha, r.checked_at,
+        r.submodule_repository_id, r.submodule_path
+      from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(id uuid, position int, kind text, href text, link_repository text, link_repository_id uuid, target_path text, target_document_id uuid, line_from int, line_to int, status text, checked_commit_sha text, checked_at timestamptz,
+        submodule_repository_id uuid, submodule_path text)`
   }
   return { changed: true, links: rows.length, codeLinks: rows.filter((r) => r.kind === 'code' && r.target_path !== null).length }
 }
@@ -204,7 +213,8 @@ export async function documentLeft(tx: OrgTx, documentId: string): Promise<void>
 
 /**
  * RPO-1: the project was connected to a repository: the links that name it are resolved again, so they point into it.
- * Returns the documents that have code links to check now.
+ * RPO-11: a link that could not be decided before may lead into a submodule that is this repository. Returns the documents
+ * that have code links to check now.
  */
 export async function repositoryConnected(tx: OrgTx, projectId: string, connectionId: string): Promise<string[]> {
   const documents = await tx.named('specs.design_docs.links.naming')<{ id: string }>`
@@ -217,15 +227,26 @@ export async function repositoryConnected(tx: OrgTx, projectId: string, connecti
     order by l.document_id`
   const out: string[] = []
   for (const { id } of documents) if ((await rebuildDocumentLinks(tx, id, { force: true }))?.codeLinks) out.push(id)
-  return out
+  const undecided = await tx.named('specs.design_docs.links.undecided')<{ id: string }>`
+    select distinct l.document_id as id
+    from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null
+    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'code' and l.status = 'unchecked' and l.checked_at is not null and l.target_path is not null
+    order by l.document_id`
+  return [...new Set([...out, ...undecided.map((d) => d.id)])]
 }
 
-/** RPO-1: the project is about to be disconnected from a repository: the links that name it are not checked any more. */
+/**
+ * RPO-1: the project is about to be disconnected from a repository: the links that name it are not checked any more, nor
+ * are those into a submodule whose files were read there (RPO-11).
+ */
 export async function repositoryLeft(tx: OrgTx, projectId: string, connectionId: string): Promise<void> {
   await tx.named('specs.design_docs.links.repository_left')`
     update spec_document_links set link_repository_id = null, kind = 'code', target_document_id = null, checked_commit_sha = null, checked_at = null,
       status = case when status = 'outside_repo' then status else 'unchecked' end
     where org_id = ${tx.orgId} and project_id = ${projectId} and link_repository_id = ${connectionId}`
+  await tx.named('specs.design_docs.links.submodule_left')`
+    update spec_document_links set submodule_repository_id = null, submodule_path = null, status = 'unchecked', checked_commit_sha = null, checked_at = null
+    where org_id = ${tx.orgId} and project_id = ${projectId} and submodule_repository_id = ${connectionId}`
 }
 
 // ── reads ───────────────────────────────────────────────────────────────────

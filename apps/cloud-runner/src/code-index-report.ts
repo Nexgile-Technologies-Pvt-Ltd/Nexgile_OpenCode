@@ -1,7 +1,7 @@
 /**
  * Reports what only this runner can see of a repository's files to platform-api (CIX-5,
- * `POST /internal/v1/runner/code-index`): the files whose content says that they are generated, no text, or no
- * template (`.vm`). platform-api
+ * `POST /internal/v1/runner/code-index`): the files whose content says that they are generated, no text, no
+ * template (`.vm`), or the pointer of a large file (RPO-11). platform-api
  * counts a repository's files from GitHub's list and leaves out the same ones. RPO-6: of a repository with more files
  * than the index has room for, also how often each folder changed in the last year (`changes`).
  *
@@ -55,7 +55,8 @@ export function reportBody(repositoryId: string, read: CodeIndexContentRead): Co
   const binary = fit(read.report.binary)
   const tooLarge = fit(read.report.too_large)
   const unknownType = fit(read.report.unknown_type)
-  return { repositoryId, commit: read.commit, generated, binary, tooLarge, ...(unknownType.length > 0 ? { unknownType } : {}), ...(changes.length > 0 ? { changes } : {}), cut }
+  const pointers = fit(read.report.pointer)
+  return { repositoryId, commit: read.commit, generated, binary, tooLarge, ...(unknownType.length > 0 ? { unknownType } : {}), ...(pointers.length > 0 ? { pointers } : {}), ...(changes.length > 0 ? { changes } : {}), cut }
 }
 
 export function createCodeIndexReporter(opts: CodeIndexReporterOptions): CodeIndexReporter {

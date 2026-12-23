@@ -1405,7 +1405,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PLACE_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1438,6 +1438,8 @@ describe('the permission matrix over HTTP', () => {
             !id.includes('.copies.') &&
             // REG-3: what state a file is in, with its own (src/knowledge/states/__tests__/states.integration.ts)
             id !== 'specs.knowledge.state.set' &&
+            // TRC-3: a file is withdrawn by hand, with its own (src/knowledge/withdrawals/__tests__/withdrawals.integration.ts)
+            id !== 'specs.knowledge.withdrawal.set' &&
             // TRC-2: two versions of a file, for who may open it (src/specs/source-changes/__tests__/to-check.integration.ts)
             id !== 'specs.knowledge.versions.compare' &&
             // SRC-2: connections are of the organisation's Owners and Admins (src/knowledge/__tests__/knowledge-connections.integration.ts)
@@ -1480,6 +1482,10 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_PARITY_ROUTES) &&
             // RPL-5's have their own role test (cutover.integration.ts)
             !(id in SPECS_CUTOVER_ROUTES) &&
+            // RPO-7's too (recovery-runs.integration.ts)
+            !(id in SPECS_RECOVERY_ROUTES) &&
+            // RPL-7's have their own role test, with who sees the names (places.integration.ts)
+            !(id in SPECS_PLACE_ROUTES) &&
             // RPL-3's have their own role test (transition.integration.ts)
             !(id in SPECS_TRANSITION_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&

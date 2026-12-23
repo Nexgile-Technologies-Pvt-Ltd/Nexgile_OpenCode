@@ -13,6 +13,8 @@
  * - `read_better`: the bytes are the same, only the text was read again.
  * - What is new is told in the transaction of the last page (tell.ts).
  * - Files of an organisation whose kill switch is off keep waiting.
+ *
+ * TRC-3: after them the files that were withdrawn, or came back (withdrawn.ts).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
@@ -23,6 +25,7 @@ import { headingsOf } from '../requirement-sources.ts'
 import { IndexedText, passageOf, TextChange, type Followed, type KeptPassage, type QuotedPassage } from './passages.ts'
 import { sourceChangesOn } from './switch.ts'
 import { tellOfChanges, type TellEnv } from './tell.ts'
+import { runWithdrawals } from './withdrawn.ts'
 
 export const SOURCE_CHANGES_JOB = 'knowledge.source_changed'
 export const SOURCE_CHANGES_EVERY_SECONDS = 15
@@ -262,6 +265,8 @@ export function registerSourceChangesJob(registry: JobRegistry, env: TellEnv = {
     async handler(_payload, ctx) {
       const compared = await runSourceChanges(ctx, SOURCE_CHANGES_RUN_MS, env)
       if (compared.files > 0) ctx.log.info('What requirements quote compared with the knowledge files', { event: 'knowledge.source_changes', ...compared })
+      const told = await runWithdrawals(ctx, SOURCE_CHANGES_RUN_MS, env)
+      if (told.withdrawn + told.returned > 0) ctx.log.info('People were told of withdrawn knowledge files', { event: 'knowledge.withdrawals_told', ...told })
     },
   })
 }

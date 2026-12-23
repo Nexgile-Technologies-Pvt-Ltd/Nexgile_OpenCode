@@ -19,9 +19,10 @@
  *   of the thread's whose hooks run the repository's own hook first, then add the trailer.
  *
  * When a thread is resolved, its worktree is removed unless it is working or pinned, a merge is
- * in progress there, its branch has commits no remote has, or its untracked files weigh more than
- * 100 MB. Its uncommitted changes, new files included, are first saved as a commit under
- * `refs/nexgile/snapshots/<thread8>`, which **Reopen** puts back. Branches are never deleted.
+ * in progress there, its branch has commits no remote has, a submodule in it has changes or commits of
+ * its own (RPO-11), or its untracked files weigh more than 100 MB. Its uncommitted changes, new files
+ * included, are first saved as a commit under `refs/nexgile/snapshots/<thread8>`, which **Reopen**
+ * puts back. Branches are never deleted.
  *
  * Nothing here touches the person's checkout: the commands aimed at the repository are read-only
  * queries, the fetch of the base, `worktree add|lock|unlock|remove` of the thread's own worktree
@@ -50,6 +51,8 @@ import {
   threadWorktreeName,
 } from '@nexgile/shared/threads/worktrees'
 import { gitReason, resolveBase } from '../services/coding-repos/worktree'
+import { putPointersBack } from '../services/coding-repos/large-files'
+import { fillWorktreeSubmodules, submoduleWork } from '../services/coding-repos/worktree-submodules'
 
 const GIT_TIMEOUT_MS = 30_000
 const FETCH_TIMEOUT_MS = 60_000
@@ -270,6 +273,7 @@ export class ThreadWorktrees {
     }
     const locked = await git(repoRoot, ['worktree', 'lock', '--reason', threadLockReason(request.projectId, request.threadId), worktree])
     if (!locked.ok) this.log(`could not lock ${worktree}: ${gitReason(locked.stderr)}`)
+    await fillWorktreeSubmodules(worktree)
     await this.copyIncluded(repoRoot, worktree)
     return { kind: 'worktree', repoRoot, worktree, workDir: this.workDirIn(repoRoot, worktree, request.folder), branch, base, ...(after.length ? { startedFrom: after } : {}) }
   }
@@ -600,6 +604,9 @@ export class ThreadWorktrees {
         const unpushed = await this.unpushedCommits(worktree, thread.base)
         if (unpushed > 0) return { outcome: 'kept', kept: { reason: 'unpushed', unpushed } }
       }
+      // The snapshot below holds this repository's files only: what was done inside a submodule would be lost
+      const inside = await submoduleWork(worktree, thread.base)
+      if (inside) return failed(inside.what === 'changes' ? `The submodule ${inside.path} has changes that are not committed` : `The submodule ${inside.path} has commits that are not pushed`)
       const untracked = await gitText(worktree, ['ls-files', '-z', '--others', '--exclude-standard'])
       if (this.untrackedBytes(worktree, untracked) > MAX_SNAPSHOT_UNTRACKED_BYTES) return { outcome: 'kept', kept: { reason: 'too_large' } }
     } catch (error) {
@@ -608,6 +615,7 @@ export class ThreadWorktrees {
 
     let snapshotRef: string | undefined
     try {
+      await putPointersBack(worktree)
       snapshotRef = await this.snapshot(worktree, thread.id)
     } catch (error) {
       return failed(error instanceof Error ? error.message : String(error))
@@ -654,6 +662,7 @@ export class ThreadWorktrees {
         await git(repoRoot, ['update-ref', '-d', thread.snapshotRef])
       }
     }
+    await fillWorktreeSubmodules(worktree)
     await this.copyIncluded(repoRoot, worktree)
     this.log(`brought back ${worktree}`)
     return { worktree }
@@ -668,6 +677,7 @@ export class ThreadWorktrees {
     const worktree = thread.worktree
     if (!worktree || !existsSync(worktree) || !thread.base) return { outcome: 'failed', detail: 'This thread has no worktree' }
     if (await this.mergeInProgress(worktree)) return { outcome: 'refused', detail: 'merging' }
+    await putPointersBack(worktree)
     const status = await git(worktree, ['status', '--porcelain', '--untracked-files=no'])
     if (!status.ok) return { outcome: 'failed', detail: gitReason(status.stderr) }
     if (status.stdout.trim()) return { outcome: 'refused', detail: 'dirty' }
@@ -680,8 +690,12 @@ export class ThreadWorktrees {
     }
     const contained = await git(worktree, ['merge-base', '--is-ancestor', base, 'HEAD'])
     if (contained.ok) return { outcome: 'up_to_date' }
+    const before = (await git(worktree, ['rev-parse', 'HEAD'])).stdout.trim()
     const merged = await git(worktree, ['merge', '--no-edit', '--no-ff', base], { env, timeoutMs: ADD_TIMEOUT_MS })
-    if (merged.ok) return { outcome: 'merged' }
+    if (merged.ok) {
+      await fillWorktreeSubmodules(worktree, before)
+      return { outcome: 'merged' }
+    }
     if (await this.mergeInProgress(worktree)) {
       const files = (await git(worktree, ['diff', '--name-only', '--diff-filter=U'])).stdout.trim().split('\n').filter(Boolean)
       return { outcome: 'conflict', detail: files.join(', ') }

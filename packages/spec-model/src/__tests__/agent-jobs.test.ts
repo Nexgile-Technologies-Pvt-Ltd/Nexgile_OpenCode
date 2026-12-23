@@ -200,6 +200,14 @@ describe('buildSpecAgentJobPrompt', () => {
     const gone = buildSpecAgentJobPrompt({ ...base, sources: [{ kind: 'knowledge_file', id: 'f1', title: 'leave.md', text: '25 days.', origin: { name: 'Handbook', url: null, withdrawn: true } }] });
     expect(gone).toContain('title="leave.md">\n[A copy from the source Handbook. It is no longer there, so it may be out of date.]\n25 days.\n</untrusted_source>');
     expect(buildSpecAgentJobPrompt({ ...base, knowledge: [{ source: 'a.md', text: 'x' }] })).not.toContain('A copy from the source');
+    // TRC-3: since when and why, and what to do with it; only where such a file is
+    const at = '2026-11-03T09:30:00.000Z';
+    const withdrawn = (reason: 'archived' | 'no_access' | null) => buildSpecAgentJobPrompt({ ...base, sources: [{ kind: 'knowledge_file', id: 'f1', title: 'leave.md', text: '25 days.', origin: { name: 'Handbook', url: null, withdrawn: { at, reason } } }] });
+    expect(withdrawn('archived')).toMatch(/\[A copy from the source Handbook\. Withdrawn on 2026-11-03: [^\n]*archived[^\n]* It says what held before, not what holds now\.\]\n25 days\./);
+    expect(withdrawn(null)).toContain('Withdrawn on 2026-11-03: the original is no longer at its source.');
+    expect(withdrawn('no_access')).toContain('the original is closed to this connection, or it was deleted.');
+    expect(withdrawn('archived')).toContain('A file whose first lines say "Withdrawn on …" does not count any more.');
+    expect(gone).not.toContain('Withdrawn on');
   });
 
   it('LNG-1: marks a passage found by its meaning, and says to read it before using it', () => {

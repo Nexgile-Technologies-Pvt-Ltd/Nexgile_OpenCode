@@ -575,6 +575,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_withdrawals',
+    description:
+      "Withdrawn knowledge files (TRC-3): while off, a file whose original was archived, deleted or closed is searched and shown like before, for people and agents, with no date or reason; nobody can mark an uploaded file as withdrawn (403 feature_disabled), and nobody is asked whether what rests on such a file still holds. What was withdrawn stays so, and counts as withdrawn again once it is on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.withdrawal.set'] },
+    enforcedIn: 'the route gate, and knowledge/withdrawals/switch.ts (withdrawalsOn: the lists, the search, the agents\' tools, the sources to check and the job knowledge.source_changed ask it), per organisation',
+  },
+  {
     key: 'specs.source_changes',
     description:
       "What became of a requirement's quotes when a knowledge file changes (TRC-2): while off, the text of a replaced version is not kept, no new text is compared with what requirements quote from the file, and no automation is told of a changed file. Sources and what was found before stay; files whose text changed meanwhile are compared once it is on again.",
@@ -1187,6 +1198,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/cutover/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-cutover.ts',
   },
   {
+    key: 'specs.places',
+    description:
+      'Where each feature is live (RPL-7): the countries, customers or sites of a project, and the state of its features in them. While off, the places and states answer enabled: false and can be read and exported, search and the agent still read them, and nobody changes a place or a state (403 feature_disabled).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.places.add', 'specs.places.change', 'specs.places.rename', 'specs.places.delete', 'specs.places.set', 'specs.places.undo', 'specs.places.answerStep'] },
+    enforcedIn: 'the route gates above and specs/places/routes.ts (the answers say that nothing may be changed)',
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",
@@ -1520,6 +1542,27 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.codePage.set'] },
     enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
+  },
+  {
+    key: 'specs.recovery_runs',
+    description:
+      'Long recovery runs (RPO-7): while off, runs, their plans and what they made answer enabled: false and can be read, nobody plans, starts, changes, pauses or stops a run or says what it may cost (403 feature_disabled), and a run whose areas are still being listed ends as failed. The chat goes on recovering a project area by area with the person.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas'] },
+    enforcedIn: 'the route gates above, specs/recovery/routes.ts (the answers say that nothing may be changed) and specs/recovery/jobs.ts (the plan)',
+  },
+  {
+    key: 'specs.submodules',
+    description:
+      'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/design-docs/submodules.ts (links and coverage) and apps/cloud-runner/src/github/access.ts (the checkouts and the fetching, from the heartbeat)',
   },
   {
     key: 'specs.gitlab_code',

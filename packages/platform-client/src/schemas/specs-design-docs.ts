@@ -93,7 +93,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
+import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
@@ -446,6 +446,11 @@ export const RepositoryCoverage = z.strictObject({
    * nobody said), and the folders that come first with their files. Null when it holds all, or nothing is known of it.
    */
   partlyIndexed: z.strictObject({ files: FileCount, total: FileCount.nullable(), areas: z.array(CodeIndexArea).max(CODE_INDEX_AREAS) }).nullable(),
+  /**
+   * RPO-11: the repository's submodules, by folder. The files of one that is `read` count in its own repository, which is
+   * connected too; of the others only this is known. Absent when there are none, and while they are switched off.
+   */
+  submodules: z.array(RepositorySubmodule).max(REPOSITORY_SUBMODULES).optional(),
   error: CodeCoverageErrorSchema.nullable(),
 })
 export type RepositoryCoverage = z.infer<typeof RepositoryCoverage>

@@ -62,6 +62,29 @@ export const CodeIndexArea = z.strictObject({
 })
 export type CodeIndexArea = z.infer<typeof CodeIndexArea>
 
+/** The most submodules of a repository that are looked at, those of its submodules with them. */
+export const REPOSITORY_SUBMODULES = 100
+
+/**
+ * What became of a submodule (RPO-11, `SUBMODULE_STATES` of `@nexgile/shared/codebase-index/git-pointers`; a test compares
+ * both): `read`; `not_connected`: its repository is on a host the organisation uses, and not connected here; `other_host`:
+ * it is on another host; `refused`: its address is none that is followed (a local path, a command, another protocol);
+ * `no_address`: `.gitmodules` does not say where it is; `too_deep`: more than three levels down; `commit_missing`: its
+ * repository does not have the pinned commit; `unavailable`: it could not be read this time.
+ */
+export const REPOSITORY_SUBMODULE_STATES = ['read', 'not_connected', 'other_host', 'refused', 'no_address', 'too_deep', 'commit_missing', 'unavailable'] as const
+
+export const RepositorySubmodule = z.strictObject({
+  /** Its folder. */
+  path: z.string().min(1).max(1_000),
+  /** The path of its repository, as its address names it; null when the address names none. */
+  repository: z.string().min(1).max(2_048).nullable(),
+  /** The host of that address, when it is not the one of the repository that has the submodule. */
+  host: z.string().min(1).max(2_048).nullable(),
+  state: z.enum(REPOSITORY_SUBMODULE_STATES),
+})
+export type RepositorySubmodule = z.infer<typeof RepositorySubmodule>
+
 export const CodeIndexRepository = z.strictObject({
   /** PLT-05's repository id. */
   repositoryId: Id,
@@ -86,6 +109,8 @@ export const CodeIndexRepository = z.strictObject({
   pendingPushes: z.number().int().min(0),
   /** The repository's files the index did not take, by reason, the most first; null until the runner counted them. */
   leftOut: z.strictObject({ files: z.number().int().min(0), groups: z.array(leftOutGroup(LEFT_OUT_REASONS)).max(LEFT_OUT_GROUPS) }).nullable(),
+  /** RPO-11: the submodules of the checkout, by folder; absent when there are none, or the runner did not say. */
+  submodules: z.array(RepositorySubmodule).max(REPOSITORY_SUBMODULES).optional(),
   /** The last refresh's failure: a code and a fixed sentence, never a file path. */
   lastError: z.strictObject({ code: z.string().min(1).max(40), message: z.string().max(200), at: Timestamp }).nullable(),
   /** When the index last changed (the runner's clock). */

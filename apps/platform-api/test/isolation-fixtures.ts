@@ -29,6 +29,9 @@ import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { addStep as addCutoverStep, createPlan as createCutoverPlan, propose as proposeCutover } from '../src/specs/cutover/plans.ts'
 import { act as actInCutover, startRun as startCutoverRun } from '../src/specs/cutover/runs.ts'
 import { readSteps as readCutoverSteps } from '../src/specs/cutover/store.ts'
+import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
+import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
+import { addPlaces, placesOf, setStates } from '../src/specs/places/service.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
 import { createPlan, decideItems, pairItem } from '../src/specs/parity/service.ts'
 import { addRecord, addStep, transitionOf } from '../src/specs/parity/transition/service.ts'
@@ -1108,13 +1111,41 @@ function parityFixture(make: (p: { planId: string; projectId: string; stepId: st
           await writeProposals(tx, { id: plan.id, projectId: p.projectId }, [{ itemId: item('feature').id, features: [{ id: after.id, name: 'A secret new-feature' }], rules: [], note: 'A secret sentence' }], owner, new Date(ctx.world.clock.now))
           await addStep(tx, sctx, actor, p.projectId, plan.id, { name: 'A secret step', plannedOn: '2027-01-04', wayBack: 'A secret way back' })
           await addRecord(tx, sctx, actor, p.projectId, plan.id, { name: 'A secret kind of record', features: [item('feature').id] })
-          const { steps: [step], records: [record] } = await transitionOf(tx, plan.id, { enabled: true, mayEdit: true, mayMakeSpec: true })
+          const { steps: [step], records: [record] } = await transitionOf(tx, plan, { enabled: true, mayEdit: true, mayMakeSpec: true, places: { enabled: true, named: true } })
           return { stepId: step!.id, recordId: record!.id, batchId: asked.batchId!, planId: plan.id, featureItem: item('feature').id, ruleItem: item('rule').id, oldId: before.id, newId: after.id, version: asked.items[0]!.version }
         },
         { userId: owner },
       )
       const input = make({ projectId: p.projectId, ...made }, ctx)
       return { input, ids: [...p.ids, made.planId, made.stepId, made.recordId, 'A secret step', 'A secret way back', 'A secret kind of record', made.featureItem, made.ruleItem, made.oldId, made.newId, words.old, words.now, words.plan, 'A secret reason', 'A secret sentence'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RPO-7: a long recovery run in A's project with two areas of its repository, one with two places. */
+function recoveryFixture(make: (p: { projectId: string; runId: string; areaId: string; otherId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const run = await createRecoveryRun(ctx.world.t.db, tx, sctx, { userId: owner, source: 'person' }, { enabled: true, mayPlan: true, maySetBudget: true }, p.projectId, { budgetUsd: 7 })
+          const area = { repositoryId: p.connectionId!, repositoryName: 'a-secret/repository', files: 2, state: 'waiting' as const, reason: null, commitSha: 'a'.repeat(40) }
+          const [areaId, otherId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+          await insertRecoveryAreas(tx, run, [
+            { ...area, id: areaId, position: 1, name: 'A secret area', paths: [{ path: 'a-secret-folder/', files: 1 }, { path: 'b/', files: 1 }] },
+            { ...area, id: otherId, position: 2, name: 'Another secret area', paths: [{ path: 'c/', files: 2 }] },
+          ], new Date(sctx.now()))
+          await writeRecoveryRun(tx, { ...run, state: 'planned' }, new Date(sctx.now()))
+          return { runId: run.id, areaId, otherId }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ...made }, ctx)
+      return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/repository', 'a-secret-folder/', 'A secret area', 'Another secret area'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -1145,6 +1176,32 @@ function cutoverFixture(make: (p: { projectId: string; planId: string; stepId: s
         ids: [...p.ids, ...Object.values(made), 'A secret switch-over', 'A secret contact', 'A secret step of the night', 'A secret person', 'A secret way back of the night', 'A secret proposed step', 'A secret note of the night'],
         mixed: underB(ctx, input),
       }
+    },
+  }
+}
+
+/** RPL-7: two places of A's project in a group, a feature that is live in one of them, and the change that set it. */
+function placesFixture(make: (p: { projectId: string; documentId: string; placeId: string; changeId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const document = await createProjectDoc(tx, sctx, actor, p.projectId, { kind: 'feature', name: 'a-secret-feature-of-places', title: 'A secret feature of the places' })
+          await addPlaces(tx, sctx, actor, p.projectId, { names: ['A secret customer', 'A secret site'], group: 'A secret wave', word: 'secret customers' })
+          const viewer = { enabled: true, mayEdit: true, named: true }
+          const placeId = (await placesOf(tx, p.projectId, viewer)).places[0]!.id
+          await setStates(tx, sctx, actor, p.projectId, { features: [document.id], places: [placeId], state: 'live', since: '2026-12-01' })
+          return { documentId: document.id, placeId, changeId: (await placesOf(tx, p.projectId, viewer)).changes[0]!.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ...made }, ctx)
+      return { input, ids: [...p.ids, ...Object.values(made), 'A secret feature of the places', 'A secret customer', 'A secret site', 'A secret wave', 'secret customers'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -2949,6 +3006,28 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.cutover.startRun': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { kind: 'rehearsal' } })),
   'specs.cutover.run': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId } })),
   'specs.cutover.act': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId }, body: { action: 'start', stepId: p.stepId } })),
+  'specs.recovery.list': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.recovery.create': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: {} })),
+  'specs.recovery.get': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.areas': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.setBudget': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId }, body: { budgetUsd: 9 } })),
+  'specs.recovery.start': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.pause': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.continue': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.stop': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.recovery.updateArea': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, name: 'B was here' } })),
+  'specs.recovery.splitArea': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, paths: ['a-secret-folder/'] } })),
+  'specs.recovery.mergeAreas': recoveryFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, areaId: p.areaId }, body: { version: 1, areaId: p.otherId, areaVersion: 1 } })),
+  'specs.places.get': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.places.add': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { names: ['B was here'] } })),
+  'specs.places.change': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { word: 'B was here' } })),
+  'specs.places.rename': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, placeId: p.placeId }, body: { name: 'B was here' } })),
+  'specs.places.delete': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, placeId: p.placeId } })),
+  'specs.places.set': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { features: [p.documentId], places: [p.placeId], state: 'not_planned' } })),
+  'specs.places.undo': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: {} })),
+  'specs.places.answerStep': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, stepId: p.stepId }, body: { answer: 'leave' } })),
+  'specs.places.export': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { names: 'true' } })),
+  'specs.places.ofFeature': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
   'specs.transition.get': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.transition.addStep': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { name: 'B was here' } })),
   'specs.transition.updateStep': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, stepId: p.stepId }, body: { version: 1, name: 'B was here' } })),
@@ -3607,6 +3686,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.versions.compare': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.copies.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'counts' } })),
   'specs.knowledge.state.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { state: 'draft' } })),
+  'specs.knowledge.withdrawal.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { withdrawn: { reason: 'archived' } } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.unlock': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { version: 1, password: 'tried-by-b' } })),
   'specs.knowledge.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),

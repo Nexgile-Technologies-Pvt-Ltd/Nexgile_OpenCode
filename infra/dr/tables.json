@@ -154,6 +154,12 @@
   "feature_rule_prefixes": {
     "optional": true
   },
+  "feature_place_changes": {
+    "optional": true
+  },
+  "feature_place_states": {
+    "optional": true
+  },
   "feature_rules": {
     "optional": true
   },
@@ -422,6 +428,9 @@
   "programme_projects": {
     "optional": true
   },
+  "project_places": {
+    "optional": true
+  },
   "project_requests": {
     "optional": true
   },
@@ -434,6 +443,12 @@
   "rate_limit_windows": {
     "optional": true,
     "counts": false
+  },
+  "recovery_areas": {
+    "optional": true
+  },
+  "recovery_runs": {
+    "optional": true
   },
   "repositories": {
     "optional": true

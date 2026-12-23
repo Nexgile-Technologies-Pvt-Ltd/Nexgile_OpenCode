@@ -74,6 +74,7 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
     documentState: null,
     code: null,
     change: null,
+    withdrawn: null,
     confirmed: null,
     origin: 'named',
     changedAfterNamed: false,

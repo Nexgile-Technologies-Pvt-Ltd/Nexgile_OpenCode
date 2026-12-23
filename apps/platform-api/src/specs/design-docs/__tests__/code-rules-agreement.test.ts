@@ -402,6 +402,7 @@ const contentOf = (read: CodeIndexContentRead): StoredContent => ({
   binary: [...(read.report.binary ?? [])],
   tooLarge: [...(read.report.too_large ?? [])],
   unknownType: [...(read.report.unknown_type ?? [])],
+  pointers: [...(read.report.pointer ?? [])],
 })
 
 describe('the index and the coverage agree on every path', () => {

@@ -71,6 +71,7 @@ import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { beginUnlock, createUnlocker } from './passwords.ts'
 import { copyHandlers } from './copies/routes.ts'
 import { stateHandlers } from './states/routes.ts'
+import { withdrawalHandlers } from './withdrawals/routes.ts'
 import { pageHandlers } from './page-routes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
@@ -407,6 +408,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     ...pageHandlers(deps),
     ...copyHandlers(deps),
     ...stateHandlers(deps),
+    ...withdrawalHandlers(deps),
 
     'specs.knowledge.update': {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },

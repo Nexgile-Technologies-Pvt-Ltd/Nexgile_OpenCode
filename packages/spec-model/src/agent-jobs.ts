@@ -63,14 +63,30 @@ export interface SpecAgentDocument {
   approved: boolean;
 }
 
-/** SRC-1: where a knowledge file's original is: its source's name, its address there, and whether it still is there. */
+/** TRC-3: since when a file does not count any more (ISO 8601), and why; null: its source only says that the original is not there. */
+export interface SpecAgentWithdrawn {
+  at: string;
+  reason: 'archived' | 'deleted' | 'out_of_scope' | 'no_access' | 'no_longer_applies' | null;
+}
+
+/**
+ * SRC-1: where a knowledge file's original is: its source's name, its address there, and whether it still counts (`true`:
+ * it is not there any more). A file that a person added and marked as withdrawn has no source (`name: null`).
+ */
 export interface SpecAgentKnowledgeOrigin {
-  name: string;
+  name: string | null;
   /** The original's `https` address; null when the source gave none. */
   url: string | null;
-  /** The source's last full run did not name it any more. */
-  withdrawn: boolean;
+  withdrawn: boolean | SpecAgentWithdrawn;
 }
+
+const WITHDRAWN_WHY: Record<NonNullable<SpecAgentWithdrawn['reason']>, string> = {
+  archived: 'the original was archived',
+  deleted: 'the original was deleted',
+  out_of_scope: 'the original is no longer among the files chosen for this source',
+  no_access: 'the original is closed to this connection, or it was deleted',
+  no_longer_applies: 'a person said that it no longer applies',
+};
 
 /**
  * SRC-1: that origin as a line inside the file's own `<untrusted_…>` tag, never outside it: a script chose the name and
@@ -78,7 +94,16 @@ export interface SpecAgentKnowledgeOrigin {
  */
 export function knowledgeOriginLine(origin: SpecAgentKnowledgeOrigin | null | undefined): string | null {
   if (!origin) return null;
-  return `[A copy from the source ${oneLine(origin.name)}.${origin.withdrawn ? ' It is no longer there, so it may be out of date.' : ''}${origin.url ? ` The original: ${oneLine(origin.url)}` : ''}]`;
+  const { name, url, withdrawn } = origin;
+  const parts = [
+    name === null ? '' : `A copy from the source ${oneLine(name)}.`,
+    // TRC-3: what it says is not what holds now, and why
+    typeof withdrawn === 'object'
+      ? `Withdrawn on ${withdrawn.at.slice(0, 10)}: ${withdrawn.reason ? WITHDRAWN_WHY[withdrawn.reason] : 'the original is no longer at its source'}. It says what held before, not what holds now.`
+      : withdrawn ? 'It is no longer there, so it may be out of date.' : '',
+    url ? `The original: ${oneLine(url)}` : '',
+  ].filter(Boolean);
+  return parts.length > 0 ? `[${parts.join(' ')}]` : null;
 }
 
 /** A knowledge base passage (SAG-02 fills these). */
@@ -567,6 +592,10 @@ function stateLines(state: SpecAgentFileState | undefined): string[] {
 const STATE_RULE =
   'A file that begins with "[This file is a draft.]", "[This file is replaced: …]" or "[This file looks like …]" may not count. Where another file says something else, follow the other one. Where only such a file says something, use it and name its state beside it in the text, for example "(from pricing.docx, a draft)". Never write a requirement from it without naming that state, and never leave out in silence what it says.';
 
+/** TRC-3: what the agent does with a file that was withdrawn. */
+const WITHDRAWN_RULE =
+  'A file whose first lines say "Withdrawn on …" does not count any more. Never write or keep a requirement as if what it says held now. Use it only for what held before, and then name the file and the date it was withdrawn beside it in the text. Where the document rests on such a file alone, write that as an open question.';
+
 /** DRD-1: what the agent does about a file that could not be read whole. */
 const READING_NOTES_RULE =
   'A file that begins with "[Found while this file was read: …]" could not be read whole. Do not guess what is missing: where the document needs it, write it as an open question that names the file.';
@@ -689,6 +718,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
   }
   if ([...sources, ...(input.knowledge ?? [])].some((s) => (s.readingNotes ?? []).length > 0)) lines.push(READING_NOTES_RULE, '');
   if ([...sources, ...(input.knowledge ?? [])].some((s) => knowledgeStateLine(s.state) !== null)) lines.push(STATE_RULE, '');
+  if ([...sources, ...(input.knowledge ?? [])].some((s) => typeof s.origin?.withdrawn === 'object')) lines.push(WITHDRAWN_RULE, '');
 
   lines.push(
     '## Data',

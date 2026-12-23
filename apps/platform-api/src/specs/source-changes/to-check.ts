@@ -1,6 +1,6 @@
 /**
  * TRC-2: `GET …/spec-projects/:projectId/sources-to-check`: the sources of a project's requirements whose file or lines of
- * code changed since somebody last looked, as the reader may see them, and what they may do with each. Approved documents
+ * code changed, or whose file was withdrawn (TRC-3), since somebody last looked, as the reader may see them, and what they may do with each. Approved documents
  * come first: nobody edits those by the way, so a change there stays unseen the longest.
  *
  * Read by people with a role on the project. One whose file the reader may not open is listed with its place and the
@@ -68,7 +68,7 @@ async function listedDocuments(tx: OrgTx, principal: Principal, actor: SpecsActo
     if (access) {
       if (mayConfirmSources(access)) actions.add('confirm')
       if (access.actions.has('specs.document.suggest')) actions.add('suggest')
-      if (access.actions.has('specs.document.edit')) actions.add('remove')
+      if (access.actions.has('specs.document.edit')) actions.add('replace').add('remove')
       const spec: SpecPolicyRef | null = d.specId ? { id: d.specId, projectId, approvalPolicy: policyOf(policy, steps) } : null
       if (d.approved && phase && spec && (await mayReopen(tx, actor, spec, phase, deputies))) actions.add('reopen')
     }
@@ -99,7 +99,9 @@ async function openersOf(tx: OrgTx, fileIds: readonly string[]): Promise<Map<str
 function allowedFor(source: SourceToCheck['source'], actions: ReadonlySet<SourceCheckAction>): SourceCheckAction[] {
   if (!source.readable) return []
   const hasNow = source.code ? source.code.state === 'changed' && source.code.now !== null : source.change?.now != null
-  return [...actions].filter((a) => a !== 'confirm' || hasNow)
+  // TRC-3: the same words, in a file that does not count any more
+  const isWithdrawn = !source.change && source.withdrawn !== null
+  return [...actions].filter((a) => (a === 'confirm' ? hasNow || isWithdrawn : a !== 'replace' || source.withdrawn !== null))
 }
 
 export interface SourcesToCheckInput {

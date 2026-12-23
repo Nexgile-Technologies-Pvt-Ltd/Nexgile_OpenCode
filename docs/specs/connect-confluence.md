@@ -109,6 +109,9 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 Nexgile when they were copied to its shared knowledge. Who may open a page in Confluence is not taken over. So choose only
 spaces whose pages all of these people may read, and keep the account out of restricted pages.
 
+**When a page is archived, deleted or closed to the account,** the copy stays, and is marked with the day and the reason. For that Nexgile
+asks for the status of the page by its number, with the same rights ([knowledge.md](knowledge.md#withdrawn-files)).
+
 ## How to stop it
 
 Any one of these is enough, and none of them needs Nexgile:

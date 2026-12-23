@@ -205,6 +205,24 @@ five Owners and Admins of the file's project.
 
 The kill switch `specs.source_changes` turns all of this off for files ([kill-switches.md](../runbooks/kill-switches.md#specssource_changes)).
 
+### A source that was withdrawn
+
+A file whose original was archived or deleted, or that a person marked, is withdrawn ([knowledge.md](knowledge.md#withdrawn-files)).
+Its words are the same, so there is nothing to compare: each requirement that rests on it is listed under **Sources to check** with
+what it quotes and the question "The source was withdrawn on 12 January 2027. Does this still hold?" The Sources tab asks the same,
+the bar and the Approve dialog count it, and a policy that blocks on changed sources blocks on it too.
+
+| Action | What it does |
+| --- | --- |
+| **Still right** | The text and its source stay as they are, and the entry goes. The file stays withdrawn, and the Sources tab goes on saying so. |
+| **Choose another source** | The dialog of [adding a source](#on-the-page) for this place; the new source takes the place of the old one in one step. Needs `document.edit`, on a document that is not approved. |
+| **Ask the agent for a change**, **Reopen and change** | as above; the agent is asked to search for what holds now |
+| **Remove the source** | the place stays, without this source |
+
+- The author of the spec and the people who may approve are told once for all files that were withdrawn together, as **Sources changed**.
+- After **No access to the original** nobody is asked or told for 7 days.
+- When the original is back, or somebody says that the file counts again, what is still open goes away by itself.
+
 ## Requirements without a source
 
 A requirement has a source when one stands on it or on any place inside it: one source on one criterion is enough. A source whose
@@ -237,9 +255,9 @@ The number is the same in all of these places: they ask the same rule. The kill 
 | Route | |
 | --- | --- |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/sources` | `anchor`, `state` (`active` by default, `proposed`, `all`), `limit` up to 500, `cursor` |
-| `POST /api/v1/orgs/:orgId/documents/:documentId/sources` | `{ anchor, target, suggestionId? }`; `Idempotency-Key`. A source that cannot be attached is 422 `source_refused` with `details.problem` |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources` | `{ anchor, target, suggestionId?, replaces? }`; `replaces`: the source of the same place that goes with it (**Choose another source**); `Idempotency-Key`. A source that cannot be attached is 422 `source_refused` with `details.problem` |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId` | 204, also for one already taken away |
-| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file or for code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at. 409 `conflict` with `details.reason`: `changed_again`, `no_passage` or `no_lines` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file or for code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at (`change.changedAt`, or `withdrawn.at` of a file whose words are the same). 409 `conflict` with `details.reason`: `changed_again`, `no_passage` or `no_lines` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check` | the sources to check of the project: `document` (one document only), `limit` up to 50, `cursor`. `items` with the source, its document, `openers` and `allowed` (what the reader may do), and `counts` of the whole list |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source` | the requirements without a source: `document` (one document only), `limit` up to 100, `cursor`. `counts` (`requirements`, `withSource`) of the whole list, `required` (the project's switch), `documents` with the number of each, and `items` with `documentId`, `anchor` and `title` |
 | `GET /api/v1/orgs/:orgId/document-versions/:versionId/sources` | the sources of a version |
@@ -248,5 +266,6 @@ The number is the same in all of these places: they ask the same rule. The kill 
 A document holds 2,000 sources, one place 50 (422 `limit_reached`, `requirement_sources`). Adding, removing and confirming
 are in the activity and the audit log as `specs.source.added`, `specs.source.removed` and `specs.source.confirmed`: ids
 and the kind, never a name, a quote, a note or an address. A changed file is there once for each document, as `specs.source.changed`
-with the number of its places. The kill switch is `specs.requirement_sources`
+with the number of its places; files that were withdrawn as `specs.source.withdrawn`, and those that are back as
+`specs.source.returned`. The kill switch is `specs.requirement_sources`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrequirement_sources)).

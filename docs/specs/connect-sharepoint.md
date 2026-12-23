@@ -141,6 +141,9 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 Nexgile when they were copied to its shared knowledge. Who may open a file in SharePoint is not taken over. So choose
 only sites whose files all of these people may read.
 
+**When a file is deleted, or closed to the app,** the copy stays, and is marked with the day and the reason. For that Nexgile asks for the
+file by its number, with the same right ([knowledge.md](knowledge.md#withdrawn-files)).
+
 ## How to stop it
 
 Any one of these is enough, and none of them needs Nexgile:

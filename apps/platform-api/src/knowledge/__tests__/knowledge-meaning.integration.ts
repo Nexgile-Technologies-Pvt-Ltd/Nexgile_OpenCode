@@ -201,7 +201,7 @@ describe.skipIf(!vector)('the search by meaning', () => {
     expect(hits.at(-1)).toMatchObject({ fileId: ids[2], replacedBy: { id: ids[1], name: 'absence 2025.md' } })
     const agent = await w.t.db.withOrg(orgOf('A'), (tx) => knowledgeRetrieverOf(app.deps, 'agent').searchCounting(tx, { projectId: projects.A, viewerId: c.members.A.owner.userId, query: question }), { userId: c.members.A.owner.userId })
     expect(agent.hits.map((h) => h.name).toSorted()).toEqual(names.slice(0, 2))
-    expect(agent.leftOut).toBe(1)
+    expect(agent.leftOut).toEqual({ replaced: 1, withdrawn: 0 })
   })
 
   test('with the switch off, answers are what they were: the same hits, scores and fields, and no question asked', async () => {

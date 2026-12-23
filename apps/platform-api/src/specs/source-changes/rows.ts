@@ -4,14 +4,19 @@
  * - A knowledge file: `requirement_source_files` says what became of the passage (job.ts). `specs.source_changes` off:
  *   nothing of it is shown, counted or taken over; what is stored stays.
  * - Lines of code: `requirement_source_code` (RUL-1.2), while `specs.rule_evidence` is on.
+ * - TRC-3: a file that was withdrawn, for as long as nobody says that the place still holds, or the file comes back. Nothing
+ *   is stored for it: the file says since when, and the source when it was last confirmed. A file that another one counts
+ *   instead of is not asked about: its passages are looked for in that one.
  *
  * Locks, always in this order: the files' rows, the source's row. The job locks a file before it writes its sources.
  */
 import type { OrgTx } from '@nexgile/db'
-import { REQUIREMENT_SOURCE_LIMITS, type RequirementSourceChange, type SourceChangeState } from '@nexgile/platform-client'
+import { REQUIREMENT_SOURCE_LIMITS, type KnowledgeWithdrawalReason, type RequirementSource, type RequirementSourceChange, type SourceChangeState } from '@nexgile/platform-client'
 import { textKey } from '@nexgile/spec-model'
+import { replacesIt } from '../../knowledge/files.ts'
 import { sourcesDue } from '../../knowledge/version-texts.ts'
-import { codeChangesShown, fileChangesShown } from './switch.ts'
+import { asksNow } from '../../knowledge/withdrawals/store.ts'
+import { codeChangesShown, fileChangesShown, withdrawalsShown } from './switch.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -83,8 +88,40 @@ export async function takePassageOfNow(tx: OrgTx, sourceId: string, changedAt: D
   return 'taken'
 }
 
-/** What counts as a source to check, for a statement that joins the two tables as `s` and `c`. */
-const isOpen = (tx: OrgTx) => tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or (${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong')))`
+/** TRC-3: people are asked whether what the source `r` says of the file `f` still holds, although the file was withdrawn. */
+export const asksOfWithdrawn = (tx: OrgTx) => tx.fragment`(${withdrawalsShown(tx.orgId)} and f.source_state = 'withdrawn' and f.withdrawn_at is not null and (r.confirmed_at is null or r.confirmed_at < f.withdrawn_at)
+  and ${asksNow(tx)} and not exists (select 1 from knowledge_files w where ${replacesIt(tx)}))`
+
+/** Of these sources, those whose file is withdrawn. */
+export async function withdrawnSources(tx: OrgTx, sourceIds: readonly string[]): Promise<Map<string, NonNullable<RequirementSource['withdrawn']>>> {
+  if (sourceIds.length === 0 || !withdrawalsShown(tx.orgId)) return new Map()
+  const rows = await tx.named('specs.source_changes.withdrawn')<{ id: string; at: Date; reason: KnowledgeWithdrawalReason | null; note: string | null; toCheck: boolean }>`
+    select r.id, f.withdrawn_at as at, f.withdrawn_reason as reason, f.withdrawn_note as note, ${asksOfWithdrawn(tx)} as "toCheck"
+    from requirement_sources r join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id
+    where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(sourceIds)}::uuid[]) and f.source_state = 'withdrawn' and f.withdrawn_at is not null`
+  return new Map(rows.map(({ id, at, ...r }) => [id, { at: at.toISOString(), ...r }]))
+}
+
+/**
+ * "Still right" of a source whose file was withdrawn and whose words are the same: the file stays withdrawn, and nobody is
+ * asked of this source again unless it is withdrawn once more. `again`: that happened since the person looked.
+ */
+export async function stillHolds(tx: OrgTx, sourceId: string, withdrawnAt: Date): Promise<'taken' | 'again' | 'as_it_was'> {
+  if (!withdrawalsShown(tx.orgId)) return 'as_it_was'
+  const read = () => tx.named('specs.source_changes.withdrawal')<{ fileId: string; at: Date | null; open: boolean }>`
+    select f.id as "fileId", case when f.source_state = 'withdrawn' then f.withdrawn_at end as at, (r.confirmed_at is null or r.confirmed_at < f.withdrawn_at) as open
+    from requirement_sources r join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id where r.org_id = ${tx.orgId} and r.id = ${sourceId}`
+  const [before] = await read()
+  if (!before) return 'as_it_was'
+  await tx.named('specs.source_changes.lock_files')`select 1 from knowledge_files where org_id = ${tx.orgId} and id = ${before.fileId} for no key update`
+  await tx.named('specs.source_changes.lock_source')`select 1 from requirement_sources where org_id = ${tx.orgId} and id = ${sourceId} for no key update`
+  const now = (await read())[0]
+  if (!now?.at || !now.open) return 'as_it_was'
+  return now.at.getTime() === withdrawnAt.getTime() ? 'taken' : 'again'
+}
+
+/** What counts as a source to check, for a statement that joins the two tables as `s` and `c`, and the file as `f`. */
+const isOpen = (tx: OrgTx) => tx.fragment`((${fileChangesShown(tx.orgId)} and s.state <> 'same') or (${codeChangesShown(tx.orgId)} and c.state in ('changed', 'gone', 'wrong')) or ${asksOfWithdrawn(tx)})`
 
 /** Of each document, how many of its sources changed since somebody looked (those without any are left out). */
 export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, number>> {
@@ -93,19 +130,21 @@ export async function changedSourcesOf(tx: OrgTx, documentIds: readonly string[]
     select r.document_id::text as "documentId", count(*)::int as n from requirement_sources r
       left join requirement_source_files s on s.source_id = r.id and s.org_id = r.org_id
       left join requirement_source_code c on c.source_id = r.id and c.org_id = r.org_id
+      left join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id
     where r.org_id = ${tx.orgId} and r.document_id = any(${uuidArray(documentIds)}::uuid[]) and r.kind in ('knowledge', 'code')
       and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and ${isOpen(tx)}
     group by 1`
   return new Map(rows.map((r) => [r.documentId, r.n]))
 }
 
-/** The sources of a document that quote a file whose words changed, the newest change first. */
+/** The sources of a document that quote a file whose words changed, or that was withdrawn, the newest change first. */
 export async function openSourcesOfDocument(tx: OrgTx, documentId: string): Promise<string[]> {
-  if (!fileChangesShown(tx.orgId)) return []
+  if (!fileChangesShown(tx.orgId) && !withdrawalsShown(tx.orgId)) return []
   const rows = await tx.named('specs.source_changes.of_document')<{ id: string }>`
-    select r.id from requirement_sources r join requirement_source_files s on s.source_id = r.id and s.org_id = r.org_id
-    where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and s.state <> 'same'
-    order by s.changed_at desc, r.id desc`
+    select r.id from requirement_sources r join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id left join requirement_source_files s on s.source_id = r.id and s.org_id = r.org_id
+    where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
+      and ((${fileChangesShown(tx.orgId)} and s.state <> 'same') or ${asksOfWithdrawn(tx)})
+    order by coalesce(s.changed_at, f.withdrawn_at) desc, r.id desc`
   return rows.map((r) => r.id)
 }
 
@@ -137,6 +176,11 @@ const openSources = (tx: OrgTx, projectId: string, documentId: string | null) =>
     union all
     select source_id, null::uuid, coalesce(changed_at, checked_at, updated_at) from requirement_source_code
     where org_id = ${tx.orgId} and project_id = ${projectId} and state in ('changed', 'gone', 'wrong') and ${codeChangesShown(tx.orgId)}
+    union all
+    -- in a withdrawn file; one whose words changed before that is there already
+    select r.id, r.file_id, f.withdrawn_at from requirement_sources r join knowledge_files f on f.id = r.file_id and f.org_id = r.org_id
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${asksOfWithdrawn(tx)}
+      and not (${fileChangesShown(tx.orgId)} and exists (select 1 from requirement_source_files s where s.org_id = r.org_id and s.source_id = r.id and s.state <> 'same'))
   ),
   listed as (
     select r.id, r.document_id, o.file_id, d.lock = 'approved' as approved, o.changed_at from open o

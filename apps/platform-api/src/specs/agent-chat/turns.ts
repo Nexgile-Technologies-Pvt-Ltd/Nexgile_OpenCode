@@ -35,6 +35,7 @@
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
 import type { OrgTx } from '@nexgile/db'
+import { checkoutSubmodules } from '../../code-index/submodules.ts'
 import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
@@ -83,6 +84,7 @@ import { turnModelOf } from './models.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
 import { readPlans as readCutoverPlans } from '../cutover/store.ts'
+import { hasPlaces } from '../places/store.ts'
 import { readPlans } from '../parity/sync.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { projectWritingStandard } from '../templates.ts'
@@ -116,7 +118,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.demands' | 'specs.open_points' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.demands' | 'specs.open_points' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.places', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -494,6 +496,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
           }
         })
       messages.push({ role: 'person', text: question.text })
+      const submodules = await checkoutSubmodules(tx, facts.workspaceId, facts.repositoryIds)
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
         // KB-4: the agent dates a decision log's entries and meeting notes with it
@@ -506,6 +509,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(facts.readingNames.length > 0 ? { repositoriesOnDemand: facts.readingNames } : {}),
         ...(facts.readingNames.length > 0 && searchesAllCode(env.flagEnabled, turn.orgId) ? { searchesAllCode: true } : {}),
         ...(facts.unreadNames.length > 0 ? { repositoriesUnread: facts.unreadNames } : {}),
+        // RPO-11: what the runner said of the submodules in these checkouts
+        ...(submodules.length > 0 ? { submodules } : {}),
         knowledgeAvailable: knowledge,
         // TRC-1: the files its suggestions rest on are named with them, where there is a file to name
         ...(knowledge && deps.toolFlag('specs.requirement_sources', { orgId: turn.orgId, userId: turn.userId }) && (await hasReadableKnowledge(tx, turn.userId, project.id)) ? { namedSourcesAvailable: true } : {}),
@@ -518,6 +523,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(tools && deps.toolFlag('specs.parity', { orgId: turn.orgId, userId: turn.userId }) && (await readPlans(tx, project.id)).length > 0 ? { parityAvailable: true } : {}),
         // RPL-5: the same with a plan for a switch-over
         ...(tools && deps.toolFlag('specs.cutover', { orgId: turn.orgId, userId: turn.userId }) && (await readCutoverPlans(tx, project.id)).length > 0 ? { cutoverAvailable: true } : {}),
+        // RPL-7: the project says where its features are live
+        ...(tools && deps.toolFlag('specs.places', { orgId: turn.orgId, userId: turn.userId }) && (await hasPlaces(tx, project.id)) ? { placesAvailable: true } : {}),
       }
       // AGT-2.3: the limits the MCP server holds the turn to, as the prompt states them
       const writeLimits = {

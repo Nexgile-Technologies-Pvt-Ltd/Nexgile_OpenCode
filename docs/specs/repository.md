@@ -311,6 +311,13 @@ downloads only. **On the project's page**, **Export to repository**, **Import fr
 project** do the same for the whole project, and **Download as one file** (under the filters, and on the Product
 and Design pages) saves the page's documents as one Markdown file.
 
+### Repositories inside a repository
+
+A repository can hold others as submodules. Their code is read when the project is connected to them as well: connect each one
+here as you connect any repository (RPO-11). The Design page's **Code coverage** and the **Code index** dialog name each one that is
+not read and why, and an Admin gets **Connect** there, which leads to this setting. A submodule on another Git host, or one whose
+address is not a repository, cannot be read. How links and figures count: [design documents](design-documents.md#links-into-submodules).
+
 ### Folders that are not counted
 
 Copied libraries and generated files someone committed (`vendor`, `third_party`, `dist`, `*.pb.go` …) are not the

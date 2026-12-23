@@ -24,6 +24,9 @@
  * TRC-7: `specs.sources.without` lists the requirements that nobody named a source for, and how many of the project's
  * requirements have one. A source of a criterion is one of its requirement.
  *
+ * TRC-3: a source in a file that was withdrawn (`withdrawn`) is one to check too, until a person says that the place still
+ * holds, names another source instead (`replaces`), or the file comes back.
+ *
  * What a source says is shown only to people who may open what it names, checked at each read: anyone else gets its
  * place, kind and date (`readable: false`), never a name, a quote or an address.
  */
@@ -32,6 +35,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
+import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
 import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
@@ -222,7 +226,9 @@ export const CreateRequirementSourceBody = z.strictObject({
   target: RequirementSourceTarget,
   /** One of the person's own pending suggestions of the document: the source counts once it is accepted. */
   suggestionId: Id.optional(),
-})
+  /** TRC-3: a source of the same place that this one takes the place of: it is removed with the same call. */
+  replaces: Id.optional(),
+}).refine((b) => b.replaces === undefined || b.suggestionId === undefined, { path: ['replaces'], message: 'not with a suggestion' })
 export type CreateRequirementSourceBody = z.infer<typeof CreateRequirementSourceBody>
 
 /** RUL-1: the lines of code a source names. */
@@ -343,6 +349,12 @@ export const RequirementSource = z.strictObject({
   code: RequirementSourceCode.nullable(),
   /** TRC-2: the words it quotes are not in the file any more as they were; null while they are, and for another kind. */
   change: RequirementSourceChange.nullable(),
+  /**
+   * TRC-3: the file was withdrawn: since when, why, and what a person wrote about it (both null when the reader may not open
+   * it). `toCheck`: nobody has said since that the place still holds, and it is time to ask. Null for a file that counts,
+   * and for another kind.
+   */
+  withdrawn: KnowledgeWithdrawnMark.extend({ note: z.string().max(KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS).nullable(), toCheck: z.boolean() }).nullable(),
   confirmed: RequirementSourceConfirmed.nullable(),
   /** REG-4: of an open point: which one, and whether it is an assumption that nobody confirmed or that was wrong. Absent for another kind. */
   point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),
@@ -374,18 +386,21 @@ export type VersionRequirementSources = z.infer<typeof VersionRequirementSources
 
 /** RUL-1.2, TRC-2: "still right": the lines or the passage that stand there now take the place of the old ones. */
 export const ConfirmRequirementSourceBody = z.strictObject({
-  /** The change the person looked at (`code.changedAt`, `change.changedAt`): when it changed again since, it is refused. */
+  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`): when it changed again since, it is refused. */
   changedAt: Timestamp,
   /** Why it is still right, for who reads it later. */
   note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
 })
 export type ConfirmRequirementSourceBody = z.infer<typeof ConfirmRequirementSourceBody>
 
-/** TRC-2: what the reader may do with a source to check. `reopen`: the document is approved, and they may reopen its phase. */
-export const SOURCE_CHECK_ACTIONS = ['confirm', 'suggest', 'reopen', 'remove'] as const
+/**
+ * TRC-2: what the reader may do with a source to check. `replace`: name another source instead (TRC-3); `reopen`: the document is
+ * approved, and they may reopen its phase.
+ */
+export const SOURCE_CHECK_ACTIONS = ['confirm', 'suggest', 'replace', 'reopen', 'remove'] as const
 export type SourceCheckAction = (typeof SOURCE_CHECK_ACTIONS)[number]
 
-/** A source whose file or lines changed, with the document it belongs to. */
+/** A source whose file or lines changed, or whose file was withdrawn, with the document it belongs to. */
 export const SourceToCheck = z.strictObject({
   source: RequirementSource,
   document: z.strictObject({

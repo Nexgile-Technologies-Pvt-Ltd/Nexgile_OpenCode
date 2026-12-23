@@ -1,11 +1,13 @@
 /**
- * REG-3: the sentences under an agent's suggestion that say which of the files it rests on are drafts or replaced. The
+ * REG-3: the sentences under an agent's suggestion that say which of the files it rests on are drafts, replaced, or
+ * withdrawn (TRC-3). The
  * server writes them, so they do not depend on what the agent wrote. The names are those of files the person who asked
  * may read; the sources of a suggestion say them too.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeStateMark } from '@nexgile/platform-client'
 import { cutTo } from '../limits.ts'
+import { withdrawnOf } from '../withdrawals/store.ts'
 import { stateMarksOf } from './read.ts'
 
 /** Files named for one state; the others are counted. */
@@ -22,9 +24,10 @@ const FILE_KINDS: ReadonlyArray<{ mark: KnowledgeStateMark; words: string }> = [
 export type StateNoteKind = 'rests' | 'at_hand'
 const BEGINS: Record<StateNoteKind, string> = { rests: 'Rests on', at_hand: 'Written with' }
 
-export function stateNoteOf(files: ReadonlyArray<{ name: string; mark: KnowledgeStateMark }>, kind: StateNoteKind): string | null {
-  const lines = FILE_KINDS.flatMap(({ mark, words }) => {
-    const names = [...new Set(files.filter((f) => f.mark.state === mark.state && f.mark.likely === mark.likely).map((f) => f.name.replace(/\s+/g, ' ')))]
+export function stateNoteOf(files: ReadonlyArray<{ name: string; mark?: KnowledgeStateMark | undefined; withdrawn?: boolean }>, kind: StateNoteKind): string | null {
+  const kinds = [{ words: 'a withdrawn file', has: (f: (typeof files)[number]) => f.withdrawn === true }, ...FILE_KINDS.map(({ mark, words }) => ({ words, has: (f: (typeof files)[number]) => f.mark?.state === mark.state && f.mark.likely === mark.likely }))]
+  const lines = kinds.flatMap(({ words, has }) => {
+    const names = [...new Set(files.filter(has).map((f) => f.name.replace(/\s+/g, ' ')))]
     if (names.length === 0) return []
     const more = names.length > NAMES ? ` and ${names.length - NAMES} more` : ''
     return [`${BEGINS[kind]} ${words}${kind === 'at_hand' ? ' at hand' : ''}: ${names.slice(0, NAMES).join(', ')}${more}.`]
@@ -32,13 +35,14 @@ export function stateNoteOf(files: ReadonlyArray<{ name: string; mark: Knowledge
   return lines.length > 0 ? lines.join('\n') : null
 }
 
-/** The note about those of the files that are a draft or replaced, or look like it; null when none is. */
+/** The note about those of the files that are withdrawn, a draft or replaced, or look like one of the last two; null when none is. */
 export async function stateNote(tx: OrgTx, fileIds: readonly string[], kind: StateNoteKind): Promise<string | null> {
   const marks = new Map([...(await stateMarksOf(tx, fileIds))].filter(([, mark]) => mark.state !== 'valid'))
-  if (marks.size === 0) return null
+  const withdrawn = await withdrawnOf(tx, fileIds)
+  if (marks.size === 0 && withdrawn.size === 0) return null
   const rows = await tx.named('knowledge.states.note_names')<{ id: string; name: string }>`
-    select id, name from knowledge_files where org_id = ${tx.orgId} and id = any(${`{${[...marks.keys()].join(',')}}`}::uuid[]) order by lower(name), id`
-  return stateNoteOf(rows.map((r) => ({ name: r.name, mark: marks.get(r.id)! })), kind)
+    select id, name from knowledge_files where org_id = ${tx.orgId} and id = any(${`{${[...new Set([...marks.keys(), ...withdrawn.keys()])].join(',')}}`}::uuid[]) order by lower(name), id`
+  return stateNoteOf(rows.map((r) => ({ name: r.name, mark: marks.get(r.id), withdrawn: withdrawn.has(r.id) })), kind)
 }
 
 /** The note a suggestion has with this one at its end, which is never cut. */

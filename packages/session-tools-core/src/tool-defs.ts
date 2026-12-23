@@ -30,6 +30,7 @@ import { handleTeamMessage, handleTeamTasks } from './handlers/agent-teams.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleCodeGraph } from './handlers/code-graph.ts';
 import { handleCodeHistory } from './handlers/code-history.ts';
+import { handleFetchLargeFile } from './handlers/large-files.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
 import { handleBatchStartWorkers } from './handlers/batch-start-workers.ts';
 import { handleRunJourneys } from './handlers/run-journeys.ts';
@@ -294,6 +295,10 @@ export const CodeHistorySchema = z.object({
   from: z.number().describe('The first line, from 1, as the file has it now.'),
   to: z.number().nullable().optional().describe('The last line: at most 200 lines at once. null: only `from`.'),
   repository: codeGraphRepository,
+});
+
+export const FetchLargeFileSchema = z.object({
+  path: z.string().describe('The file whose content you need: its absolute path, or its path from the working folder.'),
 });
 
 export const SecurityScanSchema = z.object({
@@ -1166,6 +1171,7 @@ It covers code only. For text in comments, configuration, documentation or data,
   code_history: `Look up which commits changed some lines of a file, and why: date, commit, what its author wrote about it, and the lines before and after, newest first (at most 20 commits, the newest and the oldest). It follows the lines through renames and into the file they were cut from, passes over commits that only moved or formatted them, and adds the notes in the file's comments. Use it to answer why a rule, a limit or a condition is as it is.
 
 Ask for the few lines of one rule, not a whole file. It says when nobody gave a reason: then say so too, and do not make one up. It never changes anything.`,
+  fetch_large_file: `Fetch the content of a file kept in Git LFS. In the checkout such a file is only a pointer: a few lines that begin with "version https://git-lfs.github.com/spec/v1". A pointer says nothing about the file, so call this when you need what is in it, then read the file at the same path. It works for source and documents up to 50 MB.`,
 
   security_scan: `Run the security scanner (the app's own rules: "Nexgile rules", for secrets, injection, unsafe deserialization, disabled TLS checks, and credential and shell patterns) over the files a diff changes, and return only the findings on the changed lines.
 
@@ -1788,6 +1794,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'nxgraph_impact', description: TOOL_DESCRIPTIONS.nxgraph_impact, inputSchema: CodeGraphImpactSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeGraph('nxgraph_impact') },
   // The history of lines (DBR-3): read-only Git, offered where the host answers it (includeCodeHistory)
   { name: 'code_history', description: TOOL_DESCRIPTIONS.code_history, inputSchema: CodeHistorySchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeHistory },
+  // RPO-11: offered where the host fetches files from Git LFS (includeLargeFiles); it changes nothing but the pointer in the checkout
+  { name: 'fetch_large_file', description: TOOL_DESCRIPTIONS.fetch_large_file, inputSchema: FetchLargeFileSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleFetchLargeFile },
   { name: 'security_scan', description: TOOL_DESCRIPTIONS.security_scan, inputSchema: SecurityScanSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSecurityScan },
   // Rerun saved journeys (BRW-09). Judged like the Bash command `npx playwright test <files>` (see pre-tool-use),
   // so Explore blocks it and Ask asks.
@@ -1932,6 +1940,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   nxgraph_impact: 'always',
   // Still behind includeCodeHistory
   code_history: 'always',
+  fetch_large_file: 'always',
   // /batch's workers (MSH-09, as Claude Code's /batch)
   batch_start_workers: 'always',
   // Rerun the journeys a web app's checks are saved as (BRW-09)
@@ -2069,6 +2078,8 @@ export interface SessionToolFilterOptions {
   includeCodeGraph?: boolean;
   /** Include `code_history` (DBR-3). Defaults to FALSE: offered only where the host answers it (the cloud's runner). */
   includeCodeHistory?: boolean;
+  /** Include `fetch_large_file`. Defaults to FALSE: offered only where the host fetches files kept in Git LFS (the cloud runner). */
+  includeLargeFiles?: boolean;
   /** Include `computer_use` (the "Computer use" setting). Defaults to FALSE: off unless the user turned it on. */
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
@@ -2144,6 +2155,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
   const includeOffice = options?.includeOffice ?? false;
   const includeComputerUse = options?.includeComputerUse ?? false;
   const includeCodeGraph = options?.includeCodeGraph ?? false;
+  const includeLargeFiles = options?.includeLargeFiles ?? false;
   const coding = options?.profile === 'coding';
 
   return SESSION_TOOL_DEFS.filter(def => {
@@ -2166,6 +2178,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeCodeHistory && def.name === 'code_history') {
+      return false;
+    }
+    if (!includeLargeFiles && def.name === 'fetch_large_file') {
       return false;
     }
     if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {

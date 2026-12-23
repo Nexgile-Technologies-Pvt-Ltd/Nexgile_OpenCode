@@ -82,6 +82,8 @@
  * RPL-1 adds the read tool `list_parity` (coding agents have it too): what an old system did and what people decided about it,
  * and the chat's `read_parity_folder` (the next features of the old system with their rules) and `propose_parity` (what
  * stands for them now, which pairs nothing until a person accepts it), chat-only.
+ * RPL-7 adds the read tool `list_live_features` (coding agents have it too): what somebody in one place can do today, with the
+ * rules of the system that counts there. No tool sets a state.
  * RPL-5 adds the chat's `propose_cutover` (the steps of a switch-over, which wait on its page for a person), chat-only.
  * SCP-1 adds the chat's `read_demand_section` (the next section of a tender nobody read), `propose_demands` (what it
  * asks for), `list_demands` (the demands that count) and `propose_demand_links` (the requirement that answers one), all
@@ -119,6 +121,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_terms',
   'list_quality_questions',
   'list_parity',
+  'list_live_features',
   'list_tracker_items',
   'read_parity_folder',
   'list_repository_templates',

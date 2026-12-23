@@ -145,7 +145,7 @@ describe('files that another one replaces (REG-2)', () => {
 
   test('an agent gets the files that count alone, and hears how many were left out', async () => {
     const asked = await w.t.db.withOrg(c.orgA.id, (tx) => createPgKnowledgeRetriever().searchCounting(tx, { viewerId: owner, query: 'wombat ledger', match: 'any', limit: 20 }), { userId: owner })
-    expect(asked.leftOut).toBe(1)
+    expect(asked.leftOut).toEqual({ replaced: 1, withdrawn: 0 })
     expect(asked.hits[0]!.name).toBe('terms-2.md')
     expect(asked.hits).toHaveLength(20)
     expect(asked.hits.map((h) => h.name)).not.toContain('terms-1.md')

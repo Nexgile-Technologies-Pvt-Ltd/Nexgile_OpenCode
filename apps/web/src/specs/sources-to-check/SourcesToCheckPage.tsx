@@ -1,14 +1,16 @@
 /**
  * The sources to check of a project, `/o/:orgSlug/specs/:projectKey/sources-to-check` (TRC-2): the places of its
  * documents whose file or lines of code changed since somebody last looked, approved documents first. Each entry has the
- * words as they were and as they are, side by side; one whose file the reader may not open says so, and who can.
+ * words as they were and as they are, side by side; one whose file the reader may not open says so, and who can. One whose
+ * file was withdrawn (TRC-3) asks whether the place still holds, above the words it quotes.
  *
  * What a person may do comes with each entry (the server decides again when they do it):
  *
- * - **Still right**, with a note if they like: the words of today become the source;
+ * - **Still right**, with a note if they like: the words of today become the source, those of a withdrawn file stay it;
+ * - **Choose another source** for the place of one that was withdrawn;
  * - **Ask the agent for a change** opens the agent drawer on a new chat with the request filled in; nothing is sent;
  * - **Reopen and change** for an approved phase: the reopen dialog of the spec page, then the document at the place;
- * - **Remove the source** where nothing stands in its place any more.
+ * - **Remove the source** where nothing stands in its place any more, or its file was withdrawn.
  *
  * When somebody else was first, the page says who. The list is read again when a source of the project changes.
  * `?document=<id>` lists one document's sources (the workflow bar's link).
@@ -39,13 +41,18 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { isDocumentId, sourcesToCheckPath } from '../paths'
 import { CodeLines } from '../sources/CodeLines'
-import { changedAtOf, SOURCE_KIND_KEYS, sourceProblem } from '../sources/model'
+import { ADD_KINDS } from '../sources/add-source'
+import { AddSourceDialog } from '../sources/AddSourceDialog'
+import { changedAtOf, placeOfSource, SOURCE_KIND_KEYS, sourceProblem } from '../sources/model'
 import { PassageChange } from '../sources/PassageChange'
+import { SourceWithdrawn } from '../sources/SourceWithdrawn'
 import type { SpecsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import { actionsOf, confirmedWords, countWords, placeOfItem, without, type Words } from './model'
+import { actionsOf, confirmedWords, countWords, isWithdrawn, placeOfItem, without, type Words } from './model'
 
 const L = REQUIREMENT_SOURCE_LIMITS
+/** A comment is named in its document, where they are listed. */
+const REPLACE_KINDS = ADD_KINDS.filter((kind) => kind !== 'comment')
 
 export interface Place {
   orgSlug: string
@@ -56,6 +63,7 @@ export type CheckList = { status: 'loading' } | { status: 'error'; error: unknow
 
 const ACTION_KEYS: Record<SourceCheckAction, string> = {
   confirm: 'specs.sources.code.stillRight',
+  replace: 'specs.sources.replace.action',
   suggest: 'specs.sourcesToCheck.actions.ask',
   reopen: 'specs.sourcesToCheck.actions.reopen',
   remove: 'specs.sourcesToCheck.actions.remove',
@@ -77,6 +85,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
   const where = placeOfItem(item, at, t)
   const title = `${where.document}, ${where.place}`
   const changedAt = source.change?.changedAt ?? source.code?.changedAt
+  const { withdrawn } = source
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-check-source={source.id} data-check-approved={document.approved} data-check-readable={source.readable}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -97,16 +106,23 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
           <p className="min-w-0 text-foreground/70 wrap-anywhere">
             {t(SOURCE_KIND_KEYS[source.kind])}: <span dir="auto" className={source.code ? 'font-mono' : 'font-medium'}>{source.name}</span>
           </p>
+          {withdrawn && <SourceWithdrawn withdrawn={withdrawn} />}
           {source.change ? <PassageChange change={source.change} version={source.fileVersion} /> : source.code ? <CodeLines code={source.code} onStillRight={null} busy={false} /> : null}
+          {withdrawn && source.quote && !source.change?.was && (
+            <blockquote className="max-h-60 min-w-0 overflow-auto rounded-sm border-l-2 border-border bg-foreground/5 px-2 py-1 whitespace-pre-wrap wrap-anywhere" dir="auto" data-check-quote="">
+              {source.quote}
+            </blockquote>
+          )}
         </div>
       ) : (
         <p data-check-hidden="">
-          {t('specs.sourcesToCheck.hidden')} {item.openers.length > 0 ? t('specs.sourcesToCheck.openers', { count: item.openers.length, names: item.openers.join(', ') }) : t('specs.sourcesToCheck.noOpeners')}
+          {t(isWithdrawn(item) ? 'specs.sourcesToCheck.hiddenWithdrawn' : 'specs.sourcesToCheck.hidden')} {item.openers.length > 0 ? t('specs.sourcesToCheck.openers', { count: item.openers.length, names: item.openers.join(', ') }) : t('specs.sourcesToCheck.noOpeners')}
         </p>
       )}
       <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-foreground/70">
         {document.ownerName && <span className="min-w-0 wrap-anywhere" data-check-owner="">{t('specs.sourcesToCheck.owner', { name: document.ownerName })}</span>}
         {changedAt && !source.readable && <span>{t('specs.sourcesToCheck.changedOn', { date: formatDate(changedAt) })}</span>}
+        {withdrawn && !source.readable && <span>{t('specs.knowledge.withdrawn.badge', { date: formatDate(withdrawn.at) })}</span>}
       </p>
       {actionsOf(item, agent).length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -154,7 +170,7 @@ export function CheckSection({ list, ...row }: { list: CheckList; onMore(): void
 }
 
 /** "Still right", with the note a person may add. */
-export function StillRightDialog({ title, busy, problem, onClose, onConfirm, Frame = SettingsDialog }: { title: string; busy: boolean; problem: SpecsProblem | null; onClose(): void; onConfirm(note: string): void; Frame?: typeof SettingsDialog }) {
+export function StillRightDialog({ title, withdrawn = false, busy, problem, onClose, onConfirm, Frame = SettingsDialog }: { title: string; withdrawn?: boolean; busy: boolean; problem: SpecsProblem | null; onClose(): void; onConfirm(note: string): void; Frame?: typeof SettingsDialog }) {
   const { t } = useTranslation()
   const id = useId()
   const [note, setNote] = useState('')
@@ -167,7 +183,7 @@ export function StillRightDialog({ title, busy, problem, onClose, onConfirm, Fra
       description={
         <>
           <p className="wrap-anywhere">{title}</p>
-          <p>{t('specs.sourcesToCheck.confirm.text')}</p>
+          <p>{t(withdrawn ? 'specs.sourcesToCheck.confirm.textWithdrawn' : 'specs.sourcesToCheck.confirm.text')}</p>
         </>
       }
       busy={busy}
@@ -205,7 +221,7 @@ export function StillRightDialog({ title, busy, problem, onClose, onConfirm, Fra
 }
 
 type Open =
-  | { action: 'confirm' | 'remove'; item: SourceToCheck }
+  | { action: 'confirm' | 'replace' | 'remove'; item: SourceToCheck }
   | { action: 'reopen'; item: SourceToCheck; step: StepView; steps: readonly StepView[] }
   | null
 
@@ -298,7 +314,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       const answer = await client.call('specs.sources.confirm', { params: { orgId: org.orgId, documentId: item.document.id, sourceId: item.source.id }, body: { changedAt, ...(note ? { note } : {}) } })
       close()
       drop(item.source.id)
-      say(confirmedWords(answer, me, placeOfItem(item, at, t).place))
+      say(confirmedWords(answer, me, placeOfItem(item, at, t).place, isWithdrawn(item)))
     } catch (error) {
       const refused = sourceProblem(error)
       // somebody took the source away: the entry is gone, and the page says who did it
@@ -337,13 +353,13 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
 
   function act(action: SourceCheckAction, item: SourceToCheck, from: HTMLElement) {
     setProblem(null)
-    if (action === 'confirm' || action === 'remove') setOpen({ action, item })
+    if (action === 'confirm' || action === 'replace' || action === 'remove') setOpen({ action, item })
     else if (action === 'reopen') void askToReopen(item)
     else {
       const { document: name, place } = placeOfItem(item, at, t)
       const ref = { kind: 'document' as const, id: item.document.id }
       const label = documentLabel({ title: item.document.title, specTitle: item.document.specTitle })
-      void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t('specs.sourcesToCheck.request', { place, document: name }), source: null, reference: { key: referenceKey(ref), ref, kind: 'document', label }, from })
+      void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t(isWithdrawn(item) ? 'specs.sourcesToCheck.requestWithdrawn' : 'specs.sourcesToCheck.request', { place, document: name }), source: null, reference: { key: referenceKey(ref), ref, kind: 'document', label }, from })
     }
   }
 
@@ -366,7 +382,26 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
         {!open && <SpecsProblemNotice problem={problem} />}
         <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} />
       </section>
-      {open?.action === 'confirm' && <StillRightDialog title={`${title!.document}, ${title!.place}`} busy={busy} problem={problem} onClose={close} onConfirm={(note) => void confirm(open.item, note)} />}
+      {open?.action === 'confirm' && <StillRightDialog title={`${title!.document}, ${title!.place}`} withdrawn={isWithdrawn(open.item)} busy={busy} problem={problem} onClose={close} onConfirm={(note) => void confirm(open.item, note)} />}
+      {open?.action === 'replace' && (
+        <AddSourceDialog
+          client={client}
+          orgId={org.orgId}
+          projectId={project.id}
+          documentId={open.item.document.id}
+          kinds={REPLACE_KINDS}
+          places={[placeOfSource(open.item.source)]}
+          place={open.item.source.anchor}
+          comments={[]}
+          instead={{ id: open.item.source.id, name: open.item.source.name ?? title!.place }}
+          onAdded={() => {
+            close()
+            drop(open.item.source.id)
+            say({ key: 'specs.sources.replace.done', values: { place: title!.place } })
+          }}
+          onClose={close}
+        />
+      )}
       {open?.action === 'reopen' && (
         <ReopenDialog
           target={{ client, orgId: org.orgId, specId: open.item.document.specId! }}

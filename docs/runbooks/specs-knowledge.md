@@ -323,6 +323,25 @@ search text go in that transaction, with the words quoted from it. The texts of 
 - **Deleting takes long on a large organisation**: the look reads every text of the organisation once for as many removed files as
   have 6 MB of text together, and a run ends after a while and queues the next one.
 
+## Withdrawn files
+
+TRC-3. `source_state` is `withdrawn`, since `withdrawn_at` and with `withdrawn_reason`, for a file whose original is gone, or that a person
+marked (`withdrawn_by`, `withdrawn_note`; such a file has no `source_id`). The end of a sync asks the source for the reason
+(`whyGone` of the connector) of 200 files at most and for 20 seconds. The job `knowledge.source_changed` tells people within 15 seconds and
+sets `withdrawn_told_at`; after `no_access` it waits for 7 days. A file that is back keeps its `withdrawn_*` columns until that job closed
+what was asked.
+
+- **A file is said to be withdrawn whose original is there**: `select source_state, withdrawn_at, withdrawn_reason, withdrawn_told_at, source_url from knowledge_files
+  where id = '<id>'`, as the organisation. `out_of_scope`: the folders, labels or dates chosen for the source leave it out. `no_access`: the account
+  of the connection may not open it; somebody gives the right back at the source, and the next sync does the rest. Never set the
+  columns by hand: the next full sync says it again.
+- **No reason is shown**: the source did not answer in time, or it is a script's, which cannot say why. The file is withdrawn all the same.
+- **Nobody was told**: `withdrawn_told_at` is null while it waits. Look at the job as in [the section above](#sources-of-a-changed-file);
+  `knowledge.withdrawals_failed` in the log names the organisation, and the next run tries again.
+- **An agent quotes an old rule as if it held**: `withdrawn_at` of that file must be set. The tools leave withdrawn files out unless they are asked for
+  them (`includeWithdrawn`), and then each answer names the date.
+- **Turn it off**: `specs.knowledge_withdrawals` ([kill-switches.md](kill-switches.md#specsknowledge_withdrawals)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),

@@ -420,6 +420,12 @@ export interface SessionToolContext {
   codeHistory?(args: Record<string, unknown>): Promise<string>;
 
   /**
+   * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
+   * model, also when the file is not fetched. Injected by backend (SessionManager).
+   */
+  fetchLargeFile?(path: string): Promise<string>;
+
+  /**
    * `batch_start_workers` (MSH-09): start one worker session per unit of an approved `/batch` plan,
    * each in its own git worktree, and report each one's end to this chat. Injected by SessionManager.
    */

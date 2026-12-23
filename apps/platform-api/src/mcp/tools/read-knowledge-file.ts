@@ -9,7 +9,8 @@
  * file whose reading left something out says so (`readingNotes`), on its first page's text too. SRC-1: a file with a
  * source answers the source's name, the original's address and state (`sourceName`, `sourceUrl`, `sourceState`), on its
  * first page's text too. REG-2: a file that another one replaces says which one counts (`replacedBy`), on its first
- * page's text too.
+ * page's text too. TRC-3: a withdrawn file says since when and why it does not count (`withdrawn`), on its first page's
+ * text too.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine, knowledgeStateLine } from '@nexgile/spec-model'

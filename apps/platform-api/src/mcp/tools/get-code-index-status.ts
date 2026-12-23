@@ -21,12 +21,16 @@
  * RPO-6: a large repository can be indexed in part (`truncated`): `filesTotal` says of how many files, and `areas` which
  * folders come first. It is ready all the same; the text says what a search does not find.
  *
+ * RPO-11: `submodules` names the submodules of the checkout and says of each why it is not read, when it is not: a client
+ * must not take such an empty folder for an empty part of the system.
+ *
  * Needs `specs:read` and a role on the project (`specs.project.view`: Viewers and above, as `get_code_coverage`); a
  * project the person cannot see, or another organisation's, is not found. Repository names come from the provider:
  * the text answer gives them as code spans, and the description tells the client to treat them as data. Nothing is logged beyond the call's own record.
  */
 import type { AgentReads, SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { submodulesText } from '@nexgile/shared/codebase-index/submodule-text'
 import { CODE_READING_ERROR_MESSAGES } from '@nexgile/shared/protocol'
 import { codeIndexEnvOf } from '../../code-index/env.ts'
 import { freshReadingRows, openingStep, readingRows, type KeptReading } from '../../code-index/reading.ts'
@@ -62,6 +66,7 @@ export interface CodeIndexStatusRepository {
   truncated: boolean
   areas: KeptStatus['areas']
   leftOut: KeptStatus['leftOut']
+  submodules?: KeptStatus['submodules']
   commit: string | null
   pendingPushes: number
   lastError: { code: string; message: string } | null
@@ -83,6 +88,7 @@ export function repositoryStatus(repo: Omit<Connected, 'agentReads'>, row: Index
     truncated: s?.truncated ?? false,
     areas: s?.areas ?? [],
     leftOut: s?.leftOut ?? null,
+    ...(s && s.submodules.length > 0 ? { submodules: s.submodules } : {}),
     commit: row?.commit ?? null,
     pendingPushes: row?.pendingCommit ? Math.max(1, row.pendingPushes) : 0,
     lastError: s?.lastError ? { code: s.lastError.code, message: s.lastError.message } : null,
@@ -138,7 +144,7 @@ function repositoryLine(r: CodeIndexStatusRepository): string {
   const pending = r.pendingPushes > 0 ? ` ${r.pendingPushes} push${r.pendingPushes === 1 ? '' : 'es'} since then wait for the agent workspace to start.` : ''
   switch (r.state) {
     case 'ready':
-      return `- ${name}: ready, ${r.truncated ? indexedFiles(part(r)) : files(r.filesIndexed)} indexed${r.commit ? ` at ${r.commit.slice(0, 7)}` : ''}.${r.truncated ? ` ${indexedPartText(part(r))}` : ''}${sentence(leftOutText(r.leftOut, 'indexed'))}${pending}`
+      return `- ${name}: ready, ${r.truncated ? indexedFiles(part(r)) : files(r.filesIndexed)} indexed${r.commit ? ` at ${r.commit.slice(0, 7)}` : ''}.${r.truncated ? ` ${indexedPartText(part(r))}` : ''}${sentence(leftOutText(r.leftOut, 'indexed'))}${sentence(submodulesText(r.submodules ?? [], codeSpan))}${pending}`
     case 'indexing':
       return `- ${name}: still indexing${r.filesIndexed > 0 ? ` (${files(r.filesIndexed)} so far)` : ''}.`
     case 'error':

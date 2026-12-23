@@ -303,6 +303,29 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     }
   })
 
+  test('TRC-3: why a page is gone: archived, in the trash, closed to us or deleted for good, or without the label; one that is restored counts again', async () => {
+    const space = newSpace(kind)
+    const label = `rules-${n}`
+    const pages = Object.fromEntries(['Archived', 'Closed', 'Deleted', 'Kept', 'Trashed', 'Unlabelled'].map((title) => [title, space.addPage({ title, labels: [label] })])) as Record<string, string>
+    const source = await sourceOf(kind, space, { label: { name: label } })
+    expect(await sync(source.id)).toMatchObject({ listed: 6, added: 6 })
+    const why = async () =>
+      ((await w.t.admin`select name::text, source_state as state, withdrawn_reason as reason from knowledge_files where source_id = ${source.id} and status <> 'deleted' order by name`) as Array<{ name: string; state: string; reason: string | null }>).map((f) => `${f.name.replace('.html', '')}: ${f.reason ?? f.state}`)
+    wiki.status(pages.Archived!, 'archived')
+    wiki.status(pages.Trashed!, 'trashed')
+    wiki.remove(pages.Deleted!)
+    wiki.restrict(pages.Closed!, [{ person: wiki.person('Somebody else', 'else@fabrikam.test') }])
+    wiki.label(pages.Unlabelled!, label, false)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', listed: 1, withdrawn: 5 })
+    // Confluence says the same of a page that is closed and of one that is not there: so we say what is true of both
+    expect(await why()).toEqual(['Archived: archived', 'Closed: no_access', 'Deleted: no_access', 'Kept: current', 'Trashed: deleted', 'Unlabelled: out_of_scope'])
+    wiki.status(pages.Archived!, 'current')
+    wiki.status(pages.Trashed!, 'current')
+    wiki.restrict(pages.Closed!, null)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', listed: 4, added: 0, withdrawn: 0 })
+    expect(await why()).toEqual(['Archived: current', 'Closed: current', 'Deleted: no_access', 'Kept: current', 'Trashed: current', 'Unlabelled: out_of_scope'])
+  })
+
   test('one page with everything below it: its folders start with it; a page that leaves the tree is withdrawn', async () => {
     const space = newSpace(kind)
     const home = space.addPage({ title: 'Home' })

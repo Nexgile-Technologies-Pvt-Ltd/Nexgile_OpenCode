@@ -70,6 +70,7 @@ import {
   OAUTH_RESOURCE_PATHS,
   OAUTH_SCOPES,
   ORG_ROLES,
+  RECOVERY_CHANGES,
   RELEASE_KINDS,
   PAST_VERSION_ORIGINS,
   TRACKER_GROUPINGS,
@@ -108,6 +109,7 @@ import {
   CUTOVER_ENTRIES,
   CUTOVER_OUTCOMES,
   CUTOVER_RUN_KINDS,
+  PLACE_CHANGES,
   TRANSITION_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
@@ -125,6 +127,7 @@ import {
   WORK_ITEM_TABLE_COLUMNS,
   WORKSPACE_STATES,
   KNOWLEDGE_LOCKED_REASONS,
+  KNOWLEDGE_REASONS_BY_HAND,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -1394,6 +1397,18 @@ export const AUDIT_ACTIONS = {
     description: 'The transition steps of a parity plan were changed: a step or a kind of record added, changed or deleted, what a step says about features and records, or a spec made from its rules for copying. `steps`: with a moved date also the later steps that moved. The entry holds no name and no rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'set', features: 12, records: 0 },
   },
+  'specs.places.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(PLACE_CHANGES), places: Count.optional(), features: Count.optional(), cells: Count.optional() }),
+    description: 'The places of a project (its countries, customers or sites) or the state of its features in them were changed, or a change was taken back. The entry holds no name of a place or a feature.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'set', features: 5, places: 10, cells: 50 },
+  },
+  'specs.places.exported': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, names: z.boolean(), places: Count, features: Count }),
+    description: 'Where the features of a project are live was exported as CSV. `names`: with the names of the places, which can be those of customers.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', names: false, places: 11, features: 60 },
+  },
   'specs.cutover.changed': {
     targetType: 'cutover_plan',
     details: z.strictObject({ project_id: Uuid, change: z.enum(CUTOVER_CHANGES), steps: Count.optional() }),
@@ -1417,6 +1432,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, run_id: Uuid, kind: z.enum(CUTOVER_RUN_KINDS), outcome: z.enum(CUTOVER_OUTCOMES), entries: Count, late_minutes: z.number().int().optional() }),
     description: 'A run of a switch-over ended: every step was over, everything was taken back, or somebody stopped it. From then on its record cannot be changed. `late_minutes`: behind the plan; less than none: ahead of it.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', run_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'real', outcome: 'done', entries: 96, late_minutes: 18 },
+  },
+  'specs.recovery_run.changed': {
+    targetType: 'recovery_run',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(RECOVERY_CHANGES), areas: Count.optional(), files: Count.optional(), budget_usd: z.number().min(0).optional() }),
+    description: 'A long recovery run was planned, started, paused, continued or ended, what it may cost was set, or an area of its plan was changed, by the person of the entry or by the service. `areas` and `files`: those the change was about. The entry holds no path, no name and no reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'started', areas: 40, budget_usd: 60 },
   },
   'specs.parity.exported': {
     targetType: 'parity_plan',
@@ -1895,6 +1916,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
     description: 'A knowledge file has other words where a document quotes it (TRC-2): once for the document and the new text, with how many of its sources are to be looked at; the target is the first of them.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 2 },
+  },
+
+  'specs.source.withdrawn': {
+    targetType: 'requirement_source',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
+    description: 'Knowledge files were withdrawn that a document quotes (TRC-3): with how many of its sources are to be looked at; the target is the first of them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 3 },
+  },
+  'specs.source.returned': {
+    targetType: 'requirement_source',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, count: Count }),
+    description: 'Withdrawn knowledge files that a document quotes count again (TRC-3): with how many of its sources nobody had looked at, and need not any more; the target is the first of them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', count: 3 },
   },
 
   // REG-1: the open points of a project (ids, the point's key, codes and counts; never its title, a decision or a quote).
@@ -3704,6 +3738,13 @@ export const AUDIT_ACTIONS = {
     description:
       'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
+  },
+  'specs.knowledge.withdrawal_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), withdrawn: z.boolean(), reason: z.enum(KNOWLEDGE_REASONS_BY_HAND).nullable(), version: Count }),
+    description:
+      'A person said that a knowledge file without a source does not count any more and why, or that it counts again (TRC-3). What they wrote about it is not recorded. What a source withdraws is in `specs.knowledge.source_synced` and `specs.knowledge.source_checked`, as counts.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', withdrawn: true, reason: 'no_longer_applies', version: 2 },
   },
   'specs.knowledge.file_moved': {
     targetType: 'knowledge_file',

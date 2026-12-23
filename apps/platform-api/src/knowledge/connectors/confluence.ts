@@ -29,7 +29,7 @@ import { linkedPages, storageDocument, withPageAddresses, type LinkedPage } from
 import { PAGE_STATE } from '../connections/check.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { listOf, momentOf, openSourceConnection, recordOf, textOf, type Json, type SourceConnection } from './connection-reader.ts'
-import { ConnectorError, type CallOptions, type KnowledgeConnector, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type SyncedSource } from './connector.ts'
+import { ConnectorError, type CallOptions, type KnowledgeConnector, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type SyncedSource, type WentAway } from './connector.ts'
 import { chooseNodes, chosenAmong, chosenNodes, chosenPages, dropOldAttachments, knownNodes, labelNodes, nodeOf, pageAddresses, storeNodes, type ChosenNode, type NodeChoice, type SourceNode } from './source-nodes.ts'
 import { confluenceVersions } from './versions.ts'
 
@@ -91,6 +91,8 @@ interface Product {
   file(id: string, pageId: string, version: string | null): Promise<SourceFile>
   /** The address of a page of another space, when the account may read it. */
   addressOf(spaceKey: string, title: string): Promise<string | null>
+  /** TRC-3: the status of a page or an attached file, also of one that is not current; null when it is not there, or closed to us. */
+  statusOf(id: string, kind: 'page' | 'file'): Promise<string | null>
 }
 type Get = (path: string) => Promise<Json | null>
 
@@ -230,6 +232,9 @@ function confluenceCloud(connection: SourceConnection, settings: ConfluenceSetti
       const [page] = listOf(recordOf(await get(`/api/v2/pages?space-id=${encodeURIComponent(id)}&title=${encodeURIComponent(title)}&status=current&limit=1`)).results)
       return addressOf(base, recordOf(page?._links).webui)
     },
+    // which statuses a page is answered with is not documented where none is asked for; a file has no such question
+    statusOf: async (id, kind) =>
+      textOf((await get(kind === 'page' ? `/api/v2/pages/${encodeURIComponent(id)}?status=current&status=archived&status=trashed&status=deleted` : `/api/v2/attachments/${encodeURIComponent(id)}`))?.status),
   }
 }
 
@@ -326,6 +331,7 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
       const [page] = listOf(recordOf(await get(`/rest/api/content?type=page&status=current&limit=1&spaceKey=${encodeURIComponent(spaceKey)}&title=${encodeURIComponent(title)}`)).results)
       return addressOf(base, recordOf(page?._links).webui)
     },
+    statusOf: async (id) => textOf((await get(`/rest/api/content/${encodeURIComponent(id)}?status=any`))?.status),
   }
 }
 
@@ -349,6 +355,9 @@ function itemOf(node: ChosenNode): SourceItem {
   const file = attachedFile(node.name, node.mediaType)
   return { ...common, name: `${node.page.name} - ${file.name}`, contentType: file.contentType, sizeBytes: node.sizeBytes, attachedTo: node.page.id }
 }
+
+/** What a page's status says of one that is not among the current pages that were chosen. */
+const WENT_AWAY: Record<string, WentAway> = { archived: 'archived', trashed: 'deleted', deleted: 'deleted', current: 'out_of_scope' }
 
 const choiceOf = (settings: ConfluenceSettings): NodeChoice => (settings.page ? { of: 'page', id: settings.page.id } : settings.label ? { of: 'label' } : { of: 'all' })
 
@@ -435,6 +444,21 @@ class ConfluenceReader implements SourceReader {
     if (!page) throw new ConnectorError('not_found')
     const storage = withPageAddresses(page.storage, await this.addresses(linkedPages(page.storage), product))
     return { body: new Blob([storageDocument(page.title, storage)]).stream(), version: page.version, modifiedAt: page.modifiedAt, ...(page.stateWords ? { stateWords: page.stateWords } : {}) }
+  }
+
+  /**
+   * TRC-3. Confluence answers a page in the trash and an archived one, each with its status. It says the same of a page that
+   * is closed to us as of one that was deleted for good, which is `no_access` here: it does not say that it was deleted.
+   * An attached file went with its page, or was taken off it.
+   */
+  async whyGone({ externalId, attachedTo }: { externalId: string; attachedTo: string | null }, opts: CallOptions): Promise<WentAway | null> {
+    const product = this.product(opts)
+    const became = (status: string | null): WentAway | null => (status === null ? 'no_access' : (WENT_AWAY[status] ?? null))
+    if (attachedTo === null) return became(await product.statusOf(externalId, /^att/.test(externalId) ? 'file' : 'page'))
+    const page = became(await product.statusOf(attachedTo, 'page'))
+    if (page !== 'out_of_scope') return page
+    const file = became(await product.statusOf(externalId, 'file'))
+    return file === 'no_access' ? 'deleted' : file
   }
 
   /** The address of each linked page that is known: this space's from the listing, another one's by asking. */

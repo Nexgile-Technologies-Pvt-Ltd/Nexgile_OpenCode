@@ -17,6 +17,7 @@
     "./domain": "./src/domain/index.ts",
     "./services": "./src/services/index.ts",
     "./services/chat-context": "./src/services/chat-context/index.ts",
+    "./services/coding-repos/large-files": "./src/services/coding-repos/large-files.ts",
     "./services/code-index": "./src/services/code-index/index.ts",
     "./services/code-graph": "./src/services/code-graph/index.ts",
     "./services/code-history": "./src/services/code-history/index.ts",

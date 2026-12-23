@@ -28,6 +28,9 @@ changed the same record.
 **A step** has a name, a planned day and the real one, what must hold before it begins and before it is over, and the **way
 back**. The last step with a real day is **today**.
 
+When the project says [where its features are live](places.md), a step can be **only for** some of its countries, customers or
+sites. Once such a step is over, the page of the places proposes the new states (RPL-7).
+
 ## What does not fit together
 
 The page lists it above the table, and marks the cells:

@@ -27,6 +27,11 @@ describe('the changed files no document covers', () => {
     expect(isCovered('README.md', t)).toBe(false)
   })
 
+  test('RPO-11: a link to a whole submodule covers every file of its repository; no link covers none', () => {
+    expect(uncoveredFilesOf(changed('src/a.ts', 'b.ts'), links(['']), false).total).toBe(0)
+    expect(uncoveredFilesOf(changed('src/a.ts', 'b.ts'), links([]), false).total).toBe(2)
+  })
+
   test('code files only, each once, by name; removed files and the project documents are left out', () => {
     const out = uncoveredFilesOf(
       [

@@ -141,6 +141,15 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'specs.document.read.',
   },
   {
+    route: 'specs.places.export',
+    bound: 'exports',
+    reason:
+      'RPL-7\'s CSV of the places of one project (a row for each feature, a column for each place, the state in each cell), ' +
+      'not OPS-07\'s data export: what the page shows the person already, with the names of the places only when they ask for ' +
+      'them and have a role on the project, at most 300 places, built in one short transaction and audited ' +
+      '(specs.places.exported). 10 a minute per person; specs.document.read.',
+  },
+  {
     route: 'specs.collab.socket',
     bound: 'public',
     reason:

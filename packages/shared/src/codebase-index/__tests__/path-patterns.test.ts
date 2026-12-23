@@ -117,6 +117,29 @@ describe('the patterns match what Git matches', () => {
     expect(wrong).toEqual([])
     expect(set).toBeGreaterThan(200)
   })
+
+  test('RPO-11: an attribute with one value (`filter=lfs`): on where Git has that value, whatever other value or word stood before', () => {
+    const files = [
+      '*.go filter=lfs diff=lfs merge=lfs -text\n',
+      '*.go filter=lfs\nmain.go -filter\n',
+      '*.go filter=lfs\nmain.go !filter\n',
+      '*.go filter=lfs\nvendor/** filter=other\nvendor/x/** filter=lfs\n',
+      '*.go filter\n*.md filter=lfs2\n*.ts xfilter=lfs\n',
+      '*.go filter=other filter=lfs\n*.md filter=lfs filter=other\n',
+    ]
+    let on = 0
+    for (const text of files) {
+      writeFileSync(join(dir, '.gitattributes'), text)
+      const out = git(['check-attr', '-z', '--stdin', 'filter'], paths.join('\0')).split('\0')
+      const theirs = paths.filter((_, i) => out[i * 3 + 2] === 'lfs')
+      const lines = parseAttributeLines(text, ['filter=lfs'])
+      const ours = paths.filter(path => lines.reduce<boolean | null>((state, line) => (pathMatches(line.pattern, path.split('/'), 0, false) ? (line.states['filter=lfs'] ?? null) : state), null) === true)
+      on += theirs.length
+      expect([text, ours]).toEqual([text, theirs])
+    }
+    expect(on).toBeGreaterThan(20)
+    rmSync(join(dir, '.gitattributes'))
+  })
 })
 
 describe('what is not a pattern', () => {

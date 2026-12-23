@@ -28,25 +28,35 @@
  *   cloned and fetched here too (`checkoutReading`), outside the syncs; while they are open (`setReading`) they count as
  *   connected.
  *
+ * - RPO-11: after each clone and fetch, and in each thread's worktree, the submodules whose repositories are connected are
+ *   checked out at their pinned commits (`submodules.ts`); the others are named with the reason (`ConnectedCheckout.submodules`).
+ *
  * Each clone or fetch is one `github.checkout` line (repository, action, result, code, seconds).
  */
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import type { CodePage } from '@nexgile/platform-client'
+import type { Submodule } from '@nexgile/shared/codebase-index/git-pointers'
 import type { RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import type { CloudRepositoryErrorCode, CloudRepositoryStatus, CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import { isInside } from '../config.ts'
+import { putPointersBack } from '@nexgile/server-core/services/coding-repos/large-files'
 import { logEvent, redact } from '../log.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { NOT_CONNECTED_MESSAGE } from './credential-socket.ts'
 import { credentialHelperValue } from './gitconfig.ts'
-import { GitHubAccessError, type GitHubAccess } from './token-broker.ts'
+import type { RepositoryAt } from './large-files.ts'
+import { moduleName, MODULES_FOLDER, Submodules, type SubmoduleGitRun } from './submodules.ts'
+import { GitHubAccessError, tokenForRepository, type GitHubAccess } from './token-broker.ts'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 import { devGitLabCaArgs, type DevGitLabCa } from '../gitlab/dev-ca.ts'
 
 export const DEFAULT_CLONE_TIMEOUT_MS = 10 * 60 * 1000
 export const CLONE_CONCURRENCY = 2
+/** What is kept of a short answer of Git. */
+const STDOUT_MAX_CHARS = 256 * 1024
 /** How often a clone opened on demand asks if it has to stop. */
 const STOP_CHECK_MS = 1_000
 const FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
@@ -115,6 +125,8 @@ export interface CheckoutsOptions {
   onChange?: (status: CloudWorkspaceStatus) => void
   /** RPO-5.1: move each checkout to the default branch's head after its fetch (a workspace in which nobody works). */
   followDefault?: boolean
+  /** RPO-11: true while the switch `specs.submodules` is off: no submodule is fetched, and none is spoken of. */
+  submodulesOff?: () => boolean
   /**
    * Told the connected GitHub repositories (valid entries only) whenever the list changes: the broker's `allows`. The
    * second argument is every connected repository's id while one is open on demand (RPO-5.1), else null.
@@ -154,6 +166,8 @@ export interface ConnectedCheckout {
   codePage?: CodePage
   /** RPO-5.1: opened on demand: nobody works in its files, and they go again when the space is needed. */
   reading?: true
+  /** RPO-11: its submodules, by folder, with what became of each. */
+  submodules?: readonly Submodule[]
 }
 
 /** What `checkoutReading` tells while it runs, and when it has to stop. */
@@ -246,6 +260,14 @@ function linkBelow(root: string, path: string): boolean {
   return false
 }
 
+function realPath(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
 /** Git's reason as a code, from its stderr. */
 export function classifyGitError(stderr: string, timedOut: boolean): CloudRepositoryErrorCode {
   if (timedOut) return 'clone_timeout'
@@ -319,11 +341,28 @@ export class Checkouts {
   private remembered = new Map<string, Remembered>()
   private running: Promise<CloudWorkspaceStatus> | null = null
   private initialDone = false
+  /** RPO-11: the repositories the agent may open, which can be submodules too, and those that are one now. */
+  private openable: RunnerRepository[] = []
+  private readonly asSubmodule = new Map<string, RunnerRepository>()
+  private readonly submodules: Submodules
+  private readonly submodulesOf = new Map<string, Submodule[]>()
   private readonly cloneTimeoutMs: number
   private readonly concurrency: number
   private readonly now: () => number
 
   constructor(private readonly opts: CheckoutsOptions) {
+    this.submodules = new Submodules({
+      git: (args, o) => this.gitText(args, o),
+      repositories: () => this.readable(),
+      access: repo => this.submoduleAccess(repo),
+      identity: (repo, gitDir) => this.applyIdentity({ repo }, gitDir),
+      retry: async (repo, stderr) => {
+        if (providerOf(repo) === 'github' || !opts.hostTokens || classifyGitError(stderr, false) !== 'auth_failed') return false
+        opts.hostTokens.invalidate()
+        return (await opts.hostTokens.forRepository(cloneHostOf(repo), repo.fullName)).ok
+      },
+      ...(opts.now ? { now: opts.now } : {}),
+    })
     this.cloneTimeoutMs = opts.cloneTimeoutMs ?? DEFAULT_CLONE_TIMEOUT_MS
     this.concurrency = opts.concurrency ?? CLONE_CONCURRENCY
     this.now = opts.now ?? Date.now
@@ -400,6 +439,92 @@ export class Checkouts {
     this.announce()
   }
 
+  /** RPO-11: the repositories that the workspace's agent may open on demand: a submodule can be one of them. */
+  setOpenable(repos: readonly RunnerRepository[]): void {
+    this.openable = repos.filter(repo => validateRepository(repo, this.opts) === null)
+    const still = new Set(this.openable.map(repositoryKey))
+    let gone = false
+    for (const key of [...this.asSubmodule.keys()]) if (!still.has(key)) gone = this.asSubmodule.delete(key) || gone
+    if (gone) this.announce()
+  }
+
+  /** The repositories this workspace may read. */
+  private readable(): RunnerRepository[] {
+    const own = this.entries.filter(e => !e.invalid).map(e => e.repo)
+    const keys = new Set(own.map(repositoryKey))
+    return [...own, ...this.openable.filter(repo => !keys.has(repositoryKey(repo)))]
+  }
+
+  /** Lists a submodule's repository with the connected ones, so that its token is handed out, and asks for that token. */
+  private async submoduleAccess(repo: RunnerRepository): Promise<string | null> {
+    const key = repositoryKey(repo)
+    if (!this.entries.some(e => !e.invalid && repositoryKey(e.repo) === key) && !this.asSubmodule.has(key)) {
+      this.asSubmodule.set(key, repo)
+      this.announce()
+    }
+    if (providerOf(repo) === 'github') return this.opts.broker.get().then(() => null, (error: unknown) => (error instanceof GitHubAccessError ? error.code : 'platform_unavailable'))
+    const access = this.opts.hostTokens ? await this.opts.hostTokens.forRepository(cloneHostOf(repo), repo.fullName) : { ok: false as const, code: 'platform_unavailable' as const }
+    return access.ok ? null : access.code
+  }
+
+  /** Checks out the submodules of an entry's checkout at `path`; where nobody works, at the commit its files are moved to. */
+  private async takeSubmodules(entry: Entry, path: string): Promise<void> {
+    if (this.opts.submodulesOff?.()) {
+      this.submodulesOf.delete(path)
+      return
+    }
+    const follow = this.opts.followDefault === true || entry.reading === true
+    try {
+      this.submodulesOf.set(path, await this.submodules.checkout({ dir: path, cloneUrl: entry.repo.cloneUrl, follow, ...(follow ? { commit: `refs/remotes/origin/${entry.repo.defaultBranch}` } : {}) }))
+    } catch (error) {
+      logEvent('github.submodule', { repository: entry.repo.fullName, action: 'list', result: 'error', reason: lastLine(error instanceof Error ? error.message : String(error)) }, 'warn')
+    }
+  }
+
+  /**
+   * RPO-11: checks out the submodules of `worktree`, a new worktree of one of the checkouts here (a thread's, a job's);
+   * nothing for any other folder. `before`: the commit it was at, when it was moved on. Never throws.
+   */
+  async submodulesInWorktree(worktree: string, before?: string): Promise<readonly Submodule[]> {
+    if (this.opts.submodulesOff?.()) return []
+    try {
+      const common = await this.gitText(['-C', worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir'])
+      const of = common.code === 0 ? realPath(dirname(common.stdout.trim())) : null
+      const entry = of === null ? undefined : [...this.entries, ...this.reading].find(e => !e.invalid && realPath(e.status.path) === of)
+      return entry ? await this.submodules.checkout({ dir: worktree, cloneUrl: entry.repo.cloneUrl, ...(before ? { before } : {}) }) : []
+    } catch (error) {
+      logEvent('github.submodule', { action: 'worktree', result: 'error', reason: lastLine(error instanceof Error ? error.message : String(error)) }, 'warn')
+      return []
+    }
+  }
+
+  /** RPO-11: the repository whose files are in `folder`: a checkout's, a worktree's of one, or a submodule's; null for any other. */
+  async repositoryAt(folder: string): Promise<RepositoryAt | null> {
+    const run = await this.gitText(['-C', folder, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'])
+    const [top, gitDir, common] = run.stdout.split('\n')
+    if (run.code !== 0 || !top || !gitDir || !common) return null
+    const of = realPath(common)
+    const entry = [...this.entries, ...this.reading].find(e => !e.invalid && join(realPath(e.status.path), '.git') === of)
+    const repo = entry?.repo ?? (basename(dirname(of)) === MODULES_FOLDER && this.inCheckout(of) ? this.readable().find(r => moduleName(r) === basename(of)) : undefined)
+    return repo ? { repo, top: realPath(top), gitDir } : null
+  }
+
+  /** Whether `path` is in the Git folder of one of the checkouts here. */
+  private inCheckout(path: string): boolean {
+    return [...this.entries, ...this.reading].some(e => !e.invalid && path.startsWith(join(realPath(e.status.path), '.git') + sep))
+  }
+
+  /** RPO-11: what a request to the repository's own host, for the content of a large file, is signed with. */
+  async credentialsOf(repo: RunnerRepository): Promise<{ username: string; password: string } | null> {
+    if ((await this.submoduleAccess(repo)) !== null) return null
+    if (providerOf(repo) === 'github') {
+      const access = this.opts.broker.current()
+      return access ? { username: 'x-access-token', password: tokenForRepository(access, repo.fullName) } : null
+    }
+    const access = await this.opts.hostTokens?.forRepository(cloneHostOf(repo), repo.fullName)
+    return access?.ok ? { username: access.entry.username, password: access.entry.token } : null
+  }
+
   private readingEntry(repo: RunnerRepository): Entry {
     const invalid = validateRepository(repo, this.opts)
     const path = invalid ? repo.mountPath : resolve(repo.mountPath)
@@ -408,10 +533,13 @@ export class Checkouts {
 
   /** Tells the tokens which repositories are connected. */
   private announce(): void {
-    const valid = [...this.entries, ...this.reading].filter(e => !e.invalid)
-    const ids = this.reading.length > 0 ? valid.map(e => e.repo.id) : null
-    this.opts.onConnected?.(valid.filter(e => providerOf(e.repo) === 'github').map(e => e.repo.fullName), ids)
-    this.opts.onConnectedHosts?.(valid.filter(e => providerOf(e.repo) !== 'github').map(e => ({ host: cloneHostOf(e.repo), fullName: e.repo.fullName })), ids)
+    const listed = [...this.entries, ...this.reading].filter(e => !e.invalid).map(e => e.repo)
+    const keys = new Set(listed.map(repositoryKey))
+    const others = [...this.asSubmodule].filter(([key]) => !keys.has(key)).map(([, repo]) => repo)
+    const valid = [...listed, ...others]
+    const ids = this.reading.length > 0 || others.length > 0 ? valid.map(repo => repo.id) : null
+    this.opts.onConnected?.(valid.filter(repo => providerOf(repo) === 'github').map(repo => repo.fullName), ids)
+    this.opts.onConnectedHosts?.(valid.filter(repo => providerOf(repo) !== 'github').map(repo => ({ host: cloneHostOf(repo), fullName: repo.fullName })), ids)
   }
 
   repositoriesVersion(): string | null {
@@ -438,6 +566,7 @@ export class Checkouts {
       host: cloneHostOf(e.repo),
       cloneUrl: e.repo.cloneUrl,
       ...(e.reading ? { reading: true } : {}),
+      ...(this.submodulesOf.get(e.status.path)?.length ? { submodules: this.submodulesOf.get(e.status.path)! } : {}),
     }))
   }
 
@@ -600,6 +729,7 @@ export class Checkouts {
       if (run.code === 0) {
         await this.applyIdentity(entry, path)
         await this.moveToDefault(entry, path)
+        await this.takeSubmodules(entry, path)
         this.finish(entry, action, started, null, true)
       } else {
         this.finish(entry, action, started, await failure(run, 'git fetch failed'), true)
@@ -649,6 +779,8 @@ export class Checkouts {
       return
     }
     await this.applyIdentity(entry, path)
+    // Before the checkout counts as ready: an agent that starts now must not find an empty folder
+    await this.takeSubmodules(entry, path)
     this.finish(entry, action, started, null, true)
   }
 
@@ -656,7 +788,7 @@ export class Checkouts {
    * RUN-19: a GitLab or generic checkout commits as its connection's bot (`user.name` and `user.email` in its own
    * `.git/config`, which its worktrees share), not as GitHub's App. Best effort: without it, `~/.gitconfig`'s identity applies.
    */
-  private async applyIdentity(entry: Entry, path: string): Promise<void> {
+  private async applyIdentity(entry: Pick<Entry, 'repo'>, path: string): Promise<void> {
     if (providerOf(entry.repo) === 'github' || !this.opts.identityFor) return
     let identity: { name: string; email: string } | null = null
     try {
@@ -680,6 +812,7 @@ export class Checkouts {
   private async moveToDefault(entry: Entry, path: string): Promise<void> {
     // a repository opened on demand is moved by its index's job, which reads the same files
     if (!this.opts.followDefault || entry.reading) return
+    await putPointersBack(path)
     const run = await this.git(['-C', path, 'checkout', '--detach', '--force', '--quiet', `refs/remotes/origin/${entry.repo.defaultBranch}`])
     if (run.code !== 0) logEvent('github.checkout', { repository: entry.repo.fullName, action: 'follow_default', result: 'error', code: classifyGitError(run.stderr, run.timedOut) }, 'warn')
   }
@@ -721,8 +854,24 @@ export class Checkouts {
     } catch { /* a push that fails never stops a clone */ }
   }
 
+  /** `git` with its stdout: the NUL-ended entries that `keep` picks, or its first `maxBytes`. */
+  private async gitText(args: string[], opts: { keep?: (entry: string) => boolean; maxBytes?: number } = {}): Promise<SubmoduleGitRun> {
+    const kept: string[] = []
+    let text = ''
+    const decoder = new StringDecoder('utf8')
+    const run = await this.git(args, {}, chunk => {
+      text += decoder.write(chunk)
+      if (opts.keep) {
+        const entries = text.split('\0')
+        text = entries.pop()!
+        for (const entry of entries) if (opts.keep(entry)) kept.push(entry)
+      } else text = text.slice(0, opts.maxBytes ?? STDOUT_MAX_CHARS)
+    })
+    return { ...run, stdout: opts.keep ? kept.join('\0') : text }
+  }
+
   /** Runs Git with the runner's own credential and transport settings, killed with its children on timeout. */
-  private git(args: string[], hooks: ReadingCheckoutHooks = {}): Promise<GitRun> {
+  private git(args: string[], hooks: ReadingCheckoutHooks = {}, onStdout?: (chunk: Buffer) => void): Promise<GitRun> {
     const config = runnerGitTransportArgs(this.opts)
     const env = { ...(this.opts.env?.() ?? process.env), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: '', SSH_ASKPASS: '' }
     return new Promise(done => {
@@ -730,7 +879,7 @@ export class Checkouts {
       let timedOut = false
       let stopped = false
       const progress = hooks.onPercent ? cloneProgress() : null
-      const child = spawn('git', [...config, ...args], { env, stdio: ['ignore', 'ignore', 'pipe'], detached: true })
+      const child = spawn('git', [...config, ...args], { env, stdio: ['ignore', onStdout ? 'pipe' : 'ignore', 'pipe'], detached: true })
       const kill = () => {
         try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
       }
@@ -750,6 +899,7 @@ export class Checkouts {
         if (watch) clearInterval(watch)
         done(stopped ? { ...run, stopped } : run)
       }
+      if (onStdout) child.stdout!.on('data', onStdout)
       child.stderr!.on('data', (chunk: Buffer) => {
         const text = chunk.toString('utf8')
         stderr = (stderr + text).slice(-16_384)

@@ -19,13 +19,16 @@
  *  7. its first five lines, for a comment that says that a generator wrote it (`saysGenerated`). Only the runner reads
  *     files; it reports what it found and `content` brings that to platform-api;
  *  8. its type, its size, and whether its content is text (file-rules.ts) that a reader can use: what Oracle's `wrap`
- *     encoded (CIX-4) is none, whatever a rule or a choice says. The runner reports it with the generated files.
+ *     encoded (CIX-4) is none, whatever a rule or a choice says. The runner reports it with the generated files. Nor is
+ *     the pointer that Git holds of a file kept in Git LFS (RPO-11): it counts as too large, whatever its own size is.
+ *     The runner finds pointers in the files; in a list of Git's own blobs (`blobs`) `filter=lfs` in `.gitattributes` says it.
  *
  * With `off` (the `specs.code_rules` kill switch) only 1, 2 and 8 hold, and of 6 what held before.
  *
  * Browser-safe and free of Node imports.
  */
 import type { CodePage } from './charset.ts'
+import { LFS_POINTER_MAX_BYTES } from './git-pointers.ts'
 import { classifyName, INDEXED_FILE_MAX_BYTES, indexedMaxBytes, leftOutLabel, skippedDirOf, skippedDirReason, type PathVerdict } from './file-rules.ts'
 import { fileTypeOf } from './file-types.ts'
 import { parseAttributeLines, parseIgnoreLines, pathMatches, type AttributeLine, type AttributeState, type IgnoreLine } from './path-patterns.ts'
@@ -240,10 +243,13 @@ export function saysGenerated(path: string, lines: readonly string[]): boolean {
 
 /**
  * The reasons that need a file's bytes or its checkout. `unknown_type`: the file has the ending of a readable type and
- * is none (a `.vm` that is no template, CIX-3).
+ * is none (a `.vm` that is no template, CIX-3). `pointer`: it is the pointer of a file kept in Git LFS (RPO-11).
  */
-export const CONTENT_REASONS = ['generated', 'binary', 'too_large', 'unknown_type'] as const
+export const CONTENT_REASONS = ['generated', 'binary', 'too_large', 'unknown_type', 'pointer'] as const
 export type ContentReason = (typeof CONTENT_REASONS)[number]
+
+/** The label of the files that are too large because they are kept in Git LFS, and that only their pointers are there of. */
+export const LFS_LABEL = 'Git LFS'
 
 /** The label of the generated files that Oracle's `wrap` encoded (CIX-4); no generated folder has this name. */
 export const WRAPPED_LABEL = 'wrapped'
@@ -343,6 +349,8 @@ export interface RepositoryRulesInput {
   rules?: CodeRules
   /** What the runner found in the files. */
   content?: ContentFacts
+  /** The files are Git's own blobs, not a checkout's: of a file kept in Git LFS the blob is its pointer. */
+  blobs?: boolean
   /** Tests: one limit for the size of every file, instead of its type's. */
   maxBytes?: number
 }
@@ -350,8 +358,9 @@ export interface RepositoryRulesInput {
 /** A folder's name as a label: 100 characters at most (`LeftOutGroup.label`), never half of one. */
 const shortLabel = (name: string): string => (name.length <= 100 ? name : name.slice(0, 100).replace(/[\ud800-\udbff]$/, ''))
 
-const LINGUIST = ['linguist-vendored', 'linguist-generated'] as const
-type Linguist = (typeof LINGUIST)[number]
+const IN_LFS = 'filter=lfs'
+const ATTRIBUTES = ['linguist-vendored', 'linguist-generated', IN_LFS] as const
+type Attribute = (typeof ATTRIBUTES)[number]
 
 /** The rules of one file, at the folder it is in. */
 interface RuleLayer<L> {
@@ -370,7 +379,7 @@ interface FolderState {
   /** The highest folder above the file that is copied, and the one that is generated. */
   copied: { folder: string; name: string } | null
   generated: { folder: string; name: string } | null
-  attributes: RuleLayer<AttributeLine<Linguist>>[]
+  attributes: RuleLayer<AttributeLine<Attribute>>[]
 }
 
 /** A folder that a rule or a choice speaks of, for the project's setting. */
@@ -398,9 +407,10 @@ export class RepositoryRules {
   private readonly maxBytes: number | null
   private readonly off: boolean
   private readonly content: ContentFacts | undefined
+  private readonly blobs: boolean
   private readonly choices: ReadonlyMap<string, FolderChoice>
   private readonly ignores: RuleLayer<IgnoreLine>[] = []
-  private readonly attributes: RuleLayer<AttributeLine<Linguist>>[] = []
+  private readonly attributes: RuleLayer<AttributeLine<Attribute>>[] = []
   private readonly folders = new Map<string, FolderState>()
   /** The folders whose name and content say that they are copied or generated, with the sign. */
   private readonly signs = new Map<string, { kind: FolderFacts['kind']; sign: FolderSign }>()
@@ -409,6 +419,7 @@ export class RepositoryRules {
     this.maxBytes = input.maxBytes ?? (input.rules?.plainFiles ? INDEXED_FILE_MAX_BYTES : null)
     this.off = input.rules?.off === true
     this.content = this.off ? undefined : input.content
+    this.blobs = input.blobs === true
     this.choices = new Map(this.off ? [] : (input.rules?.choices ?? []).map(c => [c.folder, c]))
     let ignoreLines = 0
     let attributeLines = 0
@@ -422,7 +433,7 @@ export class RepositoryRules {
         ignoreLines += lines.length
         if (lines.length > 0) this.ignores.push({ folder, depth, lines })
       } else if (!this.off) {
-        const lines = parseAttributeLines(file.text, LINGUIST).slice(0, RULE_LINES_MAX - attributeLines)
+        const lines = parseAttributeLines(file.text, ATTRIBUTES).slice(0, RULE_LINES_MAX - attributeLines)
         attributeLines += lines.length
         if (lines.length > 0) this.attributes.push({ folder, depth, lines })
       }
@@ -480,7 +491,7 @@ export class RepositoryRules {
     for (const folder of this.choices.keys()) if (speaksBelow(folder) && folder !== path) return false
     // a pattern of an ignore file or of the attributes can take single files back in
     if (this.ignores.some(l => l.lines.some(line => line.negate))) return false
-    return at.choice !== null || !this.attributes.some(l => l.lines.some(line => Object.values(line.states).includes(false)))
+    return at.choice !== null || !this.attributes.some(l => l.lines.some(line => line.states['linguist-vendored'] === false || line.states['linguist-generated'] === false))
   }
 
   /**
@@ -572,8 +583,16 @@ export class RepositoryRules {
     const found = this.content?.reasonOf(path)
     if (isEncodedBy(path, found)) return { verdict: 'generated', label: WRAPPED_LABEL, cause: 'type' }
     if (found === 'unknown_type') return { verdict: found, label: leftOutLabel(path, found), cause: 'type' }
+    if (found === 'pointer' || this.isPointer(path, size)) return { verdict: 'too_large', label: LFS_LABEL, cause: 'type' }
     if ((size !== null && size > this.maxBytesOf(path)) || found === 'too_large') return { verdict: 'too_large', label: null, cause: 'type' }
     return found === 'binary' ? { verdict: 'binary', label: null, cause: 'type' } : { verdict, label: null, cause: null }
+  }
+
+  /** Whether Git's blob at `path` is a pointer: `.gitattributes` keeps the file in Git LFS, and the blob is as small as one. */
+  private isPointer(path: string, size: number | null): boolean {
+    if (!this.blobs || (size !== null && size >= LFS_POINTER_MAX_BYTES)) return false
+    const { attributes } = this.folder(folderOf(path))
+    return attributes.length > 0 && this.attributesOf(path, attributes)[IN_LFS] === true
   }
 
   /** Counts, for each folder with one of the names, what could be a sign of it. */
@@ -663,17 +682,17 @@ export class RepositoryRules {
   }
 
   /** The last word of the attribute files of a file's folders on each attribute. */
-  private attributesOf(path: string, layers: readonly RuleLayer<AttributeLine<Linguist>>[]): Partial<Record<Linguist, AttributeState>> {
-    const said: Partial<Record<Linguist, AttributeState>> = {}
+  private attributesOf(path: string, layers: readonly RuleLayer<AttributeLine<Attribute>>[]): Partial<Record<Attribute, AttributeState>> {
+    const said: Partial<Record<Attribute, AttributeState>> = {}
     const names = path.split('/')
-    let open = LINGUIST.length
+    let open: number = ATTRIBUTES.length
     for (let l = layers.length - 1; l >= 0 && open > 0; l--) {
       const layer = layers[l]!
       for (let i = layer.lines.length - 1; i >= 0 && open > 0; i--) {
         const line = layer.lines[i]!
-        if (LINGUIST.every(a => a in said || !(a in line.states))) continue
+        if (ATTRIBUTES.every(a => a in said || !(a in line.states))) continue
         if (!pathMatches(line.pattern, names, layer.depth, false)) continue
-        for (const a of LINGUIST) {
+        for (const a of ATTRIBUTES) {
           if (a in said || !(a in line.states)) continue
           said[a] = line.states[a]!
           open--

@@ -34,6 +34,8 @@
  * Pure string building and parsing, browser-safe. The answer's markers and proposals are untrusted too: the platform
  * checks every id against what the person may read (apps/platform-api `specs/agent-chat/citations.ts`).
  */
+import type { Submodule } from '../codebase-index/git-pointers.ts';
+import { submodulesText } from '../codebase-index/submodule-text.ts';
 import { escapeUntrustedData, knowledgeOriginLine, knowledgeStateLine, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
@@ -659,6 +661,11 @@ export interface AgentChatPromptInput {
    * opening more is switched off). Absent or empty: none.
    */
   repositoriesUnread?: string[];
+  /**
+   * RPO-11: the submodules of the repositories in the working folder, as the runner checked them out: those that are not
+   * read are empty folders there. Absent or empty: none, or not known yet.
+   */
+  submodules?: Array<{ repository: string; submodules: Submodule[] }>;
   /** The Specs MCP tools are reachable (false: answer from the documents here, and say so). */
   toolsAvailable: boolean;
   /** TRC-1: the turn names the files its suggestions rest on (`sources`): there is a knowledge file the person may read. */
@@ -733,6 +740,11 @@ export interface AgentChatPromptInput {
   cutoverAvailable?: boolean;
   /** IMP-1: what a spec touches is on (`specs.impact`): the agent reads the report a person had made (`get_spec_impact`). */
   impactAvailable?: boolean;
+  /**
+   * RPL-7: the project says where each feature is live, by country, customer or site (and `specs.places` is on): the agent
+   * answers for one of them with `list_live_features`.
+   */
+  placesAvailable?: boolean;
   /**
    * REG-1: the project's open points are on (`specs.open_points`): the agent reads what is not settled
    * (`list_open_points`), and with `writesAvailable` proposes a contradiction it came across (`propose_open_point`).
@@ -896,6 +908,9 @@ export const AGENT_CHAT_PARITY_READ_LINE =
   '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are. With steps it says, for the time in which both systems run, where people use a feature and which system owns a kind of record: answer with the step by name and its date, and say so when nobody wrote it down.';
 export const AGENT_CHAT_PARITY_TOOL_LINE =
   '- read_parity_folder and propose_parity: when the person asks you to pair the old system with the new one, one folder at a time: read its features with their rules, compare the rules by what they ask for, and propose for each feature what does the same now, or that nothing does. A person accepts each proposal on the parity page; you never say that a feature is kept, changed or dropped before they did.';
+/** RPL-7: the line of the instructions on where each feature is live, where the project says so. */
+export const AGENT_CHAT_PLACES_TOOL_LINE =
+  '- list_live_features: this project says for each country, customer or site which features are live there. When a question names one ("What can a customer in France do today?"), call it with that place before you answer, and with the words of the question: it says which system counts there, with its rules. Answer with those rules and name the system: a feature document says what the new system does, which is wrong for a place where the feature is not live. When no place is named and the answer differs between them, say so.';
 /** RPL-5: the line of the instructions on a plan for a switch-over, where the project has one. */
 export const AGENT_CHAT_CUTOVER_TOOL_LINE =
   '- propose_cutover: the steps of the switch-over from an old system to the new one, when the person asks for a first plan. Read the plan first (no steps), then what it rests on: the migration documents, the transition steps (list_parity with steps) and what list_parity still says is open. A length no document gives is a guess: say which ones are. The steps wait on the switch-over page until a person accepts them; people alone rehearse it, run it and take its decisions.';
@@ -1130,6 +1145,10 @@ export function agentChatNamedSourcesLine(attachments: boolean): string {
   return `- When the text you suggest or propose rests on a knowledge file${attachments ? ' or a file attached to this chat' : ''}, name it in sources of suggest_spec_change or propose_document: for each criterion, requirement or section, the file's id and the sentence of the file it rests on, copied word for word. The team keeps this with the document, to answer later where a requirement came from. A quote that is not in the file is refused (source_refused): read the file again and correct it, or leave that source out. Do not write a citation inside a criterion.`;
 }
 
+/** RPO-11: an empty folder of a checkout, while nothing is known of its submodules. */
+export const AGENT_CHAT_EMPTY_FOLDER_LINE =
+  '- A folder that is empty in your working folder can be a submodule: code of another repository, which is not connected. get_code_index_status names them and says why each is not read. Say that such a folder was not read; never call it empty.';
+
 /** RPO-5.1: the most repositories a list in the prompt names; the rest are counted (get_code_index_status names them all). */
 export const AGENT_CHAT_PROMPT_REPOSITORIES = 100;
 
@@ -1167,6 +1186,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
     if (input.impactAvailable === true) lines.push(AGENT_CHAT_IMPACT_LINE);
+    if (input.placesAvailable === true) lines.push(AGENT_CHAT_PLACES_TOOL_LINE);
     if (input.openPointsAvailable === true) lines.push(AGENT_CHAT_OPEN_POINTS_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
@@ -1174,6 +1194,9 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   }
   if (input.repositories.length > 0) {
     lines.push(`- The code of ${input.repositories.map((r) => oneLine(r)).join(', ')}, checked out in your working folder (read it with your file tools; you cannot change it).`);
+    for (const { repository, submodules } of input.submodules ?? []) lines.push(`- Submodules of ${oneLine(repository)}: ${submodulesText(submodules, (name) => `"${oneLine(name).replaceAll('"', ' ')}"`)}`);
+    // the first turn of a workspace is written before anyone has seen its checkouts
+    if (input.toolsAvailable && !input.submodules?.length) lines.push(AGENT_CHAT_EMPTY_FOLDER_LINE);
   }
   const onDemand = input.repositoriesOnDemand ?? [];
   const unread = input.repositoriesUnread ?? [];
@@ -1258,7 +1281,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     '- `[doc:<document id>#<heading>]` for a document, where `<heading>` is the slug of the heading above the passage: its words in lower case joined by hyphens ("### Requirement 3: Account lockout" is `requirement-3-account-lockout`). Leave `#<heading>` out when there is none. A marker leads to the first heading with its slug: under a heading whose slug an earlier heading has (each requirement\'s "Acceptance Criteria" after the first), use the nearest heading above it that is the first with its slug, such as the requirement\'s own.',
   );
   const context = contextOf(input);
-  if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under. Of a file that is marked as a draft or as replaced, say so where you use it.');
+  if (input.knowledgeAvailable || context?.kind === 'knowledgeFile') lines.push('- `[kb:<file id>#<section>]` for a knowledge file, `<section>` being the heading the passage is under. Of a file that is marked as a draft or as replaced, say so where you use it. A file that was withdrawn does not say what holds now: never answer with it as if it did, and where you use it for what held before, say that it was withdrawn and when.');
   lines.push('- `[item:<key>]` for a work item of the project, by its key, such as `[item:NC-12]`.');
   if (input.attachmentsAvailable) lines.push('- `[file:<attachment id>]` for a file the person attached to a question of this chat.');
   if (web === 'on') lines.push('- `[web:<address>]` for a web page search_web listed or read_web_page read in this answer, with its address exactly as the tool gave it, such as `[web:https://gdpr-info.eu/art-5-gdpr/]`.');

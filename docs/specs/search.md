@@ -77,7 +77,7 @@ What a person types is read in two parts: the filters, then the words.
 | Filter | Keeps |
 |---|---|
 | `in:documents`, `in:comments`, `in:items`, `in:tests`, `in:points` | one kind of result (also `document`, `comment`, `item`, `test`, `point`) |
-| `project:NEX` | one project, by key (one the person can view) |
+| `project:NEX` | one project, by key (one the person can view). When the project has [places](places.md), the page then offers them, and a result in a feature says the feature's state in the chosen one (RPL-7) |
 | `spec:sign-in` | one spec, by slug: its documents, their comments and its work items |
 | `kind:requirements` (`bugfix`, `design`, `tasks`, `product`, `steering`, `system_design`) | documents of that kind and their comments |
 | `status:in_progress` (any work item status, `-` or `_`) | work items in that status |

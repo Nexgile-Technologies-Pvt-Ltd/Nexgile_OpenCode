@@ -158,6 +158,7 @@ export function getToolDisplayName(name: string): string {
     'nxgraph_callees': 'Find Callees',
     'nxgraph_impact': 'Check Change Impact',
     'code_history': 'Look Up Code History',
+    'fetch_large_file': 'Fetch Large File',
     'send_agent_message': 'Send Agent Message',
     'spawn_session': 'Spawn Session',
     'switch_mode': 'Switch Mode',
