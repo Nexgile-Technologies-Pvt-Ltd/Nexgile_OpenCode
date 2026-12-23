@@ -56,6 +56,8 @@ A paragraph is a rule too.
 | --- | --- |
 | 1 | 2 |
 `
+/** As the editor writes the lines that somebody typed below the rule with Shift and Enter. */
+const TYPED = REQUIREMENTS.replace('wait 14 days\n', 'wait {Days} days\\\n   _Variants: DE_\\\n   _Value: Days: 14; DE: 30_\n')
 const LOOSE = `## Requirements
 
 - REQ-RET-001: Refunds.
@@ -95,6 +97,9 @@ const CASES: Array<[name: string, markdown: string, kind: SpecDocumentKind, rule
   ['a value with stars', LOOSE, 'feature', 'REQ-RET-002', lines(null, 'Hours: 5; DE: 6')],
   ['a paragraph with its mark on the next line', LOOSE, 'feature', 'A paragraph.', lines(null)],
   ['the mark of a paragraph changed', LOOSE, 'feature', 'A paragraph.', lines('DE, FR', 'Tax: 19 %; AT: 20 %')],
+  ['marks typed after line breaks, changed', TYPED, 'requirements', '1.2', lines('AT', 'Days: 14; DE: 60')],
+  ['marks typed after line breaks, one taken out', TYPED, 'requirements', '1.2', lines('DE')],
+  ['marks typed after line breaks, taken out', TYPED, 'requirements', '1.2', lines(null)],
   ['a value with an underline and stars in it', REQUIREMENTS, 'requirements', '1.1', lines(null, 'Key: a_b*c; DE: d_e')],
 ]
 
@@ -132,6 +137,26 @@ describe.each(CASES)('%s', (_name, markdown, kind, rule, change) => {
     expect(after('reject')).toBe(markdown)
     expect(said(after('accept'), kind)).toEqual(expected as ReturnType<typeof said>)
   })
+})
+
+test('typed below a rule with Shift and Enter, in the open document: found, changed and taken out', () => {
+  for (const [markdown, kind, rule] of [[REQUIREMENTS, 'requirements', '1.2'], [FEATURE, 'feature', 'REQ-RET-002'], [FEATURE, 'feature', 'A paragraph is a rule too.']] as const) {
+    const state = open(markdown, kind)
+    const { schema } = state
+    const name = (u: { id: string | null; text: string }) => u.id ?? u.text
+    const at = (s: EditorState) => variantRules(s.doc, kind)!.units.findIndex((u) => name(u) === rule)
+    const { pos, node } = variantRules(state.doc, kind)!.rules[at(state)]!
+    const typed = state.apply(state.tr.insert(pos + 1 + node.content.size, ['Variants: DE', 'Value: Days: 14; DE: 30'].flatMap((line) => [schema.nodes.hardBreak!.create(), schema.text(line, [schema.marks.italic!.create({ delim: '_' })])])))
+    const saidOf = (s: EditorState) => variantRules(s.doc, kind)!.units.filter((u) => name(u) === rule).map((u) => [u.mark?.mark.codes, u.values.map((x) => x.value.entries[0]!.text)])
+    expect([rule, saidOf(typed)]).toEqual([rule, [[['DE'], ['30']]]])
+    const write = (change: VariantLines) => {
+      const tr = typed.tr
+      setVariantLines(tr, kind, variantRules(typed.doc, kind)!, at(typed), change, { language: 'en' })
+      return typed.apply(tr)
+    }
+    expect(saidOf(write(lines('AT', 'Days: 14; DE: 60')))).toEqual([[['AT'], ['60']]])
+    expect(serializeSpecDoc(write(lines(null)).doc)).toBe(markdown)
+  }
 })
 
 test('words of a rule become the name of its value, together with the value', () => {

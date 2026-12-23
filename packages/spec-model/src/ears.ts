@@ -42,7 +42,7 @@ import {
 } from './ears-languages.ts';
 import { readTranslatedEars, type EarsProblem } from './ears-translated.ts';
 import { readQualityNote, type QualityNote } from './quality-note.ts';
-import { readVariantMark, readVariantValue, type VariantMark, type VariantValue } from './variant-marks.ts';
+import { LINE_BREAK, readVariantMark, readVariantValue, type VariantMark, type VariantValue } from './variant-marks.ts';
 import {
   criterionIdFor,
   DEFAULT_REQUIREMENTS_STANDARD,
@@ -376,6 +376,8 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
       const owner = section === 'criteria' ? (req.criteria.at(-1) ?? req) : req.criteria.length === 0 && list === null ? req : undefined;
       if (owner && mark) owner.variants ??= mark;
       if (owner && value) (owner.values ??= []).push(value);
+      // written after a line break: the break in front of it is no part of the criterion either
+      if (owner && 'text' in owner && lines[i - 1]!.trim()) owner.text = owner.text.replace(LINE_BREAK, '$1').trimEnd();
       continue;
     }
     const story = STORY_RE.exec(line)?.[1]?.replace(/\*+$/, '').trim() ?? translatedUserStory(line);

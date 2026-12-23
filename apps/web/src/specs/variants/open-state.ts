@@ -29,6 +29,9 @@ export function useOpenRuleVariants(documentId: string): boolean {
 }
 
 type Asked = Pick<SpecDocumentContext, 'orgId' | 'mode' | 'editor' | 'allowed' | 'shared' | 'guest' | 'part'>
-/** Whether this person can write the lines of a rule now. Whether the project has variants is asked beside it. */
+/**
+ * Whether this person can write the lines of a rule now. Not a Commenter: what they suggest is words of one line, and a
+ * line of its own is no such change. Whether the project has variants is asked beside it.
+ */
 export const ruleVariantsVisible = (ctx: Asked, on: (orgId: string) => boolean = (orgId) => flagsStore.isOn(orgId, VARIANTS_FLAG)): boolean =>
   !ctx.shared && !ctx.guest && !ctx.part && ctx.mode !== 'viewing' && ctx.allowed.includes('document.edit') && Boolean(ctx.editor?.isEditable) && on(ctx.orgId)

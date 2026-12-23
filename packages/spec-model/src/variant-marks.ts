@@ -101,8 +101,11 @@ export interface VariantValue {
   entries: VariantValueEntry[];
 }
 
-/** The line without the escapes an editor writes before signs of Markdown (`snake\_case`). */
-const plain = (line: string): string => line.normalize('NFC').replace(/\\([\\`*_{}[\]()#+\-.!|~<>])/g, '$1');
+/** The sign of a line break at the end of a line, as an editor writes the one of Shift and Enter. */
+export const LINE_BREAK = /(?<!\\)((?:\\\\)*)\\(?=\s*$)/;
+
+/** The line without the escapes an editor writes before signs of Markdown (`snake\_case`), and without a line break's. */
+const plain = (line: string): string => line.normalize('NFC').replace(LINE_BREAK, '$1').replace(/\\([\\`*_{}[\]()#+\-.!|~<>])/g, '$1');
 
 /** One key for codes, names and values that differ only in case, spaces or the form of their letters. */
 export const variantKey = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -159,6 +162,9 @@ export function readVariantValue(line: string): VariantValue | undefined {
   }
   return { name: first[1]!, base, entries };
 }
+
+/** Whether a line is one of the two: for whom a rule holds, or what differs in it. */
+export const isVariantLine = (line: string): boolean => /^\s*(?:[-*+]\s+)?[_*]/.test(line) && (readVariantMark(line) !== undefined || readVariantValue(line) !== undefined);
 
 /** `all: 14` as `14`: whoever writes out that a value is for all. */
 function forAll(part: string): string {

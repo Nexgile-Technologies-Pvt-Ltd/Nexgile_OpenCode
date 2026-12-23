@@ -43,11 +43,13 @@ counts for all under it, and a requirement's for all its criteria. A rule inside
 a name, such as "Days to return", then the value for everybody else and one for each variant that has another. The rule then
 has the name in place of the number, and the values are listed under it. Change one there later, or in the text.
 
-In Suggesting, and for people who may only suggest, the same dialog makes a suggestion.
+In Suggesting, the same dialog makes a suggestion. A Commenter does not have it: they can suggest other words in a line, but
+not a line of its own, so they say in a comment for whom a rule should be.
 
 ### How it is written
 
-The document holds two lines that you can also type:
+The document holds two lines in italics below the rule. You can also type them: Shift and Enter begins a new line in the
+rule, and Ctrl and I (⌘ and I on a Mac) writes in italics.
 
 ```markdown
 3. WHEN a customer sends goods back within {Days to return} days THEN THE shop SHALL refund them
@@ -91,7 +93,7 @@ the common text with its marks.
 
 **Text for** in the dialogs **Download as one file** and **Download as Word or PDF**, on the pages of the
 specs, the product and the design documents, and **Download this text** under **Show for** make the file for one variant.
-Its name has the code (`returns-requirements-de.md`). Comments and suggestions are about the common text, so they cannot go
+Its name has the code (`requirements-de.md`). Comments and suggestions are about the common text, so they cannot go
 into it. A download of the whole spec or project, and the export to a repository, always have the common text.
 
 ## Checks
@@ -139,7 +141,7 @@ changed: compare **Show for** that variant with it, then archive it yourself. Th
 |---|---|---|---|
 | Read the list and what each variant has, Show for, files for one variant | Yes | Yes | |
 | Change the list | | Yes | |
-| Mark a rule, give a value | As a suggestion where they may suggest | Yes | As a suggestion where they may suggest, by typing the lines |
+| Mark a rule, give a value | | Yes | Editors, by typing the lines |
 | Make a test case or a run for a variant | | Yes | |
 
 The list has no right of its own: it needs `specs.document.read` and `specs.document.edit`. Another organisation's project

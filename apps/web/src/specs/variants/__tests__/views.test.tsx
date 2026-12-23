@@ -14,6 +14,7 @@ import { VariantsForm, VariantsList, VariantsState } from '../VariantsSettings'
 import { COUNTRIES, EDITIONS, RETURNS, stateAt } from './fixtures'
 
 const noop = () => {}
+const SOURCE = { orgId: 'o', projectId: 'p', documentId: 'd', client: { call: () => Promise.reject(new Error('no request is made to draw a text')) } }
 const at = (html: string, attribute: string) => [...html.matchAll(new RegExp(`${attribute}="([^"]*)"`, 'g'))].map((m) => m[1])
 
 describe('a choice of variants', () => {
@@ -45,7 +46,7 @@ describe('a choice of variants', () => {
 
 describe('the text of one variant', () => {
   const stage = (markdown: string, code: string) =>
-    textOf(render(<VariantStage view={variantView(markdown, 'requirements', COUNTRIES, [code], { language: 'en' })} kind="requirements" name={code} title="Returns" downloadHref={`/x?variant=${code}`} onBack={noop} />))
+    textOf(render(<VariantStage view={variantView(markdown, 'requirements', COUNTRIES, [code], { language: 'en' })} kind="requirements" name={code} title="Returns" downloadHref={`/x?variant=${code}`} source={SOURCE} onBack={noop} />))
   test('says what was left out, and that it is to read', () => {
     expect(stage(RETURNS, 'CH')).toContain(en('specs.variants.show.left_one', { count: '1' }))
     expect(stage(RETURNS, 'DE')).toContain(en('specs.variants.show.leftNone'))
@@ -63,11 +64,13 @@ describe('the text of one variant', () => {
 })
 
 describe('the button of the dialog', () => {
-  const ctx = { orgId: 'o', mode: 'editing', editor: { isEditable: true }, allowed: ['document.edit'], shared: false, guest: false, part: false } as unknown as Parameters<typeof ruleVariantsVisible>[0]
+  const ctx = { orgId: 'o', mode: 'editing', editor: { isEditable: true }, allowed: ['document.edit', 'document.suggest'], shared: false, guest: false, part: false } as unknown as Parameters<typeof ruleVariantsVisible>[0]
   const on = () => true
   test('is there for somebody who may write now, and for nobody else', () => {
     expect(ruleVariantsVisible(ctx, on)).toBe(true)
     expect(ruleVariantsVisible({ ...ctx, mode: 'suggesting' }, on)).toBe(true)
+    // a Commenter in Suggesting: the server takes words of a line from them, not lines
+    expect(ruleVariantsVisible({ ...ctx, mode: 'suggesting', allowed: ['document.comment', 'document.suggest'] }, on)).toBe(false)
     for (const no of [{ mode: 'viewing' }, { allowed: ['document.comment'] }, { shared: true }, { guest: true }, { part: true }, { editor: null }, { editor: { isEditable: false } }]) expect(ruleVariantsVisible({ ...ctx, ...no } as typeof ctx, on)).toBe(false)
     expect(ruleVariantsVisible(ctx, () => false)).toBe(false)
   })

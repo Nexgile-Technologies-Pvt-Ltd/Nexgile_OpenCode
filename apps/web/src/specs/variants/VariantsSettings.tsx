@@ -134,6 +134,8 @@ export function VariantsForm({ form, faults, disabled, onChange, onFocus }: Vari
   )
 }
 
+const COLUMNS = ['specs.variants.state.rulesOnly', 'specs.variants.state.rulesNot', 'specs.variants.state.missing', 'specs.variants.state.tests'] as const
+
 /** What each variant lacks, its tests, and the documents with marks. */
 export function VariantsState({ state, dimensions, place }: { state: SpecVariantStates; dimensions: readonly SpecVariantDimension[]; place: { orgSlug: string; projectKey: string } }) {
   const { t } = useTranslation()
@@ -148,8 +150,8 @@ export function VariantsState({ state, dimensions, place }: { state: SpecVariant
             <thead>
               <tr className="border-b border-border text-foreground/70">
                 <th scope="col" className="px-3 py-2 text-start font-medium">{t('specs.variants.state.variant')}</th>
-                {(['rulesOnly', 'rulesNot', 'missing', 'tests'] as const).map((key) => (
-                  <th key={key} scope="col" className="px-3 py-2 text-end font-medium">{t(`specs.variants.state.${key}`)}</th>
+                {COLUMNS.map((key) => (
+                  <th key={key} scope="col" className="px-3 py-2 text-end font-medium">{t(key)}</th>
                 ))}
               </tr>
             </thead>
