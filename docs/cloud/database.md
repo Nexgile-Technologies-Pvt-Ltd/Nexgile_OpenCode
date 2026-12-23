@@ -1511,6 +1511,10 @@ closes every connection of the organisation).
 - Each transaction sets `statement_timeout` to `DATABASE_STATEMENT_TIMEOUT_MS` (15 s). A cancelled statement
   (SQLSTATE `57014`) is `DbStatementTimeoutError`. The request answers 503 `unavailable` and logs
   `db_statement_timeout` with the query name.
+- Each transaction sets `jit` to `off`, whatever the server's setting is. PostgreSQL has it on by default and then
+  compiles each statement whose estimated cost is above 100,000. A statement with row policies, such as
+  `knowledge.search`, is above that also with a handful of rows: compiling took 1 to 4 s, the search itself 20 to
+  100 ms.
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.
