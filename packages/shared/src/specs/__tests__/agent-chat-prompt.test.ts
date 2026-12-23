@@ -428,6 +428,17 @@ describe('buildAgentChatInstructions', () => {
     expect(all).toContain('`#[[folder:acme/f//src]]`');
   });
 
+  it('names the search over all repositories only where it can be called (RPO-5.2)', () => {
+    const many = { repositories: ['acme/a'], repositoriesOnDemand: ['acme/f'], toolsAvailable: true };
+    const text = buildAgentChatInstructions(input({ ...many, searchesAllCode: true }));
+    expect(text).toContain('When you do not know which repository has what the question is about, find it with search_code_all');
+    // opening is still what gives the code to read
+    expect(text.indexOf('search_code_all')).toBeLessThan(text.indexOf('open it first with open_repository'));
+    for (const without of [many, { ...many, searchesAllCode: false }, { ...many, searchesAllCode: true, toolsAvailable: false }, { repositories: ['acme/a'], searchesAllCode: true, toolsAvailable: true }]) {
+      expect(buildAgentChatInstructions(input(without))).not.toContain('search_code_all');
+    }
+  });
+
   it('names at most a hundred repositories of a kind and counts the rest (RPO-5.1)', () => {
     const names = Array.from({ length: AGENT_CHAT_PROMPT_REPOSITORIES + 20 }, (_, i) => `acme/service-${i + 1}`);
     expect(agentChatRepositoryNames(names.slice(0, AGENT_CHAT_PROMPT_REPOSITORIES))).not.toContain('more');

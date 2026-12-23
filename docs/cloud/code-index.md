@@ -352,6 +352,33 @@ A repository's state is one of: `ready`, `indexing`, `not_indexed` (a main one b
 
 A failed one is tried again by the next question that needs it.
 
+### Searching all repositories
+
+RPO-5.2. The agent finds a word in any of the project's repositories, open or not, with the tool `search_code_all`
+([mcp.md](../specs/mcp.md#search_code_all)). A hit names the repository, the file and the line, and says whether the repository is
+open; the agent then opens it to read the code.
+
+- **The index stays.** A repository's index is kept on the workspace's disk when the repository is closed, and also when its clone is
+  removed. An index is far smaller than its repository: 36.5 MB for the 12,435 files of this one, whose files take 207 MB
+  and a full clone 365 MB more; 36.3 MB for 8,000 made-up files of 222 MB and a clone of 148 MB. It is as old as the repository's
+  last opening; each hit says of which commit it is.
+- **Without loading it.** A repository that is not open is searched in its kept index from the disk, 50 MB of index a second: 0.7 s for
+  either of the two above. The results are the same as the loaded index gives. A repository whose clone is gone answers with the
+  place and the names it defines, without the lines.
+- **Never opened yet.** Such a repository has no index. The first search reads it: cloned and indexed, one at a time, only while no
+  chat waits for an opening, and its clone is the first to be removed again. A search waits 12 seconds for these and says which are
+  left. One that fails is not tried again by a search for ten minutes.
+- **Room.** The indexes of repositories that are not open take at most 10% of the volume and never more than 2 GB; past that the
+  one used longest ago goes. A repository that is disconnected loses its index at once.
+- **What a search does not find**: words that are in every text, digits and signs alone, and the files that an index has no room for
+  (the answer names repositories that are indexed in part).
+- **Whose access.** Repositories the person may not read (BRN-4) are not searched for them.
+- **Under the answer** the person reads how many repositories were searched, and which were not.
+
+Kill switch: `specs.search_all_code` ([kill-switches.md](../runbooks/kill-switches.md#specssearch_all_code)).
+
+### Switching it off
+
 Kill switch: `specs.open_repository` ([kill-switches.md](../runbooks/kill-switches.md#specsopen_repository)). While it is
 off the agent reads the main ones only, and says of the others that it did not read them. The runner's side is in
 [apps/cloud-runner/README.md](../../apps/cloud-runner/README.md#repositories-opened-on-demand).

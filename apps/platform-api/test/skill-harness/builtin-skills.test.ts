@@ -4118,7 +4118,7 @@ describe('Link design to code (BRN-3.3)', () => {
     expect(linkSkill).toMatchObject({ skillSource: LINK_DESIGN_TO_CODE_SOURCE, title: 'Link design to code', category: 'design', rules: [] })
     expect(linkSkill.description).toContain('Link to code with agent')
     const named = [...new Set([...linkSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'read_skill', 'suggest_spec_change'])
+    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'search_code_all', 'open_repository', 'read_skill', 'suggest_spec_change'])
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     expect([billing.key, billing.kind, billing.repository]).toEqual(['BIL', 'brownfield', 'acme-dev/billing-demo'])
     expect(billing.repositoryFiles).toEqual([
@@ -4350,7 +4350,7 @@ describe('What is left to build on the payments project (BRN-5)', () => {
     expect(leftSkill).toMatchObject({ skillSource: WHAT_IS_LEFT_TO_BUILD_SOURCE, title: 'What is left to build', category: 'work_items', rules: [] })
     expect(leftSkill.description).toContain('presses What is left to build in its toolbar')
     const named = [...new Set([...leftSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'list_work_items', 'read_skill', 'propose_work_items'])
+    expect(named).toEqual(['read_spec_document', 'get_code_index_status', 'list_work_items', 'search_code_all', 'open_repository', 'read_skill', 'propose_work_items'])
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     expect([payments.key, payments.kind, payments.repository]).toEqual(['PAY', 'brownfield', 'acme-dev/billing-demo'])
     expect([...payDesign.markdown.matchAll(/^### (.+)$/gm)].map((m) => m[1])).toEqual(['Monthly invoice', 'Card charge with retries', 'Failed payment email', 'Refunds', 'Invoice PDF'])

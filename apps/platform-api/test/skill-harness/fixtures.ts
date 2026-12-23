@@ -243,6 +243,8 @@ export interface FixtureRepository {
   id: string
   fullName: string
   files: string[]
+  /** RPO-5.2: the text of its files, for a repository that a test makes and no folder holds. */
+  texts?: Readonly<Record<string, string>>
 }
 
 export interface SkillFixture {
@@ -652,7 +654,9 @@ export function withRepositories(fixture: SkillFixture, folders: readonly string
 export function repositoryFileText(fixture: SkillFixture, fullName: string, path: string): string | null {
   const own = fullName === fixture.repository
   if (own && Object.hasOwn(fixture.repositoryOverlay, path)) return fixture.repositoryOverlay[path]!
-  const files = own ? fixture.repositoryFiles : (fixture.otherRepositories?.find((r) => r.fullName === fullName)?.files ?? [])
+  const other = own ? undefined : fixture.otherRepositories?.find((r) => r.fullName === fullName)
+  if (other?.texts) return other.texts[path] ?? null
+  const files = own ? fixture.repositoryFiles : (other?.files ?? [])
   if (!files.includes(path)) return null
   const file = join(SKILL_FIXTURES_DIR, '..', fullName.slice(FIXTURE_REPOSITORY_OWNER.length + 1), path)
   const at = [file, `${file}.fixture`].find((f) => existsSync(f))

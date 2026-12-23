@@ -68,7 +68,7 @@ import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { narrowFacts, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
-import { opensOnDemand } from '../agent-jobs/project-repositories.ts'
+import { opensOnDemand, searchesAllCode } from '../agent-jobs/project-repositories.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { inTreeOrder } from '../feature-tree.ts'
@@ -502,6 +502,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(facts.notRead.length > 0 ? { repositoriesNotRead: facts.notRead.map((n) => n.fullName) } : {}),
         // RPO-5.1: opened with a tool of the turn, so without the tools they cannot be read
         ...(facts.readingNames.length > 0 ? { repositoriesOnDemand: facts.readingNames } : {}),
+        ...(facts.readingNames.length > 0 && searchesAllCode(env.flagEnabled, turn.orgId) ? { searchesAllCode: true } : {}),
         ...(facts.unreadNames.length > 0 ? { repositoriesUnread: facts.unreadNames } : {}),
         knowledgeAvailable: knowledge,
         // TRC-1: the files its suggestions rest on are named with them, where there is a file to name

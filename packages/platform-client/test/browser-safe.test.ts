@@ -617,6 +617,12 @@
  * the kill switch's key), which the page and the dialog of its files read, adds 9,129 bytes minified and 2,137 gzip
  * (652,016 and 151,908 on Linux before it, with RUL-3; 661,145 and 154,045 with it). The budget is now 646 KB minified
  * and 151 KB gzip (638 and 149 before).
+ *
+ * RPO-5.2 (2026-12-23): the search over the code of all repositories (`search_code_all` with its answer,
+ * `AgentChatCodeSearch` in what an answer read, its labels and the kill switch's key) and a run over many repositories
+ * (an area's repository, the links and the overview in a run's state, with their checks), which the chat and the
+ * automation editor read, add 407 bytes minified and 119 gzip (661,145 and 154,045 on Linux before them, with RPL-5;
+ * 661,552 and 154,164 with them). The budget is now 649 KB minified and 151 KB gzip (646 and 151 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -632,7 +638,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 646 * 1024, gzipBytes: 151 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 649 * 1024, gzipBytes: 151 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

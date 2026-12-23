@@ -12,6 +12,10 @@ import { AGENT_WORKSPACE_REPOSITORIES, PROJECT_REPOSITORIES_MAX, type AgentReads
 export const opensOnDemand = (flagEnabled: (key: 'specs.open_repository', scope: { orgId: string }) => boolean, orgId: string): boolean =>
   flagEnabled('specs.open_repository', { orgId })
 
+/** RPO-5.2: whether they search the code of all repositories at once; a hit is of use only when its repository can be opened. */
+export const searchesAllCode = (flagEnabled: (key: 'specs.open_repository' | 'specs.search_all_code', scope: { orgId: string }) => boolean, orgId: string): boolean =>
+  opensOnDemand(flagEnabled, orgId) && flagEnabled('specs.search_all_code', { orgId })
+
 /** The connected repositories by kind, in the order they were connected (RPO-5.1). */
 export function readingSplit<R extends { agentReads: AgentReads | null }>(connected: readonly R[]): { main: R[]; reading: R[] } {
   const chosen = connected.filter((r) => r.agentReads === 'kept_open')

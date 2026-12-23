@@ -58,6 +58,7 @@ describe('PLATFORM_SERVICES', () => {
           'specs:testAccountsFile',
           'codeReading:open',
           'codeReading:status',
+          'codeReading:search',
         ],
         pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
       },

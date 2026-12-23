@@ -460,6 +460,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.open_repository --enabled true`. Nothing is lost: a repository is cloned again when it
   is needed.
 
+### specs.search_all_code
+
+- **When**: the search over all of a project's repositories (RPO-5.2,
+  [code-index.md](../cloud/code-index.md#searching-all-repositories)) misbehaves: agent workspaces that are busy with reading
+  repositories nobody asked for, or searches that slow the runner down.
+- **What people see**: `search_code_all` is not listed and answers `feature_disabled`, and new questions' prompts do not name it. The
+  agent opens the repository that most likely has the answer, and says which ones it did not read. **Keeps working**: opening
+  repositories (`specs.open_repository`; while that is off, this is off as well).
+- **Command and back on**: `kill specs.search_all_code` (or `set specs.search_all_code --deny-org <slug>` for one
+  organisation), then `set specs.search_all_code --enabled true`. The kept indexes stay, so a search is as fast as before.
+
 ### specs.agent_chat_queue
 
 - **When**: Ask the agent's Queue and Steer (AGT-9) misbehave: queued messages starting twice or out of order, steers

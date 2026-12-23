@@ -33,7 +33,7 @@ import { inOrg, noteScope, organisationsOf } from './lookup.ts'
 
 /** The kill switch's sentence, also the answer of a call while it is off. */
 export const OPEN_REPOSITORY_OFF = 'Opening more repositories is turned off here. Say which repository you could not read, and answer from the ones in your working folder.'
-const ENDED = 'This answer has ended; nothing more can be opened from it.'
+export const ENDED = 'This answer has ended; nothing more can be opened from it.'
 const NO_PROJECT = 'The person can no longer open this project, so nothing more can be opened for them here.'
 const NOT_A_TURN = 'Only an answer of the project agent opens a repository.'
 const NO_WORKSPACE = "The project's agent workspace is not running, so no repository can be opened. Tell the person that you could not read it."
@@ -47,25 +47,27 @@ const TIMEOUT_MS = 28_000
 /** Repositories named when the one asked for is not connected. */
 const NAMED = 30
 
-const NOT_READ: Readonly<Record<RepositoryNotReadReason, string>> = {
+/** BRN-4: why a repository is not read for the person who asks. */
+export const NOT_READ: Readonly<Record<RepositoryNotReadReason, string>> = {
   not_linked: 'the person has not linked their GitHub account, and the organisation lets you read only the repositories they can open there',
   no_access: 'the person cannot open it on GitHub, and the organisation lets you read only the repositories they can open there',
   not_github: 'the organisation lets you read only the repositories the person can open on GitHub, and it is not on GitHub',
   github_unavailable: 'GitHub did not say whether the person may open it: try again later',
 }
 
-interface Asked {
+type Connected = Awaited<ReturnType<typeof connectedRepositories>>
+
+/** Where a turn that streams works: its project and agent workspace, and the project's repositories. */
+export interface TurnPlace {
   projectId: string
   workspaceId: string
-  repository: { id: string; fullName: string }
-  /** It is one of those the workspace keeps checked out. */
-  main: boolean
+  connected: Connected
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The turn's project and workspace, and the repository `ref` names there; throws what the agent is told otherwise. */
-async function asked(tx: OrgTx, turn: AgentTurnRef, userId: string, ref: string): Promise<Asked> {
+/** The turn's place while its answer streams and the person has a role there; throws what the agent is told otherwise. */
+export async function turnPlace(tx: OrgTx, turn: AgentTurnRef, userId: string): Promise<TurnPlace> {
   const message = await readMessage(tx, turn.messageId)
   if (!message || message.role !== 'agent' || message.status !== 'streaming' || message.chatId !== turn.chatId) throw new McpToolFailure('forbidden', ENDED)
   const [chat] = await tx.named('mcp.open_repository.chat')<{ projectId: string; workspaceId: string | null }>`
@@ -76,7 +78,11 @@ async function asked(tx: OrgTx, turn: AgentTurnRef, userId: string, ref: string)
   const project = await findLiveProject(tx, chat.projectId)
   if (!project || (await effectiveRole(tx, { userId }, project)) === null) throw new McpToolFailure('forbidden', NO_PROJECT)
   if (!chat.workspaceId) throw new McpToolFailure('unavailable', NO_WORKSPACE)
-  const connected = await connectedRepositories(tx, chat.projectId)
+  return { projectId: chat.projectId, workspaceId: chat.workspaceId, connected: await connectedRepositories(tx, chat.projectId) }
+}
+
+/** The connected repository `ref` names: its id, `owner/name`, or the end of the name when only one ends so; throws otherwise. */
+export function repositoryNamed(connected: Connected, ref: string): Connected[number] {
   const wanted = ref.toLowerCase()
   const byName = connected.filter((r) => r.fullName.toLowerCase() === wanted || r.fullName.toLowerCase().endsWith(`/${wanted}`))
   const repository = UUID.test(ref) ? connected.find((r) => r.id.toLowerCase() === wanted) : byName.length === 1 ? byName[0] : undefined
@@ -90,7 +96,19 @@ async function asked(tx: OrgTx, turn: AgentTurnRef, userId: string, ref: string)
         : `The project has no connected repository of this name${byName.length > 1 ? ' (several end with it: give owner/name)' : ''}. Connected: ${names.join(', ')}${rest > 0 ? ` and ${rest} more (get_code_index_status names them)` : ''}.`,
     )
   }
-  return { projectId: chat.projectId, workspaceId: chat.workspaceId, repository: { id: repository.id, fullName: repository.fullName }, main: readingSplit(connected).main.some((r) => r.id === repository.id) }
+  return repository
+}
+
+interface Asked extends Omit<TurnPlace, 'connected'> {
+  repository: { id: string; fullName: string }
+  /** It is one of those the workspace keeps checked out. */
+  main: boolean
+}
+
+async function asked(tx: OrgTx, turn: AgentTurnRef, userId: string, ref: string): Promise<Asked> {
+  const { connected, ...place } = await turnPlace(tx, turn, userId)
+  const { id, fullName } = repositoryNamed(connected, ref)
+  return { ...place, repository: { id, fullName }, main: readingSplit(connected).main.some((r) => r.id === id) }
 }
 
 const files = (n: number) => `${n.toLocaleString('en-US')} file${n === 1 ? '' : 's'}`

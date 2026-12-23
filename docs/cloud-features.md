@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-934 channels.
+935 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 731 | 0 |
+| Served by runner | 732 | 0 |
 | Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 148 | |
@@ -1340,7 +1340,7 @@ Works in the cloud:
 
 ### codeReading
 
-2 channels: 2 work.
+3 channels: 3 work.
 
 Works in the cloud:
 
@@ -1348,6 +1348,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `codeReading:open` | Served by runner | platform services only | RPO-5.1: clones and indexes one of the project's repositories for a chat or a job of the Specs agent, from platform-api's specs-agent service (runner only). |
 | `codeReading:status` | Served by runner | platform services only | RPO-5.1: which repositories the Specs agent has open, keeps on disk or can open, from platform-api's specs-agent service (runner only). |
+| `codeReading:search` | Served by runner | platform services only | RPO-5.2: finds words in the kept index of every one of the project's repositories, open or not, from platform-api's specs-agent service (runner only). |
 
 ### workbench
 

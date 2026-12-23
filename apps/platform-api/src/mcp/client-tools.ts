@@ -87,6 +87,7 @@
  * JSY-1 adds the read tool `list_tracker_items` (coding agents have it too): the tickets copied from Jira, for an import.
  * RPO-5.1 adds `open_repository` (a connected repository the agent does not keep checked out), the chat's client's alone
  * (`agentOnly`) and only for a turn: it changes nothing of the project, so it is a read, and an automation's run has it too.
+ * RPO-5.2 adds `search_code_all` (words in the code of all of the project's repositories), for the same callers.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -133,6 +134,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'get_code_coverage',
   'get_code_index_status',
   'open_repository',
+  'search_code_all',
   'get_push_changes',
   'list_linked_documents',
   'get_document_changes',

@@ -652,6 +652,8 @@ export interface AgentChatPromptInput {
    * with `open_repository` when it needs its code. Absent or empty: none.
    */
   repositoriesOnDemand?: string[];
+  /** RPO-5.2: `search_code_all` finds words in all of the project's repositories. Only with `repositoriesOnDemand`. */
+  searchesAllCode?: boolean;
   /**
    * RPO-5.1: `<owner>/<repo>` of the project's repositories the agent cannot read (more than are kept checked out, while
    * opening more is switched off). Absent or empty: none.
@@ -1172,7 +1174,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     // the tool is the turn's own: without the Specs tools these repositories cannot be opened
     lines.push(
       input.toolsAvailable
-        ? `- The code of ${agentChatRepositoryNames(onDemand)}: connected too, but not in your working folder yet. When the question is about one of them, or may be answered there, open it first with open_repository (its name as written here); then its files are in the folder of its name. Opening can take a minute or two: call it again while it answers that it is being opened. Several can be open at once (at most 5; the one you used longest ago is closed), so open only what you need. Never describe the code of a repository that you did not open: when you could not open one that matters for the answer, say so and name it.`
+        ? `- The code of ${agentChatRepositoryNames(onDemand)}: connected too, but not in your working folder yet.${input.searchesAllCode ? ' When you do not know which repository has what the question is about, find it with search_code_all: it searches all of them, open or not, and names the repository, file and line.' : ''} When the question is about one of them, or may be answered there, open it first with open_repository (its name as written here); then its files are in the folder of its name. Opening can take a minute or two: call it again while it answers that it is being opened. Several can be open at once (at most 5; the one you used longest ago is closed), so open only what you need. Never describe the code of a repository that you did not open: when you could not open one that matters for the answer, say so and name it.`
         : `- Not for this answer: the code of ${agentChatRepositoryNames(onDemand)}. These repositories are opened with a tool that is not reachable now. Never guess or describe their code; when the question needs one of them, say that you could not read it, and name it.`,
     );
   }

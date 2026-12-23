@@ -5,7 +5,8 @@
  *
  * - `codeReading:open` (workspaceId, `CodeReadingOpenRequest`) → `CodeReadingOpened`, at once: the clone and the index
  *   are made behind it;
- * - `codeReading:status` (workspaceId, `{ session? }`) → `CodeReadingStatus`.
+ * - `codeReading:status` (workspaceId, `{ session? }`) → `CodeReadingStatus`;
+ * - `codeReading:search` (workspaceId, `CodeReadingSearchRequest`) → `CodeReadingSearchResult` (RPO-5.2).
  *
  * Refusals are `HANDLER_ERROR` whose message starts with the code and whose `data.reason` is it: `unknown_workspace`,
  * `invalid_argument`, `unknown_repository` (not one of the workspace's repositories to open, also on a runner without
@@ -14,10 +15,13 @@
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
   checkCodeReadingOpenRequest,
+  checkCodeReadingSearchRequest,
   CODE_READING_SESSION_RE,
   CodedError,
   RPC_CHANNELS,
   type CodeReadingOpened,
+  type CodeReadingSearchRequest,
+  type CodeReadingSearchResult,
   type CodeReadingStatus,
 } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -25,6 +29,7 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,
+  RPC_CHANNELS.codeReading.SEARCH,
 ] as const
 
 /** What the handlers use of the runner's reading repositories. */
@@ -32,6 +37,7 @@ export interface CodeReading {
   /** Rejects with an error named `UnknownReadingRepository` for a repository that cannot be opened here. */
   open(repositoryId: string, session: string): Promise<CodeReadingOpened>
   status(session: string | null): CodeReadingStatus
+  search(request: Required<CodeReadingSearchRequest>): Promise<CodeReadingSearchResult>
 }
 
 const refusal = (reason: string, message: string) => new CodedError('HANDLER_ERROR', `${reason}: ${message}`, { reason })
@@ -64,5 +70,16 @@ export function registerCodeReadingHandlers(server: RpcServer, reading: CodeRead
     const session = raw && typeof raw === 'object' ? (raw as { session?: unknown }).session : undefined
     if (session !== undefined && (typeof session !== 'string' || !CODE_READING_SESSION_RE.test(session))) throw refusal('invalid_argument', 'session is not a chat or a job')
     return reading?.status(session ?? null) ?? { repositories: [], bytes: 0, limitBytes: 0, freeBytes: null }
+  })
+
+  server.handle(RPC_CHANNELS.codeReading.SEARCH, async (_ctx, workspaceId: unknown, raw: unknown): Promise<CodeReadingSearchResult> => {
+    checkWorkspace(workspaceId)
+    let request
+    try {
+      request = checkCodeReadingSearchRequest(raw)
+    } catch (error) {
+      throw refusal('invalid_argument', error instanceof Error ? error.message : 'The request is not valid.')
+    }
+    return reading ? reading.search(request) : { words: 0, hits: [], repositories: [] }
   })
 }

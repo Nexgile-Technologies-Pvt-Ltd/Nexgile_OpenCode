@@ -324,7 +324,7 @@ describe('the state', () => {
         { step: 'features', features: [{ name: 'Checkout', step: 'requirements' }, { name: 'CHECKOUT', step: 'design' }] },
         { step: 'features', features: [{ name: '   ', step: 'requirements' }] },
         { step: 'features', features: Array.from({ length: 51 }, (_, i) => ({ name: `F${i}`, step: 'requirements' })) },
-        { step: 'design', features: Array.from({ length: 50 }, (_, i) => ({ name: `${i} ${'🛒'.repeat(90)}`, step: 'design', spec: 's'.repeat(200) })) },
+        { step: 'design', features: Array.from({ length: 50 }, (_, i) => ({ name: `${i} ${'🛒'.repeat(90)}`, step: 'design', spec: '🛒'.repeat(100), featureDocument: '🛒'.repeat(100) })) },
         { step: 'design', note: 'x'.repeat(2001) },
       ]
       for (const state of bad) expect(codeOf(await call(c, SET, { ...at(), state }))).toBe('invalid_input')

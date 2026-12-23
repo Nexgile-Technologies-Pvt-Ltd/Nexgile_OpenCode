@@ -34,16 +34,23 @@ export const WORKFLOW_STATE_LIMITS = {
   nameChars: 200,
   /** The note left for the next chat. */
   noteChars: 2000,
-  /** The whole state as JSON, in UTF-8 bytes (the table checks it too). */
-  bytes: 16_384,
-  /** BRN-1: areas of a reverse engineering run's scope, and what it leaves out. */
-  areas: 30,
+  /**
+   * The whole state as JSON, in UTF-8 bytes. RPO-5.2: 48 KB, 16 KB before: the scope of 12 repositories takes 4 KB, and a
+   * run over them with 36 features 18 KB; one over 40 repositories with a feature and a link each takes 33 KB. The table
+   * takes more, for `jsonb` writes a space after each colon and comma.
+   */
+  bytes: 49_152,
+  /** BRN-1: areas of a reverse engineering run's scope, and what it leaves out. RPO-5.2: 60, 30 before: 40 repositories have one each at least. */
+  areas: 60,
   /** BRN-1: folders or files of one area or feature. */
   pathsPerEntry: 20,
   /** BRN-1: characters of one such path. */
   pathChars: 300,
   /** RPL-4: areas of a product that is partly built and partly new. */
   productAreas: 15,
+  /** RPO-5.2: links between the repositories that a run found, and the characters of what one calls. */
+  links: 60,
+  linkChars: 200,
 } as const
 
 const CONTROL = /[\u0000-\u001f\u007f]/
@@ -145,6 +152,7 @@ export const REVERSE_ENGINEERING_FEATURE_STEPS = ['feature_document', 'design', 
 
 export const ReverseEngineeringArea = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The area's name, as people say it"),
+  repository: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it'),
   paths: Paths,
   files: z.number().int().min(0).max(10_000_000).optional().describe('How many files it has, from the code index'),
 })
@@ -179,6 +187,19 @@ export const ReverseEngineeringFeature = z.strictObject({
 })
 export type ReverseEngineeringFeature = z.infer<typeof ReverseEngineeringFeature>
 
+/** RPO-5.2: where a link between two repositories is read: `owner/name//path`, with its line. */
+const LinkEnd = OneLine(WORKFLOW_STATE_LIMITS.pathChars).refine((v) => /^[^\s/]+(?:\/[^\s/]+)+\/\/[^/]/.test(v), { message: 'must name a file of a repository, such as acme/web//src/pay.ts#L12' })
+/** The repository a path names (`owner/name//…`), in lower case, or null. */
+const repositoryOfPath = (path: string): string | null => (path.includes('//') ? path.slice(0, path.indexOf('//')).toLowerCase() : null)
+
+/** RPO-5.2: a call, a message or a file format that links two of the project's repositories, as a run read it at both ends. */
+export const ReverseEngineeringLink = z.strictObject({
+  from: LinkEnd.describe('Where the one side calls or reads: owner/name//path#L12'),
+  to: LinkEnd.optional().describe('Where the other side answers or writes it; none while it was not found'),
+  what: OneLine(WORKFLOW_STATE_LIMITS.linkChars).describe('What goes between them, such as POST /charges or the topic order.paid'),
+})
+export type ReverseEngineeringLink = z.infer<typeof ReverseEngineeringLink>
+
 /** A feature whose parents lead back to itself, or to a name the tree does not have (the first one found), or null. */
 function treeProblem(features: readonly ReverseEngineeringFeature[]): string | null {
   const byName = (name: string) => features.find((f) => sameName(f.name, name))
@@ -211,6 +232,8 @@ export const ReverseEngineeringState = z
       .max(REVERSE_ENGINEERING_STEERING.length)
       .optional()
       .describe('The product and steering documents proposed so far: product, tech, structure, problem, users'),
+    links: z.array(ReverseEngineeringLink).max(WORKFLOW_STATE_LIMITS.links).optional().describe("The links between the project's repositories found so far, for the run's Overview design"),
+    overview: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('The name of the Overview design that has the links, once proposed'),
     report: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("BRN-2.2: the name of the run's report, a knowledge note, once proposed"),
     note: z
       .string()
@@ -251,6 +274,16 @@ export const ReverseEngineeringSave = ReverseEngineeringState
     message: 'a cooperative run analyses one area: keep the one the person named (else the first not covered) and save each other area in leftOut with later: true, for a later run',
     path: ['scope', 'areas'],
   })
+  // RPO-5.2: an area is one repository or a part of it, where it names one
+  .superRefine((s, ctx) => {
+    for (const list of ['areas', 'leftOut'] as const) {
+      for (const [i, a] of (s.scope?.[list] ?? []).entries()) {
+        const other = a.repository === undefined ? undefined : a.paths?.find((p) => (repositoryOfPath(p) ?? a.repository!.toLowerCase()) !== a.repository!.toLowerCase())
+        if (other !== undefined) ctx.addIssue({ code: 'custom', message: `${JSON.stringify(other)} is not in ${a.repository}: an area is one repository or a part of it, so make another area of it`, path: ['scope', list, i, 'paths'] })
+      }
+    }
+  })
+  .refine((s) => (s.links ?? []).every((l) => l.to === undefined || repositoryOfPath(l.to) !== repositoryOfPath(l.from)), { message: 'a link is between two repositories: leave out what one repository calls in itself', path: ['links'] })
 
 /** Each workflow's state as a save must be (`set_workflow_state`); a stored state is read as `WorkflowState`. */
 export const WORKFLOW_STATE_SCHEMAS = { get_started: GetStartedState, reverse_engineering: ReverseEngineeringSave } as const satisfies Record<SpecAgentWorkflow, z.ZodType>
@@ -301,8 +334,8 @@ export type WorkflowHeldStatus = z.infer<typeof WorkflowHeldStatus>
 export const WorkflowHeldDocuments = z.strictObject({
   documents: z
     .array(z.strictObject({ name: OneLine(WORKFLOW_STATE_LIMITS.nameChars), status: WorkflowHeldStatus }))
-    .max(WORKFLOW_STATE_LIMITS.features * 2)
-    .describe("Each feature and design document the run's features name, once, as the state spells it"),
+    .max(WORKFLOW_STATE_LIMITS.features * 2 + 1)
+    .describe("Each feature and design document the run's features name, and its overview, once, as the state spells it"),
   report: WorkflowHeldStatus.nullable().describe("The run's report, a knowledge note; null when the run names none"),
 })
 export type WorkflowHeldDocuments = z.infer<typeof WorkflowHeldDocuments>

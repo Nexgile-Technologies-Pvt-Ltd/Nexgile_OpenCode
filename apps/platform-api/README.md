@@ -2668,6 +2668,9 @@ project may have 200 repositories; its agent workspace checks five out and opens
   (`reading_state`, cleaned by `keptReading`: codes, numbers and the commit). A stopped workspace's `open` and `opening` read as `kept`.
 - `mcp/tools/open-repository.ts`: the tool of the project agent's answers. It waits 20 seconds a call; each step is written on the answer
   (`specs/agent-chat/code-read.ts`, `spec_agent_chat_messages.code_read`), and the answer's stream sends it.
+- `mcp/tools/search-code-all.ts` (RPO-5.2): words in the indexes of all the project's repositories, open or not
+  (`searchReading`, the runner's `codeReading:search`), without those the person may not read; `code_read.search` keeps how many
+  were searched. Kill switch `specs.search_all_code`.
 - `specs/code-repositories.ts`: `GET /spec-projects/:projectId/code-repositories` (`specs.codeRepositories.get`), what the chat
   panel says before a question; every project role, 60 a minute, never starts a workspace.
 - `PATCH /spec-projects/:projectId/repositories/:repositoryId` `{ agentReads }` (`specs.repositories.update`): project

@@ -49,12 +49,16 @@ const fake = () => {
       calls.push([session])
       return STATUS
     },
+    search: async request => {
+      calls.push([request])
+      return { words: 1, hits: [], repositories: [] }
+    },
   }
   return { calls, reading }
 }
 
 describe('codeReading:*', () => {
-  it('registers exactly its two channels', () => {
+  it('registers exactly its three channels', () => {
     expect([...harness(null).handlers.keys()].sort()).toEqual([...HANDLED_CHANNELS].sort())
   })
 
@@ -81,9 +85,24 @@ describe('codeReading:*', () => {
     expect(calls).toEqual([['r1', CHAT], ['gone', CHAT], ['broken', CHAT], [null], [CHAT]])
   })
 
+  it('RPO-5.2: passes a search on with its wait, and refuses one it cannot read', async () => {
+    const { calls, reading } = fake()
+    const h = harness(reading)
+    const ask = { query: 'late invoice', repositoryIds: ['r1', 'r2', 'r1'], session: CHAT }
+    expect(await h.call(RPC_CHANNELS.codeReading.SEARCH, WORKSPACE_ID, ask)).toEqual({ words: 1, hits: [], repositories: [] })
+    await h.call(RPC_CHANNELS.codeReading.SEARCH, WORKSPACE_ID, { ...ask, waitMs: 0 })
+    expect(calls).toEqual([[{ ...ask, repositoryIds: ['r1', 'r2'], waitMs: 15_000 }], [{ ...ask, repositoryIds: ['r1', 'r2'], waitMs: 0 }]])
+    for (const raw of [undefined, { ...ask, query: ' ' }, { ...ask, query: 'x'.repeat(301) }, { ...ask, repositoryIds: [] }, { ...ask, repositoryIds: 'r1' }, { ...ask, repositoryIds: ['../r1'] }, { ...ask, session: 'x' }, { ...ask, waitMs: 60_000 }, { ...ask, waitMs: Number.NaN }]) {
+      expect(await h.reason(RPC_CHANNELS.codeReading.SEARCH, WORKSPACE_ID, raw)).toBe('invalid_argument')
+    }
+    expect(await h.reason(RPC_CHANNELS.codeReading.SEARCH, 'nobody', ask)).toBe('unknown_workspace')
+    expect(calls).toHaveLength(2)
+  })
+
   it('on a runner without repositories every opening is refused and the status is empty', async () => {
     const h = harness(null)
     expect(await h.reason(RPC_CHANNELS.codeReading.OPEN, WORKSPACE_ID, { repositoryId: 'r1', session: CHAT })).toBe('unknown_repository')
     expect(await h.call(RPC_CHANNELS.codeReading.STATUS, WORKSPACE_ID)).toEqual({ repositories: [], bytes: 0, limitBytes: 0, freeBytes: null })
+    expect(await h.call(RPC_CHANNELS.codeReading.SEARCH, WORKSPACE_ID, { query: 'x', repositoryIds: ['r1'], session: CHAT })).toEqual({ words: 0, hits: [], repositories: [] })
   })
 })

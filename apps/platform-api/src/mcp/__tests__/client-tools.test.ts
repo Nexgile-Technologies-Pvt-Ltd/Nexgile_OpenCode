@@ -24,11 +24,11 @@ const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change'
 /** The chat's own tools: the proposals, GRN-2's Questions card, AGT-8's web tools, and SCP-1's and RPL-1's reading. */
 const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'read_parity_folder'].sort()
 /**
- * AGT-4.2's file tool, AGT-3.1's skill tools, RPO-5.1's `open_repository`, GRN-1.1's workflow progress, TST-5's `file_bug`, TST-4's
+ * AGT-4.2's file tool, AGT-3.1's skill tools, RPO-5's `open_repository` and `search_code_all`, GRN-1.1's workflow progress, TST-5's `file_bug`, TST-4's
  * `record_test_result` and FB-3's feedback writes: the chat's own client's alone (`record_test_result` for a test agent
  * turn's token only).
  */
-const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'open_repository', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', ...FEEDBACK_WRITES]
+const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', ...FEEDBACK_WRITES]
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {

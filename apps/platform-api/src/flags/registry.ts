@@ -378,6 +378,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-jobs/project-repositories.ts (what a turn, a job or a test run takes to its agent workspace), mcp/tools/open-repository.ts, mcp/tools/index.ts (its listing) and specs/code-repositories.ts (what the chat shows)',
   },
   {
+    key: 'specs.search_all_code',
+    description:
+      "The search over the code of all of a project's repositories (RPO-5.2): while off, search_code_all is not listed and answers feature_disabled, and the agent opens a repository to look into it. Off as well while specs.open_repository is. The indexes stay on the agent workspaces' disks.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/agent-jobs/project-repositories.ts (searchesAllCode), mcp/tools/search-code-all.ts, mcp/tools/index.ts (its listing) and specs/agent-chat/turns.ts (what the prompt says)',
+  },
+  {
     key: 'specs.agent_chat_queue',
     description:
       'Queue or steer a message while the Ask the agent answer streams (AGT-9): while off, a send with delivery while an answer streams answers 403 feature_disabled (the box shows Ask only, turned off, as before). Messages already waiting are not asked: when their turn would start they end failed / feature_disabled, and can be removed.',

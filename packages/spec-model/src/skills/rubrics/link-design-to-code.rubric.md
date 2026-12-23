@@ -1,6 +1,6 @@
 ---
 skill: builtin/link-design-to-code
-version: 2
+version: 3
 points: 18
 pass: 14
 ---

@@ -534,7 +534,7 @@ The base tables:
   (`feature-update:<spec>:<feature>:<finish>`) runs one update per feature and finish. Expand only.
 - `0120_spec_workflow_runs.sql` (GRN-1.1) adds `spec_workflow_runs`: where a guided workflow of the Specs agent stands
   in a project (GRN-1's Get started), one row per project and workflow (`get_started`), keyed `(org_id, project_id,
-  workflow)`, its `state` a JSON object of at most 16 KB (checked), with who started it and who last saved it and
+  workflow)`, its `state` a JSON object of at most 48 KB (16 KB before RPO-5.2; the table checks 96 KB of `jsonb` text), with who started it and who last saved it and
   when. A composite foreign key takes a run away with its project; `started_by` and `updated_by` are set to null when
   the person is deleted. RLS forced with `org_isolation`, `platform_roles` and `backup_read`. Expand only.
 - `0121_agent_job_guesses.sql` (GRN-6.2) adds `agent_jobs.guess_count` (`integer not null default 0`, 0 to 10): how

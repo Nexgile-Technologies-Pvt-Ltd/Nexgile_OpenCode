@@ -102,16 +102,17 @@ export const SHOP_FEATURES_WITH_CONCLUSIONS: ReFeature[] = SHOP_FEATURES.map((f)
 /** The ids of a feature's rules (`REQ-CHK-001`): its name's letters, counted through both sections. */
 export const ruleIdsFor = (f: ReFeature) => [...f.requirements, ...(f.behaviour ?? [])].map((rule, i) => ({ rule, id: `REQ-${idPrefixFromName(f.title)}-${String(i + 1).padStart(3, '0')}` }))
 
-/** RUL-1.3: the evidence of its rules, with the lines as the fixture's repository has them. */
-export const evidenceFor = (fixture: SkillFixture, f: ReFeature) =>
+/** RUL-1.3: the evidence of its rules, with the lines as the fixture's repository (or another of the project's, RPO-5.2) has them. */
+export const evidenceFor = (fixture: SkillFixture, f: ReFeature, repository?: string) =>
   ruleIdsFor(f).flatMap(({ rule, id }) =>
     rule.code.map((c) => ({
       rule: id,
+      ...(repository ? { repository } : {}),
       path: c.file,
       lineFrom: c.from,
       ...(c.to ? { lineTo: c.to } : {}),
       ...(c.part ? { part: c.part } : {}),
-      quote: repositoryFileText(fixture, fixture.repository!, c.file)!.split('\n').slice(c.from - 1, c.to ?? c.from).join('\n'),
+      quote: repositoryFileText(fixture, repository ?? fixture.repository!, c.file)!.split('\n').slice(c.from - 1, c.to ?? c.from).join('\n'),
     })),
   )
 

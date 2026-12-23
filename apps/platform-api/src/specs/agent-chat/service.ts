@@ -199,7 +199,8 @@ export interface AgentChatEnv {
       | 'specs.requirement_sources'
       | 'specs.rule_evidence'
       | 'specs.rule_certainty'
-      | 'specs.open_repository',
+      | 'specs.open_repository'
+      | 'specs.search_all_code',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */

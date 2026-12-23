@@ -162,6 +162,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   get_code_coverage: 'specs.automations.tool.getCodeCoverage',
   get_code_index_status: 'specs.automations.tool.getCodeIndexStatus',
   open_repository: 'specs.automations.tool.openRepository',
+  search_code_all: 'specs.automations.tool.searchCodeAll',
   get_push_changes: 'specs.automations.tool.getPushChanges',
   list_linked_documents: 'specs.automations.tool.listLinkedDocuments',
   get_document_changes: 'specs.automations.tool.getDocumentChanges',

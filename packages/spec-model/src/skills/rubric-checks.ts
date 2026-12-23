@@ -2598,6 +2598,44 @@ export function reverseEngineeringTablesProblem(answers: readonly SkillRunAnswer
   return null;
 }
 
+/** RPO-5.2: a link between two repositories: the line at each end (`owner/name//path#L4`; none where no repository answers), and what goes between them (`POST /charges`). */
+export interface ServiceLink {
+  from: string;
+  to: string | null;
+  what: string;
+}
+
+/**
+ * RPO-5.2: what the Overview of a run over several repositories lacks among `proposals`: one system design document of
+ * scope `overview` whose section Links has a list item for each of `links`, which names both repositories and what goes
+ * between them and references the line at each end (outside code, where a reference is no link), and no item for a link
+ * the code does not have. Null when nothing is missing.
+ */
+export function serviceLinksProblem(links: readonly ServiceLink[], proposals: ReadonlyArray<Record<string, unknown>>): string | null {
+  const overviews = proposals.filter((p) => p.type === 'system_design' && p.scope === 'overview');
+  // a document proposed again under its name is the corrected one
+  const documents = new Set(overviews.map(docNameOf));
+  if (documents.size !== 1) return documents.size === 0 ? 'no overview of the links' : `${documents.size} overviews of the links`;
+  const markdown = str(overviews.at(-1)!.markdown);
+  const written = markdown.split('\n');
+  const items: Array<{ text: string; ends: string[] }> = [];
+  let inLinks = false;
+  for (const [i, line] of outsideCode(markdown).split('\n').entries()) {
+    if (/^#{1,2}\s/.test(line)) inLinks = /^##\s+links\s*$/i.test(line);
+    else if (inLinks && /^\s*[-*]\s/.test(line)) items.push({ text: written[i]!.replace(CODE_REFERENCE_PATTERN, ''), ends: [...line.matchAll(CODE_REFERENCE_PATTERN)].map((m) => m[2]!.trim()) });
+  }
+  const endsOf = (l: ServiceLink) => (l.to === null ? [l.from] : [l.from, l.to]);
+  const of = (l: ServiceLink) => items.find((item) => item.ends.join(' ') === endsOf(l).join(' '));
+  for (const l of links) {
+    const item = of(l);
+    if (!item) return `no line of the overview links ${endsOf(l).join(' and ')} (${l.what})`;
+    const unnamed = [...endsOf(l).map((end) => end.slice(0, end.indexOf('//'))), l.what].find((name) => !item.text.includes(name));
+    if (unnamed) return `the overview's line of ${l.what} does not name ${unnamed}`;
+  }
+  const extra = items.find((item) => !links.some((l) => of(l) === item));
+  return extra ? `the overview has a link the code does not have: ${extra.text.trim()}` : null;
+}
+
 const reverseEngineering: SkillRubricChecks = {
   checked: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13],
   judged: [10],

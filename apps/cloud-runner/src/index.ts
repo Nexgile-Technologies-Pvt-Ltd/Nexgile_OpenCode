@@ -865,6 +865,10 @@ if (github) {
       await index.indexes.close(repository)
       graph?.synced()
     },
+    status: () => index.indexes.status(),
+    searchHeld: (at, query, limits) => index.indexes.searchHeld(at, query, limits),
+    copyBytes: path => index.indexes.copyBytes(path),
+    dropCopy: path => index.indexes.dropCopy(path),
   })
   if (graph) metrics?.gauge('runner_code_graph_files', () => graph.graphs.fileCount())
   g.onSynced(() => {

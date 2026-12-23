@@ -102,6 +102,7 @@ import {
   GUEST_LIMITS,
   AGENT_WORKSPACE_REPOSITORIES,
   CODE_REPOSITORIES_OPENED_MAX,
+  CODE_SEARCH_NAMED_MAX,
   PROJECT_REPOSITORIES_MAX,
   HANDOVER_LIMITS,
   OVERLAP_LIMITS,
@@ -1693,6 +1694,8 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Clones of repositories opened on demand', key: 'agent workspace', limit: num(CODE_READING_LIMITS.opening), window: 'at once', over: 'the next one waits', owner: 'RPO-5' },
     { what: 'Disk of the repositories opened on demand', key: 'agent workspace', limit: `${num(CODE_READING_LIMITS.cacheShare * 100)}% of the volume, at most ${bytes(CODE_READING_LIMITS.cacheMaxBytes)} (the runner's \`NEXGILE_READING_CACHE_BYTES\`)`, window: '—', over: 'the clones nobody reads go, the one used longest ago first; when every one is read: `cache_full`; a larger repository: `too_large`', owner: 'RPO-5' },
     { what: 'Free disk before a repository is opened on demand', key: 'agent workspace', limit: `at least ${bytes(CODE_READING_LIMITS.minFreeBytes)}`, window: '—', over: '`low_disk`: nothing is opened, and the answer says so', owner: 'RPO-5' },
+    { what: 'Kept indexes of repositories that are not open', key: 'agent workspace', limit: `${num(CODE_READING_LIMITS.indexShare * 100)}% of the volume, at most ${bytes(CODE_READING_LIMITS.indexMaxBytes)}`, window: '—', over: 'the one used longest ago goes; the next search of all repositories reads it again', owner: 'RPO-5' },
+    { what: 'Search of all repositories: words, repositories named, passages, passages of one repository', key: 'search', limit: `${num(CODE_READING_LIMITS.searchQueryChars)} characters; ${num(CODE_SEARCH_NAMED_MAX)}; ${num(CODE_READING_LIMITS.searchHits)}; ${num(CODE_READING_LIMITS.searchHitsPerRepository)}`, window: '—', over: 'search_code_all answers `invalid_input` for the first two; the passages with the most of the words come first', owner: 'RPO-5' },
     { what: 'Repositories the question names to the agent, of each kind', key: 'answer', limit: num(AGENT_CHAT_PROMPT_REPOSITORIES), window: '—', over: 'the rest are counted; `get_code_index_status` names them', owner: 'RPO-5' },
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
