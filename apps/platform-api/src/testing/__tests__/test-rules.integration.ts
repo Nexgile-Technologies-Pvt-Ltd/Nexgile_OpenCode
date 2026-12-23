@@ -23,7 +23,7 @@ import { loadControls } from '../../specs/controls/chain.ts'
 import { setSpecFeatures } from '../../specs/features.ts'
 import { createProjectDoc } from '../../specs/project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
-import { proposeRuleLinks, type NamedRuleLink } from '../rules.ts'
+import { hasCasesToLink, proposeRuleLinks, type NamedRuleLink } from '../rules.ts'
 import { createTestCase, type TestsEnv } from '../service.ts'
 
 setDefaultTimeout(60_000)
@@ -121,9 +121,13 @@ const names = (l: TestRuleLinkList) => l.items.map((i) => `${i.rule.feature} ${i
 describe('links that the agent proposed', () => {
   test('wait by feature, rule and case, with what they rest on; a person decides many at once', async () => {
     const project = await aProject()
+    // the chat is told of the tool only while there is something to propose
+    const toLink = () => inA((tx) => hasCasesToLink(tx, project))
+    const ids = await cases(project, ['One voucher', 'Two vouchers', 'An old voucher', 'An empty cart'])
+    expect(await toLink()).toBe(false)
     const cart = await aFeature(project, ['REQ-CRT-001 The system shall empty a cart that was paid.'], 'cart', 'Cart')
     const vouchers = await aFeature(project)
-    const ids = await cases(project, ['One voucher', 'Two vouchers', 'An old voucher', 'An empty cart'])
+    expect(await toLink()).toBe(true)
     const results = await propose(project, [
       { number: 2, documentId: vouchers, rule: 'REQ-SHP-001' },
       { number: 1, documentId: vouchers, rule: 'req-shp-001:' },
@@ -132,6 +136,7 @@ describe('links that the agent proposed', () => {
       { number: 4, documentId: cart, rule: 'REQ-CRT-001' },
     ])
     expect(results.map((r) => r.result)).toEqual(['added', 'added', 'added', 'added', 'added'])
+    expect(await toLink()).toBe(false)
     const page = await waiting(project)
     expect(names(page)).toEqual(['Cart REQ-CRT-001 TC-4', 'Vouchers REQ-SHP-001 TC-1', 'Vouchers REQ-SHP-001 TC-2', 'Vouchers REQ-SHP-002 TC-3', 'Vouchers null TC-3'])
     expect(page.items[1]).toMatchObject({ status: 'proposed', reason: 'the third step pays with two', case: { id: ids[0], title: 'One voucher', originKey: null }, rule: { text: 'The system shall take one gift voucher for each order.', documentId: vouchers, gone: false } })

@@ -2420,12 +2420,14 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           (c) =>
             (str('status') === undefined || c.status === str('status')) &&
             (str('criterion') === undefined || c.criteria.includes(str('criterion')!)) &&
+            // the harness has no rules of features beside its cases
+            (input.noRule !== true || c.criteria.length === 0) &&
             words.every((w) => c.title.toLowerCase().includes(w) || c.key.toLowerCase() === w),
         )
         const page = cases.slice(0, typeof input.limit === 'number' ? input.limit : 50)
         return {
           project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
-          cases: page.map((c) => ({ id: c.id, key: c.key, title: c.title, status: c.status, defaultAssignee: null, labels: [], steps: c.steps.length, url: `https://app.test/tests/${c.key}` })),
+          cases: page.map((c) => ({ id: c.id, key: c.key, title: c.title, status: c.status, defaultAssignee: null, labels: [], steps: c.steps.length, url: `https://app.test/tests/${c.key}`, origin: null })),
           total: cases.length,
           nextCursor: null,
         }

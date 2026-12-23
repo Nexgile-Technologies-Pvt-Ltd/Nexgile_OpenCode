@@ -8643,10 +8643,10 @@ describe('a project with two repositories (RPO-1.2)', () => {
     chat.create(chat.turns[0]!.proposals[0]!.id, 0)
     await chat.ask('And the coverage now?', scriptedSkillModel([[{ calls: [coverage] }, { text: 'Counted.' }]]))
     const counts = (turn: number) => (chat.turns[turn]!.calls[0]!.result as { repositories: Array<{ fullName: string; covered: number; files: number }> }).repositories.map((r) => [r.fullName, r.covered, r.files])
-    // the billing design links the account file already; the shop's is its own, though the path is the same
-    expect(counts(0)).toEqual([[BILLING_REPO, 1, 9], [SHOP_REPO, 0, twoRepositories.otherRepositories![0]!.files.length]])
+    // the billing design links the account file already; the shop's is its own, though the path is the same. A test counts nowhere
+    expect(counts(0)).toEqual([[BILLING_REPO, 1, 8], [SHOP_REPO, 0, twoRepositories.otherRepositories![0]!.files.length]])
     const shopFiles = twoRepositories.otherRepositories![0]!.files
-    expect(counts(1)).toEqual([[BILLING_REPO, 1, 9], [SHOP_REPO, 1 + shopFiles.filter((f) => f.startsWith('src/checkout/')).length, shopFiles.length]])
+    expect(counts(1)).toEqual([[BILLING_REPO, 1, 8], [SHOP_REPO, 1 + shopFiles.filter((f) => f.startsWith('src/checkout/')).length, shopFiles.length]])
   })
 
   test('the four skills teach the form', () => {

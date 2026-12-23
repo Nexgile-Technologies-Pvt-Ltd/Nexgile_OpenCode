@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_EMPTY_FOLDER_LINE,
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
+  AGENT_CHAT_TEST_LINKS_TOOL_LINE,
   AGENT_CHAT_PARITY_READ_LINE,
   AGENT_CHAT_CUTOVER_TOOL_LINE,
   AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE,
@@ -777,6 +778,19 @@ describe('buildAgentChatInstructions', () => {
     ]) {
       expect(q).not.toContain('propose_test_cases');
       expect(q).not.toContain('Create drafts');
+    }
+  });
+
+  it('DBR-7: propose_test_links is offered with the writes while a case of the project has no rule, and leaves the decision to a person; never otherwise', () => {
+    const p = buildAgentChatInstructions(input({ writesAvailable: true, testLinksAvailable: true }));
+    expect(p).toContain(AGENT_CHAT_TEST_LINKS_TOOL_LINE);
+    expect(p.indexOf('propose_test_links')).toBeLessThan(p.indexOf('These act as the person who asked'));
+    for (const q of [
+      buildAgentChatInstructions(input({ writesAvailable: true, testCasesAvailable: true })),
+      buildAgentChatInstructions(input({ testLinksAvailable: true })),
+      buildAgentChatInstructions(input({ writesAvailable: true, testLinksAvailable: true, toolsAvailable: false })),
+    ]) {
+      expect(q).not.toContain('propose_test_links');
     }
   });
 
