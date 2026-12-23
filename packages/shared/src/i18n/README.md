@@ -33,6 +33,7 @@ The Specs product uses these groups:
 | RPO epic (#857) | `specs.recovery.*` (the page of a long recovery run, RPO-7) |
 | DSI-4 (#1098) | `specs.terms.*` |
 | DSI-5 (#1099) | `specs.figma.*` (the files in Figma of a project) |
+| SRC-17 (#920) | `specs.publishing.*` (approved specs as pages in Confluence or files in SharePoint) |
 | JSY-5 (#1094) | `specs.pastVersions.*` (the history a document had before Nexgile) |
 | JSY epic (#855) | `specs.trackers.*` (tickets copied from the organisation's Jira, JSY-1) |
 | SCP epic (#862) | `specs.cases.*` (the business case of a feedback theme, SCP-8), `specs.newRepository.*` (a new repository from a template, SCP-9) |

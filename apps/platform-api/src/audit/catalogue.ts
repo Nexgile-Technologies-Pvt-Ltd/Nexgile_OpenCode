@@ -136,6 +136,7 @@ import {
   WORKSPACE_STATES,
   KNOWLEDGE_LOCKED_REASONS,
   KNOWLEDGE_REASONS_BY_HAND,
+  PUBLISH_TARGET_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -178,6 +179,7 @@ const TicketFields = z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICK
 const RightNames = z.array(z.string().max(100).regex(/^[\w.:-]+$/)).max(50)
 /** SRC-2: the kinds of connection to a document system. */
 const ConnectionKind = z.enum(KNOWLEDGE_CONNECTION_KINDS)
+const PublishKind = z.enum(PUBLISH_TARGET_KINDS)
 /** DSI-6: kinds of personal data and how many of each. */
 const PersonalDataCounts = z.array(z.strictObject({ kind: z.enum(PERSONAL_DATA_KINDS), count: z.number().int().min(1) })).max(PERSONAL_DATA_KINDS.length)
 const ProjectDocKind = z.enum(['product', 'steering', 'skill', 'feature'])
@@ -3830,6 +3832,61 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, ready_only: z.boolean() }),
     description: 'DSI-5: whether only frames that are marked ready for development in Figma can become sources in a project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', ready_only: true },
+  },
+  // SRC-17: approved specs published in Confluence or SharePoint (ids, kinds and counts; never an address, a title or a credential).
+  'specs.publishing.target_added': {
+    targetType: 'publish_target',
+    details: z.strictObject({ kind: PublishKind, sign_in: z.enum(['secret', 'certificate', 'token']), expires_at: z.iso.datetime({ offset: true }).nullable() }),
+    description: 'SRC-17: a space of Confluence or a folder of SharePoint was added as a place to publish approved specs to, with a credential that may write there and in no other place that it sees. `expires_at`: when the credential ends, where that is known.',
+    sample: { kind: 'confluence_cloud', sign_in: 'token', expires_at: '2027-12-20T00:00:00.000Z' },
+  },
+  'specs.publishing.target_refused': {
+    targetType: 'publish_target',
+    details: z.strictObject({ kind: PublishKind, operation: z.enum(['add', 'credential']), reason: z.string().max(60), places: Count }),
+    description: 'SRC-17: a place to publish to, or a new credential of one, was refused, and nothing of it is stored. `reason`: a word such as `credential_refused`, `place_read_only` or `writes_elsewhere`; `places`: in how many other places the credential could write.',
+    sample: { kind: 'confluence_cloud', operation: 'add', reason: 'writes_elsewhere', places: 3 },
+  },
+  'specs.publishing.target_checked': {
+    targetType: 'publish_target',
+    details: z.strictObject({ kind: PublishKind, result: z.string().max(60) }),
+    description: 'SRC-17: somebody had a place to publish to checked. `result`: `ok`, or why it does not work.',
+    sample: { kind: 'sharepoint', result: 'ok' },
+  },
+  'specs.publishing.target_credential_changed': {
+    targetType: 'publish_target',
+    details: z.strictObject({ kind: PublishKind, sign_in: z.enum(['secret', 'certificate', 'token']), expires_at: z.iso.datetime({ offset: true }).nullable() }),
+    description: 'SRC-17: a place to publish to got a new credential, which was checked first. The earlier one is gone.',
+    sample: { kind: 'sharepoint', sign_in: 'certificate', expires_at: '2027-06-30T00:00:00.000Z' },
+  },
+  'specs.publishing.target_removed': {
+    targetType: 'publish_target',
+    details: z.strictObject({ kind: PublishKind, projects: Count }),
+    description: 'SRC-17: a place to publish to was removed with its credential. The `projects` that published there publish nowhere now; the pages stay there.',
+    sample: { kind: 'confluence_datacenter', projects: 2 },
+  },
+  'specs.publishing.project_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ target_id: Uuid.nullable(), specs: z.enum(['all', 'chosen']), marked: Count }),
+    description: 'SRC-17: where a project publishes its approved specs. `target_id`: null when it publishes nowhere any more; `specs`: every one, or those that somebody publishes by hand; `marked`: how many that were approved already are published at once.',
+    sample: { target_id: '01a2273d-97a2-7000-9e62-918f72541c91', specs: 'all', marked: 4 },
+  },
+  'specs.publishing.asked': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, limited_sources: Count }),
+    description: 'SRC-17: somebody published a spec by hand, or tried again. `limited_sources`: how many of its sources only some people can read, to which they said yes.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', limited_sources: 0 },
+  },
+  'specs.publishing.stopped': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'SRC-17: approvals do not publish a spec any more. Its pages stay there.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.publishing.published': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, kind: PublishKind, documents: Count, made: Count, changed: Count }),
+    description: 'SRC-17: the approved versions of a spec were written to the place its project publishes to: `made` new pages or files, `changed` ones that were there. Actor: the system.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', documents: 3, made: 4, changed: 4 },
   },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {

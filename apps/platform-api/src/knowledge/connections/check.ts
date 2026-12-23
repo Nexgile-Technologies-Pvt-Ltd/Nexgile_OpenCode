@@ -44,9 +44,10 @@ export interface CheckResult {
 }
 type Found = Omit<CheckResult, 'problem'>
 
-const text = (value: unknown, max: number): string | null => (typeof value === 'string' && value.trim() ? value.replace(/\p{Cc}/gu, ' ').trim().slice(0, max) : null)
+/** An answer's text, cleaned; null when there is none. SRC-17 checks where it may publish with these too (specs/publishing/check.ts). */
+export const text = (value: unknown, max: number): string | null => (typeof value === 'string' && value.trim() ? value.replace(/\p{Cc}/gu, ' ').trim().slice(0, max) : null)
 
-function objectOf(res: SafeResponse): Record<string, unknown> | null {
+export function objectOf(res: SafeResponse): Record<string, unknown> | null {
   try {
     const value = res.json()
     return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
@@ -54,9 +55,9 @@ function objectOf(res: SafeResponse): Record<string, unknown> | null {
     return null
   }
 }
-const listOf = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value.filter((v) => v && typeof v === 'object') : [])
+export const listOf = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value.filter((v) => v && typeof v === 'object') : [])
 
-async function eachOf<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<R[]> {
+export async function eachOf<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)
   let next = 0
   await Promise.all(
@@ -71,7 +72,7 @@ async function eachOf<T, R>(items: readonly T[], run: (item: T) => Promise<R>): 
 }
 
 const closed = (place: StoredPlace): StoredPlace => ({ ...place, access: 'none', writable: false })
-const asJson = (body: object) => ({ method: 'POST' as const, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+export const asJson = (body: object) => ({ method: 'POST' as const, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 
 // ── SharePoint ───────────────────────────────────────────────────────────────
 
@@ -92,7 +93,7 @@ async function readSite(session: ConnectionSession, place: StoredPlace): Promise
   return item.status === 200 || item.status === 404 ? { ...found, access: 'read', writable: await writesToSite(session, id) } : closed(found)
 }
 
-async function writesToSite(session: ConnectionSession, siteId: string): Promise<boolean> {
+export async function writesToSite(session: ConnectionSession, siteId: string): Promise<boolean> {
   const res = await session.request(`/sites/${encodeURIComponent(siteId)}/drive/root:/nexgile-check-${crypto.randomUUID()}.txt:/createUploadSession`, asJson({}))
   if (res.status !== 200) return false
   const upload = objectOf(res)?.uploadUrl
@@ -137,7 +138,7 @@ export async function closedDrivesOf<T extends { id: string }>(session: Connecti
 // ── Confluence ───────────────────────────────────────────────────────────────
 
 /** The answer of a listing, or the problem: another program answers at the address, or the account may not list spaces at all. */
-function spacesOf(res: SafeResponse): Array<Record<string, unknown>> {
+export function spacesOf(res: SafeResponse): Array<Record<string, unknown>> {
   if (res.status === 403) throw new ConnectionProblem('rights_missing', 'The account may not read spaces.')
   const answer = res.status === 200 ? objectOf(res) : null
   if (!answer || !Array.isArray(answer.results)) throw new ConnectionProblem('not_confluence', 'What answers at this address is not Confluence.')
@@ -159,7 +160,7 @@ const CLOUD_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.confluenc
 /** REG-3: the status of a page, which needs the right `read:confluence-content.summary`. */
 export const PAGE_STATE = (id: string) => `/rest/api/content/${encodeURIComponent(id)}/state?status=current`
 
-async function inScope(session: ConnectionSession, path: string, init?: SessionRequest): Promise<boolean> {
+export async function inScope(session: ConnectionSession, path: string, init?: SessionRequest): Promise<boolean> {
   try {
     await session.request(path, init)
     return true
@@ -175,7 +176,7 @@ async function cloudRights(session: ConnectionSession): Promise<Pick<Found, 'mis
 }
 
 /** Data Center: whether the account may make pages in the space. */
-async function writesToSpace(session: ConnectionSession, key: string): Promise<boolean> {
+export async function writesToSpace(session: ConnectionSession, key: string): Promise<boolean> {
   const res = await session.request('/rest/api/content', asJson({ type: 'page', space: { key } }))
   return res.status === 400 || res.status === 200
 }

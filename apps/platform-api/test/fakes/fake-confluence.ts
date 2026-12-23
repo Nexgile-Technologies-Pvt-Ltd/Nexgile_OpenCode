@@ -42,8 +42,12 @@ export interface ConfluencePerson {
   emailShown: boolean
   /** May read groups' members and a space's permissions in Data Center. */
   admin: boolean
-  /** May make and change pages; a service account for reading may not. */
+  /** May make and change pages everywhere; a service account for reading may not. */
   editor: boolean
+  /** The keys of the spaces it may make and change pages in. */
+  writes: readonly string[]
+  /** The keys of the spaces it may comment in. */
+  comments: readonly string[]
 }
 export interface ConfluenceGroup {
   id: string
@@ -128,6 +132,8 @@ export interface ConfluenceSpace {
   fill(options: FillPages): string[]
 }
 
+interface PersonOptions extends Partial<Pick<ConfluencePerson, 'username' | 'emailShown' | 'admin' | 'editor' | 'writes' | 'comments'>> {}
+
 export interface ConfluenceToken {
   account: ConfluencePerson
   /** Cloud: the scopes of a scoped token; without them it is a classic token, which works at the site's own address. */
@@ -150,7 +156,7 @@ export interface FakeConfluence extends SourceFake {
   revoke(token: string): void
   /** Cloud: a key of the organisation, with its scopes (`read:directories:admin`). */
   organisationKey(key: string, holder: { scopes: string[]; expiresAt?: number }): void
-  person(name: string, email: string, options?: { username?: string; emailShown?: boolean; admin?: boolean; editor?: boolean }): ConfluencePerson
+  person(name: string, email: string, options?: PersonOptions): ConfluencePerson
   group(name: string, members: ConfluencePerson[]): ConfluenceGroup
   space(key: string, name: string, options?: { type?: 'global' | 'personal'; status?: 'current' | 'archived'; readers?: Reader[] }): ConfluenceSpace
   /** Who may see the space (everyone with an account when it was made without readers). */
@@ -197,6 +203,7 @@ const SCOPES = {
   people: ['read:user:confluence'],
   group: ['read:group:confluence read:user:confluence', 'read:confluence-groups'],
   write: ['write:page:confluence'],
+  attach: ['read:content-details:confluence write:attachment:confluence'],
   remove: ['delete:page:confluence'],
 } as const
 
@@ -220,10 +227,11 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
   const people = new Map<string, ConfluencePerson>()
   const groups = new Map<string, ConfluenceGroup>()
 
-  function person(name: string, email: string, o: { username?: string; emailShown?: boolean; admin?: boolean; editor?: boolean } = {}): ConfluencePerson {
+  function person(name: string, email: string, o: PersonOptions = {}): ConfluencePerson {
     const p: ConfluencePerson = {
       accountId: `712020:${guidOf(`account:${email.toLowerCase()}`)}`, userKey: guidOf(`key:${email.toLowerCase()}`).replaceAll('-', ''), username: o.username ?? email.split('@')[0]!.toLowerCase(),
       name, email, emailShown: o.emailShown ?? true, admin: o.admin ?? false, editor: o.editor ?? false,
+      writes: o.writes ?? [], comments: o.comments ?? [],
     }
     people.set(p.accountId, p)
     return p
@@ -233,6 +241,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
   // ── who sees what ────────────────────────────────────────────────────────
 
   const among = (readers: readonly Reader[], who: ConfluencePerson) => readers.some((r) => 'anonymous' in r || ('person' in r ? r.person.accountId === who.accountId : r.group.members.some((m) => m.accountId === who.accountId)))
+  const mayWrite = (who: ConfluencePerson, space: SpaceState) => who.editor || who.writes.includes(space.key)
   const seesSpace = (space: SpaceState, who: ConfluencePerson) => among(space.readers, who)
   function seesPage(page: Page, who: ConfluencePerson): boolean {
     if (!seesSpace(page.space, who)) return false
@@ -299,6 +308,11 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
   const picture = { path: `${basePath}/images/icons/profilepics/default.svg`, width: 48, height: 48, isDefault: true }
   const groupV1 = (g: ConfluenceGroup) => ({ type: 'group', name: g.name, ...(cloud ? { id: g.id } : {}), _links: { self: `${address}/rest/api/group/${cloud ? 'by-id?id=' : ''}${encodeURIComponent(cloud ? g.id : g.name)}` } })
   const labelsV1 = (page: Page) => ({ results: page.labels.map((l) => ({ prefix: 'global', name: l.name, id: l.id, label: l.name })), start: 0, limit: 200, size: page.labels.length, _links: { self: `${address}/rest/api/content/${page.id}/label` } })
+  /** Data Center: with its first page, where `expand` asks for it. */
+  const withHomepage = (s: SpaceState, expand: ReadonlySet<string>) => {
+    const first = [...s.pages.values()][0]
+    return { ...spaceV1(s), ...(expand.has('homepage') && first ? { homepage: contentV1(first, new Set()) } : {}) }
+  }
   const spaceV1 = (s: SpaceState) => ({ id: Number(s.id), key: s.key, name: s.name, type: s.type, status: s.status, _links: { webui: cloud ? `/spaces/${s.key}` : `/display/${s.key}`, self: `${address}/rest/api/space/${s.key}` }, _expandable: { homepage: '', description: '', permissions: `/rest/api/space/${s.key}/permission` } })
 
   function restrictionV1(page: Page, operation: 'read' | 'update') {
@@ -464,10 +478,37 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     return sort === '-id' ? found.reverse() : found
   }
 
+  /** The files of a form (`multipart/form-data`), as they are in it. */
+  function filesOf(request: SourceRequest): Array<{ name: string; type: string; bytes: Uint8Array }> {
+    const boundary = /boundary="?([^";]+)"?/.exec(request.headers['content-type'] ?? '')?.[1]
+    if (!boundary) return []
+    const form = Buffer.from(request.body).toString('latin1')
+    return form.split(`--${boundary}`).flatMap((part) => {
+      const [head = '', ...rest] = part.split('\r\n\r\n')
+      const name = /filename="([^"]*)"/.exec(head)?.[1]
+      if (name === undefined) return []
+      const type = /content-type: *([^\r\n]+)/i.exec(head)?.[1] ?? 'application/octet-stream'
+      return [{ name: Buffer.from(name, 'latin1').toString(), type, bytes: new Uint8Array(Buffer.from(rest.join('\r\n\r\n').replace(/\r\n$/, ''), 'latin1')) }]
+    })
+  }
+
+  /** `PUT` of Cloud adds a file or a version of the one with its name; `POST` adds, and refuses a name that is there. */
+  function attachTo(request: SourceRequest, page: Page): SourceAnswer {
+    if (request.headers['x-atlassian-token'] !== 'nocheck') return errorV1(403, 'XSRF check failed', 'Forbidden')
+    const files = filesOf(request)
+    if (files.length === 0) return errorV1(400, 'At least one file is required', 'Bad Request')
+    const known = files.find((f) => page.attachments.some((a) => a.title === f.name))
+    if (known && request.method === 'POST') return errorV1(400, `Cannot add a new attachment with same file name as an existing attachment: ${known.name}`, 'Bad Request')
+    for (const f of files) fake.attach(page.id, f.name, f.bytes, { mediaType: f.type })
+    const added = files.map((f) => attachmentV1(page, page.attachments.find((a) => a.title === f.name)!))
+    return { status: 200, body: { results: added, start: 0, limit: 25, size: added.length, _links: { base: address, context: basePath } } }
+  }
+
   function createPage(request: SourceRequest, who: ConfluencePerson): SourceAnswer {
     const input = JSON.parse(Buffer.from(request.body).toString() || '{}') as { spaceId?: string; space?: { key?: string }; title?: string; parentId?: string; ancestors?: Array<{ id: string }>; status?: PageStatus; body?: { value?: string; storage?: { value?: string } } }
     const space = [...spaces.values()].find((s) => s.id === String(input.spaceId) || s.key === input.space?.key)
     if (!space || !seesSpace(space, who)) return missing(request)
+    if (!mayWrite(who, space)) return inV2(request) ? missing(request) : errorV1(403, 'User not permitted to create content', 'Forbidden')
     if (!input.title) return refused(request, 'Title is required')
     if ([...space.pages.values()].some((p) => p.status === 'current' && last(p).title === input.title)) return refused(request, 'A page with this title already exists: A page already exists with the same TITLE in this space')
     const id = space.addPage({ title: input.title, body: input.body?.storage?.value ?? input.body?.value ?? '', parent: input.parentId ?? input.ancestors?.at(-1)?.id, status: input.status ?? 'current', by: who })
@@ -477,6 +518,8 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
 
   function changePage(request: SourceRequest, page: Page, who: ConfluencePerson): SourceAnswer {
     const input = JSON.parse(Buffer.from(request.body).toString() || '{}') as { title?: string; version?: { number?: number; message?: string }; body?: { value?: string; storage?: { value?: string } } }
+    if (!mayWrite(who, page.space)) return inV2(request) ? errorV2(403, 'FORBIDDEN', 'Forbidden') : errorV1(403, 'User not permitted to edit content', 'Forbidden')
+    if ([...page.space.pages.values()].some((p) => p !== page && p.status === 'current' && last(p).title === input.title)) return refused(request, 'A page already exists with the same TITLE in this space')
     if (input.version?.number !== last(page).number + 1) return inV2(request) ? errorV2(409, 'CONFLICT', 'Version must be incremented on update') : errorV1(409, 'Version must be incremented on update', 'Conflict')
     fake.change(page.id, { title: input.title, body: input.body?.storage?.value ?? input.body?.value, by: who, message: input.version.message })
     return { status: 200, body: inV2(request) ? pageV2(page, 'storage') : contentV1(page, new Set(['version', 'space', 'body.storage'])) }
@@ -500,7 +543,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
   }
 
   /** Cloud's version 2, `path` after `/api/v2`. */
-  function v2(request: SourceRequest, path: string, who: ConfluencePerson, may: (kind: keyof typeof SCOPES) => boolean, mayWrite: boolean): SourceAnswer {
+  function v2(request: SourceRequest, path: string, who: ConfluencePerson, may: (kind: keyof typeof SCOPES) => boolean): SourceAnswer {
     const q = request.url.searchParams
     const list = (name: string) => q.getAll(name).flatMap((v) => v.split(',')).filter(Boolean)
     const format = q.get('body-format')
@@ -520,6 +563,15 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
         if (!may('page')) return outOfScope()
         const found = visible(who, pageStatuses(request, ['current', 'archived']), space.pages.values()).filter((p) => (q.get('depth') !== 'root' || !p.parent) && (!q.has('title') || last(p).title === q.get('title')))
         return listV2(request, sorted(request, found), (p) => pageV2(p, format))
+      }
+      if (sub === 'operations') {
+        // Not documented: which operations there are; the pages of permissions name these
+        const targets = ['page', 'blogpost', 'comment', 'attachment']
+        const operations = [
+          { operation: 'read', targetType: 'space' },
+          ...(mayWrite(who, space) ? targets.flatMap((targetType) => [{ operation: 'create', targetType }, { operation: 'delete', targetType }]) : who.comments.includes(space.key) ? [{ operation: 'create', targetType: 'comment' }] : []),
+        ]
+        return { status: 200, body: { operations } }
       }
       if (sub === 'permissions') {
         // Not documented: how anonymous access shows here; `role-assignments` names it
@@ -541,7 +593,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       return { status: 200, body: { results, _links: { base: address } } }
     }
     if (kind === 'pages') {
-      if (request.method === 'POST' && !id) return !may('write') ? outOfScope() : mayWrite ? createPage(request, who) : missing(request)
+      if (request.method === 'POST' && !id) return may('write') ? createPage(request, who) : outOfScope()
       // the gateway looks at the scope of the address before Confluence looks for the page
       if (!may(sub === 'direct-children' || sub === 'descendants' ? 'tree' : sub === 'attachments' ? 'attachment' : 'page')) return outOfScope()
       if (!id) {
@@ -552,10 +604,10 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       }
       const page = pages.get(id)
       if (!page || page.kind !== 'page' || !seesPage(page, who)) return missing(request)
-      if (request.method === 'PUT') return !may('write') ? outOfScope() : mayWrite ? changePage(request, page, who) : errorV2(403, 'FORBIDDEN', 'Forbidden')
+      if (request.method === 'PUT') return may('write') ? changePage(request, page, who) : outOfScope()
       if (request.method === 'DELETE') {
         if (!may('remove')) return outOfScope()
-        if (!mayWrite) return errorV2(403, 'FORBIDDEN', 'Forbidden')
+        if (!mayWrite(who, page.space)) return errorV2(403, 'FORBIDDEN', 'Forbidden')
         if (page.status === 'trashed') fake.remove(page.id)
         else fake.status(page.id, 'trashed')
         return { status: 204 }
@@ -625,7 +677,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
   }
 
   /** Version 1 of Cloud and Data Center's API, `path` after `/rest/api`. */
-  function v1(request: SourceRequest, path: string, who: ConfluencePerson, may: (kind: keyof typeof SCOPES) => boolean, mayWrite: boolean): SourceAnswer {
+  function v1(request: SourceRequest, path: string, who: ConfluencePerson, may: (kind: keyof typeof SCOPES) => boolean): SourceAnswer {
     const q = request.url.searchParams
     const expand = new Set(q.getAll('expand').flatMap((e) => e.split(',')).filter(Boolean))
     const parts = path.split('/').slice(1).map(decodeURIComponent)
@@ -656,7 +708,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     }
     if (kind === 'space' && !cloud) {
       const keys = q.getAll('spaceKey')
-      if (!id) return listV1(request, [...spaces.values()].filter((s) => seesSpace(s, who) && (keys.length === 0 || keys.includes(s.key)) && (!q.has('type') || q.get('type') === s.type) && (!q.has('status') || q.get('status') === s.status)).sort(byNumber).map(spaceV1))
+      if (!id) return listV1(request, [...spaces.values()].filter((s) => seesSpace(s, who) && (keys.length === 0 || keys.includes(s.key)) && (!q.has('type') || q.get('type') === s.type) && (!q.has('status') || q.get('status') === s.status)).sort(byNumber).map((s) => withHomepage(s, expand)))
       const space = spaces.get(id.toUpperCase())
       if (!space || !seesSpace(space, who)) return errorV1(404, `No space with key : ${id}`, 'Not Found')
       if (!sub) return { status: 200, body: spaceV1(space) }
@@ -672,7 +724,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     if (kind !== 'content') return errorV1(404, 'null for uri', 'Not Found')
     if (id === 'scan' && !cloud && fake.hasScan) return scan(request, visible(who, pageStatuses(request, ['current'])).filter((p) => !q.has('spaceKey') || p.space.key === q.get('spaceKey')), (p) => contentV1(p, expand))
     if (!id) {
-      if (request.method === 'POST') return cloud ? errorV1(410, 'This endpoint was removed: use version 2', 'Gone') : mayWrite ? createPage(request, who) : errorV1(403, 'User not permitted to create content', 'Forbidden')
+      if (request.method === 'POST') return cloud ? errorV1(410, 'This endpoint was removed: use version 2', 'Gone') : createPage(request, who)
       if (cloud) return errorV1(410, 'This endpoint was removed: use version 2', 'Gone')
       const found = visible(who, pageStatuses(request, ['current'])).filter((p) => (!q.has('spaceKey') || p.space.key === q.get('spaceKey')) && (!q.has('title') || last(p).title === q.get('title')))
       return listV1(request, found.map((p) => contentV1(p, expand)))
@@ -682,8 +734,12 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     if (holder) return holder.status === 'current' && seesPage(holder, who) ? { status: 200, body: attachmentV1(holder, holder.attachments.find((a) => a.id === id)!) } : missing(request)
     // the gateway looks at the scope of the address first
     if (cloud && sub === 'state' && !may('state')) return outOfScope()
+    const attaches = sub === 'child' && sub2 === 'attachment' && !parts[4] && ['PUT', 'POST'].includes(request.method)
+    if (attaches && !may('attach')) return outOfScope()
     const page = pages.get(id)
     if (!page || !seesPage(page, who)) return missing(request)
+    // Data Center's own `PUT` of an attachment is at the attachment's address
+    if (attaches && (cloud || request.method === 'POST')) return mayWrite(who, page.space) ? attachTo(request, page) : errorV1(403, 'User not permitted to attach files', 'Forbidden')
     if (cloud && sub === 'state') {
       return { status: 200, body: page.state === null ? { lastUpdated: iso(page.createdAt) } : { contentState: { id: 1, name: page.state, color: '#ffc400' }, lastUpdated: iso(last(page).at) } }
     }
@@ -698,9 +754,9 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       return a ? { status: 302, headers: { location: `https://api.media.atlassian.com/file/${guidOf(a.id)}/binary?token=${b64(`${page.id}|${a.title}|${q.get('version') ?? ''}`)}` } } : missing(request)
     }
     if (cloud) return errorV1(410, 'This endpoint was removed: use version 2', 'Gone')
-    if (request.method === 'PUT') return mayWrite ? changePage(request, page, who) : errorV1(403, 'User not permitted to edit content', 'Forbidden')
+    if (request.method === 'PUT') return changePage(request, page, who)
     if (request.method === 'DELETE') {
-      if (!mayWrite) return errorV1(403, 'User not permitted to delete content', 'Forbidden')
+      if (!mayWrite(who, page.space)) return errorV1(403, 'User not permitted to delete content', 'Forbidden')
       fake.status(page.id, 'trashed')
       return { status: 204 }
     }
@@ -751,12 +807,11 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       if (cloud && (gateway !== (holder.scopes !== undefined) || (!gateway && !basic) || (basic && user.toLowerCase() !== holder.account.email.toLowerCase()))) return unauthorized()
       if (!cloud && !bearer) return unauthorized()
       const may = (kind: keyof typeof SCOPES) => !holder.scopes || SCOPES[kind].some((needed) => needed.split(' ').every((s) => holder.scopes!.includes(s)))
-      const mayWrite = holder.account.editor
 
       const file = /^\/download\/attachments\/(\d+)\/([^/]+)$/.exec(rest)
       if (file) return may('download') ? download(request, pages.get(file[1]!), decodeURIComponent(file[2]!), holder.account) : outOfScope()
-      if (cloud && rest.startsWith('/api/v2/')) return v2(request, rest.slice('/api/v2'.length), holder.account, may, mayWrite)
-      if (rest.startsWith('/rest/api/')) return v1(request, rest.slice('/rest/api'.length), holder.account, may, mayWrite)
+      if (cloud && rest.startsWith('/api/v2/')) return v2(request, rest.slice('/api/v2'.length), holder.account, may)
+      if (rest.startsWith('/rest/api/')) return v1(request, rest.slice('/rest/api'.length), holder.account, may)
       return { status: 404, body: { code: 404, message: 'Not Found' } }
     },
     failure(status, request) {

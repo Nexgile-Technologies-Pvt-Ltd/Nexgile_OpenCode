@@ -8,6 +8,7 @@
  * - Check now, change, replace the credential, pause, resume and remove. One action of a card runs at a time.
  * - While the kill switch `specs.knowledge_connections` is off, the page says so and only pausing and removing work.
  * - The list is read again after a change and when a dialog closes, so two Admins see each other's changes.
+ * - Below them the places that approved specs are published to (SRC-17, `PublishTargets.tsx`), which are no connections.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -35,6 +36,7 @@ import { ConnectionCard, type CardAction } from './ConnectionParts'
 import { ConnectionDaysDialog, hasColumns } from './ConnectionDaysDialog'
 import { ConnectionOwnerDialog } from './ConnectionOwnerDialog'
 import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
+import { PublishTargets } from './PublishTargets'
 
 type Dialog = { kind: 'connect' } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'remove'; connection: KnowledgeConnection }
 
@@ -161,6 +163,8 @@ export default function ConnectionsPage() {
           {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}
         </div>
       ))}
+
+      <PublishTargets />
 
       {dialog?.kind === 'connect' && (
         <ConnectDialog

@@ -1215,6 +1215,13 @@ The base tables:
   a size stands for and the share of "must" that the board warns at. A frozen release may record a section
   `requirementScope`: the check of `spec_release_records` is replaced by one that allows it (added `not valid`, then
   validated). Expand only.
+- `0285_publishing.sql` (SRC-17, [../specs/publishing.md](../specs/publishing.md)) adds four tables on the tenant convention for
+  approved specs that are pages in Confluence or files in SharePoint. `publish_targets`: one space or folder with the credential
+  that may write there, encrypted with the organisation's key; it is no `knowledge_connections` row, because a connection only
+  reads. `publish_projects`: the target of a project, and whether every spec goes there. `spec_publications`: when a spec is
+  published next and what came of the last time. `published_pages`: each page or file that we made there, by its id. Such a row
+  stays when its spec, project or target goes (the references are set to null), because the sync of the same place leaves our own
+  pages out by it. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

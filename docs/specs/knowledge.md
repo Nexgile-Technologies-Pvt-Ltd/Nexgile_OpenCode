@@ -281,6 +281,7 @@ rows there are. Press **Choose** at one. It is copied as a whole, so there is no
   count, and after a day it is dropped by itself; the source is synced at once then. Files that are no longer among the ones to copy are marked **No longer at the
   source**; their copies stay until someone deletes them, or go by the source's
   [rule](removed-files.md#files-that-are-gone-at-their-source), which the count says then. To copy another library or folder, connect it as a source of its own.
+- **Pages and files that Nexgile put there itself** ([Publish approved specs](publishing.md)) are left out: a spec is no source of itself.
 - **What cannot be read** is left out and counted: notebooks of OneNote (Microsoft lets no app read them without a person who is signed in), shortcuts to other libraries, videos, sound recordings,
   and pictures of other types than PNG, JPEG, WebP and GIF. A draft that was never published is left out too, and says so.
 - Editors and Viewers see the source and how it is going, and cannot choose or start anything.

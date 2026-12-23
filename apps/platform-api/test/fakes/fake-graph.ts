@@ -147,6 +147,8 @@ export interface FakeLibrary {
   readonly site: FakeSite
   /** The ids of its files, folders not counted. */
   fileIds(): string[]
+  /** What is in a file now, by its id. */
+  contentOf(id: string): Uint8Array
   addFolder(path: string): string
   /** Adds a file with its folders; answers its id. */
   addFile(path: string, content: FileContent, options?: AddFile): string
@@ -363,6 +365,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const lib: LibraryState = {
       id, name, site, drafts, root, items: new Map([[root.id, root]]), feed: [], seq: 0, markerFrom: 0, markerCount: 0, expiredCode: 'resyncChangesApplyDifferences', description: '',
       fileIds: () => [...lib.items.values()].filter((i) => !i.children && !i.deleted).map((i) => i.id),
+      contentOf: (id) => bytesOf(lib.items.get(id)!.versions.at(-1)!.content),
       addFolder: (path) => folderAt(path).id,
       addFile(path, content, o = {}) {
         const [folder, file] = split(path)
@@ -823,9 +826,12 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     if (method === 'PUT' && rest === '/content') {
       if (!mayWrite(role)) return denied()
       const by = system
+      if (item?.deleted || (!item && !wanted)) return notFound()
+      if (item && request.url.searchParams.get('@microsoft.graph.conflictBehavior') === 'fail') return graphError(409, 'nameAlreadyExists', 'The specified item name already exists.', now())
+      if (item?.checkedOutBy) return graphError(423, 'resourceLocked', 'The resource you are attempting to access is locked', now())
       if (item) lib.change(pathOf(item), request.body, by)
       else lib.addFile(wanted.split('/').map(decodeURIComponent).join('/'), request.body, { by })
-      return { status: item ? 200 : 201, body: itemJson(lib, byPath(lib, wanted)!, null) }
+      return { status: item ? 200 : 201, body: itemJson(lib, item ?? byPath(lib, wanted)!, null) }
     }
     if (!item || item.deleted) return notFound()
     if (isClosed(item)) return denied()

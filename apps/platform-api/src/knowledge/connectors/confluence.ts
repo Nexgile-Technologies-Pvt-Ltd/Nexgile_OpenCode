@@ -30,6 +30,7 @@ import type { ConnectionDeps } from '../connections/service.ts'
 import { listOf, momentOf, namedFile, openSourceConnection, recordOf, textOf, type Json, type SourceConnection } from './connection-reader.ts'
 import { ConnectorError, type CallOptions, type KnowledgeConnector, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type SyncedSource, type WentAway } from './connector.ts'
 import { chooseNodes, chosenAmong, chosenNodes, chosenPages, dropOldAttachments, knownNodes, labelNodes, nodeOf, pageAddresses, storeNodes, type ChosenNode, type NodeChoice, type SourceNode } from './source-nodes.ts'
+import { systemOf } from '../../specs/publishing/store.ts'
 import { confluenceVersions } from './versions.ts'
 
 const Id = z.string().regex(/^\d{1,30}$/)
@@ -403,7 +404,7 @@ class ConfluenceReader implements SourceReader {
       }
       case 'choose': {
         if (!(await product.readsSpace())) throw new ConnectorError('unauthorized')
-        const pages = await this.stored('choose', (tx) => chooseNodes(tx, sourceId, listing, choiceOf(this.settings)))
+        const pages = await this.stored('choose', (tx) => chooseNodes(tx, sourceId, listing, choiceOf(this.settings), systemOf.confluence(this.connection.session.config.address!)))
         if (!product.steps || pages === 0) return { at: 'out', after: '' }
         return pages <= FILES_PAGE_BY_PAGE ? { at: 'files_of', after: '' } : { at: 'files', next: null }
       }
