@@ -8,6 +8,7 @@
  * is kept of it: any other error counts as `unavailable`, and its message is dropped.
  */
 import type { Db } from '@nexgile/db'
+import type { StoredPlace } from '../connections/kinds.ts'
 
 /** An original at the source, as a listing names it. */
 export interface SourceItem {
@@ -156,6 +157,16 @@ export interface KnowledgeConnector {
   places?(connection: ConnectorConnection, within: string | null, page: string | null, opts: CallOptions): Promise<ConnectorPlaces>
   /** The chosen place, read once more: `not_found` when it is not one of the connection's, `unauthorized` when we may not read it. */
   choose?(connection: ConnectorConnection, id: string, opts: CallOptions): Promise<ChosenPlace>
+  /** One of the connection's own places as `places` lists it. */
+  top?(place: StoredPlace): ConnectorPlace
+  /**
+   * The folders a person leaves out of a chosen place (`settings`): the id a listing gives the folder of a `ConnectorPlace`,
+   * null when it is not in there, and the place's id from it. Absent: this source has no folders to leave out.
+   */
+  readonly folderIds?: {
+    listedIdOf(placeId: string, settings: unknown): string | null
+    placeIdOf(listedId: string, settings: unknown): string | null
+  }
 }
 
 export interface ConnectorConnection {

@@ -7,10 +7,11 @@
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { hasKnowledgePlaces, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
+import { ShellLink } from '../../specs/components/parts'
 import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
 import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsSoon, FAMILY_KEYS, familyOf, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, RIGHT_KEYS, shortPlaceName, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type FormProblems } from './connection-model'
@@ -31,6 +32,8 @@ export interface ConnectionCardProps {
   running: CardAction | null
   /** False while the kill switch is off: nothing that calls the document system works. */
   enabled: boolean
+  /** SRC-3: where a person chooses which files are copied from it; null while that is switched off. */
+  chooseHref?: string | null
   onAction(action: CardAction): void
 }
 
@@ -41,7 +44,7 @@ const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> = {
   paused: 'bg-fill-selected text-secondary',
 }
 
-export function ConnectionCard({ connection: c, locale, now, running, enabled, onAction }: ConnectionCardProps) {
+export function ConnectionCard({ connection: c, locale, now, running, enabled, chooseHref = null, onAction }: ConnectionCardProps) {
   const { t } = useTranslation()
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
@@ -112,6 +115,11 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, o
           </ul>}
           {c.places.length === 0 && <p className="text-label-sm text-secondary">{t(words.noPlaces)}</p>}
           {familyOf(c.kind) === 'jira' && <p className="text-label-sm text-secondary" data-connection-next="">{t('web.settings.connections.jira.next')}</p>}
+          {chooseHref && hasKnowledgePlaces(c.kind) && (
+            <p className="text-label-sm text-secondary" data-connection-next="">
+              {t('web.settings.connections.nextFiles')} <ShellLink href={chooseHref} className="font-medium text-accent underline underline-offset-4" data-connection-choose="">{t('web.settings.connections.nextFilesLink')}</ShellLink>
+            </p>
+          )}
         </div>
       </SettingsCard>
     </div>
