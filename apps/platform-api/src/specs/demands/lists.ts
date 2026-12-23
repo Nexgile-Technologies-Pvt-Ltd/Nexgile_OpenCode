@@ -4,16 +4,16 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { DEMAND_LIMITS, type CreateDemandListBody, type NewDemandEditionBody, type ReadDemandSectionsBody, type UpdateDemandListBody } from '@nexgile/platform-client'
+import { onlyDayIn } from '@nexgile/spec-model/days'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { ADDED_POSITION, addFound, compareEdition, markRead, missedOf, POSITIONS_PER_SECTION, recordFound } from './finds.ts'
 import { DemandsRefused, sectionReader, sectionsOfFiles, type SourceSection } from './source.ts'
-import { requireList, sectionRows } from './store.ts'
+import { holdLists, settlePeople } from './people.ts'
+import { requireList, sectionRows, staleList, uuids } from './store.ts'
 
 const listEvent = (actor: SpecsChangeActor, projectId: string, listId: string) => ({ projectId, objectType: 'demand_list', objectId: listId, ...eventActor(actor), meta: actor.meta })
-
-export const staleList = (revision: number) => new ApiError('stale_revision', 'Somebody changed this list since you opened it: look at it again, then save.', { details: { revision } })
 
 /** Stores the sections of an edition, in their order. */
 async function insertSections(tx: OrgTx, listId: string, edition: number, sections: readonly SourceSection[], at: Date): Promise<string[]> {
@@ -35,9 +35,19 @@ async function insertSections(tx: OrgTx, listId: string, edition: number, sectio
   return rows.map((r) => r.id)
 }
 
-/** Makes a list from knowledge files. Refused before anything is read when they hold more than one list takes. */
+const filesOf = (sections: readonly SourceSection[]) => [...new Set(sections.map((s) => s.fileId))]
+
+/** Which files the list is read from: who may open a list for named people alone may open these. */
+const setFiles = (tx: OrgTx, listId: string, fileIds: readonly string[]) =>
+  tx.named('specs.demands.set_files')`update demand_lists set file_ids = ${uuids(fileIds)}::uuid[] where org_id = ${tx.orgId} and id = ${listId}`
+
+/**
+ * Makes a list from knowledge files, for everybody or for `body.people` alone. Refused before anything is read when they
+ * hold more than one list takes.
+ */
 export async function createList(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, body: CreateDemandListBody): Promise<string> {
   const sections = await sectionsOfFiles(tx, actor.userId, projectId, body.fileIds)
+  await holdLists(tx)
   if (!(await getProject(tx, projectId, { forUpdate: true }))) throw new ApiError('not_found')
   const [count] = await tx.named('specs.demands.list_count')<{ n: number }>`select count(*)::int as n from demand_lists where org_id = ${tx.orgId} and project_id = ${projectId}`
   const max = DEMAND_LIMITS.listsPerProject
@@ -52,7 +62,10 @@ export async function createList(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     insert into demand_lists (id, org_id, project_id, name, kind, edition_started_at, created_by, updated_by, created_at, updated_at)
     values (${id}, ${tx.orgId}, ${projectId}, ${body.name}, ${body.kind}, ${at}, ${actor.userId}, ${actor.userId}, ${at}, ${at})`
   await insertSections(tx, id, 1, sections, at)
-  await recordSpecsEvent(tx, ctx, { ...listEvent(actor, projectId, id), verb: 'specs.demand_list.created', data: { project_id: projectId, kind: body.kind, sections: sections.length } })
+  const files = filesOf(sections)
+  const isLimited = await settlePeople(tx, ctx, actor, { id, projectId, isLimited: false, isNew: true }, files, body.people, at)
+  await setFiles(tx, id, files)
+  await recordSpecsEvent(tx, ctx, { ...listEvent(actor, projectId, id), verb: 'specs.demand_list.created', data: { project_id: projectId, kind: body.kind, sections: sections.length, is_limited: isLimited } })
   await touchProject(tx, projectId, at)
   return id
 }
@@ -83,6 +96,7 @@ export async function deleteList(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
  */
 export async function newEdition(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, body: NewDemandEditionBody): Promise<void> {
   const sections = await sectionsOfFiles(tx, actor.userId, projectId, body.fileIds)
+  await holdLists(tx)
   const list = await requireList(tx, projectId, listId, true)
   if (body.revision !== list.revision) throw staleList(list.revision)
   const [open] = await tx.named('specs.demands.undecided')<{ n: number }>`
@@ -96,6 +110,9 @@ export async function newEdition(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     update demand_lists set edition = ${edition}, edition_started_at = ${at}, compared_at = null, same_count = 0, revision = revision + 1, updated_by = ${actor.userId}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${listId}`
   const ids = await insertSections(tx, listId, edition, sections, at)
+  const files = [...new Set([...list.fileIds, ...filesOf(sections)])]
+  await settlePeople(tx, ctx, actor, { ...list, isNew: false }, files, null, at)
+  await setFiles(tx, listId, files)
   // a section that somebody read and that has the same text: its demands come along as they are
   const readBefore = new Map<string, string[]>()
   for (const s of before) if (s.readBy !== null) readBefore.set(s.hash, [...(readBefore.get(s.hash) ?? []), s.id])
@@ -138,7 +155,7 @@ export async function readSections(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
     for (const row of rows) {
       const source = await read(row)
       const missed = await missedOf(tx, row.id, source)
-      const results = await addFound(tx, ctx, actor, list, row, source, missed.map((p) => ({ number: p.number, quote: p.text, kind: p.kind })), 'person')
+      const results = await addFound(tx, ctx, actor, list, row, source, missed.map((p) => ({ number: p.number, quote: p.text, kind: p.kind, clause: { deliverable: null, acceptance: null, hasPenalty: null, dueOn: onlyDayIn(p.text) } })), 'person')
       found += results.filter((r) => r.result === 'added').length
       // a place that cannot be taken (longer than a demand may be) still shows as a gap of the section
       await markRead(tx, actor, row.id, 'person', new Date(ctx.now()))

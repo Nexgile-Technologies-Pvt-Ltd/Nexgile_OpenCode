@@ -9,6 +9,9 @@
  *   own and every later one), and those linked to a touched feature, which are named only.
  * - **Work items, tests, demands and clauses**: those linked to a touched requirement or criterion. A document named as
  *   a whole, a design, a task list or an API contract touches everything of its spec: nothing says which part.
+ *
+ * What is kept with a request has the demands of every list, also of those for named people alone (SCP-2): how many it
+ * touches is the same for everybody. `withoutHidden` (`store.ts`) takes out what the reader may not open; only the totals count it.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { CHANGE_REQUEST_LIMITS, type ChangeEffect, type ChangeEffectRequirement, type ChangePlace, type OpenPointDocument } from '@nexgile/platform-client'
@@ -210,10 +213,10 @@ async function linked(tx: OrgTx, projectId: string, specs: readonly TouchedPart[
     from ${parts(specs)} join test_case_criteria x on x.org_id = ${tx.orgId} and x.spec_id = t.id join test_cases c on c.org_id = x.org_id and c.id = x.case_id and c.deleted_at is null
     where c.project_id = ${projectId} and (t."all" or t.ids ? x.criterion_id) group by c.id, c.number, c.title order by c.number`
   const demands = await tx.named('specs.change_requests.effect_demands')<ChangeEffect['demands'][number]>`
-    select distinct on (l.created_at, l.id, d.position, d.id) d.id, r.document_id as "documentId", l.id as "listId", l.name as "listName", l.kind, d.number, left(d.body, 300) as text
+    select distinct on (l.id, d.position, d.id) d.id, r.document_id as "documentId", l.id as "listId", l.name as "listName", l.kind, d.number, left(d.body, 300) as text
     from ${parts(documents)} join demand_requirements r on r.org_id = ${tx.orgId} and r.document_id = t.id and r.status = 'accepted' and r.anchor_gone_at is null
-    join demands d on d.org_id = r.org_id and d.id = r.demand_id and d.status = 'listed' join demand_lists l on l.org_id = d.org_id and l.id = d.list_id
-    where r.project_id = ${projectId} and (t."all" or t.ids ? r.anchor) order by l.created_at, l.id, d.position, d.id, r.document_id`
+    join demands d on d.org_id = r.org_id and d.id = r.demand_id and d.status = 'listed' join demand_list_heads(${projectId}) l on l.id = d.list_id
+    where r.project_id = ${projectId} and (t."all" or t.ids ? r.anchor) order by l.id, d.position, d.id, r.document_id`
   return { workItems, tests, demands }
 }
 

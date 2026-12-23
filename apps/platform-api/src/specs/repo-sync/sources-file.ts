@@ -30,7 +30,7 @@ import { CodePath, CommitSha, FEATURE_RULE_LIMITS, NAMED_SOURCE_KINDS, REQUIREME
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { compareAnchorIds, findSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { z } from 'zod'
-import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { NOBODY, readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import { codeSource, conclusionSource, insertSources, mayReadKnowledge, QuotedFiles, recordSourcesAdded, type CheckedSource, type NewSource, type SourceReader } from '../requirement-sources.ts'
 import { codeRepositories, type CodeRepository } from '../rule-evidence/check.ts'
@@ -250,7 +250,8 @@ async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx[
     select d.spec_id as "specId", d.name, d.kind as "documentKind", r.removed_at is null and r.anchor_gone_at is null as counts,
            r.id, r.anchor, r.anchor_text as "anchorText", r.kind, coalesce(r.file_id, r.missing_file_id) as "fileId", r.file_version as "fileVersion", v.sha256 as "fileSha256",
            coalesce(f.name, r.label) as "fileName", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote, r.quote_sha256 as "quoteSha256", r.wording_key as "wordingKey",
-           case when f.id is null then r.label is not null else f.project_id is null or f.project_id = ${projectId} end as "fileOpen",
+           -- the repository is read by more people than a list for named people alone (SCP-2)
+           case when r.file_id = any ((select hidden_knowledge_files_of(${NOBODY}::uuid))::uuid[]) then false when f.id is null then r.label is not null else f.project_id is null or f.project_id = ${projectId} end as "fileOpen",
            case when x.source_id is not null then jsonb_build_object('repository', x.repository, 'path', x.path, 'from', x.line_from, 'to', x.line_to, 'commit', x.commit_sha, 'routine', x.routine, 'part', x.part) end as code
     from requirement_sources r
     join spec_documents d on d.id = r.document_id and d.org_id = r.org_id and d.deleted_at is null

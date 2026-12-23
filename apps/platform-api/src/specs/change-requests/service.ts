@@ -64,6 +64,7 @@ import {
   type ChangeRequestRow,
   type DecisionRule,
   type VerdictRow,
+  withoutHidden,
 } from './store.ts'
 
 const L = CHANGE_REQUEST_LIMITS
@@ -354,10 +355,11 @@ export async function effectNow(env: ChangeRequestsEnv, actor: SpecsChangeActor,
     },
     { userId: actor.userId, name: 'specs.change_requests.effect' },
   )
+  const shown = (effect: ChangeEffect) => env.db.withOrg(orgId, (tx) => withoutHidden(tx, effect), { userId: actor.userId, name: 'specs.change_requests.effect' })
   const kept = keptEffect(r)
-  if (kept && r.state !== 'in_review') return { effect: kept, differs: false }
+  if (kept && r.state !== 'in_review') return { effect: await shown(kept), differs: false }
   const effect = await workOutEffect(env, orgId, actor.userId, projectId, inputOf(r, releaseId))
-  return { effect, differs: kept !== null && effectSignature(kept) !== effectSignature(effect) }
+  return { effect: await shown(effect), differs: kept !== null && effectSignature(kept) !== effectSignature(effect) }
 }
 
 /** Sends a draft for decision: its effect and the rule that decides are kept as they are now. */
