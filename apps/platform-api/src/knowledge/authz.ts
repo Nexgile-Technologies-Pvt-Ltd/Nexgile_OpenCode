@@ -20,6 +20,10 @@
  * OAuth scopes only narrow the actions. SRC-1: a personal token has its owner's rights; a service token its own role in
  * the organisation and no person's project roles (`KnowledgeCaller`), so an `admin` one manages every project's files,
  * an `editor` or `viewer` one reads those of organisation-wide projects.
+ *
+ * SCP-2: the files of a list of demands that only named people read are there for them alone, whatever their role. The
+ * database hides them from the person of the transaction (policy `limited_people`, migration 0246_contract_scope.sql); what
+ * is asked here for somebody else, in a job, is held against the same rule (`isOpenTo`).
  */
 import type { OrgTx } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
@@ -95,14 +99,6 @@ async function projectScope(tx: OrgTx, caller: Caller, projectId: string): Promi
   return { kind: 'project', role: serviceRole ? combineRoles(serviceRole, null, project.visibility) : await effectiveRole(tx, { userId }, project) }
 }
 
-/** Where a file lives: its project (null for an organisation file); null when the organisation has no such live file. */
-export async function findKnowledgeFileProject(tx: OrgTx, fileId: string): Promise<{ projectId: string | null } | null> {
-  if (!UUID.test(fileId)) return null
-  const rows = await tx.named('knowledge.authz.file')<{ projectId: string | null }>`
-    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
-  return rows[0] ? { projectId: rows[0].projectId } : null
-}
-
 /** KB-2: where a folder lives (its project, null for one of the organisation's own); null when the organisation has no such folder. */
 export async function findKnowledgeFolderProject(tx: OrgTx, folderId: string): Promise<{ projectId: string | null } | null> {
   if (!UUID.test(folderId)) return null
@@ -119,9 +115,21 @@ export async function findKnowledgeSourceProject(tx: OrgTx, sourceId: string): P
   return rows[0] ? { projectId: rows[0].projectId } : null
 }
 
+/** An id no account has: what is hidden from it is hidden from everybody who is on no list. */
+export const NOBODY = '00000000-0000-0000-0000-000000000000'
+
+/** SCP-2: `knowledge_files` rows (`f`) that no list of demands keeps from `caller`; a service token is nobody by name. */
+export const isOpenTo = (tx: OrgTx, caller: Caller) => {
+  const { userId, serviceRole } = callerOf(caller)
+  const hidden = tx.fragment`((select hidden_knowledge_files_of(${serviceRole ? NOBODY : userId}::uuid))::uuid[])`
+  return tx.fragment`f.id <> all (${hidden}) and (f.attached_to is null or f.attached_to <> all (${hidden}))`
+}
+
 /** The scope of `caller` on the file, or null (404) when there is none. */
 export async function knowledgeFileScope(tx: OrgTx, caller: Caller, fileId: string): Promise<KnowledgeScope | null> {
-  const file = await findKnowledgeFileProject(tx, fileId)
+  if (!UUID.test(fileId)) return null
+  const [file] = await tx.named('knowledge.authz.file_for')<{ projectId: string | null }>`
+    select f.project_id as "projectId" from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${isOpenTo(tx, caller)}`
   if (!file) return null
   return file.projectId ? projectScope(tx, caller, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, caller) }
 }
@@ -152,7 +160,8 @@ export async function hasReadableKnowledge(tx: OrgTx, userId: string, projectId:
   const scopes = await knowledgeReadScopes(tx, userId, projectId)
   if (!scopes.org && !scopes.projectId) return false
   const rows = await tx.named('knowledge.authz.any_file')<{ found: boolean }>`
-    select exists (select 1 from knowledge_files where org_id = ${tx.orgId} and status = 'ready' and ((${scopes.org} and project_id is null) or project_id = ${scopes.projectId}::uuid)) as found`
+    select exists (select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.status = 'ready' and ((${scopes.org} and f.project_id is null) or f.project_id = ${scopes.projectId}::uuid)
+      and ${isOpenTo(tx, userId)}) as found`
   return rows[0]?.found === true
 }
 
@@ -190,8 +199,8 @@ export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds:
   const out = new Map<string, ReadableKnowledgeFile>()
   if (ids.length === 0) return out
   const rows = await tx.named('knowledge.authz.files')<ReadableKnowledgeFile>`
-    select id, name, current_version as "currentVersion", project_id as "projectId" from knowledge_files
-    where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and status <> 'deleted'`
+    select f.id, f.name, f.current_version as "currentVersion", f.project_id as "projectId" from knowledge_files f
+    where f.org_id = ${tx.orgId} and f.id = any(${`{${ids.join(',')}}`}::uuid[]) and f.status <> 'deleted' and ${isOpenTo(tx, userId)}`
   const allowed = new Map<string | null, boolean>()
   for (const row of rows) {
     if (!allowed.has(row.projectId)) allowed.set(row.projectId, Boolean((await knowledgeActionsAt(tx, userId, row.projectId))?.has('knowledge.read')))
