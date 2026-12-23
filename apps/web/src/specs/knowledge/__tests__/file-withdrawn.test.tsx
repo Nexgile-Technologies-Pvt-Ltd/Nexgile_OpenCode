@@ -55,6 +55,7 @@ describe('the row of a file', () => {
     const source = (withdrawn: boolean) => textOf(render(createElement(FileSource, { name: 'Refunds.md', source: SOURCE, withdrawn, canManage: false, locale: 'en' })))
     expect(source(true)).not.toContain('No longer at the source')
     expect(source(false)).toContain('No longer at the source')
+    expect(textOf(render(createElement(FileSource, { name: 'Refunds.md', source: { ...SOURCE, state: 'current', notCheckedSince: AT }, canManage: false, locale: 'en' })))).toContain('Not checked since Dec 1, 2026')
   })
 })
 
@@ -66,6 +67,8 @@ describe('a search hit', () => {
     expect(hit({ withdrawn: { at: AT, reason: 'no_longer_applies' } })).toContain('It no longer applies.')
     expect(hit({ sourceName: 'Handbook', sourceState: 'withdrawn' })).toContain('No longer at the source')
     expect(hit({})).toBe('')
+    // SRC-9: its source lets us in no more
+    expect(hit({ sourceName: 'Handbook', sourceState: 'current', notCheckedSince: AT })).toContain('Not checked since Dec 1, 2026')
   })
 })
 

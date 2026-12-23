@@ -304,6 +304,14 @@ export const KnowledgeConnection = z.strictObject({
   validityColumns: KnowledgeValidityColumns.extend({ /** Files here that have a day from them. */ files: z.number().int().min(0) }).optional(),
   /** TRC-5, SharePoint: the column of its libraries that names who keeps a file. Absent: none is read. */
   ownerColumn: z.string().max(64).optional(),
+  /** SRC-9: since when the system lets it in no more: its credential ended, or is refused. Absent while it does. */
+  accessEndedAt: Timestamp.optional(),
+  /** SRC-9: until when its files stay readable for whom the system named, once the access ended; in the past: they are closed. Absent when none are read so. */
+  filesCloseAt: Timestamp.optional(),
+  /** SRC-9: the credential belongs to a person's own account, and ends when they leave. Absent when nobody can say. */
+  ownAccount: z.boolean().optional(),
+  /** SRC-9: the member who is told before its access ends; null when nobody looks after it. `name` null: they have none. */
+  responsible: z.strictObject({ userId: Id, name: z.string().max(200).nullable() }).nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -624,6 +632,15 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     path: `${BASE}/:connectionId/credential`,
     params: ConnectionParams,
     body: KnowledgeConnectionCredentialBody,
+    response: KnowledgeConnectionResult,
+    ...session,
+  }),
+  /** SRC-9: the person who asks looks after the connection from now on. */
+  'specs.knowledgeConnections.lookAfter': defineRoute({
+    id: 'specs.knowledgeConnections.lookAfter',
+    method: 'POST',
+    path: `${BASE}/:connectionId/look-after`,
+    params: ConnectionParams,
     response: KnowledgeConnectionResult,
     ...session,
   }),

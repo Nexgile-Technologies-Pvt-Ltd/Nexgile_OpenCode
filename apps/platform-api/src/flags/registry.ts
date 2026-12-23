@@ -674,6 +674,17 @@ export const FLAGS = [
     enforcedIn: 'knowledge/readers/now.ts, daily.ts and knowledge/sync.ts (all three ask before they ask a source), per organisation',
   },
   {
+    key: 'specs.knowledge_connection_care',
+    description:
+      'Connections that nobody looks after (SRC-9): while off, no connection is checked on its own each day, nobody is told before or after its access ends, and nobody can say that they look after one (403 feature_disabled). Files that are read by whom SharePoint or Confluence names close 24 hours after a connection is let in no more, and not after seven days. Checking by hand, copying and what was stored stay as they are.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledgeConnections.lookAfter'] },
+    enforcedIn: 'the route gate, and knowledge/connections/access.ts (careOn: the jobs knowledge.connections_due and knowledge.connection_check, the check of the readers before an answer, and the closing of files ask it), per organisation',
+  },
+  {
     key: 'specs.source_changes',
     description:
       "What became of a requirement's quotes when a knowledge file changes (TRC-2): while off, the text of a replaced version is not kept, no new text is compared with what requirements quote from the file, and no automation is told of a changed file. Sources and what was found before stay; files whose text changed meanwhile are compared once it is on again.",

@@ -71,6 +71,7 @@ import {
 import { createFolder } from './folders.ts'
 import { comesBack, goes } from './withdrawals/store.ts'
 import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
+import { careOn, endedAt } from './connections/access.ts'
 import { ownerRefOf } from './object-class.ts'
 import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { ruleOf } from './readers/store.ts'
@@ -95,6 +96,8 @@ interface SourceRow {
   fileCount: number
   withdrawnCount: number
   connectionName: string | null
+  /** Since when the connection is let in no more. */
+  endedAt: Date | null
   everyMinutes: number
   nextAt: Date | null
   syncedAt: Date | null
@@ -193,6 +196,7 @@ const sourceJson = (r: SourceRow, totals: SourceTotals, may: SourceRights): Know
           people: ruleOf(r.readersRule) === 'people' ? Number(r.chosenPeople) : null,
           you: standOf(r),
           all: may.connects ? { files: totals.files, closed: totals.closed } : null,
+          ...(r.endedAt && ruleOf(r.readersRule) === 'source' ? { notCheckedSince: iso(r.endedAt) } : {}),
         },
   deleteAfterDays: r.deleteAfterDays === null ? null : Number(r.deleteAfterDays),
   filterable: r.filterable,
@@ -215,7 +219,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
   const reader = typeof tx.fileReader === 'string' ? null : tx.fileReader.userId
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
-      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName",
+      s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName", case when ${careOn(tx.orgId)} then ${endedAt(tx)} end as "endedAt",
       s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
       s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind in ('sharepoint', 'google_drive') and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
       coalesce(u.email_verified, false) as verified,

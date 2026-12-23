@@ -4685,12 +4685,21 @@ anyone else gets 404, signed out 401.
       `__tests__/knowledge-places.integration.ts` (SharePoint), and in the browser
       `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` and `specs-knowledge-sharepoint.e2e.ts`. In `apps/web`, the dialog is
       `specs/knowledge/ChoosePlaceDialog.tsx` with its rules in `choose-model.ts` and `filters-model.ts`.
-  - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
+  - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,lookAfter,pause,resume}`),
     action `knowledge.connect` (Owners and Admins), session only. A project's Editor sees `connectionName` at a source.
     Limits: 20 connections, 50 places each, 20 tries and 60 checks an hour for an organisation. Kill switch
     `specs.knowledge_connections` (default on): the routes that call answer 403 `feature_disabled`; the list,
     pausing and removing go on. Audit: `specs.knowledge.connection_*`, `source_disconnected`, `source_removed`, with
     kinds, words and counts only.
+  - *When its access ends* (SRC-9, `care.ts` and `access.ts`, migration `0305_knowledge_connection_access.sql`): `knowledge.connections_due`
+    (hourly) queues `knowledge.connection_check` for each connection once a day and tells who looks after it and the Owners 30, 14, 7 and 1 day before
+    the end and on the day (`knowledge.connection_ending`; the dedupe key has the end and the number of days, so each comes once).
+    `access_ended_at` is set by a check or a run that is refused, never by one that got no answer, and cleared by a good one. For 7 days after
+    it the files of rule `source` keep their readers (`keepsReaders`, asked by `readers/fresh.ts` and `closeUnchecked`), and hits, files, sources and the
+    agent's lines carry `notCheckedSince`. Who looks after a connection is SGN-9's list (`handover_things`, kind `connection`), else who made it;
+    `lookAfter` writes it. `config.ownAccount`: the credential is of a person's own account (Figma always; Atlassian's Cloud by its address;
+    Jira Data Center when a member has the address that `/myself` answers, which is not stored). Kill switch `specs.knowledge_connection_care`.
+    Tests: `__tests__/connection-care.test.ts`, `__tests__/knowledge-connection-care.integration.ts`.
   - *On a developer's machine* `KNOWLEDGE_CONNECTIONS_FAKE_URL` (refused outside development and test) sends the made-up
     hosts to the made-up document systems (`development.ts`,
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
@@ -4702,7 +4711,7 @@ anyone else gets 404, signed out 401.
     checked), `everyone` (needs `confirmed: true`). A script's source has none and is open. A change writes every file of the
     source in one transaction and one audit row, `specs.knowledge.source_readers_set`, with the rule and a number.
   - *A file* (`store.ts`; `knowledge_files.access_state`): `open`, `mirrored` with a list, or `unknown` with a reason
-    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
+    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`, `access_ended`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
     files of rule `source` when their connection goes. `readerList` finds or makes the list with the same readers; a list is never
     changed, and `dropUnusedLists` deletes one no file has.
   - *Folders* (`folders.ts`): one that a source made is hidden from who can read nothing in or below it.

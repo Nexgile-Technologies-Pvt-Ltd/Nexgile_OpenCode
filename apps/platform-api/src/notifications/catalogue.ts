@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -1134,6 +1134,22 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SGN-9',
     payload: HandoverPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // SRC-9: the access of a connection to a document system ends (30, 14, 7 and 1 day before, and on the day) or ended before
+  // its time, to the person who looks after it and to the Owners. Its name and days, never what it signs in with.
+  'knowledge.connection_ending': {
+    category: 'security',
+    owner: 'SRC-9',
+    payload: z.strictObject({
+      connectionId: Id,
+      name: Display,
+      system: z.enum(KNOWLEDGE_CONNECTION_KINDS),
+      kind: z.enum(['ends', 'ended']),
+      on: z.iso.datetime({ offset: true }),
+      /** When the files close that are read by whom the system names; null: none are. */
+      closesOn: z.iso.datetime({ offset: true }).nullable(),
+    }),
     defaults: { inApp: true, email: true },
   },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for

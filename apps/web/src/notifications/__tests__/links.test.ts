@@ -35,6 +35,7 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'member.joined', payload: {} }), ORG)).toBe('/o/acme-dev/settings/members')
     expect(linkFor(item(1, { type: 'member.access_ending', payload: { memberId: 'm' } }), ORG)).toBe('/o/acme-dev/settings/members')
     expect(linkFor(item(1, { type: 'git.token_invalid', payload: {} }), ORG)).toBe('/o/acme-dev/settings/git')
+    expect(linkFor(item(1, { type: 'knowledge.connection_ending', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')
     expect(linkFor(item(1, { type: 'org.suspended', payload: {} }), ORG)).toBe('/o/acme-dev/agents')
     expect(linkFor(item(1, { type: 'quota.warning', payload: {} }), ORG)).toBe('/o/acme-dev/settings/usage')
     expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')

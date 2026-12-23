@@ -80,6 +80,8 @@ describe('the registry', () => {
       'specs.knowledge.validity.set': 'specs.knowledge_validity',
       'specs.sources.validity.set': 'specs.knowledge_validity',
       'specs.knowledgeConnections.validity.set': 'specs.knowledge_validity',
+      // SRC-9: who looks after a connection
+      'specs.knowledgeConnections.lookAfter': 'specs.knowledge_connection_care',
       'specs.knowledgeConnections.states.get': 'specs.knowledge_states',
       'specs.knowledgeConnections.states.set': 'specs.knowledge_states',
       'specs.knowledge.links.workItem.create': 'specs.knowledge',

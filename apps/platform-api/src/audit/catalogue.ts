@@ -4400,6 +4400,12 @@ export const AUDIT_ACTIONS = {
     description: "TRC-5: which column of a connection's libraries names who keeps a file was changed: whether there is one now. Its name is not recorded.",
     sample: { kind: 'sharepoint', column: true },
   },
+  'specs.knowledge.connection_responsible_set': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, from_user_id: Uuid.nullable() }),
+    description: 'SRC-9: the actor looks after a connection from now on, and is told before its access ends. `from_user_id` did before; null: nobody did.',
+    sample: { kind: 'sharepoint', from_user_id: null },
+  },
   'specs.knowledge.connection_validity_set': {
     targetType: 'knowledge_connection',
     details: z.strictObject({ kind: ConnectionKind, from: z.boolean(), to: z.boolean() }),

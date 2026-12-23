@@ -49,6 +49,7 @@ import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
 import { useStatesSwitch } from '../knowledge/states/switch.ts'
 import { useOutlineSwitch } from '../knowledge/outline/switch.ts'
 import { usePassagesSwitch } from '../knowledge/passages/switch.ts'
+import { useCareSwitch } from '../knowledge/connections/access.ts'
 import { useOwnersSwitch } from '../knowledge/owners/switch.ts'
 import { useValiditySwitch } from '../knowledge/validity/switch.ts'
 import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
@@ -254,6 +255,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
   useValiditySwitch((orgId) => flags.isEnabled('specs.knowledge_validity', { orgId }), now)
   useOwnersSwitch((orgId) => flags.isEnabled('specs.knowledge_owners', { orgId }))
+  useCareSwitch((orgId) => flags.isEnabled('specs.knowledge_connection_care', { orgId }))
   useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
   useTicketSourcesSwitch(commentsOnOf({ flags }))
   useShownSourcesSwitch((orgId) => ({

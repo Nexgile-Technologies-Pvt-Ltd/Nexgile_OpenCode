@@ -184,6 +184,26 @@ versions within a few minutes.
 
 A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
 
+#### When a person leaves, and when the sign-in ends
+
+A connection does not depend on the person who made it (SRC-9): it signs in with an app or an account of your company.
+
+- **Somebody looks after it.** The card says who: first the person who made the connection. Any Owner or Admin can press
+  **Look after it**. When that person leaves the organisation, the Owners are told and the card says **Nobody**, until one of them
+  takes it. Copying goes on all the time, and nothing is copied again.
+- **A person's own account ends with that person.** When the check finds that a token belongs to one, the card says so. Ask your
+  IT for a service account instead. A token of Figma always belongs to a person.
+- **Before the sign-in ends** we tell who looks after the connection and all Owners, in the app and by email: 30, 14, 7 and 1 day
+  before, and on the day. The end of a certificate is read from it. SharePoint, Atlassian, Google and Figma do not tell us when a secret or a token
+  ends, so type that day when you connect; without it we can only tell you afterwards.
+- **We check every connection once a day**, also when nothing is copied through it. When it is not let in any more, we tell the
+  same people once.
+- **Replace sign-in** tries the new one first. It must belong to the same tenant or address and read the same places, else
+  the old one stays. The next run then copies only what changed.
+- **When the sign-in has ended**, files with **The same people as in SharePoint** (or Confluence) stay readable for the people who could read
+  them, for 7 days. They say **Not checked since** and the day, also in the search and in what the agent reads. After 7 days nobody can open
+  them, because we can no longer ask who may. They open again by themselves once a check finds that the connection works.
+
 ### Who reads the copies
 
 Not everyone who can open a project may open every document of the company. So whoever connects a place says who reads its
@@ -227,7 +247,8 @@ With **The same people as in SharePoint** (or Confluence), Nexgile asks there wh
 
 If the source does not answer within 2 seconds, nobody waits: its files are left out, the search says of which source files are
 missing, the page of a file says "Try again in a moment", and the agent tells you that it could not ask. We go on asking in the
-background. A file that we could not ask about for 24 hours is closed for everyone until the source answers.
+background. A file that we could not ask about for 24 hours is closed for everyone until the source answers. When the sign-in of the
+connection has ended this takes 7 days: [When a person leaves, and when the sign-in ends](#when-a-person-leaves-and-when-the-sign-in-ends).
 
 Who counts:
 
@@ -248,6 +269,7 @@ What is missing closes a file and never opens it. **Show which** at the source n
 | It is below something in Confluence that doesn't say who can open it | Move the page, or choose who reads the files of this source |
 | More than 100 rows of the list are for some people only | Choose who reads the files of this source |
 | We asked again and again and got no answer | Look at the connection: it says what is wrong |
+| The connection has not been let in for more than 7 days | Replace its sign-in. [More about it](#when-a-person-leaves-and-when-the-sign-in-ends) |
 
 ### Connect a place
 

@@ -1487,6 +1487,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   goes on where it stopped within 10 minutes, and every other source with its next hour.
   Runbook: [knowledge-sync.md](knowledge-sync.md).
 
+### specs.knowledge_connection_care
+
+- **When**: looking after connections (SRC-9) misbehaves: people are told too often or wrongly that a sign-in ends, or the
+  daily checks trouble a document system.
+- **What people see**: nobody is told before or after the sign-in of a connection ends, no connection is checked by itself, and who
+  looks after one is not shown and cannot be changed (403 `feature_disabled`). **Files that are read by the people whom SharePoint or Confluence
+  names close 24 hours after the sign-in ended, and not after 7 days**: those that are open longer than that close within minutes.
+  **Keeps working**: checking by hand, replacing a sign-in, copying, and the warning on the card 30 days before the end.
+- **Command and back on**: `kill specs.knowledge_connection_care` (or `set specs.knowledge_connection_care --deny-org <slug>` for one
+  organisation), then `set specs.knowledge_connection_care --enabled true`. The next hour tells of what ends then; what was told already is
+  not told again. Files that closed open again when the connection works.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#a-connection-whose-access-ends).
+
 ### specs.knowledge_source_permissions
 
 - **When**: asking SharePoint and Confluence who may read their files (SRC-6) misbehaves: the calls trouble a customer's system or

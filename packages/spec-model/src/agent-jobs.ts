@@ -88,6 +88,8 @@ export interface SpecAgentKnowledgeOrigin {
   withdrawn: boolean | SpecAgentWithdrawn;
   /** TRC-4: absent for a file without such days. */
   validity?: SpecAgentValidity;
+  /** SRC-9: since when its source lets us in no more, so nobody can see whether the original changed (ISO 8601); absent while it does. */
+  notCheckedSince?: string;
 }
 
 const WITHDRAWN_WHY: Record<NonNullable<SpecAgentWithdrawn['reason']>, string> = {
@@ -115,7 +117,7 @@ export const KNOWLEDGE_VALIDITY_RULES =
  */
 export function knowledgeOriginLine(origin: SpecAgentKnowledgeOrigin | null | undefined): string | null {
   if (!origin) return null;
-  const { name, url, withdrawn, validity } = origin;
+  const { name, url, withdrawn, validity, notCheckedSince } = origin;
   const parts = [
     name === null ? '' : `A copy from the source ${oneLine(name)}.`,
     // TRC-3: what it says is not what holds now, and why
@@ -123,6 +125,7 @@ export function knowledgeOriginLine(origin: SpecAgentKnowledgeOrigin | null | un
       ? `Withdrawn on ${withdrawn.at.slice(0, 10)}: ${withdrawn.reason ? WITHDRAWN_WHY[withdrawn.reason] : 'the original is no longer at its source'}. It says what held before, not what holds now.`
       : withdrawn ? 'It is no longer there, so it may be out of date.' : '',
     validity ? validityWords(validity) : '',
+    notCheckedSince ? `Not checked since ${notCheckedSince.slice(0, 10)}: the original may have changed.` : '',
     url ? `The original: ${oneLine(url)}` : '',
   ].filter(Boolean);
   return parts.length > 0 ? `[${parts.join(' ')}]` : null;

@@ -10,6 +10,7 @@
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import type { KnowledgeFileSource, KnowledgeHit } from '@nexgile/platform-client'
+import { formatDate } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
 import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
 import { originalHref } from './model'
@@ -37,6 +38,12 @@ export function OriginalLink({ name, url }: { name: string; url: string | null |
 
 const CHIP = 'inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-xs text-foreground'
 
+/** SRC-9: since when the source lets us in no more, so nobody can check the file or who may read it. */
+function NotCheckedSince({ since }: { since: string }) {
+  const { t } = useTranslation()
+  return <span className={CHIP} data-knowledge-not-checked-since={since}>{t('specs.knowledge.source.notCheckedSince', { date: formatDate(since) })}</span>
+}
+
 /** The words that the original is gone, of a file that says nothing more about it (`specs.knowledge_withdrawals` off). */
 function Withdrawn() {
   const { t } = useTranslation()
@@ -62,6 +69,7 @@ export function FileSource({ name, source, withdrawn = false, canManage, locale,
         </span>
         {source.connectionName && <span className="min-w-0 break-words" data-knowledge-source-connection="">{t('specs.knowledge.source.through', { connection: source.connectionName })}</span>}
         {source.state === 'withdrawn' && !withdrawn && <Withdrawn />}
+        {source.notCheckedSince && <NotCheckedSince since={source.notCheckedSince} />}
         {source.disconnected && <span className={CHIP} data-knowledge-source-disconnected="">{t('specs.knowledge.source.disconnected')}</span>}
         <OriginalLink name={name} url={source.url} />
       </div>
@@ -78,9 +86,9 @@ export function FileSource({ name, source, withdrawn = false, canManage, locale,
 }
 
 /** The same in a search hit, in one line; of an uploaded file that a person marked, that it was withdrawn (TRC-3). */
-export function HitSource({ hit }: { hit: Pick<KnowledgeHit, 'name' | 'sourceName' | 'sourceUrl' | 'sourceState' | 'withdrawn'> }) {
+export function HitSource({ hit }: { hit: Pick<KnowledgeHit, 'name' | 'sourceName' | 'sourceUrl' | 'sourceState' | 'withdrawn' | 'notCheckedSince'> }) {
   const { t } = useTranslation()
-  if (hit.sourceName === undefined && !hit.withdrawn) return null
+  if (hit.sourceName === undefined && !hit.withdrawn && !hit.notCheckedSince) return null
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-foreground/70" data-knowledge-hit-source="">
       {hit.sourceName !== undefined && <span className="min-w-0 break-words">{t('specs.knowledge.source.from', { source: hit.sourceName })}</span>}
@@ -92,6 +100,7 @@ export function HitSource({ hit }: { hit: Pick<KnowledgeHit, 'name' | 'sourceNam
       ) : (
         hit.sourceState === 'withdrawn' && <Withdrawn />
       )}
+      {hit.notCheckedSince && <NotCheckedSince since={hit.notCheckedSince} />}
       <OriginalLink name={hit.name} url={hit.sourceUrl} />
     </span>
   )

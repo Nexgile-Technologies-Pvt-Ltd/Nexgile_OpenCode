@@ -87,6 +87,8 @@ const CLOSED: Readonly<Record<string, string>> = {
   above_unknown: 'specs.knowledge.readers.closed.aboveUnknown',
   own_permissions: 'specs.knowledge.readers.closed.ownPermissions',
   check_failed: 'specs.knowledge.readers.closed.checkFailed',
+  // SRC-9
+  access_ended: 'specs.knowledge.readers.closed.accessEnded',
 }
 export const closedKey = (reason: string): string => (Object.hasOwn(CLOSED, reason) ? CLOSED[reason]! : 'specs.knowledge.readers.closed.other')
 

@@ -8,6 +8,8 @@
  * - An app that could write is named and asked about, and stored only after Connect anyway; its card keeps saying so.
  * - By keyboard alone at 320 px: connect Confluence, pause, resume, and remove it with the question about its copies.
  * - Files that came through a connection name it; removed with "Keep the copies" they say "No longer connected".
+ * - SRC-9: a sign-in that ends soon is said on its card; whoever looks after a connection is named, and nobody once that person has
+ *   left; a sign-in that is refused says since when, and a new one ends that.
  * - Editors and Viewers have no such page; another organisation's member does not find it.
  * axe on the page, each dialog and the guide.
  *
@@ -26,7 +28,7 @@ import { stack } from './support/stack.ts'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.connections.${key}`, values)
 const connections = (org: TestOrg) => `/o/${org.slug}/settings/connections`
 const card = (page: Page, name: string) => page.locator('[data-connection]').filter({ has: page.getByRole('heading', { level: 2, name, exact: true }) })
-const action = (page: Page, name: string, what: 'check' | 'edit' | 'states' | 'credential' | 'pause' | 'resume' | 'remove') => card(page, name).locator(`[data-connection-action="${what}"]`)
+const action = (page: Page, name: string, what: 'check' | 'edit' | 'lookAfter' | 'states' | 'credential' | 'pause' | 'resume' | 'remove') => card(page, name).locator(`[data-connection-action="${what}"]`)
 const dialog = (page: Page, name: 'connect' | 'edit-connection' | 'connection-states' | 'replace-connection-credential' | 'remove-connection') => page.locator(`dialog[data-settings-dialog="${name}"]`)
 const field = (page: Page, name: string) => page.locator(`[data-connection-field="${name}"]`)
 
@@ -319,6 +321,55 @@ test('files name the connection they came through; removing it asks what happens
   await openKnowledge()
   await expect(page.locator('[data-knowledge-source-disconnected]')).toHaveText(Array.from({ length: 3 }, () => en('specs.knowledge.source.disconnected')))
   await expect(page.locator('[data-knowledge-source-connection]')).toHaveCount(0)
+})
+
+test('SRC-9: the end of the sign-in is said before it comes; when the person who looks after it leaves, an Owner takes it; a refused one says since when', async ({ page, org, addMember, signInAs }) => {
+  const leaving = await addMember(org, 'admin@acme.test', 'admin')
+  await signInAs(page, 'admin@acme.test', `/o/${org.slug}/settings/general`)
+  const sharePoint = await ownSharePoint()
+  const day = (inDays: number) => new Date(Date.now() + inDays * 86_400_000)
+  await openPage(page, org)
+  await page.getByRole('button', { name: words('connectTitle') }).click()
+  await fillSharePoint(page, 'Company handbook', sharePoint, [sharePoint.addresses[0]])
+  await field(page, 'ends').fill(day(12).toISOString().slice(0, 10))
+  await submit(page).click()
+  const mine = card(page, 'Company handbook')
+  const responsible = mine.locator('[data-connection-responsible]')
+  await expect(mine.locator('[data-connection-finding="ends"]')).toContainText(String(day(12).getFullYear()))
+  await expect(responsible).toHaveText(words('lookedAfterYou'))
+  await expect(action(page, 'Company handbook', 'lookAfter')).toHaveCount(0)
+
+  // the Owner sees who it is, and after that person left, that nobody is
+  await signInAs(page, 'owner@acme.test', connections(org))
+  await expect(responsible).toHaveAttribute('data-connection-responsible', leaving)
+  await expect(responsible).not.toHaveText(words('lookedAfterYou'))
+  await platformClient(page.request).call('orgs.members.remove', { params: { orgId: org.id, userId: leaving } })
+  await page.setViewportSize({ width: 320, height: 720 })
+  await gotoReady(page, connections(org), () => expect(mine).toBeVisible())
+  await expect(mine.locator('[data-connection-finding="nobody"]')).toHaveText(words('nobodyLooksAfter'))
+  await expect(responsible).toHaveText(words('lookedAfterNobody'))
+  await expectNoSeriousViolations(page)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+
+  // by keyboard: the button goes, and the focus stays on the card
+  await action(page, 'Company handbook', 'lookAfter').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(words('lookAfterDone', { name: 'Company handbook' }))).toBeVisible()
+  await expect(responsible).toHaveText(words('lookedAfterYou'))
+  await expect(mine.locator('[data-connection-finding="nobody"]')).toHaveCount(0)
+  await expect(action(page, 'Company handbook', 'check')).toBeFocused()
+
+  // the secret is taken away at Microsoft: the card says since when, and the new one ends it
+  const next = `made-up-${randomUUID()}`
+  await order('app', { clientId: sharePoint.clientId, secret: next, permissions: ['Sites.Selected'] })
+  await action(page, 'Company handbook', 'check').click()
+  await expect(mine.locator('[data-connection-finding="problem"]')).toHaveText(words('problem.credentialRefused'))
+  await expect(mine.locator('[data-connection-finding="ended"]')).toContainText(String(new Date().getFullYear()))
+  await action(page, 'Company handbook', 'credential').click()
+  await field(page, 'secret').fill(next)
+  await dialog(page, 'replace-connection-credential').getByRole('button', { name: words('credentialSave'), exact: true }).click()
+  await expect(mine.locator('[data-connection-finding="ended"]')).toHaveCount(0)
+  await expect(mine).toHaveAttribute('data-connection-state', 'ok')
 })
 
 test('Editors and Viewers have no Connections page; another organisation’s member does not find it', async ({ page, org, addMember, signInAs }) => {

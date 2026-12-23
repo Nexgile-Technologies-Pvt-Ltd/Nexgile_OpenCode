@@ -877,6 +877,11 @@
  * RPO-12 (2026-12-23): the four `specs.codeOwners` routes with their answers and limits, the owners in a recovery run's
  * places and the kill switch's key add 2,423 bytes minified and 605 gzip (845,585 and 197,957 on Linux before them;
  * 848,008 and 198,562 with them). The budget is now 829 KB minified and 195 KB gzip (827 and 194 before).
+ *
+ * SRC-9 (2026-12-23): who looks after a connection and the route that changes it, since when a source lets us in no more, and
+ * the switch `specs.knowledge_connection_care`, which the Connections page and the files of a source show, add 628 bytes
+ * minified and 88 gzip (848,008 and 198,562 on Linux before them; 848,636 and 198,650 with them). The budget of 829 KB
+ * minified and 195 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

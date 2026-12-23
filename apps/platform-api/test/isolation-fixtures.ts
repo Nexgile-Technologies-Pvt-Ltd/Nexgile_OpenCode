@@ -4288,6 +4288,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.setCredential': documentConnectionFixture({ body: { credential: { secret: 'intruder-secret' } } }),
   'specs.knowledgeConnections.pause': documentConnectionFixture(),
   'specs.knowledgeConnections.resume': documentConnectionFixture(),
+  'specs.knowledgeConnections.lookAfter': documentConnectionFixture(),
   'specs.knowledgeConnections.places': documentConnectionFixture({ query: { kind: 'space' } }),
   'specs.knowledgeConnections.findPlace': documentConnectionFixture({ body: { address: 'https://a-secret-tenant.sharepoint.test/sites/taken' } }),
   'specs.knowledgeConnections.createSource': documentConnectionFixture({ body: { projectId: null, choice: { space: 'HANDBOOK' } } }),

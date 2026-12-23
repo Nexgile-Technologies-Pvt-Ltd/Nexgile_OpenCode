@@ -1289,6 +1289,9 @@ The base tables:
   `spec_code_owner_files`: the CODEOWNERS file of each connected repository as it was read last. `spec_code_owner_people`: who an
   owner that such a file names is in the project, where a person said so. Both go with the project, a file also with its repository's
   connection. Expand only.
+- `0305_knowledge_connection_access.sql` (SRC-9, [../specs/knowledge.md](../specs/knowledge.md#when-a-person-leaves-and-when-the-sign-in-ends)) adds
+  `access_ended_at` to `knowledge_connections`: since when the document system lets the connection in no more. Expand only: null for every row,
+  which is what a connection that works has.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -18,6 +18,18 @@ export type EmailTemplate<T extends NotificationType> = (data: NotificationPaylo
 
 type ThreadType = Extract<NotificationType, `thread.${string}`>
 
+/** SRC-9: the systems that a connection leads to, in the words of the page about connections. */
+const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connection_ending'>['system'], string>> = {
+  sharepoint: 'web.settings.connections.kind.sharepoint',
+  google_drive: 'web.settings.connections.kind.googleDrive',
+  confluence_cloud: 'web.settings.connections.kind.confluenceCloud',
+  confluence_datacenter: 'web.settings.connections.kind.confluenceDataCenter',
+  notion: 'web.settings.connections.kind.notion',
+  jira_cloud: 'web.settings.connections.kind.jiraCloud',
+  jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
+  figma: 'web.settings.connections.kind.figma',
+}
+
 const enc = encodeURIComponent
 const orgPath = (ctx: RenderContext) => `/o/${enc(ctx.orgSlug)}`
 /** The guests of a project, for those who invite them. */
@@ -288,6 +300,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       heading: subject,
       paragraphs: [{ key: `${P}.git.token_invalid.body`, params }],
       action: { label: { key: `${P}.git.token_invalid.action` }, href: `${orgPath(ctx)}/settings/git` },
+      reason: reason(ctx),
+    }
+  },
+  // SRC-9: which connection, since or until when, and what becomes of its files
+  'knowledge.connection_ending': (data, ctx) => {
+    const base = `${P}.knowledge.connection_ending`
+    const params = { name: data.name, system: String(ctx.t(CONNECTED_SYSTEM[data.system])), date: longDate(data.on), closes: data.closesOn ? longDate(data.closesOn) : '' }
+    const subject: Msg = { key: `${base}.${data.kind}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.kind}.body`, params }, ...(data.closesOn ? [{ key: `${base}.${data.kind}.files`, params }] : [])],
+      action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/connections` },
       reason: reason(ctx),
     }
   },

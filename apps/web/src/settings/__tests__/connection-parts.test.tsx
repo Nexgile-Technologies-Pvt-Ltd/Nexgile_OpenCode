@@ -15,6 +15,7 @@ import { rightsOf } from '../pages/publish-model'
 const NOW = Date.parse('2026-12-22T12:00:00.000Z')
 const SITE = 'https://fabrikam.sharepoint.com/sites/handbook'
 const nothing = () => {}
+const ME = '00000000-0000-4000-8000-000000000001'
 
 const connection = (over: Partial<KnowledgeConnection> = {}): KnowledgeConnection => ({
   id: '00000000-0000-4000-8000-000000000c01',
@@ -34,15 +35,16 @@ const connection = (over: Partial<KnowledgeConnection> = {}): KnowledgeConnectio
   lastErrorCode: null,
   sourceCount: 1,
   fileCount: 12,
+  responsible: { userId: ME, name: 'Dana Owner' },
   createdBy: '00000000-0000-4000-8000-000000000001',
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-01T10:00:00.000Z',
   ...over,
 })
-const card = (over: Partial<KnowledgeConnection> = {}, props: Partial<ConnectionCardProps> = {}) => render(<ConnectionCard connection={connection(over)} locale="en" now={NOW} running={null} enabled states days owner onAction={nothing} {...props} />)
+const card = (over: Partial<KnowledgeConnection> = {}, props: Partial<ConnectionCardProps> = {}) => render(<ConnectionCard connection={connection(over)} locale="en" now={NOW} running={null} enabled states days owner me={ME} onAction={nothing} {...props} />)
 /** Each button of a card: its action, whether it can be pressed, and its words. */
 const buttons = (html: string) => [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attrs, inner]) => [/data-connection-action="(\w+)"/.exec(attrs!)?.[1], !/\sdisabled=""/.test(attrs!), textOf(inner!)])
-const findings = (html: string) => [...html.matchAll(/data-connection-finding="(\w+)"/g)].map(([, name]) => name)
+const findings = (html: string) => [...html.matchAll(/data-connection-finding="([\w-]+)"/g)].map(([, name]) => name)
 
 describe('a connection', () => {
   test('that works: its kind, address, sign-in with its end, places, files and the last check, and no finding', () => {
@@ -63,6 +65,38 @@ describe('a connection', () => {
     expect(text).toContain('Not checked yet')
     expect([...html.matchAll(/data-place-access="(\w+)"/g)].map(([, access]) => access)).toEqual(['read', 'none', 'none', 'unknown'])
     expect(textOf(card({ kind: 'confluence_cloud', tenant: null, address: 'https://fabrikam.atlassian.net/wiki', places: [{ ref: 'TEAM', name: null, access: 'none', writable: false }] }))).toContain('No access to space TEAM')
+  })
+
+  test('SRC-9: who looks after it, by name, as you, or nobody, with a button for who does not', () => {
+    const looks = (over: Partial<KnowledgeConnection>, props: Partial<ConnectionCardProps> = {}) => {
+      const html = card(over, props)
+      return [/data-connection-responsible="[^"]*">([^<]*)</.exec(html)?.[1], buttons(html).some(([action]) => action === 'lookAfter'), findings(html)]
+    }
+    expect(looks({})).toEqual(['You', false, []])
+    expect(looks({ responsible: { userId: crypto.randomUUID(), name: 'Kim Example' } })).toEqual(['Kim Example', true, []])
+    expect(looks({ responsible: { userId: crypto.randomUUID(), name: null } })).toEqual(['A person without a name', true, []])
+    expect(looks({ responsible: null })).toEqual(['Nobody', true, ['nobody']])
+    // while it is switched off nothing is said of it
+    expect(looks({ responsible: null }, { me: null })).toEqual([undefined, false, []])
+    // also of a paused one, and while the connections are switched off: it calls nothing
+    expect(looks({ responsible: null, state: 'paused' }, { enabled: false })).toEqual(['Nobody', true, ['nobody']])
+    expect(card({ responsible: null })).toContain('aria-label="Look after it: Company handbook"')
+  })
+
+  test("SRC-9: a person's own account, and since when it is let in no more, with the day its files close or closed", () => {
+    expect(findings(card({ ownAccount: true }))).toEqual(['own-account'])
+    expect(findings(card({ ownAccount: false }))).toEqual([])
+    const ended = { state: 'failing', lastErrorCode: 'credential_refused', accessEndedAt: '2026-12-20T12:00:00.000Z' } as const
+    const open = card({ ...ended, filesCloseAt: '2026-12-27T12:00:00.000Z' })
+    expect(findings(open)).toEqual(['problem', 'ended'])
+    // a day in the future says nothing any more, once the sign-in is refused before it
+    expect(findings(card({ ...ended, credentialExpiresAt: '2026-12-28T00:00:00.000Z' }))).toEqual(['problem', 'ended'])
+    expect(textOf(open)).toContain('It has not been let in since Dec 20, 2026')
+    expect(textOf(open)).toContain('Its files can still be read here until Dec 27, 2026.')
+    expect(textOf(card({ ...ended, filesCloseAt: '2026-12-21T12:00:00.000Z' }))).toContain('Nobody can open its files here since Dec 21, 2026')
+    // with files that everyone of the place reads nothing closes
+    expect(textOf(card(ended))).not.toContain('files here')
+    expect(findings(card({ ...ended, state: 'paused' }))).toEqual([])
   })
 
   test('that does not work says why, what is missing by name, and is not said by colour alone', () => {

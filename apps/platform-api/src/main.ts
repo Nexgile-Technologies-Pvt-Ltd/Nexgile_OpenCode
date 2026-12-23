@@ -187,6 +187,7 @@ import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind
 import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
@@ -798,6 +799,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // SRC-6.3: who may read the copied files is read again at their sources within the day
     registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
+    // SRC-9: each connection is checked once a day, and its people are told before its access ends
+    registerConnectionCareJobs(registry, { connections: deps.knowledgeConnections, notifier: deps.notifier })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute

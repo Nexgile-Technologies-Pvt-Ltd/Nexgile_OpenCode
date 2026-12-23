@@ -75,6 +75,8 @@ export interface ConnectionConfig {
   readsStates?: boolean
   /** DSI-5, Figma: whether the token may make webhooks, which it need not; absent before a check looked. */
   makesWebhooks?: boolean
+  /** SRC-9: the credential belongs to a person's own account, and ends with it; absent when nobody can say. */
+  ownAccount?: boolean
 }
 
 /** Why a connection does not work, or an input was refused. Its message is ours, never the document system's. */
