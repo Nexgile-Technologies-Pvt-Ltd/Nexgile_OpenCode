@@ -1511,6 +1511,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | How often a Jira project is read whose tickets work items follow | Jira project | 1 | 5 min | the next is due that much later | JSY-2 |
 | People and priorities of a Jira that the page lists, the most used first | Jira project | 500 and 100 | — | the others are not listed | JSY-2 |
 | Folders left out of one source | source | 100 | — | 400 `validation_failed` | SRC-3.2 |
+| Rows of a SharePoint list that is copied | list | 20,000 | — | the list is left out, with this as its reason; a copy that is here stays as it is | SRC-14 |
+| Rows of a SharePoint list in one file | file | 2,000 | — | the next rows, by their IDs, are another file | SRC-14 |
+| Columns of a SharePoint list that are copied, and of them the ones that look up people, terms or other lists | list | 60 and 12 | — | the file names the ones that are missing | SRC-14 |
+| A value of a SharePoint list | row and column | 10,000 characters | — | the rest is cut, and the value says so | SRC-14 |
 | Passages ranked for one search of Knowledge, for each language it is read in | search | 10,000 | — | only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files | SRC-3.2 |
 | Changes that wait for a Jira, and what it refused, that the page lists | Jira project | 100 each | — | the page says that there are more; all are sent | JSY-2 |
 | How often one field of a ticket is put right that something in Jira changes back | field of a ticket | 5 | 1 hour | the value from Jira stays, and the work item says so | JSY-2 |

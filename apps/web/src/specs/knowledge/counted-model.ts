@@ -15,6 +15,8 @@ const LEFT_OUT: Readonly<Record<string, string>> = {
   filter_folder: 'specs.knowledge.places.leftOut.filterFolder',
   empty_file: 'specs.knowledge.places.leftOut.emptyFile',
   not_published: 'specs.knowledge.places.leftOut.notPublished',
+  being_edited: 'specs.knowledge.places.leftOut.beingEdited',
+  too_many_rows: 'specs.knowledge.places.leftOut.tooManyRows',
   blocked: 'specs.knowledge.places.leftOut.blocked',
 }
 const UNKNOWN_TYPES: Readonly<Record<string, string>> = {
@@ -25,7 +27,7 @@ const UNKNOWN_TYPES: Readonly<Record<string, string>> = {
 
 type Words = (key: string, values?: Record<string, string | number>) => string
 type LeftOut = KnowledgeSourcePreview['leftOut'][number]
-type Numbers = Pick<KnowledgeSourcePreview, 'files' | 'leftOut'>
+type Numbers = Pick<KnowledgeSourcePreview, 'files' | 'leftOut'> & Partial<Pick<KnowledgeSourcePreview, 'sizeUnknown'>>
 const sumOf = (rows: ReadonlyArray<{ files: number; bytes: number }>) => rows.reduce((n, r) => ({ files: n.files + r.files, bytes: n.bytes + r.bytes }), { files: 0, bytes: 0 })
 
 /** "90 pictures of an unknown type", "30 over 50 MB". The reasons are an open list. */
@@ -38,12 +40,16 @@ export function leftOutWords(left: LeftOut, t: Words, locale: string): string {
   return t(key, left.maxBytes === null ? values : { ...values, size: sizeWords(left.maxBytes, locale) })
 }
 
+/** SharePoint says no size of a list or a page before it is read: "0 B" would be wrong. */
+export const saysNoSize = (numbers: Numbers): boolean => (numbers.sizeUnknown ?? 0) > 0 && sumOf([...numbers.files, ...numbers.leftOut]).bytes === 0
+
 /** "4,000 files, 3.1 GB, 120 left out", and nothing about files left out when there are none. */
 export function totalWords(numbers: Numbers, t: Words, locale: string): string {
   const all = sumOf([...numbers.files, ...numbers.leftOut])
   const left = sumOf(numbers.leftOut).files
   const values = { count: all.files, number: formatNumber(all.files, { locale }), size: sizeWords(all.bytes, locale) }
-  return left === 0 ? t('specs.knowledge.places.count.total', values) : t('specs.knowledge.places.count.totalLeftOut', { ...values, left: formatNumber(left, { locale }) })
+  const words = saysNoSize(numbers) ? { all: 'specs.knowledge.places.count.files', some: 'specs.knowledge.places.count.filesLeftOut' } : { all: 'specs.knowledge.places.count.total', some: 'specs.knowledge.places.count.totalLeftOut' }
+  return left === 0 ? t(words.all, values) : t(words.some, { ...values, left: formatNumber(left, { locale }) })
 }
 
 /** The same with the reasons in brackets, for one line and for a screen reader. */

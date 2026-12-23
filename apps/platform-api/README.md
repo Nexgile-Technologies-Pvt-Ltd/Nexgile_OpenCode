@@ -4146,7 +4146,7 @@ anyone else gets 404, signed out 401.
   - *Choosing a place* (SRC-4.2, `choose.ts`; behind the rollout flag `specs.knowledge_connected_sources`, off). A kind
     whose documents a person can choose has a `SourcePicker` (`picker.ts`), registered in `connectors/registry.ts`:
     Confluence (`connectors/confluence-picker.ts`) and SharePoint (SRC-3.2, `connectors/sharepoint-picker.ts`: the sites of
-    the connection, their libraries and folders). `find` answers one part of a list of spaces, of pages in one, or of what is
+    the connection, their libraries and folders, and SRC-14 its lists and pages). `find` answers one part of a list of spaces, of pages in one, or of what is
     in a site, library or folder, with the document system's own cursor (never a path or an address), and says of a place that
     cannot be chosen why (`KNOWLEDGE_PLACE_REASONS`). `choose` looks the choice up once more and answers what the source shall read; what
     it reads is never only what the client said. `KNOWLEDGE_CHOOSABLE_KINDS` tells the page which kinds have a picker.
@@ -4154,7 +4154,7 @@ anyone else gets 404, signed out 401.
       Its first run lists and stops in the state `counted`. `previewOf` answers the numbers by type and by reason, and the
       limit they are over (`sync-preview.ts`); each original that was listed is in exactly one of them. `startCounted` (`sync.ts`) lets the same
       run copy what it listed. A count that nobody started is deleted after 24 hours.
-    - *What is left out* (SRC-3.2, SharePoint only): `filters` with types, a largest size, a day of the last change and folders.
+    - *What is left out* (SRC-3.2, only of a library or a folder in SharePoint; `filterable` on the source): `filters` with types, a largest size, a day of the last change and folders.
       `recount` counts a source in use with other filters, beside the ones in force (`knowledge_sync_runs.filters`, `0229_knowledge_source_preview.sql`), which it keeps
       until `start`; `discard` drops the count. While one is open nothing of the source is synced. `start` names the numbers the
       person read (`countId`; 409 `count_changed` for others), so what was counted is what is copied.
@@ -4190,7 +4190,7 @@ anyone else gets 404, signed out 401.
     its `kind`: `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more
     follow; a last page without a marker makes the next run a full one), and
     `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
-    `unsupported_type`, `empty_file`, `not_published` and `blocked` for one original; `unauthorized`, `unavailable`,
+    `unsupported_type`, `empty_file`, `not_published`, `being_edited`, `too_many_rows` and `blocked` for one original; `unauthorized`, `unavailable`,
     `throttled` (429 or 503, with the answer's `Retry-After` as it came), `marker_expired` (410) and `place_gone` (the chosen
     library or folder is not there any more) for the source. Its signal ends when the job does. An original may say who
     changed it (`modifiedBy`), that it must not be copied (`leftOut` with a code), and which other one it is attached to
@@ -4281,6 +4281,20 @@ anyone else gets 404, signed out 401.
   - *Choosing*: `places` answers the connection's sites, a site's libraries and a library's folders. The ids went through a
     browser, so each is checked against the connection before anything is asked with it. Tests:
     `__tests__/knowledge-sharepoint.integration.ts`, `__tests__/sharepoint-lines.test.ts`.
+- **SharePoint lists and site pages as a source** (SRC-14; the same connector: `open` picks the reader by the source's `settings`,
+  `{ siteId, listId }` or `{ siteId, pages: true }`). `connectors/graph-calls.ts` has what the readers share.
+  - *A list* (`sharepoint-lists.ts`, its text in `sharepoint-list-text.ts`) is one Markdown table, or one for each 2,000 row IDs. A run
+    asks the list's own `delta` first; without an answer in it nothing else is read. With one, all rows are listed by ID and ETag,
+    and a file has another version when one of its rows or a column has: many changed rows are one version. The marker holds Graph's
+    address, a digest of the columns and the parts. Reading a file reads all rows once for the job. More than 20,000 rows:
+    `too_many_rows`, and a copy that is here stays.
+  - *Pages* (`sharepoint-pages.ts`) have no list of changes: each run lists them all, and reads the ones with another version. Graph gives a
+    page as it is now, drafts included, so one that is being edited is `being_edited` and keeps its copy. The text web parts
+    become one HTML file for the reader of DRD-4; any other web part is named in it.
+  - *What Graph does not have* (looked up on 23 December 2026): a list's views, and OneNote for an app without a person
+    (<https://learn.microsoft.com/en-us/graph/integrate-with-onenote>), so OneNote is not offered.
+  - *A right that is missing* hides the lists or the pages of a site, and never the libraries. Tests:
+    `__tests__/knowledge-sharepoint-lists.integration.ts`, `__tests__/sharepoint-list-text.test.ts`, `__tests__/sharepoint-pages.test.ts`.
 - **Files that had to go** (SRC-19, `removal/`, migrations `0247_knowledge_removals.sql` and `0248_knowledge_removals_indexes.sql`;
   [removed-files.md](../../docs/specs/removed-files.md) for people). `remove.ts` is the one way a file goes with everything that was made of it.
   - *Two reasons*: the rule of a source (`knowledge_sources.delete_after_days`; `gone.ts`, the jobs `knowledge.remove_gone` and

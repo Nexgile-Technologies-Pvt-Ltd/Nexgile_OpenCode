@@ -11,7 +11,7 @@ The app belongs to you. You choose its sites, you can see each of its sign-ins, 
 | Permission | Where you give it | Why it is needed |
 | --- | --- | --- |
 | `Sites.Selected` | Microsoft Entra, as an application permission of Microsoft Graph | It lets the app ask Microsoft for a site. On its own it opens no site at all. |
-| `read` | On each site you choose, as the app's role there | It lets the app read the names and the contents of the files on this site. It cannot change, add or delete anything. |
+| `read` | On each site you choose, as the app's role there | It lets the app read the names and the contents of the files, the lists and the pages on this site. It cannot change, add or delete anything. |
 
 Nexgile asks for nothing else. Please do not add `Sites.Read.All`, `Files.Read.All` or anything with `Write` or
 `FullControl` in its name: each of them opens every site or lets the app change files. When the app has more than it
@@ -98,8 +98,8 @@ work, for example that it has no access to one of the sites.
 
 ## What your colleague does then
 
-Opening a site copies nothing. Your colleague chooses a library or a folder, sees how many files there are and which
-ones are left out, and starts the copying after that.
+Opening a site copies nothing. Your colleague chooses a library, a folder, a list or the pages of the site, sees how many
+files that makes and which ones are left out, and starts the copying after that.
 
 They may come back to you when Nexgile says **No access to site** for one of them. It then names what is missing:
 
@@ -109,6 +109,10 @@ They may come back to you when Nexgile says **No access to site** for one of the
 | The app lacks the permission `Sites.Selected`. | Do step 2, with **Grant admin consent**, and then step 4 for this site. |
 
 A new right can take a few minutes to work. Your colleague presses **Check again** then; nothing has to be entered twice.
+
+When a site's lists or its pages are missing in Nexgile, Microsoft refused them to the app. A list can have a role of its own
+that keeps the app out. For pages, Microsoft's documentation does not say whether `Sites.Selected` is enough; if your
+colleague sees the libraries of a site but not **Site pages**, tell us, and please do not add a wider right for it.
 
 ## What the check does
 
@@ -128,6 +132,9 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - **Copies of the files that your colleagues choose on these sites**, with their names, addresses, versions, the text in
   them and the name of who changed them last, until somebody deletes them or removes the connection with its copies. In a
   library with drafts, only published versions are copied.
+- **Lists and pages that your colleagues choose**, as text. A list becomes a table with the columns people see, and of people
+  in it Nexgile keeps only their initials. A page becomes its text; of pictures and other web parts on it only the name and
+  the description are kept. Files that are attached to a row, and comments, are not read.
 - **The approval state of each copied file** (approved, pending, rejected, draft or scheduled) where a library asks for approval,
   so that a draft is shown as one. It is read with the same right and deleted with the copy.
 - **The names of all folders of a chosen library**, also when only one of its folders is copied. They are deleted when the
@@ -137,9 +144,14 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
   copy of it goes at once, and it is never copied again.
 - Backups hold what was deleted for 35 days more.
 
+**Notebooks of OneNote are not copied.** Microsoft lets no app read them on its own since 31 March 2025
+([OneNote and Microsoft Graph](https://learn.microsoft.com/en-us/graph/integrate-with-onenote)): a person would have to be
+signed in for each sync. Nexgile names them as left out. To have one here, export it as Word or PDF into a library.
+
 **Who can read the copies:** everybody who may read the project they were copied to, or everybody in the organisation at
 Nexgile when they were copied to its shared knowledge. Who may open a file in SharePoint is not taken over. So choose
-only sites whose files all of these people may read.
+only sites whose files all of these people may read. This is also true for a list some of whose rows only a few people may
+open: the copy has every row that the app can read.
 
 **When a file is deleted, or closed to the app,** the copy stays, and is marked with the day and the reason. For that Nexgile asks for the
 file by its number, with the same right ([knowledge.md](knowledge.md#withdrawn-files)).

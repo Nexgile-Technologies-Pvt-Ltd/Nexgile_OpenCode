@@ -141,6 +141,8 @@ const REASONS: Readonly<Record<string, string>> = {
   unsupported_type: 'specs.knowledge.sources.reasons.unsupportedType',
   empty_file: 'specs.knowledge.sources.reasons.emptyFile',
   not_published: 'specs.knowledge.sources.reasons.notPublished',
+  being_edited: 'specs.knowledge.sources.reasons.beingEdited',
+  too_many_rows: 'specs.knowledge.sources.reasons.tooManyRows',
   blocked: 'specs.knowledge.sources.reasons.blocked',
   filter_type: 'specs.knowledge.sources.reasons.filterType',
   filter_size: 'specs.knowledge.sources.reasons.filterSize',

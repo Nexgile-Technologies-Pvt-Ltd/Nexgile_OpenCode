@@ -542,9 +542,14 @@ describe('choosing', () => {
     library.addFile('File.md', 'x')
     for (const id of [`site/${e(site.id)}`, `folder/${e(site.id)}/${e(library.id)}/${library.idOf('File.md')}`, `folder/${e(site.id)}/${e(library.id)}/${salaries.idOf('2026')}`]) expect(await code(sharepoint.choose(at(), id, { signal }))).toBe('not_found')
     // the page of a list is a query of our own path, whatever is given
-    server.forget()
-    await code(sharepoint.places(at(), `site/${e(site.id)}`, '/../../../groups?x=1#', { signal }))
-    expect(server.seen.filter((s) => s.host === 'graph.microsoft.com').every((s) => s.path.startsWith(`/v1.0/sites/${e(site.id)}/drives?`))).toBe(true)
+    for (const cursor of ['/../../../groups?x=1#', 'lists?/../../../groups?x=1#']) {
+      server.forget()
+      await code(sharepoint.places(at(), `site/${e(site.id)}`, cursor, { signal }))
+      const asked = server.seen.filter((s) => s.host === 'graph.microsoft.com').map((s) => s.path)
+      expect(asked.length).toBeGreaterThan(0)
+      // after the libraries come the pages and the lists of the same site
+      expect(asked.filter((path) => !['drives', 'pages', 'lists'].some((of) => path.startsWith(`/v1.0/sites/${e(site.id)}/${of}?`)))).toEqual([])
+    }
     // another organisation's connection
     expect(await code(sharepoint.places({ orgId: B, connectionId }, null, null, { signal }))).toBe('unauthorized')
     site.grant(APP, null)

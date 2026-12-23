@@ -22,6 +22,7 @@
  */
 import { createFakeConfluence, type FakeConfluence, type PageStatus, type Reader } from '../../apps/platform-api/test/fakes/fake-confluence.ts'
 import { createFakeGraph, type FakeGraph, type FakeGroup, type FakePerson, type ItemGrant, type SiteRole } from '../../apps/platform-api/test/fakes/fake-graph.ts'
+import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-graph-lists.ts'
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -64,6 +65,13 @@ const PAGES: ReadonlyArray<{ title: string; parent?: string; body: string; label
   { title: 'Order limits', parent: 'Orders', body: '<table><tbody><tr><th>Customer</th><th>Highest order</th></tr><tr><td>New</td><td>500 euros</td></tr><tr><td>Known</td><td>5,000 euros</td></tr></tbody></table>', labels: ['approved'] },
   { title: 'Vouchers', parent: 'Orders', body: '<p>One voucher for each order. A voucher is valid for one year.</p>' },
   { title: 'Accessibility', parent: 'Shop handbook', body: '<p>Every page can be used with a keyboard alone.</p>', labels: ['approved'] },
+]
+
+const COUNTRIES = ['Austria', 'Belgium', 'Croatia', 'Denmark', 'Estonia', 'Finland', 'Germany', 'Hungary', 'Ireland', 'Latvia', 'Malta', 'Norway', 'Portugal', 'Slovenia', 'Switzerland']
+const SITE_PAGES: ReadonlyArray<AddPage & { title: string }> = [
+  { title: 'Working from home', parts: [{ html: '<h2>How often</h2><p>Two days a week, agreed with the team.</p>' }, { title: 'Image', properties: { altText: 'The office seen from the street' } }, { html: '<p>The core time is from 10 to 15.</p>' }], side: [{ title: 'Weather' }] },
+  { title: 'New colleagues', parts: [{ html: '<p>On the first day the team lead shows the shop and the storage.</p>' }] },
+  { title: 'Summer party', published: false, parts: [{ html: '<p>Not decided yet.</p>' }] },
 ]
 
 function fillConfluence(wiki: FakeConfluence): void {
@@ -137,6 +145,19 @@ function fillGraph(graph: FakeGraph): void {
   const policies = handbook.library('Policies', { drafts: true })
   policies.addFile('Data protection.md', '# Data protection\n\nPersonal data of a customer is deleted 3 years after the last order.\n', { by: olivia })
   policies.addFile('Travel (draft).md', '# Travel\n\nNot decided yet.\n', { by: olivia, published: false })
+  // SRC-14: what teams keep in lists and on pages
+  const countries = handbook.list('Countries', {
+    description: 'How much may be ordered from where, and who decides about more.',
+    columns: [
+      { name: 'Title', displayName: 'Country', text: { allowMultipleLines: false } },
+      { name: 'Limit', displayName: 'Highest order', currency: { locale: 'de-DE' } },
+      { name: 'Since', displayName: 'Valid since', dateTime: { displayAs: 'default', format: 'dateOnly' } },
+      { name: 'State', displayName: 'State', choice: { allowTextEntry: false, choices: ['Open', 'Closed'], displayAs: 'dropDownMenu' } },
+      { name: 'Decides', displayName: 'Decides', personOrGroup: { allowMultipleSelection: false, chooseFromType: 'peopleOnly' } },
+    ],
+  })
+  countries.fill(COUNTRIES.length, i => ({ Title: COUNTRIES[i]!, Limit: 500 + 250 * (i % 7), Since: '2026-01-01T08:00:00Z', State: i % 5 === 4 ? 'Closed' : 'Open', Decides: i % 2 ? mia : olivia }))
+  for (const page of SITE_PAGES) handbook.page(page.title, { by: olivia, ...page })
   // a site the reader was not given
   graph.site('/sites/people', 'People').library('Documents').addFile('Salaries.md', '# Salaries\n\nThe connection does not see this file.\n')
 }
@@ -152,6 +173,8 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
   const { graph, server } = docs
   const people = new Map<string, FakePerson>()
   const groups = new Map<string, FakeGroup>()
+  /** The pages that a command made, by site and title. */
+  const sitePages = new Map<string, FakePage>()
   const need = <T>(value: T | null | undefined, what: string): T => {
     if (value === undefined || value === null || value === '') throw new BadCommand(`${what} is missing`)
     return value
@@ -216,6 +239,41 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         else if (i.rename) library.rename(path, i.rename)
         else if (i.remove) library.remove(path)
         return { id }
+      },
+    },
+    list: {
+      takes: '{ site, list, rows?, columns?: ["Name"], add?: { <column>: value }, change?: { id, <column>: value }, removeRow?: id, close? }: a list of a site, thousands of made-up rows in it, and one row that is added, changed or removed',
+      run(i) {
+        const site = graph.site(need(i.site, 'site'), i.site.split('/').at(-1))
+        const list = site.list(need(i.list, 'list'), i.columns ? { columns: (i.columns as string[]).map(name => ({ name, displayName: name, text: { allowMultipleLines: false } })) } : {})
+        if (i.rows) list.fill(i.rows, n => ({ Title: `${i.list} ${n + 1}` }))
+        const id = i.add ? list.addRow(i.add) : null
+        if (i.change) {
+          const { id: row, ...fields } = i.change as Input
+          list.changeRow(need(row, 'change.id'), fields)
+        }
+        if (i.removeRow) list.removeRow(i.removeRow)
+        if (i.close !== undefined) list.close(i.close === true)
+        return { id: list.id, ...(id === null ? {} : { row: id }) }
+      },
+    },
+    sitepage: {
+      takes: '{ site, page, html?, webParts?: ["Image"], publish?, remove?, close? }: a page of a site. It is published when it is made, unless publish is false; a change is a draft until publish',
+      run(i) {
+        const site = graph.site(need(i.site, 'site'), i.site.split('/').at(-1))
+        const title = need(i.page, 'page') as string
+        const parts = i.html === undefined && !i.webParts ? undefined : [...(i.html === undefined ? [] : [{ html: i.html as string }]), ...((i.webParts ?? []) as string[]).map(name => ({ title: name }))]
+        const known = sitePages.get(`${i.site}:${title}`)
+        const page = known ?? site.page(title, { parts, published: i.publish !== false })
+        sitePages.set(`${i.site}:${title}`, page)
+        if (known && parts) page.change({ parts, publish: i.publish === true })
+        else if (known && i.publish) page.publish()
+        if (i.close !== undefined) page.close(i.close === true)
+        if (i.remove) {
+          page.remove()
+          sitePages.delete(`${i.site}:${title}`)
+        }
+        return { id: page.id }
       },
     },
     group: {

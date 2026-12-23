@@ -35,6 +35,7 @@ function source(overrides: Partial<KnowledgeSource> = {}): ConnectedSource {
     createdBy: null,
     connectionName: null,
     deleteAfterDays: null,
+    filterable: true,
     createdAt: at(-9000),
     updatedAt: at(-50),
     ...overrides,

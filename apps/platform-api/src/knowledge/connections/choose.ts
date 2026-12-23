@@ -41,6 +41,7 @@ import type { KnowledgeConfig } from '../config.ts'
 import { recordOf } from '../connectors/connection-reader.ts'
 import { ConfluenceSettings } from '../connectors/confluence.ts'
 import { pickerOf } from '../connectors/registry.ts'
+import { isLibrary, placeKindOf } from '../connectors/sharepoint.ts'
 import { filtersJson, filtersOf } from '../connectors/sharepoint-picker.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { cutTo } from '../limits.ts'
@@ -114,26 +115,33 @@ async function requirePlace(tx: OrgTx, caller: KnowledgeActor, projectId: string
 /** The same choice reads the same: the ids in the settings, without the names, which can change, and without the filters. */
 function choiceKey(kind: string, settings: unknown, topFolder: string | null): string | null {
   if (kind === 'sharepoint') {
-    const { siteId, driveId } = recordOf(settings)
-    return JSON.stringify([siteId, driveId, topFolder])
+    const { siteId, driveId, listId, pages } = recordOf(settings)
+    return JSON.stringify([siteId, driveId, topFolder, listId, pages])
   }
   const s = ConfluenceSettings.safeParse(settings)
   return s.success ? JSON.stringify([s.data.space.id, s.data.page?.id ?? null, s.data.label?.name.toLowerCase() ?? null]) : null
 }
 
+/** What a chosen place in SharePoint is. */
+function chosenKindOf(placeId: string): 'library' | 'folder' | 'list' | 'pages' {
+  const kind = placeKindOf(placeId)
+  return kind === null || kind === 'site' ? 'library' : kind
+}
+
 /** What was chosen, for the person; null for a source whose settings are not of this form. */
 function chosenJson(settings: unknown, place: ChosenPlaceRow | null): KnowledgeChosen | null {
-  if (place) return { place }
+  if (place) return { place: { ...place, kind: chosenKindOf(place.id) } }
   const s = ConfluenceSettings.safeParse(settings)
   if (!s.success) return null
   const { space, page, label } = s.data
   return { space: { key: space.key, name: space.name ?? space.key }, page: page ? { id: page.id, name: page.title ?? page.id } : null, label: label?.name ?? null }
 }
 
-/** Only SharePoint's listing has the types, sizes and folders that a person can leave out. */
+/** Only a library in SharePoint has the types, sizes and folders that a person can leave out. */
 function filtersFor(kind: string, settings: unknown, given: KnowledgeSourceFilters): SourceFilters {
-  if (kind !== 'sharepoint' && Object.keys(given).length > 0) throw otherKind('filters')
-  return kind === 'sharepoint' ? filtersOf(settings, given) : {}
+  const has = kind === 'sharepoint' && isLibrary(settings)
+  if (!has && Object.keys(given).length > 0) throw otherKind('filters')
+  return has ? filtersOf(settings, given) : {}
 }
 
 function freeSourceName(wanted: string, taken: ReadonlySet<string>): string {
@@ -180,7 +188,7 @@ export async function countSource(deps: ChooseDeps, ctx: KnowledgeContext, calle
         values (${id}, ${tx.orgId}, ${projectId}::uuid, ${kind}, ${name}, ${SOURCE_PREVIEW}, ${connectionId}, ${JSON.stringify(chosen.settings)}::text::jsonb, ${topFolder},
           ${chosen.place ? JSON.stringify(chosen.place) : null}::text::jsonb, ${JSON.stringify(filters)}::text::jsonb, ${caller.userId}, ${now}, ${now})`
       const { choice } = body
-      await recordCount(tx, ctx, caller, id, { project_id: projectId, kind, of: 'place' in choice ? (topFolder === null ? 'library' : 'folder') : choice.page ? 'page' : choice.label ? 'label' : 'space' })
+      await recordCount(tx, ctx, caller, id, { project_id: projectId, kind, of: 'place' in choice ? chosenKindOf(choice.place) : choice.page ? 'page' : choice.label ? 'label' : 'space' })
       await startSync(tx, id, { now, askedBy: caller.userId, count: { filters } })
       return previewOf(tx, deps, id)
     },
