@@ -68,6 +68,7 @@ import { importExport } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { newCodeFolder } from './helpers/new-code.ts'
+import { anImpactReport } from './helpers/impact.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
@@ -726,6 +727,20 @@ function codeImportFixture(make: (i: { importId: string; projectId: string }, ct
       const { importId, versionId } = await importExport(ctx.world.deps, { orgId: ctx.orgA.id, projectId: p.projectId, userId: ctx.members.A.owner.userId, text })
       const input = make({ importId, projectId: p.projectId }, ctx)
       return { input, ids: [...p.ids, importId, versionId, secret], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** IMP-1: the impact report of a spec of A, which starts from a table only A knows. */
+function impactFixture(body?: unknown): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const askedBy = ctx.members.A.owner.userId
+      const name = `payroll_${crypto.randomUUID()}`
+      const id = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => anImpactReport(tx, { projectId: p.projectId, specId: p.specId, askedBy, name, now: ctx.world.clock.now }), { userId: askedBy })
+      const input = { params: { orgId: A(ctx), specId: p.specId }, ...(body ? { body } : {}) }
+      return { input, ids: [...p.ids, id, name], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3241,6 +3256,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChecks.answer': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, checkId: c.checkId }, body: { answer: 'unknown' } })),
   // RUL-1: the rules of A's feature document cannot be numbered
   'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
+  // IMP-1: what a spec of another organisation touches, and having it looked at
+  'specs.impact.get': impactFixture(),
+  'specs.impact.look': impactFixture({ names: [{ name: 'employees' }] }),
   // IMP-6: another organisation's overlapping specs, and what was agreed about them
   'specs.overlaps.list': overlapFixture(null),
   'specs.overlaps.agree': overlapFixture({ how: 'Agreed by B', key: 'a'.repeat(64) }),

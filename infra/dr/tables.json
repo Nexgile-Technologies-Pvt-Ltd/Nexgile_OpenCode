@@ -575,6 +575,12 @@
   "spec_github_deliveries": {
     "optional": true
   },
+  "spec_impact_reports": {
+    "optional": true
+  },
+  "spec_impact_repositories": {
+    "optional": true
+  },
   "spec_imports": {
     "optional": true
   },

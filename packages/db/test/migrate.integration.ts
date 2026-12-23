@@ -230,6 +230,8 @@ describe('bun run db:migrate', () => {
       'spec_exports',
       'spec_feature_links',
       'spec_github_deliveries',
+      'spec_impact_reports',
+      'spec_impact_repositories',
       'spec_imports',
       'spec_migration_rehearsals',
       'spec_overlaps',

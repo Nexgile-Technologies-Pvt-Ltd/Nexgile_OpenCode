@@ -461,6 +461,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.guests.resend` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId/resend) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.revoke` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.updateGrant` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `specs.impact.get` (GET /api/v1/orgs/:orgId/specs/:specId/impact) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
+| `specs.impact.look` (POST /api/v1/orgs/:orgId/specs/:specId/impact) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
 | `specs.imports.apply` (POST /api/v1/orgs/:orgId/spec-imports/:importId/apply) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.imports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.imports.discard` (DELETE /api/v1/orgs/:orgId/spec-imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |

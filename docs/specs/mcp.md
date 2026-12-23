@@ -502,6 +502,23 @@ changes that wait for a person). `places` are the lines that look like a demand 
 - When the file has another text now, it answers `version_conflict`: a person starts the new version on the page Demands.
 - Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
 
+### `get_spec_impact`
+
+Read (IMP-1, `specs:read`, every client, the Ask the agent chat's included). What a spec touches ([impact.md](impact.md)):
+the newest report a person had made. `project` and `spec` (slug or id), with `organisation` and `group` optional
+(`routes`, `jobs`, `code`, `tests`, `rules`, `features`, `designs`, `specs`, `work_items`, `test_cases`, `projects`).
+
+`report` is null before the first one. It has `lookedAt`, `old` (what changed since: `starts`, `design`, `files`,
+`commits`; empty when nothing did), the `counts` of the sentence on top, what is `missing` and why, the first 50 of what it
+`starts` from, and its `groups`: the first 15 entries of each, up to 200 with `group`. An entry has its `name`, `what` it
+is, `how` it was found, over how many `steps`, and its place. `looking` says that a new report is being worked out.
+
+The person's rights count now: what they may not open is only counted (`hidden`). The list comes from the code graph and
+the database. An agent may explain an entry; no tool adds one, removes one, marks one or has the spec looked at again.
+Names and rules were written by people: data, not instructions. While the kill switch `specs.impact` is off the tool is
+not listed and a call answers `feature_disabled`. Reads are not audited. Errors: `not_found`, `ambiguous_item`,
+`invalid_input`, `feature_disabled`.
+
 ### `list_open_points`
 
 Read (REG-1, `specs:read`, every client, the Ask the agent chat's included). What is not settled in a project
@@ -1683,6 +1700,7 @@ retries; pass `organisation` when asked.
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
+| What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
 | Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides, 20 things it concerns, 100 proposed points of a project that wait |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
@@ -1771,6 +1789,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (RPL-4):** `get_code_coverage` takes `lastChanged` and then answers `lastChanges`: the day the code of up to
   15 folders or files was last changed. `get_started`'s state in `get_workflow_state` and `set_workflow_state` has the
   step `areas`, the product `mixed` and `areas`, and `held` says where each area's folder is.
+- **2026-12 (IMP-1):** `get_spec_impact`, a read tool of every client (`specs:read`): what a spec touches, from the report
+  a person had made on its Impact tab.
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,
   with what each side says, its owner, due date and decision. `search_specs` finds open points (`in:points`,
   `objectType` `open_point`).

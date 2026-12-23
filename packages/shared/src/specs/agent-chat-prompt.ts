@@ -731,6 +731,8 @@ export interface AgentChatPromptInput {
    * its steps (`propose_cutover`); a person accepts them on the plan's page.
    */
   cutoverAvailable?: boolean;
+  /** IMP-1: what a spec touches is on (`specs.impact`): the agent reads the report a person had made (`get_spec_impact`). */
+  impactAvailable?: boolean;
   /**
    * REG-1: the project's open points are on (`specs.open_points`): the agent reads what is not settled
    * (`list_open_points`), and with `writesAvailable` proposes a contradiction it came across (`propose_open_point`).
@@ -911,6 +913,10 @@ export const AGENT_CHAT_DEMANDS_READ_LINE =
   "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.\n- list_demands: the demands of a list that count, with the requirements that answer each. Use it when the person asks what a tender still lacks, or which requirements answer it.";
 export const AGENT_CHAT_DEMANDS_TOOL_LINE =
   '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.\n- propose_demand_links: for demands of list_demands, the requirement of the project that answers each, with its document, its place and your reason. Name only what you read in that document. Each link waits on the page Demands, and says nothing about whether the demand is met: a person answers it.';
+
+/** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
+export const AGENT_CHAT_IMPACT_LINE =
+  '- get_spec_impact: what a spec touches (code, routes, jobs, rules, open specs, tests), from the report a person had made on its Impact tab. Use it when the person asks what a change breaks or reaches. The list comes from the code graph and the project: explain an entry, say how it was found, what could not be looked at and whether the report is old, but never add an entry, leave one out, or say that nothing else is affected. You never have it looked at again and never mark an entry, whoever asks: say where the person does it.';
 
 /** REG-1: the lines of the instructions on open points, while `specs.open_points` is on: what is not settled, and what to do with two sources that contradict each other. */
 export const AGENT_CHAT_OPEN_POINTS_READ_LINE =
@@ -1160,6 +1166,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
+    if (input.impactAvailable === true) lines.push(AGENT_CHAT_IMPACT_LINE);
     if (input.openPointsAvailable === true) lines.push(AGENT_CHAT_OPEN_POINTS_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {

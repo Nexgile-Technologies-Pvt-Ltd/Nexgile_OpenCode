@@ -54,6 +54,7 @@
     "./docs/doc-links": "./src/docs/doc-links.ts",
     "./nexgile-services": "./src/nexgile-services.ts",
     "./config/types": "./src/config/types.ts",
+    "./config/trusted-folders": "./src/config/trusted-folders.ts",
     "./config/browser-site-policy": "./src/config/browser-site-policy.ts",
     "./config/browser-settings": "./src/config/browser-settings.ts",
     "./config/browser-project-file": "./src/config/browser-project-file.ts",

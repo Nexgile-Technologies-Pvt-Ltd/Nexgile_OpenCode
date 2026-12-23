@@ -144,7 +144,7 @@ export function registerRunnerHandlers(
   registerFileTransferHandlers(guarded, deps, options.fileTransfers ?? null)
   // SAG-07: codebaseIndex:status, refresh and search (platform-api's code-index service only)
   registerCodebaseIndexHandlers(guarded, options.codeIndex ?? null)
-  // DBR-4: codeGraph:uses (the same service)
+  // DBR-4: codeGraph:uses, IMP-1: codeGraph:reach (the same service)
   registerCodeGraphHandlers(guarded, options.codeUses ?? null)
   // RPO-5.1: codeReading:open and status (platform-api's specs-agent service only)
   registerCodeReadingHandlers(guarded, options.codeReading ?? null)

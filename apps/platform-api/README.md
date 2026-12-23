@@ -1271,6 +1271,32 @@ unlinked items leaving, rights per role, a share only, another organisation, sig
 off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's
 `src/specs/features/__tests__/connected.test.tsx` and `e2e/specs/specs-feature-connected.e2e.ts`.
 
+### What a spec touches (IMP-1)
+
+`src/specs/impact/`, migration `0246_spec_impact.sql`, guide [docs/specs/impact.md](../../docs/specs/impact.md), kill switch
+`specs.impact`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /specs/:specId/impact` | `specs.impact.get` | `specs.document.read` |
+| `POST /specs/:specId/impact` `{ names?, wake? }` (202) | `specs.impact.look` | `specs.document.edit` |
+
+- **Asking** (`routes.ts`): one report of a spec is under way at a time; the same question joins it, another one replaces
+  it. `wake` starts the agent's machine (`code-uses/machine.ts`); without it nothing is woken.
+- **Making it** (`job.ts`, job `specs.impact.report`): `starts.ts` reads what the spec starts from, each connected repository
+  is asked once for all of it (`codeGraph:reach`, 60 s), `join.ts` makes one list of the answers (each piece once, with a key
+  that does not move with its lines), and `nexgile.ts` adds rules, documents, specs, work items, test cases and projects. No
+  row is held while a runner is asked. What failed is named in `missing`. After `wake` the job looks again every 15 s for
+  15 minutes.
+- **Reading** (`read.ts`): the stored entries keep the project or repository they are in; what the reader may not open is
+  only counted. The stored digests of the starts and of the design are compared with today's.
+- **Pushes** (`pushes.ts`, job `specs.impact.push`): a push to a default branch compares it with the commit of each report
+  that looked at the repository, once for a commit, and counts commits and touched files.
+- **Agent**: the read tool `get_spec_impact` (`src/mcp/tools/get-spec-impact.ts`).
+
+Tests: `impact/__tests__/join.test.ts` and `impact.integration.ts` (its runner answers from a graph the packed engine built),
+the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
+
 ### Open specs that change the same (IMP-6)
 
 `src/specs/overlaps/`, migration `0231_spec_overlaps.sql`, guide [docs/specs/overlaps.md](../../docs/specs/overlaps.md),

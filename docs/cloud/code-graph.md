@@ -50,6 +50,14 @@ never wakes it, `POST …/code-uses/start` does. Anyone with a role on the proje
 that is the project's **Uses in the code** page, a link to it on the Design page, and **Uses of** a routine beside a rule's lines
 of code and on a component's page ([code-uses.md](../specs/code-uses.md)). All of it is hidden while `cloud.code_graph` is off.
 
+**What a change reaches.** The impact report of a spec (IMP-1) asks once for everything the change starts from in a
+repository (`codeGraph:reach`, `packages/code-graph/host/reach.cjs`): up to 200 names, line ranges and whole files. Lines stand
+for the routine they are in, or for what they declare. The answer has each piece of code once, by its shortest way from any
+start: code and tests up to 3 steps away, routes and jobs up to 5, because they are at the end of a chain. Each has a digest
+of its own lines, so that a later report can tell whether that code changed, and each start has the engine's level of risk.
+The same graph and the same starts give the same answer. On this repository's API (74,000 symbols, 292,000 links), 50 starts
+took 0.5 to 2.3 seconds; the helper stops looking after 25 seconds and names the starts it did not reach.
+
 **Columns.** The engine knows the columns that a `CREATE TABLE` declares (as `field` symbols, `employees::salary`), but
 has no link from code to a column. The uses of a column are therefore the uses of its table, narrowed to code whose own
 lines hold the column's name as a word, in any case ("found by name"). That finds a column in SQL that is spelled out. It

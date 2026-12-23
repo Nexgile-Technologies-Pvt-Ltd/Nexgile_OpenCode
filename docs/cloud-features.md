@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-935 channels.
+936 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 732 | 0 |
+| Served by runner | 733 | 0 |
 | Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 148 | |
@@ -1330,13 +1330,14 @@ Works in the cloud:
 
 ### codeGraph
 
-1 channels: 1 work.
+2 channels: 2 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `codeGraph:uses` | Served by runner | platform services only | DBR-4: what uses a table, a routine or a program, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
+| `codeGraph:reach` | Served by runner | platform services only | IMP-1: what a change to some code, tables or files reaches, for the impact report of a spec, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
 
 ### codeReading
 

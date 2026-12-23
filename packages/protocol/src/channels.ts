@@ -901,12 +901,15 @@ export const RPC_CHANNELS = {
     SEARCH: 'codebaseIndex:search',
   },
   /**
-   * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts), answered only by a cloud runner and
-   * called only by platform-api's code-index service; the agent asks them with its `nxgraph_*` tools.
+   * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts, IMP-1: protocol/code-reach.ts),
+   * answered only by a cloud runner and called only by platform-api's code-index service; the agent asks them with its
+   * `nxgraph_*` tools.
    */
   codeGraph: {
     // (workspaceId, CodeUsesRequest) → CodeUsesAnswer
     USES: 'codeGraph:uses',
+    // (workspaceId, CodeReachRequest) → CodeReachAnswer
+    REACH: 'codeGraph:reach',
   },
   /**
    * The repositories a project's agent opens on demand (RPO-5.1: protocol/code-reading.ts), answered only by a cloud

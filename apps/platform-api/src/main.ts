@@ -127,6 +127,7 @@ import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
+import { IMPACT_FLAG, impactEnv, registerImpactJobs, registerImpactPushes, registerImpactPushJobs } from './specs/impact/index.ts'
 import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
 import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
 import { guestExpiryEnv, registerGuestJobs } from './specs/guests/index.ts'
@@ -899,6 +900,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerEvidencePushJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     const removeEvidencePushes = registerEvidencePushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     deps.lifecycle.onShutdown('specs.rule_evidence.pushes', async () => removeEvidencePushes())
+    // IMP-1: what a spec touches, from the code graph and from Nexgile; a push makes the reports of its repository old
+    registerImpactJobs(registry, () => impactEnv(deps))
+    const impactOn = (orgId: string) => deps.flags.isEnabled(IMPACT_FLAG, { orgId })
+    registerImpactPushJobs(registry, { env: () => ({ ...codeCheckEnv(deps), events: impactEnv(deps).events }), enabled: impactOn })
+    const removeImpactPushes = registerImpactPushes({ bus: deps.git.bus, db, enabled: impactOn })
+    deps.lifecycle.onShutdown('specs.impact.pushes', async () => removeImpactPushes())
     registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // RPO-2.1: the lists of files of GitLab repositories, read page by page and kept
     registerTreeReadJobs(registry, treeReadDeps(deps))

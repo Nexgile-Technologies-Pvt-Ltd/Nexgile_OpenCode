@@ -91,6 +91,9 @@ describe('the registry', () => {
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',
       'specs.ruleChanges.delete': 'specs.rule_states',
+      // IMP-1: what a spec touches
+      'specs.impact.get': 'specs.impact',
+      'specs.impact.look': 'specs.impact',
       // IMP-6: open specs that change the same
       'specs.overlaps.list': 'specs.overlaps',
       'specs.overlaps.agree': 'specs.overlaps',

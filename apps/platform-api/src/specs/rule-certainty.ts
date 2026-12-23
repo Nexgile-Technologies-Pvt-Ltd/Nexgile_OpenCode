@@ -29,7 +29,7 @@ export const RULE_CERTAINTY_FLAG = 'specs.rule_certainty'
 export const wordingKey = (text: string): string => new Bun.CryptoHasher('sha256').update(ruleKey(text.replaceAll('\u0000', ''))).digest('hex')
 
 /** The rules in the text of the documents that `which` picks (`f` is a row of `feature_rules`), each with its place among the sources. */
-const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fragment`
+export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fragment`
   select n.*, case when n.ref is null then null when n.nth = 1 then n.ref else n.ref || '~' || n.nth end as anchor
   from (
     select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key,
