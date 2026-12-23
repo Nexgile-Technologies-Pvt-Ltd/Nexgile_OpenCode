@@ -954,6 +954,10 @@ The base tables:
 - `0220_knowledge_hidden_lines.sql` (DRD-9, [../specs/knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)) adds
   `hidden_lines` to `knowledge_pages`: which lines of a page's text were hidden because they look like a secret, as rules and line
   numbers, so that the file's note can be made again whenever its text is put together from its pages. Never a value. Expand only.
+- `0221_parity_transition.sql` (RPL-3, [../specs/transition.md](../specs/transition.md)) adds two tables on the tenant
+  convention for the time in which an old and a new system run side by side. `parity_steps`: the steps of a parity plan with
+  their days, conditions and way back, and as JSON only what changes with each: where people use a feature, and which system
+  owns a kind of record. `parity_records`: the kinds of record, with the features that change them. Both go with the plan.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

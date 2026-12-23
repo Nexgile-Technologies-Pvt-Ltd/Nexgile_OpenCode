@@ -1299,6 +1299,17 @@ customers before the readers of a file are taken over (SRC-6, [#906](https://git
 - **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/parity.md](../specs/parity.md).
 
+### specs.transition
+
+- **When**: the transition steps of parity plans (RPL-3) misbehave: the table is wrong or slow, or a date moves steps it
+  should not.
+- **What stops**: nobody adds, changes or deletes a step or a kind of record, and no spec is made from a step (403
+  `feature_disabled`); the page offers none of it.
+- **What stays**: the table can be read and printed, and the agent's `list_parity` goes on naming the steps. Parity plans have
+  their own switch (`specs.parity`).
+- **Command and back on**: `kill specs.transition`, then `set specs.transition --enabled true`; a page shows the change when it
+  is loaded again. Guide: [../specs/transition.md](../specs/transition.md).
+
 ### specs.repository_templates
 
 - **When**: new repositories from templates (SCP-9) misbehave: the page a person is sent to is wrong, the checks of a name

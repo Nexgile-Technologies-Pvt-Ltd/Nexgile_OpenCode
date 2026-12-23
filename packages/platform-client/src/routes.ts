@@ -41,6 +41,7 @@ import { SPECS_PROJECT_DOCS_ROUTES } from './schemas/specs-project-docs.ts'
 import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
+import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
@@ -136,6 +137,7 @@ export const ROUTES = {
   ...SPECS_TEMPLATE_ROUTES,
   ...SPECS_REPOSITORY_TEMPLATE_ROUTES,
   ...SPECS_PARITY_ROUTES,
+  ...SPECS_TRANSITION_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,

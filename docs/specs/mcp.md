@@ -346,6 +346,12 @@ features, at most 50 a page (`cursor` is `nextCursor`), or with `feature` (the i
 one, or with `level` `rule` all rules. `show` keeps a state (`open`, `kept`, `changed`, `dropped`, `added`) or `look_again`,
 `waiting`, `late`, `gone`, `proved`, `not_proved`; `query` finds words of a name, an id or a rule.
 
+With `steps: true` the answer has the plan's [transition steps](transition.md) in `transition` instead of items (RPL-3): `steps`
+(numbered from 1, with `plannedOn`, `doneOn`, `today`, the conditions and the way back), and for each kind of record (`records`) and
+each feature a step names (`features`) what `holds` from which `step` on (0: before the first), so "Who owns the address after step 2?" is
+one line with the step's name and day. `problems` is what does not fit together, at most 50. `plan`, `query` (words of a name) and
+`cursor` go with it, 50 records and features a page; `feature`, `level` and `show` do not (`invalid_input`).
+
 Each item has `old` and `new` (`name`, `ref`, `text`, `gone`), its `state`, the `decision` as it was made (`state`, `reason`,
 `at`), `lookAgain` (why it needs another look), `waiting` (a drop that waits for the second person), `proved` and `rules`
 (a feature: the numbers of its rules). `text` is null for the rules of an old project that the person may not read. It
@@ -1659,6 +1665,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (RPL-1.2):** new chat-only tools `read_parity_folder` (the next features of an old system that nobody looked at yet,
   with their rules and the new features most like them) and `propose_parity` (what stands for them in the new system, which
   pairs nothing until a person accepts it).
+- **2026-12 (RPL-3):** `list_parity` takes `steps` and answers `transition`: the steps in which an old and a new system run side by
+  side. Without it nothing changed (`transition` is null).
 - **2026-12 (RPL-1):** `list_parity`, a read tool of every client (`specs:read`): what the old system did, what stands for it
   in the new one, and what people decided. No tool decides.
 - **2026-12 (SCP-9):** `list_repository_templates`, a read tool of every client (`specs:read`): what the organisation

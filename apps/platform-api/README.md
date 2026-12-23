@@ -3023,6 +3023,24 @@ folders and pages, `alike.ts` ranks the new features by the words they share, `c
 stores it. The rows of `parity_proposals` are the run: the next one begins with the features that have none. `proposals.ts` has
 the people's answers and the undo, which puts back what the events of the request had before.
 
+**Old and new side by side (RPL-3, #1039; migration `0221_parity_transition.sql`; guide
+[docs/specs/transition.md](../../docs/specs/transition.md)).** `src/specs/parity/transition/`: the steps of a plan, where people
+use each feature in them, and which system owns each kind of record.
+
+| Route below `…/parity/:planId/transition` | Who | |
+| --- | --- | --- |
+| `GET` | `specs.document.read` | The whole table, as every other route answers it too |
+| `POST /steps`, `PATCH /steps/:stepId`, `DELETE /steps/:stepId` | `specs.document.edit` | A step; its place (`after`), days and conditions |
+| `PUT /steps/:stepId/cells` | `specs.document.edit` | What the step says about up to 500 features or kinds of record; `null` takes it back |
+| `POST /steps/:stepId/spec` | `specs.spec.create` | A spec with one requirement for each kind of record that is copied while the step holds |
+| `POST /records`, `PATCH /records/:recordId`, `DELETE /records/:recordId` | `specs.document.edit` | A kind of record, and the features that change it |
+
+A step stores only what changes with it; `@nexgile/spec-model/transition` works out the rest and what does not fit together,
+for the page, the API's tests and `list_parity` (`steps: true`, `agent.ts`) alike. Every change holds the plan's row. Refusals
+(409): `transition_later_steps` (a planned day moves while later steps have one: ask, then send `later`),
+`transition_record_exists`, `transition_no_copies`. At most 30 steps and 100 kinds of record a plan (422 `limit_reached`).
+Kill switch `specs.transition`.
+
 ### New repositories from a template
 
 `src/specs/repository-templates.ts` (SCP-9, #1060; migration `0194_repository_templates.sql`; guide

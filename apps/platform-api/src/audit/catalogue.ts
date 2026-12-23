@@ -101,6 +101,7 @@ import {
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
   PARITY_DECISIONS,
+  TRANSITION_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
   GUEST_ROLES,
@@ -1327,6 +1328,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, items: z.number().int().min(1) }),
     description: 'What one earlier request paired and decided in a parity plan was taken back.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', items: 20 },
+  },
+  'specs.transition.changed': {
+    targetType: 'parity_plan',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(TRANSITION_CHANGES), steps: Count.optional(), features: Count.optional(), records: Count.optional() }),
+    description: 'The transition steps of a parity plan were changed: a step or a kind of record added, changed or deleted, what a step says about features and records, or a spec made from its rules for copying. `steps`: with a moved date also the later steps that moved. The entry holds no name and no rule.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'set', features: 12, records: 0 },
   },
   'specs.parity.exported': {
     targetType: 'parity_plan',

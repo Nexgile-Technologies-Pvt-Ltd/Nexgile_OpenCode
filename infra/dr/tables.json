@@ -390,6 +390,12 @@
   "parity_proposals": {
     "optional": true
   },
+  "parity_records": {
+    "optional": true
+  },
+  "parity_steps": {
+    "optional": true
+  },
   "parity_targets": {
     "optional": true
   },

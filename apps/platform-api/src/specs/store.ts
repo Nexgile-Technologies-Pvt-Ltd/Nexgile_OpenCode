@@ -69,6 +69,10 @@ export type SpecsLimitName =
   | 'repository_templates_per_org'
   | 'repository_creations_per_project'
   | 'parity_plans_per_project'
+  // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
+  | 'transition_steps'
+  | 'transition_records'
+  | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
   | 'demand_lists_per_project'
   | 'demands_per_list'

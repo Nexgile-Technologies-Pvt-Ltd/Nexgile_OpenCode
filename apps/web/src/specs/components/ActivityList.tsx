@@ -53,6 +53,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.proposals_answered': 'specs.project.activity.parityProposalsAnswered',
   'specs.parity.undone': 'specs.project.activity.parityUndone',
   'specs.parity.exported': 'specs.project.activity.parityExported',
+  // RPL-3: the steps in which the old and the new system run side by side
+  'specs.transition.changed': 'specs.project.activity.transitionChanged',
   // DBR-1.2: a database's definitions as code (the entry names no database)
   'specs.code_import.version_added': 'specs.project.activity.databaseImported',
   'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',

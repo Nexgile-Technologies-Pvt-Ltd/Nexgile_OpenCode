@@ -768,6 +768,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.trackers.removeMappingSet` (DELETE /api/v1/orgs/:orgId/tracker-mapping-sets/:setId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.trackers.saveMapping` (PUT /api/v1/orgs/:orgId/trackers/:trackerId/mapping) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.trackers.update` (PATCH /api/v1/orgs/:orgId/trackers/:trackerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
+| `specs.transition.addRecord` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/records) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.transition.addStep` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.transition.deleteRecord` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/records/:recordId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.transition.deleteStep` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps/:stepId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.transition.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.transition.makeSpec` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps/:stepId/spec) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.transition.makeSpec` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps/:stepId/spec) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.transition.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps/:stepId/cells) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.transition.updateRecord` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/records/:recordId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.transition.updateStep` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps/:stepId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
 | `specs.urgentFixes.close` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.draft` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/draft) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1166,6 +1176,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
 | Parity plans | project | 20 | — | 422 `limit_reached` (`details.limit`: `parity_plans_per_project`) | RPL-1 |
 | Features and rules of a parity plan | plan | 20,000 | — | the rest is left out, and the plan says so | RPL-1 |
+| Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |
+| Kinds of record of the transition steps | plan | 100 | — | 422 `limit_reached` (`details.limit`: `transition_records`) | RPL-3 |
+| Features one transition step names | step | 5,000 | — | 422 `limit_reached` (`details.limit`: `transition_features_per_step`) | RPL-3 |
+| Features the table of the transition steps lists | plan | 2,000 | — | the rest is left out, and the table says so | RPL-3 |
 | Features or rules one is paired with | item of a parity plan | 20 | — | 400 `validation_failed` | RPL-1 |
 | Features or rules decided on, or proposals answered, at once | request | 100 | — | 400 `validation_failed` | RPL-1 |
 | Lists of demands (of tenders, contracts, regulations) | project | 50 | — | 422 `limit_reached` (`details.limit`: `demand_lists_per_project`) | SCP-1 |

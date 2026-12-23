@@ -949,6 +949,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/parity/routes.ts (the answers say that nothing may be changed), mcp/tools (read_parity_folder, propose_parity) and the prompt of Ask the agent',
   },
   {
+    key: 'specs.transition',
+    description:
+      'Transition steps of a parity plan (RPL-3): in which step a feature is used in the old or in the new system, and which of them owns each kind of record. While off, the table answers enabled: false and can be read, and nobody adds, changes or deletes a step or a kind of record or makes a spec from a step (403 feature_disabled); list_parity goes on naming the steps. Turning it on again brings everything back as it was.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.transition.addStep', 'specs.transition.updateStep', 'specs.transition.deleteStep', 'specs.transition.set', 'specs.transition.makeSpec', 'specs.transition.addRecord', 'specs.transition.updateRecord', 'specs.transition.deleteRecord'] },
+    enforcedIn: 'the route gates above and specs/parity/transition/routes.ts (the answer says that nothing may be changed)',
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",

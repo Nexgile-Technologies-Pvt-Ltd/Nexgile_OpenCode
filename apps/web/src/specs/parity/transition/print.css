@@ -1,0 +1,97 @@
+/*
+ * RPL-3: the table of the transition steps on paper. What is inside `[data-print-sheet]` is printed and nothing else of
+ * the page, on A3 in landscape, with the steps' names on top of every sheet. The colours are fixed, so that a sheet from
+ * the dark theme is black on white too; each cell also says in words what its colour says.
+ */
+@page transition-steps {
+  size: A3 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  body:has([data-print-sheet]) *:not(:has([data-print-sheet]), [data-print-sheet], [data-print-sheet] *) {
+    display: none !important;
+  }
+
+  /* the frames around it scroll and are as high as the screen */
+  :root:has([data-print-sheet]),
+  :root:has([data-print-sheet]) :has([data-print-sheet]) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  /* the browser paints the margin of a sheet in the colour scheme of the page */
+  :root:has([data-print-sheet]) {
+    color-scheme: light !important;
+  }
+
+  [data-print-sheet] {
+    page: transition-steps;
+    display: block !important;
+    background: #fff;
+    font-size: 9pt;
+  }
+  [data-print-sheet] * {
+    border-color: #999 !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: #000 !important;
+    font-size: inherit;
+  }
+  [data-print-sheet] [data-print-scroll] {
+    overflow: visible !important;
+    border: 0;
+  }
+  [data-print-sheet] table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+  [data-print-sheet] thead {
+    display: table-header-group;
+  }
+  [data-print-sheet] tr {
+    break-inside: avoid;
+  }
+  [data-print-sheet] :is(th, td) {
+    position: static !important;
+    padding: 1mm 1.5mm !important;
+    border: 0.2mm solid;
+    overflow-wrap: anywhere;
+  }
+  [data-print-sheet] td button {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+  [data-print-sheet] td[data-look] {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  [data-print-sheet] td[data-look="new"] {
+    background: #cdebe8 !important;
+  }
+  [data-print-sheet] td[data-look="both"] {
+    background: #fbe7c6 !important;
+  }
+  [data-print-sheet] td[data-look="off"] {
+    background: #e4e4e4 !important;
+  }
+  [data-print-sheet] td[data-problem] {
+    outline: 0.6mm solid #bc0013;
+    outline-offset: -0.6mm;
+  }
+  [data-print-hide] {
+    display: none !important;
+  }
+}

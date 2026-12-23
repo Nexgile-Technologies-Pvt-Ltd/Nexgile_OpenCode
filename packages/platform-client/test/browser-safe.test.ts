@@ -561,6 +561,11 @@
  * answers with `CODE_USES_LIMITS`, the kinds of use and the reasons there is no graph), which a project's Uses page and
  * the panel of a rule read, adds 3,009 bytes minified and 779 gzip (614,778 and 142,903 on Linux before them, with RPO-6;
  * 617,787 and 143,682 with them), past 601 KB by 2,363 bytes. The budget is now 604 KB minified; 141 KB gzip holds.
+ *
+ * RPL-3 (2026-12-23): the transition steps of a parity plan (the nine `specs.transition` routes with their answers and
+ * bodies, `TRANSITION_LIMITS`, the words for uses, owners and copies, the audit action and the kill switch's key), which the
+ * parity page reads, add 5,862 bytes minified and 1,320 gzip (617,787 and 143,682 on Linux before them, with DBR-4;
+ * 623,649 and 145,002 with them), past 604 KB by 5,153 bytes. The budget is now 610 KB minified and 143 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -576,7 +581,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 604 * 1024, gzipBytes: 141 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 610 * 1024, gzipBytes: 143 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

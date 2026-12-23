@@ -874,7 +874,7 @@ export const AGENT_CHAT_TERMS_TOOL_LINE =
 
 /** RPL-1: the lines of the instructions on a parity plan, where the project has one: what people decided, and what the agent proposes. */
 export const AGENT_CHAT_PARITY_READ_LINE =
-  '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are.';
+  '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are. With steps it says, for the time in which both systems run, where people use a feature and which system owns a kind of record: answer with the step by name and its date, and say so when nobody wrote it down.';
 export const AGENT_CHAT_PARITY_TOOL_LINE =
   '- read_parity_folder and propose_parity: when the person asks you to pair the old system with the new one, one folder at a time: read its features with their rules, compare the rules by what they ask for, and propose for each feature what does the same now, or that nothing does. A person accepts each proposal on the parity page; you never say that a feature is kept, changed or dropped before they did.';
 /** SCP-5: the lines of the instructions on quality targets, while `specs.quality_targets` is on: the questions, and the answers. */

@@ -62,7 +62,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping, type Transition } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -130,6 +130,7 @@ import { answerQuestions, exampleOfBlank, organisationCatalogue, qualityEntryNam
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
 import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
 import { checkProposals, featuresOfPage, folderPage, nextOf, type CheckedProposal, type NewFeature, type OldDetail, type OldFeature, type ProposedFeature } from '../../src/specs/parity/compare.ts'
+import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import type { ParityShop } from './parity-shop.ts'
 import { qualitySection } from '@nexgile/spec-editor/quality-section'
 import { specSchema } from '@nexgile/spec-editor/schema'
@@ -304,6 +305,8 @@ export interface SkillParityPlan {
   oldProject: string
   shop: ParityShop
   proposals: Map<string, CheckedProposal>
+  /** RPL-3: its transition steps, for questions such as "Who owns the address after step 2?". */
+  transition?: Transition
 }
 
 export const newSkillParityPlan = (shop: ParityShop): SkillParityPlan => ({ id: fixtureId('parity-plan', 'shop'), name: 'Old shop to new shop', oldProject: 'Old shop', shop, proposals: new Map() })
@@ -2144,6 +2147,22 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         }
         turn.findings.push(report)
         return { reported: true }
+      }
+      case 'list_parity': {
+        // RPL-3 (mcp/tools/list-parity.ts): the transition steps of the plan, as specs/parity/transition/agent.ts tells them
+        if (!store.parity) throw new Refusal('not_found', 'The project has no such parity plan.')
+        if (input.steps !== true || !store.parity.transition) return NOT_SIMULATED
+        const { transition, total, next } = agentTransition(store.parity.transition, { query: str('query'), offset: Number(str('cursor') ?? 0), limit: SPECS_MCP_LIMITS.parityItems })
+        return {
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          plans: [],
+          plan: store.parity.id,
+          items: [],
+          transition,
+          total,
+          nextCursor: next === null ? null : String(next),
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${store.parity.id}&view=steps`,
+        }
       }
       case 'read_parity_folder': {
         // RPL-1.2 (mcp/tools/propose-parity.ts): the page of the plan as specs/parity/compare.ts makes it
