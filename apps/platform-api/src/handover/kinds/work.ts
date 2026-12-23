@@ -206,11 +206,16 @@ const ruleCheck: OwnedKind = (() => {
   }
 })()
 
-/** The answer to a demand of a tender or contract (DMD-1): one for each project and demand. */
+/**
+ * The answer to a demand of a tender or contract (DMD-1): one for each project and demand. A list for named people alone
+ * (SCP-2) gives its name in place of the words to who is not one of them, and its demands go to its people only.
+ */
 const demand: OwnedKind = (() => {
   const from = (tx: OrgTx) => tx.fragment`demand_answers x join demands d on d.org_id = x.org_id and d.id = x.demand_id
-    join spec_projects p on p.org_id = x.org_id and p.id = x.project_id and p.archived_at is null`
-  const columns = (tx: OrgTx) => tx.fragment`x.project_id || ':' || x.demand_id as id, x.project_id::text as "projectId", left(d.body, 300) as title, d.number as ref`
+    join spec_projects p on p.org_id = x.org_id and p.id = x.project_id and p.archived_at is null
+    left join demand_lists l on l.org_id = d.org_id and l.id = d.list_id`
+  const columns = (tx: OrgTx) => tx.fragment`x.project_id || ':' || x.demand_id as id, x.project_id::text as "projectId",
+    case when l.id is null then (select h.name from demand_list_heads(x.project_id) h where h.id = d.list_id) else left(d.body, 300) end as title, case when l.id is not null then d.number end as ref`
   const open = (tx: OrgTx) => tx.fragment`x.state in ('open', 'partly_met') and d.status = 'listed'`
   return {
     kind: 'demand',
@@ -233,11 +238,16 @@ const demand: OwnedKind = (() => {
         order by x.project_id, x.demand_id`
     },
     async give(tx, _env, g) {
+      const demands = demandIds(g.things.map((t) => t.id))
+      const kept = await tx.named('handover.limited_demands')<{ id: string }>`
+        select id from demands where org_id = ${tx.orgId} and id = any(${demands}::uuid[]) and list_id = any ((select hidden_demand_lists_of(${g.to}::uuid))::uuid[])`
+      const refused = new Set(kept.map((d) => d.id))
+      const things = g.things.filter((t) => !refused.has(t.id.split(':')[1]!))
       await tx.named('handover.give')`
         update demand_answers x set owner_user_id = ${g.to}::uuid, revision = revision + 1, updated_by = ${g.actor.userId}::uuid, ${stamp(tx, g)}
-        from unnest(${projectIds(g.things.map((t) => t.id))}::uuid[], ${demandIds(g.things.map((t) => t.id))}::uuid[]) as n (project_id, demand_id)
+        from unnest(${projectIds(things.map((t) => t.id))}::uuid[], ${demandIds(things.map((t) => t.id))}::uuid[]) as n (project_id, demand_id)
         where x.org_id = ${tx.orgId} and x.project_id = n.project_id and x.demand_id = n.demand_id`
-      return NONE
+      return refused.size === 0 ? NONE : new Map(g.things.filter((t) => refused.has(t.id.split(':')[1]!)).map((t) => [t.id, 'refused'] as const))
     },
   }
 })()

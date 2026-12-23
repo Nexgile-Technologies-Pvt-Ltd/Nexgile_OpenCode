@@ -527,15 +527,22 @@ instructions. While the kill switch `specs.open_points` is off the tool is not l
 ### `list_demands`
 
 SCP-1: the demands of a list that count (a person accepted them), 50 at a time, in the order of the source. Input:
-`list` (default the newest list of the chat's project), `requirement` (`none`: no requirement answers it and none waits,
-`proposed`: one waits for a person, `linked`: one answers it), `state`, `query` (words of the demand, its number or its
-answer) and `cursor`.
+`list` (default the newest list of the chat's project), `kind` (without `list`: the newest list of this kind, such as `contract`), `requirement` (`none`: no requirement answers it and none waits,
+`proposed`: one waits for a person, `linked`: one answers it), `state`, `query` (words that all stand in the demand or its
+answer, or its number) and `cursor`.
 
 Output: `list`, `counts` (`listed`, `open`, `met`, `partly_met`, `refused`, `not_a_demand`, `linked`, `proposed`),
 `demands` (`id`, `number`, `text` cut after 1,000 characters, `kind`, `state`, and `requirements`: `document`, `title`,
-`place`, `text`, `status`), `total`, `nextCursor` and `url`, the address of the list on the page Demands.
+`place`, `text`, `status`), `others` (with `kind` and without `list`: the project's other lists of that kind), `total`,
+`nextCursor` and `url`, the address of the list on the page Demands. In a contract (SCP-2) each demand has a `clause`:
+`deliverable`, `due`, `acceptance`, `penalty`, `delivery` (`not_started`, `in_work`, `done`, `accepted`) and the day it was
+`accepted`.
 
 - Only an Ask the agent answer lists it, for a list of the chat's project. It needs `specs.document.read`.
+- A [list for named people](demands.md#lists-for-named-people) is `not_found` for everybody else. When the project has one of the
+  `kind` that was asked for, the answer says that it is there for named people only, and nothing of it.
+- When nothing fits the `query` in a contract, it tells the agent to look with other words and then to answer "no clause found"
+  with the words it looked for, and names what is not read yet or still waits for a person.
 - The demands and the names of documents stand in an `<untrusted_demands>` tag. The project's answers and reasons are not
   in it.
 - Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
@@ -1230,10 +1237,11 @@ refused, because it would take the same numbers. Rights, writing rules, limits a
 SCP-1: what one section of the source of a list of demands asks for ([demands.md](demands.md)). Input: `list` and
 `section` (from `read_demand_section`), `demands` (up to 100, an empty list when the section asks for nothing) and
 `requestId`. Each demand is either a `place` of the section by its number, or a `quote` (up to 4,000 characters) with its
-own `number`, and has a `kind`: `must`, `should` or `information`.
+own `number`, and has a `kind`: `must`, `should` or `information`. A clause of a contract (SCP-2) can also have a `deliverable`
+(500 characters), the day it is `due`, its `acceptance` (1,000) and a `penalty`; the day has to stand in the section.
 
 Output: `added`, `exists` (the section had them already), `refused` (`demand`: which one of the call, `why`:
-`not_found`, `too_short`, `too_long`, `empty`, `number_not_found`, `unknown_place` or `list_full`), `notNamed` (the
+`not_found`, `too_short`, `too_long`, `empty`, `number_not_found`, `date_not_found`, `unknown_place` or `list_full`), `notNamed` (the
 places nobody named), `sectionRead`, `progress`, and `comparison` (`same`, `changed`, `renumbered`, `added`, `dropped`)
 once every section of a later version of the source is read.
 
@@ -1726,6 +1734,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SCP-2):** `list_demands` takes `kind` and answers what each clause of a contract delivers, by when and how far it is
+  (`clause`), and the other lists of the kind (`others`). `propose_demands` takes `deliverable`, `due`, `acceptance` and `penalty`,
+  and can refuse a demand with `date_not_found`.
 - **2026-12 (RPO-8):** `get_code_coverage` answers `newCode`: the folders that pushes added and that no document links yet.
   `propose_document` may be an automation's tool, as **Confirm** or **Deny** only: the call a person approves makes the
   system design document and answers `document` (its id, name, address, and how many suggestions hold the text) with

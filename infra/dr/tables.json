@@ -80,6 +80,9 @@
   "code_imports": {
     "optional": true
   },
+  "contract_scope_marks": {
+    "optional": true
+  },
   "cutover_entries": {
     "optional": true
   },
@@ -96,6 +99,9 @@
     "optional": true
   },
   "demand_answers": {
+    "optional": true
+  },
+  "demand_list_members": {
     "optional": true
   },
   "demand_lists": {
