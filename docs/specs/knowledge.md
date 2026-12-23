@@ -318,6 +318,22 @@ address, after `Field=`. "Valid until" is often `Valid_x0020_until`.
 
 Confluence has no such columns, and a script cannot send days: set them on the file.
 
+#### The column with a file's owner
+
+If your SharePoint libraries have a column that names who is responsible for a file, an Owner or Admin names it under
+**Column with the owner** on the connection's card, by its **internal** name, as for [the columns with days](#the-columns-with-a-files-days).
+
+- A column with people names one person; of several, the first. A column with words can name a role or a team. Words with an `@` in them are
+  not taken, because an address is no name to show.
+- Where a file's column is empty, and in a library without the column, the team of the site keeps the file.
+- After a change every library is listed again. Leave the name empty to use no column: the team of each site then keeps its files. What
+  people said stays.
+- For a list and for the pages of a site it is always the team.
+- The app needs no other right for this. If Microsoft refuses to say who a person is, the file has no owner until it does.
+
+For Confluence Cloud the token needs one scope more to know the people
+([connect-confluence.md](connect-confluence.md#what-the-token-of-confluence-cloud-may-do)). Without it the pages have no owner.
+
 ## Folders
 
 Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The
@@ -1063,6 +1079,31 @@ file, or one passage that a requirement quotes, can say from which and until whi
 - A file without days behaves as before.
 
 The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_validity)).
+
+## Who keeps a file
+
+A rule is unclear, and the person who can say what it means is the one who keeps the page. So each file says who that is (TRC-5):
+
+- **From the source.** A page of Confluence Cloud has an owner. In Confluence Data Center it is who made the page. For
+  SharePoint it is the team of the site, or whom a column of the library names, when an Owner or Admin
+  [named that column](#the-column-with-a-files-owner). The files attached to a page have the same owner as the page.
+- **By a person who may change files:** **Name an owner** on the file's row takes a member, or a role or team in words, such
+  as "Head of Billing". This counts before what the source says. **Take this back** goes back to the source's owner. The owner has
+  to be able to open the file: a project's file needs a role on the project, and a file that
+  [only some people may open](#who-reads-the-copies) is kept by one of them.
+
+**When does the source's owner become a member here?** When the address of the owner in Confluence or SharePoint is the confirmed
+address of a member of your organisation. Otherwise the row shows the name alone. The address is compared while the source is read, and is
+stored and shown nowhere: neither the app nor an export has it. Somebody who gets an account later becomes the owner by the next day.
+
+- **Only files without an owner** above the list keeps the files that nobody is known to keep.
+- **When the owner leaves the organisation,** what they keep is passed on with everything else
+  ([handover.md](handover.md)). Until then these files have no owner, and are in that list.
+- A new version, another name or another folder changes nothing about the owner.
+- Anybody who may see the file sees its owner. Nobody else does.
+- **Ask the owner** is on each source of a requirement ([sources.md](sources.md#ask-who-keeps-the-file)).
+
+The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_owners)).
 
 ## Refused and failed files
 

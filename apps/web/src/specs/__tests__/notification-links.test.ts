@@ -173,6 +173,11 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test('TRC-5: questions about sources open what waits for the person', () => {
+    expect(link('specs.source_questions.reminder', { projectId: 'p', projectKey: 'NEX', count: 2 })).toBe('/o/acme-dev/specs/NEX/questions?mine=1')
+    expect(link('specs.source_questions.reminder', { projectId: 'p', projectKey: 'nex/../x', count: 2 })).toBe('/o/acme-dev/specs')
+  })
+
   test("REG-1: an open point's notice opens the point by its key, or the project's open points without a usable one; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', pointKey: 'OP-12' }
     for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due']) {

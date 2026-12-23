@@ -128,6 +128,7 @@ import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/s
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { followControlsEnv, registerControlsJob } from './specs/controls/follow.ts'
 import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
+import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { registerExplainRuleKind } from './specs/rule-why/kind.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
@@ -676,6 +677,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerControlsJob(registry, () => followControlsEnv(deps))
     // RUL-3: the people for whom rules wait, after 5 and after 10 working days
     registerRuleChecksJob(registry, () => ruleChecksEnv(deps))
+    // TRC-5: whoever was asked about a source and did not answer, after 5 and after 10 working days
+    registerSourceQuestionsJob(registry, () => questionRemindersEnv(deps))
     // DBR-3.2: the agent job behind "Why?" beside a rule, also where this process answers no request
     registerExplainRuleKind()
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due

@@ -241,6 +241,7 @@ describe('bun run db:migrate', () => {
       'secrets',
       'sign_in_attempts',
       'signing_keys',
+      'source_questions',
       'source_sign_ins',
       'spec_activity',
       'spec_agent_chat_attachments',

@@ -21,6 +21,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { ATTACHMENT_LIMITS, AttachmentSummary } from './specs-attachments.ts'
+import { ThreadQuestion } from './specs-source-question.ts'
 import { SuggestionQuote, SuggestionRelativePosition, SuggestionSourceRef, SUGGESTION_SOURCES } from './specs-suggestions.ts'
 
 export const COMMENT_SOURCES = SUGGESTION_SOURCES
@@ -142,6 +143,8 @@ export const SpecCommentThread = z.strictObject({
   ratedAt: Timestamp.nullable(),
   /** Someone else wrote in it since the caller last opened it. */
   unread: z.boolean(),
+  /** TRC-5: it asks about a source of a requirement. Absent for any other thread. */
+  question: ThreadQuestion.optional(),
   /** In the order they arrived. */
   comments: z.array(SpecComment).max(COMMENT_LIMITS.commentsPerThread),
 })

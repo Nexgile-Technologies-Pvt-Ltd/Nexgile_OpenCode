@@ -72,6 +72,8 @@ import { conversionPlaces, type ConversionPlaces } from './ingest.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { enqueueIngest, enqueueSyncStep, SYNC_COPY_JOB, SYNC_DUE_JOB, SYNC_LIST_JOB } from './queue.ts'
 import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { lookUpOwners } from './owners/look-up.ts'
+import { storeSourceOwner } from './owners/store.ts'
 import { gonesDue } from './removal/gone.ts'
 import { neverCopied } from './removal/never-copied.ts'
 import { forgetListed } from './removal/remove.ts'
@@ -83,7 +85,7 @@ import { storeSourceDays } from './validity/store.ts'
 import { orAborted, receive, storeRest, type SyncObjects } from './sync-bytes.ts'
 import { SYNC_FAILED_RUNS_TOLD, tellFailing, tellWithdrawal } from './sync-health.ts'
 import { countFound, overLimits, roomAfter, RUN_COUNTED, SOURCE_PREVIEW, storeCount } from './sync-preview.ts'
-import { askAgainIn, cleanPage, cleanPerson, cleanVersion, FILTER_CODES, growingWaitMs, isFiltered, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type CleanChange, type FileLimits, type ListedItem, type SourceFilters } from './sync-rules.ts'
+import { askAgainIn, cleanOwner, cleanPage, cleanPerson, cleanVersion, FILTER_CODES, growingWaitMs, isFiltered, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type CleanChange, type FileLimits, type ListedItem, type SourceFilters } from './sync-rules.ts'
 import { hasTree, PLACE_BATCH, placeOriginals, storeFolders, treeOf, type TreeRun } from './sync-tree.ts'
 import { goneOriginals, withdrawGone } from './sync-withdrawal.ts'
 import { ASKED_FILES, whyGone } from './withdrawals/ask-source.ts'
@@ -850,6 +852,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     d.metrics?.runs.inc({ state: as })
     ctx.log.info('Knowledge sync ended', { event: 'knowledge.sync_ended', source_id: step.source.id, run_id: step.runId, run: step.kind, state: as, code, ...counts })
     await tidy(ctx.db, orgId, step)
+    if (as === 'done') await lookUpOwners(ctx, orgId, step.source.id, reader)
     return as
   })
 
@@ -1018,6 +1021,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         ...(file.modifiedBy === undefined ? {} : { by: cleanPerson(file.modifiedBy) }),
         ...(file.stateWords === undefined ? {} : { stateWords: cleanWords(file.stateWords) }),
         ...(file.validity === undefined ? {} : { validity: cleanDays(file.validity) }),
+        ...(file.owner === undefined ? {} : { owner: cleanOwner(file.owner) }),
       }
       const problem = itemProblem({ contentType: now.contentType, size: null }, limits) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
       if (problem) {
@@ -1227,8 +1231,9 @@ async function follow(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedR
   const changed = await followOriginal(tx, ctx, SYNC, row, { name, folder, url: item.url, version: item.version, modifiedAt: item.modifiedAt, modifiedBy: item.by }, { newVersion: false })
   const stated = await storeSourceWords(tx, row.id, item.stateWords)
   const dated = await storeSourceDays(tx, row.id, item.validity)
+  const owned = await storeSourceOwner(tx, row.id, item.owner)
   await noteListed(tx, row.id, item)
-  return changed || stated || dated
+  return changed || stated || dated || owned
 }
 
 /** What the listing said of the file, for the next one; not a change of the file. */
@@ -1247,6 +1252,7 @@ async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: P
   if (row) await followOriginal(tx, ctx, SYNC, row, { name, folder, url: item.url, version: item.version, modifiedAt: item.modifiedAt }, { newVersion: true })
   await storeSourceWords(tx, fileId, item.stateWords)
   await storeSourceDays(tx, fileId, item.validity)
+  await storeSourceOwner(tx, fileId, item.owner)
   await noteListed(tx, fileId, item)
   await tx.named('knowledge.sync.processing')`update knowledge_files set status = 'processing', updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await enqueueIngest(tx, { orgId: tx.orgId, fileId, version, synced: true, suffix: object.objectId })
@@ -1276,9 +1282,9 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
       const now = ctx.now()
       const { withdrawn, asked } = await withdrawGone(tx, { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id, confirmed: step.confirmed }, why, now)
       await hold(tx, step, { withdrawn })
-      // TRC-4: the columns with a file's days were chosen while it listed: the next run lists everything with them
+      // TRC-4, TRC-5: the columns with a file's days or its owner were chosen while it listed: the next run lists everything with them
       await tx.named('knowledge.sync.marker')`
-        update knowledge_sources s set change_marker = case when exists (select 1 from knowledge_connections c where c.id = s.connection_id and c.org_id = s.org_id and c.valid_columns_at > r.started_at) then null else r.page_marker end, synced_at = ${now}, failed_runs = 0, last_full_run_at = case when r.kind = 'full' then ${now} else s.last_full_run_at end
+        update knowledge_sources s set change_marker = case when exists (select 1 from knowledge_connections c where c.id = s.connection_id and c.org_id = s.org_id and greatest(c.valid_columns_at, c.owner_column_at) > r.started_at) then null else r.page_marker end, synced_at = ${now}, failed_runs = 0, last_full_run_at = case when r.kind = 'full' then ${now} else s.last_full_run_at end
         from knowledge_sync_runs r
         where s.id = ${step.source.id} and s.org_id = ${orgId} and r.id = ${step.runId} and r.org_id = s.org_id`
       const ended = asked ? ({ state: 'stopped', code: 'mass_withdrawal' } as const) : ({ state: 'done', code: null } as const)

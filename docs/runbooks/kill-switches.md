@@ -1190,6 +1190,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_validity`, then `set specs.knowledge_validity --enabled true`. Everything counts again at once, and people
   are told of what ends or ended within the hour. Runbook: [specs-knowledge.md](specs-knowledge.md#files-that-hold-for-a-time).
 
+### specs.knowledge_owners
+
+- **When**: who keeps a file (TRC-5) misbehaves: files get the wrong owner, a source is slow because its people are looked up, or
+  questions and reminders reach the wrong person.
+- **What people see**: no owner on files, and no filter for files without one; **Ask the owner**, **Use as source** and the page
+  **Waiting for an answer** are gone, and their routes answer 403 `feature_disabled`; nobody is reminded. **Column with the owner** is gone from
+  the connections. **Keeps working**: the questions that were asked are ordinary comments that people answer; sources that came from a
+  reply stay; syncs copy files and ask nobody for their owner.
+- **Command and back on**: `kill specs.knowledge_owners`, then `set specs.knowledge_owners --enabled true`. What was known is there again at once;
+  the next run of each source looks up the rest. Runbook: [specs-knowledge.md](specs-knowledge.md#who-keeps-a-file).
+
 ### specs.knowledge_passages
 
 - **When**: the text of knowledge files or the addresses of passages (TRC-6) misbehave: a wrong sentence is marked, the page of a

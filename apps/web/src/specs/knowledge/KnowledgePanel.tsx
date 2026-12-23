@@ -40,6 +40,7 @@
  * - REG-2: files whose texts say nearly the same are listed in groups, where a person says which of them counts
  *   (SimilarFiles.tsx); a file that another one replaced says so here and in the search's results.
  * - TRC-4: a file says from which and until which day it holds (FileValidity.tsx).
+ * - TRC-5: a file says who keeps it (FileOwner.tsx), and **No owner** lists the files that nobody is known to keep.
  * - TRC-3: a file that was withdrawn says since when and why, and an uploaded one is marked here (FileWithdrawn.tsx).
  *
  * Upload progress and each result are read out in a `polite` live region. Names, notes and snippets are text, never
@@ -50,7 +51,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -70,6 +71,7 @@ import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
 import { FilePassword } from './FilePassword'
 import { FileState, StateBadge, type FindFiles } from './FileState'
+import { FileOwner, type FileOwnerProps } from './FileOwner'
 import { FileValidity, ValidityBadge } from './FileValidity'
 import { FileWithdrawn } from './FileWithdrawn'
 import { FolderActions, FolderTree, MoveToFolder, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
@@ -84,6 +86,7 @@ import { LegalDeletionDialog } from './LegalDeletionDialog'
 import { erasable, REMOVED_ANCHOR } from './removal-model'
 import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
+import { hasOwner, KNOWLEDGE_OWNERS_FLAG, ownerRefused } from './owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from './validity-model'
 import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
@@ -170,6 +173,8 @@ export interface FileRowProps {
   onWithdraw?(body: KnowledgeMarkWithdrawnBody): Promise<string | null>
   /** TRC-4: says from which and until which day the file holds; absent while that is switched off. */
   onDays?(body: KnowledgeValidityBody): Promise<string | null>
+  /** TRC-5: says who keeps the file, and where the people are read whom somebody may name; absent while that is switched off. */
+  owners?: Pick<FileOwnerProps, 'client' | 'orgId'> & { onSet: NonNullable<FileOwnerProps['onSet']> }
   /** DSI-6: opens the decision about the personal data in the file. */
   onDecide?(): void
   /** DRD-13: reads a locked file with its password; answers why it was not taken, or null. */
@@ -299,6 +304,7 @@ export function FileRow(p: FileRowProps) {
       {p.loadAttached && p.onShowFile && <AttachedFiles file={p.file} load={p.loadAttached} onShow={p.onShowFile} />}
       <FileWithdrawn file={p.file} busy={p.busy} {...(p.canManage && p.onWithdraw && (p.file.withdrawn || p.file.status === 'ready') ? { onSet: p.onWithdraw } : {})} />
       <FileValidity file={p.file} busy={p.busy} {...(p.canManage && p.onDays && p.file.status === 'ready' ? { onSet: p.onDays } : {})} />
+      {p.owners && <FileOwner file={p.file} busy={p.busy} client={p.owners.client} orgId={p.owners.orgId} {...(p.canManage ? { onSet: p.owners.onSet } : {})} />}
       <FileState file={p.file} busy={p.busy} {...(p.canManage && p.onState && p.file.status === 'ready' ? { onSet: p.onState } : {})} {...(p.findFiles ? { findFiles: p.findFiles } : {})} />
       <ReplacedLine file={p.file} canManage={p.canManage} busy={p.busy} {...(p.onCountAgain ? { onCountAgain: p.onCountAgain } : {})} />
       {p.question && p.onAnswer && p.onCompareCopies && <CopyQuestionLine question={p.question} busy={p.busy} onAnswer={p.onAnswer} onCompare={p.onCompareCopies} />}
@@ -622,6 +628,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const [copiesOpen, setCopiesOpen] = useState<{ comparing: { from: KnowledgeCopy; to: KnowledgeCopy } | null } | null>(null)
   const [undecided, setUndecided] = useState<{ count: number; more: boolean }>({ count: 0, more: false })
   const [undecidedOnly, setUndecidedOnly] = useState(false)
+  /** TRC-5: only the files that nobody is known to keep, of the folder shown. */
+  const [unownedOnly, setUnownedOnly] = useState(false)
   // DOC-4: a mention of a knowledge file leads here with `?file=<id>`
   // DRD-11: from an email to a file attached to it, and back
   const [shown, setShown] = useState<{ fileId: string } | null>(() => {
@@ -647,12 +655,12 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
   const listQuery = useCallback(
     (cursor?: string) => {
-      const query = { limit: KNOWLEDGE_PAGE, ...(cursor ? { cursor } : {}), ...(folderId ? { folderId } : {}), ...(undecidedOnly ? { personalData: 'undecided' as const } : {}) }
+      const query = { limit: KNOWLEDGE_PAGE, ...(cursor ? { cursor } : {}), ...(folderId ? { folderId } : {}), ...(undecidedOnly ? { personalData: 'undecided' as const } : {}), ...(unownedOnly ? { owner: 'none' as const } : {}) }
       return projectId === null
         ? client.call('specs.knowledge.org.list', { params: { orgId }, query })
         : client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query })
     },
-    [client, orgId, projectId, folderId, undecidedOnly],
+    [client, orgId, projectId, folderId, undecidedOnly, unownedOnly],
   )
 
   /** DSI-6: how many files of the place wait for a decision, for people who may decide. */
@@ -754,6 +762,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const eraseOn = useFlag('specs.knowledge_removals', orgId) && canErase
   const withdrawalsOn = useFlag(KNOWLEDGE_WITHDRAWALS_FLAG, orgId)
   const validityOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, orgId)
+  const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, orgId)
   // TRC-2: an earlier version beside the one of now
   const changesOn = useFlag('specs.source_changes', orgId)
   const path = useShellPath()
@@ -888,10 +897,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     if (!filesRef.current.some((f) => f.id === fileId)) {
       try {
         const { file } = await client.call('specs.knowledge.get', { params: { orgId, fileId } })
-        if (folderId !== null || undecidedOnly) {
+        if (folderId !== null || undecidedOnly || unownedOnly) {
           bring.current = file
           setFolderId(null)
           setUndecidedOnly(false)
+          setUnownedOnly(false)
         } else {
           setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [file]) } : l))
         }
@@ -992,6 +1002,30 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
       setAnnouncement(t(DONE_KEYS[body.state ?? 'undone'], { name: file.name }))
       return null
     } catch (error) {
+      const problem = knowledgeProblem(error)
+      if (problem.gone) {
+        setActionProblem(problem)
+        refreshQuietly()
+      }
+      return t(problem.key, problem.values)
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
+  /** TRC-5: who keeps a file, or that what a person said does not count any more. */
+  async function sayOwner(file: KnowledgeFile, body: KnowledgeOwnerBody): Promise<string | null> {
+    if (busyFile) return null
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      const { file: now } = await client.call('specs.knowledge.owner.set', { params: { orgId, fileId: file.id }, body })
+      const goes = unownedOnly && now.owner !== undefined && hasOwner(now.owner)
+      setList((l) => (l.status === 'ready' ? { ...l, files: goes ? l.files.filter((f) => f.id !== now.id) : merged(l.files, [now]) } : l))
+      setAnnouncement(t(body.owner ? 'specs.knowledge.owner.done.saved' : 'specs.knowledge.owner.done.undone', { name: file.name }))
+      return null
+    } catch (error) {
+      if (ownerRefused(error)) return t('specs.knowledge.owner.noRole')
       const problem = knowledgeProblem(error)
       if (problem.gone) {
         setActionProblem(problem)
@@ -1370,7 +1404,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const browserHeadingStyle = orgSettings ? 'shrink-0 rounded-t-lg border-b border-border bg-sunken px-4 py-3 sm:px-6' : ''
   const browserBodyStyle = orgSettings ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 [scrollbar-gutter:stable] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-6 [&>*]:shrink-0' : 'contents'
   const iconStyle = 'size-10 shrink-0 rounded-lg bg-accent-tint p-2.5 text-accent'
-  const emptyLabel = shownFolder ? t('specs.knowledge.folders.empty') : t(orgSettings && canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')
+  const emptyLabel = unownedOnly ? t('specs.knowledge.owner.onlyEmpty') : shownFolder ? t('specs.knowledge.folders.empty') : t(orgSettings && canManage ? 'specs.knowledge.files.emptyManage' : 'specs.knowledge.files.empty')
   const showFolder = (next: string | null) => {
     if (next === folderId && !undecidedOnly) return
     setFolderId(next)
@@ -1587,6 +1621,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                 </SecondaryButton>
               </div>
             )}
+            {canManage && ownersOn && (unownedOnly || files.length > 0) && (
+              <SecondaryButton className="w-fit" aria-pressed={unownedOnly} onClick={() => setUnownedOnly((v) => !v)} data-knowledge-unowned={unownedOnly}>
+                {t('specs.knowledge.owner.only')}
+              </SecondaryButton>
+            )}
             <SimilarFilesLine copies={copies} onOpen={() => setCopiesOpen({ comparing: null })} />
             {list.status === 'loading' && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
             {list.status === 'error' && <SpecsProblemNotice problem={list.problem} onRetry={() => setRound((r) => r + 1)} />}
@@ -1649,6 +1688,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                     onCancelMove={() => setMoving(null)}
                     onLanguage={(language) => chooseLanguage(file, language)}
                     {...(statesOn ? { onState: (body: KnowledgeStateBody) => sayState(file, body), findFiles } : {})}
+                    {...(ownersOn ? { owners: { client, orgId, onSet: (body: KnowledgeOwnerBody) => sayOwner(file, body) } } : {})}
                     {...(validityOn ? { onDays: (body: KnowledgeValidityBody) => sayDays(file, body) } : {})}
                     {...(withdrawalsOn ? { onWithdraw: (body: KnowledgeMarkWithdrawnBody) => sayWithdrawn(file, body) } : {})}
                     onPassword={(password) => unlock(file, password)}

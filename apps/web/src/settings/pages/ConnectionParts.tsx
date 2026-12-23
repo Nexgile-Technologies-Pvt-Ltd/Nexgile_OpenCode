@@ -21,7 +21,7 @@ const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]
 
 // ── a connection ─────────────────────────────────────────────────────────────
 
-export type CardAction = 'check' | 'edit' | 'states' | 'days' | 'credential' | 'pause' | 'resume' | 'remove'
+export type CardAction = 'check' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'pause' | 'resume' | 'remove'
 
 export interface ConnectionCardProps {
   connection: KnowledgeConnection
@@ -35,6 +35,8 @@ export interface ConnectionCardProps {
   states: boolean
   /** TRC-4: the columns with a file's days can be named; false while that is switched off, and for what has no columns. */
   days: boolean
+  /** TRC-5: the same of the column that names who keeps a file. */
+  owner: boolean
   onAction(action: CardAction): void
 }
 
@@ -45,7 +47,7 @@ const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> = {
   paused: 'bg-fill-selected text-secondary',
 }
 
-export function ConnectionCard({ connection: c, locale, now, running, enabled, states, days, onAction }: ConnectionCardProps) {
+export function ConnectionCard({ connection: c, locale, now, running, enabled, states, days, owner, onAction }: ConnectionCardProps) {
   const { t } = useTranslation()
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
@@ -78,6 +80,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
             {button('edit', t('web.settings.connections.edit'), t('web.settings.connections.edit'), !enabled)}
             {states && button('states', t('web.settings.connections.states.open'), t('web.settings.connections.states.open'), !enabled)}
             {days && button('days', t('web.settings.connections.days.open'), t('web.settings.connections.days.open'), !enabled)}
+            {owner && button('owner', t('web.settings.connections.owner.open'), t('web.settings.connections.owner.open'), !enabled)}
             {button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
             {c.state !== 'paused' && button('pause', t('web.settings.connections.pause'), t('web.settings.connections.pausing'))}
             {button('remove', t('web.settings.connections.remove'), t('web.settings.connections.remove'), false, true)}
@@ -102,6 +105,10 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
           <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>
           <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t(words.copied, { count: c.fileCount, number: formatNumber(c.fileCount, { locale }) })}</span></Fact>
         </dl>
+
+        {owner && c.ownerColumn && (
+          <p className="text-label-sm text-secondary wrap-anywhere" data-connection-owner="">{t('web.settings.connections.owner.now', { column: c.ownerColumn })}</p>
+        )}
 
         {days && c.validityColumns && (
           <p className="text-label-sm text-secondary" data-connection-days={c.validityColumns.files}>

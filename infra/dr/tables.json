@@ -607,6 +607,9 @@
   "signing_keys": {
     "optional": false
   },
+  "source_questions": {
+    "optional": true
+  },
   "source_sign_ins": {
     "optional": true
   },

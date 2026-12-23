@@ -657,6 +657,11 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.sources.confirm': { action: 'document.edit', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/confirm`, { changedAt: new Date().toISOString() }) },
   // TRC-4: the source is a statement, which has no days: who may say them gets as far as that (src/knowledge/validity/__tests__/validity.integration.ts)
   'specs.sources.validity.set': { action: 'document.edit', ok: 400, fresh: { source: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/validity`, { validity: null }) },
+  // TRC-5: the source is a statement, which nobody keeps, and the comment answers no question: who may ask and take an answer gets as far as that (src/specs/source-questions/__tests__/source-questions.integration.ts)
+  'specs.sourceQuestions.get': { action: 'document.comment', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/question`) },
+  'specs.sourceQuestions.ask': { action: 'document.comment', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/question`, { question: 'Is that still so?' }) },
+  'specs.sourceQuestions.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/source-questions`) },
+  'specs.sourceQuestions.takeReply': { action: 'document.edit', ok: 404, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comments/${s.commentId}/source`) },
   'specs.suggestions.pendingDocuments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions`) },
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
@@ -1452,6 +1457,8 @@ describe('the permission matrix over HTTP', () => {
             id !== 'specs.knowledge.state.set' &&
             // TRC-3: a file is withdrawn by hand, with its own (src/knowledge/withdrawals/__tests__/withdrawals.integration.ts)
             id !== 'specs.knowledge.withdrawal.set' &&
+            // TRC-5: who keeps a file, with its own (src/knowledge/owners/__tests__/owners.integration.ts)
+            id !== 'specs.knowledge.owner.set' &&
             // TRC-4: from which and until which day a file holds, with its own (src/knowledge/validity/__tests__/validity.integration.ts)
             id !== 'specs.knowledge.validity.set' &&
             // TRC-2: two versions of a file, for who may open it (src/specs/source-changes/__tests__/to-check.integration.ts)

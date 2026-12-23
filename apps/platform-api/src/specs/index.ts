@@ -45,6 +45,7 @@ import type {
   SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
   SPECS_RULE_ID_ROUTES,
+  SPECS_SOURCE_QUESTIONS_ROUTES,
   SPECS_SOURCES_ROUTES,
   SPECS_OPEN_POINT_ROUTES,
   SPECS_CHANGE_REQUEST_ROUTES,
@@ -115,6 +116,7 @@ import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
 import { sourcesToCheckHandlers } from './source-changes/to-check.ts'
+import { sourceQuestionHandlers } from './source-questions/routes.ts'
 import { changeRequestHandlers } from './change-requests/routes.ts'
 import { sourceCoverageHandlers } from './source-coverage.ts'
 import { openPointHandlers } from './open-points/routes.ts'
@@ -153,6 +155,7 @@ export function specsHandlers(
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
+    typeof SPECS_SOURCE_QUESTIONS_ROUTES &
     typeof SPECS_OPEN_POINT_ROUTES &
     typeof SPECS_CHANGE_REQUEST_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
@@ -224,6 +227,7 @@ export function specsHandlers(
     ...suggestionHandlers(deps),
     ...requirementSourceHandlers(deps),
     ...sourcesToCheckHandlers(deps),
+    ...sourceQuestionHandlers(deps),
     ...sourceCoverageHandlers(deps),
     ...openPointHandlers(deps),
     ...ruleCheckHandlers(deps),

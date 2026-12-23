@@ -18,7 +18,7 @@ import {
   knowledgeSourceUrlProblem,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { createHash } from 'node:crypto'
-import type { ItemErrorCode, SourceChange, SourceItem } from './connectors/connector.ts'
+import type { ItemErrorCode, SourceChange, SourceItem, SourceOwner } from './connectors/connector.ts'
 import { cutTo, IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { cleanWords } from './states/words.ts'
 import { cleanDays, type SourceDays } from './validity/source-days.ts'
@@ -117,6 +117,8 @@ export interface ListedItem {
   stateWords?: string[]
   /** TRC-4: the source's days (`SourceItem.validity`), each a day or null. */
   validity?: SourceDays
+  /** TRC-5: who keeps it (`SourceItem.owner`), cleaned; null: nobody. */
+  owner?: SourceOwner | null
   /** The folder it is in, by the source's id, while `folders` waits for the tree (sync-tree.ts). */
   parent?: string
 }
@@ -164,8 +166,8 @@ export function filterProblem(item: Pick<ListedItem, 'contentType' | 'size' | 'm
  */
 export function listedDigest(item: ListedItem): string | null {
   if (item.version === null) return null
-  // a source that says no states and no days gives the digest it always gave
-  return sha256(JSON.stringify([item.name, item.folders, item.url, item.version, item.contentType, ...(item.stateWords === undefined ? [] : [item.stateWords]), ...(item.validity === undefined ? [] : [{ from: item.validity.from, to: item.validity.to }])]))
+  // a source that says no states, no days and no owner gives the digest it always gave
+  return sha256(JSON.stringify([item.name, item.folders, item.url, item.version, item.contentType, ...(item.stateWords === undefined ? [] : [item.stateWords]), ...(item.validity === undefined ? [] : [{ from: item.validity.from, to: item.validity.to }]), ...(item.owner ? [{ ref: item.owner.ref, name: item.owner.name }] : [])]))
 }
 
 /** Why an original is left out before its bytes are read, as far as its listing says. */
@@ -198,6 +200,15 @@ export function oneLine(text: string, max: number): string {
 /** The name of who changed an original; null when the source gives none. */
 export const cleanPerson = (name: string | null | undefined): string | null => oneLine(name ?? '', PERSON_NAME_MAX_CHARS) || null
 
+/** Who keeps an original; null for one who is named by nothing we can keep. */
+export function cleanOwner(owner: SourceOwner | null): SourceOwner | null {
+  const ref = owner?.ref && KnowledgeExternalId.safeParse(owner.ref).success && owner.ref.length <= 250 ? owner.ref : null
+  // an address is nobody's name: it would show what the source shows to its own people only
+  const name = cleanPerson(owner?.name)
+  const shown = name && !name.includes('@') ? name : null
+  return ref || shown ? { ref, name: shown } : null
+}
+
 /** An address as a page may link it; null for one that is none. */
 export const cleanUrl = (url: string | null | undefined): string | null => (url && url.length <= KNOWLEDGE_SOURCE_URL_MAX_CHARS && knowledgeSourceUrlProblem(url) === null ? url : null)
 
@@ -217,6 +228,7 @@ export function cleanItem(item: SourceItem): ListedItem {
     ...(item.modifiedBy === undefined ? {} : { by: cleanPerson(item.modifiedBy) }),
     ...(item.stateWords === undefined ? {} : { stateWords: cleanWords(item.stateWords) }),
     ...(item.validity === undefined ? {} : { validity: cleanDays(item.validity) }),
+    ...(item.owner === undefined ? {} : { owner: cleanOwner(item.owner) }),
     ...(item.parentId === undefined ? {} : { parent: cleanId(item.parentId) }),
   }
 }
@@ -260,6 +272,7 @@ export function sourceItemOf(externalId: string, item: ListedItem): SourceItem {
     ...(item.by === undefined ? {} : { modifiedBy: item.by }),
     ...(item.stateWords === undefined ? {} : { stateWords: item.stateWords }),
     ...(item.validity === undefined ? {} : { validity: item.validity }),
+    ...(item.owner === undefined ? {} : { owner: item.owner }),
     url: item.url,
     version: item.version,
     modifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null,

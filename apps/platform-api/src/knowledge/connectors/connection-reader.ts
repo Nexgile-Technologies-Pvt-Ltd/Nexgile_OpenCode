@@ -11,6 +11,7 @@ import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../connections/service.ts'
 import type { ConnectionSession, SessionRequest } from '../connections/session.ts'
+import { ownersOn } from '../owners/switch.ts'
 import { validityOn } from '../validity/switch.ts'
 import { ConnectorError, type ConnectorConnection, type SyncedSource } from './connector.ts'
 
@@ -52,19 +53,24 @@ export interface SourceConnection extends ConnectionReader {
   settings: unknown
   /** TRC-4: the columns that hold the days a file holds from and until, where an Admin named them; null: none. */
   validityColumns: KnowledgeValidityColumns | null
+  /** TRC-5: the column that names who keeps a file, where an Admin named it. */
+  ownerColumn: string | null
+  /** Whether owners are read at all. */
+  owners: boolean
 }
 
 export async function openSourceConnection(deps: ConnectionDeps, source: SyncedSource, kind: KnowledgeConnectionKind): Promise<SourceConnection> {
   const [row] = await deps.db.withOrg(
     source.orgId,
-    (tx) => tx.named('knowledge.connections.of_source')<{ connectionId: string | null; settings: unknown; from: string | null; to: string | null }>`
-      select s.connection_id as "connectionId", s.settings, c.valid_from_column as "from", c.valid_to_column as "to"
+    (tx) => tx.named('knowledge.connections.of_source')<{ connectionId: string | null; settings: unknown; from: string | null; to: string | null; ownerColumn: string | null }>`
+      select s.connection_id as "connectionId", s.settings, c.valid_from_column as "from", c.valid_to_column as "to", c.owner_column as "ownerColumn"
       from knowledge_sources s left join knowledge_connections c on c.id = s.connection_id and c.org_id = s.org_id where s.id = ${source.sourceId} and s.org_id = ${source.orgId}`,
     { name: 'knowledge.connections.of_source' },
   )
   if (!row?.connectionId) throw new ConnectorError('unauthorized')
   const { connectionId, settings, from, to } = row
-  return { ...(await openConnectionReader(deps, { orgId: source.orgId, connectionId }, kind)), connectionId, settings, validityColumns: (from || to) && validityOn(source.orgId) ? { from, to } : null }
+  const owners = ownersOn(source.orgId)
+  return { ...(await openConnectionReader(deps, { orgId: source.orgId, connectionId }, kind)), connectionId, settings, validityColumns: (from || to) && validityOn(source.orgId) ? { from, to } : null, ownerColumn: owners ? row.ownerColumn : null, owners }
 }
 
 /** The same for a connection without a source: a person chooses what to connect. */

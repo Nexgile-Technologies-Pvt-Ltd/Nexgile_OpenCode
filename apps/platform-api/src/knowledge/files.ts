@@ -36,6 +36,7 @@ import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
+import { OWNER_COLUMNS, ownerJson, UNOWNED, type OwnerRow } from './owners/store.ts'
 import { VALIDITY_COLUMNS, validityJson, type ValidityRow } from './validity/store.ts'
 import { copiesOn } from './copies/switch.ts'
 import { comesBack, forgotten, WITHDRAWN_COLUMNS, withdrawnJson, type WithdrawnRow } from './withdrawals/store.ts'
@@ -83,7 +84,7 @@ export interface KnowledgeContext {
   onLimit?: (limit: string) => void
 }
 
-export interface FileRow extends StateRow, WithdrawnRow, ValidityRow {
+export interface FileRow extends StateRow, WithdrawnRow, ValidityRow, OwnerRow {
   id: string
   projectId: string | null
   name: string
@@ -170,6 +171,7 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
 
 export function fileJson(r: FileRow): KnowledgeFile {
   const validity = validityJson(r)
+  const owner = ownerJson(r)
   return {
     id: r.id,
     projectId: r.projectId,
@@ -200,6 +202,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     documentState: stateJson(r, r.replacedBy !== null),
     withdrawn: withdrawnJson(r),
     ...(validity ? { validity } : {}),
+    ...(owner ? { owner } : {}),
   }
 }
 
@@ -227,7 +230,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -582,15 +585,16 @@ const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 /**
  * A page of the live files of a project (or of the organisation's own files), by name. KB-2: `folderId` keeps the
  * files of one folder (not of the folders inside it), `none` the files in no folder. DSI-6: `personalData` keeps the
- * files whose personal data waits for a decision.
+ * files whose personal data waits for a decision. TRC-5: `owner: none` keeps the files that nobody is known to keep.
  */
-export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided' }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
+export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none' }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
   const after = decodeCursor(q.cursor)
   // only the filters somebody asked for: with all of them in the statement, PostgreSQL plans for any and reads every file
   const place = projectId === null ? tx.fragment`f.project_id is null` : tx.fragment`f.project_id = ${projectId}`
   const named = q.query === undefined ? tx.fragment`` : tx.fragment`and f.name ilike ${likePattern(q.query)}`
   const inFolder = q.folderId === undefined ? tx.fragment`` : q.folderId === 'none' ? tx.fragment`and f.folder_id is null` : tx.fragment`and f.folder_id = ${q.folderId}`
   const undecided = q.personalData === undefined ? tx.fragment`` : tx.fragment`and v.personal_data in ('held', 'listed')`
+  const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`
   const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
@@ -606,13 +610,13 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
       left join knowledge_files w on ${replacesIt(tx)}
       left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${further}
+    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${further}
     order by f.name, f.id
     limit ${q.limit + 1}`
   const page = rows.slice(0, q.limit)

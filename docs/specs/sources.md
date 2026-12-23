@@ -200,6 +200,7 @@ five Owners and Admins of the file's project.
 | **Still right** | The text stays. The passage of today becomes the source, with its version, and the entry goes. A note of at most 500 characters stays with the source. | `document.edit`; on an approved document, whoever decides its suggestions. You must be able to open the file. |
 | **Ask the agent for a change** | Opens a new chat with the request filled in; nothing is sent until you send it. The agent reads both passages (`read_spec_document`, [mcp.md](mcp.md#read_spec_document)) and suggests one change with the new passage as its source. Accepting it closes the entry. | `document.suggest`, and the agent switched on |
 | **Reopen and change** | For an approved document: reopens the phase, with a reason ([approvals.md](approvals.md)), and opens the document at the place. | who may reopen the phase |
+| **Ask the owner** | Asks who keeps the file ([below](#ask-who-keeps-the-file)). The entry stays until somebody decides. | `document.comment`. You must be able to open the file. |
 | **Remove the source** | Offered when the passage is gone and nothing stands in its place. | `document.edit`, on a document that is not approved |
 
 - **Two people at once**: the second one is told who was first and what they did, and nothing is overwritten. When the file changed
@@ -254,6 +255,34 @@ A file, or the one passage a source quotes, can say from which and until which d
 
 The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_validity)).
 
+### Ask who keeps the file
+
+The passage is unclear, or it changed and you do not know why. **Ask the owner** stands at each source that is a file, in the Sources tab
+and in **Sources to check**. You write a question of at most 3,000 characters, with the passage in front of you.
+
+- **It goes to who keeps the file** ([knowledge.md](knowledge.md#who-keeps-a-file)), as a comment on the requirement that mentions them:
+  they get the usual notification. The passage is not in the comment, because not everybody who reads the document may open the file.
+- **Somebody else is asked, and the dialog says why,** when the owner has no account here, may not open the file or comment in this project, or is not known.
+  Then the question goes to who looks after the document: whom it was passed on to, else who made it, else an Owner of
+  the project. The owner is not told.
+- One question at a time waits for a source. Whoever asks again is led to the open one. You cannot ask yourself about a file you keep.
+- **Use as source** stands at each reply of a person. It makes the words of the reply a source of the requirement, with who said them and on which
+  day. They stay when the reply is changed or deleted later, because the requirement rests on them. A long reply is cut at 1,000 characters.
+- An answer is a reply of the person who was asked, or of anybody else but the one who asks. What an agent writes is none.
+
+**Waiting for an answer** (`/o/<organisation>/specs/<project key>/questions`, linked from Sources to check) lists the open questions of the
+project, the oldest first, with their age; **For me** keeps those that went to you. Whoever was asked is reminded after 5 working days
+and once more after 10, in one notification for a project. An answer, or resolving the comment, takes a question off the list.
+
+| | Needs |
+| --- | --- |
+| Ask, and answer | `document.comment`, and that you may open the file you ask about |
+| **Use as source** | `document.edit`, and a role on the project |
+| See the list | a role on the project; the name of a file only shows to who may open it |
+
+People a document was only shared with see the comment as any other: not that it is about a source, nor who keeps the file. The kill switch is
+`specs.knowledge_owners` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_owners)).
+
 ## Requirements without a source
 
 A requirement has a source when one stands on it or on any place inside it: one source on one criterion is enough. A source whose
@@ -291,6 +320,10 @@ The number is the same in all of these places: they ask the same rule. The kill 
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file, a frame, or code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at (`change.changedAt`; for a file whose words are the same `withdrawn.at`, or `validity.asks.since`). 409 `conflict` with `details.reason`: `changed_again`, `no_passage`, `no_lines` or `no_frame` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
 | `PUT /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/validity` | the passage's own days: `{ validity: { from, to } }` with days (`YYYY-MM-DD`) or null, or `{ validity: null }` for the file's. Answers the source with `validity`: `from`, `to`, `holds` (`now`, `not_yet`, `ended`), `own`, `asks` (the question that is open) and `found` (what its words name) |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check` | the sources to check of the project: `document` (one document only), `limit` up to 50, `cursor`. `items` with the source, its document, `openers` and `allowed` (what the reader may do), and `counts` of the whole list |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/question` | whom a question about the source would go to: `to`, `reason` (`owner`, `no_account`, `no_access`, `no_owner`), `ownerName`, and `open`, the question that waits already |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/question` | **Ask the owner**: `{ question }`, `Idempotency-Key`. Answers the comment thread with `question`. 409 `conflict` with `details.reason`: `question_open` (with `threadId`), `your_own_file`, `no_file` |
+| `POST /api/v1/orgs/:orgId/comments/:commentId/source` | **Use as source**: a reply becomes a source of the kind `statement`, with `said` (`byName`, `at`); `Idempotency-Key`. The same reply again is 422 `source_refused` (`already_there`) |
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/source-questions` | the questions that wait: `mine` (`true`), `limit` up to 50, `cursor`; `counts` (`all`, `mine`) of the whole list |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source` | the requirements without a source: `document` (one document only), `limit` up to 100, `cursor`. `counts` (`requirements`, `withSource`) of the whole list, `required` (the project's switch), `documents` with the number of each, and `items` with `documentId`, `anchor` and `title` |
 | `GET /api/v1/orgs/:orgId/document-versions/:versionId/sources` | the sources of a version |
 | `GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes` | `q` (optional): the sentences of the file a source can quote, in the order of the file, with the headings above each; those that hold every word of `q`. At most 50, `more` says there are others. Needs `knowledge.read` |

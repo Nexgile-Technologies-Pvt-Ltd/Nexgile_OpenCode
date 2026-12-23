@@ -38,6 +38,7 @@ import {
   removeConnection,
   resumeConnection,
   setConnectionStates,
+  setConnectionOwner,
   setConnectionValidity,
   updateConnection,
   type ConnectionCaller,
@@ -308,6 +309,15 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         return { connection: await setConnectionValidity(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body) }
+      },
+    },
+
+    'specs.knowledgeConnections.owner.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        return { connection: await setConnectionOwner(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body) }
       },
     },
   }

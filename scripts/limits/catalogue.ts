@@ -42,6 +42,7 @@ import {
   KNOWLEDGE_COMPARE_MAX_CHARS,
   KNOWLEDGE_COPY_FILES_MAX,
   KNOWLEDGE_COPY_GROUPS_MAX,
+  KNOWLEDGE_OWNER_LABEL_MAX_CHARS,
   KNOWLEDGE_VALIDITY_WARN_DAYS,
   KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS,
   KNOWLEDGE_PASSWORD_MAX_CHARS,
@@ -73,6 +74,7 @@ import {
   OPEN_POINT_LIMITS,
   RULE_CHECK_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
+  SOURCE_QUESTION_LIMITS,
   SUGGESTION_LIMITS,
   WORK_ITEM_LIMITS,
   WORK_ITEM_STATUS_LIMITS,
@@ -136,6 +138,7 @@ import { DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_TEXT_CHARS } from '../../packa
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
 import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
+import { OWNER_LOOK_UP_LIMITS } from '../../apps/platform-api/src/knowledge/owners/look-up.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
 import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
@@ -292,6 +295,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.changeRequests.*', 'SCP-3'],
   ['specs.sources.confirm', 'RUL-1'],
   ['specs.sources.validity.*', 'TRC-4'],
+  ['specs.sourceQuestions.*', 'TRC-5'],
   ['specs.sources.codeFiles', 'RUL-1'],
   ['specs.projectDocs.*', 'SPC-08'],
   ['specs.designDocs.coverage', 'BRN-2'],
@@ -359,6 +363,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledge.quotes', 'TRC-1'],
   ['specs.knowledge.text', 'TRC-6'],
   ['specs.knowledge.validity.*', 'TRC-4'],
+  ['specs.knowledge.owner.*', 'TRC-5'],
   ['specs.knowledge.unlock', 'DRD-13'],
   ['specs.knowledge.pictures.*', 'DRD-8'],
   ['specs.knowledge.pages.*', 'DRD-5'],
@@ -376,6 +381,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledgeConnections.recount', 'SRC-3.2'],
   ['specs.knowledgeConnections.discard', 'SRC-3.2'],
   ['specs.knowledgeConnections.validity.*', 'TRC-4'],
+  ['specs.knowledgeConnections.owner.*', 'TRC-5'],
   ['specs.search.*', 'SPC-14'],
   ['specs.shares.*', 'EDT-7'],
   ['specs.deputies.*', 'SGN-8'],
@@ -1386,6 +1392,11 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Copied files that wait for their conversion', key: 'source', limit: num(SYNC_CONVERTING_MAX), window: 'at once', over: 'copying waits until there is room', owner: 'SRC-5' },
     { what: 'Tries to read one original', key: 'original and sync', limit: num(SYNC_ITEM_TRIES), window: '1 sync', over: 'it is told as failed, and the next sync tries again', owner: 'SRC-5' },
     { what: 'Originals that are gone, asked for why (the others have no reason)', key: 'sync', limit: `${num(ASKED_FILES)}, ${num(ASKED_AT_ONCE)} at a time, for ${duration(ASKED_MS / 1000)}`, window: '1 sync', over: 'they are withdrawn all the same, without a reason', owner: 'TRC-3' },
+    { what: 'Role or team that keeps a file', key: 'knowledge file', limit: `${num(KNOWLEDGE_OWNER_LABEL_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`; the name a source gives is cut there', owner: 'TRC-5' },
+    { what: 'Owners a run of a source looks up at the source', key: 'run', limit: `${num(OWNER_LOOK_UP_LIMITS.people)} people, ${num(OWNER_LOOK_UP_LIMITS.seconds)} seconds`, window: '—', over: 'the next run looks up the rest; until then a file has no owner', owner: 'TRC-5' },
+    { what: 'Question about a source', key: 'question', limit: `${num(SOURCE_QUESTION_LIMITS.chars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'TRC-5' },
+    { what: 'Questions that wait for an answer', key: 'source of a requirement', limit: '1', window: '—', over: '409 `conflict` (`details.reason`: `question_open`)', owner: 'TRC-5' },
+    { what: 'Reminders of a question without an answer', key: 'question', limit: num(SOURCE_QUESTION_LIMITS.remindAfterDays.length), window: `after ${SOURCE_QUESTION_LIMITS.remindAfterDays.join(' and ')} working days`, over: 'no more are sent; it stays on the list', owner: 'TRC-5' },
     { what: 'Days before its last day from which people are asked about a rule that ends', key: 'source of a requirement', limit: num(KNOWLEDGE_VALIDITY_WARN_DAYS), window: '—', over: 'it is listed among the sources to check, and once more on the day after its last one', owner: 'TRC-4' },
     { what: 'What a person writes about a file they mark as withdrawn', key: 'file', limit: `${num(KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'TRC-3' },
     { what: 'Connections to document systems', key: 'organisation', limit: num(KNOWLEDGE_CONNECTION_LIMITS.perOrg), window: '—', over: reachedAt('knowledge_connections'), owner: 'SRC-2' },

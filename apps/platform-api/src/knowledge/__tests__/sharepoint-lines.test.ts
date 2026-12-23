@@ -1,6 +1,6 @@
 /** SRC-3.1: what one item of a SharePoint library's list says: the published version, and the lines the sync reads. */
 import { describe, expect, test } from 'bun:test'
-import { linesOf, publishedOf } from '../connectors/sharepoint.ts'
+import { linesOf, ownerOf, publishedOf } from '../connectors/sharepoint.ts'
 
 const file = (more: Record<string, unknown> = {}) => ({
   id: '01FILE',
@@ -73,5 +73,24 @@ describe('linesOf', () => {
     expect(notebook).toMatchObject({ externalId: '01NOTE', leftOut: 'unsupported_type', contentType: 'application/msonenote' })
     expect(linesOf({ id: '01LINK', name: 'Shared with us', remoteItem: { id: 'x' }, parentReference: { id: '01ROOT' } })).toEqual([expect.objectContaining({ externalId: '01LINK', leftOut: 'unsupported_type' })])
     expect(linesOf({ name: 'x', file: {} })).toEqual([])
+  })
+})
+
+describe('ownerOf (TRC-5)', () => {
+  const said = (fields: unknown, column: string | null = 'Owner') => ownerOf(file({ listItem: { fields } }), column).owner
+
+  test('a column with people names an account of the site, one with several the first of them, any other its words', () => {
+    expect(said({ OwnerLookupId: '17' })).toEqual({ ref: '17', name: null })
+    expect(said({ OwnerLookupId: 17 as never })).toEqual({ ref: '17', name: null })
+    expect(said({ Owner: [{ LookupId: 11, LookupValue: 'Mia Member', Email: 'mia@fabrikam.test' }, { LookupId: 12, LookupValue: 'Ada' }] })).toEqual({ ref: '11', name: 'Mia Member' })
+    expect(said({ Owner: ' Head of Billing ' })).toEqual({ ref: null, name: 'Head of Billing' })
+  })
+
+  test('an empty one names nobody; without a column, or fields, nothing is said', () => {
+    for (const nobody of [{}, { Owner: '' }, { Owner: '  ' }, { Owner: null }, { Owner: [] }, { Other: 'x' }]) expect(said(nobody)).toBeNull()
+    expect(said({ OwnerLookupId: '17' }, null)).toBeUndefined()
+    expect(ownerOf(file(), 'Owner')).toEqual({})
+    expect(linesOf(file({ listItem: { fields: { OwnerLookupId: '17' } } }), null, 'Owner')[0]).toMatchObject({ owner: { ref: '17', name: null } })
+    expect(linesOf(file(), null, 'Owner')[0]).not.toHaveProperty('owner')
   })
 })

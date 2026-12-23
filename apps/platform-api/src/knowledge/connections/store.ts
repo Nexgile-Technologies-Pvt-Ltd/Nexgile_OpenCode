@@ -9,6 +9,8 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeConnection, KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeConnectionState, KnowledgeValidityColumns } from '@nexgile/platform-client'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
+import { forgetSourceOwners } from '../owners/store.ts'
+import { ownersOn } from '../owners/switch.ts'
 import { validityOn } from '../validity/switch.ts'
 import type { ConnectionConfig, ConnectionCredential, StoredPlace } from './kinds.ts'
 
@@ -35,6 +37,8 @@ export interface ConnectionRow {
   validFromColumn: string | null
   validToColumn: string | null
   validFiles: number
+  /** TRC-5: null while the kill switch is off. */
+  ownerColumn: string | null
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -62,6 +66,7 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
   sourceCount: Number(row.sourceCount),
   fileCount: Number(row.fileCount),
   ...(row.validFromColumn || row.validToColumn ? { validityColumns: { from: row.validFromColumn, to: row.validToColumn, files: Number(row.validFiles) } } : {}),
+  ...(row.ownerColumn ? { ownerColumn: row.ownerColumn } : {}),
   createdBy: row.createdBy,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
@@ -92,6 +97,7 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
       ) g
       cross join lateral (
         select case when ${validityOn(tx.orgId)} then c.valid_from_column end as "validFromColumn", case when ${validityOn(tx.orgId)} then c.valid_to_column end as "validToColumn",
+          case when ${ownersOn(tx.orgId)} then c.owner_column end as "ownerColumn",
           (select count(*)::int from knowledge_files f join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
             where coalesce(c.valid_from_column, c.valid_to_column) is not null and s.org_id = c.org_id and s.connection_id = c.id and f.status <> 'deleted' and (f.valid_source_from is not null or f.valid_source_to is not null)) as "validFiles"
       ) v
@@ -184,6 +190,23 @@ export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Ar
   return rows.map((r) => ({ ...r, files: files.get(r.id) ?? 0 }))
 }
 
+/** TRC-5: which column names who keeps a file. Whether it is another one now; then whom the old one named goes, and each source that is copied lists everything again. */
+export async function storeOwnerColumn(tx: OrgTx, id: string, column: string | null, at: Date): Promise<boolean> {
+  const [changed] = await tx.named('knowledge.connections.owner_column')`
+    update knowledge_connections set owner_column = ${column}::text, owner_column_at = ${at}, updated_at = ${at}
+    where id = ${id} and org_id = ${tx.orgId} and owner_column is distinct from ${column}::text returning id`
+  if (!changed) return false
+  await listAgain(tx, id, at)
+  await tx.readFilesAs('platform', () => forgetSourceOwners(tx, id))
+  return true
+}
+
+/** Each source that is copied lists everything again: a listing only names what changed. */
+async function listAgain(tx: OrgTx, connectionId: string, at: Date): Promise<void> {
+  await tx.named('knowledge.connections.list_again')`
+    update knowledge_sources set change_marker = null, next_sync_at = case when next_sync_at is not null then ${at}::timestamptz end where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+}
+
 /** TRC-4: which columns hold a file's days. Whether they are others now; then each source that is copied lists everything again, or its days go. */
 export async function storeValidityColumns(tx: OrgTx, id: string, columns: KnowledgeValidityColumns | null, at: Date): Promise<boolean> {
   const [from, to] = [columns?.from ?? null, columns?.to ?? null]
@@ -191,8 +214,7 @@ export async function storeValidityColumns(tx: OrgTx, id: string, columns: Knowl
     update knowledge_connections set valid_from_column = ${from}, valid_to_column = ${to}, valid_columns_at = ${at}, updated_at = ${at}
     where id = ${id} and org_id = ${tx.orgId} and (valid_from_column is distinct from ${from}::text or valid_to_column is distinct from ${to}::text) returning id`
   if (!changed) return false
-  await tx.named('knowledge.connections.list_again')`
-    update knowledge_sources set change_marker = null, next_sync_at = case when next_sync_at is not null then ${at}::timestamptz end where org_id = ${tx.orgId} and connection_id = ${id}`
+  await listAgain(tx, id, at)
   if (!columns) {
     await tx.readFilesAs('platform', () => tx.named('knowledge.connections.forget_days')`
       update knowledge_files f set valid_source_from = null, valid_source_to = null,

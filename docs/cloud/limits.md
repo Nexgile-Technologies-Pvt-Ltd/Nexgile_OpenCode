@@ -515,6 +515,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.upload` (POST /api/v1/orgs/:orgId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.owner.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/owner) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
 | `specs.knowledge.pages.correct` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-5 |
 | `specs.knowledge.pages.get` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-5 |
 | `specs.knowledge.pages.list` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pages) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-5 |
@@ -565,6 +566,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.findPlace` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-3.2 |
 | `specs.knowledgeConnections.get` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.list` (GET /api/v1/orgs/:orgId/knowledge-connections) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.owner.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/owner) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
 | `specs.knowledgeConnections.pause` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.places` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.preview` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
@@ -815,6 +817,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.skills.ratings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/ratings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-8 |
 | `specs.skills.updateBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.skills.updateFromLibrary` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/library/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-4 |
+| `specs.sourceQuestions.ask` (POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/question) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
+| `specs.sourceQuestions.get` (GET /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/question) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
+| `specs.sourceQuestions.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/source-questions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
+| `specs.sourceQuestions.takeReply` (POST /api/v1/orgs/:orgId/comments/:commentId/source) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
 | `specs.sources.codeFiles` (GET /api/v1/orgs/:orgId/documents/:documentId/code-files) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
 | `specs.sources.confirm` (POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
 | `specs.sources.create` (POST /api/v1/orgs/:orgId/documents/:documentId/sources) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
@@ -1597,6 +1603,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Copied files that wait for their conversion | source | 20 | at once | copying waits until there is room | SRC-5 |
 | Tries to read one original | original and sync | 3 | 1 sync | it is told as failed, and the next sync tries again | SRC-5 |
 | Originals that are gone, asked for why (the others have no reason) | sync | 200, 4 at a time, for 20 s | 1 sync | they are withdrawn all the same, without a reason | TRC-3 |
+| Role or team that keeps a file | knowledge file | 200 characters | — | 400 `validation_failed`; the name a source gives is cut there | TRC-5 |
+| Owners a run of a source looks up at the source | run | 200 people, 60 seconds | — | the next run looks up the rest; until then a file has no owner | TRC-5 |
+| Question about a source | question | 3,000 characters | — | 400 `validation_failed` | TRC-5 |
+| Questions that wait for an answer | source of a requirement | 1 | — | 409 `conflict` (`details.reason`: `question_open`) | TRC-5 |
+| Reminders of a question without an answer | question | 2 | after 5 and 10 working days | no more are sent; it stays on the list | TRC-5 |
 | Days before its last day from which people are asked about a rule that ends | source of a requirement | 30 | — | it is listed among the sources to check, and once more on the day after its last one | TRC-4 |
 | What a person writes about a file they mark as withdrawn | file | 500 characters | — | 400 `validation_failed` | TRC-3 |
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |

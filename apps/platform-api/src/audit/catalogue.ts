@@ -3970,6 +3970,13 @@ export const AUDIT_ACTIONS = {
       'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
   },
+  'specs.knowledge.owner_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), by_person: z.boolean(), owner_user_id: Uuid.nullable(), has_label: z.boolean() }),
+    description:
+      "A person said who keeps a knowledge file: a member (`owner_user_id`) or a role or team (`has_label`), or took that back, so that its source's owner counts again (`by_person` false) (TRC-5). The words of a role or team are not recorded, nor whom a source names.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', by_person: true, owner_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', has_label: false },
+  },
   'specs.knowledge.validity_set': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), by_person: z.boolean(), valid_from: z.iso.date().nullable(), valid_to: z.iso.date().nullable(), version: Count }),
@@ -4159,6 +4166,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: ConnectionKind, words: Count, files: Count }),
     description: "REG-3: what the words of a connection's documents for their state mean here was changed: how many `words` are mapped now, and how many `files` are read differently by it. The words are not recorded.",
     sample: { kind: 'sharepoint', words: 3, files: 12 },
+  },
+  'specs.knowledge.connection_owner_set': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, column: z.boolean() }),
+    description: "TRC-5: which column of a connection's libraries names who keeps a file was changed: whether there is one now. Its name is not recorded.",
+    sample: { kind: 'sharepoint', column: true },
   },
   'specs.knowledge.connection_validity_set': {
     targetType: 'knowledge_connection',

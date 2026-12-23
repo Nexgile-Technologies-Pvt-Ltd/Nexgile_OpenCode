@@ -10,13 +10,16 @@
  *
  * EDT-8: a thread an agent started (`byAgent`) is resolved with a rating: **Useful**, **Not useful** or **Skip**; once
  * resolved it says "Rated useful by …" (the rating stays when it is reopened).
+ *
+ * TRC-5: a thread that is a question about a source says whom it went to, and each answer has **Use as source**.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
+import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type SpecComment, type SpecCommentThread, type ThreadQuestion } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { askedWords, reasonWords } from '../source-questions/model'
 import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
 import { CommentMarkdown } from './markdown'
 import { CommentComposer } from './MentionPicker'
@@ -37,6 +40,7 @@ export interface ThreadViewProps {
   busy: boolean
   /** The sentence of the last failure (an i18n key), shown with Retry. */
   error: string | null
+  errorValues?: Record<string, string | number> | undefined
   copied: boolean
   mac?: boolean
   /** Files may be attached to a reply (SPC-17); not on a document shared with the person (EDT-7). True when absent. */
@@ -52,6 +56,10 @@ export interface ThreadViewProps {
   onReopen(): void
   onCopyLink(): void
   onShow(): void
+  /** TRC-5: makes an answer a source of the requirement that was asked about; absent for who may not. */
+  onUseAsSource?: ((commentId: string) => void) | undefined
+  /** TRC-5: shows the source that was asked about. */
+  onShowSource?: ((anchor: string) => void) | undefined
   onClose(): void
   onRetry(): void
 }
@@ -62,6 +70,43 @@ function When({ at, now }: { at: string; now: number }) {
     <time dateTime={at} className="shrink-0 text-label-sm text-foreground/70">
       {relativeTime(at, now, i18n.language || 'en') ?? ''}
     </time>
+  )
+}
+
+/** TRC-5: an answer to the question of its thread: somebody's reply, not the asker's own and not an agent's. The server decides again. */
+function answers(thread: SpecCommentThread, comment: SpecComment): boolean {
+  const { question } = thread
+  if (!question || comment.deletedAt || comment.id === thread.comments[0]?.id || comment.source === 'agent' || comment.source === 'automation') return false
+  return comment.authorUserId === question.to?.userId || comment.authorUserId !== thread.createdBy
+}
+
+function UseAsSource({ comment, author, props }: { comment: SpecComment; author: string; props: ThreadViewProps }) {
+  const { t } = useTranslation()
+  const taken = props.thread.question!.taken.includes(comment.id)
+  const said = useRef<HTMLParagraphElement>(null)
+  const pressed = useRef(false)
+  // the button goes with the answer of the server: the focus stays at the reply
+  useEffect(() => {
+    if (!taken || !pressed.current) return
+    pressed.current = false
+    said.current?.focus()
+  }, [taken])
+  if (taken) return <p ref={said} tabIndex={-1} className="w-fit rounded-sm text-label-sm text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-comment-taken="">{t('specs.sourceQuestions.thread.taken')}</p>
+  if (!props.onUseAsSource) return null
+  return (
+    <SecondaryButton
+      className="h-6 w-fit px-1.5 text-label-sm"
+      disabled={props.busy}
+      aria-label={t('specs.sourceQuestions.thread.useOf', { name: author })}
+      title={t('specs.sourceQuestions.thread.useHint')}
+      onClick={() => {
+        pressed.current = true
+        props.onUseAsSource?.(comment.id)
+      }}
+      data-comment-use-as-source=""
+    >
+      {t('specs.sourceQuestions.thread.use')}
+    </SecondaryButton>
   )
 }
 
@@ -118,6 +163,7 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
           <CommentAttachmentList attachments={comment.attachments ?? []} />
         </>
       )}
+      {!editing && answers(props.thread, comment) && <UseAsSource comment={comment} author={author} props={props} />}
       {!deleted && !editing && (editable || deletable) && (
         <div className="flex gap-1.5">
           {editable && (
@@ -159,6 +205,24 @@ function RateAndResolve({ busy, onResolve }: { busy: boolean; onResolve(rating?:
       <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={() => onResolve()} aria-label={t('specs.comments.thread.rate.skipLabel')} data-comment-resolve="">
         {t('specs.comments.thread.rate.skip')}
       </SecondaryButton>
+    </div>
+  )
+}
+
+/** TRC-5: whom the thread asks about a source, and why them. */
+function QuestionLine({ question, me, onShowSource }: { question: ThreadQuestion; me: string; onShowSource: ThreadViewProps['onShowSource'] }) {
+  const { t } = useTranslation()
+  const asked = askedWords(question, me, t('specs.members.unnamed'))
+  const why = reasonWords(question)
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-0.5 text-label-sm wrap-anywhere" data-comment-question={question.sourceId}>
+      <p>{t(asked.key, asked.values)}</p>
+      {why && <p className="text-foreground/70">{t(why.key, why.values)}</p>}
+      {onShowSource && (
+        <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onShowSource(question.anchor)} data-comment-show-source="">
+          {t('specs.sourceQuestions.thread.showSource')}
+        </button>
+      )}
     </div>
   )
 }
@@ -215,6 +279,7 @@ export function ThreadView(props: ThreadViewProps) {
       ) : (
         <p className="text-label-sm text-foreground/70">{t('specs.comments.thread.wholeDocument')}</p>
       )}
+      {thread.question && <QuestionLine question={thread.question} me={props.userId} onShowSource={props.onShowSource} />}
       {resolved && (
         <p className="text-label-sm text-foreground/80" data-comment-resolved-by="">
           {t('specs.comments.thread.resolvedBy', { name: thread.resolvedByName ?? t('specs.comments.deletedUser') })} {thread.resolvedAt && <When at={thread.resolvedAt} now={props.now} />}
@@ -229,7 +294,7 @@ export function ThreadView(props: ThreadViewProps) {
         <div data-comment-error={props.error}>
           <Notice>
             <span className="flex flex-col items-start gap-1.5">
-              <span>{t(props.error)}</span>
+              <span>{t(props.error, props.errorValues)}</span>
               <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-comment-retry="">
                 {t('specs.comments.panel.retry')}
               </SecondaryButton>

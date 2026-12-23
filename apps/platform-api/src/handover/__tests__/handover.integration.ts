@@ -23,6 +23,7 @@ import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { OrgStore } from '../../modules/orgs/store.ts'
 import { stepsFor, type DeletionStepContext } from '../../privacy/deletion-job.ts'
+import { readByOnly } from '../../../test/helpers/knowledge-file.ts'
 import { registerHandoverJobs, startHandover } from '../index.ts'
 import { HANDOVER_LEFT_JOB } from '../service.ts'
 import { aSpec, aVersion, aWorkItem, everything, followsTicket, type Everything } from './world.ts'
@@ -151,6 +152,7 @@ async function stillNaming(userId: string, all: Everything): Promise<string[]> {
   await look('review_request', sql`select requested_of::text from spec_review_requests where spec_id = any(${`{${(all.review_request ?? []).map((i) => i.split(':')[0]).join(',')}}`}::uuid[]) and closed_at is null`)
   await look('demand', sql`select owner_user_id::text from demand_answers where demand_id = any(${ids('demand')}::uuid[])`)
   await look('term', sql`select owner_user_id::text from spec_terms where id = any(${ids('term')}::uuid[])`)
+  await look('knowledge_file', sql`select owner_user_id::text from knowledge_files where id = any(${ids('knowledge_file')}::uuid[])`)
   await look('theme', sql`select assignee_id::text from feedback_themes where id = any(${ids('theme')}::uuid[])`)
   await look('bug', sql`select assignee_id::text from test_bugs where id = any(${ids('bug')}::uuid[])`)
   await look('test_case', sql`select default_assignee_id::text from test_cases where id = any(${ids('test_case')}::uuid[])`)
@@ -188,7 +190,7 @@ describe('the list', () => {
     // the same for a project's Admin, in their project alone
     const inProject = HandoverThings.parse((await call(P.pat, 'GET', projectHand(project.id, kim.userId))).body)
     const elsewhere: HandoverKind[] = ['project', 'approval_template', 'standard', 'standard_rule', 'connection', 'workspace']
-    expect(countsOf(inProject)).toEqual({ ...Object.fromEntries(Object.entries(expected(all)).filter(([k]) => !elsewhere.includes(k as HandoverKind))), term: 1 })
+    expect(countsOf(inProject)).toEqual({ ...Object.fromEntries(Object.entries(expected(all)).filter(([k]) => !elsewhere.includes(k as HandoverKind))), term: 1, knowledge_file: 1 })
   })
 
   test('never names a private chat, a view of their own or a finding, and says how many there are when there are many', async () => {
@@ -238,7 +240,7 @@ describe('the list', () => {
   test('what is of an archived project is nobody\'s work', async () => {
     const { kim, project } = await kimWithEverything()
     await w.t.admin`update spec_projects set archived_at = now() where id = ${project.id}`
-    expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ project: 1, term: 1, approval_template: 1, standard: 1, standard_rule: 1, connection: 3, workspace: 1 })
+    expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ project: 1, term: 1, knowledge_file: 1, approval_template: 1, standard: 1, standard_rule: 1, connection: 3, workspace: 1 })
   })
 })
 
@@ -447,6 +449,19 @@ describe('passing on', () => {
     expect((await call(P.pat, 'GET', projectHand(project.id, kim.userId))).status).toBe(200)
   })
 
+  test('a knowledge file that few people may open: only one of them gives it on, and only to one of them', async () => {
+    const { kim, project, all } = await kimWithEverything()
+    const file = all.knowledge_file![0]!
+    await readByOnly(w.t.admin, { orgId: A, projectId: project.id, fileId: file, people: [kim.userId, P.admin.userId, P.dana.userId] })
+    const files = async (who: Person) => (await thingsOf(who, kim.userId)).groups.find((g) => g.kind === 'knowledge_file')
+    expect([(await files(P.admin))!.count, (await files(P.owner))!.count]).toEqual([2, 1])
+    const give = (who: Person, to: Person) => pass(who, projectHand(project.id, kim.userId), { groups: [{ kind: 'knowledge_file', to: to.userId }] })
+    expect((await give(P.owner, P.dana)).passed).toBe(0)
+    expect(await give(P.admin, P.owner)).toMatchObject({ passed: 0, stayed: [{ kind: 'knowledge_file', count: 1, reason: 'refused' }] })
+    expect((await give(P.admin, P.dana)).passed).toBe(1)
+    expect((await w.t.admin`select owner_user_id::text as id from knowledge_files where id = ${file}`)[0]).toEqual({ id: P.dana.userId })
+  })
+
   test('a project\'s Admin makes nobody its Owner', async () => {
     const { kim, all } = await kimWithEverything()
     const own = all.project![0]!
@@ -467,7 +482,7 @@ describe('passing on', () => {
     expect(Object.keys(countsOf(await thingsOf(P.owner, kim.userId))).sort()).toEqual([...needs].sort())
     // everybody in the project sees how much waits, and since when; whoever may takes it
     const [waiting] = await people_(P.vic, projectHand(project.id))
-    expect(waiting).toEqual({ userId: kim.userId, name: 'Kim Example', count: done.nobody - 6, since: expect.any(String) })
+    expect(waiting).toEqual({ userId: kim.userId, name: 'Kim Example', count: done.nobody - 7, since: expect.any(String) })
     const left = await thingsOf(P.owner, kim.userId, '?left=true')
     expect(left.person).toEqual({ userId: kim.userId, name: 'Kim Example', member: true })
     expect(left.groups.every((g) => g.nobody)).toBe(true)
@@ -574,7 +589,7 @@ describe('somebody leaves', () => {
   /** What waits in a project after everything in it was left: everything but what is of the organisation. */
   const orgWide = new Set<HandoverKind>(['approval_template', 'standard', 'standard_rule', 'connection', 'workspace'])
   const ownProject: HandoverKind = 'project'
-  const inProject = (all: Everything) => sizeOf(all, HANDOVER_KINDS.filter((k) => !orgWide.has(k) && k !== ownProject)) - 1 // one of the two terms is the organisation's
+  const inProject = (all: Everything) => sizeOf(all, HANDOVER_KINDS.filter((k) => !orgWide.has(k) && k !== ownProject)) - 2 // one of the two terms and of the two files is the organisation's
 
   async function left(kim: Person, all: Everything): Promise<HandoverThings> {
     const things = await thingsOf(P.owner, kim.userId)

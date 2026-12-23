@@ -257,6 +257,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: TRC epic (the sources of a requirement, TRC-1).
   sources: 'specs',
   sourcesToCheck: 'specs',
+  sourceQuestions: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).
   database: 'specs',
   // Specs product: DSI epic (API contracts of a spec, DSI-1).

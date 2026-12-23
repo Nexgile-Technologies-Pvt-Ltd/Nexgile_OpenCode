@@ -1180,6 +1180,12 @@ The base tables:
 - `0276_control_matrix.sql` (SCP-7.2, [../specs/controls.md](../specs/controls.md)) adds `demand_requirements.quote`, the sentence
   that led the agent to a demand (null for a criterion, a rule and what a person linked), and lets `spec_release_records` hold the
   sections `controlLists` and `controls`: the controls of a regulation as they stood at the freeze. Expand only.
+- `0277_knowledge_owners.sql` (TRC-5, [../specs/knowledge.md](../specs/knowledge.md#who-keeps-a-file)) adds to `knowledge_files` who
+  keeps a file: what counts, when a person said it and who, and whom its source names, by an id there and never by an address.
+  `knowledge_source_nodes` gets the same while a source is listed, and `knowledge_connections` the name of a SharePoint
+  library's column for it. `source_questions` has a row for each question about a source: its comment thread, whom it went to
+  and why, and how often they were reminded. `requirement_sources` gets who said a statement and when. The foreign keys on the older
+  tables are added `not valid` and then validated. `0278_knowledge_owners_index.sql` builds four indexes concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

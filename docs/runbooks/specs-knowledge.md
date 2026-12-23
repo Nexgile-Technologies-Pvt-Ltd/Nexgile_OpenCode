@@ -364,6 +364,27 @@ reads the files from before.
 - **An agent uses a rule that is over**: `valid_to` of that file must be set; days that the text names count only once a person took them.
 - **Turn it off**: `specs.knowledge_validity` ([kill-switches.md](kill-switches.md#specsknowledge_validity)).
 
+## Who keeps a file
+
+TRC-5. `owner_user_id` and `owner_label` of `knowledge_files` are what counts: a person's word (`owner_set_at`, `owner_set_by`), else the source's
+(`owner_source_user_id`, `owner_source_label`). `owner_source_ref` is what the source names its owner by: `person:<id there>`, or `team` for
+the team of a SharePoint site. A sync only writes that down. At the end of each good run the connector is asked whose accounts these
+are (`owners/look-up.ts`): at most 200 people and for 60 seconds, those never asked about first. A person without an account here and the
+team are asked about again after a day, a member after 30 days. An address is compared with `users.primary_email` of the members and
+dropped; it is in no column and no log line.
+
+- **A file has no owner**: `select owner_source_ref, owner_source_label, owner_source_at, owner_set_at from knowledge_files where id = '<id>'`, as the
+  organisation. `owner_source_at` is null: nobody was asked yet, or the source did not let us. For Confluence Cloud the token needs
+  `read:confluence-user`; for SharePoint the app must be able to read the site's list of people, which `Sites.Selected` with `read` allows.
+  `knowledge.owners_unfinished` in the log has the source and a code; the next run goes on with the rest.
+- **The owner is a name and not the member**: the address there is hidden (Atlassian's default), is another one than here, or is not confirmed here.
+  A person names the owner on the file.
+- **A question went to the wrong person**: `select reason, to_user_id, owner_label, asked_at, reminders from source_questions where thread_id = '<id>'`.
+  Whom a question went to is never changed afterwards: resolve the comment and ask again.
+- **No reminders**: the job `specs.source_questions.remind` (worker, every hour, from 06:00 UTC on). `specs.source_questions.remind_failed` names the
+  organisation and the project. Whoever may not comment in the project any more is not reminded.
+- **Turn it off**: `specs.knowledge_owners` ([kill-switches.md](kill-switches.md#specsknowledge_owners)).
+
 ## The text of a file and its passages
 
 TRC-6. `GET …/knowledge/:fileId/text` reads the passages of the current version from `knowledge_chunks`, and those of an earlier one from

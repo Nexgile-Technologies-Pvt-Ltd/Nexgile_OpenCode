@@ -17,6 +17,7 @@ import { formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { KNOWLEDGE_STATES_FLAG } from '../../specs/knowledge/state-model'
+import { KNOWLEDGE_OWNERS_FLAG } from '../../specs/knowledge/owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from '../../specs/knowledge/validity-model'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -32,9 +33,10 @@ import { connectionProblem, FAMILY_KEYS, familyOf, type ConnectionProblem } from
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
 import { ConnectionCard, type CardAction } from './ConnectionParts'
 import { ConnectionDaysDialog, hasColumns } from './ConnectionDaysDialog'
+import { ConnectionOwnerDialog } from './ConnectionOwnerDialog'
 import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
 
-type Dialog = { kind: 'connect' } | { kind: 'edit' | 'states' | 'days' | 'credential' | 'remove'; connection: KnowledgeConnection }
+type Dialog = { kind: 'connect' } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'remove'; connection: KnowledgeConnection }
 
 const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
@@ -47,6 +49,7 @@ export default function ConnectionsPage() {
   const canChoose = enabled && flagsStore.isSetOn(org.orgId, 'specs.knowledge_connected_sources')
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, org.orgId)
   const daysOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, org.orgId)
+  const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
   const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
     items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
     nextCursor: null,
@@ -114,7 +117,7 @@ export default function ConnectionsPage() {
   }
 
   function act(connection: KnowledgeConnection, action: CardAction) {
-    if (action === 'edit' || action === 'states' || action === 'days' || action === 'credential' || action === 'remove') open({ kind: action, connection })
+    if (action === 'edit' || action === 'states' || action === 'days' || action === 'owner' || action === 'credential' || action === 'remove') open({ kind: action, connection })
     else void run(connection, action)
   }
 
@@ -152,6 +155,7 @@ export default function ConnectionsPage() {
             enabled={enabled}
             states={statesOn && hasStates(connection.kind)}
             days={daysOn && hasColumns(connection.kind)}
+            owner={ownersOn && hasColumns(connection.kind)}
             onAction={action => act(connection, action)}
           />
           {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}
@@ -187,6 +191,16 @@ export default function ConnectionsPage() {
             const { name } = dialog.connection
             close()
             setNotice(t('web.settings.connections.states.saved', { name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'owner' && (
+        <ConnectionOwnerDialog
+          connection={dialog.connection}
+          onClose={close}
+          onSaved={(connection) => {
+            close()
+            keep(connection, t(connection.ownerColumn ? 'web.settings.connections.owner.saved' : 'web.settings.connections.owner.cleared', { name: connection.name }))
           }}
         />
       )}

@@ -41,6 +41,7 @@ import { createSpec, DEFAULT_SPECS_LIMITS } from '../../specs/store.ts'
 import { insertConnection } from '../connections/store.ts'
 import { processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
+import { useOwnersSwitch } from '../owners/switch.ts'
 import { usePersonalDataSwitch } from '../personal-data/policy.ts'
 import { INGEST_JOB } from '../queue.ts'
 import { readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
@@ -139,6 +140,7 @@ const ROUTES: Record<string, Entry<Call>> = {
   // of a file that has a source, the source says it
   'specs.knowledge.withdrawal.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/withdrawal'), { withdrawn: { reason: 'archived' } }], reader: 409 },
   'specs.knowledge.validity.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/validity'), { validity: { from: null, to: '2099-12-31' } }], reader: 200, names: true },
+  'specs.knowledge.owner.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/owner'), { owner: { label: 'Falkensee keepers' } }], reader: 200, names: true },
   'specs.knowledge.update': { about: 'plan', ask: (t) => ['PATCH', ofFile(t), { language: 'en' }], reader: 200, names: true },
   'specs.knowledge.delete': { about: 'spare', ask: (t) => ['DELETE', ofFile(t)], reader: 204 },
   'specs.knowledge.retry': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/retry')], reader: 409 },
@@ -203,6 +205,7 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledgeConnections.states.get': { quiet: () => ['GET', ofConnection('/states')] },
   'specs.knowledgeConnections.states.set': { quiet: () => ['PUT', ofConnection('/states'), { words: [] }] },
   'specs.knowledgeConnections.validity.set': { none: "answers the connection, whose shape `get` has; validity/__tests__/validity.integration.ts has what becomes of a restricted file's days" },
+  'specs.knowledgeConnections.owner.set': { none: "answers the connection, whose shape `get` has; owners/__tests__/owners.integration.ts has what becomes of a restricted file's owner" },
 }
 
 type Args = Record<string, unknown>
@@ -316,6 +319,9 @@ const TOOLS: Record<string, Entry<Args>> = {
 const ELSEWHERE: Record<string, { ask: () => Call; reader: boolean }> = {
   'the sources of a requirement': { ask: () => ['GET', `${org()}/documents/${place.requirements}/sources`], reader: true },
   'the sources to check of the project': { ask: () => ['GET', inProject('/sources-to-check')], reader: true },
+  // TRC-5: what the question is about, and who keeps the file; source-questions.integration.ts has who may ask
+  'the questions about sources that wait': { ask: () => ['GET', inProject('/source-questions')], reader: true },
+  'the comments of a document': { ask: () => ['GET', `${org()}/documents/${place.requirements}/comment-threads`], reader: true },
   'the documents and demands of a requirement': { ask: () => ['GET', `${org()}/documents/${place.requirements}/demands`], reader: false },
   'the versions a document had elsewhere, with their proof': { ask: () => ['GET', `${org()}/documents/${place.requirements}/past-versions`], reader: true },
   'what a document mentions': { ask: () => ['GET', `${org()}/documents/${place.requirements}/mentions`], reader: true },
@@ -413,6 +419,7 @@ beforeAll(async () => {
   open.twin = await add('Depot.md', markdown('Depot', 'The depot stays where it is.'), 'text/markdown', 'project')
   open.orgTwin = await add('Depots.md', markdown('Depots', 'Every depot stays where it is.'), 'text/markdown', 'org')
   usePersonalDataSwitch(() => true)
+  useOwnersSwitch(() => true)
   await convert()
   const folders = { project: Bun.randomUUIDv7(), org: Bun.randomUUIDv7() }
   await w.t.admin`insert into knowledge_folders (id, org_id, project_id, name, created_by) values (${folders.project}, ${A}, ${project}, 'Falkensee folder', null), (${folders.org}, ${A}, null, 'Falkensee folder', null)`
@@ -459,7 +466,9 @@ beforeAll(async () => {
     return res.body
   }
   place.item = (await made(inProject('/work-items'), { title: 'Move the depot' })).key
-  await made(`${org()}/documents/${place.requirements}/sources`, { anchor: '1.1', target: { kind: 'knowledge', fileId: planId, quote: SAID } })
+  const rests = await made(`${org()}/documents/${place.requirements}/sources`, { anchor: '1.1', target: { kind: 'knowledge', fileId: planId, quote: SAID } })
+  await w.t.admin`update knowledge_files set owner_label = 'Falkensee keepers' where id = ${planId}`
+  await made(`${org()}/documents/${place.requirements}/sources/${rests.id}/question`, { question: 'Which June?' })
   await made(`${org()}/work-items/${place.item}/knowledge-links`, { fileId: planId })
   secret.link = { id: (await made(`${org()}/documents/${place.requirements}/knowledge-links`, { fileId: planId })).link.id, externalId: '' }
   await made(`${org()}/work-items/${place.item}/knowledge-links`, { fileId: open.twin })

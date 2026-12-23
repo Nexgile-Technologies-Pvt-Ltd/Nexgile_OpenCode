@@ -33,6 +33,7 @@ import OpenPointPage from './open-points/OpenPointPage'
 import OpenPointsPage from './open-points/OpenPointsPage'
 import CheckProgressPage from './rule-checks/CheckProgressPage'
 import RuleChecksPage from './rule-checks/RuleChecksPage'
+import WaitingQuestionsPage from './source-questions/WaitingQuestionsPage'
 import SourcesToCheckPage from './sources-to-check/SourcesToCheckPage'
 import ChangeRequestPage from './change-requests/ChangeRequestPage'
 import ChangeRequestsPage from './change-requests/ChangeRequestsPage'
@@ -231,6 +232,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <CheckProgressPage key={`${route.key}/checks/progress`} projectKey={route.key} />
     case 'sourcesToCheck':
       return <SourcesToCheckPage key={`${route.key}/sources-to-check`} projectKey={route.key} />
+    case 'sourceQuestions':
+      return <WaitingQuestionsPage key={`${route.key}/questions`} projectKey={route.key} />
     case 'requirementsWithoutSource':
       return <RequirementsWithoutSourcePage key={`${route.key}/requirements-without-source`} projectKey={route.key} />
     case 'openPoints':

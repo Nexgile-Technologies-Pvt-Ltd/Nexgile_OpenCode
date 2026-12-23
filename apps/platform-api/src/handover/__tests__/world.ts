@@ -119,6 +119,12 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
     await sql`insert into spec_terms (id, org_id, project_id, term, term_key, language, state, source, owner_user_id) values (${term}, ${orgId}, ${project}, ${`Invoice ${++n}`}, ${`invoice ${n}`}, 'en', 'agreed', 'person', ${me})`
     add('term', term)
   }
+  for (const project of [projectId, null]) {
+    const file = id()
+    await sql`insert into knowledge_files (id, org_id, project_id, name, kind, status, owner_user_id) values (${file}, ${orgId}, ${project}, ${`Prices ${++n}.md`}, 'file', 'ready', ${me})`
+    add('knowledge_file', file)
+  }
+
   const theme = id()
   await sql`insert into feedback_themes (id, org_id, project_id, number, title, assignee_id, status) values (${theme}, ${orgId}, ${projectId}, ${++n}, 'Cheaper shipping', ${me}, 'planned')`
   add('theme', theme)

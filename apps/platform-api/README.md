@@ -4051,6 +4051,15 @@ anyone else gets 404, signed out 401.
   and stored nowhere, only the answer (`valid_seen_*`); the hourly job `knowledge.validity` (`ending.ts`) tells of each end once before
   and once after it (`valid_told_*`). A SharePoint connection names its columns with `PUT …/knowledge-connections/:connectionId/validity`. Kill
   switch: `specs.knowledge_validity`.
+- **Who keeps a file** (`owners/`, TRC-5, migrations `0277_knowledge_owners.sql` and `0278_knowledge_owners_index.sql`). `store.ts` is the
+  one place that says who counts (a person's word, `PUT …/knowledge/:fileId/owner`, `knowledge.manage`; else the source's). A connector says
+  whom an original names (`owner`: an account there, or a name); at the end of a good run `look-up.ts` asks it whose accounts these are
+  (`person`) and for the team that keeps the rest (`team`). An address is compared with the members' and dropped. A SharePoint connection
+  names its column with `PUT …/knowledge-connections/:connectionId/owner`. `../specs/source-questions/`: `specs.sourceQuestions.ask` makes a
+  comment thread on the requirement for the owner, or for who looks after the document with the reason (`whom.ts`);
+  `specs.sourceQuestions.takeReply` makes a reply a `statement` (`said_by`, `said_at` of `requirement_sources`). Whether a question waits is
+  read from its thread (`store.ts`) and stored nowhere; the hourly job `specs.source_questions.remind` reminds twice. Kill switch:
+  `specs.knowledge_owners`.
 - **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
   `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
   first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and

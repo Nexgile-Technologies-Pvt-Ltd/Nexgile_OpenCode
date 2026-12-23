@@ -32,6 +32,7 @@
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/state                       specs.knowledge.state.set           knowledge.manage (draft, valid or replaced, or takes that back; REG-3)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/withdrawal                  specs.knowledge.withdrawal.set      knowledge.manage (marks a file without a source as withdrawn, or takes that back; TRC-3)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/validity                    specs.knowledge.validity.set        knowledge.manage (from which and until which day it holds, or takes that back; TRC-4)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/owner                       specs.knowledge.owner.set           knowledge.manage (who keeps it, or takes that back; TRC-5)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -100,6 +101,7 @@ import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeFileOwner, KnowledgeOwnerBody } from './knowledge-owners.ts'
 import { KnowledgeFileValidity, KnowledgeValidityBody, KnowledgeValidityMark } from './knowledge-validity.ts'
 import { KnowledgeText, KnowledgeTextQuery } from './knowledge-text.ts'
 import { KnowledgeFileWithdrawn, KnowledgeMarkWithdrawnBody, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
@@ -613,6 +615,8 @@ export const KnowledgeFile = z.strictObject({
   withdrawn: KnowledgeFileWithdrawn.nullable(),
   /** TRC-4: from which and until which day it holds. Absent while nobody says so, and its text names no days either. */
   validity: KnowledgeFileValidity.optional(),
+  /** TRC-5: who keeps it. Absent while the capability is switched off. */
+  owner: KnowledgeFileOwner.optional(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -933,6 +937,8 @@ export const KnowledgeListQuery = PageQuery.extend({
   folderId: z.union([Id, z.literal('none')]).optional(),
   /** DSI-6: only the files whose personal data waits for a decision (`held` and `listed`). */
   personalData: z.literal('undecided').optional(),
+  /** TRC-5: only the files that nobody is known to keep. */
+  owner: z.literal('none').optional(),
 })
 export type KnowledgeListQuery = z.input<typeof KnowledgeListQuery>
 
@@ -1622,6 +1628,16 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/validity',
     params: FileParams,
     body: KnowledgeValidityBody,
+    response: KnowledgeFileResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.owner.set': defineRoute({
+    id: 'specs.knowledge.owner.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/owner',
+    params: FileParams,
+    body: KnowledgeOwnerBody,
     response: KnowledgeFileResult,
     auth: 'session',
     scope: 'org',

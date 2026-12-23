@@ -12,6 +12,8 @@
  * TRC-7: where the project wants a source for every requirement, how many have one, and those without (`WithoutSource`).
  * A link to a place without a source leads to the place in the text.
  *
+ * TRC-5: **Ask the owner** sends a question about a file's passage to who keeps the file, and opens the thread it became.
+ *
  * The list lives in the document's store (`store.ts`), which the marks in the text share: a pressed mark opens the tab
  * with the focus on its place, and a place's name leads back to the text.
  */
@@ -19,6 +21,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeValidityBody, RequirementSource } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
+import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from '../knowledge/validity-model'
 import { useShellSearch } from '../../shell/router'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -28,7 +31,8 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import type { SpecDocumentContext } from '../editor/registries'
-import { placeOf, projectOfPath } from '../paths'
+import { placeOf, projectOfPath, threadHref } from '../paths'
+import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
 import type { SpecsProblem } from '../specs-errors'
 import { ADD_KINDS, SHARED_ADD_KINDS } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
@@ -138,6 +142,9 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const [removing, setRemoving] = useState<RequirementSource | null>(null)
   /** TRC-3: the withdrawn source whose place gets another one. */
   const [replacing, setReplacing] = useState<RequirementSource | null>(null)
+  /** TRC-5: the source whose file's owner is asked. */
+  const [asking, setAsking] = useState<RequirementSource | null>(null)
+  const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, orgId)
   const [notice, setNotice] = useState<string | null>(null)
   const { version, shown, adding } = snapshot
   const mayEdit = mayEditSources(ctx) && editor !== null
@@ -189,12 +196,12 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   // a source was taken away: the button that opened the dialog went with it, so the focus goes to the tab's heading
   const asked = useRef(false)
   useEffect(() => {
-    if (removing || replacing) asked.current = true
+    if (removing || replacing || asking) asked.current = true
     else if (asked.current) {
       asked.current = false
       if (document.activeElement === null || document.activeElement === document.body) area.current?.querySelector<HTMLElement>('#spec-sources-heading')?.focus()
     }
-  }, [removing, replacing])
+  }, [removing, replacing, asking])
 
   // TRC-7: the same after a source was added from the entry of a requirement, which goes from the list with it
   const wasAdding = useRef(false)
@@ -209,7 +216,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   useFrameWaits(snapshot.active, () => void store.refresh())
 
   const comments = commentStoreFor(client, orgId, documentId)
-  const threadOf = (commentId: string) => comments.list().find((thread) => thread.comments.some((c) => c.id === commentId && !c.deletedAt))
+  const threadOf = (commentId: string) => comments.list().find((thread) => thread.comments.some((c) => c.id === commentId))
 
   const stillRight = (source: RequirementSource) => {
     const changedAt = changedAtOf(source)
@@ -288,6 +295,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         onRemove={mayEdit && !version ? setRemoving : null}
         onReplace={mayEdit && !version ? setReplacing : null}
         onStillRight={!version && mayConfirmSources(ctx) ? stillRight : null}
+        onAsk={!version && ownersOn && !shared && ctx.allowed.includes('document.comment') ? setAsking : null}
         onDays={!version && validityOn && mayConfirmSources(ctx) ? setDays : null}
         dating={dating}
         codeOn={evidence}
@@ -352,6 +360,25 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
             setNotice(t('specs.sources.replace.done', { place: placeName(placeOfSource(replacing), t) }))
           }}
           onClose={() => setReplacing(null)}
+        />
+      )}
+      {asking && (
+        <AskOwnerDialog
+          client={client}
+          orgId={orgId}
+          source={asking}
+          place={placeName(placeOfSource(asking), t)}
+          hrefOf={(threadId) => threadHref(pathname, threadId)}
+          onShow={(threadId) => {
+            setAsking(null)
+            openThread(comments, threadId)
+          }}
+          onAsked={(thread) => {
+            setAsking(null)
+            comments.upsert(thread)
+            openThread(comments, thread.id)
+          }}
+          onClose={() => setAsking(null)}
         />
       )}
       {removing && (

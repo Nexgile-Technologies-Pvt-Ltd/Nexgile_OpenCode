@@ -10,6 +10,13 @@
 import type { Db } from '@nexgile/db'
 import type { SourceDays } from '../validity/source-days.ts'
 
+/** TRC-5: who keeps an original, as its source names them. */
+export interface SourceOwner {
+  /** The id of an account there, for `SourceReader.person`; null when the name is all there is: a role, a team, a text. */
+  ref: string | null
+  name: string | null
+}
+
 /** An original at the source, as a listing names it. */
 export interface SourceItem {
   /** The id it keeps there when it is renamed or moved. */
@@ -47,6 +54,8 @@ export interface SourceItem {
    * null: it has no such day (any more). Absent: the source does not say, and the file keeps what it has.
    */
   validity?: SourceDays
+  /** TRC-5: who keeps it; null: the source names nobody (any more). Absent: the source does not say, and the file keeps what it has. */
+  owner?: SourceOwner | null
   /** The connector knows from the listing that it must not be copied: it is left out with this reason. */
   leftOut?: ItemErrorCode
 }
@@ -88,6 +97,8 @@ export interface SourceFile {
   stateWords?: readonly string[]
   /** As `SourceItem.validity`. */
   validity?: SourceDays
+  /** As `SourceItem.owner`. */
+  owner?: SourceOwner | null
   contentType?: string
 }
 
@@ -137,6 +148,13 @@ export interface SourceReader {
    * say. `not_found` is an answer here, never an error. Absent: this source cannot tell.
    */
   whyGone?(item: { externalId: string; /** The original it was attached to. */ attachedTo: string | null }, opts: CallOptions): Promise<WentAway | null>
+  /**
+   * TRC-5: the person behind a `SourceOwner.ref`: their name, and the address by which they may have an account here. The
+   * address is compared and dropped. Null: there is no such person (any more); undefined: we may not ask.
+   */
+  person?(ref: string, opts: CallOptions): Promise<{ name: string | null; address: string | null } | null | undefined>
+  /** TRC-5: the team that keeps everything here that names no owner of its own; null: none. */
+  team?(opts: CallOptions): Promise<string | null>
   /** Every version the source keeps of an original, in any order (JSY-5); absent when it keeps none. */
   versions?(item: Pick<SourceItem, 'externalId'>, opts: CallOptions): Promise<readonly SourceVersion[]>
 }

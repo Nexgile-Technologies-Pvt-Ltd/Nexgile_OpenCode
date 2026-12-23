@@ -39,6 +39,7 @@ import {
   type KnowledgeConnectionProblem,
   type KnowledgeConnectionStates,
   type KnowledgeConnectionStatesBody,
+  type KnowledgeConnectionOwnerBody,
   type KnowledgeConnectionValidityBody,
   type KnowledgeConnectionUpdateBody,
 } from '@nexgile/platform-client'
@@ -75,6 +76,7 @@ import {
   storeCredential,
   storeSettings,
   storeState,
+  storeOwnerColumn,
   storeValidityColumns,
   type ConnectionRow,
 } from './store.ts'
@@ -110,6 +112,7 @@ type Verb =
   | 'specs.knowledge.connection_checked'
   | 'specs.knowledge.connection_states_mapped'
   | 'specs.knowledge.connection_validity_set'
+  | 'specs.knowledge.connection_owner_set'
   | 'specs.knowledge.connection_credential_changed'
   | 'specs.knowledge.connection_paused'
   | 'specs.knowledge.connection_resumed'
@@ -395,6 +398,15 @@ export async function setConnectionValidity(deps: ConnectionDeps, caller: Connec
   if (await storeValidityColumns(tx, id, columns, at)) {
     await record(deps, caller, 'specs.knowledge.connection_validity_set', id, { kind: row.kind, from: Boolean(columns?.from), to: Boolean(columns?.to) }, tx)
   }
+  return connectionJson(await requireConnection(tx, id), deps.now())
+}
+
+/** TRC-5: the column of SharePoint's libraries that names who keeps a file; without one, the team of the library's site does. */
+export async function setConnectionOwner(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, { column }: KnowledgeConnectionOwnerBody): Promise<KnowledgeConnection> {
+  await lockKnowledge(tx)
+  const row = await requireConnection(tx, id, { lock: true })
+  if (row.kind !== 'sharepoint') throw new ApiError('conflict', 'Only the libraries of SharePoint have such a column.', { details: { reason: 'kind_not_supported' } })
+  if (await storeOwnerColumn(tx, id, column, new Date(deps.now()))) await record(deps, caller, 'specs.knowledge.connection_owner_set', id, { kind: row.kind, column: column !== null }, tx)
   return connectionJson(await requireConnection(tx, id), deps.now())
 }
 

@@ -25,6 +25,7 @@
  * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.get
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.set
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity         specs.knowledgeConnections.validity.set
+ * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/owner            specs.knowledgeConnections.owner.set
  *
  * The customer registers the app or the service account and gives us its credential (docs/adr/0023). A credential goes
  * in and never comes out: no answer holds one. Creating a connection and changing its credential sign in first; what is
@@ -216,6 +217,10 @@ export const KnowledgeConnectionValidityBody = z.strictObject({
 })
 export type KnowledgeConnectionValidityBody = z.infer<typeof KnowledgeConnectionValidityBody>
 
+/** TRC-5: `column: null`: no column names the owners, and the team of the library's site keeps its files. A connection of another kind answers 409 `kind_not_supported`. */
+export const KnowledgeConnectionOwnerBody = z.strictObject({ column: ColumnName.nullable() })
+export type KnowledgeConnectionOwnerBody = z.infer<typeof KnowledgeConnectionOwnerBody>
+
 export const KnowledgeConnection = z.strictObject({
   id: Id,
   kind: z.enum(KNOWLEDGE_CONNECTION_KINDS),
@@ -241,6 +246,8 @@ export const KnowledgeConnection = z.strictObject({
   fileCount: z.number().int().min(0),
   /** TRC-4, SharePoint: the columns of its libraries that say from which and until which day a file holds. Absent: none are read. */
   validityColumns: KnowledgeValidityColumns.extend({ /** Files here that have a day from them. */ files: z.number().int().min(0) }).optional(),
+  /** TRC-5, SharePoint: the column of its libraries that names who keeps a file. Absent: none is read. */
+  ownerColumn: z.string().max(64).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -688,6 +695,15 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     path: `${BASE}/:connectionId/validity`,
     params: ConnectionParams,
     body: KnowledgeConnectionValidityBody,
+    response: KnowledgeConnectionResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.owner.set': defineRoute({
+    id: 'specs.knowledgeConnections.owner.set',
+    method: 'PUT',
+    path: `${BASE}/:connectionId/owner`,
+    params: ConnectionParams,
+    body: KnowledgeConnectionOwnerBody,
     response: KnowledgeConnectionResult,
     ...session,
   }),

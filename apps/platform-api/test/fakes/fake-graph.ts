@@ -161,6 +161,8 @@ export interface FakeLibrary {
   approval(path: string, state: number | null): void
   /** What a column of the library holds for the file, by its internal name; null: nothing. A date is the midnight of its day at the site, in UTC. */
   field(path: string, column: string, value: string | null): void
+  /** A column with people: Graph answers its person's number in the site's list of people, in `<column>LookupId`. */
+  personField(path: string, column: string, person: FakePerson | null): void
   rename(path: string, name: string): void
   /** Moves it under another folder, which is made when it is missing. */
   move(path: string, folder: string): void
@@ -298,6 +300,8 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     libs: LibraryState[]
     content: SiteContent
     siteGroups: FakeSiteGroup[]
+    /** The hidden list "User Information List"; the first number is 11. */
+    people: FakePerson[]
     createdAt: number
   }
 
@@ -419,6 +423,10 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
         item.edits++
         changed(item)
       },
+      personField(path, column, person) {
+        if (person && !site.people.includes(person)) site.people.push(person)
+        this.field(path, `${column}LookupId`, person && String(site.people.indexOf(person) + 11))
+      },
       field(path, column, value) {
         const item = find(path)
         if (value === null) delete item.fields[column]
@@ -501,7 +509,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const address = `https://${at}${clean === '/' ? '' : clean}`
     const content = siteContent({ id, address }, { now, graph: GRAPH, iso, guidOf, system, identity, error: (status, code, message, headers) => graphError(status, code, message, now(), headers), listOf })
     const site: SiteState = {
-      id, path: clean, name, address, content, list: content.list, page: content.page, closePages: content.closePages, grants: new Map(), libs: [], siteGroups: [], createdAt: now(),
+      id, path: clean, name, address, content, list: content.list, page: content.page, closePages: content.closePages, grants: new Map(), libs: [], siteGroups: [], people: [], createdAt: now(),
       grant(clientId, role) {
         if (role) site.grants.set(clientId, role)
         else site.grants.delete(clientId)
@@ -911,6 +919,14 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       if (role !== 'fullcontrol' && role !== 'owner') return denied()
       const grantOf = ([clientId, r]: [string, SiteRole]) => ({ id: b64(`site:${clientId}`), roles: [r], grantedToIdentitiesV2: [{ application: { id: clientId, displayName: apps.get(clientId.toLowerCase())?.name ?? 'Test app' } }], grantedToIdentities: [{ application: { id: clientId, displayName: apps.get(clientId.toLowerCase())?.name ?? 'Test app' } }] })
       return listOf(request, 'permissions', [...site.grants].map(grantOf))
+    }
+    const listed = /^\/lists\/User Information List\/items\/(\d+)$/.exec(decodeURIComponent(after))
+    if (listed) {
+      const person = site.people[Number(listed[1]) - 11]
+      if (!person) return notFound()
+      const all: Record<string, string> = { Title: person.name, EMail: person.email, Name: `i:0#.f|membership|${person.signInName}` }
+      const asked = /^fields\(\$select=([\w,]+)\)$/.exec(request.url.searchParams.get('$expand') ?? '')?.[1]?.split(',') ?? Object.keys(all)
+      return { status: 200, body: { id: listed[1], fields: Object.fromEntries(asked.map((name) => [name, all[name] ?? null])) } }
     }
     return site.content.answer(request, after) ?? notFound()
   }

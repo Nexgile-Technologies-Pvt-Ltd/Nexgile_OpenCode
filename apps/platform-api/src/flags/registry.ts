@@ -619,6 +619,19 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/passages/switch.ts (passagesOn: what an answer of the agent cites asks it), per organisation; the web app links to the files as before',
   },
   {
+    key: 'specs.knowledge_owners',
+    description:
+      "Who keeps a knowledge file, and questions to them about what a source says (TRC-5): while off, nobody can say who keeps a file or ask them (403 feature_disabled), no source is asked for owners, they are shown nowhere, no reply can be made a source and nobody is reminded. The questions that were asked stay as ordinary comments; nothing is deleted.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: ['specs.knowledge.owner.set', 'specs.knowledgeConnections.owner.set', 'specs.sourceQuestions.get', 'specs.sourceQuestions.ask', 'specs.sourceQuestions.list', 'specs.sourceQuestions.takeReply'],
+    },
+    enforcedIn: 'the route gate, and knowledge/owners/switch.ts (ownersOn: the lists of files, the sync of a source, the comment threads and the job specs.source_questions.remind ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_validity',
     description:
       "The days from which and until which a knowledge file or a quoted passage holds (TRC-4): while off, nobody can say them (403 feature_disabled), no text and no column of a source is read for them, they are shown nowhere and not told to the agent, the search is in the order it had before, and nobody is asked about a rule that ends. What was said stays, and counts again once it is on; what ended meanwhile is asked about then.",
