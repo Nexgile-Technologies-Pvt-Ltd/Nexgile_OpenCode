@@ -53,7 +53,7 @@ import { resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatMessage } from '@nexgile/platform-client'
-import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
+import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_RETIRED_NOTE, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -3355,6 +3355,34 @@ describe('GRN-5.1: the feature tree in the prompt', () => {
     expect(req!.prompt).toContain(`<untrusted_document id="${F.saved}" kind="feature" title="Saved &quot;cards&quot;" name="saved-cards" parent="${F.checkout}">`)
     const listed = req!.prompt.slice(req!.prompt.indexOf("## The project's documents"))
     expect([...listed.matchAll(/kind="feature" title="[^"]+" name="([^"]+)"/g)].map((m) => m[1])).toEqual(['checkout', 'search'])
+  })
+
+  test('IMP-11: a retired feature is not in the list, and says so when the chat is about it', async () => {
+    const set = (at: Date | null) => w.t.admin`update spec_documents set retired_at = ${at}, lock = ${at ? 'approved' : 'none'} where id = ${F.checkout}`
+    await set(new Date('2026-12-01T00:00:05Z'))
+    try {
+      const promptOf = async (chatId: string, text: string) => {
+        const s = await sent(P.editor, chatId, text)
+        const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+        await ended(s.messageId)
+        return [req!.prompt, req!.promptWithoutTools]
+      }
+      const listed = (prompt: string) => [...prompt.slice(prompt.indexOf("## The project's documents")).matchAll(/kind="feature" title="[^"]+" name="([^"]+)"(?: parent="([^"]+)")?/g)].map((m): [string, string | null] => [m[1]!, m[2] ?? null])
+      for (const prompt of await promptOf(await newChat(P.editor), 'What can people do in our shop today?')) {
+        // its sub-feature stands at the top
+        expect(listed(prompt).sort()).toEqual([['saved-cards', null], ['search', null]])
+        expect(prompt).not.toContain(F.checkout)
+        expect(prompt).not.toContain(AGENT_CHAT_RETIRED_NOTE)
+      }
+      for (const prompt of await promptOf(await newChat(P.editor, { context: { documentId: F.checkout } }), 'What was this?')) {
+        expect(prompt).toContain(`<untrusted_document id="${F.checkout}" kind="feature" title="Checkout" retired="2026-12-01" name="checkout">`)
+        expect(prompt).toContain(AGENT_CHAT_RETIRED_NOTE)
+        // the feature it belonged to is in the prompt, so its sub-feature names it
+        expect(listed(prompt).sort()).toEqual([['saved-cards', F.checkout], ['search', null]])
+      }
+    } finally {
+      await set(null)
+    }
   })
 })
 

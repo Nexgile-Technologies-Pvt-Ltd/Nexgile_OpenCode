@@ -9,7 +9,7 @@ import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 
 /** A live feature document `d` (its project is checked apart). */
-const LIVE_FEATURE = (tx: OrgTx) => tx.fragment`d.kind = 'feature' and d.spec_id is null and d.deleted_at is null`
+const LIVE_FEATURE = (tx: OrgTx) => tx.fragment`d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null`
 const FEATURE = (tx: OrgTx) => tx.fragment`d.id, left(d.name, 200) as name, left(d.title, 300) as title, d.project_id as "projectId"`
 
 /** One at a time in an organisation: answers and comparisons depend on each other. */

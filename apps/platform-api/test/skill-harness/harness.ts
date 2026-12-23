@@ -1461,7 +1461,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const beside = switches.frames === false || offset > 0 ? [] : (options.frames ?? []).filter((f) => f.documentId === doc.id)
         const places = (of: typeof beside) => new Set(of.flatMap((f) => f.places)).size
         const frames = beside.length > 0 ? { places: places(beside), frames: beside.length, changed: places(beside.filter((f) => f.changed.length > 0 || f.state === 'gone')) } : null
-        return { id: doc.id, kind: doc.kind, revision: doc.revision, markdown, offset, total: doc.markdown.length, truncated: offset + markdown.length < doc.markdown.length, ...(frames ? { frames } : {}) }
+        return { id: doc.id, kind: doc.kind, revision: doc.revision, markdown, offset, total: doc.markdown.length, truncated: offset + markdown.length < doc.markdown.length, ...(frames ? { frames } : {}), ...(doc.retired && offset === 0 ? { retirement: { state: 'retired', on: doc.retired } } : {}) }
       }
       case 'search_knowledge': {
         // without project: the organisation's own files, of which a fixture has none
@@ -3600,9 +3600,10 @@ function promptSkills(skills: readonly FixtureSkill[]) {
  * The documents of the prompt as turns.ts `promptDocuments` reads them: the context document first, then the project's
  * own documents, then the specs' (by spec title, kind, title), then the skills, with text for those within the budget.
  * GRN-5.1: the feature documents in the feature tree's order (`inTreeOrder`), each with its name and parent.
+ * IMP-11: without the retired features, but for the one the chat is about.
  */
 export function promptDocuments(documents: readonly FixtureDocument[], contextId: string | null): { context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] } {
-  const sorted = [...documents].sort(
+  const sorted = documents.filter((d) => !d.retired || d.id === contextId).sort(
     (a, b) =>
       Number(b.id === contextId) - Number(a.id === contextId) ||
       Number(a.kind === 'skill') - Number(b.kind === 'skill') ||
@@ -3628,6 +3629,7 @@ export function promptDocuments(documents: readonly FixtureDocument[], contextId
     title: r.title,
     specName: r.spec?.title ?? null,
     ...(r.kind === 'feature' ? { name: r.name, parent: treeParentId } : {}),
+    ...(r.retired ? { retiredOn: r.retired } : {}),
     markdown: withText.has(r.id) ? r.markdown.slice(0, AGENT_CHAT_PROMPT_DOCUMENT_CHARS) : null,
   })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined

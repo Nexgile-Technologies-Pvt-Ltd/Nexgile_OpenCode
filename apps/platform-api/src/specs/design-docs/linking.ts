@@ -89,8 +89,8 @@ export interface LinkQuery {
 /** The documents about the project as it is today, and those about these releases. */
 export const documentsOf = (tx: OrgTx, releaseIds: readonly string[] = []) =>
   releaseIds.length === 0
-    ? tx.fragment`d.code_release_id is null`
-    : tx.fragment`(d.code_release_id is null or d.code_release_id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify([...releaseIds])}::text::jsonb)))`
+    ? tx.fragment`d.code_release_id is null and d.retired_at is null`
+    : tx.fragment`((d.code_release_id is null and d.retired_at is null) or d.code_release_id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify([...releaseIds])}::text::jsonb)))`
 
 /**
  * The code links of the project's live documents that cover any of `paths` (normalised first; ones that are not
@@ -137,7 +137,7 @@ export async function allCodeLinks(tx: OrgTx, o: { projectId: string; repository
     select l.document_id as "documentId", d.kind, d.title, s.slug as "specSlug", s.title as "specTitle", d.code_release_id as "releaseId",
            ${linkFilePathSql(tx)} as target, case when l.submodule_repository_id is null then l.link_repository else ${submoduleNameSql(tx)} end as repository, l.line_from as "lineFrom", l.line_to as "lineTo", l.status
     from spec_document_links l
-    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.code_release_id is null
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.code_release_id is null and d.retired_at is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where l.org_id = ${tx.orgId} and l.project_id = ${o.projectId} and l.kind = 'code' and l.target_path is not null
       and (d.spec_id is null or s.deleted_at is null)
@@ -158,7 +158,7 @@ export async function documentsWithCodeLinksByRepository(tx: OrgTx, o: { project
       from spec_documents d
       join spec_document_links l on l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and d.code_release_id is null and (d.spec_id is null or s.deleted_at is null)
+      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and d.code_release_id is null and d.retired_at is null and (d.spec_id is null or s.deleted_at is null)
         and d.kind in (select jsonb_array_elements_text((${{ kinds: [...o.kinds] }}::jsonb) -> 'kinds'))
     )
     select r.git_repository_id as "repositoryId", count(*)::int as documents
@@ -176,7 +176,7 @@ export async function documentsLinkingInto(tx: OrgTx, o: { projectId: string; ki
       from spec_documents d
       join spec_document_links l on l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and d.code_release_id is null and (d.spec_id is null or s.deleted_at is null)
+      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and d.code_release_id is null and d.retired_at is null and (d.spec_id is null or s.deleted_at is null)
         and d.kind in (select jsonb_array_elements_text((${{ kinds: [...o.kinds] }}::jsonb) -> 'kinds'))
     )
     select count(distinct linked.id)::int as documents

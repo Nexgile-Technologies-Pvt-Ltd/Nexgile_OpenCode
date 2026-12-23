@@ -123,7 +123,7 @@ export async function sendRules(tx: OrgTx, env: RuleChecksEnv, actor: SpecsChang
   const byDocument = new Map<string, CheckableRule[]>()
   for (const r of rules) byDocument.set(r.documentId, [...(byDocument.get(r.documentId) ?? []), r])
   const live = new Set((await tx.named('specs.rule_checks.features')<{ id: string }>`
-    select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null`).map((d) => d.id))
+    select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null`).map((d) => d.id))
 
   const states = new Set<string>(body.states)
   const asked: Asked[] = []

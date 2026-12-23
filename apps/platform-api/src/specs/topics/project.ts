@@ -84,7 +84,7 @@ const documentsOf = (tx: OrgTx, projectId: string, ids: readonly string[] | null
     select d.id, d.kind, d.markdown, left(coalesce(s.title, d.title), 400) as title, d.name, s.slug as "specSlug", d.updated_at, sum(d.size_bytes) over (order by d.updated_at desc, d.id) as total
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = any(${`{${TOPIC_DOCUMENT_KINDS.join(',')}}`}::text[])
-      and (${ids === null} or d.id = any(${uuids(ids ?? [])}::uuid[])) and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+      and (${ids === null} or d.id = any(${uuids(ids ?? [])}::uuid[])) and d.deleted_at is null and d.retired_at is null and (d.spec_id is null or s.deleted_at is null)
   ) d where total <= ${BYTES_MAX} order by updated_at desc, id limit ${DOCUMENTS_MAX}`
 
 function stateOf(row: TopicRow | undefined, places: readonly TopicPlace[]): TopicState {
@@ -229,7 +229,7 @@ export async function topicsToCheck(tx: OrgTx, projectId: string, asked: readonl
   const documents = await documentsOf(tx, projectId, null)
   const [count] = await tx.named('specs.topics.count_documents')<{ total: number }>`
     select count(*)::int as total from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = any(${`{${TOPIC_DOCUMENT_KINDS.join(',')}}`}::text[]) and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = any(${`{${TOPIC_DOCUMENT_KINDS.join(',')}}`}::text[]) and d.deleted_at is null and d.retired_at is null and (d.spec_id is null or s.deleted_at is null)`
   return {
     systems,
     isChosen,

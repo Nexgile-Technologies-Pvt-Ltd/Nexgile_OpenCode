@@ -995,10 +995,16 @@
  * add 4,260 bytes minified and 957 gzip (942,294 and 221,466 on Linux before them, with SRC-13; 946,554 and 222,423 with
  * them). The budget is now 926 KB minified and 218 KB gzip (921 and 217 before).
  *
- * IMP-4 (2026-12-23): who calls an API (schemas/specs-api-callers.ts: nine routes, the columns and rows of a log's import, looks in
- * the code, callers by hand, the plan of a breaking change, and what a change of a contract touches) adds 9,831 bytes minified and
- * 2,749 gzip (946,554 and 222,423 on Linux before it; 956,385 and 225,172 with it). The budget is now 934 KB minified and 220 KB
- * gzip (926 and 218 before).
+ * IMP-11 (2026-12-23): the plan to retire a feature (schemas/specs-retirement.ts: eight routes, the decisions about
+ * open work, the parts it leaves behind, its leftover code and earlier plans), which the page of a feature and the
+ * feature tree read, add 5,666 bytes minified and 1,445 gzip (946,554 and 222,423 on Linux before them, with SRC-15;
+ * 952,220 and 223,868 with them), past 926 KB by 3,996 bytes and past 218 KB gzip by 636. The budget is now 930 KB
+ * minified and 219 KB gzip.
+ *
+ * IMP-4 (2026-12-23): who calls an API (schemas/specs-api-callers.ts: nine routes, the columns and rows of a log's
+ * import, looks in the code, callers by hand, the plan of a breaking change, and what a change of a contract touches)
+ * adds 9,831 bytes minified and 2,749 gzip (952,223 and 223,777 on Linux before them, with IMP-11; 962,054 and 226,526
+ * with them). The budget is now 940 KB minified and 222 KB gzip (930 and 219 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1014,7 +1020,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 934 * 1024, gzipBytes: 220 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 940 * 1024, gzipBytes: 222 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

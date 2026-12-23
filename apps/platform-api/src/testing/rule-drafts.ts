@@ -95,7 +95,7 @@ export function neededText(needed: ReturnType<typeof neededBy>): string {
 /** The feature document of the project, its rules read up to its text. Null when it is not one. */
 export async function draftableFeature(tx: OrgTx, projectId: string, documentId: string, at: Date): Promise<{ id: string; title: string; rules: DraftableRule[] } | null> {
   const [doc] = await tx.named('tests.rules.feature')<{ id: string; title: string }>`
-    select id, title from spec_documents where org_id = ${tx.orgId} and id = ${documentId.toLowerCase()} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null`
+    select id, title from spec_documents where org_id = ${tx.orgId} and id = ${documentId.toLowerCase()} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null`
   if (!doc || !(await syncFeatureRules(tx, doc.id, at))) return null
   return { id: doc.id, title: cut(doc.title, 300), rules: await checkableRules(tx, projectId, [doc.id]) }
 }

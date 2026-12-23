@@ -91,6 +91,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.phase.sent_back': { ...SPEC_DOCUMENT, actorName: 'Ada Admin', stepName: 'Security' },
   'specs.phase.approval_outdated': { ...SPEC_DOCUMENT, actorName: null, stepName: 'Legal' },
   'specs.source.changed': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 3 },
+  'specs.feature_retirement.changed': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', documentId: '0195d8a4-6c1e-7a00-8000-0000000000e4', name: 'fax-orders', title: 'Orders by fax', what: 'asked', day: '2027-03-31' },
   'specs.closing.due': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', planId: '0195d8a4-6c1e-7a00-8000-0000000000f7', kind: 'read_sample', dueOn: '2027-12-24', system: 'The old shop' },
   'specs.parity.asked': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', planId: '0195d8a4-6c1e-7a00-8000-0000000000f7', level: 'feature', actorName: 'Dana Owner' },
   'specs.recovery_run.areas_ready': { ...RECOVERY_RUN, areas: 3, documents: 18, questions: 7, name: null },

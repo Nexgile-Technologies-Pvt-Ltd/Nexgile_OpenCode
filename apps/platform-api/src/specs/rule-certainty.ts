@@ -160,7 +160,7 @@ export async function checkableRules(tx: OrgTx, projectId: string, documentIds: 
       tx,
       tx.fragment`f.project_id = ${projectId}
         and (${documentIds === null} or f.document_id in (select value::uuid from jsonb_array_elements_text((${{ v: [...(documentIds ?? [])] }}::jsonb) -> 'v')))
-        and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature' and d.spec_id is null)`,
+        and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null)`,
     )}) r ${BASIS(tx)}
     order by r.document_id, r.position, r.id`
 }
@@ -197,7 +197,7 @@ export const countsOf = (rows: ReadonlyArray<Pick<RuleCertaintyRow, 'state'>>): 
 export async function projectRuleCounts(tx: OrgTx, projectId: string): Promise<{ features: number; counts: RuleCertaintyCounts }> {
   const rows = await tx.named('specs.rule_certainty.of_project')<{ documentId: string; state: RuleCertainty; n: number }>`
     select r.document_id as "documentId", ${CERTAINTY(tx)} as state, count(*)::int as n
-    from (${RULES(tx, tx.fragment`f.project_id = ${projectId} and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature' and d.spec_id is null)`)}) r ${BASIS(tx)}
+    from (${RULES(tx, tx.fragment`f.project_id = ${projectId} and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature' and d.spec_id is null)`)}) r ${BASIS(tx)}
     group by 1, 2`
   const counts = countRules([])
   for (const r of rows) {

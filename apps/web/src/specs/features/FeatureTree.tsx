@@ -19,6 +19,8 @@ import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../components/parts'
 import { featurePath, specPath } from '../paths'
+import { RetireMark } from '../retirement/RetiredFeatures'
+import { useVersionTimes } from '../versions/parts'
 import { featureFile } from './model'
 import { applyMove, dropMove, dropZoneAt, featureKey, placeOf, shownInTree, treeKey, visibleRows, type DropZone, type FeatureView, type MovePlan, type MoveRefusal, type TreeRow } from './tree-model'
 
@@ -86,6 +88,7 @@ export function FeatureTree(props: FeatureTreeProps) {
   const { nodes, view, filter, orgSlug, projectKey, mayMove, label, now, compact = false, currentFeatureId = null, currentSpecId = null, selectedId = null, onSelect, onMove, askMove, request } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
+  const { day } = useVersionTimes()
   const helpId = useId()
   // what the person closed, for the filter it was closed under: a new filter opens every feature again so that its
   // matches show
@@ -257,7 +260,10 @@ export function FeatureTree(props: FeatureTreeProps) {
               : row.kind === 'spec'
                 ? t('specs.features.tree.specLabel', { title, state })
                 : title
-          const accessible = unread > 0 ? t('specs.features.tree.withUnread', { name, unread: unreadText(unread) }) : name
+          // IMP-11: its end is approved
+          const retireOn = isFeature ? row.feature.retireOn : undefined
+          const more = [...(retireOn ? [t('specs.retirement.tree.mark', { day: day(retireOn) })] : []), ...(unread > 0 ? [unreadText(unread)] : [])]
+          const accessible = more.reduce((said, words) => t('specs.features.tree.withUnread', { name: said, unread: words }), name)
           const current = (row.kind === 'feature' && row.feature.id === currentFeatureId) || (row.kind === 'spec' && row.spec.id === currentSpecId)
           const selected = onSelect !== undefined && isFeature && row.feature.id === selectedId
           return (
@@ -327,6 +333,7 @@ export function FeatureTree(props: FeatureTreeProps) {
               <ShellLink href={rowHref(row, orgSlug, projectKey)} tabIndex={-1} draggable={false} className={`min-w-0 flex-1 truncate underline-offset-2 hover:underline ${row.kind === 'more' ? 'text-foreground/70' : ''}`}>
                 {row.kind === 'more' ? t('specs.features.tree.more', { count: row.count }) : <span {...nameProps(title, compact ? 60 : 120)} />}
               </ShellLink>
+              {retireOn && <RetireMark day={retireOn} words={!compact} />}
               {row.kind === 'spec' && (
                 <span aria-hidden="true" className={`shrink-0 rounded-full px-1.5 text-label-xs ${row.spec.state === 'finished' ? 'bg-foreground/10 text-foreground/70' : 'bg-accent/10 text-accent'}`} data-spec-state={row.spec.state}>
                   {state}

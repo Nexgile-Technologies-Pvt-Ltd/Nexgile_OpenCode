@@ -171,11 +171,26 @@ export const FeatureTreeNode = z.strictObject({
   /** The live specs linked to it: open ones first, then by title; at most {@link FEATURE_TREE_SPECS_MAX}. */
   specs: z.array(FeatureTreeSpec).max(FEATURE_TREE_SPECS_MAX),
   specCount: z.number().int().min(0),
+  /** IMP-11: its end is approved, for this day; absent for the others. */
+  retireOn: z.iso.date().optional(),
 })
+
+/** IMP-11: a feature the product no longer has. Its page can still be read. */
+export const RetiredFeature = z.strictObject({
+  id: Id,
+  name: z.string().max(64),
+  title: z.string().max(200),
+  retiredAt: Timestamp,
+  /** The title of the feature that took its place. */
+  replacedBy: z.string().max(200).nullable(),
+})
+export type RetiredFeature = z.infer<typeof RetiredFeature>
 
 export const FeatureTree = z.strictObject({
   /** Every live feature of the project, depth first, siblings by position. */
   items: z.array(FeatureTreeNode).max(SPEC_FEATURE_LIMITS.perProject * 2),
+  /** The retired ones, the newest first; absent when there is none. */
+  retired: z.array(RetiredFeature).max(500).optional(),
 })
 
 /** Where a feature goes: under `parentId` (null: the top), before or after a sibling there (neither: last). */

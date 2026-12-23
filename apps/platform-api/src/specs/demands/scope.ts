@@ -48,7 +48,7 @@ const outsideOf = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   ),
   outside as (
     select 'feature' as type, d.id from spec_documents d
-    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.id not in (select id from asked_features)
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null and d.id not in (select id from asked_features)
     union all select 'spec', s.id from specs s
     where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null and s.id not in (select id from asked_specs)
     union all select 'work_item', w.id from work_items w
@@ -123,7 +123,7 @@ export async function markScope(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   if (request === undefined) throw new ApiError('validation_failed', 'The project has no such change request.', { details: [{ path: 'changeRequest', code: 'custom', message: 'is no change request of the project' }] })
   const at = new Date(ctx.now())
   const kinds: Record<ContractScopeType, { column: SqlFragment; own: SqlFragment }> = {
-    feature: { column: tx.fragment`document_id`, own: tx.fragment`select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null` },
+    feature: { column: tx.fragment`document_id`, own: tx.fragment`select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null` },
     spec: { column: tx.fragment`spec_id`, own: tx.fragment`select id from specs where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null` },
     work_item: { column: tx.fragment`work_item_id`, own: tx.fragment`select id from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and parent_id is null and status <> 'canceled'` },
   }

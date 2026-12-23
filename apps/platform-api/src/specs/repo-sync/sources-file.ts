@@ -255,7 +255,7 @@ export async function loadSourcesFiles(tx: OrgTx, projectId: string, specIds: re
 /** The `sources.json` of the project's features when one of them has, or once had, a source or a confirmed rule; null otherwise. */
 export async function loadFeatureSources(tx: OrgTx, projectId: string, key: Uint8Array | null): Promise<string | null> {
   const byName = new Map<string, ExportSource[]>()
-  for (const { counts, name, specId: _spec, ...source } of await exportRows(tx, projectId, tx.fragment`d.kind = 'feature' and d.spec_id is null and d.name is not null`)) put(byName, name!, source, counts)
+  for (const { counts, name, specId: _spec, ...source } of await exportRows(tx, projectId, tx.fragment`d.kind = 'feature' and d.spec_id is null and d.name is not null and d.retired_at is null`)) put(byName, name!, source, counts)
   const confirmed = key ? await exportConfirmations(tx, projectId, key) : new Map<string, SealedConfirmation[]>()
   return byName.size + confirmed.size > 0 ? featureSourcesJson(byName, confirmed) : null
 }

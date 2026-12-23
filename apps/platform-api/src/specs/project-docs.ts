@@ -71,10 +71,10 @@ import { refuseProtectedSkill } from './writing-rules.ts'
 const PROJECT_DOC_KIND_LIST = ['product', 'steering'] as const
 
 /** A project document's row with SPC-09's system design fields (null on product and steering documents). */
-export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null; skillSourceVersion: number | null; skillKeptVersion: number | null }
+export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null; skillSourceVersion: number | null; skillKeptVersion: number | null; retiredAt: Date | null }
 
 const PROJECT_DOC_COLUMNS = (tx: OrgTx) =>
-  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion"`
+  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion", retired_at as "retiredAt"`
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8')
@@ -148,6 +148,7 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
       d.kind === 'system_design'
         ? { scope: d.designScope ?? 'overview', exportPath: d.exportPath ?? defaultDesignExportPath(DEFAULT_STEERING_ROOT, d.name ?? ''), repositoryId: d.repositoryId, categoryId: d.designCategoryId ?? null }
         : null,
+    ...(d.retiredAt ? { retiredAt: iso(d.retiredAt) } : {}),
     createdAt: iso(d.createdAt),
     updatedAt: iso(d.updatedAt),
   }
@@ -155,12 +156,13 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
 
 // ---- reads ----
 
-/** The product and steering documents of a project, or the documents of one kind (`system_design` too). */
-export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectLevelDocKind): Promise<ProjectDocRow[]> {
+/** The product and steering documents of a project, or the documents of one kind (`system_design` too); retired features only when asked for. */
+export async function listProjectDocs(tx: OrgTx, projectId: string, kind?: ProjectLevelDocKind, opts: { retired?: boolean } = {}): Promise<ProjectDocRow[]> {
   const kinds = kind ? [kind] : [...PROJECT_DOC_KIND_LIST]
   return tx.named('specs.project_docs.list')<ProjectDocRow>`
     select ${PROJECT_DOC_COLUMNS(tx)} from spec_documents
     where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and deleted_at is null and kind = any(${`{${kinds.join(',')}}`}::text[])
+      ${opts.retired ? tx.fragment`` : tx.fragment`and retired_at is null`}
     order by case kind when 'steering' then 0 else 1 end, name`
 }
 
@@ -223,7 +225,7 @@ export async function documentCounts(tx: OrgTx, projectId: string): Promise<Docu
     select (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind in ('product', 'steering') and deleted_at is null) as "projectDocs",
            (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'system_design' and deleted_at is null) as "designDocs",
            (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'skill' and deleted_at is null) as skills,
-           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'feature' and deleted_at is null) as features,
+           (select count(*)::int from spec_documents where project_id = ${projectId} and org_id = ${tx.orgId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null) as features,
            (${liveDocumentCount(tx, projectId)}) as documents`
   return counts as DocumentCounts
 }
@@ -626,7 +628,7 @@ export function projectDocHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const rows = await listProjectDocs(orgScope(ctx).tx, params.projectId, query.kind)
+        const rows = await listProjectDocs(orgScope(ctx).tx, params.projectId, query.kind, { retired: query.retired === 'include' })
         return { items: rows.map(projectDocSummary) }
       },
     },

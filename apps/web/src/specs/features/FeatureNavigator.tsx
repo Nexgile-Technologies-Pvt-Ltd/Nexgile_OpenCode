@@ -10,6 +10,7 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useMoveQuestion } from '../areas/PartReaders'
 import { mayChangeFeatures } from '../permissions'
+import { RetiredFeatures } from '../retirement/RetiredFeatures'
 import { FeatureTree, FeatureTreeControls } from './FeatureTree'
 import { titleMatches, type FeatureView } from './tree-model'
 import { useFeatureTree } from './useFeatureTree'
@@ -48,6 +49,8 @@ export function WithFeatureNavigator({ client, orgId, orgSlug, project, currentF
   const [open, setOpen] = useState(false)
   const wide = useWide()
   const nodes = state.status === 'ready' ? state.nodes : []
+  const retired = (state.status === 'ready' && state.retired) || []
+  const found = nodes.some((n) => titleMatches(n.title, filter)) || retired.some((r) => titleMatches(r.title, filter))
   const tree = (
     <div className="flex flex-col gap-2" data-feature-navigator={nodes.length}>
       <FeatureTreeControls view={view} filter={filter} onView={setView} onFilter={setFilter} compact />
@@ -67,18 +70,19 @@ export function WithFeatureNavigator({ client, orgId, orgSlug, project, currentF
           onMove={move}
           askMove={ask}
         />
-        {filter.trim() !== '' && !nodes.some((n) => titleMatches(n.title, filter)) && (
+        {filter.trim() !== '' && !found && (
           <p className="text-label-sm text-foreground/70" data-features-no-match="">
             {t('specs.features.tree.noMatch', { filter: filter.trim() })}
           </p>
         )}
+        <RetiredFeatures retired={retired} filter={filter} orgSlug={orgSlug} projectKey={project.key} currentFeatureId={currentFeatureId} compact />
       </div>
     </div>
   )
   // the page's own part never moves in the DOM (its editor would start again): only the rail appears and goes
   return (
-    <div className="flex flex-col gap-4 xl:flex-row xl:items-start" data-with-feature-navigator={nodes.length === 0 ? 'none' : wide ? 'rail' : 'disclosure'}>
-      {nodes.length > 0 && (
+    <div className="flex flex-col gap-4 xl:flex-row xl:items-start" data-with-feature-navigator={nodes.length + retired.length === 0 ? 'none' : wide ? 'rail' : 'disclosure'}>
+      {nodes.length + retired.length > 0 && (
         <nav aria-label={t('specs.features.navigator.label')} className="w-full shrink-0 xl:sticky xl:top-4 xl:w-64">
           {wide ? (
             <>

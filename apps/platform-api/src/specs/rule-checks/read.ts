@@ -191,7 +191,7 @@ const lightChecks = (tx: OrgTx, projectId: string) => tx.named('specs.rule_check
          exists (select 1 from spec_suggestions p where p.org_id = c.org_id and p.id = c.proposal_id and p.status = 'pending') as proposed
   from rule_checks c
   join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.gone_at is null
-  join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null and d.kind = 'feature'
+  join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
   left join users u on u.id = c.expert_user_id
   left join spec_suggestions s on s.org_id = c.org_id and s.id = c.suggestion_id
   where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by c.created_at, c.id`

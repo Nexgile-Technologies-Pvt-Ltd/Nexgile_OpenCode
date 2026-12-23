@@ -1517,6 +1517,26 @@ unlinked items leaving, rights per role, a share only, another organisation, sig
 off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's
 `src/specs/features/__tests__/connected.test.tsx` and `e2e/specs/specs-feature-connected.e2e.ts`.
 
+**Retiring a feature (IMP-11, #1034; migration `0335_feature_retirements.sql`; guide
+[docs/specs/features.md](../../docs/specs/features.md#retiring-a-feature)).** `src/specs/retirement/`: `service.ts` (the plan, its answer, the day,
+bringing back), `store.ts` (the rows, and what the feature still has), `reads.ts` (the answer of every route), `job.ts` (the worker's job
+`specs.retirement.due`, every hour), `agent.ts` (what agents are told of such a feature).
+
+| Route below `/orgs/:orgId/documents/:documentId/retirement` | Who | |
+| --- | --- | --- |
+| `GET` | `specs.document.read`, with a role on all of the project | The plan, open specs and work items, code, test cases (`tests.read`), earlier plans; also while the kill switch is off |
+| `POST`, `PATCH`, `POST /withdraw` | `specs.document.edit` | A plan (`Idempotency-Key`), another one in its place, its end |
+| `POST /decision` | the plan's approver, or who stands in for them | `approve`, or `refuse` with a note |
+| `PUT /work`, `POST /work-items` | who edits the project's documents | What becomes of an open spec or work item; a work item for each part it leaves behind |
+| `POST /bring-back` | who edits the project's documents | Also while the kill switch is off |
+
+`spec_documents.retired_at` is the one mark of a retired feature: whatever lists, counts, links, drafts from or exports the features of
+today asks for `retired_at is null`; a read by id, the search and the versions do not. New code that asks "what does the product do" has to
+ask it too. `lock = 'approved'` keeps the text. A feature has at most one plan that is not over (a partial unique index); plans have versions (409
+`conflict` with one of `RETIREMENT_REFUSALS`), and every change holds the project's row and the document's. The day is a date in UTC; a plan
+that is approved on it or later is carried out in the same transaction. Audit entries and activity hold ids and codes, a notification the title and the day too;
+none has the reason or who is touched. Kill switch `specs.feature_retirement`.
+
 ### What a spec touches (IMP-1)
 
 `src/specs/impact/`, migrations `0246_spec_impact.sql` and `0267_spec_impact_marks.sql`, guide [docs/specs/impact.md](../../docs/specs/impact.md), kill switch
@@ -1563,7 +1583,7 @@ approval), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
 ### Who calls an API (IMP-4)
 
-`src/specs/api-callers/`, migration `0335_api_callers.sql`, guides [docs/specs/api-callers.md](../../docs/specs/api-callers.md) and
+`src/specs/api-callers/`, migration `0336_api_callers.sql`, guides [docs/specs/api-callers.md](../../docs/specs/api-callers.md) and
 [docs/specs/export-api-logs.md](../../docs/specs/export-api-logs.md) (shown at `/guides/api-logs`), kill switch `specs.api_callers`.
 
 | Method and path | Route id | Action |

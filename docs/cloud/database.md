@@ -1416,7 +1416,12 @@ The base tables:
   `app.model`, a statement pays one look at a setting. It empties the change marker of SharePoint sources once, so that their next listing is a
   full one and names the labels. Expand only.
 - `0334_knowledge_labels_index.sql` is their index on `knowledge_files`, built concurrently.
-- `0335_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
+- `0335_feature_retirements.sql` (IMP-11, [../specs/features.md](../specs/features.md#retiring-a-feature)) adds
+  `spec_documents.retired_at` and two tables on the tenant convention. While `retired_at` is set, a feature is left out of what the
+  product does today, and its text cannot be changed (`lock` is `approved`). `feature_retirements`: the plans to retire a feature; at
+  most one of them is not over (a partial unique index), and the others are its history. `feature_retirement_work`: what becomes of
+  an open spec or work item. Both go with the feature's document. Expand only.
+- `0336_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
   `spec_apis`, an API of a project, known by the file name that its contracts have; `spec_api_looks` and
   `spec_api_look_repositories`, the newest look for its callers in the code and what each repository answered (at most 500
   calls and 400 files with names of fields, as JSON without source); `spec_api_logs` and `spec_api_log_callers`, imported

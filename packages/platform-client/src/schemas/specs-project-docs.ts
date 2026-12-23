@@ -110,6 +110,8 @@ export const ProjectDocumentSummary = z.strictObject({
   lock: z.enum(['none', 'approved']),
   /** A system design document's scope, export path and repository (SPC-09); null for the other kinds. */
   design: DesignDocFields.nullable(),
+  /** IMP-11: since when a feature is retired; absent for every other document. */
+  retiredAt: Timestamp.optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -121,6 +123,8 @@ export const ProjectDocumentList = z.strictObject({
 export const ListProjectDocsQuery = z.strictObject({
   /** One kind; without it, the product and steering documents (system design documents are asked for by name: SPC-09). */
   kind: z.enum(PROJECT_LEVEL_DOC_KINDS).optional(),
+  /** IMP-11: with `kind=feature`, the retired features too (each with `retiredAt`); they are left out otherwise. */
+  retired: z.literal('include').optional(),
 })
 
 export const CreateProjectDocBody = z.discriminatedUnion('kind', [

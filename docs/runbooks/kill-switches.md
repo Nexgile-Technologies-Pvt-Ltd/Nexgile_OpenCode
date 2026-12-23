@@ -2332,6 +2332,19 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.measurements`, then `set specs.measurements --enabled true`. What was marked before is
   shown again. Guide: [../specs/measurements.md](../specs/measurements.md).
 
+### specs.feature_retirement
+
+- **When**: retiring features (IMP-11) misbehaves: the job `specs.retirement.due` fails or loads the database, a feature is retired
+  that should not be, or its notifications go to the wrong people.
+- **What stops**: nobody plans, changes, withdraws or answers a plan, decides about open work or makes the work items (403
+  `feature_disabled`), and no feature is retired on its day.
+- **What people see**: the plan of a feature as it was, and that this is turned off for now. A feature without a plan has no
+  **Retire** button.
+- **What stays**: features that are retired **stay retired**: out of the tree, the limit and the agent's picture. Each can still be
+  brought back on its page: `POST …/documents/<feature>/retirement/bring-back` works while the switch is off.
+- **Command and back on**: `kill specs.feature_retirement`, then `set specs.feature_retirement --enabled true`. The next hourly run of
+  the job retires the features whose day came meanwhile. Guide: [../specs/features.md](../specs/features.md#retiring-a-feature).
+
 ### specs.platform_upgrades
 
 - **When**: the inventory of SAP and Salesforce projects or their upgrades (IMP-9) misbehave: the job

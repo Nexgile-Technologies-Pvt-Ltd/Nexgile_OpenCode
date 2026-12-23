@@ -73,7 +73,7 @@ export async function testPlanOf(tx: OrgTx, projectId: string, of: store.Objects
   const features = new Map(
     (
       await tx.named('specs.platform_upgrades.features')<{ id: string; name: string; title: string }>`
-        select id, name, title from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null and id = any(${uuidArray([...nearFeature.keys()])}::uuid[])`
+        select id, name, title from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null and retired_at is null and id = any(${uuidArray([...nearFeature.keys()])}::uuid[])`
     ).map((d) => [d.id, { documentId: d.id, name: d.name, title: cut(d.title, 300) }]),
   )
 
@@ -123,5 +123,5 @@ const placesOf = (tx: OrgTx, projectId: string, touched: TouchedFiles) => {
     join spec_project_repositories c on c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.git_repository_id = g.repository
     join requirement_source_code x on x.org_id = c.org_id and x.repository_id = c.id and coalesce(x.now_path, x.path) = g.path and x.state in ('unchecked', 'checked', 'changed')
     join requirement_sources s on s.org_id = x.org_id and s.id = x.source_id and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
-    join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.project_id = c.project_id and d.kind = 'feature' and d.deleted_at is null`
+    join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.project_id = c.project_id and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null`
 }

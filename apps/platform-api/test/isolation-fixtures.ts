@@ -63,6 +63,9 @@ import { addContext } from '../src/specs/work-items/context.ts'
 import { createPhase, createView } from '../src/specs/work-items/views.ts'
 import { writeDocumentVersion } from '../src/specs/collab/versions.ts'
 import { insertExport, insertImport, updateExport } from '../src/specs/repo-sync/store.ts'
+import { retirementTelling } from '../src/specs/retirement/routes.ts'
+import { approversOf, dayOf, decideRetirement, planRetirement } from '../src/specs/retirement/service.ts'
+import { currentPlan } from '../src/specs/retirement/store.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -735,6 +738,34 @@ function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId
       )
       const input = make({ featureId: f.id, specId: f.specId, ...made }, ctx)
       return { input, ids: [...f.ids, made.ruleId, made.changeId, words.rule, words.criterion], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** IMP-11: a plan of A to retire a feature, which waits for its approver; or the feature is retired. */
+function retirementFixture(make: (p: { featureId: string; specId: string; version: number; userId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }, opts: { retired?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aFeature(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const telling = retirementTelling(ctx.world.deps)
+      const secret = { reason: 'A secret reason to end it', touched: 'A secret customer', told: 'A secret letter' }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const [doc] = await tx.named('tests.project_of')<{ projectId: string }>`select project_id as "projectId" from spec_documents where org_id = ${ctx.orgA.id} and id = ${f.id}`
+          const approver = (await approversOf(tx, doc!.projectId)).find((p) => p.userId !== owner)?.userId ?? owner
+          const env = { ...telling, impactOn: false, queue: { enqueue: () => Promise.reject(new Error('no job')) } }
+          await planRetirement(tx, sctx, env, { userId: owner, source: 'person' }, f.id, { ...secret, retireOn: dayOf(ctx.world.clock.now), replacedById: null, approverId: approver })
+          if (opts.retired) await decideRetirement(tx, sctx, telling, { userId: approver, source: 'person' }, f.id, { version: 1, decision: 'approve' })
+          const plan = (await currentPlan(tx, f.id))!
+          return { specId: plan.specId!, version: plan.version, planId: plan.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ featureId: f.id, userId: owner, ...made }, ctx)
+      return { input, ids: [...f.ids, made.planId, made.specId, ...Object.values(secret)], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3828,6 +3859,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.closing.deleteDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId } })),
   'specs.closing.doneDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId }, body: { version: 1, worked: true, note: 'B was here' } })),
   'specs.closing.confirmDate': closingFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, dateId: p.dateId }, body: { version: 1 } })),
+  'specs.retirement.get': retirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.featureId } })),
+  'specs.retirement.plan': retirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.featureId }, body: { reason: 'B was here', retireOn: '2030-01-01', replacedById: null, touched: 'B', told: 'B', approverId: p.userId } })),
+  'specs.retirement.change': retirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.featureId }, body: { version: p.version, reason: 'B was here' } })),
+  'specs.retirement.withdraw': retirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.featureId }, body: { version: p.version } })),
+  'specs.retirement.decide': retirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.featureId }, body: { version: p.version, decision: 'refuse', note: 'B was here' } })),
+  'specs.retirement.decideWork': retirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.featureId }, body: { kind: 'spec', id: p.specId, decision: 'stops', note: 'B was here' } })),
+  'specs.retirement.makeItems': retirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.featureId }, body: { parts: ['code'] } })),
+  'specs.retirement.bringBack': retirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.featureId }, body: { version: p.version, reason: 'B was here' } }), { retired: true }),
   'specs.productMerges.list': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.productMerges.create': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'B was here', sides: [{ projectId: p.projectId, folderId: p.projectId }, { projectId: p.projectId, folderId: p.mergeId }] } })),
   'specs.productMerges.get': productMergeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, mergeId: p.mergeId } })),

@@ -47,6 +47,8 @@ export interface EvidenceRow {
   lineFrom: number
   lineTo: number
   routine: string | null
+  /** `unchecked`: nobody could look at the repository yet. */
+  state: 'unchecked' | 'checked' | 'changed'
 }
 
 const cut = (text: string) => (Array.from(text).length > IMPACT_LIMITS.textChars ? `${Array.from(text).slice(0, IMPACT_LIMITS.textChars - 1).join('')}…` : text)
@@ -94,7 +96,7 @@ export async function evidenceOf(tx: OrgTx, documentIds: readonly string[]): Pro
   if (documentIds.length === 0) return []
   return tx.named('specs.impact.evidence')<EvidenceRow>`
     select s.id as "sourceId", r.id as "ruleId", r.document_id as "documentId", r.ref, r.text, d.title as feature, c.git_repository_id as "gitRepositoryId", x.repository,
-           coalesce(x.now_path, x.path) as path, coalesce(x.now_line_from, x.line_from) as "lineFrom", coalesce(x.now_line_to, x.line_to) as "lineTo", x.routine
+           coalesce(x.now_path, x.path) as path, coalesce(x.now_line_from, x.line_from) as "lineFrom", coalesce(x.now_line_to, x.line_to) as "lineTo", x.routine, x.state
     from (${RULES(tx, tx.fragment`f.document_id = any(${uuidArray([...documentIds])}::uuid[])`)}) r
     join spec_documents d on d.org_id = ${tx.orgId} and d.id = r.document_id
     join requirement_sources s on s.org_id = d.org_id and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code'

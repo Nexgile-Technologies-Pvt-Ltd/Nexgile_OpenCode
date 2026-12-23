@@ -33,6 +33,7 @@ import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
 import { compareSystemsPath, cutoverPath, featurePath, lostProgramsPath, measurementsPath, mergePath, parityPath, placesPath, platformUpgradesPath, sharedRequirementsPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
 import { mayChangeFeatures, projectAllows, seesLess } from '../permissions'
 import { specsProblem } from '../specs-errors'
+import { RetiredFeatures, retiredShown } from '../retirement/RetiredFeatures'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
 import { FeatureTree, FeatureTreeControls, type FeatureTreeProps, type MoveOutcome } from './FeatureTree'
 import { FEATURE_VIEWS, keyMove, shownInTree, visibleRows, type FeatureView, type MovePlan } from './tree-model'
@@ -77,7 +78,8 @@ export function FeatureList(props: FeatureListProps) {
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.features.page.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />
-  const nodes = state.nodes
+  const { nodes, retired = [] } = state
+  const gone = <RetiredFeatures retired={retired} filter={nodes.length === 0 ? '' : filter} orgSlug={orgSlug} projectKey={projectKey} />
   const full = nodes.length >= SPEC_FEATURE_LIMITS.perProject
   const newButton = mayCreate && (
     <PrimaryButton onClick={onNew} disabled={full} aria-disabled={full} data-new-feature="">
@@ -86,11 +88,14 @@ export function FeatureList(props: FeatureListProps) {
   )
   if (nodes.length === 0) {
     return (
-      <ProjectEmpty icon={Layers3} data-features-empty="">
-        <h2 className="text-label-lg font-semibold">{t('specs.features.page.emptyTitle')}</h2>
-        <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.features.page.emptyCreate') : t('specs.features.page.emptyReadOnly')}</p>
-        {newButton}
-      </ProjectEmpty>
+      <div className="flex flex-col gap-4">
+        <ProjectEmpty icon={Layers3} data-features-empty="">
+          <h2 className="text-label-lg font-semibold">{t('specs.features.page.emptyTitle')}</h2>
+          <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.features.page.emptyCreate') : t('specs.features.page.emptyReadOnly')}</p>
+          {newButton}
+        </ProjectEmpty>
+        {gone}
+      </div>
     )
   }
   const shown = visibleRows(nodes, { view, filter, collapsed: new Set(), locale }).some((r) => r.kind === 'feature')
@@ -143,11 +148,12 @@ export function FeatureList(props: FeatureListProps) {
           askMove={askMove}
           request={request}
         />
-      ) : (
+      ) : retiredShown(retired, filter, locale).length === 0 && (
         <p className="text-label-sm text-foreground/70" data-features-no-match="">
           {t('specs.features.tree.noMatch', { filter: filter.trim() })}
         </p>
       )}
+      {gone}
       {state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />}
     </div>
   )

@@ -362,6 +362,9 @@ describe('what the report reads', () => {
     parity_steps: 'features records places_answer',
     parity_run_rules: 'field condition groups',
     parity_run_groups: 'field pattern key state again',
+    // which work item was made for what it leaves behind
+    feature_retirements: 'state parts',
+    feature_retirement_work: 'decision',
     parity_closing_points: 'kind made_by proof_kind',
     parity_closing_dates: 'kind made_by role',
     lost_programs: 'kind test_address production',

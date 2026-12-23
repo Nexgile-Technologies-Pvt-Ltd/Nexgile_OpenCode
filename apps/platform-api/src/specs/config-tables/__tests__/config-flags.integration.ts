@@ -229,11 +229,16 @@ describe('who may see it', () => {
     expect((await askFlags(table.id)).status).toBe(404)
   })
 
-  test('rules of a document that is in the bin are not named, nor those of another project', async () => {
+  test('rules of a document that is in the bin are not named, nor those of a retired feature or of another project', async () => {
     const { table } = await createFlags()
     const doc = await featureOf()
     await featureOf(PRICES, world.other)
     const rules = async () => byName(await flagsOf(table.id))['new-pricing']!.rulesTotal
+    expect(await rules()).toBe(2)
+    // IMP-11: a retired feature says nothing about the product
+    await world.w.t.admin`update spec_documents set retired_at = now(), lock = 'approved' where id = ${doc.id}`
+    expect(await rules()).toBe(0)
+    await world.w.t.admin`update spec_documents set retired_at = null, lock = 'none' where id = ${doc.id}`
     expect(await rules()).toBe(2)
     await world.w.t.admin`update spec_documents set deleted_at = now() where id = ${doc.id}`
     expect(await rules()).toBe(0)

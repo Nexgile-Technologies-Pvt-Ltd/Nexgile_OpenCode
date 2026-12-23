@@ -32,7 +32,7 @@ export type ReadFeature = Omit<ScoredFeature, 'vector'>
 export async function featuresOf(tx: OrgTx, projectId: string): Promise<ReadFeature[]> {
   const documents = await tx.named('specs.comparisons.features')<{ id: string; title: string; markdown: string }>`
     select id, title, markdown from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null order by id`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null order by id`
   const pieces = await tx.named('specs.comparisons.code')<{ documentId: string; lines: string }>`
     select document_id as "documentId", lines from (
       select r.document_id, x.lines, row_number() over (partition by r.document_id order by r.activated_at desc, r.id) as nth

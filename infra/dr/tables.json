@@ -238,6 +238,12 @@
   "feature_rechecks": {
     "optional": true
   },
+  "feature_retirement_work": {
+    "optional": true
+  },
+  "feature_retirements": {
+    "optional": true
+  },
   "feature_rules": {
     "optional": true
   },

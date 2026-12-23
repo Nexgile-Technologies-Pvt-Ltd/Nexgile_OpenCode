@@ -89,6 +89,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.project_requests',
       'specs.publications_due',
       'specs.question_sets',
+      'specs.retirement.due',
       'specs.rule_checks',
       'specs.search.count',
       'specs.search.reindex',

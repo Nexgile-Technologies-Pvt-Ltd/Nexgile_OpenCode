@@ -135,7 +135,7 @@ export async function rulesNaming(tx: OrgTx, projectId: string, tableId: string,
   for (let offset = 0; offset < DOCUMENTS; offset += DOCUMENTS_AT_ONCE) {
     const documents = await tx.named('specs.config_tables.flag_documents')<DocumentRow>`
       select d.id, d.title, d.name, d.markdown from spec_documents d
-      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
         and (d.id = any(${`{${ids.join(',')}}`}::uuid[]) or exists (select 1 from unnest(${textArray(names)}::text[]) n where position(n in d.markdown) > 0))
       order by lower(d.title), d.id limit ${DOCUMENTS_AT_ONCE} offset ${offset}`
     for (const { markdown, ...document } of documents) {

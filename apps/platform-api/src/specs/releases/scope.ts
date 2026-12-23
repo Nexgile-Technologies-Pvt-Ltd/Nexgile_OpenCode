@@ -29,10 +29,10 @@ export function scopeTables(tx: OrgTx, projectId: string, scope: ReleaseScope) {
   return tx.fragment`
     with recursive scope_features as (
       select id from spec_documents
-      where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and id = any(${features}::uuid[])
+      where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and id = any(${features}::uuid[])
       union
       select c.id from spec_documents c join scope_features f on c.parent_id = f.id
-      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.kind = 'feature' and c.spec_id is null and c.deleted_at is null
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.kind = 'feature' and c.spec_id is null and c.deleted_at is null and c.retired_at is null
     ),
     scope_specs as (
       select s.id, s.slug, s.title, s.type, s.workflow, s.finished_at from specs s
@@ -43,7 +43,7 @@ export function scopeTables(tx: OrgTx, projectId: string, scope: ReleaseScope) {
     scope_documents as (
       select d.id, d.spec_id, d.kind, d.name, d.title, d.parent_id, d.position, d.lock, d.export_path, d.revision
       from spec_documents d
-      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null
         and (d.spec_id in (select id from scope_specs)
           or (d.spec_id is null and ((${scope.type === 'project'}::boolean and d.kind = any(${`{${RELEASE_PROJECT_KINDS.join(',')}}`}::text[])) or d.id in (select id from scope_features))))
     )`
@@ -58,7 +58,7 @@ export async function unknownInScope(tx: OrgTx, projectId: string, scope: Releas
       ? await tx.named('specs.releases.scope_known_specs')<{ id: string }>`
           select id from specs where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and id = any(${uuidArray(ids)}::uuid[])`
       : await tx.named('specs.releases.scope_known_features')<{ id: string }>`
-          select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and id = any(${uuidArray(ids)}::uuid[])`
+          select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and id = any(${uuidArray(ids)}::uuid[])`
   const known = new Set(rows.map((r) => r.id))
   return ids.filter((id) => !known.has(id))
 }

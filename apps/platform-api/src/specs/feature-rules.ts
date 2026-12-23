@@ -48,6 +48,7 @@ import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext
 import { ruleDecisions } from './open-points/behaviour-rows.ts'
 import { criterionWords } from './rule-change-rows.ts'
 import { certaintyOf, countsOf, keyOldEvidence, projectRuleCounts, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type Uncertain } from './rule-certainty.ts'
+import { retiredWith } from './retirement/store.ts'
 import { noteRuleIds } from './rule-ids.ts'
 import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { uuidArray } from './work-items/rules.ts'
@@ -412,6 +413,9 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
   const wording = await wordingsOf(tx, open)
   const specs = await ruleSpecs(tx, rows.flatMap((r) => [r.liveSpecId, r.retiredSpecId]).filter((id): id is string => id !== null))
   const byId = new Map(rows.map((r) => [r.id, r]))
+  // IMP-11: a rule ends with its feature
+  const end = await retiredWith(tx, documentId)
+  const endSpec = end?.specId ? ((await ruleSpecs(tx, [end.specId])).get(end.specId) ?? null) : null
   const view = (r: FeatureRuleRow): FeatureRuleView => {
     const mine = open.filter((l) => l.ruleId === r.id)
     const changes: FeatureRuleChange[] = mine.slice(0, FEATURE_RULE_LIMITS.changesPerSpec).map((l) => ({
@@ -425,7 +429,8 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
     }))
     // a spec opened again seconds ago: its rules are in work before its activity's job ran
     const opened = (specId: string | null) => specId !== null && mine.some((l) => l.specId === specId)
-    const retired = r.retiredAt !== null && !opened(r.retiredSpecId)
+    const endsNow = end !== null && r.goneAt === null
+    const retired = endsNow || (r.retiredAt !== null && !opened(r.retiredSpecId))
     const heir = r.replacedBy ? byId.get(r.replacedBy) : undefined
     return {
       id: r.id,
@@ -441,14 +446,16 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
       liveSince: opened(r.liveSpecId) ? null : (r.liveSince?.toISOString() ?? null),
       liveSpec: r.liveSpecId && !opened(r.liveSpecId) ? (specs.get(r.liveSpecId) ?? null) : null,
       changes: retired ? [] : changes,
-      retired: retired
-        ? {
-            at: r.retiredAt!.toISOString(),
-            reason: r.retiredReason,
-            spec: r.retiredSpecId ? (specs.get(r.retiredSpecId) ?? null) : null,
-            replacedBy: heir ? { id: heir.id, ref: heir.ref, text: heir.text } : null,
-          }
-        : null,
+      retired: endsNow
+        ? { at: end.at.toISOString(), reason: end.reason, spec: endSpec, replacedBy: null }
+        : retired
+          ? {
+              at: r.retiredAt!.toISOString(),
+              reason: r.retiredReason,
+              spec: r.retiredSpecId ? (specs.get(r.retiredSpecId) ?? null) : null,
+              replacedBy: heir ? { id: heir.id, ref: heir.ref, text: heir.text } : null,
+            }
+          : null,
     }
   }
   const all = rows.map(view)
@@ -459,7 +466,7 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
     projectId: doc.projectId,
     list: {
       documentId: doc.id,
-      items: [...inText, ...left, ...retired.slice(0, FEATURE_RULE_LIMITS.retiredListed)],
+      items: [...inText, ...left, ...retired.filter((r) => end === null || !r.inText).slice(0, FEATURE_RULE_LIMITS.retiredListed)],
       counts: { live: inText.filter((r) => r.state === 'live').length, changing: inText.filter((r) => r.state === 'changing').length + left.length, retired: retired.length },
       certainty: relied ? countsOf(relied) : null,
     },
@@ -551,7 +558,7 @@ async function rulesOfSpec(tx: OrgTx, specId: string, ruleIds: readonly string[]
     from feature_rules r
     join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null and d.kind = 'feature'
     join spec_feature_links l on l.org_id = r.org_id and l.document_id = r.document_id and l.spec_id = ${specId}
-    where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(ruleIds)}::uuid[]) and r.gone_at is null`
+    where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(ruleIds)}::uuid[]) and r.gone_at is null and d.retired_at is null`
   return new Map(rows.map((r) => [r.id, r]))
 }
 
@@ -670,7 +677,7 @@ export interface PromptRule {
 export async function rulesForDrafting(tx: OrgTx, specId: string, at: Date, max: number, opts: { certainty: boolean }): Promise<PromptRule[]> {
   const documents = await tx.named('specs.rule_changes.features')<{ id: string; title: string }>`
     select d.id, d.title from spec_feature_links l
-    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.kind = 'feature'
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
     where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by lower(d.title), d.id`
   const out: PromptRule[] = []
   for (const d of documents) {

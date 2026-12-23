@@ -165,7 +165,7 @@ export async function compareFeature(code: FeatureCode, trees: TwoTrees, evidenc
 const evidenceOf = (tx: OrgTx, projectId: string, repositoryId: string) => tx.named('specs.feature_rechecks.evidence')<Evidence>`
   select r.document_id as "documentId", x.state, x.path, x.now_path as "nowPath", coalesce(x.lines, '') as lines, x.changed_at as "changedAt"
   from requirement_source_code x join requirement_sources r on r.org_id = x.org_id and r.id = x.source_id and r.removed_at is null
-    join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null
+    join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
   where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.repository_id = ${repositoryId} and x.state in ('checked', 'changed', 'gone')`
 
 const group = <T>(rows: readonly T[], of: (row: T) => string): Map<string, T[]> => {

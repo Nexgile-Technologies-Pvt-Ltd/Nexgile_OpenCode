@@ -70,6 +70,7 @@ import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminde
 import { openPointsEnv } from './specs/open-points/routes.ts'
 import { openPointRemindersEnv, registerOpenPointsJob } from './specs/open-points/reminders.ts'
 import { closingRemindersEnv, registerClosingJob } from './specs/parity/closing/reminders.ts'
+import { registerRetirementJob, retirementJobEnv } from './specs/retirement/job.ts'
 import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
@@ -724,6 +725,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
     // RPL-9: the archives of closed systems, read once a year, and their data deleted at its end
     registerClosingJob(registry, () => closingRemindersEnv(deps))
+    // IMP-11: features whose end was approved, on their day, hourly
+    registerRetirementJob(registry, () => retirementJobEnv(deps))
     // SCP-7: the controls of a regulation that went back, every 15 minutes
     registerControlsJob(registry, () => followControlsEnv(deps))
     // RUL-3: the people for whom rules wait, after 5 and after 10 working days

@@ -49,7 +49,7 @@ interface FeatureDocument {
 async function readFeature(tx: OrgTx, projectId: string, documentId: string): Promise<FeatureDocument | null> {
   const rows = await tx.named('specs.agent_jobs.feature_document')<FeatureDocument>`
     select id, name, title, markdown, revision::float8 as revision, lock from spec_documents
-    where org_id = ${tx.orgId} and id = ${documentId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null`
+    where org_id = ${tx.orgId} and id = ${documentId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null`
   return rows[0] ?? null
 }
 

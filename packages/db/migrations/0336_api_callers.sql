@@ -1,4 +1,4 @@
--- 0335_api_callers: IMP-4, who calls an API that a contract of a project describes (apps/platform-api/src/specs/api-callers,
+-- 0336_api_callers: IMP-4, who calls an API that a contract of a project describes (apps/platform-api/src/specs/api-callers,
 -- docs/specs/api-callers.md).
 --
 -- spec_apis: an API of a project, known by the file name that its contracts have, in lower case: the contract of the next

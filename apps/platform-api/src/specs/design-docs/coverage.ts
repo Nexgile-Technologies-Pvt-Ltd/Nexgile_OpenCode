@@ -353,7 +353,7 @@ export async function readProject(tx: OrgTx, projectId: string, limit?: number, 
     from spec_document_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where l.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+    where l.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.code_release_id is not distinct from ${releaseId}::uuid
       and l.kind = 'code' and l.target_path is not null`
   const exportPaths = await tx.named('specs.design_docs.coverage.export_paths')<{ path: string; repositoryId: string | null }>`

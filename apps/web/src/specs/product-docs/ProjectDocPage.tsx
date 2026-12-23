@@ -29,6 +29,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { productPath } from '../paths'
 import { seesLess } from '../permissions'
 import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
+import { RetirementPanel } from '../retirement/RetirementPanel'
 import { specsProblem } from '../specs-errors'
 import './product-document.css'
 // every tab, button and bar of a document
@@ -80,7 +81,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
       try {
         // a system design document (the Design tab) and a skill (the Skills tab) are listed by their kind; the others are the default list
         const kind = TAB_KIND[tab]
-        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind ? { kind } : {} })
+        const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind === 'feature' ? { kind, retired: 'include' } : kind ? { kind } : {} })
         if (mine !== round.current) return
         const found = list.items.find(item => item.name === name)
         setDoc(found ? { status: 'ready', value: found } : { status: 'notFound' })
@@ -133,6 +134,10 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
           </div>
           {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}
           {ready.kind === 'feature' && !seesLess(project) && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
+          {/* IMP-11: its way out of the product */}
+          {ready.kind === 'feature' && session && !seesLess(project) && (
+            <RetirementPanel key={`retirement:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} me={session.user.id} retired={ready.retiredAt !== undefined} onMoved={() => void load(true)} />
+          )}
           {session && (
             <SpecDocumentEditor
               key={ready.id}

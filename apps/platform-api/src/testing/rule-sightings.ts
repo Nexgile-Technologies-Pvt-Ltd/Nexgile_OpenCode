@@ -64,6 +64,7 @@ export async function sightRules(tx: OrgTx, env: RuleTestsEnv & { now: () => num
     from test_executions e join test_runs t on t.org_id = e.org_id and t.id = e.run_id and t.system = 'old' and t.deleted_at is null
     join test_case_rules l on l.org_id = e.org_id and l.case_id = e.case_id and l.status = 'accepted'
     join feature_rules f on f.org_id = l.org_id and f.id = l.rule_id and f.gone_at is null and ${FITS(tx)}
+    join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.retired_at is null
     where ${changed} and e.result in ('pass', 'fail')`
   await tx.named('tests.sightings.gone')`
     delete from rule_sightings s using test_executions e

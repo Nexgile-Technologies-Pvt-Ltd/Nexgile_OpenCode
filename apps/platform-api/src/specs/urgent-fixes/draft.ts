@@ -173,7 +173,7 @@ async function readFeatures(tx: OrgTx, projectId: string, gitRepositoryId: strin
   const connection = project.repositories.find((r) => r.gitRepositoryId === gitRepositoryId)
   const rows = await tx.named('specs.urgent_fixes.features')<Omit<Feature, 'code'>>`
     select id as "documentId", coalesce(name, 'feature') as name, title, markdown, lock = 'approved' as approved from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null
     order by updated_at desc, id limit ${FEATURES_MAX}`
   const tidy = (p: string) => p.replace(/^\.?\/+/, '').replace(/\/+$/, '')
   return rows.map((r) => ({ ...r, code: new Set(project.links.filter((l) => l.documentId === r.documentId && l.repositoryId === connection?.id).map((l) => tidy(l.targetPath)).filter(Boolean)) }))

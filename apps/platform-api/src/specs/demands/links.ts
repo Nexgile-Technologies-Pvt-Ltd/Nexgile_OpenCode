@@ -46,7 +46,7 @@ const documentsOf = (tx: OrgTx, projectId: string, which: SqlFragment) => tx.fra
   select d.id, d.kind, d.markdown, coalesce(s.title, d.title) as title, s.slug as "specSlug", d.name
   from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
   where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = any(${`{${DEMAND_REQUIREMENT_KINDS.join(',')}}`}::text[])
-    and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) ${which}`
+    and d.deleted_at is null and d.retired_at is null and (d.spec_id is null or s.deleted_at is null) ${which}`
 
 const placeJson = (d: RequirementDocument, a: SourceAnchor): FoundRequirement => ({
   documentId: d.id,

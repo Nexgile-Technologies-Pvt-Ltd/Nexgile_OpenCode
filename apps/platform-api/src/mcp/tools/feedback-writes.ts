@@ -104,7 +104,7 @@ async function themeOf(tx: OrgTx, place: Place, key: string, field: string, opts
 async function featureNamed(tx: OrgTx, place: Place, name: string, field: string): Promise<{ id: string; name: string; title: string }> {
   const [f] = await tx.named('mcp.feedback_writes.feature')<{ id: string; name: string; title: string }>`
     select id, name, title from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${place.project.id} and kind = 'feature' and deleted_at is null and name = ${name}`
+    where org_id = ${tx.orgId} and project_id = ${place.project.id} and kind = 'feature' and deleted_at is null and retired_at is null and name = ${name}`
   if (!f) throw invalid(`${name} is not a feature of ${place.project.key}: list_spec_documents lists them by name.`, { field })
   return { id: f.id, name: f.name, title: [...f.title].slice(0, 200).join('') }
 }

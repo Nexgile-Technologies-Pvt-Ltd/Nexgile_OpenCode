@@ -73,7 +73,7 @@ async function matching(tx: OrgTx, projectId: string, readable: readonly string[
   if (patterns.length === 0) return null
   const all = { v: patterns }
   const docs = await tx.named('specs.places.agent_docs')<{ id: string }>`
-    select d.id from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null
+    select d.id from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
       and not exists (select 1 from jsonb_array_elements_text((${all}::jsonb) -> 'v') w(p) where not (d.title ilike w.p or d.name ilike w.p
         or exists (select 1 from feature_rules r where r.org_id = d.org_id and r.document_id = d.id and r.gone_at is null and (r.text ilike w.p or r.ref ilike w.p))))`
   const items = await tx.named('specs.places.agent_items')<{ id: string }>`

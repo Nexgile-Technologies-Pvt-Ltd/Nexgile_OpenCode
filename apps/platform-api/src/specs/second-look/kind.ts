@@ -105,7 +105,7 @@ export function secondLookKind(envOf: () => SecondLookEnv): AgentJobKind {
       await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.suggest', { projectId: input.projectId })
       const [doc] = await tx.named('specs.second_look.document')<{ id: string; revision: number }>`
         select id, revision::float8 as revision from spec_documents
-        where org_id = ${tx.orgId} and id = ${input.documentId} and project_id = ${input.projectId} and spec_id is null and kind = 'feature' and deleted_at is null`
+        where org_id = ${tx.orgId} and id = ${input.documentId} and project_id = ${input.projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null`
       if (!doc) throw invalidTarget('not_feature_document', 'documentId is not a feature document of this project.')
       const { repository, others } = input.secondLook
       return {

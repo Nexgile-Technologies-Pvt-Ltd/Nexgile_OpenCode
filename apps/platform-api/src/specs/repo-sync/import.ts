@@ -790,7 +790,7 @@ interface FeatureSourcesTarget {
 /** RUL-1: the project's features that the file names, each with the entries that are its. */
 async function featureDocuments(tx: OrgTx, projectId: string, file: FeatureSources): Promise<Array<{ document: SourcesDocument; name: string }>> {
   const rows = await tx.named('specs.repo_sync.sources.features')<{ id: string; name: string; markdown: string }>`
-    select id, name, markdown from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and name is not null order by id`
+    select id, name, markdown from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null and name is not null order by id`
   return rows.filter((r) => featureEntries(file, r.name) || confirmedEntries(file, r.name).length > 0).map((r) => ({ name: r.name, document: { id: r.id, kind: 'feature', markdown: r.markdown, locked: false } }))
 }
 

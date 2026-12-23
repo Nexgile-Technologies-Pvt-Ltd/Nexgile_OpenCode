@@ -127,6 +127,7 @@ import {
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   CLOSING_CHANGES,
+  RETIREMENT_CHANGES,
   PRODUCT_MERGE_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
@@ -1542,6 +1543,24 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, change: z.enum(CLOSING_CHANGES), points: Count.optional() }),
     description: 'What has to be done to close the old system of a parity plan was changed: points added, changed, deleted, proved or confirmed by a second person, work items made from them, a proposal of the agent, or a later date added, changed, deleted or ticked. The entry holds no name, no proof and nothing that was written.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'proved', points: 1 },
+  },
+  'specs.feature_retirement.changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(RETIREMENT_CHANGES) }),
+    description: 'The plan to retire a feature was made, changed, sent to its approver again, withdrawn, approved or refused, open work on the feature was decided about, or work items were made for what it leaves behind. The entry holds no reason, no note and no name.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'approved' },
+  },
+  'specs.feature_retirement.retired': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A feature was retired: on the day of its approved plan by the platform, or at once when its approver said yes on that day or later.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.feature_retirement.brought_back': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A retired feature was brought back. The entry does not hold the reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
   'specs.product_merge.changed': {
     targetType: 'product_merge',

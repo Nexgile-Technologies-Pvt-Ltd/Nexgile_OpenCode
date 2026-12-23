@@ -37,6 +37,7 @@ function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow
     skillKeptVersion: null,
     createdAt: at,
     updatedAt: at,
+    retiredAt: null,
     ...over,
   }
 }

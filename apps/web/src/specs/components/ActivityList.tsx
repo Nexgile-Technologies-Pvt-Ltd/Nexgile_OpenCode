@@ -82,6 +82,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.lost_program.session_started': 'specs.project.activity.lostProgramStarted',
   'specs.lost_program.session_ended': 'specs.project.activity.lostProgramEnded',
   'specs.lost_program.document_written': 'specs.project.activity.lostProgramDocument',
+  // IMP-11: retiring a feature
+  'specs.feature_retirement.changed': 'specs.project.activity.retirementChanged',
+  'specs.feature_retirement.retired': 'specs.project.activity.retirementRetired',
+  'specs.feature_retirement.brought_back': 'specs.project.activity.retirementBroughtBack',
   // RPL-9: closing the old system, on the plan's project and on the old system's
   'specs.closing.changed': 'specs.project.activity.closingChanged',
   'specs.closing.closed': 'specs.project.activity.closingClosed',

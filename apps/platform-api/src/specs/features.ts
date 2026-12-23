@@ -5,7 +5,8 @@
  * 0110), in New spec (`specs.specs.create`'s `features`) or later (PUT `/specs/:specId/features`), and a feature lists
  * the specs that change it with where each stands (GET `/documents/:documentId/changes`).
  *
- * - The features of a spec are live feature documents of the spec's project (404 otherwise), at most
+ * - The features of a spec are live feature documents of the spec's project (404 otherwise; one that is retired only
+ *   while the spec names it already), at most
  *   `MAX_FEATURES_PER_SPEC` (422 `limit_reached`, `features_per_spec`). PUT replaces them all under the spec's row lock,
  *   so two changes at once leave one of the two sets, never a mix.
  * - A link goes with its spec and its feature (foreign keys, on purge); while either is deleted it is not listed.
@@ -27,6 +28,7 @@ import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResou
 import { featureConnected } from './feature-connected.ts'
 import { featureTree, moveFeature } from './feature-tree.ts'
 import { forgetRuleChanges } from './feature-rules.ts'
+import { retiredFeatures } from './retirement/store.ts'
 import { getSpecRow, limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 const featureNotFound = () => new ApiError('not_found', 'A feature document was not found in this project.')
@@ -68,6 +70,7 @@ export async function setSpecFeatures(tx: OrgTx, ctx: SpecsContext, actor: Specs
     const found = await tx.named('specs.features.check')<{ id: string }>`
       select id from spec_documents
       where org_id = ${tx.orgId} and project_id = ${spec.projectId} and spec_id is null and kind = 'feature' and deleted_at is null
+        and (retired_at is null or exists (select 1 from spec_feature_links l where l.org_id = ${tx.orgId} and l.spec_id = ${spec.id} and l.document_id = spec_documents.id))
         and id = any(${`{${ids.join(',')}}`}::uuid[])`
     if (found.length !== ids.length) throw featureNotFound()
   }
@@ -242,7 +245,9 @@ export function featureHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
-        return { items: await featureTree(tx, params.projectId, actorOf(ctx).userId) }
+        const items = await featureTree(tx, params.projectId, actorOf(ctx).userId)
+        const retired = (await retiredFeatures(tx, params.projectId)).map((f) => ({ ...f, retiredAt: f.retiredAt.toISOString() }))
+        return { items, ...(retired.length > 0 ? { retired } : {}) }
       },
     },
 
