@@ -130,7 +130,7 @@ approved them (display names, never email addresses), the number of work items a
 findings (they do not stop the export) and a link back to the project. It never holds comments.
 
 **What an export publishes.** The documents' text, the workflow (phases and approval state), approvers' display names
-and work item keys go into the customer's repository on GitHub, where everyone with access to that repository can
+and work item keys go into the customer's repository on GitHub or GitLab, where everyone with access to that repository can
 read them, and stay in its history after the pull request is closed.
 
 ### Limits
@@ -152,6 +152,9 @@ read them, and stay in its history after the pull request is closed.
 | `not_found`, `base_branch_not_found` | The base branch does not exist | Pick another base branch |
 | `unavailable`, `github_rate_limited` or `github_unavailable` | GitHub is limiting calls or failing | Try again later; a short limit is waited out within the export |
 | `conflict`, `github_refused` | GitHub refused a call (for example branch protection) | The export's details name the call and GitHub's status |
+
+For a GitLab repository the export and the import answer `gitlab_refused`, `gitlab_unavailable`, `gitlab_rate_limited` and
+`gitlab_access_unavailable` ([Git hosts](../cloud/git-hosts.md#spec-export-as-a-merge-request)).
 
 An expired GitHub token is renewed once during the export without anyone noticing. A deploy during an export does not
 lose it: it carries on from the last step it finished, and opens exactly one pull request.
@@ -298,7 +301,7 @@ the text). **Download as Word or PDF** beside it makes a
 | "Export PR #12 open" | The last export opened or updated that pull request (with a link), which is not merged yet |
 | "Exporting…" or "Last export failed: <reason>" | An export runs, or the last one stopped (a changed repository is shown as the next line instead) |
 | "Repository changed 3 files since last sync: Import" | An import preview or a refused export found files someone changed in the repository; **Import** opens that preview |
-| "Removed from GitHub" | The repository is no longer reachable through the organisation's installation |
+| "Removed from GitHub", "Removed from the GitLab connection" | The repository is no longer reachable through the organisation's installation or connection |
 
 Beside it, **Export** (Editors, Admins and Owners) and **Import** (Admins and Owners) open the dialogs for this spec,
 and **Download spec** saves the zip. A document's toolbar has **Download**. A viewer sees the status and the

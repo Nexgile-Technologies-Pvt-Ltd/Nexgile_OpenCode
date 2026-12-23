@@ -11,6 +11,7 @@ import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/stor
 import { ConnectorRegistry } from '../connectors/connector.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
 import { SYNC_COPY_JOB, SYNC_INGEST_JOB, SYNC_LIST_JOB } from '../queue.ts'
+import type { SourceFilters } from '../sync-rules.ts'
 import { createSyncHandlers, startSync, type StepOutcome, type SyncDeps, type SyncOptions } from '../sync.ts'
 import { MemoryConnector, type Original } from './memory-connector.ts'
 
@@ -56,11 +57,13 @@ export async function clearSources(): Promise<void> {
 export const now = () => new Date(w.clock.now)
 
 /** A connected source as SRC-2 and SRC-3 will make one: a row whose kind is a connector's. */
-export async function connected(opts: { orgId?: string; projectId?: string | null; kind?: string; name?: string } = {}): Promise<string> {
+export async function connected(opts: { orgId?: string; projectId?: string | null; kind?: string; name?: string; topFolder?: string; filters?: SourceFilters; settings?: object; connectionId?: string } = {}): Promise<string> {
   const id = Bun.randomUUIDv7()
   const orgId = opts.orgId ?? A
   await w.t.admin`
-    insert into knowledge_sources (id, org_id, project_id, kind, name) values (${id}, ${orgId}, ${opts.projectId === undefined && orgId === A ? project : (opts.projectId ?? null)}, ${opts.kind ?? 'memory'}, ${opts.name ?? `Library ${++n}`})`
+    insert into knowledge_sources (id, org_id, project_id, kind, name, top_folder, filters, settings, connection_id)
+    values (${id}, ${orgId}, ${opts.projectId === undefined && orgId === A ? project : (opts.projectId ?? null)}, ${opts.kind ?? 'memory'}, ${opts.name ?? `Library ${++n}`},
+      ${opts.topFolder ?? null}, ${opts.filters ?? null}::jsonb, ${opts.settings ?? null}::jsonb, ${opts.connectionId ?? null})`
   return id
 }
 
@@ -178,3 +181,37 @@ export const everything = async (sourceId: string) =>
 
 /** Copying never waits for conversions. */
 export const MANY = { convertingMax: 10_000 } satisfies SyncOptions
+
+/** A database and a store whose work stops for good at the `at`th transaction, before it or just after it committed. */
+export function stopsAt(at: number, when: 'before' | 'after') {
+  let count = 0
+  let dead = false
+  const step = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (dead) throw new Error('this worker is gone')
+    const mine = ++count
+    if (mine === at && when === 'before') {
+      dead = true
+      throw new Error('this worker stopped')
+    }
+    const out = await work()
+    if (mine === at) {
+      dead = true
+      throw new Error('this worker stopped')
+    }
+    if (dead) throw new Error('this worker is gone')
+    return out
+  }
+  const db = new Proxy(w.t.db, {
+    get(target, key, self) {
+      if (key === 'withOrg') return (...args: Parameters<Db['withOrg']>) => step(() => target.withOrg(...args))
+      return Reflect.get(target, key, self)
+    },
+  }) as Db
+  const objects: SyncDeps['objects'] = {
+    beginServerUpload: (i) => w.deps.objects.beginServerUpload(i),
+    putServerPart: (...a) => w.deps.objects.putServerPart(...a),
+    abortServerUpload: (r) => w.deps.objects.abortServerUpload(r),
+    finishServerUpload: (...a) => step(() => w.deps.objects.finishServerUpload(...a)),
+  }
+  return { db, objects, stopped: () => dead }
+}

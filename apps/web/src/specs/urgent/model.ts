@@ -132,12 +132,12 @@ export interface OwnerChoice {
 }
 
 /** Who may owe the spec: the person themselves first, then the others by name. */
-export function ownerChoices(members: readonly SpecProjectMember[], me: string, words: { me: string; unnamed: string }): OwnerChoice[] {
+export function ownerChoices(members: readonly SpecProjectMember[], me: string | null, words: { me: string; unnamed: string }): OwnerChoice[] {
   const others = members
     .filter((m) => m.userId !== me && WRITERS.includes(m.role))
     .map((m) => ({ userId: m.userId, name: m.displayName ?? words.unnamed }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  return [{ userId: me, name: words.me }, ...others]
+  return me === null ? others : [{ userId: me, name: words.me }, ...others]
 }
 
 // ── failed calls ────────────────────────────────────────────────────────────

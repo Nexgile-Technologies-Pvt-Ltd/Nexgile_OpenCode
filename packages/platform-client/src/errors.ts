@@ -154,6 +154,9 @@ export const ERROR_CODES = {
   // SCP-1: the demands of a tender.
   /** A source or a demand that cannot be taken (`details.problem`, one of `DEMAND_SOURCE_PROBLEMS`): a file without text, one with too many demands, words that are not in it. */
   demands_refused: { status: 422, i18nKey: 'specs.demands.errors.refused' },
+  // REG-1: open points.
+  /** A point about the same passages is there already (`details.number` and `details.state`). */
+  open_point_exists: { status: 409, i18nKey: 'specs.openPoints.errors.exists' },
   // SCP-4: releases (a project frozen as one version).
   /** Another release of the project has this name (`details.name`). */
   release_name_taken: { status: 409, i18nKey: 'specs.releases.errors.nameTaken' },
@@ -266,6 +269,8 @@ export const ERROR_CODES = {
   phase_not_approved: { status: 409, i18nKey: 'specs.approvals.errors.phaseNotApproved' },
   /** Finish approval while the open approvals are fewer than `required` (`details.count`, `details.required`). */
   approvals_missing: { status: 409, i18nKey: 'specs.approvals.errors.approvalsMissing' },
+  /** SGN-2: the organisation has no guests now, or none from this mail domain: `details.reason` `off`, `sso`, `personal_space` or `domain`. */
+  guest_not_allowed: { status: 403, i18nKey: 'specs.guests.errors.notAllowed' },
   /**
    * RPL-2: the policy asks for a rehearsal in which every check held before the spec's last approval. `details.reason`:
    * `none` (no rehearsal), `failed` (a check of the latest one did not hold) or `no_checks` (the requirements name none).

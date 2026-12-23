@@ -255,6 +255,7 @@ describe('the story', () => {
       disconnected: false,
       version: 'v7',
       modifiedAt: '2026-12-01T08:30:00.000Z',
+      modifiedBy: null,
     })
     const folders = (await by(script, 'GET', `${org()}/spec-projects/${projectA}/knowledge-folders`)).body.folders as Array<{ name: string; fileCount: number }>
     expect(folders.filter((f) => ['Handbook', 'Odd', 'Even'].includes(f.name)).map((f) => [f.name, f.fileCount])).toEqual([['Handbook', 0], ['Even', 25], ['Odd', 25]])

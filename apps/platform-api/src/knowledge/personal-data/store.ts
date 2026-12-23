@@ -16,6 +16,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import { isKnowledgeImageType } from '../limits.ts'
+import { forgetCopies } from '../copies/compare-job.ts'
 import { forgetPages } from '../page-store.ts'
 import { enqueueIngest } from '../queue.ts'
 import { HIDEABLE_TYPES } from './file.ts'
@@ -84,6 +85,7 @@ export async function setPersonalData(tx: OrgTx, at: { fileId: string; version: 
  */
 export async function refuseVersion(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, at: { fileId: string; version: number }, found: readonly PersonalDataFinding[]): Promise<string | null> {
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${tx.orgId}`
+  await forgetCopies(tx, at.fileId)
   await forgetPages(tx, at)
   await tx.named('knowledge.personal_data.refused')`
     update knowledge_files set status = 'refused', refused_reason = ${`${PERSONAL_DATA_RULE}:0`}, failed_reason = null, updated_at = now()
@@ -127,20 +129,32 @@ export async function removeEarlierUndecided(tx: OrgTx, objects: Pick<ObjectsSer
 }
 
 /**
- * The words that requirements quote from a file whose values are hidden (TRC-1's `requirement_sources`), hidden as in
+ * The words that requirements (TRC-1) and open points (REG-1) quote from a file whose values are hidden, hidden as in
  * the file; what only a column's heading gives away stays, as nothing in the sentence says what it is.
  */
 export async function hideInQuotes(tx: OrgTx, fileId: string, choice: Pick<PersonalDataDecision, 'hide' | 'leaveOut'>, found: readonly PersonalDataFinding[]): Promise<number> {
   const out = new Set(choice.leaveOut)
   const kinds = found.filter((f) => choice.hide.includes(f.kind) || f.columns.some((c) => out.has(`${c.table}:${c.column}`))).map((f) => f.kind)
-  const rows = await tx.named('knowledge.personal_data.quotes')<{ id: string; quote: string }>`
-    select id, quote from requirement_sources where file_id = ${fileId} and org_id = ${tx.orgId} and quote is not null for update`
+  const hidden = (words: string) => {
+    const quote = Array.from(maskPersonalData(words, { kinds }).text).slice(0, REQUIREMENT_SOURCE_LIMITS.quoteChars).join('')
+    return quote === words ? null : { quote, sha256: createHash('sha256').update(quote).digest('hex') }
+  }
   let changed = 0
-  for (const r of rows) {
-    const quote = Array.from(maskPersonalData(r.quote, { kinds }).text).slice(0, REQUIREMENT_SOURCE_LIMITS.quoteChars).join('')
-    if (quote === r.quote) continue
-    await tx.named('knowledge.personal_data.quote')`
-      update requirement_sources set quote = ${quote}, quote_sha256 = ${createHash('sha256').update(quote).digest('hex')} where id = ${r.id} and org_id = ${tx.orgId}`
+  const sources = await tx.named('knowledge.personal_data.quotes')<{ id: string; quote: string }>`
+    select id, quote from requirement_sources where file_id = ${fileId} and org_id = ${tx.orgId} and quote is not null for update`
+  for (const r of sources) {
+    const to = hidden(r.quote)
+    if (!to) continue
+    await tx.named('knowledge.personal_data.quote')`update requirement_sources set quote = ${to.quote}, quote_sha256 = ${to.sha256} where id = ${r.id} and org_id = ${tx.orgId}`
+    changed++
+  }
+  // REG-1: what the sides of open points quote from it
+  const sides = await tx.named('knowledge.personal_data.side_quotes')<{ id: string; quote: string }>`
+    select id, quote from open_point_sides where file_id = ${fileId} and org_id = ${tx.orgId} and quote is not null for update`
+  for (const r of sides) {
+    const to = hidden(r.quote)
+    if (!to) continue
+    await tx.named('knowledge.personal_data.side_quote')`update open_point_sides set quote = ${to.quote}, quote_sha256 = ${to.sha256} where id = ${r.id} and org_id = ${tx.orgId}`
     changed++
   }
   return changed

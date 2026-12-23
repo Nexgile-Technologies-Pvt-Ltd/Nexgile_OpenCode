@@ -22,7 +22,7 @@
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), approvals (SGN-1), design-categories (DOC-3),
  *                                        test-accounts (#793), security-contacts (IMP-10), standards (DSI-2),
- *                                        urgent-fixes (IMP-5)
+ *                                        urgent-fixes (IMP-5), requests (SGN-5)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/s/<specSlug>/contract/<id>'   an API contract of a spec (DSI-1), by its document's id
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
@@ -57,12 +57,17 @@
  *   '<KEY>/files/<id>'                   a Word file or a PDF the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
+ *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
+ *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
+ *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
+ *   '<KEY>/requests'                     what the project needs from others, and others from it (SGN-5), `?side=…&show=…`
+ *   '<KEY>/requests/<id>'                a request between two projects, as this one sees it (SGN-5)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -73,7 +78,7 @@ import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTE
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -151,13 +156,21 @@ export type SpecsRoute =
   | { page: 'documentFile'; key: string; fileId: string }
   | { page: 'securityFindings'; key: string }
   | { page: 'securityFinding'; key: string; findingId: string }
+  /** REG-1: the project's open points, and one of them by its number. */
+  | { page: 'openPoints'; key: string }
+  | { page: 'openPoint'; key: string; number: number }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
   | { page: 'releases'; key: string }
   | { page: 'release'; key: string; releaseId: string; documentId: string | null }
   | { page: 'releaseCompare'; key: string; releaseId: string }
+  /** RPL-1.2: the parity plans of the project. */
+  | { page: 'parity'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
+  /** SGN-5: the project's requests to and from others, and one by its id. */
+  | { page: 'projectRequests'; key: string }
+  | { page: 'projectRequest'; key: string; requestId: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -301,6 +314,12 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'securityFindings', key }
     return fourth === undefined && UUID.test(third) ? { page: 'securityFinding', key, findingId: third.toLowerCase() } : NOT_FOUND
   }
+  if (second === 'open-points') {
+    if (third === undefined) return { page: 'openPoints', key }
+    const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
+    return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
+  }
+  if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
     if (!UUID.test(third)) return NOT_FOUND
@@ -308,6 +327,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth === undefined) return { page: 'release', key, releaseId, documentId: null }
     if (fourth === 'compare') return { page: 'releaseCompare', key, releaseId }
     return UUID.test(fourth) ? { page: 'release', key, releaseId, documentId: fourth.toLowerCase() } : NOT_FOUND
+  }
+  if (second === 'requests') {
+    if (third === undefined) return { page: 'projectRequests', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'projectRequest', key, requestId: third.toLowerCase() } : NOT_FOUND
   }
   if (second === 'urgent-fixes') {
     if (third === undefined) return { page: 'urgentFixes', key }
@@ -395,6 +418,11 @@ export function newProjectPath(orgSlug: string): string {
 
 export function projectPath(orgSlug: string, key: string): string {
   return `${specsHomePath(orgSlug)}/${enc(key)}`
+}
+
+/** The organisation's connections to SharePoint, Confluence and Jira (SRC-2), a page of its settings. */
+export function connectionsPath(orgSlug: string): string {
+  return `/o/${enc(orgSlug)}/settings/connections`
 }
 
 export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsTab): string {
@@ -522,6 +550,21 @@ export function securityFindingPath(orgSlug: string, key: string, findingId: str
   return `${securityFindingsPath(orgSlug, key)}/${enc(findingId)}`
 }
 
+/** The project's open points (REG-1); `search` is the filters' (`?state=decided`). */
+export function openPointsPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/open-points${search}`
+}
+
+/** One open point: the same address as the emails, the agent and the search give. */
+export function openPointPath(orgSlug: string, key: string, number: number): string {
+  return `${openPointsPath(orgSlug, key)}/OP-${number}`
+}
+
+/** The project's parity plans (RPL-1.2). */
+export function parityPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/parity`
+}
+
 /** The project's releases and baselines (SCP-4). */
 export function releasesPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/releases`
@@ -550,6 +593,21 @@ export function releaseComparePath(orgSlug: string, key: string, releaseId: stri
 
 /** Whether `value` can be a security finding's id (a UUID). */
 export function isSecurityFindingId(value: string): boolean {
+  return UUID.test(value)
+}
+
+/** SGN-5: what the project needs from others and others from it, with the list's view when given (`?side=received`, `requests/model.ts`). */
+export function projectRequestsPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/requests${search}`
+}
+
+/** SGN-5: a request between two projects as the project `key` sees it, by its id: the address the emails use too. */
+export function projectRequestPath(orgSlug: string, key: string, requestId: string): string {
+  return `${projectRequestsPath(orgSlug, key)}/${enc(requestId)}`
+}
+
+/** Whether `value` can be a request's id (a UUID). */
+export function isProjectRequestId(value: string): boolean {
   return UUID.test(value)
 }
 

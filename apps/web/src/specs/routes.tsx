@@ -29,6 +29,8 @@ import KnowledgePage from './knowledge/KnowledgePage'
 import LibrarySkillPage from './skills-library/LibrarySkillPage'
 import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
 import StandardsPage from './standards/StandardsPage'
+import OpenPointPage from './open-points/OpenPointPage'
+import OpenPointsPage from './open-points/OpenPointsPage'
 import ReleaseComparePage from './releases/ReleaseComparePage'
 import ReleasePage from './releases/ReleasePage'
 import ReleasesPage from './releases/ReleasesPage'
@@ -57,12 +59,15 @@ import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
 import DocumentFilePage from './doc-files/DocumentFilePage'
 import SecurityFindingPage from './security/SecurityFindingPage'
 import SecurityFindingsPage from './security/SecurityFindingsPage'
+import RequestPage from './requests/RequestPage'
+import RequestsPage from './requests/RequestsPage'
 import UrgentFixesPage from './urgent/UrgentFixesPage'
 import UrgentFixPage from './urgent/UrgentFixPage'
 import MyWorkPage from './views/MyWorkPage'
 import WorkItemsPage from './views/WorkItemsPage'
 
 // (with the catalogue of quality targets, which no other page of the area needs at once)
+const ParityPage = lazy(() => import('./parity/ParityPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
@@ -174,12 +179,22 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SecurityFindingsPage key={`${route.key}/security`} projectKey={route.key} />
     case 'securityFinding':
       return <SecurityFindingPage key={`${route.key}/security/${route.findingId}`} projectKey={route.key} findingId={route.findingId} />
+    case 'openPoints':
+      return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
+    case 'openPoint':
+      return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
+    case 'parity':
+      return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
     case 'releases':
       return <ReleasesPage key={`${route.key}/releases`} projectKey={route.key} />
     case 'release':
       return <ReleasePage key={`${route.key}/releases/${route.releaseId}`} projectKey={route.key} releaseId={route.releaseId} documentId={route.documentId} />
     case 'releaseCompare':
       return <ReleaseComparePage key={`${route.key}/releases/${route.releaseId}/compare`} projectKey={route.key} releaseId={route.releaseId} />
+    case 'projectRequests':
+      return <RequestsPage key={`${route.key}/requests`} projectKey={route.key} />
+    case 'projectRequest':
+      return <RequestPage key={`${route.key}/requests/${route.requestId}`} projectKey={route.key} requestId={route.requestId} />
     case 'urgentFixes':
       return <UrgentFixesPage key={`${route.key}/urgent-fixes`} projectKey={route.key} />
     case 'urgentFix':

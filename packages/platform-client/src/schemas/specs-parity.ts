@@ -15,10 +15,18 @@
  * PUT    /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/items/:itemId/proof  specs.parity.prove specs.document.edit
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/decisions        specs.parity.decide    specs.document.edit
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/second           specs.parity.second    specs.document.read (and the second person)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/proposals        specs.parity.proposals specs.document.edit
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/undo             specs.parity.undo      specs.document.edit
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/export.csv       specs.parity.export    specs.document.read
  *
  * The plan belongs to the project of the new side. Someone who may not read the old project's documents sees the names
  * and states of its features, and none of the words of its rules (`text: null`), and changes nothing in the plan.
+ *
+ * RPL-1.2: the agent looks at the features of the old side folder by folder and proposes for each the features of the
+ * new side that do the same, with the rules it compared (`ParityProposal`, `ParityCompared`), or that it found none. A
+ * proposal pairs and decides nothing: a person accepts it, 100 at once, with or without the decisions it suggests for
+ * the rules (same: kept, different: changed), or refuses it. What a request changed can be undone while nobody changed
+ * the same items since (`batchId`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -37,6 +45,10 @@ export const PARITY_LIMITS = {
   reasonChars: 2_000,
   /** Entries of an item's history listed, newest first. */
   historyListed: 100,
+  /** The agent's sentence for a feature or for a rule that differs. */
+  noteChars: 500,
+  /** The rules of the proposed features that the agent compared with nothing, as an item's detail lists them. */
+  onlyNewListed: 200,
 } as const
 
 export const PARITY_LEVELS = ['feature', 'rule'] as const
@@ -55,11 +67,20 @@ export type ParityLookAgain = (typeof PARITY_LOOK_AGAIN)[number]
 /** Why a feature or rule is no longer on its side: deleted, moved out of the folder, or its line left its document. */
 export const PARITY_GONE = ['deleted', 'moved', 'left'] as const
 export type ParityGone = (typeof PARITY_GONE)[number]
-/** What the list can be narrowed to besides a state. */
-export const PARITY_SHOWS = [...PARITY_STATES, 'look_again', 'waiting', 'late', 'gone', 'proved', 'not_proved'] as const
+/**
+ * What the list can be narrowed to besides a state. Of the agent's proposals: `proposed` waits for a person and names a
+ * partner, `no_partner` found none, `not_looked_at` is what nobody and no agent looked at yet, and `different` has a rule
+ * that the agent found different (a rule: is one).
+ */
+export const PARITY_SHOWS = [...PARITY_STATES, 'look_again', 'waiting', 'late', 'gone', 'proved', 'not_proved', 'proposed', 'no_partner', 'not_looked_at', 'different'] as const
 export type ParityShow = (typeof PARITY_SHOWS)[number]
-export const PARITY_EVENTS = ['paired', 'decided', 'drop_asked', 'drop_agreed', 'drop_refused', 'reopened', 'look_again', 'holds_again', 'proof'] as const
+export const PARITY_EVENTS = ['paired', 'decided', 'drop_asked', 'drop_agreed', 'drop_refused', 'reopened', 'look_again', 'holds_again', 'proof', 'undone'] as const
 export type ParityEventKind = (typeof PARITY_EVENTS)[number]
+export const PARITY_PROPOSAL_STATES = ['waiting', 'accepted', 'rejected'] as const
+export type ParityProposalState = (typeof PARITY_PROPOSAL_STATES)[number]
+/** What the agent found when it compared a rule by meaning. A number that differs is never `same`. */
+export const PARITY_RESULTS = ['same', 'different', 'only_old'] as const
+export type ParityResult = (typeof PARITY_RESULTS)[number]
 
 const NO_CONTROLS = /^[^\p{Cc}\u2028\u2029]*$/u
 const Name = z.string().trim().min(1).max(PARITY_LIMITS.nameChars).regex(NO_CONTROLS, { message: 'must not contain control characters' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
@@ -114,6 +135,21 @@ export const ParityCounts = z.strictObject({
 })
 export type ParityCounts = z.infer<typeof ParityCounts>
 
+/** How far the agent came with the features of the old side. */
+export const ParityLook = z.strictObject({
+  /** Features that still are on the old side and that the agent looked at, or a person paired or decided on. */
+  looked: Count,
+  /** The others: what the next run looks at. */
+  left: Count,
+  /** Proposals with a partner that wait for a person. */
+  proposed: Count,
+  /** Features the agent found no partner for, which wait for a person. */
+  noPartner: Count,
+  /** The folder the next run begins with: a feature with others below it; its title is null for the features without one. */
+  next: z.strictObject({ id: Id.nullable(), title: z.string().max(300).nullable() }).nullable(),
+})
+export type ParityLook = z.infer<typeof ParityLook>
+
 export const ParityPlan = z.strictObject({
   id: Id,
   name: z.string().max(PARITY_LIMITS.nameChars),
@@ -121,6 +157,7 @@ export const ParityPlan = z.strictObject({
   new: ParitySide,
   features: ParityCounts,
   rules: ParityCounts,
+  agent: ParityLook,
   /** True when the sides have more than `itemsPerPlan` features and rules: the rest is not in the plan. */
   full: z.boolean(),
   /** Whether the person may pair and decide: they edit this project's documents and read the old one's. */
@@ -185,6 +222,34 @@ export const ParityProof = z.strictObject({
 })
 export type ParityProof = z.infer<typeof ParityProof>
 
+/** What the agent proposed for a feature. */
+export const ParityProposal = z.strictObject({
+  state: z.enum(PARITY_PROPOSAL_STATES),
+  /** The features of the new side it found; none: it found no partner. */
+  with: z.array(ParityEntity).max(PARITY_LIMITS.pairsPerItem),
+  /** Its sentence; null for someone who may not read the old project's documents, which it may quote. */
+  note: z.string().max(PARITY_LIMITS.noteChars).nullable(),
+  /** The rules it compared: those of the feature (`onlyOld`: in none of the proposed features), and those of the proposed features that it compared with none of them. */
+  rules: z.strictObject({ same: Count, different: Count, onlyOld: Count, onlyNew: Count }),
+  /** The words of a rule it compared changed since, or one is gone. */
+  outOfDate: z.boolean(),
+  /** For whom the agent worked. */
+  by: Person.nullable(),
+  at: Timestamp,
+})
+export type ParityProposal = z.infer<typeof ParityProposal>
+
+/** What the agent found for a rule. */
+export const ParityCompared = z.strictObject({
+  result: z.enum(PARITY_RESULTS),
+  /** The rules of the new side it was compared with. */
+  with: z.array(ParityEntity).max(PARITY_LIMITS.pairsPerItem),
+  /** What differs, in one sentence; null for someone who may not read the old project's documents. */
+  note: z.string().max(PARITY_LIMITS.noteChars).nullable(),
+  outOfDate: z.boolean(),
+})
+export type ParityCompared = z.infer<typeof ParityCompared>
+
 export const ParityItem = z.strictObject({
   id: Id,
   level: z.enum(PARITY_LEVELS),
@@ -212,6 +277,12 @@ export const ParityItem = z.strictObject({
   late: z.boolean(),
   /** A feature: its rules by state; null for a rule. */
   rules: ParityCounts.nullable(),
+  /** A feature: what the agent proposed; null: it did not look at it, or the pairs are other ones since. */
+  proposal: ParityProposal.nullable(),
+  /** A rule: what the agent found; null like `proposal`. */
+  compared: ParityCompared.nullable(),
+  /** A rule: the numbers of both wordings (its pairs, else what the agent compared it with), when they are not the same. */
+  numbers: z.strictObject({ old: z.array(z.string().max(60)).max(20), new: z.array(z.string().max(60)).max(20) }).nullable(),
   /** Whether the person may agree to this drop, or refuse it. */
   mayAgree: z.boolean(),
   version: z.number().int().min(1),
@@ -238,12 +309,18 @@ export const ParityEvent = z.strictObject({
   second: Person.nullable(),
   /** `paired`: the names it was paired with. */
   names: z.array(Title).max(PARITY_LIMITS.pairsPerItem),
+  /** `paired`: as the agent proposed it; `decided`: as the comparison of the agent suggested. */
+  fromAgent: z.boolean(),
   /** `decided` and `drop_asked` of a rule: the words it was decided on (null for someone who may not read that side). */
   oldText: Words.nullable(),
   newTexts: z.array(z.strictObject({ ref: z.string().max(80).nullable(), text: Words })).max(PARITY_LIMITS.pairsPerItem),
 })
 export type ParityEvent = z.infer<typeof ParityEvent>
-export const ParityItemDetail = ParityItem.extend({ history: z.array(ParityEvent).max(PARITY_LIMITS.historyListed) })
+export const ParityItemDetail = ParityItem.extend({
+  /** A feature with a proposal: the rules of the proposed features that the agent compared with none of its own. */
+  onlyNew: z.array(ParityEntity).max(PARITY_LIMITS.onlyNewListed),
+  history: z.array(ParityEvent).max(PARITY_LIMITS.historyListed),
+})
 export type ParityItemDetail = z.infer<typeof ParityItemDetail>
 
 const Side = z.strictObject({
@@ -304,7 +381,28 @@ export const ProveParityItemBody = z
   .refine((b) => b.testCaseId !== null || (!b.oldExecutionId && !b.newExecutionId), { path: ['testCaseId'], message: 'is needed for a result' })
 export type ProveParityItemBody = z.infer<typeof ProveParityItemBody>
 
-export const ParityChanged = z.strictObject({ plan: ParityPlan, items: z.array(ParityItem).max(PARITY_LIMITS.itemsPerDecision) })
+/**
+ * A person's answer to the agent's proposals of these feature items. `accept` pairs the features and the rules that were
+ * compared, and with `decide` also decides on the rules nobody decided on: what is the same is kept, what differs is
+ * changed (with the agent's sentence as the reason), and so is the feature when none of its rules is left open. It may be
+ * sent again with `decide` for proposals accepted before. `reject` leaves the features as they are. `look_again` takes the
+ * proposals away, so that the next run looks at the features again.
+ */
+export const AnswerParityProposalsBody = z
+  .strictObject({ items: ItemRefs, answer: z.enum(['accept', 'reject', 'look_again']), decide: z.boolean().optional() })
+  .refine((b) => !b.decide || b.answer === 'accept', { path: ['decide'], message: 'goes with accepting only' })
+export type AnswerParityProposalsBody = z.infer<typeof AnswerParityProposalsBody>
+
+/** Takes back what one request changed (`batchId` of its answer). */
+export const UndoParityBody = z.strictObject({ batchId: Id })
+export type UndoParityBody = z.infer<typeof UndoParityBody>
+
+export const ParityChanged = z.strictObject({
+  plan: ParityPlan,
+  items: z.array(ParityItem).max(PARITY_LIMITS.itemsPerDecision),
+  /** What `specs.parity.undo` takes back; null when nothing changed, or when it cannot be undone (a second person's answer, a proof, a refused proposal). */
+  batchId: Id.nullable(),
+})
 export type ParityChanged = z.infer<typeof ParityChanged>
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
@@ -327,5 +425,7 @@ export const SPECS_PARITY_ROUTES = {
   'specs.parity.prove': defineRoute({ id: 'specs.parity.prove', method: 'PUT', path: `${ITEM}/proof`, params: ItemParams, body: ProveParityItemBody, response: ParityChanged, ...session }),
   'specs.parity.decide': defineRoute({ id: 'specs.parity.decide', method: 'POST', path: `${PLAN}/decisions`, params: PlanParams, body: DecideParityBody, response: ParityChanged, ...session }),
   'specs.parity.second': defineRoute({ id: 'specs.parity.second', method: 'POST', path: `${PLAN}/second`, params: PlanParams, body: SecondParityBody, response: ParityChanged, ...session }),
+  'specs.parity.proposals': defineRoute({ id: 'specs.parity.proposals', method: 'POST', path: `${PLAN}/proposals`, params: PlanParams, body: AnswerParityProposalsBody, response: ParityChanged, ...session }),
+  'specs.parity.undo': defineRoute({ id: 'specs.parity.undo', method: 'POST', path: `${PLAN}/undo`, params: PlanParams, body: UndoParityBody, response: ParityChanged, ...session }),
   'specs.parity.export': defineRoute({ id: 'specs.parity.export', method: 'GET', path: `${PLAN}/export.csv`, params: PlanParams, response: { kind: 'stream', contentTypes: ['text/csv'] }, ...session }),
 } as const

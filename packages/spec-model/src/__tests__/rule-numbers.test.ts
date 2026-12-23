@@ -1,0 +1,79 @@
+/** RPL-1: the numbers of a rule, and whether two rules have the same ones. */
+import { describe, expect, test } from 'bun:test';
+import { numbersThatDiffer, ruleNumbers } from '../rule-numbers.ts';
+
+const keys = (text: string) => ruleNumbers(text).map((n) => n.key);
+
+describe('ruleNumbers', () => {
+  test('thousands and decimals as they are written in English and German', () => {
+    expect(['1,000', '1.000', '1 000', '1\u00a0000', '1000'].map(keys)).toEqual(Array(5).fill(['1000']));
+    expect(['1.5', '1,5', '1.50'].map(keys)).toEqual(Array(3).fill(['1.5']));
+    expect(['1.234.567,89 €', '1,234,567.89 euros', '€1234567.89'].map(keys)).toEqual(Array(3).fill(['1234567.89 EUR']));
+    expect(keys('0.100 mm')).toEqual(['0.1']);
+  });
+
+  test('a time, a size, a percentage and money with their unit; any other word is none', () => {
+    expect(keys('for 30 minutes, 7 days, 2 years, 10 MB, 19 %, 3 pieces')).toEqual(['1800 s', '604800 s', '24 months', '10240 KB', '19 %', '3']);
+    expect(keys('$50 and 50 € and 50 CHF')).toEqual(['50 USD', '50 EUR', '50 CHF']);
+  });
+
+  test('dates are one number; ids, standards, and names with a digit are none', () => {
+    expect(['2026-01-31', '31.01.2026', '31. Januar 2026', 'January 31, 2026', '31 January 2026'].map(keys)).toEqual(Array(5).fill(['2026-1-31 date']));
+    expect(keys('REQ-CART-003 follows ISO 8601 and RFC 9110 in the 3D view of COVID-19')).toEqual([]);
+    expect(keys('version 2.0, HTTP 404')).toEqual(['2', '404']);
+  });
+
+  test('each number once, and nothing from a text without any', () => {
+    expect(ruleNumbers('5 of 5, at most five')).toEqual([{ written: '5', key: '5' }]);
+    expect([ruleNumbers(''), ruleNumbers('No number at all.')]).toEqual([[], []]);
+    expect(ruleNumbers(`${'9'.repeat(400)} pieces`)).toEqual([]);
+  });
+});
+
+describe('numbersThatDiffer', () => {
+  const same: Array<[string, string | string[]]> = [
+    ['at most five pieces', 'at most 5 items'],
+    ['höchstens fünf Stück', 'at most 5 pieces'],
+    ['lock for 30 minutes', 'lock for 1800 seconds'],
+    ['a 30-minute lock', 'a lock of 30 min'],
+    ['after 24 hours', 'after one day'],
+    ['12 months', '1 year'],
+    ['1,5 Stunden', '90 minutes'],
+    ['at 8:00', 'at 08:00'],
+    ['10 % off', 'ten percent off'],
+    ['REQ-CART-003: retry once', 'retry 1 time'],
+    ['5-7 days', '5 to 7 days'],
+    ['one coupon per order', 'a coupon for each order'],
+    ['on 2026-01-31', 'on 31 January 2026'],
+    // the numbers of one rule may be spread over the ones that stand for it
+    ['2 of 3', ['2 there', '3 here']],
+    // a word that is more of a phrase, with no number in its place
+    ['The button cannot be pressed twice', 'The button works only for the first press'],
+    ['No two accounts have the same address', 'An address belongs to an account'],
+    ['', ''],
+  ];
+  for (const [old, now] of same) test(`"${old}" and "${[now].flat().join(' | ')}" have the same`, () => expect(numbersThatDiffer(old, [now].flat())).toBeNull());
+
+  const differ: Array<[string, string | string[], { old: string[]; new: string[] }]> = [
+    ['at most 5 pieces of an article', 'at most 7 pieces of one article', { old: ['5'], new: ['7'] }],
+    ['höchstens fünf Stück', 'höchstens 7 Stück', { old: ['fünf'], new: ['7'] }],
+    ['lock for 30 minutes', 'lock for 30 days', { old: ['30 minutes'], new: ['30 days'] }],
+    ['a fee of $50', 'a fee of 50 €', { old: ['$50'], new: ['50 €'] }],
+    ['VAT 19%', 'VAT 20 percent', { old: ['19%'], new: ['20 percent'] }],
+    // the other side says no number: a limit that is gone, or a new one
+    ['retry 3 times', 'retry', { old: ['3'], new: [] }],
+    ['retry', ['retry 3 times', 'wait 5 seconds'], { old: [], new: ['3', '5 seconds'] }],
+    ['after the third attempt', 'after the 5 attempts', { old: ['third'], new: ['5'] }],
+    ['on 31.01.2026', 'on 2026-02-01', { old: ['31.01.2026'], new: ['2026-02-01'] }],
+    ['between 5 and 10', 'between 5 and 12', { old: ['10'], new: ['12'] }],
+  ];
+  for (const [old, now, numbers] of differ) test(`"${old}" and "${[now].flat().join(' | ')}" differ`, () => expect(numbersThatDiffer(old, [now].flat())).toEqual(numbers));
+
+  test('a rule with nothing for it now has lost its numbers', () => expect(numbersThatDiffer('at most 5', [])).toEqual({ old: ['5'], new: [] }));
+
+  test('a long text without spaces takes no time', () => {
+    const before = performance.now();
+    for (const text of ['x'.repeat(200_000), '1'.repeat(200_000), '1,'.repeat(100_000), '1 000 '.repeat(30_000), 'a1-'.repeat(60_000), ' '.repeat(200_000), 'REQ-'.repeat(50_000)]) ruleNumbers(text);
+    expect(performance.now() - before).toBeLessThan(2000);
+  });
+});

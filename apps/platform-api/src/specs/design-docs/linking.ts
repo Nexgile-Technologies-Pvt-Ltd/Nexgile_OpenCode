@@ -5,7 +5,8 @@
  * - the MCP tool `list_linked_documents` (mcp/tools/list-linked-documents.ts), which then keeps the documents the person may
  *   read and names, per document, the links that matched and the paths they cover;
  * - the short cut of a code push trigger with `linkedFilesOnly` (automations/triggers/code-push.ts): a push whose
- *   changed files no document links ends skipped `no_linked_documents` before its action starts.
+ *   changed files no document links, and no rule's evidence lies in (RUL-1.2), ends skipped `no_linked_documents`
+ *   before its action starts.
  *
  * A link matches a path when its target is the path (`file`) or a folder above it (`folder`: `src/api` covers
  * `src/api/limits.ts` and `src/api/v2/rate.ts`, never `src/apiary.ts`). Only `code` links with a target count: not
@@ -18,6 +19,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { DocumentLinkStatus } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { anyEvidenceTouched } from '../rule-evidence/touched.ts'
 import { linkRepositorySql } from './link-repository.ts'
 
 /**
@@ -151,7 +153,8 @@ export async function documentsLinkingInto(tx: OrgTx, o: { projectId: string; ki
   return rows[0]?.documents ?? 0
 }
 
-/** Whether any live document of the project links one of `paths` (the short cut of `linkedFilesOnly`). */
+/** Whether any live document of the project links one of `paths` or has a rule that rests on one (RUL-1.2): the short cut of `linkedFilesOnly`. */
 export async function anyDocumentLinks(tx: OrgTx, o: { projectId: string; repositoryId: string | null; paths: readonly string[] }): Promise<boolean> {
-  return (await linksCovering(tx, o)).length > 0
+  if ((await linksCovering(tx, o)).length > 0) return true
+  return anyEvidenceTouched(tx, { ...o, paths: o.paths.map((p) => normaliseRepoPath(p)).filter((p): p is string => p !== null) })
 }

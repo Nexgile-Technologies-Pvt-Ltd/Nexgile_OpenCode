@@ -20,6 +20,8 @@ export const ROLE_ACTION_NAMES = [
   'member.invite',
   'member.remove',
   'member.role.update',
+  // SGN-2: every guest of the organisation, and its rules for them (owners and admins); inviting one is `specs.members.manage` of the project.
+  'guest.manage',
   'repo.list',
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).

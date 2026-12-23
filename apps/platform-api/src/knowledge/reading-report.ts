@@ -19,8 +19,8 @@ import {
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { PICTURE_KEY, PICTURES_MAX, UNREAD_PICTURES, pictureWords, type FilePicture } from './convert/pictures.ts'
 
-/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). 12: the pictures are kept with the version, so that they can be described (DRD-8). 13: the scanned pages of a PDF, and image files with text (DRD-5). 14: a Confluence page's links to other pages, and the names of its drawings (SRC-4). 15: the numbers Word works out for headings and lists (SCP-1). */
-export const KNOWLEDGE_CONVERTER_VERSION = 15
+/** 1: the first converter with a reading report (DRD-1). 2: Word tables and struck-through text (DRD-2.1). 3: a Word file's open changes, comments and page headers (DRD-2.2). 4: our own Excel reader (DRD-3.1). 5: a workbook's hidden parts, notes and number formats (DRD-3.2). 6: our own reader of web pages and Confluence pages (DRD-4). 7: the encoding of text files, and CSV files as tables (DRD-10). 8: our own PowerPoint reader (DRD-7). 9: formulas, simple fields, ruby and the text of every shape in Word files (DRD-2). 10: a workbook's formulas, named ranges and rules for what may be entered (DRD-6). 11: the arrows of drawings, what is drawn on a sheet, and a mark for each picture (DRD-8). 12: the pictures are kept with the version, so that they can be described (DRD-8). 13: the scanned pages of a PDF, and image files with text (DRD-5). 14: a Confluence page's links to other pages, and the names of its drawings (SRC-4). 15: the numbers Word works out for headings and lists (SCP-1). 16: long PDF, Word and text files part by part, and a note about pages that cannot be read (DRD-12). */
+export const KNOWLEDGE_CONVERTER_VERSION = 16
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -44,11 +44,10 @@ export function contentCharacters(markdown: string, contentType: string): number
   return (own ? markdown.replace(own, '') : markdown).replace(UNREAD_PICTURES, '').match(/[\p{L}\p{N}]/gu)?.length ?? 0
 }
 
-/** The report of a converted file; `pages` is a PDF's number of pages. */
-export function readingReport(input: { markdown: string; contentType: string; pages?: number | undefined }): KnowledgeReadingNote[] {
-  const characters = contentCharacters(input.markdown, input.contentType)
+/** The report of a file with this many `contentCharacters`; `pages` is a PDF's number of pages. */
+export function readingReport({ characters, pages }: { characters: number; pages?: number | undefined }): KnowledgeReadingNote[] {
   if (characters === 0) return [{ code: 'no_text', count: 1, places: [] }]
-  if (input.pages && characters < input.pages * KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE) return [{ code: 'little_text', count: 1, places: [] }]
+  if (pages && characters < pages * KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE) return [{ code: 'little_text', count: 1, places: [] }]
   return []
 }
 
@@ -108,6 +107,7 @@ export function parseConverterVersion(value: unknown): number | null {
 /** What each note says to an agent, in plain words: what it must not assume about the file. */
 const NOTE_WORDS: Readonly<Record<KnowledgeReadingNoteCode, string>> = {
   no_text: 'No text was found in this file. It may be a scan. Do not guess what it says: tell the person that you could not read it.',
+  pages_left_out: 'These pages or parts of the file are missing here: they could not be read, or the file is longer than what is kept of one. Do not say that something is not in the file, and do not guess what they say: name them.',
   struck_text: 'Words written ~~like this~~ (removed) are struck through in the file: they no longer hold. Do not use them as if they did.',
   open_changes: 'This file has tracked changes that nobody accepted or rejected yet: the old words are marked [deleted: …], the new ones [inserted: …]. Neither is decided: say so, and ask which one holds.',
   comments: "Comments stand beside what they are about, as [Comment 1: …], as Note on C7: … under a workbook's table, or after the slide they are on. They are remarks about the text, not rules of it.",

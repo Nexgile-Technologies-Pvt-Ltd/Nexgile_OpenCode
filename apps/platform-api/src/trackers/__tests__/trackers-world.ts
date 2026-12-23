@@ -1,0 +1,224 @@
+/**
+ * JSY-1.1 (#1087): what the integration tests of the trackers share: two organisations, a private Specs project, the two
+ * made-up Jiras (`test/fakes/fake-jira.ts`) behind a made-up network, a connection to each, and a worker of one job at a
+ * time whose clock a test moves.
+ */
+import { expect } from 'bun:test'
+import type { Db } from '@nexgile/db'
+import { TrackerChoices, TrackerList, TrackerMappingResult, TrackerResult, type TrackerDetail } from '@nexgile/platform-client'
+import { createFakeJira, type FakeJira, type JiraPerson } from '../../../test/fakes/fake-jira.ts'
+import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
+import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
+import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { MemoryRateLimitStore, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
+import { FAKE_DOCUMENT_HOSTS } from '../../knowledge/connections/development.ts'
+import type { ConnectionDeps } from '../../knowledge/connections/service.ts'
+import { createCapturingLogger } from '../../observability/logger.ts'
+import { MetricsRegistry } from '../../observability/metrics.ts'
+import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
+import { TRACKER_READ_JOB, TRACKER_REMOVE_JOB } from '../queue.ts'
+import { createReadHandler, type ReadOptions, type TrackerReadDeps, type TurnOutcome } from '../read.ts'
+import { createRemovalHandler } from '../removal.ts'
+
+export let w: OrgsWorld
+export let c: TwoOrgContext
+export let A = ''
+export let app: WorldApp
+export let connections: ConnectionDeps
+export let cloud: FakeJira
+export let own: FakeJira
+export let server: SourceServer
+export let net: FakeNetwork
+/** A private project with the owner, the admin and an editor and a viewer in it. */
+export let project = ''
+/** A private one that nobody but the owner is in. */
+export let closed = ''
+export const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'outsider', Person>
+export const reader = {} as Record<'cloud' | 'own', JiraPerson>
+export const capture = createCapturingLogger({ level: 'debug' })
+/** Every token of a file, and every answer, for the test that none is told. */
+export const tokens = { cloud: `made-up-cloud-${crypto.randomUUID()}`, own: `made-up-own-${crypto.randomUUID()}` }
+export const answers: string[] = []
+let limits: MemoryRateLimitStore
+export const rateLimitStore: RateLimitStore = { hit: (...a) => limits.hit(...a), peek: (...a) => limits.peek(...a) }
+export const apps: WorldApp[] = []
+/** What the jobs' switch says. */
+export const jobs = { on: true }
+
+const registry = new MetricsRegistry()
+const counter = (name: string, label: string) => registry.counter(name, name, [label])
+export const metrics = { tickets: counter('tracker_tickets_total', 'result'), waits: counter('tracker_waits_total', 'reason'), runs: counter('tracker_runs_total', 'state') }
+
+/** Made-up Jiras with nothing in them: a new pair for each test, at the same addresses. */
+export function freshJiras(): void {
+  const now = () => w.clock.now
+  cloud = createFakeJira({ now })
+  own = createFakeJira({ product: 'datacenter', address: 'https://jira.fabrikam.test/tracker', now })
+  for (const [of, jira] of [['cloud', cloud], ['own', own]] as const) {
+    reader[of] = jira.person('Reader', 'reader@fabrikam.test', { timeZone: 'America/New_York' })
+    jira.token(tokens[of], { account: reader[of], ...(of === 'cloud' ? { scopes: ['read:jira-work', 'read:jira-user'] } : {}) })
+    // an account that sees no project at all cannot be connected
+    jira.project('HELLO', 'Hello')
+  }
+}
+
+export async function openWorld(name: string): Promise<void> {
+  w = await orgsWorld()
+  c = await twoOrgs(w, name)
+  A = c.orgA.id
+  Object.assign(P, { owner: c.members.A.owner, admin: c.members.A.admin, editor: c.members.A.editor, viewer: c.members.A.viewer, outsider: c.members.B.owner })
+  const sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  ;[project, closed] = await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const p = await createProject(tx, sctx, owner, { name: 'Shop', key: 'SHO', description: 'JSY-1', visibility: 'private' })
+      await putMember(tx, sctx, owner, p.id, P.admin.userId, 'editor')
+      await putMember(tx, sctx, owner, p.id, P.editor.userId, 'editor')
+      await putMember(tx, sctx, owner, p.id, P.viewer.userId, 'viewer')
+      const q = await createProject(tx, sctx, owner, { name: 'Closed', key: 'CLO', description: 'JSY-1', visibility: 'private' })
+      return [p.id, q.id] as const
+    },
+    { userId: P.owner.userId },
+  )
+  freshJiras()
+  const both = (host: string, path?: string) => [cloud, own].find((j) => j.answersFor(host, path))
+  server = await serveSources([{ answersFor: (h, p) => both(h, p) !== undefined, handle: (r) => both(r.host, r.url.pathname)!.handle(r), failure: (s, r) => both(r.host, r.url.pathname)!.failure(s, r) }], { now: () => w.clock.now })
+  net = createFakeNetwork()
+  for (const host of FAKE_DOCUMENT_HOSTS) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
+  connections = { ...w.deps.knowledgeConnections, logger: capture.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch, timeoutMs: 5000 } }
+  app = w.app({ deps: { knowledgeConnections: connections, rateLimitStore } })
+  apps.push(app)
+  await clear()
+}
+export async function closeWorld(): Promise<void> {
+  await server?.stop()
+  await w?.close()
+}
+export async function clear(): Promise<void> {
+  await w.t.admin`delete from tracker_projects`
+  await w.t.admin`delete from knowledge_connections`
+  await w.t.admin`delete from jobs where kind like 'trackers.%'`
+  limits = new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => w.clock.now })
+  server.clearFaults()
+  server.forget()
+  freshJiras()
+  jobs.on = true
+}
+
+// ── the API ──────────────────────────────────────────────────────────────────
+
+export const ofProject = (id = project, orgId = A) => `/api/v1/orgs/${orgId}/spec-projects/${id}/trackers`
+export const one = (id: string, orgId = A) => `/api/v1/orgs/${orgId}/trackers/${id}`
+export const choicesOf = (connectionId: string, orgId = A) => `/api/v1/orgs/${orgId}/knowledge-connections/${connectionId}/tracker-projects`
+
+export async function call(who: Person | null, method: string, path: string, body?: unknown, on: WorldApp = app): Promise<Answer> {
+  const a = await on.call(who, method, path, body)
+  answers.push(a.text)
+  if (a.status < 300 && a.status !== 204) {
+    if (path.includes('/tracker-projects')) TrackerChoices.parse(a.body)
+    else if (method === 'GET' && path.endsWith('/trackers')) TrackerList.parse(a.body)
+    else if (path.includes('/mapping')) TrackerMappingResult.parse(a.body)
+    else if (path.includes('/trackers')) TrackerResult.parse(a.body)
+  }
+  return a
+}
+
+let n = 0
+export async function connect(of: 'cloud' | 'own' = 'cloud', places: string[] = []): Promise<string> {
+  const body = of === 'cloud'
+    ? { kind: 'jira_cloud', name: `Jira ${++n}`, address: 'https://fabrikam.atlassian.net', credential: { token: tokens.cloud }, places }
+    : { kind: 'jira_datacenter', name: `Our Jira ${++n}`, address: 'https://jira.fabrikam.test/tracker', credential: { token: tokens.own }, places }
+  const a = await call(P.owner, 'POST', `/api/v1/orgs/${A}/knowledge-connections`, body)
+  if (a.status !== 201) throw new Error(`connecting answered ${a.status} ${a.text}`)
+  return a.body.connection.id as string
+}
+
+/** Chooses a Jira project; its first run is queued. */
+export async function add(connectionId: string, externalId: string, to = project): Promise<TrackerDetail> {
+  const a = await call(P.owner, 'POST', ofProject(to), { connectionId, externalId })
+  if (a.status !== 201) throw new Error(`choosing answered ${a.status} ${a.text}`)
+  return a.body.tracker as TrackerDetail
+}
+export const get = async (id: string) => (await call(P.owner, 'GET', one(id))).body.tracker as TrackerDetail
+
+// ── the worker ───────────────────────────────────────────────────────────────
+
+export interface Job {
+  id: string
+  org_id: string
+  kind: string
+  payload: Record<string, unknown>
+  run_at: Date
+  attempts: number
+}
+export async function nextJob(trackerId: string): Promise<Job | null> {
+  const rows = (await w.t.admin`
+    select j.id, j.org_id, j.kind, j.payload, j.run_at, j.attempts from jobs j join tracker_runs r on r.id = (j.payload->>'runId')::uuid
+    where j.kind = ${TRACKER_READ_JOB} and j.status = 'queued' and r.tracker_id = ${trackerId} and r.finished_at is null order by j.created_at`) as Job[]
+  expect(rows.length).toBeLessThanOrEqual(1)
+  return rows[0] ?? null
+}
+
+export interface RunOptions extends ReadOptions {
+  db?: Db
+  signal?: AbortSignal
+  attempt?: number
+  maxAttempts?: number
+}
+export const readDeps = (): TrackerReadDeps => ({ connections, enabled: () => jobs.on, metrics })
+
+/** Runs one job as the worker does: `done` when the handler returns, one more attempt when it throws. */
+export async function runJob(job: Job, o: RunOptions = {}): Promise<TurnOutcome | Error> {
+  const { db, signal, attempt = job.attempts + 1, maxAttempts = 8, ...options } = o
+  const read = createReadHandler(readDeps(), { random: () => 0, ...options })
+  try {
+    const out = await read(job.payload, { orgId: job.org_id, db: db ?? w.t.db, log: capture.logger, signal: signal ?? new AbortController().signal, now: () => new Date(w.clock.now), jobId: job.id, attempt, maxAttempts })
+    // a job that lost its run is not done by this worker
+    if (out !== 'lost') await w.t.admin`update jobs set status = 'done', attempts = ${attempt} where id = ${job.id}`
+    return out
+  } catch (err) {
+    await w.t.admin`update jobs set attempts = ${attempt} where id = ${job.id}`
+    return err as Error
+  }
+}
+
+/** Runs the project's jobs until its run ended, waits included; the outcomes in order. */
+export async function drain(trackerId: string, o: RunOptions = {}, max = 300): Promise<Array<TurnOutcome | Error>> {
+  const out: Array<TurnOutcome | Error> = []
+  for (let i = 0; i < max; i++) {
+    const job = await nextJob(trackerId)
+    if (!job) return out
+    if (job.run_at.getTime() > w.clock.now) w.clock.now = job.run_at.getTime()
+    out.push(await runJob(job, o))
+  }
+  throw new Error('the run did not end')
+}
+
+/** Runs the jobs that delete the tickets of removed projects. */
+export async function runRemovals(o: { runMs?: number; perTransaction?: number } = {}): Promise<number> {
+  let turns = 0
+  for (;;) {
+    const [job] = (await w.t.admin`select id, org_id, kind, payload, run_at, attempts from jobs where kind = ${TRACKER_REMOVE_JOB} and status = 'queued' order by created_at limit 1`) as Job[]
+    if (!job) return turns
+    await createRemovalHandler(o)(job.payload, { orgId: job.org_id, db: w.t.db, log: capture.logger })
+    await w.t.admin`update jobs set status = 'done' where id = ${job.id}`
+    turns++
+  }
+}
+
+export interface ItemRow {
+  key: string
+  title: string
+  body: string
+  type: string
+  status: string
+  category: string | null
+  parent_key: string | null
+  left_out: string | null
+  facts: Record<string, unknown>
+  fields: Record<string, unknown>
+  history: Array<Record<string, unknown>>
+  state: string
+}
+export const items = async (trackerId: string) => (await w.t.admin`select key, title, body, type, status, category, parent_key, left_out, facts, fields, history, state from tracker_items where tracker_id = ${trackerId} order by external_id`) as ItemRow[]

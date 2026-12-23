@@ -10,6 +10,7 @@ import { designRows } from '../design-rows.ts'
 import { DiagramDrawer, DIAGRAM_LIMITS } from '../diagrams.ts'
 import { acceptedComments } from '../maker.ts'
 import { inMakerFolder, MakerFailed, runMaker } from '../run-maker.ts'
+import { addedByWindows } from '../../__tests__/windows-environment.ts'
 import { fileWords, translator } from '../../specs/doc-files/words.ts'
 import { pdfFile } from './pdf-files.ts'
 import { wordFile } from './word-files.ts'
@@ -63,6 +64,7 @@ describe('the process', () => {
       try {
         const command = await standIn(`console.log(JSON.stringify({ ok: { env: Object.keys(process.env).sort(), tmp: process.env.TMPDIR, args: process.argv.slice(2) } }))`)
         const answer = await runMaker<{ env: string[]; tmp: string; args: string[] }>(folder, 'template', { command })
+        if ('ok' in answer) answer.ok.env = answer.ok.env.filter((name) => !addedByWindows(name))
         expect(answer).toEqual({ ok: { env: ['PATH', 'TMPDIR'], tmp: folder, args: [folder, 'template'] } })
       } finally {
         delete process.env.MAKER_TEST_SECRET

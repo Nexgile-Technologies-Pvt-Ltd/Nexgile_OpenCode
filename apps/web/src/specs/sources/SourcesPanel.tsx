@@ -4,6 +4,10 @@
  * who may edit the document (not while it is approved). While a version is shown in place of the text, the tab lists
  * the sources that version had.
  *
+ * RUL-1.2: when a push changed the lines that a rule rests on, the tab says at the top how many sources there are to
+ * check, and shows only those on a press; **Still right** takes the new lines over. Of a feature it also says how many of
+ * its files hold evidence (`EvidenceFiles`).
+ *
  * The list lives in the document's store (`store.ts`), which the marks in the text share: a pressed mark opens the tab
  * with the focus on its place, and a place's name leads back to the text.
  */
@@ -11,6 +15,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TextSelection } from '@tiptap/pm/state'
 import type { RequirementSource } from '@nexgile/platform-client'
+import { useFlag } from '../../shell/flags'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -20,10 +25,17 @@ import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsProblem } from '../specs-errors'
 import { ADD_KINDS, SHARED_ADD_KINDS } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
-import { groupSources, placeName, placesAsStored, sourceProblem, type SourceGroup } from './model'
+import { EvidenceFiles } from './EvidenceFiles'
+import { groupSources, groupsToCheck, placeName, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
 import { SourceGroups, nameOf, type SourceItemProps } from './SourceList'
 import { sourcesStoreFor, useSourcesSnapshot, type SourcesClient } from './store'
 import { placesIn, startAddingSource } from './useRequirementSources'
+
+/**
+ * RUL-1.2: whether this person may say that changed lines are still right: who may edit the document, also while it is
+ * approved (its text stays), and is in the project (nobody else sees the code).
+ */
+export const mayConfirmSources = (ctx: Pick<SpecDocumentContext, 'allowed' | 'shared'>): boolean => ctx.allowed.includes('document.edit') && ctx.shared !== true
 
 /** Whether this person may add and take away sources here (the server decides each request). */
 export const mayEditSources = (ctx: Pick<SpecDocumentContext, 'allowed' | 'locked'>): boolean => ctx.allowed.includes('document.edit') && ctx.locked !== true
@@ -44,12 +56,17 @@ export interface SourcesPanelViewProps extends Omit<SourceItemProps, 'source'> {
   onAdd(): void
   onPlace: ((anchor: string) => void) | null
   onRetry(): void
+  /** Only the sources that have to be looked at are listed. */
+  onlyToCheck?: boolean
+  onOnlyToCheck?: (only: boolean) => void
 }
 
 export function SourcesPanelView(props: SourcesPanelViewProps) {
   const { t } = useTranslation()
-  const { groups, waiting, versionName, onAdd, onPlace, onRetry, status, problem, mayEdit, locked, notice, onRemove, ...item } = props
+  const { groups, waiting, versionName, onAdd, onPlace, onRetry, status, problem, mayEdit, locked, notice, onRemove, onlyToCheck = false, onOnlyToCheck, ...item } = props
   const count = groups.reduce((n, g) => n + g.sources.length, 0)
+  const checks = groups.reduce((n, g) => n + g.sources.filter(toCheck).length, 0)
+  const only = onlyToCheck && checks > 0
   return (
     <section className="flex min-w-0 flex-col gap-3" aria-labelledby="spec-sources-heading" aria-busy={status === 'loading'} data-sources-panel={versionName === null ? 'live' : 'version'}>
       <h2 id="spec-sources-heading" tabIndex={-1} className="rounded-sm text-label-lg font-semibold outline-none focus:ring-2 focus:ring-accent">
@@ -65,6 +82,14 @@ export function SourcesPanelView(props: SourcesPanelViewProps) {
           {t('specs.sources.add.action')}
         </SecondaryButton>
       )}
+      {checks > 0 && versionName === null && onOnlyToCheck && (
+        <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-info/10 px-2 py-2 text-label-sm" data-sources-to-check={checks}>
+          <p className="min-w-0 flex-1 basis-40 font-medium">{t('specs.sources.check.count', { count: checks })}</p>
+          <SecondaryButton className="h-8 px-3 text-label-sm" aria-pressed={only} onClick={() => onOnlyToCheck(!only)} data-sources-only-to-check="">
+            {t('specs.sources.check.only')}
+          </SecondaryButton>
+        </div>
+      )}
       {locked && versionName === null && <p className="text-label-sm text-foreground/70" data-sources-locked="">{t('specs.sources.errors.locked')}</p>}
       <p role="status" className="sr-only" data-sources-notice="">
         {notice ?? ''}
@@ -76,12 +101,12 @@ export function SourcesPanelView(props: SourcesPanelViewProps) {
           {versionName !== null ? t('specs.sources.panel.emptyVersion') : t('specs.sources.panel.empty')}
         </p>
       )}
-      {groups.length > 0 && <SourceGroups groups={groups} label={t('specs.sources.panel.list')} onPlace={onPlace} onRemove={onRemove} {...item} />}
+      {groups.length > 0 && <SourceGroups groups={only ? groupsToCheck(groups) : groups} label={t('specs.sources.panel.list')} onPlace={onPlace} onRemove={onRemove} {...item} />}
       {waiting.length > 0 && (
         <section className="flex min-w-0 flex-col gap-2" aria-labelledby="spec-sources-waiting" data-sources-waiting={waiting.length}>
           <h3 id="spec-sources-waiting" className="text-label-sm font-semibold">{t('specs.sources.panel.waiting')}</h3>
           <p className="text-label-sm text-foreground/70">{t('specs.sources.panel.waitingHint')}</p>
-          <SourceGroups groups={waiting} label={t('specs.sources.panel.waiting')} onPlace={null} onRemove={onRemove} {...item} />
+          <SourceGroups groups={waiting} label={t('specs.sources.panel.waiting')} onPlace={null} onRemove={onRemove} {...item} onStillRight={null} />
         </section>
       )}
     </section>
@@ -104,16 +129,23 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const [notice, setNotice] = useState<string | null>(null)
   const { version, shown, adding } = snapshot
   const mayEdit = mayEditSources(ctx) && editor !== null
+  const evidence = useFlag('specs.rule_evidence', orgId)
+  const [onlyToCheck, setOnlyToCheck] = useState(false)
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const [confirmProblem, setConfirmProblem] = useState<SourceItemProps['confirmProblem']>(null)
 
   // a mark was pressed: its place, or the heading when the place is no longer listed
   const seen = useRef(0)
   useEffect(() => {
     if (!shown || shown.seq <= seen.current) return
+    const group = area.current?.querySelector<HTMLElement>(`[data-source-group="${CSS.escape(shown.anchor)}"]`)
+    // the place has nothing to look at, and only that is listed: every source again, and then its place
+    if (!group && onlyToCheck) return setOnlyToCheck(false)
     seen.current = shown.seq
-    const at = area.current?.querySelector<HTMLElement>(`[data-source-group="${CSS.escape(shown.anchor)}"]`) ?? area.current?.querySelector<HTMLElement>('#spec-sources-heading')
+    const at = group ?? area.current?.querySelector<HTMLElement>('#spec-sources-heading')
     at?.focus()
     at?.scrollIntoView({ block: 'nearest' })
-  }, [shown])
+  }, [onlyToCheck, shown])
 
   // a source was taken away: the button that opened the dialog went with it, so the focus goes to the tab's heading
   const asked = useRef(false)
@@ -127,6 +159,29 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
 
   const comments = commentStoreFor(client, orgId, documentId)
   const threadOf = (commentId: string) => comments.list().find((thread) => thread.comments.some((c) => c.id === commentId && !c.deletedAt))
+
+  const stillRight = (source: RequirementSource) => {
+    if (confirming || !source.code?.changedAt) return
+    setConfirming(source.id)
+    setConfirmProblem(null)
+    setNotice(null)
+    client.call('specs.sources.confirm', { params: { orgId, documentId, sourceId: source.id }, body: { changedAt: source.code.changedAt } }).then(
+      (next) => {
+        setConfirming(null)
+        // the button goes: the focus stays at the place it was at, or at the tab's heading when only sources to check are listed
+        const group = area.current?.querySelector(`[data-source="${source.id}"]`)?.closest('li:has(> h3)')?.querySelector<HTMLElement>('h3')
+        store.put(next)
+        setNotice(t('specs.sources.code.confirmed'))
+        ;(group?.isConnected ? group : area.current?.querySelector<HTMLElement>('#spec-sources-heading'))?.focus()
+      },
+      (error: unknown) => {
+        setConfirming(null)
+        setConfirmProblem({ sourceId: source.id, problem: sourceProblem(error) })
+        // another push, or somebody else: what is there now
+        void store.refresh()
+      },
+    )
+  }
 
   const goTo = (anchor: string) => {
     if (!editor || editor.isDestroyed) return
@@ -168,12 +223,18 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         }}
         onPlace={version ? null : goTo}
         onRemove={mayEdit && !version ? setRemoving : null}
+        onStillRight={evidence && !version && mayConfirmSources(ctx) ? stillRight : null}
+        confirming={confirming}
+        confirmProblem={confirmProblem}
+        onlyToCheck={onlyToCheck}
+        onOnlyToCheck={setOnlyToCheck}
         onOpenComment={(id) => {
           const thread = threadOf(id)
           if (thread) openThread(comments, thread.id)
         }}
         onRetry={() => (version ? version.retry() : void store.refresh())}
       />
+      {evidence && !version && kind === 'feature' && !shared && snapshot.status === 'ready' && <EvidenceFiles client={client} orgId={orgId} documentId={documentId} sources={snapshot.active} />}
       {adding && !version && mayEdit && (
         <AddSourceDialog
           key={adding.seq}

@@ -41,5 +41,8 @@ export function memoryAuthorizer(roleOf: (orgId: string, userId: string) => OrgR
     async check(tx, principal, action) {
       return decideNow(principal, action, tx.orgId)
     },
+    async checkGuest() {
+      return { allow: false, reason: 'not_member', status: 404 }
+    },
   }
 }

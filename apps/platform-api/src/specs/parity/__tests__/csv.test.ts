@@ -31,6 +31,9 @@ const base: ParityItem = {
   since: '2026-12-01T08:00:00.000Z',
   late: false,
   rules: null,
+  proposal: null,
+  compared: null,
+  numbers: null,
   mayAgree: false,
   version: 3,
 }

@@ -33,6 +33,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'member.invite': ADMINS,
   'member.remove': ADMINS,
   'member.role.update': ADMINS,
+  'guest.manage': ADMINS,
   'git.installation.manage': ADMINS,
   'knowledge.connect': ADMINS,
   'secret.org.manage': ADMINS,

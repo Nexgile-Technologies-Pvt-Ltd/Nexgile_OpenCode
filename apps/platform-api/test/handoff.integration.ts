@@ -580,6 +580,28 @@ describe('refusals', () => {
     await stopActive()
   })
 
+  test('a request to another project that is not done (SGN-5) counts like an item it waits for, in the dialog and at the start', async () => {
+    const { key, id } = await newItem()
+    const at = new Date(w.clock.now)
+    const request = (number: number, state: string) => w.t.admin`
+      insert into project_requests (id, org_id, project_id, number, item_id, to_project_name, title, need, needed_by, state, accepted_for, refusal_reason, sent_at, updated_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${number}, ${id}, 'Customers', ${`Request ${number}`}, 'An address.', '2027-05-12', ${state}, ${state === 'accepted' || state === 'done' ? '2027-05-12' : null}, ${state === 'refused' ? 'No.' : null}, ${at}, ${at})`
+    for (const [i, state] of ['sent', 'accepted', 'refused', 'done', 'withdrawn'].entries()) await request(901 + i, state)
+    const options = await api.call(P.dana, 'GET', `/api/v1/orgs/${A}/work-items/${key}/cloud-run-options`)
+    expect(options.body.waitsForOpen).toEqual([
+      { key: `${projectKey}-R901`, title: 'Request 901', status: 'sent' },
+      { key: `${projectKey}-R902`, title: 'Request 902', status: 'accepted' },
+    ])
+    const res = await create(P.dana, key)
+    expect([res.status, res.body.error.code, res.body.error.details.keys]).toEqual([409, 'waits_for_open', [`${projectKey}-R901`, `${projectKey}-R902`]])
+    const forced = await create(P.dana, key, { force: true })
+    expect(forced.status, forced.text).toBe(202)
+    await runQueued()
+    expect(startsOf(forced.body.run.id)[0]!.input!.forcedWaits).toEqual([`${projectKey}-R901`, `${projectKey}-R902`])
+    await stopActive()
+    await w.t.admin`delete from project_requests where project_id = ${projectId}`
+  })
+
   test('budget 0, below a cent, or above the maximum: 422 budget_invalid; a budget of its own and Read only go to the runner', async () => {
     const { key } = await newItem()
     for (const budgetUsd of [0, -1, 0.001, 50.01]) {

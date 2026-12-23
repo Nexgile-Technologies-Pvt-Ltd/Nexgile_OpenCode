@@ -130,6 +130,7 @@ describe('no retirement list (PRV-05)', () => {
   it('has no retired providers or retirement message', () => {
     expect(Object.keys(sharedConfig).filter(name => /retired/i.test(name))).toEqual([])
     const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../shared/src/i18n/locales/en.json'), 'utf-8')) as Record<string, string>
-    expect(Object.entries(en).filter(([key, value]) => /retired/i.test(key) || /provider.*(retired|no longer supported)/i.test(value))).toEqual([])
+    // The Specs' own rules can be retired (`specs.rules`): that says nothing of a provider
+    expect(Object.entries(en).filter(([key, value]) => (/retired/i.test(key) && !key.startsWith('specs.')) || /provider.*(retired|no longer supported)/i.test(value))).toEqual([])
   })
 })

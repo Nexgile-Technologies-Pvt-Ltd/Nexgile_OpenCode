@@ -235,9 +235,9 @@ export function lanesOf(items: readonly WorkItemListItem[], lanes: Lanes, names:
   return out
 }
 
-/** Items waiting for something not yet Done or Canceled: the card's "waits for 2" badge. */
+/** What the item waits for that is not Done or Canceled yet, open requests to other projects (SGN-5) included: the card's "waits for 2" badge. */
 export function waitingOn(item: WorkItemListItem): number {
-  return (item.waitsFor ?? []).filter((w) => w.status !== 'done' && w.status !== 'canceled').length
+  return (item.waitsFor ?? []).filter((w) => w.status !== 'done' && w.status !== 'canceled').length + (item.openRequests ?? 0)
 }
 
 /** The state the card shows of its pull requests: an open one first, then draft, merged, closed. */

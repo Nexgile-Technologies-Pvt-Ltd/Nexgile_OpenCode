@@ -53,6 +53,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { PROJECT_REQUEST_KEY_PATTERN, PROJECT_REQUEST_STATES, PROJECT_REQUEST_WARNINGS } from './project-request-codes.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { TimeZone } from './workspaces.ts'
@@ -370,6 +371,20 @@ export const WorkItemCriterion = z.strictObject({
   text: z.string().max(4000).nullable(),
 })
 
+/** SGN-5: a request between projects on the page of the item it was sent for, or of the one that answers it: the other project by its name, its item by its key. */
+export const WorkItemRequest = z.strictObject({
+  id: Id,
+  key: z.string().max(17).regex(PROJECT_REQUEST_KEY_PATTERN),
+  title: z.string().max(1200),
+  state: z.enum(PROJECT_REQUEST_STATES),
+  neededBy: WorkItemDate,
+  acceptedFor: WorkItemDate.nullable(),
+  projectName: z.string().max(120),
+  otherItemKey: WorkItemKey.nullable(),
+  warnings: z.array(z.enum(PROJECT_REQUEST_WARNINGS)).max(PROJECT_REQUEST_WARNINGS.length),
+})
+export type WorkItemRequest = z.infer<typeof WorkItemRequest>
+
 /** An item with what its page shows: dependencies both ways, links, children, linked criteria, and the brief when asked. */
 export const WorkItemDetail = WorkItem.extend({
   waitsFor: z.array(WorkItemDependency).max(WORK_ITEM_LIMITS.dependenciesPerItem),
@@ -377,6 +392,8 @@ export const WorkItemDetail = WorkItem.extend({
   links: z.array(WorkItemLink).max(WORK_ITEM_LIMITS.linksPerItem),
   children: z.array(WorkItemRefView).max(1000),
   criteria: z.array(WorkItemCriterion).max(WORK_ITEM_LIMITS.requirementIds),
+  /** SGN-5: the requests it was sent with (it waits for the open ones) and those it answers, the newest 50 of each; absent without any. */
+  requests: z.strictObject({ asked: z.array(WorkItemRequest).max(50), answers: z.array(WorkItemRequest).max(50) }).optional(),
   /** `?include=brief`: the Markdown brief agents are handed (HND-01, HND-02). */
   brief: z.string().max(WORK_ITEM_LIMITS.briefBytes * 2).optional(),
   /** IMP-10: the security finding the item was made from, only for a signed-in person who may see that finding. */
@@ -747,6 +764,8 @@ export const WorkItemListItem = WorkItem.partial()
   .extend({
     pullRequests: z.array(PullRequestRef).max(WORK_ITEM_LIMITS.linksPerItem).optional(),
     waitsFor: z.array(WorkItemWaitsFor).max(WORK_ITEM_LIMITS.dependenciesPerItem).optional(),
+    /** SGN-5, with `waitsFor`: how many open requests to other projects it waits for; absent without any. */
+    openRequests: z.number().int().min(1).optional(),
   })
 export type WorkItemListItem = z.infer<typeof WorkItemListItem>
 

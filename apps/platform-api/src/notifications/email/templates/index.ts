@@ -20,7 +20,9 @@ type ThreadType = Extract<NotificationType, `thread.${string}`>
 
 const enc = encodeURIComponent
 const orgPath = (ctx: RenderContext) => `/o/${enc(ctx.orgSlug)}`
-const reason = (ctx: RenderContext): Msg => ({ key: `${P}.layout.reason`, params: { orgName: ctx.orgName } })
+const reason = (ctx: RenderContext): Msg => ({ key: ctx.guest ? `${P}.layout.reason_guest` : `${P}.layout.reason`, params: { orgName: ctx.orgName } })
+/** A guest's page of the organisation, or one of their documents there (SGN-2). */
+const guestPath = (ctx: RenderContext, documentId?: string) => `/shared/${enc(ctx.orgSlug)}${documentId ? `/${enc(documentId)}` : ''}`
 
 /** `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>`, or the workspace page without a project. */
 export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug: string | null): string {
@@ -31,9 +33,11 @@ export function threadPath(ctx: RenderContext, workspaceId: string, projectSlug:
 /**
  * A spec document's page, `/o/<slug>/specs/<KEY>/s/<spec>/<kind>` (WEB-15's link for `specs.*` types, SPC-16 step 9);
  * an API contract's page, `/o/<slug>/specs/<KEY>/s/<spec>/contract/<documentId>` (DSI-1); a knowledge note's page,
- * `/o/<slug>/specs/knowledge/<documentId>` (KB-3); the project's page for another document without a spec (steering).
+ * `/o/<slug>/specs/knowledge/<documentId>` (KB-3); the project's page for another document without a spec (steering). For
+ * a guest (SGN-2), the document on their own page.
  */
 export function specsDocumentPath(ctx: RenderContext, data: { projectKey: string; specSlug: string | null; documentKind: string; documentId?: string }): string {
+  if (ctx.guest) return guestPath(ctx, data.documentId)
   if (data.documentKind === 'knowledge' && data.documentId) return `${orgPath(ctx)}/specs/knowledge/${enc(data.documentId)}`
   const project = `${orgPath(ctx)}/specs/${enc(data.projectKey)}`
   if (data.documentKind === 'contract' && data.specSlug && data.documentId) return `${project}/s/${enc(data.specSlug)}/contract/${enc(data.documentId)}`
@@ -100,6 +104,46 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       heading: subject,
       paragraphs: [{ key: `${P}.member.joined.body`, params: { role: String(ctx.t(roleMsg(data.role))) } }],
       action: { label: { key: `${P}.member.joined.action` }, href: `${orgPath(ctx)}/settings/members` },
+      reason: reason(ctx),
+    }
+  },
+  // SGN-2: the address may belong to somebody else, so nothing here says what the document is about
+  'guest.invitation_received': (data, ctx) => {
+    const subject: Msg = data.inviterName
+      ? { key: `${P}.guest.invitation_received.subject`, params: { inviterName: data.inviterName } }
+      : { key: `${P}.guest.invitation_received.subject_anonymous`, params: { orgName: data.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: `${P}.guest.invitation_received.body_${data.role}`, params: { orgName: data.orgName, date: plainDate(data.endsOn) } },
+        { key: `${P}.guest.invitation_received.sign_in` },
+        { key: `${P}.guest.invitation_received.expires`, params: { date: longDate(data.expiresAt) } },
+      ],
+      action: { label: { key: `${P}.guest.invitation_received.action` }, href: data.acceptUrl },
+      reason: { key: `${P}.guest.invitation_received.reason` },
+    }
+  },
+  'guest.document_added': (data, ctx) => {
+    const params = { count: data.documents, orgName: ctx.orgName }
+    const subject: Msg = data.inviterName
+      ? { key: `${P}.guest.document_added.subject`, params: { ...params, inviterName: data.inviterName } }
+      : { key: `${P}.guest.document_added.subject_anonymous`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.guest.document_added.body_${data.role}`, params }],
+      action: { label: { key: `${P}.guest.document_added.action` }, href: guestPath(ctx, data.documentId) },
+      reason: reason(ctx),
+    }
+  },
+  'guest.invitation_accepted': (data, ctx) => {
+    const subject: Msg = data.guestName ? { key: `${P}.guest.invitation_accepted.subject`, params: { guestName: data.guestName } } : { key: `${P}.guest.invitation_accepted.subject_anonymous` }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.guest.invitation_accepted.body`, params: { domain: data.domain, projectKey: data.projectKey } }],
+      action: { label: { key: `${P}.guest.invitation_accepted.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/settings/guests` },
       reason: reason(ctx),
     }
   },
@@ -296,6 +340,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
+  'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
+  'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
@@ -329,6 +376,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
+  'specs.project_request.changed': (data, ctx) => projectRequestEmail(data.kind, data, null, ctx),
+  'specs.project_request.answered': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
+  'specs.project_request.warning': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -395,6 +446,23 @@ function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: Notifi
 /** A feedback theme's page, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`. */
 export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string; themeKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
+}
+
+/** REG-1: an open point given to the recipient, due soon, decided or dismissed. Never its title or the decision. */
+function openPointEmail(kind: 'assigned' | 'due' | 'decided' | 'dismissed', data: { projectKey: string; pointKey: string }, ctx: RenderContext, about: { actorName?: string | null; dueOn?: string }): EmailBody {
+  const params = {
+    pointKey: data.pointKey,
+    projectKey: data.projectKey,
+    ...(about.dueOn ? { dueOn: about.dueOn } : { actorName: about.actorName ?? String(ctx.t(`${P}.specs.open_point.someone`)) }),
+  }
+  const subject: Msg = { key: `${P}.specs.open_point.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.open_point.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.open_point.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/open-points/${enc(data.pointKey)}` },
+    reason: reason(ctx),
+  }
 }
 
 /** SCP-8: a business case that came back on its date, or whose value to look at after the release. Never a word of the case. */
@@ -525,6 +593,24 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
   }
 }
 
+/** SGN-5: which request, by its key, and its dates; the other project's name in full emails only, and never what is needed or why it was refused. */
+function projectRequestEmail(
+  kind: 'received' | NotificationPayload<'specs.project_request.changed'>['kind'] | NotificationPayload<'specs.project_request.answered'>['kind'] | NotificationPayload<'specs.project_request.warning'>['kind'],
+  data: NotificationPayload<'specs.project_request.received'>,
+  date: string | null,
+  ctx: RenderContext,
+): EmailBody {
+  const params = { request: data.requestKey, projectKey: data.projectKey, neededBy: plainDate(data.neededBy), date: plainDate(date ?? data.neededBy) }
+  const subject: Msg = { key: `${P}.specs.project_request.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.project_request.${kind}.body`, params }, ...(ctx.detail === 'full' ? [{ key: `${P}.specs.project_request.otherProject`, params: { name: data.otherProject } }] : [])],
+    action: { label: { key: `${P}.specs.project_request.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/requests/${enc(data.requestId)}` },
+    reason: reason(ctx),
+  }
+}
+
 /** IMP-10: that there is a finding to look at, with the link; never what it is, where or how bad. */
 function securityFindingEmail(kind: 'reported' | 'shared', data: NotificationPayload<'specs.security_finding.reported'>, ctx: RenderContext): EmailBody {
   const params = { projectKey: data.projectKey }
@@ -562,13 +648,13 @@ function phaseEmail(
  * SPC-05's comment emails: who did it and which document, never the comment's text; the link opens the document with
  * the thread (`?thread=`, SPC-16 step 9). A spec's document is named by its file, its spec and its project, as the
  * phase emails name it (`requirements.md of checkout in NC`: the link holds the same); a project's own document (no
- * spec) by the link only.
+ * spec), and every document for a guest (SGN-2), by the link only.
  */
 function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: NotificationPayload<'specs.comment.mentioned'>, ctx: RenderContext): EmailBody {
   const actorName = data.actorName ?? String(ctx.t(`${P}.specs.comment.someone`))
   const subject: Msg = { key: `${P}.specs.comment.${kind}.subject`, params: { actorName } }
   const body: Msg =
-    data.specSlug === null
+    data.specSlug === null || ctx.guest
       ? { key: `${P}.specs.comment.${kind}.body` }
       : { key: `${P}.specs.comment.${kind}.body_spec`, params: { file: data.fileName ?? `${data.documentKind}.md`, spec: data.specSlug, projectKey: data.projectKey } }
   return {
@@ -619,7 +705,7 @@ export function renderDigest(items: DigestItem[], given: RenderContext): Rendere
       paragraphs: [{ key: `${P}.digest.intro` }],
       items: lines,
       more: rest > 0 ? { key: `${P}.digest.more`, params: { count: rest } } : null,
-      action: { label: { key: `${P}.digest.action` }, href: '/inbox' },
+      action: { label: { key: `${P}.digest.action` }, href: ctx.guest ? guestPath(ctx) : '/inbox' },
       reason: reason(ctx),
     },
     ctx,

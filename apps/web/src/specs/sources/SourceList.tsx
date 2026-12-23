@@ -2,22 +2,32 @@
  * The sources of a document by place (TRC-1.3), as the Sources tab lists them: what each one names, with its version,
  * the headings above the words and the words themselves, who named it and when. A source whose file or item the reader
  * may not open is "A source you cannot open" and nothing more: the server sends no more either. Lines of code (RUL-1)
- * come with their file, lines and commit, and open on the repository's host.
+ * come with their file, lines and commit, and open on the repository's host (`CodeLines.tsx`).
  */
 import { useTranslation } from 'react-i18next'
-import type { RequirementSource, RequirementSourceCode } from '@nexgile/platform-client'
+import { OPEN_POINT_KEY_PATTERN, type RequirementSource } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { knowledgeDownloadPath } from '../knowledge/model'
-import { ShellLink } from '../components/parts'
-import { workItemPath } from '../paths'
+import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { openPointPath, workItemPath } from '../paths'
+import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
-import { CODE_STATE_KEYS, codePlace, groupName, SOURCE_KIND_KEYS, type SourceGroup } from './model'
+import { CodeLines } from './CodeLines'
+import { groupName, SOURCE_KIND_KEYS, toCheck, type SourceGroup } from './model'
 
 /** Where a work item opens, from the address of the page the person is on; null on a page outside its project (a shared document). */
 export function workItemHref(name: string | null, pathname: string): string | null {
   const page = /^\/o\/([^/]+)\/specs\/([^/]+)\//.exec(pathname)
   const key = /^([A-Z][A-Z0-9]*-\d+)(?:\s|$)/.exec(name ?? '')?.[1]
   return page && key && key.startsWith(`${decodeURIComponent(page[2]!)}-`) ? workItemPath(decodeURIComponent(page[1]!), decodeURIComponent(page[2]!), key) : null
+}
+
+/** The page of an open point (REG-1) that stands as a source, or whose decision does; null for any other source. */
+export function openPointHref(source: Pick<RequirementSource, 'kind' | 'name' | 'refId'>, pathname: string): string | null {
+  if (!source.refId || (source.kind !== 'open_point' && source.kind !== 'statement')) return null
+  const page = /^\/o\/([^/]+)\/specs\/([^/]+)\//.exec(pathname)
+  const key = (source.name ?? '').split(' ')[0]!
+  return page && OPEN_POINT_KEY_PATTERN.test(key) ? openPointPath(decodeURIComponent(page[1]!), decodeURIComponent(page[2]!), Number(key.slice(3))) : null
 }
 
 export interface SourceItemProps {
@@ -29,35 +39,21 @@ export interface SourceItemProps {
   onRemove: ((source: RequirementSource) => void) | null
   /** The thread of a comment in this document opens; null when it is not known here. */
   onOpenComment?: ((commentId: string) => void) | null
-}
-
-/** RUL-1: where lines of code stand, the lines, and what is known of them. */
-function CodeLines({ code }: { code: RequirementSourceCode }) {
-  const { t } = useTranslation()
-  const state = CODE_STATE_KEYS[code.state]
-  const lines = code.lineTo > code.lineFrom ? t('specs.sources.code.lines', { from: code.lineFrom, to: code.lineTo }) : t('specs.sources.code.line', { line: code.lineFrom })
-  return (
-    <>
-      {code.part && <p className="min-w-0 break-words" dir="auto" data-source-part="">{code.part}</p>}
-      <p className="min-w-0 break-words text-foreground/70" data-source-code-place="">
-        {[code.repository, code.routine, lines, ...(code.commit ? [t('specs.sources.code.commit', { commit: code.commit.slice(0, 7) })] : [])].filter(Boolean).join(' · ')}
-      </p>
-      {code.text !== null && (
-        <pre className="max-h-60 min-w-0 overflow-auto rounded-sm border border-border bg-foreground/5 px-2 py-1 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="group" aria-label={t('specs.sources.code.label', { place: codePlace(code) })} dir="ltr" data-source-code-text="">
-          {code.text}
-        </pre>
-      )}
-      {state && <p className="text-foreground/70" data-source-code-state={code.state}>{t(state)}</p>}
-    </>
-  )
+  /** RUL-1.2: the lines of code that a push changed are still what the place rests on; null when this person may not say so. */
+  onStillRight?: ((source: RequirementSource) => void) | null
+  /** The source whose "still right" is on its way. */
+  confirming?: string | null
+  /** Why the last "still right" was refused, and of which source. */
+  confirmProblem?: { sourceId: string; problem: SpecsProblem } | null
 }
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null }: SourceItemProps) {
+export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null, onStillRight = null, confirming = null, confirmProblem = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
-  const remove = onRemove && (
+  // a point is taken off its place on its own page
+  const remove = onRemove && source.kind !== 'open_point' && (
     <button type="button" className="w-fit rounded-sm text-label-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.sources.removeOf', { name })} onClick={() => onRemove(source)} data-source-remove="">
       {t('specs.sources.remove')}
     </button>
@@ -71,21 +67,21 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
     )
   const version = source.fileVersion
   const newer = version !== null && source.fileCurrentVersion !== null && source.fileCurrentVersion > version
-  const item = source.kind === 'work_item' ? workItemHref(source.name, pathname) : null
+  const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : openPointHref(source, pathname)
   return (
-    <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind}>
+    <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind} data-source-to-check={toCheck(source) ? '' : undefined}>
       <p className="text-foreground/70">{t(SOURCE_KIND_KEYS[source.kind])}</p>
-      {(source.kind === 'web' || source.kind === 'code') && source.url ? (
-        <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium${source.code ? ' break-all font-mono' : ''}`} data-source-name="">
+      {source.kind === 'web' && source.url ? (
+        <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium`} data-source-name="">
           {name}
           <span className="sr-only"> {t('specs.sources.newTab')}</span>
         </a>
-      ) : item ? (
-        <ShellLink href={item} className={`${LINK} font-medium`} data-source-name="">
+      ) : page ? (
+        <ShellLink href={page} className={`${LINK} font-medium`} data-source-name="">
           {name}
         </ShellLink>
       ) : source.kind !== 'statement' ? (
-        <p className="min-w-0 break-words font-medium" dir="auto" data-source-name="">
+        <p className={`min-w-0 font-medium ${source.code ? 'break-all font-mono' : 'break-words'}`} dir="auto" data-source-name="">
           {name}
         </p>
       ) : null}
@@ -107,7 +103,12 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
           {source.headingPath.join(' › ')}
         </p>
       )}
-      {source.code && <CodeLines code={source.code} />}
+      {source.code && <CodeLines code={source.code} onStillRight={onStillRight && (() => onStillRight(source))} busy={confirming === source.id} />}
+      {confirmProblem?.sourceId === source.id && (
+        <div data-source-confirm-problem={confirmProblem.problem.key}>
+          <SpecsProblemNotice problem={confirmProblem.problem} />
+        </div>
+      )}
       {source.quote && (
         <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-border pl-2" dir="auto" data-source-quote="">
           {source.quote}

@@ -20,6 +20,8 @@ import type {
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
+  SPECS_PROJECT_REQUEST_ROUTES,
+  GUEST_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
@@ -33,6 +35,7 @@ import type {
   SPECS_SKILLS_ROUTES,
   SPECS_RULE_ID_ROUTES,
   SPECS_SOURCES_ROUTES,
+  SPECS_OPEN_POINT_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
@@ -66,6 +69,8 @@ import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
+import { projectRequestHandlers } from './project-requests/routes.ts'
+import { guestHandlers } from './guests/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
 import { standardsHandlers } from '../standards/routes.ts'
@@ -80,6 +85,7 @@ import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
+import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
@@ -105,6 +111,7 @@ export function specsHandlers(
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
+    typeof SPECS_OPEN_POINT_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
@@ -139,7 +146,9 @@ export function specsHandlers(
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
-    typeof SPECS_URGENT_FIX_ROUTES
+    typeof SPECS_URGENT_FIX_ROUTES &
+    typeof SPECS_PROJECT_REQUEST_ROUTES &
+    typeof GUEST_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -153,6 +162,7 @@ export function specsHandlers(
     ...collabHandlers(deps),
     ...suggestionHandlers(deps),
     ...requirementSourceHandlers(deps),
+    ...openPointHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),
@@ -188,6 +198,8 @@ export function specsHandlers(
     ...findingHandlers(deps),
     ...standardsHandlers(deps),
     ...urgentFixHandlers(deps),
+    ...projectRequestHandlers(deps),
+    ...guestHandlers(deps),
   })
 }
 

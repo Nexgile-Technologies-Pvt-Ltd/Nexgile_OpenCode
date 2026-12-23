@@ -1079,7 +1079,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
     'specs.attachments.read': {
       // a redirect decides in the binder's transaction and reads in its own; `specs.document.read`, which every project
       // role has, so a person a document is shared with (EDT-7) sees its images: `visibleAttachment` checks the target
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only', guests: true },
       rateLimit: READS,
       audit: null,
       redirectOrigins: storageOrigins,
@@ -1103,7 +1103,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.attachments.info': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, guests: true },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -1120,7 +1120,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
     'specs.attachments.html': {
       // decides in the binder's transaction, then reads the file outside any transaction; `specs.document.read`, as the
       // file itself is read, so a person a document is shared with (EDT-7) sees its prototypes
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only', guests: true },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {

@@ -2,9 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { GUEST_ROLES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
-import { NOTIFICATION_TYPES, type NotificationType } from '../../catalogue.ts'
+import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
 import { headerValue, html, link, safe, subjectLine, TemplateLinkError } from '../templates/html.ts'
 import { EMAIL_TEMPLATES, renderDigest, renderEmail, threadPath, type DigestItem } from '../templates/index.ts'
@@ -13,6 +13,8 @@ import { SAMPLE_ORG, SAMPLE_PAYLOADS, SAMPLE_PUBLIC_URL } from '../templates/sam
 
 const EN = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 const TYPES = Object.keys(NOTIFICATION_TYPES) as NotificationType[]
+/** SGN-2: what a guest of the organisation is sent too. */
+const FOR_GUESTS = TYPES.filter((type) => notificationTypeSpec(type).guests !== undefined)
 const WS = SAMPLE_PAYLOADS['thread.needs_you'].workspaceId
 
 /** A context whose `t` records every key it is asked for. */
@@ -74,10 +76,27 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const type of ['specs.test_case.assigned', 'specs.test_case.mentioned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   // TST-3: a test run's notice without the actor's name
   one('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctx)
+  // REG-1: an open point's notices without the actor's name, and one that was dismissed
+  one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)
+  for (const outcome of ['decided', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
   // SRC-5: a source's notices without its name (minimal email detail)
   for (const type of ['specs.knowledge_source.failing', 'specs.knowledge_source.withdrawal'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
+  // SGN-5: each change, answer and warning of a request between projects
+  for (const kind of ['edited', 'withdrawn', 'asking_canceled'] as const) one('specs.project_request.changed', { ...SAMPLE_PAYLOADS['specs.project_request.changed'], kind }, ctx)
+  for (const kind of ['accepted', 'refused', 'done'] as const) one('specs.project_request.answered', { ...SAMPLE_PAYLOADS['specs.project_request.answered'], kind }, ctx)
+  for (const kind of ['late', 'moved', 'reopened', 'unanswered', 'item_canceled'] as const) one('specs.project_request.warning', { ...SAMPLE_PAYLOADS['specs.project_request.warning'], kind }, ctx)
+  // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
+  // is sent, whose links and reason are a guest's (a personal space has none)
+  for (const role of GUEST_ROLES) {
+    for (const inviterName of ['Sam Rivera', null]) {
+      one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], role, inviterName }, ctx)
+      for (const documents of [1, 4]) one('guest.document_added', { ...SAMPLE_PAYLOADS['guest.document_added'], role, inviterName, documents }, { ...ctx, guest: true })
+    }
+  }
+  one('guest.invitation_accepted', { ...SAMPLE_PAYLOADS['guest.invitation_accepted'], guestName: null }, ctx)
+  if (!ctx.personal) for (const type of FOR_GUESTS) one(type, SAMPLE_PAYLOADS[type], { ...ctx, guest: true, detail: 'minimal' })
   // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
   // and each pause reason
   for (const reason of ['new_person', 'wider_restrictions'] as const) {
@@ -90,6 +109,39 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
   return out
 }
+
+describe('what a guest of an organisation is sent (SGN-2)', () => {
+  test('leads to their own page of it, and says neither the project, the spec nor a comment', () => {
+    expect([...FOR_GUESTS].sort()).toEqual([
+      'guest.document_added',
+      'specs.comment.mentioned',
+      'specs.comment.replied',
+      'specs.comment.resolved',
+      'specs.phase.approval_outdated',
+      'specs.phase.approved',
+      'specs.phase.reopened',
+      'specs.phase.sent_back',
+      'specs.phase.step_opened',
+      'specs.phase.step_reminder',
+      'specs.review.requested',
+    ])
+    const { ctx } = ctxRecording({ guest: true, detail: 'minimal' })
+    for (const type of FOR_GUESTS) {
+      const e = renderEmail(type, SAMPLE_PAYLOADS[type], ctx)
+      const { documentId } = SAMPLE_PAYLOADS[type] as { documentId: string }
+      const link = new URL(urlsOf(e.html)[0]!)
+      expect([type, `${link.origin}${link.pathname}`]).toEqual([type, `${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}/${documentId}`])
+      const text = `${e.subject}\n${e.text}\n${e.html}`
+      expect([type, text.includes('/o/')]).toEqual([type, false])
+      for (const [field, value] of Object.entries(SAMPLE_PAYLOADS[type])) {
+        if (['projectKey', 'specSlug', 'specTitle', 'documentTitle', 'excerpt', 'reason', 'title'].includes(field) && typeof value === 'string') expect([type, field, text.includes(value)]).toEqual([type, field, false])
+      }
+    }
+    const digest = renderDigest(FOR_GUESTS.slice(0, 3).map((type) => ({ type, data: SAMPLE_PAYLOADS[type] })), ctx)
+    expect(digest.text).toContain(`${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}`)
+    expect(digest.text).not.toContain('/o/')
+  })
+})
 
 describe('every type', () => {
   test('has a template; renders with sample data; every key it uses is in en.json (i18next plural forms included)', () => {
@@ -127,9 +179,9 @@ describe('every type', () => {
 })
 
 describe("a person's personal space (ADR 0014)", () => {
-  // Nobody is invited to a personal space or joins it, it has no single sign-on and it is not deleted by itself
+  // Nobody is invited to a personal space, joins it or is its guest, it has no single sign-on and it is not deleted by itself
   // (PERSONAL_SPACE_BLOCKED_ACTIONS), so these emails are never about one and keep the organisation's wording
-  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'member.joined' || type === 'org.deletion_scheduled' || type.startsWith('sso.')
+  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'member.joined' || type === 'org.deletion_scheduled' || type.startsWith('sso.') || type.startsWith('guest.')
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx

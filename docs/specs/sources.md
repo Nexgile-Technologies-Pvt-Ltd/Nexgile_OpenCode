@@ -13,7 +13,9 @@ an answer in the document, not only in the note of an old suggestion.
   number is refused (`anchor_repeated`).
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
   work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), or lines of code of a
-  connected repository ([rule-evidence.md](rule-evidence.md)).
+  connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
+  **open point** that concerns it ([open-points.md](open-points.md)); once that is decided, its decision stands there
+  instead. Only the point's own page puts it there and takes it away.
 - **The words it rests on**, for a file: at most 1,000 characters, found by the server in the text of the file's version
   (`packages/spec-model/src/quote-find.ts`). Spaces, line breaks, hyphens, soft hyphens, Markdown's marks, a table's
   bars and capitals do not count; every other sign does, so `5-10 days` is not found in `510 days`, nor `10 days` in
@@ -38,7 +40,7 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document;
-- lines of code: a role on the project.
+- lines of code and an open point: a role on the project.
 
 ## On the page
 
@@ -54,7 +56,9 @@ Each source shows the file with its version, the headings and the quote, who nam
 - the file has a newer version now, or was deleted;
 - the text of the place was changed after a suggestion's source was named;
 - the source was found in the note of an old suggestion, or came with an import;
-- lines of code are not checked yet, or are not what the file says;
+- lines of code are not checked yet, or are not what the file says, or a push changed them or took them away: the old and
+  the new lines stand beside each other, with **Still right**
+  ([rule-evidence.md](rule-evidence.md#sources-to-check));
 - the reader may not open it: "A source you cannot open", with its kind and its date only.
 
 The file's name downloads the version it was read from, while that version is kept. Sources that wait with a suggestion
@@ -137,10 +141,11 @@ then, also ones that were taken away since. Versions written before this release
 | `GET /api/v1/orgs/:orgId/documents/:documentId/sources` | `anchor`, `state` (`active` by default, `proposed`, `all`), `limit` up to 500, `cursor` |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources` | `{ anchor, target, suggestionId? }`; `Idempotency-Key`. A source that cannot be attached is 422 `source_refused` with `details.problem` |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId` | 204, also for one already taken away |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for code that a push changed ([rule-evidence.md](rule-evidence.md#api)) |
 | `GET /api/v1/orgs/:orgId/document-versions/:versionId/sources` | the sources of a version |
 | `GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes` | `q` (optional): the sentences of the file a source can quote, in the order of the file, with the headings above each; those that hold every word of `q`. At most 50, `more` says there are others. Needs `knowledge.read` |
 
-A document holds 2,000 sources, one place 50 (422 `limit_reached`, `requirement_sources`). Adding and removing are in
-the activity and the audit log as `specs.source.added` and `specs.source.removed`: ids and the kind, never a name, a
-quote or an address. The kill switch is `specs.requirement_sources`
+A document holds 2,000 sources, one place 50 (422 `limit_reached`, `requirement_sources`). Adding, removing and confirming
+are in the activity and the audit log as `specs.source.added`, `specs.source.removed` and `specs.source.confirmed`: ids
+and the kind, never a name, a quote or an address. The kill switch is `specs.requirement_sources`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrequirement_sources)).

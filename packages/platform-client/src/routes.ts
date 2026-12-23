@@ -15,6 +15,7 @@ import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
+import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
@@ -49,6 +50,7 @@ import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
 import { SPECS_FEATURE_RULE_ROUTES } from './schemas/specs-feature-rules.ts'
 import { SPECS_URGENT_FIX_ROUTES } from './schemas/specs-urgent-fixes.ts'
+import { SPECS_PROJECT_REQUEST_ROUTES } from './schemas/specs-project-requests.ts'
 import { SPECS_AGENT_CHAT_ROUTES } from './schemas/specs-agent-chat.ts'
 import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
 import { SPECS_STATUS_PROPOSAL_ROUTES } from './schemas/specs-status-proposals.ts'
@@ -68,6 +70,7 @@ import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
 import { SPECS_PAST_VERSION_ROUTES } from './schemas/specs-past-versions.ts'
+import { SPECS_TRACKER_ROUTES } from './schemas/specs-trackers.ts'
 import { SPECS_REPO_ROUTES } from './schemas/specs-repo.ts'
 import { SPECS_PRS_ROUTES } from './schemas/specs-prs.ts'
 import { SPECS_VIEW_ROUTES } from './schemas/specs-views.ts'
@@ -80,6 +83,7 @@ import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_RULE_ID_ROUTES } from './schemas/specs-rule-ids.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
+import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
 import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
 import { SPECS_THEME_CASES_ROUTES } from './schemas/specs-theme-cases.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
@@ -90,6 +94,7 @@ import { RUNNER_ROUTES } from './internal/routes.ts'
 import { OPS_ROUTES } from './internal/ops.ts'
 
 export const ROUTES = {
+  ...GUEST_ROUTES,
   ...HEALTH_ROUTES,
   ...AUTH_ROUTES,
   ...ME_ROUTES,
@@ -123,6 +128,7 @@ export const ROUTES = {
   ...SPECS_COLLAB_ROUTES,
   ...SPECS_SUGGESTIONS_ROUTES,
   ...SPECS_SOURCES_ROUTES,
+  ...SPECS_OPEN_POINT_ROUTES,
   ...SPECS_PROJECT_DOCS_ROUTES,
   ...SPECS_DESIGN_DOCS_ROUTES,
   ...SPECS_TEMPLATE_ROUTES,
@@ -137,6 +143,7 @@ export const ROUTES = {
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_RULE_ID_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
+  ...SPECS_PROJECT_REQUEST_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,
   ...SPECS_AGENT_CHAT_ROUTES,
   ...SPECS_STATUS_PROPOSAL_ROUTES,
@@ -155,6 +162,7 @@ export const ROUTES = {
   ...HANDOFF_ROUTES,
   ...SPECS_VERSIONS_ROUTES,
   ...SPECS_PAST_VERSION_ROUTES,
+  ...SPECS_TRACKER_ROUTES,
   ...SPECS_REPO_ROUTES,
   ...SPECS_PRS_ROUTES,
   ...SPECS_VIEW_ROUTES,

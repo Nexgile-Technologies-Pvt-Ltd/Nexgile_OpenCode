@@ -1842,6 +1842,33 @@
                               }
                             ]
                           },
+                          "reading": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "part": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "part",
+                                  "total"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "readingReport": {
                             "maxItems": 30,
                             "type": "array",
@@ -1853,6 +1880,7 @@
                                   "enum": [
                                     "no_text",
                                     "little_text",
+                                    "pages_left_out",
                                     "struck_text",
                                     "open_changes",
                                     "comments",
@@ -2071,6 +2099,17 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "modifiedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -2083,7 +2122,8 @@
                                   "connectionName",
                                   "disconnected",
                                   "version",
-                                  "modifiedAt"
+                                  "modifiedAt",
+                                  "modifiedBy"
                                 ],
                                 "additionalProperties": false
                               },
@@ -2195,6 +2235,32 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
+                          },
+                          "replacedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 255
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -2209,6 +2275,7 @@
                           "description",
                           "refused",
                           "failedReason",
+                          "reading",
                           "readingReport",
                           "pictures",
                           "languages",
@@ -2221,7 +2288,8 @@
                           "source",
                           "personalData",
                           "attachedTo",
-                          "attachedFiles"
+                          "attachedFiles",
+                          "replacedBy"
                         ],
                         "additionalProperties": false
                       }
@@ -2446,6 +2514,33 @@
                               }
                             ]
                           },
+                          "reading": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "part": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "part",
+                                  "total"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "readingReport": {
                             "maxItems": 30,
                             "type": "array",
@@ -2457,6 +2552,7 @@
                                   "enum": [
                                     "no_text",
                                     "little_text",
+                                    "pages_left_out",
                                     "struck_text",
                                     "open_changes",
                                     "comments",
@@ -2675,6 +2771,17 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "modifiedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -2687,7 +2794,8 @@
                                   "connectionName",
                                   "disconnected",
                                   "version",
-                                  "modifiedAt"
+                                  "modifiedAt",
+                                  "modifiedBy"
                                 ],
                                 "additionalProperties": false
                               },
@@ -2800,6 +2908,32 @@
                             "minimum": 0,
                             "maximum": 9007199254740991
                           },
+                          "replacedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 255
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "unchanged": {
                             "type": "boolean"
                           }
@@ -2816,6 +2950,7 @@
                           "description",
                           "refused",
                           "failedReason",
+                          "reading",
                           "readingReport",
                           "pictures",
                           "languages",
@@ -2829,6 +2964,7 @@
                           "personalData",
                           "attachedTo",
                           "attachedFiles",
+                          "replacedBy",
                           "unchanged"
                         ],
                         "additionalProperties": false
@@ -6779,6 +6915,33 @@
                             }
                           ]
                         },
+                        "reading": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "part": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "part",
+                                "total"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "readingReport": {
                           "maxItems": 30,
                           "type": "array",
@@ -6790,6 +6953,7 @@
                                 "enum": [
                                   "no_text",
                                   "little_text",
+                                  "pages_left_out",
                                   "struck_text",
                                   "open_changes",
                                   "comments",
@@ -7008,6 +7172,17 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "modifiedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -7020,7 +7195,8 @@
                                 "connectionName",
                                 "disconnected",
                                 "version",
-                                "modifiedAt"
+                                "modifiedAt",
+                                "modifiedBy"
                               ],
                               "additionalProperties": false
                             },
@@ -7132,6 +7308,32 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "replacedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -7146,6 +7348,7 @@
                         "description",
                         "refused",
                         "failedReason",
+                        "reading",
                         "readingReport",
                         "pictures",
                         "languages",
@@ -7158,7 +7361,8 @@
                         "source",
                         "personalData",
                         "attachedTo",
-                        "attachedFiles"
+                        "attachedFiles",
+                        "replacedBy"
                       ],
                       "additionalProperties": false
                     },
@@ -7556,6 +7760,33 @@
                             }
                           ]
                         },
+                        "reading": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "part": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "part",
+                                "total"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "readingReport": {
                           "maxItems": 30,
                           "type": "array",
@@ -7567,6 +7798,7 @@
                                 "enum": [
                                   "no_text",
                                   "little_text",
+                                  "pages_left_out",
                                   "struck_text",
                                   "open_changes",
                                   "comments",
@@ -7785,6 +8017,17 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "modifiedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -7797,7 +8040,8 @@
                                 "connectionName",
                                 "disconnected",
                                 "version",
-                                "modifiedAt"
+                                "modifiedAt",
+                                "modifiedBy"
                               ],
                               "additionalProperties": false
                             },
@@ -7909,6 +8153,32 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "replacedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -7923,6 +8193,7 @@
                         "description",
                         "refused",
                         "failedReason",
+                        "reading",
                         "readingReport",
                         "pictures",
                         "languages",
@@ -7935,7 +8206,8 @@
                         "source",
                         "personalData",
                         "attachedTo",
-                        "attachedFiles"
+                        "attachedFiles",
+                        "replacedBy"
                       ],
                       "additionalProperties": false
                     }
@@ -8356,6 +8628,33 @@
                             }
                           ]
                         },
+                        "reading": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "part": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "part",
+                                "total"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "readingReport": {
                           "maxItems": 30,
                           "type": "array",
@@ -8367,6 +8666,7 @@
                                 "enum": [
                                   "no_text",
                                   "little_text",
+                                  "pages_left_out",
                                   "struck_text",
                                   "open_changes",
                                   "comments",
@@ -8585,6 +8885,17 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "modifiedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -8597,7 +8908,8 @@
                                 "connectionName",
                                 "disconnected",
                                 "version",
-                                "modifiedAt"
+                                "modifiedAt",
+                                "modifiedBy"
                               ],
                               "additionalProperties": false
                             },
@@ -8709,6 +9021,32 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "replacedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -8723,6 +9061,7 @@
                         "description",
                         "refused",
                         "failedReason",
+                        "reading",
                         "readingReport",
                         "pictures",
                         "languages",
@@ -8735,7 +9074,8 @@
                         "source",
                         "personalData",
                         "attachedTo",
-                        "attachedFiles"
+                        "attachedFiles",
+                        "replacedBy"
                       ],
                       "additionalProperties": false
                     }
@@ -9136,6 +9476,33 @@
                             }
                           ]
                         },
+                        "reading": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "part": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "part",
+                                "total"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "readingReport": {
                           "maxItems": 30,
                           "type": "array",
@@ -9147,6 +9514,7 @@
                                 "enum": [
                                   "no_text",
                                   "little_text",
+                                  "pages_left_out",
                                   "struck_text",
                                   "open_changes",
                                   "comments",
@@ -9365,6 +9733,17 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "modifiedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -9377,7 +9756,8 @@
                                 "connectionName",
                                 "disconnected",
                                 "version",
-                                "modifiedAt"
+                                "modifiedAt",
+                                "modifiedBy"
                               ],
                               "additionalProperties": false
                             },
@@ -9489,6 +9869,32 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "replacedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -9503,6 +9909,7 @@
                         "description",
                         "refused",
                         "failedReason",
+                        "reading",
                         "readingReport",
                         "pictures",
                         "languages",
@@ -9515,7 +9922,8 @@
                         "source",
                         "personalData",
                         "attachedTo",
-                        "attachedFiles"
+                        "attachedFiles",
+                        "replacedBy"
                       ],
                       "additionalProperties": false
                     }
@@ -12183,6 +12591,33 @@
                               }
                             ]
                           },
+                          "reading": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "part": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "part",
+                                  "total"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "readingReport": {
                             "maxItems": 30,
                             "type": "array",
@@ -12194,6 +12629,7 @@
                                   "enum": [
                                     "no_text",
                                     "little_text",
+                                    "pages_left_out",
                                     "struck_text",
                                     "open_changes",
                                     "comments",
@@ -12412,6 +12848,17 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "modifiedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -12424,7 +12871,8 @@
                                   "connectionName",
                                   "disconnected",
                                   "version",
-                                  "modifiedAt"
+                                  "modifiedAt",
+                                  "modifiedBy"
                                 ],
                                 "additionalProperties": false
                               },
@@ -12536,6 +12984,32 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
+                          },
+                          "replacedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 255
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -12550,6 +13024,7 @@
                           "description",
                           "refused",
                           "failedReason",
+                          "reading",
                           "readingReport",
                           "pictures",
                           "languages",
@@ -12562,7 +13037,8 @@
                           "source",
                           "personalData",
                           "attachedTo",
-                          "attachedFiles"
+                          "attachedFiles",
+                          "replacedBy"
                         ],
                         "additionalProperties": false
                       }
@@ -12797,6 +13273,33 @@
                               }
                             ]
                           },
+                          "reading": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "part": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "part",
+                                  "total"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "readingReport": {
                             "maxItems": 30,
                             "type": "array",
@@ -12808,6 +13311,7 @@
                                   "enum": [
                                     "no_text",
                                     "little_text",
+                                    "pages_left_out",
                                     "struck_text",
                                     "open_changes",
                                     "comments",
@@ -13026,6 +13530,17 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "modifiedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -13038,7 +13553,8 @@
                                   "connectionName",
                                   "disconnected",
                                   "version",
-                                  "modifiedAt"
+                                  "modifiedAt",
+                                  "modifiedBy"
                                 ],
                                 "additionalProperties": false
                               },
@@ -13151,6 +13667,32 @@
                             "minimum": 0,
                             "maximum": 9007199254740991
                           },
+                          "replacedBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 255
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "unchanged": {
                             "type": "boolean"
                           }
@@ -13167,6 +13709,7 @@
                           "description",
                           "refused",
                           "failedReason",
+                          "reading",
                           "readingReport",
                           "pictures",
                           "languages",
@@ -13180,6 +13723,7 @@
                           "personalData",
                           "attachedTo",
                           "attachedFiles",
+                          "replacedBy",
                           "unchanged"
                         ],
                         "additionalProperties": false
@@ -14813,6 +15357,33 @@
                             }
                           ]
                         },
+                        "reading": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "part": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "part",
+                                "total"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "readingReport": {
                           "maxItems": 30,
                           "type": "array",
@@ -14824,6 +15395,7 @@
                                 "enum": [
                                   "no_text",
                                   "little_text",
+                                  "pages_left_out",
                                   "struck_text",
                                   "open_changes",
                                   "comments",
@@ -15042,6 +15614,17 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "modifiedBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -15054,7 +15637,8 @@
                                 "connectionName",
                                 "disconnected",
                                 "version",
-                                "modifiedAt"
+                                "modifiedAt",
+                                "modifiedBy"
                               ],
                               "additionalProperties": false
                             },
@@ -15166,6 +15750,32 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 9007199254740991
+                        },
+                        "replacedBy": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 255
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -15180,6 +15790,7 @@
                         "description",
                         "refused",
                         "failedReason",
+                        "reading",
                         "readingReport",
                         "pictures",
                         "languages",
@@ -15192,7 +15803,8 @@
                         "source",
                         "personalData",
                         "attachedTo",
-                        "attachedFiles"
+                        "attachedFiles",
+                        "replacedBy"
                       ],
                       "additionalProperties": false
                     }
@@ -15412,6 +16024,7 @@
                                   "enum": [
                                     "no_text",
                                     "little_text",
+                                    "pages_left_out",
                                     "struck_text",
                                     "open_changes",
                                     "comments",
@@ -15458,6 +16071,25 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "replacedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 255
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
                           },
                           "sourceName": {
                             "type": "string",
@@ -22390,7 +23022,8 @@
                 "document",
                 "comment",
                 "work_item",
-                "test_case"
+                "test_case",
+                "open_point"
               ]
             }
           },
@@ -22435,7 +23068,8 @@
                               "document",
                               "comment",
                               "work_item",
-                              "test_case"
+                              "test_case",
+                              "open_point"
                             ]
                           },
                           "objectId": {

@@ -185,6 +185,7 @@ export function notConnectedDb(): Db {
   const refuse = () => Promise.reject(new DbUnavailableError('connection', 'No database is connected'))
   return {
     withOrg: refuse,
+    withGuest: refuse,
     withUser: refuse,
     system: refuse,
     notify: refuse,

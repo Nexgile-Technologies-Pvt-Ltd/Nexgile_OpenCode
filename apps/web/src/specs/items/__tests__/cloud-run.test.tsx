@@ -398,7 +398,11 @@ describe('WEB-04 opened from the dialog', () => {
   test('the address names the repository and where to go back; anything unsafe is dropped', () => {
     expect(newWorkspacePath('acme-dev')).toBe('/o/acme-dev/agents/new')
     expect(newWorkspaceRequest('?repository=acme-dev/specs-demo&returnTo=https://evil.example')).toEqual({ repository: 'acme-dev/specs-demo', returnTo: null })
+    // RPO-2: a GitLab project in subgroups is named by its whole path
+    expect(newWorkspaceRequest(newWorkspacePath('acme-dev', { repository: 'acme/platform/api' }).split('?')[1]!)).toEqual({ repository: 'acme/platform/api', returnTo: null })
     expect(newWorkspaceRequest('?returnTo=//evil.example&repository=../../x')).toEqual({ repository: null, returnTo: null })
+    expect(newWorkspaceRequest('?repository=acme/../../x')).toEqual({ repository: null, returnTo: null })
+    expect(newWorkspaceRequest('?repository=acme')).toEqual({ repository: null, returnTo: null })
     expect(newWorkspaceRequest('')).toEqual({ repository: null, returnTo: null })
     expect(afterCreatePath(null, WS_A, '/o/acme-dev/agents/w/a')).toBe('/o/acme-dev/agents/w/a')
     expect(returnToFromQuery(afterCreatePath('/o/acme-dev/specs/NEX/items/NEX-3', WS_A, '/x').slice(2))).toBe(`/o/acme-dev/specs/NEX/items/NEX-3?workspace=${WS_A}`)

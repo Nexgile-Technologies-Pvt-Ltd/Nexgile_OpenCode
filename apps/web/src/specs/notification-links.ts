@@ -15,6 +15,8 @@
  *   (`TC-<n>`), or the project's test cases;
  * - test run types (TST-3, `specs.test_run.*`): the run, `/o/<slug>/specs/<KEY>/tests/runs/<runId>`, or the project's
  *   test runs without a usable id;
+ * - open point types (REG-1, `specs.open_point.*`): the point, `/o/<slug>/specs/<KEY>/open-points/<OP-n>`, or the
+ *   project's open points without a usable key;
  * - security finding types (IMP-10, `specs.security_finding.*`): the finding, `/o/<slug>/specs/<KEY>/security/<id>`, or
  *   the project's findings without a usable id;
  * - business case types (SCP-8, `specs.theme_case.*`): the theme's Business case, `/o/<slug>/specs/<KEY>/feedback/themes/
@@ -26,6 +28,8 @@
  *   or without a usable id, the project's urgent fixes that are overdue;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
  *   organisation's settings for a source of the organisation's own files;
+ * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
+ *   or without a usable id the project's requests;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -38,7 +42,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, orgKnowledgePath, projectPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, orgKnowledgePath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -76,6 +80,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const number = /^BUG-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'bugKey') ?? '')?.[1]
     return number ? testBugPath(org.slug, key, Number(number)) : testBugsPath(org.slug, key)
   }
+  // REG-1: a point assigned, due soon or decided
+  if (item.type.startsWith('specs.open_point.')) {
+    const number = /^OP-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'pointKey') ?? '')?.[1]
+    return number ? openPointPath(org.slug, key, Number(number)) : openPointsPath(org.slug, key)
+  }
   // IMP-10: the finding, which only the people on its list can open
   if (item.type.startsWith('specs.security_finding.')) {
     const findingId = payloadString(item, 'findingId')
@@ -94,6 +103,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // DSI-2: the rule's owner decides on the organisation's page
   if (item.type === 'specs.standards.exception_requested') return standardsPath(org.slug)
   if (item.type.startsWith('specs.standards.')) return projectSettingsPath(org.slug, key, 'standards')
+  // SGN-5: the request, as the recipient's own project sees it
+  if (item.type.startsWith('specs.project_request.')) {
+    const requestId = payloadString(item, 'requestId')
+    return requestId && isProjectRequestId(requestId) ? projectRequestPath(org.slug, key, requestId.toLowerCase()) : projectRequestsPath(org.slug, key)
+  }
   // IMP-5: the fix whose spec is owed; the weekly notice counts them
   if (item.type.startsWith('specs.urgent_fix.')) {
     const fixId = payloadString(item, 'fixId')

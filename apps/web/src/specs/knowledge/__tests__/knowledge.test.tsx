@@ -52,7 +52,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     readingReport: [], pictures: 0,
     languages: [],
     language: null,
-    personalData: null, attachedTo: null, attachedFiles: 0,
+    personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0,
     ...overrides,
   }
 }
@@ -290,7 +290,17 @@ describe('the parts of the page', () => {
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;')
     expect(textOf(html)).toContain('line 3 looks like a secret (github-pat)')
-    expect(render(<StatusBadge status="refused" />)).toContain('data-knowledge-status="refused"')
+    expect(render(<StatusBadge file={file({ status: 'refused' })} />)).toContain('data-knowledge-status="refused"')
+  })
+
+  test('DRD-12: a long file says how far it was read, by pages of a PDF and by parts of anything else', () => {
+    const badge = (over: Partial<KnowledgeFile>) => textOf(render(<StatusBadge file={file({ status: 'processing', ...over })} />)).trim()
+    const reading = { part: 300, total: 900 }
+    expect(badge({ contentType: 'application/pdf', reading })).toBe('Reading: page 300 of 900')
+    expect(badge({ contentType: 'text/markdown', reading })).toBe('Reading: part 300 of 900')
+    // a short file, and an API from before it
+    expect([badge({ contentType: 'application/pdf', reading: null }), textOf(render(<StatusBadge file={{ status: 'processing', contentType: 'application/pdf' }} />)).trim()]).toEqual(['Processing', 'Processing'])
+    expect(render(<StatusBadge file={file({ status: 'processing', reading })} />)).toContain('data-knowledge-status="processing"')
   })
 
   test('DRD-11: an email says how many files were attached to it, and an attached file which email it came with', () => {
@@ -369,6 +379,9 @@ describe('the parts of the page', () => {
     expect(several.match(/data-knowledge-reading-places/g)).toHaveLength(1)
     expect(textOf(list([{ code: 'little_text', count: 2, places: ['page 4', 'Sheet "Rates 2025"'] }]))).toContain('Where: page 4, Sheet "Rates 2025".')
     expect(textOf(list([{ code: 'little_text', count: 2, places: ['page 4', 'page 5'] }]))).not.toContain('more')
+    const missing = textOf(list([{ code: 'pages_left_out', count: 101, places: ['page 7', 'pages 801 to 900'] }]))
+    expect(missing).toContain('Part of this file is missing (101).')
+    expect(missing).toContain('Where: page 7, pages 801 to 900.')
     // the line under the name counts the others
     expect(textOf(render(<ReadingNoteLine name="plan.pdf" report={[{ code: 'no_text', count: 1, places: [] }, { code: 'little_text', count: 1, places: [] }]} />))).toContain('It may be a scan. And 1 more note.')
   })
@@ -462,9 +475,17 @@ describe('the parts of the page', () => {
       disconnected: false,
       version: '7',
       modifiedAt: '2026-12-01T08:30:00.000Z',
+      modifiedBy: null,
       ...overrides,
     })
     const row = (overrides: Partial<KnowledgeFileSource> = {}, props: Partial<FileRowProps> = {}) => render(<FileRow {...rowProps({ file: file({ source: source(overrides) }), ...props })} />)
+
+    test('says who changed the original, when the source and the day of it are known (SRC-3)', () => {
+      expect(textOf(row({ modifiedBy: 'Mia Member' }))).toMatch(/From Company handbook, changed there on [^.]*2026.* by Mia Member/)
+      expect(textOf(row({ modifiedBy: 'Mia Member', modifiedAt: null }))).not.toContain('Mia Member')
+      expect(textOf(row({ modifiedBy: null }))).not.toContain(' by ')
+      expect(row({ modifiedBy: '<img src=x onerror=alert(1)>' })).not.toContain('<img src=x')
+    })
 
     test('says the source, when the original was changed there, and links to it in a new tab without a referrer', () => {
       const html = row()

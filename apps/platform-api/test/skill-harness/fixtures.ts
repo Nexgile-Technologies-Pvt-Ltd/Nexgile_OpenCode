@@ -17,6 +17,7 @@ import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/bu
 import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { imageInfo } from '../../src/knowledge/image-info.ts'
+import { copiedProjectOf, type FixtureTracker } from './fixture-tracker.ts'
 
 /** The folder of the fixture projects (by URL: the nightly suite reads them under Node too). */
 export const SKILL_FIXTURES_DIR = fileURLToPath(new URL('../../../../infra/dev/fixtures/specs-projects/', import.meta.url))
@@ -291,6 +292,8 @@ export interface SkillFixture {
   /** FB-3: the feedback themes and items (`feedback/feedback.json`). */
   themes: FixtureTheme[]
   feedback: FixtureFeedbackItem[]
+  /** JSY-1.2: the Jira project copied into it (`jira/<key>.json`), or null. */
+  tracker: FixtureTracker | null
 }
 
 /** A UUID (version 7's layout) from the parts: the same parts give the same id. */
@@ -596,6 +599,7 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     if (!ok) throw new Error(`${folder}/feedback/feedback.json: item ${i + 1} needs key FB-${i + 1}, title, body, createdAt, theme (a theme's key, or null) and quote (found once in the body, only in a theme, or null)`)
     return { id: fixtureId(folder, 'feedback', f.key!), key: f.key!, number: i + 1, title: f.title!, body: f.body!, status: f.theme ? 'triaged' : 'new', createdAt: f.createdAt!, theme: f.theme ?? null, quote: f.quote ?? null }
   })
+  const copied = copiedProjectOf(folder, join(root, 'jira'))
   const repositoryOverlay: Record<string, string> = {}
   const walk = (dir: string, prefix: string) => {
     for (const entry of existsSync(dir) ? readdirSync(dir).sort() : []) {
@@ -632,6 +636,7 @@ export function loadSkillFixture(folder: string, options: { dir?: string; catalo
     repositoryOverlay,
     themes,
     feedback,
+    tracker: copied && { id: fixtureId(folder, 'tracker', copied.key), ...copied },
   }
 }
 
@@ -641,6 +646,17 @@ export function withRepositories(fixture: SkillFixture, folders: readonly string
   const empty = others.find((r) => r.files.length === 0)
   if (empty) throw new Error(`${empty.fullName}: no such fixture repository`)
   return { ...fixture, otherRepositories: [...(fixture.otherRepositories ?? []), ...others] }
+}
+
+/** RUL-1.3: the text of a file of one of the fixture's repositories as the local stack serves it, or null when there is none. */
+export function repositoryFileText(fixture: SkillFixture, fullName: string, path: string): string | null {
+  const own = fullName === fixture.repository
+  if (own && Object.hasOwn(fixture.repositoryOverlay, path)) return fixture.repositoryOverlay[path]!
+  const files = own ? fixture.repositoryFiles : (fixture.otherRepositories?.find((r) => r.fullName === fullName)?.files ?? [])
+  if (!files.includes(path)) return null
+  const file = join(SKILL_FIXTURES_DIR, '..', fullName.slice(FIXTURE_REPOSITORY_OWNER.length + 1), path)
+  const at = [file, `${file}.fixture`].find((f) => existsSync(f))
+  return at ? readFileSync(at, 'utf8') : null
 }
 
 /** The files a run's links may point at: the first repository's by their path, and every one's behind its name (RPO-1). */

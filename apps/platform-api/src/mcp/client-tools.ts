@@ -69,15 +69,19 @@
  * (`agentOnly`): a weakness the agent came across goes to the project's security contacts instead of its answer. A turn
  * that only reads (Plan first, `specs.agent_writes` off) reports too, and so does an automation's run, whose settings
  * cannot take it away (`automationToolPolicy`).
+ * REG-1 adds the read tool `list_open_points` (what is not settled in a project; coding agents have it too).
  * DSI-4 adds the read tool `list_terms` (the project's word for each thing; coding agents have it too) and the chat's
  * `propose_terms` (rows of the list in state `proposed`, which nothing uses until a person agrees), chat-only.
  * SCP-5 adds the read tool `list_quality_questions` (the questions that turn "fast" into a number, for every client) and
  * the chat's `suggest_quality_targets` (the person's answers as suggestions in a document), chat-only.
  * SCP-9 adds the read tool `list_repository_templates` (coding agents have it too): the agent proposes a template and a
  * name, and a person creates the repository. No tool of any client creates one.
- * RPL-1 adds the read tool `list_parity` (coding agents have it too): what an old system did and what people decided about it.
+ * RPL-1 adds the read tool `list_parity` (coding agents have it too): what an old system did and what people decided about it,
+ * and the chat's `read_parity_folder` (the next features of the old system with their rules) and `propose_parity` (what
+ * stands for them now, which pairs nothing until a person accepts it), chat-only.
  * SCP-1 adds the chat's `read_demand_section` (the next section of a tender nobody read) and `propose_demands` (what it
  * asks for, which waits for a person), chat-only.
+ * JSY-1 adds the read tool `list_tracker_items` (coding agents have it too): the tickets copied from Jira, for an import.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -85,7 +89,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1), GRN-2's Questions card and GRN-1.1's workflow progress. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1, JSY-1), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -106,8 +110,11 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_terms',
   'list_quality_questions',
   'list_parity',
+  'list_tracker_items',
+  'read_parity_folder',
   'list_repository_templates',
   'read_demand_section',
+  'list_open_points',
   'read_shared_chats',
   'search_web',
   'read_web_page',
@@ -151,6 +158,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_terms',
   'suggest_quality_targets',
   'propose_demands',
+  'propose_parity',
   'set_workflow_state',
   'file_bug',
   'triage_feedback',

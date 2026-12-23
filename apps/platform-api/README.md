@@ -421,6 +421,17 @@ automation, the MCP client and version, the token's id and name) come from the a
   Tests: `requirement-sources.integration.ts`, `suggestion-sources.integration.ts`,
   `repo-sync/__tests__/sources-file.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`,
   `test/mcp-agent-writes.integration.ts`.
+- **Open points** (REG-1, `src/specs/open-points/`, migration `0206_open_points.sql`,
+  [open-points.md](../../docs/specs/open-points.md)): `/spec-projects/:projectId/open-points` lists, adds, changes,
+  decides, comments on and links what is not settled. `service.ts` holds the rights and the changes, `store.ts` the reads
+  (each side only for a reader who may open its source, through TRC-1's `sourceViews`), `notify.ts` whom a change is told,
+  `reminders.ts` the hourly job `specs.open_points.due`. Sides are checked as TRC-1 checks a source (`checkSourceTarget`),
+  a document's words in its text (`documentPassages` of `@nexgile/spec-model`). A point about the same passages is refused
+  409 `open_point_exists` (`samePassages`). Every change names the `updatedAt` it saw, under a row lock (409
+  `version_conflict`, `already_decided`, with the point in `details.current`). A criterion a point concerns has a
+  `requirement_sources` row of the kind `open_point`, which the decision replaces (`placesFollowDecision`). The routes
+  take a session only; agents read with `list_open_points`. Kill switch `specs.open_points`. Tests:
+  `src/specs/__tests__/open-points.integration.ts`, `open-points-agent.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -885,11 +896,13 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.rule_states`.
 
 **Ids of rules and evidence from code (RUL-1, `src/specs/rule-ids.ts`, `src/specs/rule-evidence/`, migration
-`0196_rule_evidence.sql`).** What people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md).
+`0196_rule_evidence.sql`, `0212_rule_evidence_pushes.sql`).** What people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md).
 
 | Method and path | Route id | Action |
 |---|---|---|
 | `POST /documents/:documentId/rule-ids` | `specs.ruleIds.create` | `specs.document.suggest` |
+| `POST /documents/:documentId/sources/:sourceId/confirm` | `specs.sources.confirm` | `specs.document.edit` |
+| `GET /documents/:documentId/code-files` | `specs.sources.codeFiles` | `specs.document.read` and a role on the project |
 
 - **Ids.** `allocateRuleIds` gives the next numbers of a prefix under the lock of its row in `feature_rule_prefixes`;
   `noteRuleIds` raises the counters to ids people wrote, after each revision of a feature. Whatever an agent writes goes
@@ -901,7 +914,16 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.evidence.check` (`rule-evidence/jobs.ts`, one per document and minute, 12 attempts) compares it later.
 - **Rights.** Lines are read by whoever has a role on the project (`codeOf` in `rule-evidence/rows.ts`); naming one needs
   the repository connected to the project and, for an agent, the person's own access to it (BRN-4).
-- **Logs** say counts and ids (`specs.rule_evidence.checked`), never a path or a line. Kill switch
+- **Pushes** (`rule-evidence/pushes.ts`, worker role). The subscriber `specs.rule_evidence.pushes` of the Git event bus
+  queues `specs.evidence.push` (one per connection and commit, 12 attempts) for a push to a default branch. The job
+  compares the commit each piece was last right at (`seen_commit_sha`) with the branch's head in one call per commit,
+  reads only changed files that hold evidence, and lets the pure `followCode` (`follow.ts`) say where the lines are:
+  `checked` at a new place, `changed` with the new lines in `now_*`, or `gone`. A forced push is worked out from the
+  lists of files, and sets `commit_gone`. Each update names the state and commit it started from, so two pushes at once
+  do not undo each other.
+- **Readers of it.** `touched.ts` finds evidence by file for `list_linked_documents` and for `linkedFilesOnly`;
+  `coverage.ts` counts a document's linked files with evidence.
+- **Logs** say counts and ids (`specs.rule_evidence.checked`, `specs.rule_evidence.followed`), never a path or a line. Kill switch
   `specs.rule_evidence`. Tests: `rule-evidence/__tests__/`, `feature-rules.integration.ts` (the feature update),
   `repo-sync/__tests__/sources-file.integration.ts`.
 
@@ -909,6 +931,93 @@ Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__t
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
 `e2e/specs/specs-feature-rules.e2e.ts`.
+
+**Requests between projects (SGN-5, `src/specs/project-requests/`, migration `0202_project_requests.sql`).** A project asks
+another project of its organisation for something it needs by a date. People read about it in
+[docs/specs/project-requests.md](../../docs/specs/project-requests.md). All paths are under
+`/spec-projects/:projectId/requests`; the project in the path is the side the caller stands on, and a request that has
+nothing to do with it answers 404.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` `?side=asked\|received&show=&specId=&cursor=&limit=` | `specs.projectRequests.list` | `specs.project.view` |
+| `POST …` `{ toProjectId, title, need, neededBy, item or specId }` | `specs.projectRequests.create` (201) | `specs.workItem.write` |
+| `GET …/targets` `?q=` | `specs.projectRequests.targets` | `specs.workItem.write` |
+| `PUT …/settings` `{ allowed, personId }` | `specs.projectRequests.settings` | `specs.project.manage` |
+| `GET …/:requestId` | `specs.projectRequests.get` | `specs.project.view` |
+| `PATCH …/:requestId` `{ version, title?, need?, neededBy? }` | `specs.projectRequests.update` | `specs.workItem.write`, the asking project |
+| `POST …/:requestId/withdraw` `{ version }` | `specs.projectRequests.withdraw` | `specs.workItem.write`, the asking project |
+| `POST …/:requestId/accept` `{ version, date, item? }` | `specs.projectRequests.accept` | `specs.workItem.write` and `mayAnswer` |
+| `POST …/:requestId/refuse` `{ version, reason }` | `specs.projectRequests.refuse` | `specs.workItem.write` and `mayAnswer` |
+| `POST …/:requestId/date` `{ version, date }` | `specs.projectRequests.move` | `specs.workItem.write` and `mayAnswer` |
+
+- **Who answers** (`mayAnswer`, `store.ts`): the receiving project's Owners and Admins, and the person its settings name
+  while they may edit work items there. Anyone else with a role there gets 403.
+- **What a side sees of the other** is decided in one place, `summaryJson`: the project's name (its key only for someone
+  with a role there) and the key of its work item. The other side's people, titles and ids are never in an answer.
+- **The date** of a promise is the due date of the item that answers. `work-items/service.ts` calls `requestsFollowItem`
+  in the transaction of each status or date change, also one from a pull request, so the two never differ.
+- **Waiting.** While a request is `sent` or `accepted`, its item is `blocked=true` in the lists, `openRequests` counts them
+  beside `waitsFor`, a run in the cloud answers 409 `waits_for_open`, and the brief has a section "Other projects".
+- **Circles** over several projects answer 409 `dependency_cycle` with `details.projects`. `lockCircles` lets one change of
+  what waits for what be checked at a time; it is taken before any work item is locked, so nothing deadlocks.
+- **`tasks.md`.** The line of the item has `_Request: NEX-R4_` with the keys that stand (sent, accepted or done), written
+  by the same write-back as its box; other words on that line stay.
+- **Limits, audit, switch.** 20 open requests an item and 500 a project (422 `limit_reached`);
+  `specs.project_request.sent|edited|withdrawn|accepted|refused|moved|done|reopened|settings_changed` in both projects,
+  the person in their own only (ids, keys, dates and field names, never the words); `specs.project_requests.remind`, hourly
+  from 06:00 UTC, tells the asking side once when nobody answered for five working days; kill switch
+  `specs.project_requests`.
+
+Tests: `src/specs/__tests__/project-requests.integration.ts` (its own table of roles on both sides, circles closed at the
+same moment, one side archived or deleted, a moved clock), `src/specs/work-items/__tests__/sync.test.ts`,
+`src/specs/repo-sync/__tests__/apply.integration.ts` (the line through an export and an import),
+`test/handoff.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/requests/__tests__/` and
+`e2e/specs/specs-project-requests.e2e.ts`.
+
+**Guests (SGN-2, `src/specs/guests/`, `src/authz/guest.ts`, migration `0211_guests.sql`).** Somebody outside the
+organisation reads, comments on or approves chosen documents or one spec, and gets 404 for everything else. People read
+about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
+[ADR 0025](../../docs/adr/0025-guests.md).
+
+| Method and path | Route id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/guests` `?specId=&documentId=` | `specs.guests.list` | `specs.members.manage` (the project's Owners and Admins) |
+| `POST /spec-projects/:projectId/guests` `{ email, specId or documentIds, role, endsOn?, message? }` | `specs.guests.invite` (201) | the same |
+| `POST /spec-projects/:projectId/guest-invitations/:invitationId/resend`, `DELETE …/:invitationId` | `specs.guests.resend`, `specs.guests.revoke` (204) | the same |
+| `PATCH`, `DELETE /spec-projects/:projectId/guest-grants/:grantId` `{ role?, endsOn? }` | `specs.guests.updateGrant`, `specs.guests.endGrant` (204) | the same |
+| `GET /guests` `?state=current\|ended&domain=&cursor=&limit=` | `guests.list` | `guest.manage` (the organisation's owners and admins) |
+| `POST /guests/end` `{ guestIds or domain }` | `guests.end` | the same |
+| `GET`, `PUT /guest-settings` `{ enabled, allowedDomains, allowWithSso }` | `guests.settings`, `guests.updateSettings` | the same |
+| `POST /api/v1/guest-invitations/lookup`, `…/accept` `{ token }` | `guest.invitations.lookup`, `guest.invitations.accept` | the signed-in person |
+| `GET /api/v1/me/guest-orgs` | `guest.orgs` | the signed-in person |
+| `GET /guest/documents`, `GET /guest/documents/:documentId` | `guest.documents.list`, `guest.documents.get` | a guest (404 for a member) |
+| `POST /guest/documents/:documentId/approve` `{ revision, note?, stepId?, contracts? }`, `…/withdraw-approval`, `…/send-back` `{ reason }` | `guest.documents.approve`, `.withdrawApproval`, `.sendBack` | a guest who is an Approver of the document |
+
+- **Default deny.** `authorize()` looks for a guest only when the route's `authz` says `guests: true`: besides the routes above
+  the live document's ticket, the comments and the pictures of a document. An API token, an OAuth client and a service are
+  never a guest. `test/guest-routes.integration.ts` calls every other route with something to find and expects 404.
+- **Two transactions.** A guest's GET runs in `Db.withGuest`, where row-level security shows the rows of their own documents
+  and no others, whatever a query forgets. A change runs in the organisation's transaction after the check, through the
+  functions members' changes use.
+- **Who is a guest now** is one rule, `guest_stays_of()` and `guest_documents_of()` in the database: a stay that has not
+  ended, of a live account that is no member, in a live organisation whose settings let them in; a grant whose last day is
+  not over, on a live document of a live spec in a project that is not archived.
+- **Closing open pages.** Each change calls `notifyRightsChanged` (a project) or `notifyOrgRightsChanged` (the organisation);
+  the live connection asks for the right again and closes with 4403 or 4404.
+- **Approvals.** `spec_phase_approvals` keeps `signed_name` and `guest_domain`. `guestApprovers` names the guests who may
+  approve; for the Design phase only those who may read every API contract. 409 `name_missing` without a display name.
+- **Limits.** 50 guests on a document or spec (422 `limit_reached`, `guests_per_document`), `guests.max` of the plan (402),
+  20 invitations an hour for a person, 50 an hour and 100 a day for an organisation (429).
+- **Audit.** `specs.guest.invited|invitation_resent|invitation_revoked|access_changed|access_ended`, `guest.accepted|ended|
+  invitation_withdrawn|settings_changed`, and `guest.document_read` once a guest, document and day; ids and counts, never an
+  address, a title or a message.
+- **Jobs.** `guests.expire`, every minute, ends what is over and closes open pages; `guests.cleanup`, daily, deletes
+  invitations 7 days after their link stopped working. Kill switch `specs.guests`.
+
+Tests: `src/specs/__tests__/guests.integration.ts` (inviting, row-level security, approving, the live connection, the
+organisation's rules, two organisations, the last day), `test/guest-routes.integration.ts` (every route as a guest),
+`test/isolation-fixtures.ts`, `src/notifications/email/__tests__/templates.test.ts` (what their emails leave out).
 
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
@@ -1121,14 +1230,15 @@ all under `/api/v1/orgs/:orgId`):
   `specs.trees.read` and `specs.trees.failed` (ids, counts, commit, the host's status: never paths); alert
   `SpecsLinkChecksFailing`, runbook [docs/runbooks/specs-link-checks.md](../../docs/runbooks/specs-link-checks.md).
 - **Rechecks on a push** (BRN-3.1, `design-docs/push-rechecks.ts`): the Git event bus subscriber
-  `specs.links.pushes` (worker role) takes GitHub `push` deliveries to a repository's default branch (the branch the
-  payload names, else `repositories.default_branch`; not another branch, a tag or a deletion) and queues one
+  `specs.links.pushes` (worker role) takes pushes of GitHub and GitLab (RPO-2.2: `pushOf(event)`, see
+  [Pushes](#pushes-of-every-host)) to a repository's default branch (the branch the
+  message names, else `repositories.default_branch`; not another branch, a tag or a deletion) and queues one
   `specs.links.recheck` job (5 attempts) per project connected to the repository, payload `{ projectId, repositoryId,
   commit }`, dedupe `specs-links-recheck:<projectId>:<repositoryId>:<commit>` (a redelivery or a second delivery of the
   commit adds nothing). The job queues `specs.links.check` now for each live document of the project with a code link
   into that connection (not deleted, not of a deleted spec), so statuses follow the push without an
   edit and the links route's `nextCheckAt` shows the check. With `specs.repo_sync` off a push queues nothing and a
-  queued recheck queues no checks. GitLab pushes queue nothing (code links are checked on GitHub only). Logs
+  queued recheck queues no checks. Logs
   `specs.links.recheck_requested`, `specs.links.recheck_skipped` and `specs.links.recheck_queued` (ids, a short commit,
   counts).
 - **Moved and deleted files** (BRN-3.2, `design-docs/moved-links.ts`): when a check finds links `missing` that were
@@ -1150,7 +1260,7 @@ all under `/api/v1/orgs/:orgId`):
   is `links:<head>:<connection>`. A compare that fails is logged `specs.links.follow_failed` and
   the statuses are still written; anything the comparison cannot tell (not listed, renames to several folders, a
   commit a force push took away) is left `missing` (`specs.links.follow_skipped`). Logs `specs.links.followed` (counts,
-  a short commit: never a path). Code links are checked on GitHub only (SPC-09), so `GitLabHostClient` has no compare.
+  a short commit: never a path). On GitLab the comparison is `GET /projects/:id/repository/compare` (RPO-2.1).
 - **Code coverage** (BRN-2, `design-docs/coverage.ts`): for each connected repository (at most 50), the files the code
   index takes (`classifyPath` of `@nexgile/shared/codebase-index/file-rules`, no submodule or symbolic link) in the
   link checks' tree of its default branch head (cached; the head the cache saw in the last 30 seconds), less the
@@ -1681,7 +1791,7 @@ the same as a chat that is not there, to project members, admins and other organ
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
-  `skill_source` `builtin/get-started`, `builtin/reverse-engineering` or `builtin/demand-list`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list` or `builtin/parity`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
@@ -1713,7 +1823,7 @@ the same as a chat that is not there, to project members, admins and other organ
   suggestions only on documents the person reads, work items with their spec only when it is one of the chat's project;
   ids `p1`…); its markers become citations (citations.ts: a document the person reads, with a heading's slug as the
   block and where its chip leads, the spec's slug or the project document's name; a knowledge file they may read; a file of a repository connected to the project, linked at the commit the turn
-  read; AGT-1's `[item:NC-12]`, a work item of the chat's project by its key, while the person has a role there and its
+  read, RPO-2: a GitLab project by its whole path, `[code:group/sub/name/<path>:<line>]`, under its `/-/blob/` address; AGT-1's `[item:NC-12]`, a work item of the chat's project by its key, while the person has a role there and its
   spec is not deleted). Every other marker is removed from the text. One `specs.agent_chat_turns` usage event for a turn that reached a
   model.
 - **Apply** (`applyProposal`): work items are made in one transaction with the mark (source ref
@@ -2310,7 +2420,7 @@ to the item, and the item's status follows it.
 | `GET /work-items/:key/pull-requests` | `specs.workItems.pullRequests` → `{ items: [{ id, ref, origin, createdBy, createdAt }] }` | `specs.project.view` |
 | `GET /spec-projects/:projectId/settings` | `specs.projects.settings` → `{ prSync, pullRequests: { lastDeliveryAt, repositories } }` | `specs.project.view` |
 | `PATCH /spec-projects/:projectId/settings` `{ prSync: { moveItems?, doneOnMerge?, commentOnPr? } }` | `specs.projects.updateSettings` | `specs.project.manage` |
-| `POST /spec-projects/:projectId/repositories/:repositoryId/rescan` | `specs.repositories.rescan` (202 → `{ repositoryId, rescannedAt, rescanAvailableAt }`; 429 `rescan_too_soon` with `Retry-After` within 10 minutes) | `specs.repositories.manage` |
+| `POST /spec-projects/:projectId/repositories/:repositoryId/rescan` | `specs.repositories.rescan` (202 → `{ repositoryId, rescannedAt, rescanAvailableAt }`; 429 `rescan_too_soon` with `Retry-After` within 10 minutes; 409 `conflict` with `reason: provider_not_supported` for a repository that is not on GitHub) | `specs.repositories.manage` |
 
 A link's `ref` holds GitHub's `title`, `state`, `checks`, `review`, `headRef`, `author`, `updatedAt` and `mergedAt` once
 the pull request was read, and `staleSince` while GitHub does not return it ("Not reachable"). Each repository of the
@@ -2400,7 +2510,8 @@ intake at 100 a second for a minute and fails when the hook ends 2 seconds or mo
 Each workspace's runner indexes the default branch of its repositories; platform-api keeps it current and uses it.
 
 - `push-events.ts`: a Git event bus subscriber (worker role) that enqueues one `code_index.refresh` job per workspace
-  checking out a repository whose default branch was pushed (dedupe `code-index:<workspace>:<repository>:<commit>`).
+  checking out a repository whose default branch was pushed, on GitHub or GitLab (`defaultBranchCommit(pushOf(event))`;
+  dedupe `code-index:<workspace>:<repository>:<commit>`).
 - `refresh-job.ts`: the job. A running workspace's runner gets `codebaseIndex:refresh` (PLT-15, service `code-index`,
   acting for the automation `code-index`, `wake: false`); a stopped one is never woken, the push is kept pending
   (`index_pending_commit`, `index_pending_pushes`) and the runner catches up at its next start.
@@ -2715,7 +2826,11 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   (source `import`, SPC-15's `applyMarkdown`) while the revision holds (3 tries, then 409 `stale_revision`), a second
   `import` version and the sync state; a `workflow.json` adds the approvals it holds; a new steering file, skill or feature goes
   through `createProjectDoc`. The first file that fails stops the apply (`failed`, `applied` keeps what went through) and
-  applying again carries on. GitHub is read with a `repository_read` token. `discardImport` drops a preview.
+  applying again carries on. GitHub is read with a `repository_read` token, a GitLab repository with its connection's
+  token through `GitLabHostClient` (RPO-2.2; `routes.ts`' `importEnv`): GitLab's list of files has no sizes, so only the
+  specs, steering, skills and features folders are listed, a file is read up to its limit and refused as `too_large`
+  past it, and an image is measured when it is read. Before the first call `assertHost` answers what a GitLab connection
+  cannot do (`gitlab_access_unavailable`). `discardImport` drops a preview.
 - **Webhook follow-up** (`webhook.ts`): the `GitEventBus` subscriber `specs.repo-sync` (worker) reads `pull_request`
   `closed` deliveries of `nexgile/specs/` branches whose number is an export's: merged, each exported file's sync state
   becomes the export version's text at the merge commit (a blob equal to the text with its image links in the
@@ -2777,7 +2892,39 @@ API): a never-synced export refused as `repository_changed`, an import with "Tak
 files byte for byte, a second export on it, the `_dev` merge and its webhook, a tick on `main`, two exports at once,
 the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. The web app's views are
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
-`apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
+`apps/web/e2e/specs/specs-repo-sync.e2e.ts`. An import from a GitLab repository is in `gitlab-export.integration.ts`.
+
+### Pushes of every host
+
+The code index, the link rechecks and the "Code is pushed" automations start from a push, on GitHub and on GitLab (RPO-2.2;
+people read about it in [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#pushes)).
+
+- **One shape** (`src/modules/git/push.ts`): `pushOf(event)` gives a Git event's `GitPush`: `branch` or `tag`, `change`
+  (`created`, `updated`, `deleted`), `forced` (null when the host does not say, as GitLab), `before`, `after`, `files` with
+  `complete`, and `defaultBranch`. `githubPush` and `gitlabPush` are the only functions that read a host's push message, and
+  a subscriber reads only `pushOf` or `defaultBranchCommit`. `complete: false` means "ask the host": GitLab's message has
+  at most the newest 20 commits.
+- **GitLab's webhook** (`gitlab-webhooks.ts`): the `gitlab.webhook` job publishes `Push Hook` (a push of the default branch
+  once a head, see below) and `Tag Push Hook`, beside `Merge Request Hook`.
+- **Without a webhook** (`gitlab-push-look.ts`): `git.pushes.sweep`, every 15 minutes, queues one `git.pushes.look` per GitLab
+  connection. A look asks for the default branch (`GET /projects/:id/repository/branches/:branch`) of at most 300
+  repositories, 4 at once, those looked at longest ago first, and queues `git.pushes.found` for a branch that moved,
+  which publishes the push. Looked at are repositories somebody used in the last 14 days (in a workspace that ran, or
+  connected to a live project where something happened) and of which no webhook reported a push in the last 24 hours. The
+  first look keeps the head and starts nothing. A 429, a refused token or three answers in a row that say "not now" end a
+  look; what is left goes first in the next one.
+- **Once** (`repository-heads.ts`, migration `0205_gitlab_pushes.sql`): `repositories.head_branch`, `head_commit`,
+  `head_source` and `head_checked_at` keep the head last heard of, compared and set in one statement, so a push that both
+  the webhook and the look see starts one thing. A webhook's delivery that arrives late is still published and does not
+  take the newer head back.
+- **Changed files** (`src/specs/repo-sync/push-files.ts`): GitLab's comparison of the two commits, for `linkedFilesOnly`. A
+  comparison GitLab cut short is "not known", never "nothing".
+
+Kill switch `specs.gitlab_pushes` ([kill switches](../../docs/runbooks/kill-switches.md#specsgitlab_pushes)): off, a GitLab
+push is `ignored` and nothing is looked at. Logs `git.pushes.sweep`, `git.pushes.looked`, `git.push_found`,
+`gitlab_push_known` (ids, counts, a short commit; never a branch or a name); metric
+`git_push_looks_total{result}`. Tests: `push.test.ts` (messages of both hosts), `test/gitlab-pushes.integration.ts` and
+`apps/web/e2e/specs/specs-gitlab-pushes.e2e.ts`.
 
 ### Demands
 
@@ -2817,6 +2964,8 @@ feature document of a side changed; `service.ts` has the changes, `reads.ts` the
 | `DELETE …/parity/:planId` | `specs.project.manage` | With its decisions and history |
 | `GET …/parity/:planId/items`, `…/items/:itemId` | `specs.document.read` | A page of features or rules; one with its history |
 | `PUT …/items/:itemId/pairs`, `PUT …/items/:itemId/proof`, `POST …/parity/:planId/decisions` | `specs.document.edit`, and `document.read` on the old project | Pair, name a proof, decide on up to 100 items |
+| `POST …/parity/:planId/proposals` | As above | Answer what the agent proposed for up to 100 features: accept (`decide`: and decide on their rules), reject, look again |
+| `POST …/parity/:planId/undo` | As above | Take back what one request changed (`batchId`), while nobody changed the same items since (409 `parity_changed_since`) |
 | `POST …/parity/:planId/second` | The project's owners and admins, or the person named; never who asked | Agree to a drop or refuse it |
 | `GET …/parity/:planId/export.csv` | `specs.document.read` | 10 a minute a person |
 
@@ -2825,6 +2974,13 @@ Someone who may not read the old project gets names and states, and `text: null`
 about, which rises with every change of the words, so nobody decides on words they have not seen (409
 `parity_item_changed`). At most 20 plans a project (422 `limit_reached`, `parity_plans_per_project`) and 20,000 items a plan.
 Kill switch `specs.parity`.
+
+**What the agent proposes (RPL-1.2, #1037; migration `0214_parity_proposals.sql`).** The built-in skill Parity goes through the
+old side with `read_parity_folder` and `propose_parity` (`src/mcp/tools/propose-parity.ts`). `folders.ts` cuts the old side into
+folders and pages, `alike.ts` ranks the new features by the words they share, `compare.ts` (pure) checks what the agent says
+(every partner needs a rule, a rule with another number is `different`: `@nexgile/spec-model/rule-numbers`), and `propose.ts`
+stores it. The rows of `parity_proposals` are the run: the next one begins with the features that have none. `proposals.ts` has
+the people's answers and the undo, which puts back what the events of the request had before.
 
 ### New repositories from a template
 
@@ -3256,6 +3412,25 @@ anyone else gets 404, signed out 401.
   between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
+- **Very long files** (DRD-12, `long-files.ts`). A PDF, a `.docx` file, Markdown and plain text are read in parts
+  (`file-parts.ts`): a page of a PDF, or about a million characters of a long text or of Word's XML, cut at top headings
+  (`convert/docx-parts.ts`, `convert/text-parts.ts`). `KnowledgeExtractor.parts` answers them one by one, from a number on:
+  the converter prints a line for each (`ingest-worker.ts … parts <number>`), and the extract service has
+  `POST /v1/extract-parts`. The limits of time, text and memory hold for each part, so exactly the one that stops a converter is known;
+  a new converter tries it once more unless it was the first, then it is left out (`parts-run.ts`) and named in the note
+  `pages_left_out`. `knowledge.ingest` keeps the parts in `knowledge_parts` (migration `0203_knowledge_parts.sql`,
+  `part-store.ts`) every 5 seconds and queues its next run after 60; a file says how far it is as `reading: { part, total }`. The checks for secrets
+  and personal data, the chunks and the change to `ready` come once, for the whole text, so the version before is searched
+  until then. A PDF and a `.docx` file may have `KNOWLEDGE_LARGE_FILE_MAX_BYTES` (the object class's `limitOf`), and one file
+  above 50 MiB is read at a time per instance. The jobs that read a stored file again (`reconvert.ts`, `pictures/apply.ts`,
+  `personal-data/jobs.ts`) read a long one at once, for at most 4 minutes (`readAgain`). Kill switch: `specs.knowledge_long_files`.
+- **Near-copies** (`copies/`, REG-2, migrations `0209_knowledge_copies.sql` and `0210_knowledge_copies_indexes.sql`). The job
+  `knowledge.compare` makes a fingerprint of each ready text (`fingerprint.ts`: MinHash over groups of five words, 128 numbers, so
+  that the share of equal numbers is how far two texts agree), finds the others through a GIN index over 64 pairs of them, and keeps the
+  pairs of 40 % and more. `groups.ts` makes the groups: from 60 %, or from 40 % with alike names (`names.ts`).
+  `KnowledgeRetriever.search` puts the files that a person said others replace last (people), and `searchCounting` leaves them out and counts
+  them (agents: `search_knowledge` and the passages of a prompt). A mark holds only while the file it names can be found. The comparison of
+  two files is the one of document versions (`specs/versions/compare.ts`). Kill switch: `specs.knowledge_copies`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
@@ -3486,11 +3661,12 @@ anyone else gets 404, signed out 401.
     `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
     (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
-- **Connections to document systems** (SRC-2, `connections/`, migrations `0181_knowledge_connections.sql` and
+- **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
-  a registration of the customer's own, the organisation reads chosen sites of SharePoint Online or spaces of Confluence.
+  a registration of the customer's own, the organisation reads chosen sites of SharePoint Online or spaces of Confluence,
+  and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `confluence_cloud`,
-    `confluence_datacenter`), a name (one in any case), `config` (tenant or address, app id, chosen places) and the
+    `confluence_datacenter`, `jira_cloud`, `jira_datacenter`), a name (one in any case), `config` (tenant or address, app id, chosen places) and the
     credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
     only `credentialOf` reads the column. `state` is `ok`, `failing` (`last_error_code` says why) or `paused`; `expired`
     follows from the end date. A connection's tenant and address never change.
@@ -3514,8 +3690,8 @@ anyone else gets 404, signed out 401.
     `details: { reason: 'excess_rights', rights, places }`. The answer keeps saying it: `missingRights`, `excessRights` and
     `places[].writable`. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
   - *The page and the guides*: **Settings, Connections** in `apps/web` (`settings/pages/ConnectionsPage.tsx`, its rules in
-    `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`
-    or `connect-confluence.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
+    `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`,
+    `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
     `build/guides.ts`). **A call that needs another right adds it to the list, to the guide's table and to `RIGHT_KEYS`**;
     `apps/web/src/guides/__tests__/guides.test.ts` fails until all three have it.
   - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).
@@ -3532,16 +3708,18 @@ anyone else gets 404, signed out 401.
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
     `__tests__/knowledge-connections.integration.ts`, and `apps/web/e2e/knowledge-connections.e2e.ts` in the browser.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
-  `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql` and `0193_knowledge_sync_waits_index.sql`). The
-  engine that keeps the files of a source of a connector's kind up to date.
+  `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
+  `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.
   - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `connectors/registry.ts` under
     its `kind`: `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more
     follow; a last page without a marker makes the next run a full one), and
     `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
-    `unsupported_type` and `empty_file` for one original; `unauthorized`, `unavailable`, `throttled` (429 or 503, with the
-    answer's `Retry-After` as it came) and `marker_expired` (410) for the source. Its signal ends when the job does.
-    An original may say which other one it is attached to (`attachedTo`); the end of the run links their files
-    (`knowledge_files.attached_to`). `__tests__/memory-connector.ts` is the smallest one.
+    `unsupported_type`, `empty_file`, `not_published` and `blocked` for one original; `unauthorized`, `unavailable`,
+    `throttled` (429 or 503, with the answer's `Retry-After` as it came), `marker_expired` (410) and `place_gone` (the chosen
+    library or folder is not there any more) for the source. Its signal ends when the job does. An original may say who
+    changed it (`modifiedBy`), that it must not be copied (`leftOut` with a code), and which other one it is attached to
+    (`attachedTo`); the end of the run links their files (`knowledge_files.attached_to`). `places` and `choose` let a person
+    choose what to connect. `__tests__/memory-connector.ts` is the smallest one.
   - *A run* (`knowledge_sync_runs`) is `full` (no marker yet, or asked for) or `changes`. `knowledge.sync_list` lists one
     page a job and stores its originals (`knowledge_sync_items`), the next marker and the next job in one transaction.
     `knowledge.sync_copy` then copies for 10 s a job, 4 originals of a source at a time and 20 in an instance; each file's
@@ -3553,6 +3731,15 @@ anyone else gets 404, signed out 401.
   - *Unchanged*: an original of the version we hold is not read; other bytes make a version, the same bytes make none
     and no conversion. A page's originals whose digest (`knowledge_files.source_listed`) is known are done without a
     request.
+  - *Folders by id* (SRC-3, `sync-tree.ts`): a connector gives an original its folders by name (`folderPath`), or the id of
+    its folder (`parentId`) with the folders as lines of their own. The sync then keeps the tree
+    (`knowledge_source_folders`), and the last step of the listing (`to_place`) gives each original its folders, 2,000 in a
+    transaction; one outside `knowledge_sources.top_folder` does not belong to the source. A renamed, moved or removed
+    folder names no file in it, so the run ends as `stopped` with `folders_changed`, and a `full` one starts in the same
+    transaction; it reads no file again. A source with folders is listed in full once a week in any case.
+  - *Filters* (`knowledge_sources.filters`): types, a largest size, a date since when it changed, and folders to leave
+    out. What they leave out is counted with `filter_type`, `filter_size`, `filter_date` or `filter_folder`, and a copy of
+    it that is here counts as withdrawn.
   - *Personal data* (DSI-6): copies are stored with `personal_data_ask` false. Bytes the policy refused are not read again
     while it would refuse them (`refusedStill` in `sources.ts`), and a copy whose values were hidden is compared by what the
     source sent (`sent_sha256`).
@@ -3595,11 +3782,29 @@ anyone else gets 404, signed out 401.
     the system, with counts; `source_sync_asked`, `source_sync_set` and `source_withdrawal_answered` for a person. Log
     events `knowledge.sync_*` with ids, counts and codes. Tests:
     `__tests__/knowledge-sync.integration.ts`, `__tests__/knowledge-sync-waits.integration.ts`,
-    `__tests__/knowledge-sync-graph.integration.ts` (the made-up Microsoft of `test/fakes/`), `__tests__/sync-rules.test.ts`.
+    `__tests__/knowledge-sync-folders.integration.ts`, `__tests__/knowledge-sync-graph.integration.ts` (the made-up
+    Microsoft of `test/fakes/`), `__tests__/sync-rules.test.ts`, `__tests__/sync-tree.test.ts`.
   - *Load test*: `TEST_DATABASE_URL=… bun apps/platform-api/test/load/knowledge-sync.ts --files 200000`, a first sync whose
     worker is killed three times. 22 December 2026, 4 vCPU with everything on one machine: 200,000 small files in 20.5
     minutes (2 of them a wait the source asked for), the last tenth as quick as the others, 10 files read twice and none
     stored twice; the worker at most 252 MiB, the database 22 to 576 MiB. After a 410: 2 minutes, no file read.
+- **SharePoint and OneDrive for work as a source** (SRC-3, `connectors/sharepoint.ts`). One document library, or one folder
+  of it. `settings` is `{ siteId, driveId, rootId }`; the chosen folder is `top_folder`.
+  - *What changed* is the library's `delta` in pages of 200. Microsoft documents it for a whole library only, so a source
+    of one folder reads the library's list too, and what is outside stays there. The marker is the address that Graph gave,
+    and only one of Graph is ever followed.
+  - *Which version*: the last published one of a library with drafts (`2.0` while `2.3` is worked on), read from the file's
+    list of versions. A file that was never published is `not_published`. A file's version is the hash of its content, so a
+    new name reads nothing again.
+  - *Not copied*: notebooks of OneNote, shortcuts to another library, and every type we do not read; each is named with its
+    reason.
+  - *A 403* makes the connection look at its sites again (`lookAgain`), so that its card names the closed one. When the site
+    is still open, the one file is `blocked`, and the run goes on. A site that was taken from the connection is not read,
+    whatever the app may still open.
+  - *Bytes* come as a stream from the site's own host, whose address carries its right; our token is not sent there.
+  - *Choosing*: `places` answers the connection's sites, a site's libraries and a library's folders. The ids went through a
+    browser, so each is checked against the connection before anything is asked with it. Tests:
+    `__tests__/knowledge-sharepoint.integration.ts`, `__tests__/sharepoint-lines.test.ts`.
 - **Confluence as a source** (SRC-4, `connectors/confluence.ts`, migration `0199_knowledge_source_nodes.sql`). One connector
   for `confluence_cloud` (API versions 2 and 1 at Atlassian's gateway) and `confluence_datacenter` (version 1, 7.18 or
   later). `settings` is `{ space: { id, key } }` with either a `page` (it and everything below) or a `label`, or neither.
@@ -3663,7 +3868,7 @@ anyone else gets 404, signed out 401.
     `scripts/knowledge-bench.ts --meaning` measures the time over 200,000 passages.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
-  `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
+  `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_LARGE_FILE_MAX_BYTES` (200 MiB), `KNOWLEDGE_LARGE_FILE_MAX_CHARS` (10000000), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
@@ -3697,6 +3902,65 @@ type, the timeout, the memory cap, the child's environment), `extract-service.te
 co-editing through the live room, rights of each role, the organisation's knowledge project, old notes opened, the
 secret check, the kill switches); the MCP tools in `test/mcp.integration.ts`, the agent snippets in
 `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and the isolation fixtures in `test/isolation-fixtures.ts`.
+
+## Tickets from Jira
+
+JSY-1.1 (#1087): `src/trackers`, migration `0204_trackers.sql`. A project of the organisation's Jira is copied into a spec
+project and kept up to date. Nothing is written to Jira. For people: [docs/specs/jira.md](../../docs/specs/jira.md).
+
+- **One interface, two clients** (`client.ts`, `jira/client.ts`): `TrackerClient` answers projects, a project's shape (types,
+  statuses with their category, fields, links), how many tickets there are, a page of tickets after an id, a page of ids, and
+  tickets by id. Jira Cloud is asked with REST v3 (`/search/jql`, page tokens, descriptions as ADF), Jira Data Center with
+  REST v2 (`/search`, the HTML that Jira renders). Both page by `id`, never by an offset, so a ticket that changes meanwhile
+  moves nothing. `jira/adf.ts` and `jira/fields.ts` make Markdown and plain values of what they answer. A tracker of another
+  kind is another client.
+- **The connection** is one of [Connections to document systems](#knowledge-files) (kinds `jira_cloud`, `jira_datacenter`):
+  the same store, encryption, check, address rules and page. Its `places` are the only Jira projects that may be read; none
+  means every project the account sees (`places.ts`).
+- **A run** (`read.ts`, `store.ts`; job `trackers.read`) has three phases: `preparing` (names and the number of tickets),
+  `reading` (pages of 100, halved when an answer is too long), `checking` (compares ids: reads what is missing, marks what is
+  gone). Each page is one transaction with its bookmark (`after_id`, `page_token`), so a killed worker loses at most one page.
+  One open run a project (a unique index), and `holder` names the job that may write for it. No transaction is open while
+  Jira is asked.
+- **What changed**: a run after a good one asks for tickets updated since the last run began, less an hour (Jira's times in
+  JQL have minutes and the account's zone). Full looks: the first run, other own fields, once a day, after **Read now**, and
+  when the number of tickets differs.
+- **Waiting**: `too_many_requests` waits as long as Jira says; `unreachable` 2 seconds doubled up to 5 minutes, 100 times. The
+  other runs of the connection wait too (`connection_waits`). What only a person can mend ends the run and marks the
+  connection. A project that is not there marks no ticket as gone.
+- **A ticket** (`items.ts`) is known by Jira's id, so a new key is a change and no second ticket. Its text goes through the
+  secret check and the organisation's policy on personal data before it is stored: such a text is left out (`left_out`) and
+  the ticket stays. A digest keeps an unchanged ticket from being written.
+- **What the tickets become** (JSY-1.2, `mapping.ts`, `mappings.ts`, table `tracker_mappings`, migration
+  `0213_tracker_mappings.sql`): `mapping.ts` proposes what each type, status, resolution and own field is, by the status's
+  category and the type's level first and by words of a few languages second, and `outcomeOf` puts each ticket into exactly one
+  of the numbers. A row of `tracker_mappings` is a project's own mapping (`tracker_id`), or a set of the organisation (`name`).
+  Ids and names are both kept, so a set fits another Jira. What is not decided yet is answered as a proposal (`decided: false`).
+- **Groups** (`groups.ts`): the tickets by epic (sub-tasks go with their ticket's epic) or by component. The database counts
+  tickets that are alike and `outcomeOf` sorts the counts, so 40,000 tickets are counted without being read here. A ticket is
+  *imported* when a work item of the project, not Canceled, links its address, with its key of now or an earlier one.
+- **For agents**: `list_tracker_items` (`src/mcp/tools/list-tracker-items.ts`, kill switch `specs.agent_tracker_items`) gives the
+  groups, a group's tickets and the numbers. `propose_work_items` refuses a second item for a ticket, and Create checks it again
+  under the project's lock (`linkedTickets`).
+- **Routes** (`routes.ts`, `service.ts`): `specs.trackers.{choices,list,add,get,update,read,remove}` and
+  `specs.trackers.{mapping,saveMapping,removeMappingSet}`. Keeping a mapping needs `specs.project.manage`; removing a set is for
+  who made it and for Owners and Admins of the organisation. Reading them needs
+  `specs.project.view` on the project; everything else `knowledge.connect` (Owners and Admins of the organisation) with a
+  session. 409 `conflict` names the reason (`already_there`, `paused`, `connection_paused`, `disconnected`, or a word of the
+  connection's problems), 422 `limit_reached` at 20 Jira projects, 429 when **Read now** comes within 5 minutes.
+- **Removing** (`removal.ts`, `of-connection.ts`): `copy=keep` leaves the tickets as they are; `copy=delete` hides them at once
+  and the job `trackers.remove` deletes them 2,000 at a time. Pausing or removing the connection does the same to all its
+  projects.
+- **Kill switch** `specs.trackers` (default on). Audit: `specs.tracker.{added,updated,read_asked,removed}` and those of a
+  mapping and its sets, with ids, kinds and counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
+  address or word of a ticket is in a log line, an audit row or a label.
+- **In the web app**: **Project settings, Jira tickets** (`apps/web/src/specs/trackers`).
+- **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
+  checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
+  `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),
+  `mapping.test.ts`, `__tests__/mapping.integration.ts` (routes, roles, sets) and `__tests__/import.integration.ts` (the tool,
+  the groups, no second item), `test/skill-harness/import-jira-connected.test.ts` (the skill on 300 tickets), and in the browser
+  `apps/web/e2e/specs/specs-jira-tickets.e2e.ts` and `specs-jira-mapping.e2e.ts`.
 
 ## Search
 
@@ -4029,8 +4293,8 @@ made before the skill shipped); refused for room or a name, the automation is ad
 flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
 skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
 
-**The offer to turn it on** (RPO-13, `code-drift-offer.ts`): what is offered, per repository of the project: on GitHub and
-connected, linked from a design document (`firstRunOf`'s counts), and read by no check (`checksCodeDrift`: on, not
+**The offer to turn it on** (RPO-13, `code-drift-offer.ts`): what is offered, per repository of the project: on GitHub or
+GitLab (RPO-2.2; not while `specs.gitlab_pushes` is off) and connected, linked from a design document (`firstRunOf`'s counts), and read by no check (`checksCodeDrift`: on, not
 paused, on pushes to it, added from the entry or following its skill). The answer has `offer` for who may add automations,
 `ask` (names) for the others, and `runAnswer`: the answer that ended the project's Reverse engineering run
 (`spec_workflow_runs.ended_message_id`, written by `saveWorkflowRun` with the step `done` and emptied by any other), when
@@ -4135,15 +4399,17 @@ Owners, the runs they run as for anyone else.
     deleted meanwhile starts nothing.
   - Code push: the Git event bus subscriber `automations.code_push` (worker, where `github.webhook` runs) enqueues
     `automations.push` for each automation of the repository whose project still has it connected and whose branch
-    globs match (`*` within a segment, `**` across, `?` one character; none: the default branch). A tag, a deleted
+    globs match (`*` within a segment, `**` across, `?` one character; none: the default branch). It reads
+    `pushOf(event)` ([Pushes](#pushes-of-every-host)), so GitHub's and GitLab's pushes alike. A tag, a deleted
     branch or a redelivery of the same delivery id starts nothing. A run keeps the delivery id, the repository
     (`repositoryId`), the commit and the commit before it (`before`, absent for a new branch), never the branch name,
-    a path or commit messages. SYNC-1.1, `linkedFilesOnly`: the subscriber reads the changed paths from the payload's
-    commits (`pushedPaths`) and asks `specs/design-docs/linking.ts` whether a live document of the project links one
+    a path or commit messages. SYNC-1.1, `linkedFilesOnly`: the subscriber takes the changed paths from the push
+    (`GitPush.files`; for GitLab, whose message never lists them all, from GitLab's comparison of the two commits,
+    `specs/repo-sync/push-files.ts`) and asks `specs/design-docs/linking.ts` whether a live document of the project links one
     (or a folder above it) through this repository; a `false` in the job's `linked` records the run skipped
     `no_linked_documents` (no action, no cost, no limit counted). A payload that may not list every path (a new branch,
-    a forced push, 20 commits or more, a commit of 3,000 files, more than 5,000 paths) leaves `linked` null: the run
-    goes on.
+    a forced push, 20 commits or more, a commit of 3,000 files, more than 5,000 paths), or a comparison GitLab cut
+    short, leaves `linked` null: the run goes on.
   - Loop guard: work a run does carries `sourceRef` `automation:<id>` and the run's depth plus one. An automation never
     runs for its own event, and no run starts at depth 3 (`loop_guard`, shown as a skipped run). An edit keeps its
     depth through the quiet period. SAG-01 records an agent job's work as `automation:<id>` without a depth, so it

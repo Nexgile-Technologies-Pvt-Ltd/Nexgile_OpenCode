@@ -37,10 +37,11 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { createCategory } from '../../design-docs/categories.ts'
 import { registryBlocksOfMarkdown } from '../../design-docs/registry.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../../project-docs.ts'
+import { createRequest, requestWrites } from '../../project-requests/service.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { putWritingStandard } from '../../templates.ts'
 import { generateWorkItems } from '../../work-items/generate.ts'
-import { startWorkItems, workItemsEnv } from '../../work-items/sync.ts'
+import { reconcileSpec, startWorkItems, workItemsEnv } from '../../work-items/sync.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
 import { gitBlobSha } from '../git-host.ts'
 import { applyImport, discardImport, previewImport, type ImportEnv } from '../import.ts'
@@ -301,6 +302,35 @@ describe('after a merged export', () => {
     expect((plan as { plan: string }).plan).not.toContain('Add the form')
     // nothing left to import
     expect(Object.values(statusOf((await preview(m)).files))).toEqual(['unchanged', 'unchanged', 'unchanged', 'unchanged'])
+  })
+
+  test("a task's `_Request:` line (SGN-5) goes out byte for byte and stays through an import, also when a second request was sent meanwhile", async () => {
+    const m = await newProject()
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    await generateWorkItems(workItemsEnv(w.deps), A, m.specId, actor)
+    const other = await w.t.db.withOrg(A, (tx) => createProject(tx, sctx, actor, { name: `Answers ${m.key}`, key: `A${m.key.slice(1)}`, description: '', visibility: 'organisation' }), { userId: P.owner.userId })
+    const ask = async (title: string) => {
+      const body = { toProjectId: other.id, title, need: 'Sign-in for customers.', neededBy: new Date(w.clock.now + 9 * 86_400_000).toISOString().slice(0, 10), item: `${m.key}-3` }
+      await w.t.db.withOrg(A, (tx) => createRequest(tx, requestWrites(w.deps), actor, m.projectId, body), { userId: P.owner.userId })
+      await reconcileSpec(workItemsEnv(w.deps), A, m.specId)
+    }
+    await ask('One')
+    const lines = [`    - _Item: ${m.key}-3_`, `    - _Request: ${m.key}-R1_`].join('\n')
+    const sentOut = await until(() => markdownOf(m.docs.tasks!), (md) => md.includes(lines), 'the _Request: line')
+    await exportAndMerge(m)
+    const path = `.nexgile/specs/${m.slug}/tasks.md`
+    expect(host.fileAt('main', path)).toBe(sentOut)
+    // main ticks the task while a second request is sent here
+    host.push('main', { [path]: sentOut.replace('- [ ] 2.1 Add the form', '- [x] 2.1 Add the form') }, 'Conductor: task 2.1 done')
+    await ask('Two')
+    await until(() => markdownOf(m.docs.tasks!), (md) => md.includes(`_Request: ${m.key}-R1, ${m.key}-R2_`), 'the second key')
+    const imp = await preview(m)
+    expect(statusOf(imp.files)[`specs/${m.slug}/tasks.md`]).toBe('tasks_status_only')
+    expect((await apply(imp.id)).status).toBe('applied')
+    await reconcileSpec(workItemsEnv(w.deps), A, m.specId)
+    const md = await markdownOf(m.docs.tasks!)
+    expect(md).toContain('- [x] 2.1 Add the form')
+    expect(md.match(/_Request: .*_/g)).toEqual([`_Request: ${m.key}-R1, ${m.key}-R2_`])
   })
 
   test('both sides changed one requirement: conflict; apply without a resolution is 422; "Take theirs" gives their region and keeps the rest merged', async () => {

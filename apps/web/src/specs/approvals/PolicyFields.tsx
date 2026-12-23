@@ -430,7 +430,7 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
   // people named who cannot be named any more: shown so they can be taken out
   const people: Array<PolicyCandidate & { gone?: boolean }> = [...candidates, ...who.approvers.filter((userId) => !known.has(userId)).map((userId) => ({ userId, displayName: null, gone: true }))]
   const needle = folded(find.trim())
-  const shown = needle ? people.filter((p) => folded(p.displayName ?? '').includes(needle)) : people
+  const shown = needle ? people.filter((p) => folded(`${p.displayName ?? ''} ${p.guest?.domain ?? ''}`).includes(needle)) : people
   const full = who.approvers.length >= APPROVAL_LIMITS.approvers
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -443,7 +443,9 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
           return (
             <Check key={person.userId} checked={checked} disabled={busy || (!checked && (person.gone === true || full))} onChange={(on) => onChange({ approverRoles: who.approverRoles, approvers: toggled(who.approvers, person.userId, on) })} data-policy-person={person.userId}>
               <span className="break-words">{nameOf(person.displayName, someone)}</span>
-              {person.role ? <span className="text-foreground/70"> · {t(ROLE_KEYS[person.role])}</span> : person.gone ? <span className="text-foreground/70"> · {t('specs.approvals.policy.notEditor')}</span> : null}
+              {person.guest ? (
+                <span className="break-words text-foreground/70" data-policy-guest={person.guest.domain}> · {t('specs.approvals.policy.guest', { domain: person.guest.domain, files: person.guest.phases.map((phase) => SPEC_DOC_FILE_NAMES[phase]).join(', ') })}</span>
+              ) : person.role && person.role !== 'guest' ? <span className="text-foreground/70"> · {t(ROLE_KEYS[person.role])}</span> : person.gone ? <span className="text-foreground/70"> · {t('specs.approvals.policy.notEditor')}</span> : null}
             </Check>
           )
         })}

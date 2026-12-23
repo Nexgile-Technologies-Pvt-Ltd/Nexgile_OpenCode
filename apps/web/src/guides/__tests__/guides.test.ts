@@ -26,8 +26,8 @@ const asked = (id: GuideId): string[] => [...new Set<string>(KNOWLEDGE_CONNECTIO
 describe('the rights in the code, the form and the guides', () => {
   test('each guide names every right the code asks for, and none that it does not ask for', () => {
     for (const id of GUIDES) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
-    // the comparison sees something: both guides have their table
-    expect(GUIDES.map((id) => asked(id).length)).toEqual([2, 6])
+    // the comparison sees something: each guide has its table
+    expect(GUIDES.map((id) => asked(id).length)).toEqual([2, 6, 4])
   })
 
   test('each permission in the tables has where it is given and why it is needed', () => {
@@ -44,16 +44,16 @@ describe('the rights in the code, the form and the guides', () => {
     }
   })
 
-  test("the server's code names no other permission of Microsoft Graph or scope of Confluence", () => {
+  test("the server's code names no other permission of Microsoft Graph or scope of Confluence or Jira", () => {
     // a call that needs a right outside the list would name it; words in comments count too, on purpose
     const folder = join(REPO, 'apps/platform-api/src/knowledge/connections')
     const named = new Set<string>(
       readdirSync(folder)
         .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
-        .flatMap((file) => [...(readFileSync(join(folder, file), 'utf8').match(/\b(?:Sites|Files|User|Group|GroupMember|Directory)\.[A-Z][\w.]*\b|\b(?:read|write|delete):[a-z.-]+:confluence\b/g) ?? [])]),
+        .flatMap((file) => [...(readFileSync(join(folder, file), 'utf8').match(/\b(?:Sites|Files|User|Group|GroupMember|Directory)\.[A-Z][\w.]*\b|\b(?:read|write|delete):[a-z.-]+:confluence\b|\b(?:read|write|manage):jira-[a-z-]+\b/g) ?? [])]),
     )
-    // the scope that the check tries because a token must not have it
-    named.delete('write:page:confluence')
+    // the scopes that the check tries because a token must not have them
+    for (const tried of ['write:page:confluence', 'write:jira-work']) expect(named.delete(tried)).toBe(true)
     const known = new Set<string>(Object.values(KNOWLEDGE_CONNECTION_RIGHTS).flat())
     expect([...named].filter((right) => !known.has(right))).toEqual([])
     expect(named.size).toBeGreaterThan(4)
@@ -68,7 +68,7 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of GUIDES) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (SharePoint|Confluence) to Nexgile Specs$/)
+      expect(title).toMatch(/^Connect (SharePoint|Confluence|Jira) to Nexgile Specs$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)
@@ -77,7 +77,7 @@ describe('the texts', () => {
   })
 
   test("have only addresses of Microsoft, Atlassian and PnP, and the names Microsoft's documentation makes up", () => {
-    const allowed = /(?:^|\.)(?:contoso\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|microsoft\.com|atlassian\.com|pnp\.github\.io)$/
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|microsoft\.com|atlassian\.com|pnp\.github\.io)$/
     for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
   })
 

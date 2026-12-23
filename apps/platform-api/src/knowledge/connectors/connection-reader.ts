@@ -11,7 +11,7 @@ import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../connections/service.ts'
 import type { ConnectionSession, SessionRequest } from '../connections/session.ts'
-import { ConnectorError, type SyncedSource } from './connector.ts'
+import { ConnectorError, type ConnectorConnection, type SyncedSource } from './connector.ts'
 
 const MAY_PASS: ReadonlySet<KnowledgeConnectionProblem> = new Set(['unreachable', 'address_unknown'])
 /** One answer has this long; a large space's list of pages takes some seconds. */
@@ -31,16 +31,22 @@ export const momentOf = (value: unknown): Date | null => {
 
 type ReadOptions = Pick<SessionRequest, 'maxRedirects'> & { signal: AbortSignal }
 
-export interface SourceConnection {
+export interface ConnectionReader {
   session: ConnectionSession
-  /** `knowledge_sources.settings`; the connector knows its shape. */
-  settings: unknown
+  /** The answer with any status but 401, 429 and 5xx, for a connector that tells a 403 from a 404. */
+  request(path: string, opts: SessionRequest & { signal: AbortSignal }): Promise<SafeResponse>
   /** The answer's object; null when it is not there, or not for us (403, 404). */
   get(path: string, opts: ReadOptions): Promise<Json | null>
   /** The bytes as they come; `not_found` when they are not there. */
   download(path: string, opts: ReadOptions): Promise<ReadableStream<Uint8Array>>
   /** The source was listed to its end: nothing is wrong any more. */
   works(): Promise<void>
+}
+
+export interface SourceConnection extends ConnectionReader {
+  connectionId: string
+  /** `knowledge_sources.settings`; the connector knows its shape. */
+  settings: unknown
 }
 
 export async function openSourceConnection(deps: ConnectionDeps, source: SyncedSource, kind: KnowledgeConnectionKind): Promise<SourceConnection> {
@@ -52,6 +58,11 @@ export async function openSourceConnection(deps: ConnectionDeps, source: SyncedS
   )
   if (!row?.connectionId) throw new ConnectorError('unauthorized')
   const { connectionId, settings } = row
+  return { ...(await openConnectionReader(deps, { orgId: source.orgId, connectionId }, kind)), connectionId, settings }
+}
+
+/** The same for a connection without a source: a person chooses what to connect. */
+export async function openConnectionReader(deps: ConnectionDeps, { orgId, connectionId }: ConnectorConnection, kind: KnowledgeConnectionKind): Promise<ConnectionReader> {
   const calling = async <T>(call: () => Promise<T>): Promise<T> => {
     try {
       return await call()
@@ -59,16 +70,16 @@ export async function openSourceConnection(deps: ConnectionDeps, source: SyncedS
       if (!(err instanceof ConnectionProblem)) throw err
       if (err instanceof BusyProblem) throw new ConnectorError('throttled', { retryAfter: err.retryAfter })
       if (MAY_PASS.has(err.code)) throw new ConnectorError('unavailable')
-      await noteConnection(deps, source.orgId, connectionId, err.code)
+      await noteConnection(deps, orgId, connectionId, err.code)
       throw new ConnectorError('unauthorized')
     }
   }
-  const session = await calling(() => openConnection(deps, source.orgId, connectionId))
+  const session = await calling(() => openConnection(deps, orgId, connectionId))
   if (session.kind !== kind) throw new ConnectorError('unauthorized')
   const isMissing = (res: SafeResponse) => res.status === 403 || res.status === 404
   return {
     session,
-    settings,
+    request: (path, opts) => calling(() => session.request(path, { timeoutMs: ANSWER_MS, ...opts })),
     async get(path, opts) {
       const res = await calling(() => session.request(path, { timeoutMs: ANSWER_MS, maxBytes: ANSWER_MAX_BYTES, ...opts }))
       if (isMissing(res)) return null
@@ -85,6 +96,6 @@ export async function openSourceConnection(deps: ConnectionDeps, source: SyncedS
       if (res.status !== 200 || !res.stream) throw new ConnectorError('unavailable')
       return res.stream
     },
-    works: () => noteConnection(deps, source.orgId, connectionId, null),
+    works: () => noteConnection(deps, orgId, connectionId, null),
   }
 }

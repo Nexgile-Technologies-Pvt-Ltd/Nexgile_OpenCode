@@ -14,6 +14,7 @@ import type { Notifier, NotifyResult } from './notify.ts'
 
 /** Types the script cannot send: the invitation goes to an address with a link only PLT-04 makes. */
 export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, string>>> = {
+  'guest.invitation_received': 'it is sent to an email address with an invitation link; invite a guest from a document or a spec',
   'invitation.received': 'it is sent to an email address with an invitation link; invite through the Members page or the invitations route',
 }
 
@@ -29,6 +30,8 @@ const day = 86_400_000
 /** The payload a type gets when `--data` does not say otherwise. */
 export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id: string; name: string } | null; userId: string; now: Date }): Record<string, unknown> {
   const at = (ms: number) => new Date(ctx.now.getTime() + ms).toISOString()
+  // a spec project the person may view is needed for them to get these: pass its id with --data '{"projectId":"…"}'
+  const requestOf = () => ({ projectId: crypto.randomUUID(), projectKey: 'NEX', requestId: crypto.randomUUID(), requestKey: 'NEX-R1', otherProject: 'Customers', neededBy: at(5 * day).slice(0, 10) })
   const workspaceId = ctx.workspace?.id
   switch (type) {
     case 'thread.needs_you':
@@ -42,6 +45,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', reason: 'dev_notify' }
     case 'member.joined':
       return { memberId: crypto.randomUUID(), memberName: 'A development member', role: 'editor' }
+    case 'guest.document_added':
+      return { documentId: crypto.randomUUID(), documents: 1, role: 'viewer', inviterName: 'A development member' }
+    case 'guest.invitation_accepted':
+      return { guestId: crypto.randomUUID(), guestName: 'A development guest', domain: 'client.test', projectId: crypto.randomUUID(), projectKey: 'NEX' }
     case 'quota.warning':
       return { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: at(30 * day), stopsAt: null }
     case 'api_token.expiring':
@@ -93,6 +100,12 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.knowledge_source.failing':
     case 'specs.knowledge_source.withdrawal':
       return { sourceId: crypto.randomUUID(), sourceName: 'Policies library', projectId: crypto.randomUUID(), projectKey: 'NEX' }
+    case 'specs.open_point.assigned':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner' }
+    case 'specs.open_point.due':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', dueOn: '2026-12-24' }
+    case 'specs.open_point.decided':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
     case 'specs.theme_case.returned':
     case 'specs.theme_case.value_check':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }
@@ -128,6 +141,14 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixId: crypto.randomUUID(), itemKey: 'NEX-1', dueOn: at(0).slice(0, 10) }
     case 'specs.urgent_fix.weekly':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', overdue: 2, open: 4 }
+    case 'specs.project_request.received':
+      return requestOf()
+    case 'specs.project_request.changed':
+      return { ...requestOf(), kind: 'edited' }
+    case 'specs.project_request.answered':
+      return { ...requestOf(), kind: 'accepted', date: at(2 * day).slice(0, 10) }
+    case 'specs.project_request.warning':
+      return { ...requestOf(), kind: 'late', date: at(9 * day).slice(0, 10) }
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
     case 'automations.paused':

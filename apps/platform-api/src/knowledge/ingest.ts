@@ -30,6 +30,10 @@
  *    `knowledge.recognise` (recognise-job.ts), queued here; what was read of this version before is part of its text and
  *    of the checks of step 3.
  *
+ * DRD-12: a long PDF, Word file or text is read part by part (long-files.ts). Its parts wait in `knowledge_parts` until the
+ * last one is there; a run that stopped is followed by one that goes on, and one that takes LONG_RUN_MS queues the next. Until
+ * step 4 the version before is searched.
+ *
  * DRD-13: a locked file ends `failed` with the reason (`needs_password`, `wrong_password`, `rights_protected`). When a
  * person entered its password, `passwords.ts` calls this handler with it, in memory and without a job.
  *
@@ -49,17 +53,20 @@ import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
-import type { KnowledgeConfig } from './config.ts'
+import { MiB, type KnowledgeConfig } from './config.ts'
 import { isMessageType } from './convert/file-types.ts'
+import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
 import { IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, wordsOf, type OwnPage } from './file-pages.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
 import { readChunks, readingContext, storeLanguages } from './languages.ts'
+import { isReadInParts, readInParts, storedLimit, type LongFileSettings } from './long-files.ts'
 import { isKnowledgeImageType, versionsToPrune } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { droppedCorrections, hasCorrections, pagesOf, savePages } from './page-store.ts'
+import { forgetParts, keepParts, partsKept } from './part-store.ts'
 import { addFindings, countsOf, judgePersonalData, lookedFor, parseDecision, parseFindings, type PersonalDataDecision, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { hideInQuotes, refuseVersion, removeEarlierUndecided, setPersonalData } from './personal-data/store.ts'
 import { createPurgeHandler } from './purge.ts'
@@ -92,6 +99,8 @@ export interface IngestDeps {
   enabled(orgId: string): boolean
   /** DRD-5: the kill switch `specs.knowledge_scans` and KNOWLEDGE_OCR_MAX_PAGES; absent: scanned pages are not read. */
   scans?: ScanSettings
+  /** DRD-12: how long files are read; absent: every file is read as a whole. */
+  long?: LongFileSettings
   auditSink?: AuditSink
   metrics?: IngestMetrics
 }
@@ -102,7 +111,8 @@ export interface ScanSettings {
   maxPages: number
 }
 
-export type IngestOutcome = 'ready' | 'held' | 'refused' | 'failed' | 'skipped' | 'waiting'
+/** `continues`: a run queued the next one, which reads the rest of a long file. */
+export type IngestOutcome = 'ready' | 'held' | 'refused' | 'failed' | 'skipped' | 'waiting' | 'continues'
 
 interface VersionRow {
   status: string
@@ -110,6 +120,7 @@ interface VersionRow {
   /** Null for a version whose bytes are gone (refused for its personal data). */
   objectId: string | null
   contentType: string
+  sizeBytes: number
   name: string
   description: string | null
   uploadedBy: string | null
@@ -162,7 +173,7 @@ export function imageText(image: CheckedImage, name: string, description: string
 async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<VersionRow | null> {
   const rows = await tx.named('knowledge.ingest.load')<VersionRow>`
     select f.status, f.current_version as "currentVersion", v.object_id as "objectId", v.content_type as "contentType",
-      f.name, f.description, v.uploaded_by as "uploadedBy", v.personal_data as "personalData", v.personal_data_found as "personalDataFound",
+      v.size_bytes::float8 as "sizeBytes", f.name, f.description, v.uploaded_by as "uploadedBy", v.personal_data as "personalData", v.personal_data_found as "personalDataFound",
       v.personal_data_decision as "personalDataDecision", v.personal_data_ask as "personalDataAsk"
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = ${version}
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
@@ -182,34 +193,34 @@ async function stillProcessing(tx: OrgTx, fileId: string, version: number): Prom
   return row?.status === 'processing' && row.currentVersion === version && row.documentId === null ? { projectId: row.projectId } : null
 }
 
-/** The whole stream, refused past `max` bytes (`too_large`). */
-export async function readAll(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array> {
-  const parts: Uint8Array[] = []
+/** The whole stream, refused past `max` bytes (`too_large`). With its `size` known, a large file is in memory only once. */
+export async function readAll(stream: ReadableStream<Uint8Array>, max: number, size = 0): Promise<Uint8Array> {
+  let out = new Uint8Array(Math.min(size, max))
   let total = 0
   const reader = stream.getReader()
   for (;;) {
     const { value, done } = await reader.read()
     if (done) break
-    total += value.byteLength
-    if (total > max) {
+    if (total + value.byteLength > max) {
       await reader.cancel().catch(() => undefined)
       throw new ExtractError('too_large')
     }
-    parts.push(value)
+    if (total + value.byteLength > out.length) {
+      const larger = new Uint8Array(Math.min(max, Math.max(total + value.byteLength, 2 * out.length)))
+      larger.set(out.subarray(0, total))
+      out = larger
+    }
+    out.set(value, total)
+    total += value.byteLength
   }
-  const out = new Uint8Array(total)
-  let at = 0
-  for (const p of parts) {
-    out.set(p, at)
-    at += p.byteLength
-  }
-  return out
+  return total === out.length ? out : out.slice(0, total)
 }
 
 /**
  * Replaces the file's chunks with `chunks` of `version` (in the caller's transaction), with `TAG_BREAK`s written in and
  * each read in its language (LNG-2, languages.ts); the file keeps the languages found. A passage whose text did not
- * change keeps its vector (LNG-1.2, embed/keep.ts); the job `knowledge.embed` computes the others.
+ * change keeps its vector (LNG-1.2, embed/keep.ts); the job `knowledge.embed` computes the others. The job
+ * `knowledge.compare` looks for files that say nearly the same (REG-2).
  */
 export async function replaceChunks(tx: OrgTx, input: { fileId: string; version: number; projectId: string | null; chunks: readonly Chunk[] }): Promise<void> {
   const stored = input.chunks.map((c) => ({ headingText: breakTags(c.headingText), text: breakTags(c.text) }))
@@ -234,6 +245,7 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
   }
   await storeLanguages(tx, input.fileId, languages, ctx.org, readings)
   await keepVectors(tx, input.fileId, vectors)
+  await compareAgain(tx, input.fileId)
 }
 
 /** Whether the text holds personal data that the policy looks for and that nobody decided about in this version. */
@@ -326,18 +338,38 @@ function parsePayload(payload: Record<string, unknown>): { fileId: string; versi
 
 /** Where conversions wait for a place (one instance's uploads, DRD-1's files read again and SRC-5's synced files). */
 export interface ConversionPlaces {
-  /** Resolves when there is a place; call the answer to give it back. `last`: only when nobody else waits for one. */
-  take(opts?: { last?: boolean }): Promise<() => void>
+  /**
+   * Resolves when there is a place; call the answer to give it back. `last`: only when nobody else waits for one.
+   * `large`: a file so large (LARGE_FILE_BYTES) that an instance has the memory for one of them at a time.
+   */
+  take(opts?: { last?: boolean | undefined; large?: boolean | undefined }): Promise<() => void>
 }
 
-/** A counting semaphore: `ingestConcurrency` places per instance. */
+/** Above this, a file's bytes and the converter that reads them take a good part of an instance's memory. */
+export const LARGE_FILE_BYTES = 50 * MiB
+
+/** `ingestConcurrency` places per instance, one of them for a large file. */
 export function conversionPlaces(count: () => number): ConversionPlaces {
+  const [all, large] = [semaphore(count), semaphore(() => 1)]
+  return {
+    async take({ last, large: isLarge } = {}) {
+      const free = isLarge ? await large.take(last) : null
+      const release = await all.take(last)
+      return () => {
+        release()
+        free?.()
+      }
+    },
+  }
+}
+
+function semaphore(count: () => number): { take(isLast?: boolean): Promise<() => void> } {
   let used = 0
   const waiting: Array<() => void> = []
   const last: Array<() => void> = []
   return {
-    async take(opts = {}): Promise<() => void> {
-      if (used >= count()) await new Promise<void>((resolve) => (opts.last ? last : waiting).push(resolve))
+    async take(isLast = false): Promise<() => void> {
+      if (used >= count()) await new Promise<void>((resolve) => (isLast ? last : waiting).push(resolve))
       else used++
       let given = false
       return () => {
@@ -351,12 +383,19 @@ export function conversionPlaces(count: () => number): ConversionPlaces {
   }
 }
 
+export type IngestContext = Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'attempt' | 'maxAttempts' | 'now'>
+
+/** DRD-12: the parts of a long file are kept each time this passed, and a run ends after LONG_RUN_MS. */
+export const KEEP_PARTS_EVERY_MS = 5_000
+export const LONG_RUN_MS = 60_000
+
 /** `synced` (SRC-5): the handler of the files a sync copied, which let every other conversion go first. */
-export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces, opts: { synced?: boolean } = {}) {
+export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), places?: ConversionPlaces, opts: { synced?: boolean; keepEveryMs?: number; runMs?: number } = {}) {
   const get = typeof deps === 'function' ? deps : () => deps
+  const { keepEveryMs = KEEP_PARTS_EVERY_MS, runMs = LONG_RUN_MS } = opts
   const slots = places ?? conversionPlaces(() => get().config.ingestConcurrency)
 
-  return async function ingest(payload: Record<string, unknown>, ctx: Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'attempt' | 'maxAttempts' | 'now'>, given: { password?: string } = {}): Promise<IngestOutcome> {
+  return async function ingest(payload: Record<string, unknown>, ctx: IngestContext, given: { password?: string } = {}): Promise<IngestOutcome> {
     const d = get()
     if (!ctx.orgId) throw new TypeError(`${INGEST_JOB}: the job has no organisation`)
     const orgId = ctx.orgId
@@ -375,13 +414,13 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
     }
 
     const policy = personalDataOn(orgId) ? await db.withOrg(orgId, (tx) => personalDataPolicy(tx), { name: 'knowledge.ingest.policy' }) : null
-    const release = await slots.take({ last: opts.synced })
+    const release = await slots.take({ last: opts.synced, large: row.sizeBytes > LARGE_FILE_BYTES })
     const started = performance.now()
     try {
       ctx.log.info('Knowledge ingest started', { event: 'knowledge.ingest_started', file_id: fileId, version, content_type: row.contentType, attempt: ctx.attempt })
       let read: ReadFile | IngestOutcome
       try {
-        const bytes = await readAll(await d.objects.read(orgId, row.objectId ?? ''), d.config.fileMaxBytes)
+        const bytes = await readAll(await d.objects.read(orgId, row.objectId ?? ''), storedLimit(d), row.sizeBytes)
         if (isKnowledgeImageType(row.contentType)) return await finishImage(checkImage(bytes, row.contentType))
         read = await readChecked(bytes)
       } catch (err) {
@@ -399,7 +438,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       const done = await db.withOrg(
         orgId,
         async (tx) => {
-          const now = await stillProcessing(tx, fileId, version)
+          const now = await settle(tx)
           if (!now) return null
           const stored = await storeConversion(tx, { fileId, version, projectId: now.projectId, contentType: row.contentType }, converted, d.scans)
           if (converted.clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
@@ -417,6 +456,57 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       return finished('ready', { chars: done.chars, chunks: done.chunks, pruned: done.pruned, ...(report.length > 0 ? { reading_notes: report.map((n) => n.code) } : {}) })
     } finally {
       release()
+    }
+
+    /** Before the transaction that ends the ingest: null when the file is no longer this run's. What was kept of its parts goes. */
+    async function settle(tx: OrgTx): Promise<{ projectId: string | null } | null> {
+      const now = await stillProcessing(tx, fileId, version)
+      if (now) await forgetParts(tx, fileId)
+      return now
+    }
+
+    /**
+     * DRD-12: the file as the converter reads it. A long one is read part by part: what is there is kept in the database, so
+     * that the next run goes on after it, and after `runMs` this one makes room for others. The parts of a locked file stay in
+     * memory, as its password does.
+     */
+    async function convert(bytes: Uint8Array): Promise<ExtractResult | IngestOutcome> {
+      const { contentType } = row!
+      if (!isReadInParts(d.long, orgId, contentType)) return d.extractor.extract(bytes, contentType, { signal: ctx.signal, ...given })
+      const { maxChars } = d.long
+      if (given.password !== undefined) return readInParts(d.extractor, bytes, contentType, { maxChars, signal: ctx.signal, ...given })
+      const kept = await db.withOrg(orgId, (tx) => partsKept(tx, { fileId, version }), { name: 'knowledge.ingest.parts' })
+      let [count, at] = [kept?.parts.length ?? 0, performance.now()]
+      return readInParts<IngestOutcome>(d.extractor, bytes, contentType, {
+        maxChars,
+        signal: ctx.signal,
+        kept,
+        async outdated() {
+          await db.withOrg(orgId, (tx) => forgetParts(tx, fileId), { name: 'knowledge.ingest.outdated' })
+          count = 0
+        },
+        async between(start, parts) {
+          const now = performance.now()
+          if (now - at < keepEveryMs) return null
+          at = now
+          const isOver = now - started >= runMs
+          const isOurs = await db.withOrg(
+            orgId,
+            async (tx) => {
+              if (!(await stillProcessing(tx, fileId, version))) return false
+              await keepParts(tx, { fileId, version }, start, parts.slice(count))
+              if (isOver) await enqueueIngest(tx, { orgId, fileId, version, suffix: `part-${parts.length + 1}-${Bun.randomUUIDv7()}`, synced: opts.synced })
+              return true
+            },
+            { name: 'knowledge.ingest.keep_parts' },
+          )
+          if (!isOurs) return 'skipped'
+          count = parts.length
+          if (!isOver) return null
+          ctx.log.info('Knowledge ingest goes on in the next run', { event: 'knowledge.ingest_continues', file_id: fileId, version, parts: count, total: start.total })
+          return 'continues'
+        },
+      })
     }
 
     /**
@@ -463,7 +553,9 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         let read: ExtractResult | null = null
         let failed: ExtractError | null = null
         try {
-          read = await d.extractor.extract(bytes, row!.contentType, { signal: ctx.signal, ...given })
+          const converted = await convert(bytes)
+          if (typeof converted === 'string') return converted
+          read = converted
         } catch (err) {
           if (!(err instanceof ExtractError)) throw err
           failed = err
@@ -508,7 +600,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
         await d.objects.finishServerUpload(
           { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: row!.name, contentType: row!.contentType, createdBy: row!.uploadedBy, ownerRef: ownerRefOf(fileId) },
           async (tx, object) => {
-            if (!(await stillProcessing(tx, fileId, version))) throw new FileChanged()
+            if (!(await settle(tx))) throw new FileChanged()
             const [before] = await tx.named('knowledge.ingest.original')<{ objectId: string | null }>`
               select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and version = ${version} and org_id = ${orgId}`
             await tx.named('knowledge.ingest.hidden')`
@@ -539,7 +631,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       const done = await db.withOrg(
         orgId,
         async (tx) => {
-          if (!(await stillProcessing(tx, fileId, version))) return false
+          if (!(await settle(tx))) return false
           await tx.named('knowledge.ingest.held')`
             update knowledge_files set status = 'held', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           await setPersonalData(tx, { fileId, version }, { state: 'held', found, decision: failure ? { hide: [], leaveOut: [], kept: [], reason: null, failure } : null, by: null })
@@ -558,7 +650,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       const done = await db.withOrg(
         orgId,
         async (tx) => {
-          if (!(await stillProcessing(tx, fileId, version))) return false
+          if (!(await settle(tx))) return false
           gone = await refuseVersion(tx, d.objects, { fileId, version }, found)
           await recordFound(tx, 'refused', found)
           return true
@@ -581,7 +673,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       const done = await db.withOrg(
         orgId,
         async (tx) => {
-          if (!(await stillProcessing(tx, fileId, version))) return false
+          if (!(await settle(tx))) return false
           await refuseForSecret(tx, d.auditSink, { fileId, version }, { rule, line }, INGEST_JOB)
           return true
         },
@@ -635,8 +727,9 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       const done = await db.withOrg(
         orgId,
         async (tx) => {
-          if (!(await stillProcessing(tx, fileId, version))) return false
+          if (!(await settle(tx))) return false
           await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
+          await forgetCopies(tx, fileId)
           if (clear) await setPersonalData(tx, { fileId, version }, { state: 'clear', found: [] })
           await tx.named('knowledge.ingest.failed')`
             update knowledge_files set status = 'failed', failed_reason = ${reason}, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`

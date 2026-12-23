@@ -84,6 +84,12 @@ export function statusWords(status: KnowledgeFile['status']): { key: string; ton
   }
 }
 
+/** DRD-12: how far a long file has been read, while it is being read (an API from before does not say). */
+export function readingWords(file: Pick<KnowledgeFile, 'contentType'> & Partial<Pick<KnowledgeFile, 'reading'>>): { key: string; values: { part: number; total: number } } | null {
+  if (!file.reading) return null
+  return { key: file.contentType === 'application/pdf' ? 'specs.knowledge.status.readingPage' : 'specs.knowledge.status.readingPart', values: file.reading }
+}
+
 /** Why a file was refused or failed (null for any other status, and for personal data: PersonalDataLine says it). The rule and line, never the matched value. */
 export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
@@ -168,6 +174,10 @@ const CONFLICT_REASONS: Readonly<Record<string, string>> = {
   // DRD-13: somebody else replaced the file, or entered the password
   newer_version: 'specs.knowledge.errors.newerVersion',
   no_password_needed: 'specs.knowledge.errors.noPasswordNeeded',
+  // REG-2: near-copies
+  not_found_by_search: 'specs.knowledge.copies.errors.notFound',
+  other_place: 'specs.knowledge.copies.errors.otherPlace',
+  nothing_to_undo: 'specs.knowledge.copies.errors.nothingToUndo',
   // DRD-5: a scanned page of a version that is not the current one any more
   file_changed: 'specs.knowledge.scans.fileChanged',
 }
@@ -194,6 +204,7 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
   if (code === 'feature_disabled') {
     const flag = detailString(error, 'flag')
     if (flag === 'specs.knowledge_folders') return { key: 'specs.knowledge.folders.errors.disabled' }
+    if (flag === 'specs.knowledge_copies') return { key: 'specs.knowledge.copies.errors.disabled' }
     if (flag === 'specs.knowledge_passwords') return { key: 'specs.knowledge.errors.passwordsDisabled' }
     return { key: flag === 'specs.knowledge_documents' ? 'specs.knowledge.errors.documentsDisabled' : 'specs.knowledge.errors.disabled' }
   }

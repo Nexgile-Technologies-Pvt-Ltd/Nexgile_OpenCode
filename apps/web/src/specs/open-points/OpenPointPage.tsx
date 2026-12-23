@@ -1,0 +1,427 @@
+/**
+ * One open point, `/o/:orgSlug/specs/:projectKey/open-points/OP-:number` (REG-1): what each side says, beside each other,
+ * what was decided, by whom and why, what it concerns, and everything that happened to it with its comments.
+ *
+ * Who may edit the project's documents accepts what an agent proposed, decides, dismisses, opens again and assigns. A
+ * person who may only comment adds comments and links, and changes the points they added themselves while nobody decided
+ * them. Each change sends the version the page shows: when someone was faster, the page says so and shows the point as
+ * it is now. It is read again when someone changes it.
+ */
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { createIdempotencyKey, OPEN_POINT_LIMITS, type OpenPoint, type OpenPointDetail, type OpenPointEvent, type OpenPointLink, type SpecProjectDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDate } from '../../format'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { useFlag } from '../../shell/flags'
+import NotFoundPage from '../../shell/NotFoundPage'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { useSession } from '../../shell/session'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_PANEL } from '../components/SpecsScreen'
+import { useProjectEventsOf } from '../design-docs/links-store'
+import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { openPointsPath } from '../paths'
+import { Submitter } from '../submission'
+import { useVersionTimes } from '../versions/parts'
+import { DecideDialog, EditDialog, ReasonDialog, TextArea, type Outcome, type TextChange } from './dialogs'
+import { LinkDialog } from './LinkDialog'
+import { eventText, eventWords, mayChangePoint, pointProblem, pointRights, today, type PointProblem, type PointRights } from './model'
+import { DueText, FIELD, OwnerOptions, PersonName, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
+
+const SIDE = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`
+/** Lines of the history at first; the earlier ones are one press away. */
+export const HISTORY_SHOWN = 50
+export type PointDialog = 'decide' | 'dismissed' | 'reopened' | 'edit' | 'link'
+
+function HistoryLine({ event, point, now }: { event: OpenPointEvent; point: OpenPoint; now: number }) {
+  const { t, i18n } = useTranslation()
+  const { day } = useVersionTimes()
+  const { body, before, reason } = eventText(event)
+  return (
+    <li className="flex min-w-0 flex-col gap-1 py-3 text-label-sm first:pt-0" data-point-event={event.event}>
+      <p className="min-w-0 wrap-anywhere">
+        <span dir="auto">{eventWords(event, point.sides, t, day)}</span> <time dateTime={event.at} title={event.at} className="text-foreground/70">{relativeTime(event.at, now, i18n.language) ?? ''}</time>
+      </p>
+      {body && (
+        <div className={`min-w-0 whitespace-pre-wrap wrap-anywhere ${event.event === 'comment' ? 'rounded-md border border-border bg-sunken px-3 py-2' : 'border-l-2 border-border pl-2'}`} dir="auto" data-point-event-text="">
+          {before && <span className="block text-foreground/70">{t('specs.openPoints.history.before')}</span>}
+          {body}
+        </div>
+      )}
+      {reason && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-foreground/70" dir="auto">{t('specs.openPoints.because', { reason })}</p>}
+    </li>
+  )
+}
+
+export interface PointViewProps {
+  at: Place
+  detail: OpenPointDetail
+  me: string
+  rights: PointRights
+  members: Members
+  now: number
+  busy: boolean
+  problem: PointProblem | null
+  commentProblem: PointProblem | null
+  /** The last change in words, read out. */
+  said: string
+  onAccept(): void
+  onOpen(dialog: PointDialog): void
+  onChange(change: Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>): void
+  onUnlink(link: OpenPointLink): void
+  /** True once it is stored. */
+  onComment(body: string): Promise<boolean>
+}
+
+export function PointView({ at, detail, me, rights, members, now, busy, problem, commentProblem, said, onAccept, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const words = useLinkWords()
+  const { point, history } = detail
+  const mayChange = mayChangePoint(rights, me, point)
+  const undecided = point.state === 'open' || point.state === 'proposed'
+  const mine = point.createdBy === me && point.source === 'person'
+  const decided = point.decision
+  const [due, setDue] = useState(point.dueOn ?? '')
+  const [comment, setComment] = useState('')
+  const [all, setAll] = useState(false)
+  // the date as someone else set it meanwhile
+  useEffect(() => setDue(point.dueOn ?? ''), [point.dueOn])
+  const shown = all ? history : history.slice(-HISTORY_SHOWN)
+  const dueWrong = due !== '' && due !== point.dueOn && due < today(now)
+  const commentLong = Array.from(comment.trim()).length > OPEN_POINT_LIMITS.commentChars
+  return (
+    <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]" data-open-point={point.key} data-open-point-state={point.state}>
+      <div className="flex min-w-0 flex-col gap-6">
+        <header className="flex min-w-0 flex-col gap-2">
+          <p className="flex flex-wrap items-center gap-2 text-label-sm">
+            <span className="font-mono">{point.key}</span>
+            <PointStateBadge state={point.state} />
+          </p>
+          <h2 id={`${id}-title`} tabIndex={-1} className="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere outline-none" dir="auto" data-point-heading="">{point.title}</h2>
+          {point.note && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-label" dir="auto" data-point-note="">{point.note}</p>}
+          {point.state === 'proposed' && <p className="text-label-sm text-foreground/70">{t(rights.edit ? 'specs.openPoints.page.proposedEditor' : 'specs.openPoints.page.proposed')}</p>}
+          <div className="flex flex-wrap gap-2" data-point-actions="">
+            {rights.edit && point.state === 'proposed' && <PrimaryButton onClick={onAccept} disabled={busy} data-point-action="accept">{t('specs.openPoints.page.accept')}</PrimaryButton>}
+            {rights.edit && point.state === 'open' && <PrimaryButton onClick={() => onOpen('decide')} disabled={busy} data-point-action="decide">{t('specs.openPoints.page.decide')}</PrimaryButton>}
+            {rights.edit && undecided && <SecondaryButton onClick={() => onOpen('dismissed')} disabled={busy} data-point-action="dismiss">{t('specs.openPoints.dismiss.submit')}</SecondaryButton>}
+            {rights.edit && !undecided && <SecondaryButton onClick={() => onOpen('reopened')} disabled={busy} data-point-action="reopen">{t('specs.openPoints.reopen.submit')}</SecondaryButton>}
+            {mayChange && <SecondaryButton onClick={() => onOpen('edit')} disabled={busy} data-point-action="edit">{t('specs.openPoints.page.edit')}</SecondaryButton>}
+          </div>
+          <SpecsProblemNotice problem={problem} />
+        </header>
+        {decided && (
+          <section aria-labelledby={`${id}-decision`} className="flex min-w-0 flex-col gap-2 rounded-lg border border-accent p-4" data-point-outcome={point.state}>
+            <h3 id={`${id}-decision`} className="text-label font-semibold">{t(point.state === 'decided' ? 'specs.openPoints.page.decision' : 'specs.openPoints.page.dismissed')}</h3>
+            {decided.decision && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-label" dir="auto" data-point-decision="">{decided.decision}</p>}
+            {decided.reason && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-label-sm" dir="auto" data-point-reason="">{t('specs.openPoints.because', { reason: decided.reason })}</p>}
+            <p className="text-label-sm text-foreground/70">{t('specs.openPoints.page.decidedBy', { name: decided.byName ?? t('specs.members.unnamed'), day: formatDate(decided.at) })}</p>
+          </section>
+        )}
+        <section aria-labelledby={`${id}-sides`} className="flex min-w-0 flex-col gap-2">
+          <h3 id={`${id}-sides`} className="text-label font-semibold">{t('specs.openPoints.side.label')}</h3>
+          <SideCards point={point} at={at} />
+        </section>
+        <section aria-labelledby={`${id}-history`} className="flex min-w-0 flex-col gap-3">
+          <h3 id={`${id}-history`} className="text-label font-semibold">{t('specs.openPoints.history.title')}</h3>
+          {history.length > shown.length && <SecondaryButton className="w-fit" onClick={() => setAll(true)} data-point-history-all="">{t('specs.openPoints.history.earlier', { count: history.length - shown.length })}</SecondaryButton>}
+          <ol className="flex min-w-0 flex-col divide-y divide-border" data-point-history={history.length}>
+            {shown.map((event) => <HistoryLine key={event.id} event={event} point={point} now={now} />)}
+          </ol>
+          {rights.comment && (
+            <form
+              className="flex min-w-0 flex-col gap-2"
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault()
+                const body = comment.trim()
+                if (!body || commentLong || busy) return
+                // what was typed while it was on its way stays
+                void onComment(body).then((ok) => ok && setComment((now) => (now.trim() === body ? '' : now)))
+              }}
+            >
+              <TextArea name="comment" label={t('specs.openPoints.page.comment')} value={comment} busy={false} fault={commentLong ? t('specs.sources.add.tooLong', { max: OPEN_POINT_LIMITS.commentChars }) : null} onChange={setComment} />
+              <SpecsProblemNotice problem={commentProblem} />
+              <div><SecondaryButton type="submit" disabled={busy || comment.trim() === '' || commentLong} data-point-comment-send="">{t('specs.openPoints.page.commentSend')}</SecondaryButton></div>
+            </form>
+          )}
+        </section>
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">
+        <section aria-label={t('specs.openPoints.page.details')} className={SIDE}>
+          <div className="flex min-w-0 flex-col gap-1">
+            {mayChange ? (
+              <>
+                <label htmlFor={`${id}-owner`} className="text-label-sm font-medium">{t('specs.openPoints.owner.label')}</label>
+                <select id={`${id}-owner`} value={point.ownerId ?? ''} disabled={busy} onChange={(e) => onChange({ ownerId: e.target.value || null })} className={FIELD} data-point-owner-select="">
+                  <OwnerOptions members={members} me={me} value={point.ownerId ?? ''} valueName={point.ownerName} others={rights.edit} />
+                </select>
+              </>
+            ) : (
+              <>
+                <span className="text-label-sm font-medium">{t('specs.openPoints.owner.label')}</span>
+                <span className="min-w-0 text-label-sm wrap-anywhere" data-point-owner="">{point.ownerId ? <PersonName name={point.ownerName} /> : t('specs.openPoints.owner.nobody')}</span>
+              </>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            {mayChange ? (
+              <form
+                className="flex min-w-0 flex-col gap-1"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!dueWrong && due !== (point.dueOn ?? '')) onChange({ dueOn: due || null })
+                }}
+              >
+                <label htmlFor={`${id}-due`} className="text-label-sm font-medium">{t('specs.openPoints.due.label')}</label>
+                <div className="flex min-w-0 gap-2">
+                  <input id={`${id}-due`} type="date" min={today(now)} value={due} disabled={busy} aria-invalid={dueWrong ? true : undefined} aria-describedby={`${id}-due-said`} onChange={(e) => setDue(e.target.value)} className={FIELD} data-point-due-input="" />
+                  {due !== (point.dueOn ?? '') && <SecondaryButton type="submit" disabled={busy || dueWrong} data-point-due-save="">{t('specs.openPoints.save')}</SecondaryButton>}
+                </div>
+                <p id={`${id}-due-said`} className="text-label-sm">{dueWrong ? <span className="text-destructive">{t('specs.openPoints.add.dueOver')}</span> : <DueText point={point} now={now} />}</p>
+              </form>
+            ) : (
+              <>
+                <span className="text-label-sm font-medium">{t('specs.openPoints.due.label')}</span>
+                <span className="text-label-sm">{point.dueOn ? <DueText point={point} now={now} /> : t('specs.openPoints.due.none')}</span>
+              </>
+            )}
+          </div>
+          <p className="min-w-0 text-label-sm wrap-anywhere text-foreground/70">{t(point.source === 'agent' ? 'specs.openPoints.page.proposedOn' : 'specs.openPoints.page.addedBy', { name: point.createdByName ?? t('specs.members.unnamed'), day: formatDate(point.createdAt) })}</p>
+        </section>
+        <section aria-labelledby={`${id}-links`} className={SIDE}>
+          <h3 id={`${id}-links`} className="text-label font-semibold">{t('specs.openPoints.links.title')}</h3>
+          {point.links.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.openPoints.links.none')}</p>}
+          {point.links.length > 0 && (
+            <ul className="flex min-w-0 flex-col divide-y divide-border" data-point-links={point.links.length}>
+              {point.links.map((link) => {
+                const { name, note, href } = words(link, at)
+                return (
+                  <li key={link.id} className="flex min-w-0 items-start justify-between gap-2 py-2 text-label-sm first:pt-0" data-point-link-kind={link.kind}>
+                    <span className="flex min-w-0 flex-col">
+                      {href ? <ShellLink href={href} className="min-w-0 rounded-sm wrap-anywhere underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><span dir="auto">{name}</span></ShellLink> : <span className="min-w-0 wrap-anywhere" dir="auto">{name}</span>}
+                      {note && <span className="line-clamp-3 min-w-0 wrap-anywhere text-foreground/70" dir="auto">{note}</span>}
+                    </span>
+                    {(rights.edit || (rights.comment && mine)) && <SecondaryButton className="h-8 shrink-0 px-2 text-label-sm" onClick={() => onUnlink(link)} disabled={busy} aria-label={t('specs.openPoints.links.removeOf', { name })} data-point-unlink="">{t('common.remove')}</SecondaryButton>}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {rights.comment && point.links.length < OPEN_POINT_LIMITS.links && <div><SecondaryButton onClick={() => onOpen('link')} disabled={busy} data-point-action="link">{t('specs.openPoints.links.add')}</SecondaryButton></div>}
+        </section>
+      </div>
+      <p className="sr-only" aria-live="polite" data-point-said="">{said}</p>
+    </div>
+  )
+}
+
+type Loaded = { status: 'loading' } | { status: 'ready'; detail: OpenPointDetail } | { status: 'gone' } | { status: 'error'; error: unknown }
+
+function Point({ org, project, number, client }: { org: CurrentOrg; project: SpecProjectDetail; number: number; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const me = useSession().session?.user.id ?? ''
+  const [state, setState] = useState<Loaded>({ status: 'loading' })
+  const [dialog, setDialog] = useState<PointDialog | null>(null)
+  const [unlinking, setUnlinking] = useState<OpenPointLink | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<PointProblem | null>(null)
+  const [commentProblem, setCommentProblem] = useState<PointProblem | null>(null)
+  const [said, setSaid] = useState('')
+  const running = useRef(false)
+  const reads = useRef(0)
+  /** A change went through that may take away the button it was made with. */
+  const changed = useRef(false)
+  const on = useFlag('specs.open_points', org.orgId)
+  const members = useMembers(org, project.id, client)
+  const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
+  const rights: PointRights = on ? pointRights(project.allowed) : { comment: false, edit: false }
+  const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }
+  const params = { orgId: org.orgId, projectId: project.id, number }
+  const words = useLinkWords()
+
+  const load = useCallback(
+    async (quiet: boolean) => {
+      const mine = ++reads.current
+      try {
+        const detail = await client.call('specs.openPoints.get', { params: { orgId: org.orgId, projectId: project.id, number } })
+        if (mine === reads.current) setState({ status: 'ready', detail })
+      } catch (error) {
+        if (mine !== reads.current) return
+        const found = pointProblem(error)
+        if (found.gone || found.notAllowed) setState({ status: 'gone' })
+        // a quiet read that failed leaves the page as it is
+        else if (!quiet) setState({ status: 'error', error })
+      }
+    },
+    [client, number, org.orgId, project.id],
+  )
+  useEffect(() => {
+    void load(false)
+    return () => {
+      reads.current += 1
+    }
+  }, [load])
+  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'open_point.changed', () => void load(true))
+  // After every commit, not after a time: only once the dialog has left the page is it known where the focus went. A
+  // button that is gone with the point's state cannot take it back, so the point's title does
+  useEffect(() => {
+    if (!changed.current || dialog !== null || unlinking !== null) return
+    changed.current = false
+    if (document.activeElement === document.body || document.activeElement === null) document.querySelector<HTMLElement>('[data-point-heading]')?.focus()
+  })
+
+  /** What a write answered is newer than any read on its way. */
+  const show = (detail: OpenPointDetail) => {
+    reads.current += 1
+    setState({ status: 'ready', detail })
+  }
+  /** Someone was faster: the point as it is now, then its history. */
+  const showCurrent = (current: OpenPoint) => {
+    setState((now) => (now.status === 'ready' ? { status: 'ready', detail: { ...now.detail, point: current } } : now))
+    void load(true)
+  }
+  /** Sends one change at a time. Throws what the server refused, after the page shows the point as it is now. */
+  async function change(send: () => Promise<OpenPointDetail>): Promise<OpenPointDetail> {
+    try {
+      const detail = await send()
+      show(detail)
+      return detail
+    } catch (error) {
+      const { current, gone } = pointProblem(error)
+      if (current) showCurrent(current)
+      else if (gone) void load(true)
+      throw error
+    }
+  }
+  /** A change without a dialog; true when it went through. */
+  async function run(send: () => Promise<OpenPointDetail>, done: string, tell: (p: PointProblem | null) => void = setProblem): Promise<boolean> {
+    if (running.current) return false
+    running.current = true
+    setBusy(true)
+    tell(null)
+    setSaid('')
+    try {
+      await change(send)
+      setSaid(done)
+      return true
+    } catch (error) {
+      tell(pointProblem(error))
+      return false
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+  const comments = useRef<Submitter<string, OpenPointDetail> | null>(null)
+  comments.current ??= new Submitter((body: string, idempotencyKey) => client.call('specs.openPoints.comment', { params, body: { body } }, { idempotencyKey }), createIdempotencyKey)
+
+  if (state.status === 'gone') return <NotFoundPage />
+  if (state.status !== 'ready')
+    return (
+      <ProjectFrame orgSlug={org.slug} project={project} current="openPoints">
+        {state.status === 'loading' ? <SkeletonRows rows={3} label={t('specs.openPoints.loading')} /> : <SpecsProblemNotice problem={pointProblem(state.error)} onRetry={() => { setState({ status: 'loading' }); void load(false) }} />}
+      </ProjectFrame>
+    )
+  const { detail } = state
+  const { point } = detail
+  const decide = (body: Outcome, idempotencyKey: string) => change(() => client.call('specs.openPoints.decide', { params, body: { ...body, updatedAt: point.updatedAt } }, { idempotencyKey }))
+  const update = (body: TextChange | Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>) => client.call('specs.openPoints.update', { params, body: { ...body, updatedAt: point.updatedAt } })
+  const done = (what: string) => {
+    setDialog(null)
+    setProblem(null)
+    setSaid(what)
+    changed.current = true
+  }
+  const close = () => setDialog(null)
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="openPoints">
+      <div className="flex min-w-0 flex-col gap-4">
+        <ShellLink href={openPointsPath(org.slug, project.key)} className="w-fit text-label-sm underline underline-offset-2" data-points-back="">{t('specs.openPoints.page.back')}</ShellLink>
+        <PointView
+          at={at}
+          detail={detail}
+          me={me}
+          rights={rights}
+          members={members}
+          now={Date.now()}
+          busy={busy}
+          problem={problem}
+          commentProblem={commentProblem}
+          said={said}
+          onAccept={() => {
+            const idempotencyKey = createIdempotencyKey()
+            void run(async () => {
+              const detail = await client.call('specs.openPoints.decide', { params, body: { outcome: 'accepted', updatedAt: point.updatedAt } }, { idempotencyKey })
+              changed.current = true
+              return detail
+            }, t('specs.openPoints.said.accepted'))
+          }}
+          onOpen={(next) => {
+            setProblem(null)
+            setDialog(next)
+          }}
+          onChange={(body) => void run(() => update(body), t('specs.openPoints.said.saved'))}
+          onUnlink={setUnlinking}
+          onComment={(body) =>
+            run(
+              async () => {
+                const outcome = await comments.current!.submit(body)
+                if (outcome.kind === 'done') return outcome.value
+                throw outcome.kind === 'failed' ? outcome.error : new Error('busy')
+              },
+              t('specs.openPoints.said.commented'),
+              setCommentProblem,
+            )
+          }
+        />
+      </div>
+      {dialog === 'decide' && <DecideDialog point={point} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.decided'))} />}
+      {(dialog === 'dismissed' || dialog === 'reopened') && <ReasonDialog outcome={dialog} point={point} onClose={close} onSend={decide} onDone={() => done(t(dialog === 'dismissed' ? 'specs.openPoints.said.dismissed' : 'specs.openPoints.said.reopened'))} />}
+      {dialog === 'edit' && <EditDialog point={point} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
+      {dialog === 'link' && (
+        <LinkDialog
+          client={client}
+          at={at}
+          projectId={project.id}
+          point={point}
+          specs={specs}
+          onClose={close}
+          onLinked={(next) => {
+            show(next)
+            done(t('specs.openPoints.said.linked'))
+          }}
+        />
+      )}
+      {unlinking && (
+        <ConfirmDialog
+          name="unlink-open-point"
+          title={t('specs.openPoints.links.removeTitle')}
+          description={<p className="wrap-anywhere">{t('specs.openPoints.links.removeIntro', { name: words(unlinking, at).name })}</p>}
+          confirmLabel={t('common.remove')}
+          busyLabel={t('specs.openPoints.saving')}
+          onClose={() => setUnlinking(null)}
+          describe={(error) => {
+            const { key, values } = pointProblem(error)
+            return { key, ...(values ? { values } : {}) }
+          }}
+          onConfirm={async () => {
+            await change(() => client.call('specs.openPoints.unlink', { params: { ...params, linkId: unlinking.id } }))
+            setUnlinking(null)
+            done(t('specs.openPoints.said.unlinked'))
+          }}
+        />
+      )}
+    </ProjectFrame>
+  )
+}
+
+export default function OpenPointPage({ projectKey, number, client = platform }: { projectKey: string; number: number; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <Point key={`${org.orgId}:${project.id}:${number}`} org={org} project={project} number={number} client={client} />} />
+}

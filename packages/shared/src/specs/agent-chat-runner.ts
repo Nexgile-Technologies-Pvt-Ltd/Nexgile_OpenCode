@@ -52,7 +52,10 @@ export interface SpecAgentChatRequest {
   timeoutMs: number;
   /** The checkouts folder the agent may read (Explore mode); absent when the project has no repository. */
   workingDirectory?: string;
-  /** `owner/name` of the repositories under `workingDirectory` whose commit the answer's code links use. */
+  /**
+   * The full names of the repositories under `workingDirectory` whose commit the answer's code links use: `owner/name`,
+   * or a GitLab project's path through its groups (`group/sub/name`).
+   */
   repositories?: string[];
   llmConnection?: string;
   model?: string;
@@ -115,7 +118,8 @@ export interface SpecAgentChatSteered {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+/** A full name as the runner checks repositories out (cloud-runner's `PATH_NAME`): GitLab's groups nest up to 20 deep, a generic server may have one part. */
+const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/;
 const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'llmConnection', 'model', 'idleMs']);
 
 function text(v: unknown, name: string, max: number): string {
@@ -174,7 +178,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
   if (v.repositories !== undefined) {
     if (!Array.isArray(v.repositories) || v.repositories.length > SPEC_AGENT_CHAT_REPOSITORIES_MAX) throw new TypeError(`repositories must be a list of at most ${SPEC_AGENT_CHAT_REPOSITORIES_MAX}`);
     repositories = v.repositories.map((r) => {
-      if (typeof r !== 'string' || !REPOSITORY.test(r) || r.split('/').some((p) => p === '.' || p === '..')) throw new TypeError('repositories must be owner/name');
+      if (typeof r !== 'string' || !REPOSITORY.test(r) || r.split('/').some((p) => p === '.' || p === '..')) throw new TypeError('repositories must be owner/name or a path such as group/sub/name');
       return r;
     });
     if (repositories.length > 0 && v.workingDirectory === undefined) throw new TypeError('repositories need a workingDirectory');
@@ -228,7 +232,7 @@ export function specAgentChatSourceSlug(chatId: string): string {
  * a comment in a work item's discussion, and the proposals of AGT-2.2 (a new document, work items, a rename, a move, a
  * delete) and TST-2's Draft test cases that the person applies in the chat, GRN-1.1's saved progress of a guided
  * workflow (it changes no document), TST-5's `file_bug` (an Unresolved bug from an execution of a test run, which
- * the team triages), DSI-4's `propose_terms` (terms a person agrees to in the project's settings), SCP-5's `suggest_quality_targets` (suggestions with the person's answers), SCP-1's `propose_demands` (demands of a tender a person accepts) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
+ * the team triages), DSI-4's `propose_terms` (terms a person agrees to in the project's settings), SCP-5's `suggest_quality_targets` (suggestions with the person's answers), SCP-1's `propose_demands` (demands of a tender a person accepts), RPL-1's `propose_parity` (what stands for the features of an old system, which a person accepts on the parity page) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
  * Each only proposes, comments, keeps progress or reports; a person decides. HND-01 answers them
  * only for a turn's token with `specs:write` (`specs.agent_writes` on); never `update_work_item_status`,
  * `link_pull_request` or `submit_feedback`.
@@ -257,6 +261,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'suggest_quality_targets',
   // SCP-1: what a tender asks for, found demands that wait for a person
   'propose_demands',
+  // RPL-1: what stands for the features of an old system, on the parity page
+  'propose_parity',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)

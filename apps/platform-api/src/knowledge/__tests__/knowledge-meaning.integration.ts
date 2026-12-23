@@ -189,6 +189,21 @@ describe.skipIf(!vector)('the search by meaning', () => {
     expect((await search('refund', { app: newer })).found).toEqual(['policy.md meaning'])
   })
 
+  test('REG-2: a file that another one replaces comes last for people, and an agent does not get it', async () => {
+    const names = ['absence 2024.md', 'absence 2025.md', 'absence 2026.md']
+    const ids: string[] = []
+    for (const [i, name] of names.entries()) ids.push(await aFile('A', name, `# Absence\n\n## Days\n\nEveryone has ${23 + i} days of annual leave.`))
+    await fillMeaning(w, model)
+    await w.t.admin`update knowledge_files set superseded_by = ${ids[1]!}, superseded_at = now() where id = ${ids[2]!}`
+    const question = 'How many vacation days are there?'
+    const { found, hits } = await search(question)
+    expect(found.toSorted()).toEqual(names.map((n) => `${n} meaning`))
+    expect(hits.at(-1)).toMatchObject({ fileId: ids[2], replacedBy: { id: ids[1], name: 'absence 2025.md' } })
+    const agent = await w.t.db.withOrg(orgOf('A'), (tx) => knowledgeRetrieverOf(app.deps, 'agent').searchCounting(tx, { projectId: projects.A, viewerId: c.members.A.owner.userId, query: question }), { userId: c.members.A.owner.userId })
+    expect(agent.hits.map((h) => h.name).toSorted()).toEqual(names.slice(0, 2))
+    expect(agent.leftOut).toBe(1)
+  })
+
   test('with the switch off, answers are what they were: the same hits, scores and fields, and no question asked', async () => {
     await aFile('A', 'policy.md', POLICY)
     await aFile('A', 'refunds.md', '# Refunds\n\nA refund needs a receipt. Refund twice, refund thrice.')

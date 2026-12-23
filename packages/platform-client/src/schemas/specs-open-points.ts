@@ -1,0 +1,369 @@
+/**
+ * The open points of a project (REG-1): what is not settled, with an owner, a date and a decision.
+ *
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/open-points                            specs.openPoints.list     specs.project.view
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points                            specs.openPoints.create   specs.document.comment (201; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number                    specs.openPoints.get      specs.project.view
+ * PATCH  /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number                    specs.openPoints.update   specs.document.edit, or specs.document.comment for one's own point
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/decisions          specs.openPoints.decide   specs.document.edit (Idempotency-Key)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/comments           specs.openPoints.comment  specs.document.comment (201; Idempotency-Key)
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links              specs.openPoints.link     specs.document.comment
+ * DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links/:linkId      specs.openPoints.unlink   specs.document.edit, or specs.document.comment for one's own point
+ *
+ * A contradiction has two to six sides: what each says, and the source that says it (TRC-1's fields, or a document of
+ * the project). What a side says is shown only to people who may open its source, checked at each read; the point
+ * itself, its title and its decision are shown to everyone who can view the project.
+ *
+ * `proposed` (an agent named it) becomes `open` when a person accepts it. A decision says who, when and why. A point
+ * that is decided or dismissed can be opened again; nothing of its history is ever changed or taken away.
+ *
+ * Refusals: 422 `source_refused` (`details.sides`: which side, by its place in the list, and why, as TRC-1 says it), 409
+ * `open_point_exists` (`details.number`), 409 `version_conflict` and `already_decided` (`details.current`: the point as
+ * it is now), 422 `limit_reached`, 403 `feature_disabled` while `specs.open_points` is off.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+import { REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, WordsTarget } from './specs-sources.ts'
+import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
+
+/** `contradiction`: two sources, or a source and a document, say different things. */
+export const OPEN_POINT_KINDS = ['contradiction'] as const
+export type OpenPointKind = (typeof OPEN_POINT_KINDS)[number]
+
+export const OPEN_POINT_STATES = ['proposed', 'open', 'decided', 'dismissed'] as const
+export type OpenPointState = (typeof OPEN_POINT_STATES)[number]
+
+/** What a side can be: a source as TRC-1 names it, or a document of the project. */
+export const OPEN_POINT_SIDE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'document'] as const
+export type OpenPointSideKind = (typeof OPEN_POINT_SIDE_KINDS)[number]
+
+/** A line of a point's history. */
+export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'dismissed', 'reopened'] as const
+export type OpenPointEventKind = (typeof OPEN_POINT_EVENTS)[number]
+
+export const OPEN_POINT_LIMITS = {
+  titleChars: 300,
+  noteChars: 4000,
+  decisionChars: 2000,
+  reasonChars: 2000,
+  commentChars: 4000,
+  /** What one side says, as a source's quote. */
+  saysChars: REQUIREMENT_SOURCE_LIMITS.quoteChars,
+  sidesMin: 2,
+  sidesMax: 6,
+  /** Specs, documents and places one point concerns. */
+  links: 50,
+  /** Points of one project, whatever their state (422 `limit_reached`, `open_points`). */
+  perProject: 2000,
+  /** Lines of one point's history (422 `limit_reached`, `open_point_history`). */
+  events: 1000,
+  /** Points of one page of the list. */
+  page: 50,
+  /** A due date at most this many days ahead: five years. */
+  dueDays: 1830,
+  /** Days before its due date that an open point's owner is reminded, once. */
+  remindDaysBefore: 2,
+} as const
+
+const L = OPEN_POINT_LIMITS
+
+/** A point's name in a project, `OP-12`: in its address, in documents and for agents. */
+export const openPointKey = (number: number): string => `OP-${number}`
+export const OPEN_POINT_KEY_PATTERN = /^OP-[1-9][0-9]{0,8}$/
+
+const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
+const text = (max: number) => z.string().trim().min(1).max(max).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
+const Title = z.string().trim().min(1).max(L.titleChars).regex(/^[^\p{Cc}]*$/u, { message: 'must be one line' })
+/** An empty text is no text. */
+const textOrNull = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
+    .nullable()
+    .transform((s) => (s ? s : null))
+const Day = z.iso.date()
+
+/** A document of the project with the words it says; the server finds them in its text. */
+const DocumentSide = z.strictObject({ kind: z.literal('document'), documentId: Id, section: z.string().trim().max(600).optional(), quote: z.string().trim().min(1).max(L.saysChars * 4) })
+
+/** One side of a new point. The server checks that the person may open the source, and that the words are in it. */
+export const OpenPointSideBody = z
+  .strictObject({
+    target: z.union([WordsTarget, DocumentSide]),
+    /** What a work item says, in the person's words: it has no quote of its own. */
+    says: z.string().trim().min(1).max(L.saysChars).optional(),
+    /** The day it says so. Without it, a file's side has the day its version was added. */
+    datedOn: Day.optional(),
+  })
+  .refine((s) => (s.says !== undefined) === (s.target.kind === 'work_item'), { message: 'says what a work item says, and belongs to no other source', path: ['says'] })
+export type OpenPointSideBody = z.infer<typeof OpenPointSideBody>
+
+/** What a point concerns: a spec, a document, or a place of a document (`anchor` as TRC-1 writes it: `1.2`, `#refunds`). */
+export const OpenPointLinkBody = z
+  .strictObject({ specId: Id.optional(), documentId: Id.optional(), anchor: z.string().trim().min(1).max(REQUIREMENT_SOURCE_LIMITS.anchorChars).optional() })
+  .refine((b) => (b.specId === undefined) !== (b.documentId === undefined), { message: 'must name a spec or a document' })
+  .refine((b) => b.anchor === undefined || b.documentId !== undefined, { message: 'needs the document it is in', path: ['anchor'] })
+export type OpenPointLinkBody = z.infer<typeof OpenPointLinkBody>
+
+export const CreateOpenPointBody = z.strictObject({
+  title: Title,
+  /** More about it: what depends on it, who was asked. */
+  note: textOrNull(L.noteChars).optional(),
+  sides: z.array(OpenPointSideBody).min(L.sidesMin).max(L.sidesMax),
+  ownerId: Id.nullable().optional(),
+  dueOn: Day.nullable().optional(),
+  links: z.array(OpenPointLinkBody).max(20).optional(),
+  /** Add it although a point about the same passages is there (409 `open_point_exists` names that one). */
+  evenIfThere: z.boolean().optional(),
+})
+export type CreateOpenPointBody = z.input<typeof CreateOpenPointBody>
+
+/** The version the writer saw (`updatedAt`): another one answers 409 `version_conflict` with the point as it is. */
+const seen = { updatedAt: Timestamp } as const
+
+export const UpdateOpenPointBody = z
+  .strictObject({ title: Title.optional(), note: textOrNull(L.noteChars).optional(), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen })
+  .refine((b) => b.title !== undefined || b.note !== undefined || b.ownerId !== undefined || b.dueOn !== undefined, { message: 'must change something' })
+export type UpdateOpenPointBody = z.input<typeof UpdateOpenPointBody>
+
+/** The reason that everyone who can view the project reads beside the outcome. */
+const Reason = text(L.reasonChars)
+export const DecideOpenPointBody = z.discriminatedUnion('outcome', [
+  /** A person takes over what an agent proposed. */
+  z.strictObject({ outcome: z.literal('accepted'), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen }),
+  /** What holds from now on: a side's words (`sideId` says which one it follows) or a third answer. */
+  z.strictObject({ outcome: z.literal('decided'), sideId: Id.nullable().optional(), decision: text(L.decisionChars), reason: Reason, ...seen }),
+  /** There is nothing to decide. A proposal needs no reason. */
+  z.strictObject({ outcome: z.literal('dismissed'), reason: Reason.optional(), ...seen }),
+  /** A decided or dismissed point is open again. */
+  z.strictObject({ outcome: z.literal('reopened'), reason: Reason, ...seen }),
+])
+export type DecideOpenPointBody = z.infer<typeof DecideOpenPointBody>
+
+export const CommentOpenPointBody = z.strictObject({ body: text(L.commentChars) })
+export type CommentOpenPointBody = z.infer<typeof CommentOpenPointBody>
+
+const PersonName = z.string().max(200).nullable()
+
+/** A document as a point names it, with what its address needs. */
+export const OpenPointDocument = z.strictObject({
+  id: Id,
+  kind: z.string().max(40),
+  /** A product, steering, design, skill or feature document's name; null for a spec's document. */
+  name: z.string().max(200).nullable(),
+  title: z.string().max(4000),
+  specSlug: z.string().max(200).nullable(),
+  specTitle: z.string().max(4000).nullable(),
+})
+export type OpenPointDocument = z.infer<typeof OpenPointDocument>
+
+export const OpenPointSide = z.strictObject({
+  id: Id,
+  kind: z.enum(OPEN_POINT_SIDE_KINDS),
+  /** Whether the reader may open its source. When not, everything below is null. */
+  readable: z.boolean(),
+  /** What it says: the file's own words, the person's, or the comment as it is now. */
+  says: z.string().max(L.saysChars).nullable(),
+  /** The file's name, the page's title, the work item's key and title, the comment's author, the document's title. */
+  name: z.string().max(4000).nullable(),
+  fileId: Id.nullable(),
+  fileVersion: z.number().int().min(1).nullable(),
+  /** The file's version now, to say that a newer one exists. */
+  fileCurrentVersion: z.number().int().min(1).nullable(),
+  fileState: z.enum(REQUIREMENT_SOURCE_FILE_STATES).nullable(),
+  refId: Id.nullable(),
+  url: z.string().max(REQUIREMENT_SOURCE_LIMITS.urlChars).nullable(),
+  headingPath: z.array(z.string().max(REQUIREMENT_SOURCE_LIMITS.headingChars)).max(REQUIREMENT_SOURCE_LIMITS.headings).nullable(),
+  /** Of the kind `document`; null once it is deleted. */
+  document: OpenPointDocument.nullable(),
+  /** The day a person gave, else the day the file's version was added. */
+  date: Day.nullable(),
+})
+export type OpenPointSide = z.infer<typeof OpenPointSide>
+
+export const OpenPointLink = z.strictObject({
+  id: Id,
+  kind: z.enum(['spec', 'document', 'place']),
+  spec: z.strictObject({ id: Id, slug: z.string().max(200), title: z.string().max(4000) }).nullable(),
+  document: OpenPointDocument.nullable(),
+  anchor: z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars).nullable(),
+  /** The words of the place, as last read. */
+  anchorText: z.string().max(1000).nullable(),
+  /** The place is no longer in the document. */
+  anchorGone: z.boolean(),
+})
+export type OpenPointLink = z.infer<typeof OpenPointLink>
+
+export const OpenPointDecision = z.strictObject({
+  /** The side it follows; null for a third answer and for a dismissed point. */
+  sideId: Id.nullable(),
+  /** Null for a dismissed point. */
+  decision: z.string().max(L.decisionChars * 4).nullable(),
+  reason: z.string().max(L.reasonChars * 4).nullable(),
+  by: Id.nullable(),
+  byName: PersonName,
+  at: Timestamp,
+})
+export type OpenPointDecision = z.infer<typeof OpenPointDecision>
+
+export const OpenPoint = z.strictObject({
+  id: Id,
+  projectId: Id,
+  number: z.number().int().min(1),
+  key: z.string().max(20),
+  kind: z.enum(OPEN_POINT_KINDS),
+  state: z.enum(OPEN_POINT_STATES),
+  title: z.string().max(L.titleChars * 4),
+  note: z.string().max(L.noteChars * 4).nullable(),
+  ownerId: Id.nullable(),
+  ownerName: PersonName,
+  dueOn: Day.nullable(),
+  /** What a decided or dismissed point came to; null while it is open. */
+  decision: OpenPointDecision.nullable(),
+  sides: z.array(OpenPointSide).max(L.sidesMax),
+  links: z.array(OpenPointLink).max(L.links),
+  source: z.enum(SUGGESTION_SOURCES),
+  createdBy: Id.nullable(),
+  createdByName: PersonName,
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+})
+export type OpenPoint = z.infer<typeof OpenPoint>
+
+export const OpenPointEvent = z.strictObject({
+  id: Id,
+  event: z.enum(OPEN_POINT_EVENTS),
+  /** Null for the system, and once their account is gone. */
+  by: Id.nullable(),
+  byName: PersonName,
+  source: z.enum([...SUGGESTION_SOURCES, 'system']),
+  at: Timestamp,
+  /** The comment, or the decision. */
+  body: z.string().max(L.commentChars * 4).nullable(),
+  reason: z.string().max(L.reasonChars * 4).nullable(),
+  sideId: Id.nullable(),
+  /** `assigned`: to whom (null: nobody). */
+  personId: Id.nullable(),
+  personName: PersonName,
+  dueOn: Day.nullable(),
+})
+export type OpenPointEvent = z.infer<typeof OpenPointEvent>
+
+/** One point with everything that happened to it, oldest first. */
+export const OpenPointDetail = z.strictObject({ point: OpenPoint, history: z.array(OpenPointEvent).max(L.events) })
+export type OpenPointDetail = z.infer<typeof OpenPointDetail>
+
+export const ListOpenPointsQuery = z.strictObject({
+  kind: z.enum(OPEN_POINT_KINDS).optional(),
+  state: z.enum([...OPEN_POINT_STATES, 'all']).default('open'),
+  /** `me`, `none`, or a person's id. */
+  owner: z.union([z.enum(['me', 'none']), Id]).optional(),
+  /** Points that concern this spec, one of its documents or a place in one. */
+  specId: Id.optional(),
+  documentId: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(L.page).default(L.page),
+  cursor: z.string().min(1).max(200).optional(),
+})
+export type ListOpenPointsQuery = z.input<typeof ListOpenPointsQuery>
+
+export const OpenPointList = z.strictObject({
+  /** Open ones: those with the next due date first, then those without one, the newest first; others: the newest first. */
+  items: z.array(OpenPoint).max(L.page),
+  nextCursor: z.string().min(1).max(200).nullable(),
+  /** How many the project has in each state (of the kind, the owner and the spec or document asked for). */
+  counts: z.strictObject({ proposed: z.number().int().min(0), open: z.number().int().min(0), decided: z.number().int().min(0), dismissed: z.number().int().min(0) }),
+})
+export type OpenPointList = z.infer<typeof OpenPointList>
+
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const PointParams = z.strictObject({ orgId: Id, projectId: Id, number: z.coerce.number().int().min(1).max(999_999_999) })
+const BASE = '/api/v1/orgs/:orgId/spec-projects/:projectId/open-points' as const
+
+export const SPECS_OPEN_POINT_ROUTES = {
+  'specs.openPoints.list': defineRoute({
+    id: 'specs.openPoints.list',
+    method: 'GET',
+    path: BASE,
+    params: ProjectParams,
+    query: ListOpenPointsQuery,
+    response: OpenPointList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.create': defineRoute({
+    id: 'specs.openPoints.create',
+    method: 'POST',
+    path: BASE,
+    params: ProjectParams,
+    body: CreateOpenPointBody,
+    response: OpenPointDetail,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.get': defineRoute({
+    id: 'specs.openPoints.get',
+    method: 'GET',
+    path: `${BASE}/:number`,
+    params: PointParams,
+    response: OpenPointDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.update': defineRoute({
+    id: 'specs.openPoints.update',
+    method: 'PATCH',
+    path: `${BASE}/:number`,
+    params: PointParams,
+    body: UpdateOpenPointBody,
+    response: OpenPointDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.decide': defineRoute({
+    id: 'specs.openPoints.decide',
+    method: 'POST',
+    path: `${BASE}/:number/decisions`,
+    params: PointParams,
+    body: DecideOpenPointBody,
+    response: OpenPointDetail,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.comment': defineRoute({
+    id: 'specs.openPoints.comment',
+    method: 'POST',
+    path: `${BASE}/:number/comments`,
+    params: PointParams,
+    body: CommentOpenPointBody,
+    response: OpenPointDetail,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.link': defineRoute({
+    id: 'specs.openPoints.link',
+    method: 'POST',
+    path: `${BASE}/:number/links`,
+    params: PointParams,
+    body: OpenPointLinkBody,
+    response: OpenPointDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.unlink': defineRoute({
+    id: 'specs.openPoints.unlink',
+    method: 'DELETE',
+    path: `${BASE}/:number/links/:linkId`,
+    params: PointParams.extend({ linkId: Id }),
+    response: OpenPointDetail,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

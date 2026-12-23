@@ -27,6 +27,7 @@ longer change.
 | Description | Purpose (Markdown), Acceptance (one line each), Out of scope (Markdown), each at most 16 KB | the item page; Purpose starts as the task's detail lines, or for an item made without one, as the project's work item [template](templates.md) |
 | Requirements | criterion ids such as `1.2` or `E1`; the page shows each one's text from the spec now | the task's `_Requirements:` line |
 | Dependencies | the items it waits for ("Waits for") and those waiting for it ("Blocks"), at most 50 | the task's `_Depends:` line, plus any added on the item page |
+| Requests between projects | what the item needs from other projects by a date, and what it delivers to them (SGN-5) | the item page ([project-requests.md](project-requests.md)); accepting a request makes or takes the item that delivers it |
 | Blocked reason | text, 1 to 2,000 characters, needed for Blocked | whoever sets Blocked |
 | Links | pull requests of a repository connected to the project, cloud threads, and web addresses (`https` only, with an optional title, at most 20), at most 50 in all | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
 | Context | documents of the project (all of one, or one of its headings), knowledge files, feedback items and themes, at most 50 together, besides the links (WI-3) | the item page's **Context** section, or the API |
@@ -93,6 +94,11 @@ The line is found by that key, never by the task's number, so renumbering or mov
 another project, a key nobody has, or a key already used by an earlier line is treated as no key: the line gets a new
 item of its own, its `_Item:` line is rewritten, and the new item's history says "copied from NEX-2".
 
+An item that needs something from another project has a line `_Request: NEX-R4_` too, with the keys of its requests that
+are open or done ([project-requests.md](project-requests.md)). Nexgile writes it when a request is sent, and takes a key
+out when it is refused or withdrawn. An export and an import keep the line. Changing it by hand sends or withdraws
+nothing: Nexgile puts the right keys back, and leaves other words on that line alone.
+
 **Making the items.** Items are made for every task line without one:
 
 - when the spec's tasks phase is approved, as the person who approved it;
@@ -149,9 +155,11 @@ case, a design file. The address must start with `https://` and may not hold a u
 and opens in a new tab; Nexgile never opens or reads the address itself. The same address is linked once (typed
 another way, such as `HTTPS://Example.com:443/x`, it is the same address). **Unlink** removes it.
 
-Items the agent imports from a Jira export (BRN-6, [Import from Jira or old documents](skills.md#import-from-jira-or-old-documents))
-get their ticket linked this way when you press **Create work items**, added by you: the proposal shows each item's
-ticket (its key and the site's host) before anything is made.
+Items the agent imports from Jira (BRN-6 from an export, JSY-1 from the [tickets that are copied](jira.md#the-import),
+[Import from Jira or old documents](skills.md#import-from-jira-or-old-documents)) get their ticket linked this way when you
+press **Create work items**, added by you: the proposal shows each item's ticket (its key and the site's host) before
+anything is made. For copied tickets this link is how Nexgile knows that a ticket has its work item: **Unlink** it, or cancel
+the item, and the next import proposes the ticket again.
 
 ## Context
 

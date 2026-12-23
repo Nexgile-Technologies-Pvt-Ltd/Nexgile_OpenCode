@@ -232,13 +232,16 @@ What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps
   the runner at the head it read, and the chat chip shows the branch's merge request. A watcher read is 3 API calls.
   Generic Git servers have no merge requests ("Merge requests are not available for this Git host.").
 - Specs' export opens a merge request too ([below](#spec-export-as-a-merge-request)).
+- Ask the agent and the automations read a GitLab project in those checkouts as they read a GitHub repository, also one
+  in subgroups (RPO-2). A runner image from before 23 December 2026 refused such a project's turns
+  (`runner_error:HANDLER_ERROR`): it needs the current image.
 
 ## Spec export as a merge request
 
 SPC-13's **Export to repository** works with a GitLab connection's projects (RUN-19's third step), through the same
 route and job as GitHub's (`POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports`); it does not need the GitHub
-App. Import stays GitHub-only: a GitLab repository's status line offers no **Import**, and the import routes answer
-409 `provider_not_supported`.
+App. **Import** reads a GitLab repository too, since RPO-2.2 ([below](#import-from-a-gitlab-repository)). A generic Git
+server has neither: 409 `provider_not_supported`.
 
 - **Before anything is written** the token's scopes are checked: those the last validation recorded, else GitLab's
   `GET /personal_access_tokens/self`. Without `api` the export is refused, 409 `conflict` with
@@ -271,6 +274,14 @@ A deploy between GitLab's commit and the job recording it can leave a `nexgile/s
 its commit on the next free branch name and opens a merge request from it. A `nexgile/specs/…` branch without a merge
 request can be deleted.
 
+### Import from a GitLab repository
+
+SPC-13's import ([repository sync](../specs/repository.md)) works as from GitHub, with the connection's token
+(`read_api` or `api`). GitLab's list of files does not say how large a file is, so the preview lists only the folders
+specs, product and steering documents, skills and features are in, and reads each file up to its limit: a file over 512 KB is
+refused as `too_large` once that much of it has come. The refusals of a connection are the export's:
+`gitlab_access_unavailable`, `gitlab_rate_limited`, `gitlab_unavailable`.
+
 ## What works with which scope
 
 **Settings → Git** lists under a GitLab connection what works with its token and what each other thing needs
@@ -281,6 +292,7 @@ request can be deleted.
 | Workspaces clone and pull | `read_repository`, `write_repository`, `api` | |
 | Workspaces push branches | `write_repository`, `api` | |
 | Specs check code links, count the coverage, search for files (RPO-2.1) | `read_api`, `api` | |
+| A push refreshes the code index, checks code links again and starts automations (RPO-2.2) | `read_api`, `api` | faster with it: [pushes](#pushes) |
 | Specs are exported as merge requests | `api` | |
 | Drift checks on merge requests | `api` | needed |
 
@@ -299,7 +311,7 @@ after another, so it takes 5 to 10 minutes there.
 
 ## Webhooks
 
-GitLab can tell Nexgile about pushes and merge requests at once instead of at the next sync. Project webhooks work on
+GitLab can tell Nexgile about pushes and merge requests at once ([without it](#pushes)). Project webhooks work on
 every tier; group webhooks need Premium or Ultimate. GitLab must be able to reach platform-api's public URL
 (gitlab.com cannot reach `localhost`).
 
@@ -312,8 +324,8 @@ every tier; group webhooks need Premium or Ultimate. GitLab must be able to reac
    - Calling it again replaces the stored key or secret: the previous one stops working at once. 10 setups an hour per
      organisation; an `Idempotency-Key` is refused (the answer holds a secret).
 2. In GitLab (**Settings → Webhooks** of the project), the URL is the answered `url`
-   (`<PLATFORM_PUBLIC_URL>/api/v1/webhooks/gitlab/<installationId>`); tick **Push events** and **Merge request
-   events**; keep SSL verification on.
+   (`<PLATFORM_PUBLIC_URL>/api/v1/webhooks/gitlab/<installationId>`); tick **Push events** (all branches), **Tag push
+   events** and **Merge request events**; keep SSL verification on.
 
 Each delivery is checked before anything is stored: with a signing token, `webhook-signature` (`v1,<base64>` entries
 of HMAC-SHA256 over `{webhook-id}.{webhook-timestamp}.{body}`; one matching entry is enough) and a
@@ -325,9 +337,40 @@ nothing), the body is stored with its `gitlab.webhook` job and the answer is 202
 are not stored. Past 20 deliveries a second per connection (counted once the proof is good) a delivery is answered 202
 and dropped, logged `gitlab_webhook_dropped`, because GitLab disables a webhook that keeps failing (OPS-13).
 
-The job publishes `Push Hook` and `Merge Request Hook` events of the connection's projects on the Git event bus with
-`provider: 'gitlab'` (SPC-12, SAG-04, SPC-13's export follow-up and RUN-19's workspace wakes subscribe); other events, and projects that are not the connection's,
-end `ignored`. The body is dropped when the job ends.
+The job publishes `Push Hook`, `Tag Push Hook` and `Merge Request Hook` events of the connection's projects on the Git event
+bus with `provider: 'gitlab'` (the code index, the link rechecks, automations, SPC-13's export follow-up, the drift checks
+and RUN-19's workspace wakes subscribe); other events, and projects that are not the connection's, end `ignored`. The body
+is dropped when the job ends.
+
+## Pushes
+
+A push to a GitLab repository does what a push to a GitHub one does (RPO-2.2): it refreshes the code index of the workspaces
+that check the repository out ([code index](code-index.md#freshness)), checks the code links into it again
+([design documents](../specs/design-documents.md#checking-code-links)) and starts the automations with the trigger **Code is
+pushed** ([automations](../specs/automations.md)).
+
+| | With the webhook | Without it |
+|---|---|---|
+| Noticed | at once | within 15 minutes |
+| Default branch | every push | what was pushed between two looks, as one push |
+| Other branches (automations only) | every push | not noticed |
+
+- **The look.** Every 15 minutes Nexgile asks for the default branch of each GitLab repository that is in use: one in a workspace
+  that ran in the last 14 days, or connected to a project where something happened in that time. That is one API call a
+  repository, at most 300 repositories of a connection in one look, the ones looked at longest ago first. The first look at a
+  repository only remembers its commit.
+- **Both.** A repository whose push the webhook reported in the last 24 hours is not looked at. After a silent day it is, so a
+  webhook that GitLab turned off loses no push of the default branch. A push that both see starts everything once.
+- **When GitLab refuses.** A rate limit (429) ends the look, and the rest goes first in the next one. So do three answers in a
+  row that say "not now". A refused token ends it too, and the [daily validation](#the-daily-validation) tells the owners.
+- **Which files changed.** GitLab's message lists at most the newest 20 commits of a push, and a renamed file only under its new
+  name. So where the changed files count, Nexgile asks GitLab to compare the commit before with the one after. If
+  GitLab cuts that short (3,000 files on GitLab.com, 1,000 by default elsewhere), the push counts as "may have changed anything".
+- **A forced push.** GitLab's message does not say that a push was forced. The comparison is of the two commits themselves, so
+  files that only the replaced commits had count as changed too.
+
+**Settings → Git** says under the connection which of the two it is. The kill switch is `specs.gitlab_pushes`
+([kill switches](../runbooks/kill-switches.md#specsgitlab_pushes)).
 
 ## The daily validation
 

@@ -74,6 +74,7 @@ checked.
 | Limit key | Counts | `default` |
 | --- | --- | --- |
 | `members.max` | members plus open, unexpired invitations (PLT-04) | `PLATFORM_DEFAULT_MAX_MEMBERS` (50) |
+| `guests.max` | guests, plus addresses with an open invitation as one (SGN-2, [../specs/guests.md](../specs/guests.md)); they are not counted as members | 100 |
 | `workspaces.max` | workspaces not deleted | `PLATFORM_DEFAULT_MAX_WORKSPACES` (20) |
 | `runners.running.max` | workspaces desired running | `PLATFORM_DEFAULT_MAX_RUNNING` (3) |
 | `runner.resource_classes` | allowed classes (`["small", "medium"]`); null: all | null |
@@ -107,6 +108,7 @@ in the same transaction.
 | Workspace create (PLT-07) | `workspaces.max`, then the start's limits (a new workspace starts right away) |
 | Workspace start and every wake (PLT-07, PLT-08) | `runners.running.max` (the workspace itself not counted), `runner.resource_classes`, `runner.seconds.monthly` below 100% |
 | Invite, resend and accept (PLT-04's seats hook) | `members.max` |
+| Inviting a guest, and sending an invitation again (SGN-2) | `guests.max` |
 | Upload before signing (PLT-17's `StorageQuotaPolicy`) | `storage.bytes.max`, adding the declared size |
 | Service token create (PLT-14) | `api_tokens.service.max`, wired when PLT-14 lands |
 | Agent job dispatch (SAG-01) | `specs.agent_jobs.daily`, `ai.cost_estimate_microusd.monthly`, wired by SAG-01 |

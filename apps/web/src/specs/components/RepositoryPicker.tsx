@@ -1,12 +1,12 @@
 /**
  * The Repositories tab of a project's settings (SPC-16 step 6), for people allowed `repositories.manage`: the
  * connected repositories with their specs and steering folders, Disconnect, and Connect: a repository of the
- * organisation's GitHub installation (PLT-05's `GET …/repositories`, so only this organisation's), with the folders
+ * organisation's Git connections (PLT-05's `GET …/repositories`, so only this organisation's), with the folders
  * (defaults `.nexgile/specs` and `.nexgile/steering`). A repository connected to another project of the organisation
  * can be connected too (projects may share one): it is shown with a note, as far as the person can see the other
  * projects. Below the list: the folders of the connected repositories that are not counted (`CodeFolders.tsx`, CIX-5).
  * Under it, a new repository from one of the organisation's templates (`new-repository/`, SCP-9).
- * Without a GitHub installation, the empty state links to the organisation's Git settings (WEB-07).
+ * Without a Git connection, the empty state links to the organisation's Git settings (WEB-07).
  */
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'

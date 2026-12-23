@@ -27,9 +27,6 @@ export const CELL_END = mark(13)
 export const PICTURE_START = mark(15)
 export const PICTURE_END = mark(16)
 
-/** Before each page of a PDF (`pdf.ts`), until the pictures are numbered. */
-export const PAGE_START = mark(17)
-
 const ANY_MARK = /[\uFDD0-\uFDEF]/g
 /** The same characters written as `&#xFDD0;` or `&#64976;`. */
 const ANY_MARK_REFERENCE = /&#(?:x0*fd[de][0-9a-f]|0*6(?:49(?:7[6-9]|[89]\d)|500[0-7]));/gi

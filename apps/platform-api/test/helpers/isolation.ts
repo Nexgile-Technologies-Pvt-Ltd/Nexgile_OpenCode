@@ -98,6 +98,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'pa2' || row_to_json(t)::text from parity_items t where org_id = ${a}
       union all select 'pa3' || row_to_json(t)::text from parity_targets t where org_id = ${a}
       union all select 'pa4' || row_to_json(t)::text from parity_events t where org_id = ${a}
+      union all select 'pa5' || row_to_json(t)::text from parity_proposals t where org_id = ${a}
       union all select 'rt1' || row_to_json(t)::text from repository_templates t where org_id = ${a}
       union all select 'rt2' || row_to_json(t)::text from repository_creations t where org_id = ${a}
       union all select 'gs1' || row_to_json(t)::text from org_git_settings t where org_id = ${a}
@@ -120,7 +121,15 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'mr1' || row_to_json(t)::text from spec_migration_rehearsals t where org_id = ${a}
       union all select 'tc1' || row_to_json(t)::text from feedback_theme_cases t where org_id = ${a}
       union all select 'td1' || row_to_json(t)::text from feedback_theme_decisions t where org_id = ${a}
+      union all select 'op1' || row_to_json(t)::text from open_points t where org_id = ${a}
+      union all select 'op2' || row_to_json(t)::text from open_point_sides t where org_id = ${a}
+      union all select 'op3' || row_to_json(t)::text from open_point_links t where org_id = ${a}
+      union all select 'op4' || row_to_json(t)::text from open_point_events t where org_id = ${a}
       union all select 'sa' || row_to_json(t)::text from spec_activity t where org_id = ${a}
+      union all select 'gu1' || (to_jsonb(t) - 'last_seen_at')::text from org_guests t where org_id = ${a}
+      union all select 'gu2' || row_to_json(t)::text from org_guest_grants t where org_id = ${a}
+      union all select 'gu3' || row_to_json(t)::text from guest_invitations t where org_id = ${a}
+      union all select 'gu4' || row_to_json(t)::text from org_guest_settings t where org_id = ${a}
     ) rows`
   return (row as { h: string }).h
 }
@@ -359,4 +368,31 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
     }
   }
   return { problems, calls, pairs }
+}
+
+/** The ids of the routes whose handler lets a guest of the organisation in (`authz.guests`, SGN-2), sorted. */
+export function guestRoutes(handlers: Record<string, unknown>): string[] {
+  return Object.entries(handlers as Record<string, HandlerDef>)
+    .filter(([, h]) => isOrgAuthz(h.authz) && h.authz.guests === true)
+    .map(([id]) => id)
+    .sort()
+}
+
+/**
+ * SGN-2: a guest of A calls every route with A's ids. `give` runs before each call and hands them every document A has
+ * by then, so a route that answers them does so because it lets guests in, and not because the ids were somebody
+ * else's. Only the routes of `named` may; every other one answers what somebody of no organisation gets (404, or the
+ * fixture's answer for a route about the caller's own data), tells nothing of A and changes nothing.
+ */
+export async function guestPass(input: PassInput, guest: Person, give: () => Promise<void>, named: ReadonlySet<string>): Promise<PassResult> {
+  const problems: string[] = []
+  let calls = 0
+  for (const [id, route] of Object.entries(input.routes)) {
+    if (named.has(id) || !setupOfExists(input.fixtures[id])) continue
+    const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
+    await give()
+    problems.push(...(await check(input, 'guest of A', guest, route, s.input, s.expect ?? 404, s.ids)))
+    calls++
+  }
+  return { problems, calls }
 }

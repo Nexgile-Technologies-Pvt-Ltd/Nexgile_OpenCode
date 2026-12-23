@@ -53,10 +53,10 @@ describe('formatMeterValue', () => {
 })
 
 describe('shownInSpace', () => {
-  test('a personal space lists no members limit and no members meter; an organisation lists every one', () => {
+  test('a personal space lists no limit of members or guests and no members meter; an organisation lists every one', () => {
     const keys = [...Object.keys(LIMIT_KEYS), ...USAGE_METERS]
     expect(keys.filter(key => !shownInSpace(key, false))).toEqual([])
-    expect(keys.filter(key => !shownInSpace(key, true))).toEqual(['members.max', 'members'])
+    expect(keys.filter(key => !shownInSpace(key, true))).toEqual(['members.max', 'guests.max', 'members'])
   })
 
   test('the daily view of a personal space offers no split by member; an organisation offers every one', () => {

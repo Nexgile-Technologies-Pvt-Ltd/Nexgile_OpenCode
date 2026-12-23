@@ -18,6 +18,7 @@ import { KIND_KEYS } from '../personal-data/model'
 const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo: string }>> = {
   no_text: { said: 'specs.knowledge.reading.noText', todo: 'specs.knowledge.reading.noTextTodo' },
   little_text: { said: 'specs.knowledge.reading.littleText', todo: 'specs.knowledge.reading.littleTextTodo' },
+  pages_left_out: { said: 'specs.knowledge.reading.pagesLeftOut', todo: 'specs.knowledge.reading.pagesLeftOutTodo' },
   struck_text: { said: 'specs.knowledge.reading.struckText', todo: 'specs.knowledge.reading.struckTextTodo' },
   open_changes: { said: 'specs.knowledge.reading.openChanges', todo: 'specs.knowledge.reading.openChangesTodo' },
   comments: { said: 'specs.knowledge.reading.comments', todo: 'specs.knowledge.reading.commentsTodo' },

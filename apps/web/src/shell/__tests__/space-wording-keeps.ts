@@ -216,6 +216,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // DSI-4: a personal space has one person, who is its owner and may change every list
   'specs.terms.errors.owner': 'team',
   'specs.terms.readOnlyOrganisation': 'team',
+  // SGN-5: a personal space has one person, who owns every project of it
+  'specs.projectRequests.list.closed': 'team',
+  'specs.projectRequests.settings.owners': 'team',
+  'specs.projectRequests.settings.personHint': 'team',
+  'specs.projectRequests.settings.readOnly': 'team',
   // IMP-5: a personal space has one person, who may change the date and the settings
   'specs.urgentFixes.edit.dateFixed': 'team',
   'specs.urgentFixes.settings.readOnly': 'team',
@@ -266,4 +271,23 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.members.inviteTitle': 'team',
   'web.settings.network.readOnly': 'team',
   'web.settings.workspaces.transferNoOne': 'team',
+  // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space
+  'specs.guests.errors.notAllowed': 'team',
+  // RPL-1.2: nobody has to agree to a drop in a personal space
+  'specs.parity.decide.anyAdmin': 'team',
+  'specs.parity.decide.secondHint': 'team',
+  'specs.parity.detail.waitsFor': 'team',
+  'specs.parity.detail.waitsForAdmin': 'team',
+  'web.notifications.types.guest.document_added.description': 'team',
+  'web.notifications.types.guest.invitation_received.description': 'team',
+  'web.notifications.email.guest.document_added.body_approver': 'otherSpace',
+  'web.notifications.email.guest.document_added.body_commenter': 'otherSpace',
+  'web.notifications.email.guest.document_added.body_viewer': 'otherSpace',
+  'web.notifications.email.guest.document_added.subject_anonymous_one': 'otherSpace',
+  'web.notifications.email.guest.document_added.subject_anonymous_other': 'otherSpace',
+  'web.notifications.email.guest.invitation_received.body_approver': 'otherSpace',
+  'web.notifications.email.guest.invitation_received.body_commenter': 'otherSpace',
+  'web.notifications.email.guest.invitation_received.body_viewer': 'otherSpace',
+  'web.notifications.email.guest.invitation_received.subject_anonymous': 'otherSpace',
+  'web.notifications.email.layout.reason_guest': 'otherSpace',
 }

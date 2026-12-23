@@ -17,11 +17,14 @@
  *   (`followRememberedAnchors`); one whose place is gone keeps its row (`anchor_gone_at`) and comes back with it.
  * - `activateSourcesInTx`, `dropSourcesInTx`: a suggestion's sources in the transaction of its decision.
  *
+ * - `confirmSource` (RUL-1.2): lines of code that a push changed are still what the place rests on: the new ones take the
+ *   place of the old ones. The document's text stays, so that it can be said of an approved one too.
+ *
  * RUL-1: a source of the kind `code` names lines of a connected repository. The host is asked before the transaction
  * (rule-evidence/check.ts), and what the row stores beside its place is in `requirement_source_code`
  * (rule-evidence/rows.ts). Kill switch `specs.rule_evidence`.
  *
- * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed` with ids and the kind,
+ * Nothing here ever changes a document. Events: `specs.source.added`, `specs.source.removed`, `specs.source.confirmed` with ids and the kind,
  * never a name, a quote or an address. Kill switch `specs.requirement_sources`: while off nothing can be added and
  * nothing is listed; rows keep following their text.
  */
@@ -35,6 +38,7 @@ import {
   type RequirementSourceOrigin,
   type RequirementSourceProblem,
   type RequirementSourceTarget,
+  type NamedSourceKind,
   type SPECS_SOURCES_ROUTES,
   type SuggestionSource,
   type SuggestionSourceRef,
@@ -63,17 +67,20 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { Principal, RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import { documentActionsOf, effectiveRole, findLiveDocumentProject } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
-import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { coverageEnv } from './design-docs/routes.ts'
+import { actorOf, documentResource, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { checkCodeSources, codeRefusalText, type CodeCheckEnv, type CodeOutcome, type CodeRefusal } from './rule-evidence/check.ts'
+import { documentCodeFiles } from './rule-evidence/coverage.ts'
 import { codeCheckEnv } from './rule-evidence/env.ts'
 import { enqueueEvidenceCheck } from './rule-evidence/jobs.ts'
-import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode } from './rule-evidence/rows.ts'
+import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode, takeLinesOfNow } from './rule-evidence/rows.ts'
 import { lockSourceDocument } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { versionResource } from './versions/store.ts'
@@ -179,16 +186,16 @@ export const codeSource = (code: CheckedCode): CheckedSource => ({ ...EMPTY, kin
 /** What a new source can name that the database alone can check: lines of code are read from their host (`checkCodeSources`). */
 export type StoredTarget = Exclude<RequirementSourceTarget, { kind: 'code' }>
 
-const headingsOf = (path: readonly string[]) => path.slice(0, L.headings).map((h) => cutChars(oneLine(h), L.headingChars))
+export const headingsOf = (path: readonly string[]) => path.slice(0, L.headings).map((h) => cutChars(oneLine(h), L.headingChars))
 
-function foundOr(found: FoundQuote | QuoteProblem): FoundQuote {
+export function foundOr(found: FoundQuote | QuoteProblem): FoundQuote {
   if (typeof found === 'string') throw new SourceRefused(QUOTE_PROBLEMS[found])
   return found
 }
 
 /** The files one call quotes, each read once (an agent names many sentences of one file). */
 export class QuotedFiles {
-  private readonly texts = new Map<string, Promise<{ version: number; find: ReturnType<typeof quoteIndex>['find'] } | null>>()
+  private readonly texts = new Map<string, Promise<{ version: number; passages: readonly QuotePassage[]; find: ReturnType<typeof quoteIndex>['find'] } | null>>()
   private readonly files = new Map<string, ReadableKnowledgeFile | null>()
 
   constructor(
@@ -210,7 +217,7 @@ export class QuotedFiles {
   async text(fileId: string) {
     let text = this.texts.get(fileId)
     if (!text) {
-      text = knowledgeFilePassages(this.tx, fileId).then((t) => (t ? { version: t.version, find: quoteIndex(t.passages).find } : null))
+      text = knowledgeFilePassages(this.tx, fileId).then((t) => (t ? { version: t.version, passages: t.passages, find: quoteIndex(t.passages).find } : null))
       this.texts.set(fileId, text)
     }
     return text
@@ -229,7 +236,7 @@ function attachmentPassages(markdown: string): QuotePassage[] {
  * Checks what a new source names with the reader's rights, and finds its words. Throws `SourceRefused`: a thing that is
  * not there, one of another project and one the reader may not open are all `not_found`.
  */
-export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, projectId: string, target: StoredTarget, files = new QuotedFiles(tx, reader, projectId)): Promise<CheckedSource> {
+export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, projectId: string, target: StoredTarget, files = new QuotedFiles(tx, reader, projectId)): Promise<CheckedSource & { kind: StoredTarget['kind'] }> {
   switch (target.kind) {
     case 'knowledge': {
       const file = await files.file(target.fileId)
@@ -541,6 +548,13 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   }
   // code is shown to people of the project only, as snippets are, and not to those a document was shared with
   const code = role ? await codeOf(tx, rows.flatMap((r) => (r.kind === 'code' ? [r.id] : []))) : new Map<string, RequirementSourceCode>()
+  const points = new Map<string, { title: string }>()
+  const pointIds = role ? refs('open_point') : []
+  if (pointIds.length > 0) {
+    const found = await tx.named('specs.sources.open_points')<{ id: string; title: string }>`
+      select id, title from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(pointIds)}::uuid[])`
+    for (const p of found) points.set(p.id, p)
+  }
 
   return rows.map((r) => {
     const base = {
@@ -608,6 +622,12 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       case 'code': {
         const lines = code.get(r.id)
         if (lines) return full({ code: lines, url: lines.url })
+        break
+      }
+      case 'open_point': {
+        // read by everyone with a role on the project, like the point itself
+        const point = r.refId ? points.get(r.refId) : undefined
+        if (role) return full({ name: point ? cutChars(`${r.label} ${point.title}`, L.labelChars) : r.label })
         break
       }
     }
@@ -773,7 +793,7 @@ async function checkWrite(tx: OrgTx, principal: Principal, documentId: string, s
   return doc
 }
 
-function sourceEvent(verb: 'specs.source.added' | 'specs.source.removed', id: string, doc: SourceDocument, data: { kind: RequirementSourceKind; proposed: boolean }) {
+function sourceEvent(verb: 'specs.source.added' | 'specs.source.removed' | 'specs.source.confirmed', id: string, doc: SourceDocument, data: { kind: RequirementSourceKind; proposed: boolean }) {
   return {
     projectId: doc.projectId,
     verb,
@@ -848,6 +868,8 @@ export async function removeSource(env: RequirementSourcesEnv, principal: Princi
         from requirement_sources where id = ${sourceId} and org_id = ${tx.orgId} and document_id = ${documentId} for update`
       const row = rows[0]
       if (!row) throw new ApiError('not_found')
+      // what a point concerns is changed at the point, by who may change it there (REG-1)
+      if (row.kind === 'open_point') throw new ApiError('forbidden', 'This is an open point: take the place off at the point itself.')
       const doc = await checkWrite(tx, principal, documentId, row.active ? null : row.suggestionId)
       if (row.removed) return { projectId: row.projectId }
       if (row.active) await tx.named('specs.sources.remove')`update requirement_sources set removed_at = ${new Date(env.now())}, removed_by = ${actor.userId} where id = ${sourceId} and org_id = ${tx.orgId}`
@@ -859,9 +881,35 @@ export async function removeSource(env: RequirementSourcesEnv, principal: Princi
   )
 }
 
+/** RUL-1.2: a person looked at lines that a push changed, and the place rests on them still. Saying it twice is fine. */
+export async function confirmSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, changedAt: Date): Promise<{ projectId: string; source: RequirementSource }> {
+  if (!(env.codeEnabled?.({ orgId, userId: actor.userId }) ?? true)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.rule_evidence' } })
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const access = await documentActionsOf(tx, principal, documentId)
+      const doc = access ? await readSourceDocument(tx, documentId) : null
+      const row = doc ? (await readRows(tx, [sourceId])).find((r) => r.documentId === documentId && r.removedAt === null) : undefined
+      if (!access || !doc || !row) throw new ApiError('not_found')
+      const reader = readerOf(principal)
+      // who could edit the document were it not approved, and sees the code (a person it is shared with does not)
+      if (!(access.actions.has('specs.document.edit') || (access.locked && access.actions.has('specs.suggestion.decide'))) || !(await hasProjectRole(tx, reader, doc.projectId))) throw new ApiError('forbidden')
+      const said = row.kind === 'code' ? await takeLinesOfNow(tx, sourceId, changedAt, new Date(env.now())) : 'gone'
+      if (said === 'again') throw new ApiError('conflict', 'A push changed these lines again. Look at them once more.', { details: { reason: 'changed_again' } })
+      if (said === 'gone') throw new ApiError('conflict', 'There are no new lines to take over: the code of this source is no longer there.', { details: { reason: 'no_lines' } })
+      if (said === 'taken') await recordSpecsEvent(tx, env.events, { ...sourceEvent('specs.source.confirmed', sourceId, doc, { kind: row.kind, proposed: row.activatedAt === null }), ...eventActor(actor), meta: actor.meta })
+      return { projectId: doc.projectId, source: (await sourcesFor(tx, reader, doc.id, doc.projectId, await readRows(tx, [sourceId])))[0]! }
+    },
+    { userId: actor.userId, name: 'specs.sources.confirm' },
+  )
+}
+
 // ── the routes ──────────────────────────────────────────────────────────────
 
 type R = typeof SPECS_SOURCES_ROUTES
+
+/** One rule only: two with the same key and window share one bucket, so each read would count twice. */
+const FILE_READS: readonly RateLimitRule[] = [{ key: 'user', limit: L.filesPerMinute, windowSeconds: 60 }]
 
 export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
   const env = () => requirementSourcesEnv(deps)
@@ -900,6 +948,31 @@ export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
         const { projectId } = await removeSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId)
         traceProject(ctx, projectId)
         return undefined
+      },
+    },
+
+    'specs.sources.confirm': {
+      // `specs.document.edit`, or on an approved document who could edit it otherwise: `confirmSource`
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, source } = await confirmSource(env(), ctx.principal, actorOf(ctx), params.orgId, params.documentId, params.sourceId, new Date(body.changedAt))
+        traceProject(ctx, projectId)
+        return source
+      },
+    },
+
+    'specs.sources.codeFiles': {
+      // the Git hosts are read: the decision has its own transaction, and the rows their own. File names, so with a role
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
+      rateLimit: FILE_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const doc = await deps.db.withOrg(params.orgId, (tx) => readSourceDocument(tx, params.documentId), { name: 'specs.sources.code_files' })
+        if (!doc) throw new ApiError('not_found')
+        traceProject(ctx, doc.projectId)
+        return documentCodeFiles(coverageEnv(deps), params.orgId, doc)
       },
     },
 

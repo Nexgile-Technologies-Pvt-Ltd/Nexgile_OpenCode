@@ -1,0 +1,289 @@
+/**
+ * The routes of guests (SGN-2, `GUEST_ROUTES` of `@nexgile/platform-client`, which says who calls which). The rights:
+ * the Owners and Admins of a project give and take access to its documents (`specs.members.manage`); the organisation's
+ * owners and admins see every guest and set the rules (`guest.manage`); a guest reaches their own page and documents
+ * (`authz.guests`), where a member is answered 404 because the page is not theirs.
+ *
+ * With `specs.guests` off nobody is invited or let in; the lists, taking access back and the settings go on working.
+ */
+import type { GUEST_ROUTES, InviteGuestResult } from '@nexgile/platform-client'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { invitationTokenHash } from '../../modules/orgs/invitation-token.ts'
+import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
+import { registerQuotaCounter } from '../../modules/usage/quotas.ts'
+import { APPROVAL_CALLS, approvalsEnv, approvePhaseOf, sendBackPhaseOf, withdrawApprovalOf } from '../approvals.ts'
+import { commentsEnv } from '../comments.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specsContext, WRITES } from '../http.ts'
+import { getGuestDocument, listGuestDocuments, readGuestOrgs } from './documents.ts'
+import { guestAcceptUrl, sendInvitation } from './notices.ts'
+import { acceptInvitation, endGrant, endGuests, findOpenInvitation, inviteGuest, lookupInvitation, resendInvitation, revokeInvitation, updateGrant, updateGuestSettings, type GuestsEnv, type Invited } from './service.ts'
+import { grantJson, guestBlockOf, guestDomains, guestEntriesJson, guestEntry, guestsUsed, listGuestEntries, readGrant, readGuestSettings } from './store.ts'
+
+// PLT-11 counts `guests.max` apart from the members: a guest is not a seat.
+registerQuotaCounter('guests.max', (tx, { now }) => guestsUsed(tx, now))
+
+/** Invitations of guests (made or sent again) of one organisation in an hour and in a day, apart from its members'. */
+export const GUEST_INVITATIONS_PER_ORG_HOUR = 50
+export const GUEST_INVITATIONS_PER_ORG_DAY = 100
+
+const INVITES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
+const TOKEN_USE: RateLimitRule[] = [
+  { key: 'user', limit: 20, windowSeconds: 600 },
+  { key: 'ip', limit: 20, windowSeconds: 600 },
+]
+/** A project's list is one answer: at most this many guests and invitations. */
+const PROJECT_LIST = 500
+
+export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
+  const notices = { notifier: deps.notifier, publicUrl: deps.config.publicUrl }
+  const env = (ctx: RequestContext): GuestsEnv => ({ db: deps.db, now: deps.now, specs: specsContext(deps, ctx), audit: deps.auditSink, quotas: deps.usage.quotas, notices })
+
+  /** 429 past the invitations an organisation may send, counted after the check of the caller's rights. */
+  const invitationQuota = async (orgId: string) => {
+    for (const [key, limit, windowSeconds] of [
+      [`guests.invitations:${orgId}`, GUEST_INVITATIONS_PER_ORG_HOUR, 3600],
+      [`guests.invitations.day:${orgId}`, GUEST_INVITATIONS_PER_ORG_DAY, 86_400],
+    ] as const) {
+      const result = await deps.rateLimitStore.hit(key, limit, windowSeconds)
+      if (result.allowed) continue
+      const retryAfter = Math.max(1, Math.ceil((result.resetAt - deps.now()) / 1000))
+      deps.metrics.rateLimitRefusals.inc({ route: 'specs.guests' })
+      throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+    }
+  }
+
+  /** The answer of an invitation, and its email in the same transaction. */
+  const answer = async (ctx: RequestContext, projectId: string, made: Invited): Promise<InviteGuestResult> => {
+    const { tx } = orgScope(ctx)
+    ctx.responseHeaders.set('Cache-Control', 'no-store')
+    if (made.result === 'invited') await sendInvitation(notices, tx, made)
+    const guest = await guestEntry(tx, made.id, projectId, deps.now())
+    return made.result === 'added' ? { result: 'added', guest } : { result: 'invited', guest, acceptUrl: guestAcceptUrl(notices.publicUrl, made.token) }
+  }
+
+  const opened = async (token: string) => {
+    const hash = invitationTokenHash(token)
+    const found = hash ? await findOpenInvitation({ db: deps.db, now: deps.now }, hash) : null
+    if (!found) throw new ApiError('not_found')
+    // the organisation's own switch: with guests off for it, its links open nothing
+    if (!deps.flags.isEnabled('specs.guests', { orgId: found.orgId })) throw new ApiError('not_found')
+    return found
+  }
+
+  const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
+
+  /** These pages are a guest's; a member has the document's own page. */
+  const requireGuest = (ctx: RequestContext) => {
+    if (!ctx.org?.guest) throw new ApiError('not_found')
+  }
+  /** The phase and the spec of a document a guest approves; 404 when an approval of it is not asked of them. */
+  const phaseOf = async (ctx: RequestContext, orgId: string, documentId: string) => {
+    requireGuest(ctx)
+    const document = await getGuestDocument(deps.db, orgId, actorOf(ctx), documentId)
+    if (!document.signing || !document.specId) throw new ApiError('forbidden', 'You were not asked to approve this document.')
+    return { specId: document.specId, phase: document.signing.phase }
+  }
+
+  const project = {
+    authz: { action: 'specs.members.manage', orgFrom: 'params.orgId', resource: projectResource },
+    rateLimit: WRITES,
+    audit: { none: OWN_AUDIT },
+  } as const
+  const invites = { ...project, rateLimit: INVITES } as const
+  const manage = { action: 'guest.manage', orgFrom: 'params.orgId' } as const
+  const own = { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only', guests: true } as const
+
+  return {
+    'specs.guests.list': {
+      authz: project.authz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        const settings = await readGuestSettings(tx)
+        const rows = await listGuestEntries(tx, { state: 'current', projectId: params.projectId, specId: query.specId, documentId: query.documentId, limit: PROJECT_LIST })
+        return { items: await guestEntriesJson(tx, rows.slice(0, PROJECT_LIST), deps.now(), params.projectId), blocked: await guestBlockOf(tx, settings), allowedDomains: settings.allowedDomains }
+      },
+    },
+
+    'specs.guests.invite': {
+      ...invites,
+      async handle(ctx, { params, body }) {
+        await invitationQuota(params.orgId)
+        return answer(ctx, params.projectId, await inviteGuest(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, body))
+      },
+    },
+
+    'specs.guests.resend': {
+      ...invites,
+      async handle(ctx, { params }) {
+        await invitationQuota(params.orgId)
+        return answer(ctx, params.projectId, await resendInvitation(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, params.invitationId))
+      },
+    },
+
+    'specs.guests.revoke': {
+      ...project,
+      async handle(ctx, { params }) {
+        await revokeInvitation(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, params.invitationId)
+        return undefined
+      },
+    },
+
+    'specs.guests.updateGrant': {
+      ...project,
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        await updateGrant(env(ctx), tx, actorOf(ctx), params.projectId, params.grantId, body)
+        const grant = await readGrant(tx, params.grantId, params.projectId)
+        if (!grant) throw new ApiError('not_found')
+        return grantJson(grant, deps.now())
+      },
+    },
+
+    'specs.guests.endGrant': {
+      ...project,
+      async handle(ctx, { params }) {
+        await endGrant(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, params.grantId)
+        return undefined
+      },
+    },
+
+    'guests.list': {
+      authz: manage,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx } = orgScope(ctx)
+        const rows = await listGuestEntries(tx, { state: query.state, domain: query.domain?.toLowerCase(), after: decodeCursor(query.cursor), limit: query.limit })
+        const items = rows.slice(0, query.limit)
+        const last = items.at(-1)
+        const { limits } = await deps.usage.quotas.planOf(tx)
+        return {
+          items: await guestEntriesJson(tx, items, deps.now()),
+          nextCursor: rows.length > query.limit && last ? encodeCursor(last.sinceUs, last.id) : null,
+          used: await guestsUsed(tx, new Date(deps.now())),
+          limit: limits['guests.max'],
+          domains: await guestDomains(tx),
+        }
+      },
+    },
+
+    'guests.end': {
+      authz: manage,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return endGuests(env(ctx), orgScope(ctx).tx, actorOf(ctx), body)
+      },
+    },
+
+    'guests.settings': {
+      authz: manage,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return readGuestSettings(orgScope(ctx).tx)
+      },
+    },
+
+    'guests.updateSettings': {
+      authz: manage,
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return updateGuestSettings(env(ctx), orgScope(ctx).tx, actorOf(ctx), body)
+      },
+    },
+
+    'guest.invitations.lookup': {
+      authz: signedIn,
+      rateLimit: TOKEN_USE,
+      audit: { none: 'read-only lookup by token' },
+      async handle(ctx, { body }) {
+        const found = await opened(body.token)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return lookupInvitation({ db: deps.db, now: deps.now }, found, actorOf(ctx).userId)
+      },
+    },
+
+    'guest.invitations.accept': {
+      authz: signedIn,
+      rateLimit: TOKEN_USE,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return acceptInvitation(env(ctx), actorOf(ctx), await opened(body.token))
+      },
+    },
+
+    'guest.orgs': {
+      authz: signedIn,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        const { userId } = actorOf(ctx)
+        const orgs = await readGuestOrgs(deps.db, userId)
+        return { items: orgs.items.filter((o) => deps.flags.isEnabled('specs.guests', { orgId: o.orgId, userId })) }
+      },
+    },
+
+    'guest.documents.list': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId', transaction: 'authz-only', guests: true },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        requireGuest(ctx)
+        return listGuestDocuments(deps.db, params.orgId, actorOf(ctx))
+      },
+    },
+
+    'guest.documents.get': {
+      authz: own,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        requireGuest(ctx)
+        return getGuestDocument(deps.db, params.orgId, actorOf(ctx), params.documentId)
+      },
+    },
+
+    'guest.documents.approve': {
+      authz: own,
+      rateLimit: APPROVAL_CALLS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { specId, phase } = await phaseOf(ctx, params.orgId, params.documentId)
+        await approvePhaseOf(approvalsEnv(deps), actorOf(ctx), params.orgId, specId, phase, { ...body, asGuest: true })
+        return getGuestDocument(deps.db, params.orgId, actorOf(ctx), params.documentId)
+      },
+    },
+
+    'guest.documents.withdrawApproval': {
+      authz: own,
+      rateLimit: APPROVAL_CALLS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { specId, phase } = await phaseOf(ctx, params.orgId, params.documentId)
+        await withdrawApprovalOf(approvalsEnv(deps), actorOf(ctx), params.orgId, specId, phase, { asGuest: true })
+        return getGuestDocument(deps.db, params.orgId, actorOf(ctx), params.documentId)
+      },
+    },
+
+    'guest.documents.sendBack': {
+      authz: own,
+      rateLimit: APPROVAL_CALLS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { specId, phase } = await phaseOf(ctx, params.orgId, params.documentId)
+        await sendBackPhaseOf(approvalsEnv(deps), commentsEnv(deps), actorOf(ctx), params.orgId, specId, phase, body.reason, { asGuest: true })
+        return getGuestDocument(deps.db, params.orgId, actorOf(ctx), params.documentId)
+      },
+    },
+  }
+}

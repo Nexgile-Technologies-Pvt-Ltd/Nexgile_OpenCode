@@ -391,7 +391,9 @@ export function newWorkspaceRequest(search: string): { repository: string | null
   const params = new URLSearchParams(search)
   const repository = params.get('repository')?.trim() ?? ''
   const back = safeReturnTo(params.get('returnTo'))
-  return { repository: /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repository) && repository.length <= 100 ? repository : null, returnTo: back === '/' ? null : back }
+  // `owner/name`, or a GitLab project's path through its groups; at most what a workspace's repository name may have
+  const named = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/.test(repository) && repository.length <= 200 && !repository.split('/').some(part => part === '.' || part === '..')
+  return { repository: named ? repository : null, returnTo: back === '/' ? null : back }
 }
 
 /** The repository the address names, among a search's answer: same `owner/name` without case, not archived. */

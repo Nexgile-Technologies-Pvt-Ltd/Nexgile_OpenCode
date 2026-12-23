@@ -1,17 +1,14 @@
 /**
- * SAG-04 step 4 without a database: the branch globs and push payloads of the code-push trigger, the table of activity
- * verbs, the job keys, and which automations wait for a time. SYNC-1.1: a push's `before`, and the changed paths a
- * payload lists (or null when it may not list them all).
+ * SAG-04 step 4 without a database: the branch globs of the code-push trigger, the table of activity verbs, the job keys,
+ * and which automations wait for a time. What a push says: modules/git/push.test.ts.
  */
 import { describe, expect, test } from 'bun:test'
 import { AUTOMATION_TESTS_TRIGGER_TYPES, AUTOMATION_TRIGGER_TYPES, type AutomationTrigger } from '@nexgile/platform-client'
 import { AUDIT_ACTIONS } from '../../audit/catalogue.ts'
 import { AUTOMATION_ACTIVITY_EVENTS, AUTOMATION_ACTIVITY_VERBS, testsSummary } from '../triggers/activity.ts'
-import { branchMatches, PUSH_PAYLOAD_COMMITS_MAX, PUSH_PAYLOAD_FILES_PER_COMMIT, PUSH_PAYLOAD_PATHS_MAX, pushedBranch, pushedPaths } from '../triggers/code-push.ts'
+import { branchMatches } from '../triggers/code-push.ts'
 import { debounceAfterRunKey, debounceDue, debounceKey, eventKey, pushKey, scheduleKey, waitsForTime } from '../triggers/queue.ts'
 
-const SHA = '0d1a26e67d8f5eaf1f6ba5c57fc3c7d91ac0fd1c'
-const BEFORE = '6113728f27ae82c7b1a177c8d03f9e96e0adf246'
 
 describe('branch globs', () => {
   test('exact names, * within a segment, ** across segments, ? one character', () => {
@@ -34,71 +31,6 @@ describe('branch globs', () => {
       ['hot-fix', 'hot-fix', true],
     ]
     expect(cases.map(([g, b]) => [g, b, branchMatches(g, b)])).toEqual(cases)
-  })
-})
-
-describe('push payloads', () => {
-  test('a branch push: its name, commit and the default branch GitHub names', () => {
-    expect(pushedBranch({ ref: 'refs/heads/feature/x', after: SHA, repository: { default_branch: 'main' } })).toEqual({ branch: 'feature/x', commit: SHA, before: null, defaultBranch: 'main' })
-  })
-
-  test('SYNC-1.1: the commit before the push, none for a new branch (all zeros) or one that is not 40 hex characters', () => {
-    expect(pushedBranch({ ref: 'refs/heads/main', before: BEFORE, after: SHA })?.before).toBe(BEFORE)
-    expect(pushedBranch({ ref: 'refs/heads/main', before: '0'.repeat(40), after: SHA, created: true })?.before).toBeNull()
-    expect(pushedBranch({ ref: 'refs/heads/main', before: 'HEAD~1', after: SHA })?.before).toBeNull()
-  })
-
-  test('a tag, a deleted branch and anything else are not pushes to a branch', () => {
-    expect(pushedBranch({ ref: 'refs/tags/v1', after: SHA })).toBeNull()
-    expect(pushedBranch({ ref: 'refs/heads/main', after: '0'.repeat(40), deleted: true })).toBeNull()
-    expect(pushedBranch(null)).toBeNull()
-    expect(pushedBranch('push')).toBeNull()
-    expect(pushedBranch({ ref: 42 })).toBeNull()
-  })
-
-  test('a commit that is not 40 hex characters is not kept', () => {
-    expect(pushedBranch({ ref: 'refs/heads/main', after: 'not-a-sha' })?.commit).toBeNull()
-    expect(pushedBranch({ ref: 'refs/heads/main', after: SHA.toUpperCase() })?.commit).toBeNull()
-  })
-})
-
-describe('SYNC-1.1: the paths a push payload lists', () => {
-  const commit = (added: string[], removed: string[] = [], modified: string[] = []) => ({ id: SHA, added, removed, modified })
-  const push = (commits: unknown, extra: Record<string, unknown> = {}) => ({ ref: 'refs/heads/main', before: BEFORE, after: SHA, commits, ...extra })
-
-  test("every commit's added, removed and modified files, each once (a rename is its old and new path)", () => {
-    const paths = pushedPaths(push([commit(['src/a.ts'], [], ['README.md']), commit(['src/new-name.ts'], ['src/old-name.ts'], ['src/a.ts'])]))
-    expect(paths?.sort()).toEqual(['README.md', 'src/a.ts', 'src/new-name.ts', 'src/old-name.ts'])
-  })
-
-  test('no commit: nothing changed when before is after, not known otherwise', () => {
-    expect(pushedPaths(push([], { before: SHA }))).toEqual([])
-    expect(pushedPaths(push([]))).toBeNull()
-  })
-
-  test('not known: a new branch, a forced push, no before or after, no commit list, a commit without its lists', () => {
-    expect(pushedPaths(push([commit(['a'])], { created: true, before: '0'.repeat(40) }))).toBeNull()
-    expect(pushedPaths(push([commit(['a'])], { forced: true }))).toBeNull()
-    expect(pushedPaths(push([commit(['a'])], { before: undefined }))).toBeNull()
-    expect(pushedPaths(push([commit(['a'])], { after: '0'.repeat(40) }))).toBeNull()
-    expect(pushedPaths(push(undefined))).toBeNull()
-    expect(pushedPaths(push([{ id: SHA, added: ['a'] }]))).toBeNull()
-    expect(pushedPaths(push([null]))).toBeNull()
-    expect(pushedPaths(null)).toBeNull()
-  })
-
-  test('not known: 20 commits or more, a commit listing 3,000 files, more than 5,000 paths in all', () => {
-    expect(pushedPaths(push(Array.from({ length: PUSH_PAYLOAD_COMMITS_MAX - 1 }, (_, i) => commit([`f${i}`]))))).toHaveLength(PUSH_PAYLOAD_COMMITS_MAX - 1)
-    expect(pushedPaths(push(Array.from({ length: PUSH_PAYLOAD_COMMITS_MAX }, (_, i) => commit([`f${i}`]))))).toBeNull()
-    const files = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => `${prefix}/${i}.ts`)
-    expect(pushedPaths(push([commit(files(PUSH_PAYLOAD_FILES_PER_COMMIT - 1, 'a'))]))).toHaveLength(PUSH_PAYLOAD_FILES_PER_COMMIT - 1)
-    expect(pushedPaths(push([commit(files(PUSH_PAYLOAD_FILES_PER_COMMIT, 'a'))]))).toBeNull()
-    expect(pushedPaths(push([commit(files(2999, 'a')), commit(files(2002, 'b'))]))).toBeNull()
-    expect(2999 + 2002).toBeGreaterThan(PUSH_PAYLOAD_PATHS_MAX)
-  })
-
-  test('names that are not strings, or empty, are left out', () => {
-    expect(pushedPaths(push([{ id: SHA, added: ['ok.ts', '', 42, null], removed: [], modified: [] }]))).toEqual(['ok.ts'])
   })
 })
 

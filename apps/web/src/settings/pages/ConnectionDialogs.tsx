@@ -1,7 +1,7 @@
 /**
  * The dialogs of the Connections page (SRC-2, #896):
  *
- * - **Connect a document system**: the kind, what the administrator gives (each right in one sentence, with the guide to
+ * - **Connect a system**: the kind, what the administrator gives (each right in one sentence, with the guide to
  *   send), the fields and the chosen places. The service signs in before it stores anything; what it refuses shows under
  *   the field it is about. When the credential could do more than read, the dialog names what is too much and asks; only
  *   then the same request is sent again with the answer.
@@ -29,6 +29,8 @@ import {
   credentialBody,
   credentialFormProblems,
   emptyForm,
+  FAMILY_KEYS,
+  familyOf,
   hasProblems,
   KIND_KEYS,
   linesOf,
@@ -46,7 +48,7 @@ const report = (error: unknown, problem: ConnectionProblem) => {
   if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')
 }
 
-const FIELD_LABELS: Readonly<Record<ConnectionField, string>> = {
+const FIELD_LABELS: Readonly<Record<Exclude<ConnectionField, 'places'>, string>> = {
   name: 'web.settings.connections.form.name',
   tenant: 'web.settings.connections.form.tenant',
   clientId: 'web.settings.connections.form.clientId',
@@ -56,7 +58,6 @@ const FIELD_LABELS: Readonly<Record<ConnectionField, string>> = {
   privateKey: 'web.settings.connections.form.privateKey',
   token: 'web.settings.connections.form.token',
   ends: 'web.settings.connections.form.ends',
-  places: 'web.settings.connections.sites',
 }
 
 /**
@@ -76,11 +77,10 @@ function useConnectionForm(initial: ConnectionForm, check: (form: ConnectionForm
   const shown: FormProblems = { ...problem?.fieldProblems }
   for (const field of Object.keys(own) as ConnectionField[]) if (left === 'all' || left.has(field)) shown[field] = own[field]
   const errors = useErrorSummary(
-    (Object.keys(FIELD_LABELS) as ConnectionField[]).map(field => ({
-      id: `${id}-${field}`,
-      label: t(field === 'places' && form.kind !== 'sharepoint' ? 'web.settings.connections.spaces' : FIELD_LABELS[field]),
-      message: shown[field] ? t(shown[field].key, shown[field].values) : null,
-    })),
+    Object.entries({ ...FIELD_LABELS, places: FAMILY_KEYS[familyOf(form.kind)].places }).map(([field, label]) => {
+      const found = shown[field as ConnectionField]
+      return { id: `${id}-${field}`, label: t(label), message: found ? t(found.key, found.values) : null }
+    }),
   )
 
   function change(next: Partial<ConnectionForm>) {
@@ -231,7 +231,7 @@ export function EditConnectionDialog({ connection, taken, onSaved, onClose }: { 
   const others = taken.filter(name => name !== connection.name)
   const check = (form: ConnectionForm): FormProblems => {
     const name = nameProblem(form.name, others)
-    const places = placesProblem(form.places)
+    const places = placesProblem(form.places, form.kind)
     return { ...(name ? { name } : {}), ...(places ? { places } : {}) }
   }
   const state = useConnectionForm(initial, check, async (form) => {
@@ -245,7 +245,7 @@ export function EditConnectionDialog({ connection, taken, onSaved, onClose }: { 
       name="edit-connection"
       wide
       title={t('web.settings.connections.editTitle', { name: connection.name })}
-      description={<p>{t('web.settings.connections.editHelp')}</p>}
+      description={<p>{t(FAMILY_KEYS[familyOf(connection.kind)].editHelp)}</p>}
       busy={state.busy}
       onClose={onClose}
       onSubmit={() => void state.submit()}
@@ -344,7 +344,7 @@ export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { con
         </>
       }
     >
-      <CopiesQuestion files={connection.fileCount} value={copies} busy={busy} onPick={setCopies} />
+      <CopiesQuestion kind={connection.kind} files={connection.fileCount} value={copies} busy={busy} onPick={setCopies} />
       <ProblemNotice problem={problem} />
     </SettingsDialog>
   )

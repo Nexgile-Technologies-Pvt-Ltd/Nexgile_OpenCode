@@ -155,7 +155,7 @@ afterAll(async () => {
 beforeEach(() => {
   gh.clearFaults()
   sharedTrees.clear()
-  w.clock.now += 3_601_000
+  w.clock.now += 7_201_000
 })
 
 let n = 0
@@ -687,7 +687,7 @@ describe('links that are missing here, looked up in the other repositories', () 
     const m = await aProject(['web', 'api'])
     for (let i = 0; i < ELSEWHERE_LIMITS.documents; i++) await aDesign(m.projectId, `# None ${i}\n\n#[[file:src/none-${i}.ts]]\n`)
     await runChecks()
-    w.clock.now += 3_601_000
+    w.clock.now += 7_201_000
     for (let i = 0; i < ELSEWHERE_LIMITS.documents + 1; i++) await aDesign(m.projectId, `# Doc ${i}\n\nSee #[[file:src/api.ts]].\n`)
     await runChecks()
     const all = ELSEWHERE_LIMITS.documents

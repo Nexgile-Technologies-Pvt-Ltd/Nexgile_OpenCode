@@ -56,6 +56,7 @@ import { RunInCloudButton } from './RunInCloudButton'
 import { RunInCloudDialog } from './RunInCloudDialog'
 import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
 import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
+import { ItemRequests } from '../requests/ItemRequests'
 import { UrgentFixButton } from '../urgent/RecordUrgentFix'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { ItemAttachments } from './ItemAttachments'
@@ -120,6 +121,8 @@ export interface WorkItemViewProps {
   attachments?: ReactNode
   /** WI-3: the Context section (documents, knowledge files, feedback and themes), shown before the links. */
   context?: ReactNode
+  /** SGN-5: the requests to and from other projects, shown after the dependencies. */
+  requests?: ReactNode
   /** WI-4: the project's statuses (its own, or the built-in ones while it has none or until they are read). */
   statuses?: WorkItemStatusList | null
 }
@@ -477,6 +480,8 @@ export function WorkItemView(props: WorkItemViewProps) {
           <ul className="flex flex-col gap-1" data-item-blocks="">{item.blocks.map(d => <li key={d.id}><ItemRef orgSlug={orgSlug} projectKey={project.key} item={d} /></li>)}</ul>
         )}
       </section>
+
+      {props.requests}
 
       <section aria-labelledby={id('desc-h')} className="flex flex-col gap-4">
         <h2 id={id('desc-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.description')}</h2>
@@ -851,6 +856,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={Date.now()} locale={i18n.language || 'en'} reload={contextTick} />
             </>
           }
+          requests={<ItemRequests org={org} project={project} item={item} client={client} onSent={() => void load()} />}
           context={
             <ItemContext
               orgId={org.orgId}

@@ -110,18 +110,18 @@ describe('the status line', () => {
     expect(textOf(gone)).toBe('acme-dev/specs-demo Removed from GitHub')
   })
 
-  test("RUN-19, a GitLab project: its merge request as !N, no Import (export only), and gone from the GitLab connection", () => {
+  test("RUN-19, a GitLab project: its merge request as !N, Import as for GitHub (RPO-2.2), and gone from the GitLab connection", () => {
     const mr = { id: '00000000-0000-4000-8000-000000000602', status: 'opened' as const, baseBranch: 'main', pullRequest: { number: 4, url: 'https://gitlab.example.com/acme/platform/specs/-/merge_requests/4' }, error: null, at: '2026-12-04T09:00:00.000Z' }
     const row = status({ repository: 'acme/platform/specs', provider: 'gitlab', lastExport: mr, changedThere: ['.nexgile/specs/demo/tasks.md'] })
     const admin = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
-    expect(textOf(admin)).toBe('acme/platform/specs In sync with main at abc1234 Export MR !4 open Repository changed 1 file since last sync Export')
+    expect(textOf(admin)).toBe('acme/platform/specs In sync with main at abc1234 Export MR !4 open Repository changed 1 file since last sync Import Export Import')
     expect(admin).toContain('href="https://gitlab.example.com/acme/platform/specs/-/merge_requests/4"')
     expect(admin).toContain('data-repo-export="acme/platform/specs"')
-    expect(admin).not.toContain('data-repo-import=')
-    expect(admin).not.toContain('data-repo-status-import')
+    expect(admin).toContain('data-repo-import="acme/platform/specs"')
+    expect(admin).toContain('data-repo-status-import=""')
     const gone = render(createElement(StatusRows, { statuses: [status({ repository: 'acme/specs', provider: 'gitlab', removed: true })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
     expect(textOf(gone)).toBe('acme/specs Removed from the GitLab connection')
-    expect([importsFrom('github'), importsFrom('gitlab'), importsFrom('generic'), importsFrom(undefined)]).toEqual([true, false, false, true])
+    expect([importsFrom('github'), importsFrom('gitlab'), importsFrom('generic'), importsFrom(undefined)]).toEqual([true, true, false, true])
   })
 
   test("RUN-19: an export's request in words by its address: a merge request on GitLab (also under a sub-path), else a pull request", () => {

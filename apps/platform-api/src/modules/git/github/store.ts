@@ -511,6 +511,7 @@ export interface DeliveryRow {
   status: DeliveryStatus
   attempts: number
   payload: unknown
+  receivedAt: Date
 }
 
 /** The delivery, marked running (system task `webhook.route`), or null when it is gone or already finished. */
@@ -520,7 +521,7 @@ export async function startDelivery(db: Db, provider: string, deliveryId: string
     (tx) => tx.named('git.delivery.start')`
       update webhook_deliveries set status = 'running'
       where provider = ${provider} and delivery_id = ${deliveryId} and status in ('queued', 'running', 'failed')
-      returning provider, delivery_id, event, action, installation_external_id, status, attempts, payload`,
+      returning provider, delivery_id, event, action, installation_external_id, status, attempts, payload, received_at`,
     { name: 'git.delivery.start' },
   )
   const r = rows[0]
@@ -534,6 +535,7 @@ export async function startDelivery(db: Db, provider: string, deliveryId: string
     status: r.status as DeliveryStatus,
     attempts: r.attempts as number,
     payload: typeof r.payload === 'string' ? JSON.parse(r.payload) : r.payload,
+    receivedAt: r.received_at as Date,
   }
 }
 

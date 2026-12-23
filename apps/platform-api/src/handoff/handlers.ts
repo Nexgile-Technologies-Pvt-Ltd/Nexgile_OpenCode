@@ -21,6 +21,8 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { specsResolver } from '../specs/authz.ts'
 import { actorOf, traceProject } from '../specs/http.ts'
+import { openRequestsOf } from '../specs/project-requests/links.ts'
+import { keyOfRequest } from '../specs/project-requests/store.ts'
 import { dependenciesOf, itemResource, readItem, requireItem } from '../specs/work-items/records.ts'
 import { workItemsContext } from '../specs/work-items/routes.ts'
 import { handoffEnvOf } from './env.ts'
@@ -68,7 +70,10 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
     defaultBudgetUsd: env.config.defaultBudgetUsd,
     maxBudgetUsd: env.config.maxBudgetUsd,
     openPullRequestDefault: true,
-    waitsForOpen: waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled').map((d) => ({ key: d.key, title: d.title.slice(0, 500), status: d.status })),
+    waitsForOpen: [
+      ...waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled').map((d) => ({ key: d.key, title: d.title.slice(0, 500), status: d.status })),
+      ...(await openRequestsOf(tx, item.id)).map((r) => ({ key: keyOfRequest(r), title: r.title.slice(0, 500), status: r.state })),
+    ],
     activeRunId: active?.id ?? null,
   }
 }

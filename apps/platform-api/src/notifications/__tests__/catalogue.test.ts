@@ -98,6 +98,12 @@ describe('the catalogue', () => {
         expect(spec.resource.action).toBe(type.endsWith('.withdrawal') ? 'knowledge.decide' : 'knowledge.read')
         continue
       }
+      if (type.startsWith('specs.open_point.')) {
+        // REG-1: the project of the point
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', pointKey: 'OP-1' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.theme_case.')) {
         // SCP-8: the project of the theme
         const projectId = Bun.randomUUIDv7()
@@ -122,7 +128,19 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', fixId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
-      if (type.startsWith('specs.')) {
+      if (type.startsWith('specs.project_request.')) {
+        // SGN-5: the recipient's side of the request
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', requestId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
+      if (type === 'guest.invitation_accepted') {
+        // SGN-2: the project its inviter gave access to
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
+      if (type.startsWith('specs.') || type === 'guest.document_added') {
         // SPC-04: the document the payload names
         const documentId = Bun.randomUUIDv7()
         expect(spec.resource.of({ documentId, projectKey: 'NEX', specSlug: null, documentKind: 'design' } as never, 'org-1')).toEqual({ type: 'spec_document', id: documentId, orgId: 'org-1' })

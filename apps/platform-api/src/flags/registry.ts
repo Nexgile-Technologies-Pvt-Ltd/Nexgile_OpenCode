@@ -501,6 +501,27 @@ export const FLAGS = [
     gates: { routes: ['specs.knowledge.unlock'] },
   },
   {
+    key: 'specs.knowledge_long_files',
+    description:
+      'Very long knowledge files (DRD-12): while off, a PDF, a Word file and a text are read as a whole within one time limit, as before (a long one fails with timeout or too_large), and a file over KNOWLEDGE_FILE_MAX_BYTES is refused (413 payload_too_large) whatever its type. The files that are here stay, are searched and can be opened.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'knowledge/long-files.ts (each conversion, and through the object class knowledge each upload and each file of a sync), per organisation',
+  },
+  {
+    key: 'specs.knowledge_copies',
+    description:
+      'Near-copies of knowledge files (REG-2): while off, no file is compared with the others, the groups of similar files answer 403 feature_disabled, and a file that a person said another one replaces is searched and shown like every other, for people and agents. What people decided stays, and holds again once it is on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.org.copies.list', 'specs.knowledge.project.copies.list', 'specs.knowledge.copies.compare', 'specs.knowledge.copies.decide'] },
+    enforcedIn: 'the route gate, and knowledge/copies/switch.ts (copiesOn: the job knowledge.compare, the search and the lists of files ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
@@ -569,13 +590,34 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_connections',
     description:
-      "Connections to SharePoint and Confluence (SRC-2): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
+      "Connections to SharePoint, Confluence and Jira (SRC-2, JSY-1): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
     gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume'] },
     enforcedIn: 'the route gate of the five routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+  },
+  {
+    key: 'specs.trackers',
+    description:
+      "Reading tickets from the organisation's Jira (JSY-1): while off, no Jira project can be chosen, changed or read (403 feature_disabled), no reading starts on its schedule, and one that is open waits and asks again every 10 minutes. The copied tickets and the last readings keep showing, and a project can still be removed, with or without its copy. Importing tickets from a file is not affected.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.trackers.choices', 'specs.trackers.add', 'specs.trackers.update', 'specs.trackers.read'] },
+    enforcedIn: 'the four route gates above, and trackers/read.ts (each start of a run and each of its jobs, per organisation)',
+  },
+  {
+    key: 'specs.agent_tracker_items',
+    description:
+      'The Specs tool list_tracker_items (JSY-1): the tickets copied from Jira in groups with their numbers, which the built-in skill Import from Jira reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to import from an attached export instead; the project settings offer no import with the agent. Reading tickets from Jira, their mapping and what was imported stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-tracker-items.ts (each call, per organisation and person)',
   },
   {
     key: 'specs.done_work_items',
@@ -653,13 +695,13 @@ export const FLAGS = [
   {
     key: 'specs.rule_evidence',
     description:
-      'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, and evidence that waits for a host is not checked. Ids and evidence that are there stay, are shown and are exported.',
+      'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, evidence that waits for a host is not checked, and a push is not followed. Ids and evidence that are there stay, are shown and are exported.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.ruleIds.create'] },
-    enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update) and specs/rule-evidence/jobs.ts, per organisation',
+    gates: { routes: ['specs.ruleIds.create', 'specs.sources.confirm', 'specs.sources.codeFiles'] },
+    enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update), specs/rule-evidence/jobs.ts and specs/rule-evidence/pushes.ts, per organisation',
   },
   {
     key: 'specs.urgent_fixes',
@@ -683,6 +725,41 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'also specs/urgent-fixes/ (the webhook, the draft and the reminders), specs/project-home.ts and drift/pull-request-job.ts, per organisation',
+  },
+  {
+    key: 'specs.project_requests',
+    description:
+      'Requests between projects (SGN-5): what a project needs from another one, by a date. While off, every route of requests answers 403 feature_disabled and nobody is told that a request has no answer. The requests stay, work items wait for the open ones as before, and a request still follows the status and the due date of the work item that answers it.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.projectRequests.list',
+        'specs.projectRequests.create',
+        'specs.projectRequests.targets',
+        'specs.projectRequests.settings',
+        'specs.projectRequests.get',
+        'specs.projectRequests.update',
+        'specs.projectRequests.withdraw',
+        'specs.projectRequests.accept',
+        'specs.projectRequests.refuse',
+        'specs.projectRequests.move',
+      ],
+    },
+    enforcedIn: 'also specs/project-requests/reminders.ts, per organisation',
+  },
+  {
+    key: 'specs.guests',
+    description:
+      'Guests (SGN-2): people outside the organisation who read, comment on or approve chosen documents. While off, nobody can be invited, an invitation link opens nothing, and guests are answered like strangers (404); their open documents close at the next reconnect. The lists of guests, ending their access, withdrawing invitations and the organisation\'s settings go on working, and nobody loses what they were given.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack'] },
+    enforcedIn: 'also authz/authorize.ts (every request of a guest) and specs/guests/routes.ts (an invitation link), per organisation',
   },
   {
     key: 'specs.agent_job_guesses',
@@ -765,6 +842,17 @@ export const FLAGS = [
     enforcedIn: 'specs/requirement-sources.ts (addSource and the two lists), specs/agent-jobs (the prompt) and mcp/tools (suggest_spec_change, propose_document)',
   },
   {
+    key: 'specs.open_points',
+    description:
+      'Open points of a project (REG-1): while off, its page is hidden and its routes answer 403 feature_disabled, the search and the tools of agents answer none, no agent can propose one, nobody is reminded of one, and an approval waits for none. The points, their decisions and the places they concern are kept; a requirement still shows the decision it rests on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
+    enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
+  },
+  {
     key: 'specs.approval_steps',
     description:
       "Approval steps (SGN-1): while off, a spec's approval policy cannot get steps or a rule for a single phase (403 feature_disabled), and nobody is reminded of an open step. The policies that have steps keep counting by step, so turning this off never lets a phase through with fewer approvals; an owner or admin can still take the steps away.",
@@ -829,13 +917,13 @@ export const FLAGS = [
   {
     key: 'specs.parity',
     description:
-      'Parity plans (RPL-1): what an old system does and whether the new one does it. While off, the list answers enabled: false, plans can be read and exported, and nobody starts, changes or deletes one, pairs, decides, agrees to a drop or names a proof (403 feature_disabled); the agent tool list_parity goes on reading.',
+      'Parity plans (RPL-1): what an old system does and whether the new one does it. While off, the list answers enabled: false, plans can be read and exported, and nobody starts, changes or deletes one, pairs, decides, answers a proposal, undoes a change, agrees to a drop or names a proof (403 feature_disabled); the agent proposes no pairs (read_parity_folder and propose_parity are not offered), and its tool list_parity goes on reading.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.parity.create', 'specs.parity.update', 'specs.parity.delete', 'specs.parity.pair', 'specs.parity.prove', 'specs.parity.decide', 'specs.parity.second'] },
-    enforcedIn: 'the route gates above and specs/parity/routes.ts (the answers say that nothing may be changed)',
+    gates: { routes: ['specs.parity.create', 'specs.parity.update', 'specs.parity.delete', 'specs.parity.pair', 'specs.parity.prove', 'specs.parity.decide', 'specs.parity.second', 'specs.parity.proposals', 'specs.parity.undo'] },
+    enforcedIn: 'the route gates above, specs/parity/routes.ts (the answers say that nothing may be changed), mcp/tools (read_parity_folder, propose_parity) and the prompt of Ask the agent',
   },
   {
     key: 'specs.terms',
@@ -1155,6 +1243,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-22',
     enforcedIn: 'specs/design-docs/routes.ts (linkCheckEnv, coverageEnv and treeReadDeps) and specs/design-docs/coverage.ts (unreadable)',
+  },
+  {
+    key: 'specs.gitlab_pushes',
+    description:
+      'Pushes to GitLab repositories (RPO-2.2): while off, a push starts nothing, whether a webhook reports it or the look every 15 minutes would find it: no refresh of the code index, no new check of the code links, no automation of the kind "code push". Merge requests of the same webhooks, the index a workspace refreshes when it starts, "Check again", and every push to a GitHub repository go on. On again: the next look finds what was pushed to the default branch meanwhile, as one push.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/gitlab-push-look.ts (the look and what it found)',
   },
   {
     key: 'specs.hosted_model',

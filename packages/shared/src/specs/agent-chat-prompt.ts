@@ -706,6 +706,12 @@ export interface AgentChatPromptInput {
    */
   demandsAvailable?: boolean;
   /**
+   * RPL-1: the project has a parity plan (and `specs.parity` is on): the agent reads the numbers with `list_parity`, and
+   * with `writesAvailable` goes through the old system by folder (`read_parity_folder`) and proposes what stands for each
+   * feature now (`propose_parity`).
+   */
+  parityAvailable?: boolean;
+  /**
    * FB-3: the turn may propose changes to the project's feedback (`specs.feedback_agent`, with the writes): triage an
    * item, update a theme, merge themes.
    */
@@ -858,6 +864,11 @@ export const AGENT_CHAT_TERMS_READ_LINE =
 export const AGENT_CHAT_TERMS_TOOL_LINE =
   "- propose_terms: words for the project's list of terms, when the person asks to collect or agree on them: one word for each thing, with the meaning the documents give it and the other words they use for it. Where documents give one word more than one meaning, do not choose: show the meanings side by side, each with its document, and ask which one counts. A proposed term waits in the project's settings until a person agrees.";
 
+/** RPL-1: the lines of the instructions on a parity plan, where the project has one: what people decided, and what the agent proposes. */
+export const AGENT_CHAT_PARITY_READ_LINE =
+  '- list_parity: whether the new system does everything the old one did: the numbers of the project\'s parity plan, and what people decided for each old feature and rule. Say what is open as open, and the numbers as they are.';
+export const AGENT_CHAT_PARITY_TOOL_LINE =
+  '- read_parity_folder and propose_parity: when the person asks you to pair the old system with the new one, one folder at a time: read its features with their rules, compare the rules by what they ask for, and propose for each feature what does the same now, or that nothing does. A person accepts each proposal on the parity page; you never say that a feature is kept, changed or dropped before they did.';
 /** SCP-5: the lines of the instructions on quality targets, while `specs.quality_targets` is on: the questions, and the answers. */
 export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
@@ -1105,6 +1116,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
     if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
+    if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1149,6 +1161,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
+      ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
       `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,
@@ -1183,7 +1196,14 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   lines.push('- `[item:<key>]` for a work item of the project, by its key, such as `[item:NC-12]`.');
   if (input.attachmentsAvailable) lines.push('- `[file:<attachment id>]` for a file the person attached to a question of this chat.');
   if (web === 'on') lines.push('- `[web:<address>]` for a web page search_web listed or read_web_page read in this answer, with its address exactly as the tool gave it, such as `[web:https://gdpr-info.eu/art-5-gdpr/]`.');
-  if (input.repositories.length > 0) lines.push('- `[code:<owner>/<repo>/<path>:<line>]` for code, with the path from the repository\'s root, such as `[code:acme/app/src/auth/lockout.ts:42]`.');
+  if (input.repositories.length > 0) {
+    // RPO-2: a GitLab project in subgroups has a longer name than `<owner>/<repo>`
+    const nested = input.repositories.find((r) => r.split('/').length > 2);
+    lines.push(
+      '- `[code:<owner>/<repo>/<path>:<line>]` for code, with the path from the repository\'s root, such as `[code:acme/app/src/auth/lockout.ts:42]`.' +
+        (nested ? ` Write a repository's whole name, also a longer one: \`[code:${oneLine(nested)}/<path>:<line>]\`.` : ''),
+    );
+  }
   lines.push(
     'Use only ids the tools or this prompt gave you. Never write a marker for something you did not read.',
     '',

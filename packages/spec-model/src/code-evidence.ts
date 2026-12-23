@@ -54,10 +54,14 @@ export function withoutLineNumbers(quote: string): string {
   return out.join('\n');
 }
 
+/** Finds words in a file, ignoring spaces: every place where they stand, first to last, at most `max`. */
+export type CodeFinder = (quote: string, max?: number) => CodeRange[];
+
 /** Every place of a file where these words stand, ignoring spaces: at most `CODE_PLACES_MAX`, first to last. */
-export function findCode(lines: readonly string[], quote: string, max = CODE_PLACES_MAX): CodeRange[] {
-  const want = codeSigns(quote);
-  if (!want) return [];
+export const findCode = (lines: readonly string[], quote: string, max = CODE_PLACES_MAX): CodeRange[] => codeFinder(lines)(quote, max);
+
+/** `findCode` for a file that is searched more than once: its text is put together once. */
+export function codeFinder(lines: readonly string[]): CodeFinder {
   let all = '';
   /** Where each line's signs start in `all`. */
   const starts: number[] = [];
@@ -75,13 +79,17 @@ export function findCode(lines: readonly string[], quote: string, max = CODE_PLA
     }
     return low + 1;
   };
-  const out: CodeRange[] = [];
-  for (let at = all.indexOf(want); at >= 0 && out.length < max; at = all.indexOf(want, at + 1)) {
-    const range = { from: lineAt(at), to: lineAt(at + want.length - 1) };
-    const last = out[out.length - 1];
-    if (!last || last.from !== range.from || last.to !== range.to) out.push(range);
-  }
-  return out;
+  return (quote, max = CODE_PLACES_MAX) => {
+    const want = codeSigns(quote);
+    const out: CodeRange[] = [];
+    if (!want) return out;
+    for (let at = all.indexOf(want); at >= 0 && out.length < max; at = all.indexOf(want, at + 1)) {
+      const range = { from: lineAt(at), to: lineAt(at + want.length - 1) };
+      const last = out[out.length - 1];
+      if (!last || last.from !== range.from || last.to !== range.to) out.push(range);
+    }
+    return out;
+  };
 }
 
 export type CodeCheckProblem =

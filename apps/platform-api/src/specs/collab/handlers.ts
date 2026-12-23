@@ -32,7 +32,7 @@ export function collabHandlers(deps: AppDeps): Handlers<typeof SPECS_COLLAB_ROUT
   deps.lifecycle.onShutdown('specs.events', () => streams.close())
   return {
     'specs.collab.ticket': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, guests: true },
       rateLimit: TICKETS,
       audit: { none: 'a ticket is a 60-second credential; the socket logs specs.collab.upgrade and the edits are stored with their author' },
       async handle(ctx, { params }) {

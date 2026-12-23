@@ -32,10 +32,12 @@ import { registerDriftResolver } from '../../src/drift/routes.ts'
 import { registerFeedbackResolvers } from '../../src/feedback/authz.ts'
 import { registerFindingResolver } from '../../src/specs/finding-access.ts'
 import { registerUrgentFixResolver } from '../../src/specs/urgent-fixes/routes.ts'
+import { registerTrackerResolver } from '../../src/trackers/routes.ts'
 import { registerTestsResolvers } from '../../src/testing/authz.ts'
 import { registerReleasesResolvers } from '../../src/specs/releases/authz.ts'
 import { registerAutomationResolvers } from '../../src/automations/authz.ts'
 import { registerCloudRunResolver } from '../../src/handoff/handlers.ts'
+import { guestVisits } from '../../src/specs/guests/visits.ts'
 import { registerSpecAttachmentHooks } from '../../src/modules/storage/classes.ts'
 import { registerAttachmentResolver, specAttachmentHooks } from '../../src/specs/attachments.ts'
 import { registerWorkItemResolver } from '../../src/specs/work-items/records.ts'
@@ -146,6 +148,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   // IMP-10: the security_finding resolver (the people on a finding's list)
   registerFindingResolver(workspaces.grants)
   registerUrgentFixResolver(workspaces.grants)
+  registerTrackerResolver(workspaces.grants)
   // SPC-13: the spec_export resolver
   registerExportResolver(workspaces.grants)
   registerImportResolver(workspaces.grants)
@@ -178,7 +181,12 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
         // audit_events rows, as main.ts writes them
         audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
-        authorizer: dbAuthorizer(t.db, { grants: workspaces.grants }),
+        // SGN-2: guests as the service lets them in, by the switch and with the audit row of what they read
+        authorizer: dbAuthorizer(t.db, {
+          grants: workspaces.grants,
+          guestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.guests', { orgId, userId }),
+          onGuest: guestVisits({ db: t.db, now: () => clock.now, audit: createAuditSink({ db: t.db, env: 'test' }) }),
+        }),
         ...o.deps,
       },
       ...(o.routes ? { routes: o.routes as never } : {}),

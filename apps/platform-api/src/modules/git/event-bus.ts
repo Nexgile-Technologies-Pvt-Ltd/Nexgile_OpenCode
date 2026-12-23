@@ -6,7 +6,12 @@
  * Handlers run inside the job, in registration order. A handler that throws fails the job, which the queue retries
  * with backoff, so the handlers before it see the same delivery again: every subscriber must be idempotent by
  * `deliveryId`. `repositoryId` is null for installation-level events.
+ *
+ * RPO-2.2: a push is read through `pushOf(event)` (push.ts), one shape for every host; no subscriber reads the payload of
+ * one. A push to a GitLab repository without a webhook is found by the platform (gitlab-push-look.ts): it has no payload
+ * and carries its `push`.
  */
+import type { GitPush } from './push.ts'
 
 export interface GitEvent {
   provider: 'github' | 'gitlab'
@@ -16,10 +21,12 @@ export interface GitEvent {
   /** The host's event name (`X-GitHub-Event`). */
   event: string
   action: string | null
-  /** The host's delivery id (`X-GitHub-Delivery`): the same on every retry and redelivery. */
+  /** The host's delivery id (`X-GitHub-Delivery`): the same on every retry and redelivery; `look:…` for a push the platform found. */
   deliveryId: string
-  /** The parsed body, as the host sent it. */
+  /** The parsed body, as the host sent it; null for a push the platform found. */
   payload: unknown
+  /** RPO-2.2: a push the platform found by itself. Read every push through `pushOf` (push.ts). */
+  push?: GitPush
 }
 
 export interface GitEventFilter {

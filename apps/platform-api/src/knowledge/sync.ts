@@ -21,8 +21,15 @@
  *   it holds for a new run too), or, when it named none, after a wait that grows from 30 seconds to 1 hour. The job ends
  *   well and the next one is queued for then, so waiting uses no attempt. A run that has waited for 8 hours without one
  *   page or file ends as failed.
- * - **An expired marker** (`marker_expired`): the run stops, and a full one starts in the same transaction. It copies no
- *   unchanged file, and withdraws only at its end, as every full run.
+ * - **Folders** (SRC-3, sync-tree.ts): a connector may name an original's folder by its id and list the folders beside the
+ *   originals. Then the listing ends with one more step that gives each original its place, before anything is copied. A
+ *   source with folders is listed in full at least every `SYNC_FULL_EVERY_MS`: what its lists of changes left out is put
+ *   right then.
+ * - **A list of changes that cannot go on**: the source does not know our marker any more (`marker_expired`), or a folder
+ *   changed, and the list does not say which files are in it (`folders_changed`). The run stops, and a full one starts in
+ *   the same transaction. It copies no unchanged file, and withdraws only at its end, as every full run.
+ * - **Filters** (`knowledge_sources.filters`): what a person chose not to have is left out with its reason, and counts as
+ *   gone when a copy of it is here.
  * - **The end**: what a full run did not list, or a listing said is gone, becomes `withdrawn` (the copies stay), the file of
  *   an original that is attached to another one is linked to that one's file, and the marker for the next run is stored on
  *   the source. It has none when the source cannot say what changed: then every run is a full one. Before that, a run that
@@ -61,7 +68,8 @@ import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { API_SOURCE, ensureFolderPath, filePushed, followOriginal, freeName, getSource, recordSource, refusedStill, type PushedRow } from './sources.ts'
 import { orAborted, receive, storeRest, type SyncObjects } from './sync-bytes.ts'
 import { SYNC_FAILED_RUNS_TOLD, tellFailing, tellWithdrawal } from './sync-health.ts'
-import { askAgainIn, asksBeforeWithdrawal, cleanPage, cleanVersion, growingWaitMs, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type ListedItem } from './sync-rules.ts'
+import { askAgainIn, cleanPage, cleanPerson, cleanVersion, FILTER_CODES, growingWaitMs, isFiltered, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type CleanChange, type FileLimits, type ListedItem, type SourceFilters } from './sync-rules.ts'
+import { hasTree, PLACE_BATCH, placeOriginals, storeFolders, treeOf, type TreeRun } from './sync-tree.ts'
 import { withdrawGone } from './sync-withdrawal.ts'
 
 /** Step 3: originals of one source read at a time, and of all sources in one instance. */
@@ -89,6 +97,8 @@ export const SYNC_PAGE_TIMEOUT_MS = 2 * 60_000
 export const SYNC_ITEM_TIMEOUT_MS = 5 * 60_000
 /** A run whose next step is this late has none any more. */
 export const SYNC_LOST_AFTER_MS = 2 * 3_600_000
+/** A source with folders is listed in full when it last was this long ago. */
+export const SYNC_FULL_EVERY_MS = 7 * 24 * 3_600_000
 /** Sources one pass of the schedule starts; more wait for the next minute. */
 export const SYNC_DUE_BATCH = 500
 /** Runs kept of a source. */
@@ -110,7 +120,7 @@ type EndState = 'done' | 'failed' | 'stopped'
 const ITEM_STATES = ['added', 'changed', 'updated', 'unchanged', 'withdrawn', 'left_out', 'failed'] as const
 type ItemState = (typeof ITEM_STATES)[number]
 type Counts = Partial<Record<ItemState | 'listed' | 'bytes', number>>
-export type SyncErrorCode = ConnectorErrorCode | 'connector_missing' | 'internal' | 'listing_stuck' | 'lost' | 'mass_withdrawal' | 'source_paused' | 'storage_full'
+export type SyncErrorCode = ConnectorErrorCode | 'connector_missing' | 'folders_changed' | 'internal' | 'listing_stuck' | 'lost' | 'mass_withdrawal' | 'source_paused' | 'storage_full'
 
 export interface SyncDeps {
   connectors: ConnectorRegistry
@@ -121,6 +131,8 @@ export interface SyncDeps {
   enabled(orgId: string): boolean
   /** DRD-11: whether files of this type are refused for the organisation now (`olderFilesOff`). */
   refuses?(orgId: string, contentType: string): Promise<boolean>
+  /** DRD-12: the most bytes of a file of this type for the organisation (`fileLimit`); absent: `fileMaxBytes`. */
+  limitOf?(orgId: string, contentType: string): number
   audit: AuditSink
   onActivityJob?: (subscriber: string) => void
   /** Tells people that a source keeps failing, or waits for an answer. */
@@ -148,6 +160,8 @@ export interface SyncOptions {
   places?: ConversionPlaces
 }
 
+const limitsOf = (d: SyncDeps, orgId: string): FileLimits => (contentType) => d.limitOf?.(orgId, contentType) ?? d.config.fileMaxBytes
+
 /** What a job of a run came to: its step is done, the run ended, another worker has it, or it waits. */
 export type StepOutcome = 'went_on' | 'waiting' | 'lost' | 'skipped' | EndState
 
@@ -163,7 +177,10 @@ class SyncError extends Error {
 }
 
 /** What a source's own answer cannot change by a second try. */
-const FINAL: ReadonlySet<SyncErrorCode> = new Set(['unauthorized', 'listing_stuck', 'marker_expired', 'storage_full'])
+const FINAL: ReadonlySet<SyncErrorCode> = new Set(['unauthorized', 'listing_stuck', 'marker_expired', 'place_gone', 'storage_full'])
+
+/** Only what a listing says can change these: trying the original again would come to the same. */
+const LISTED_REASONS: readonly string[] = ['not_published', ...FILTER_CODES]
 
 interface Step {
   runId: string
@@ -171,10 +188,12 @@ interface Step {
   holder: string
   kind: SyncRunKind
   state: OpenState
+  /** Everything is listed, and the originals wait for their places. */
+  placing: boolean
   marker: Uint8Array | null
   /** When the run last listed a page or copied a file, or started. */
   progressedAt: Date
-  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number }
+  source: { id: string; projectId: string | null; kind: string; state: string; waitUntil: Date | null; waitCount: number; topFolder: string | null; filters: SourceFilters | null }
 }
 
 // ---- starting a run ----
@@ -190,14 +209,21 @@ export interface StartOptions {
 /** Starts a run of the source in the caller's transaction; null when one is open. */
 export async function startSync(tx: OrgTx, sourceId: string, opts: StartOptions): Promise<{ id: string; kind: SyncRunKind } | null> {
   const id = Bun.randomUUIDv7()
+  const fullBefore = new Date(opts.now.getTime() - SYNC_FULL_EVERY_MS)
   const [run] = await tx.named('knowledge.sync.start')<{ kind: SyncRunKind }>`
     insert into knowledge_sync_runs (id, org_id, source_id, kind, page_marker, next_step_at, asked_by, started_at)
-    select ${id}, s.org_id, s.id, case when s.change_marker is null or ${opts.full ?? false} then 'full' else 'changes' end,
-      case when ${opts.full ?? false} then null else s.change_marker end, ${opts.now}, ${opts.askedBy ?? null}::uuid, ${opts.now}
-    from knowledge_sources s where s.id = ${sourceId} and s.org_id = ${tx.orgId}
+    select ${id}, s.org_id, s.id, k.kind, case when k.kind = 'full' then null else s.change_marker end, ${opts.now}, ${opts.askedBy ?? null}::uuid, ${opts.now}
+    from knowledge_sources s cross join lateral (
+      select case when s.change_marker is null or ${opts.full ?? false}
+        or (s.last_full_run_at < ${fullBefore} and exists (select 1 from knowledge_source_folders f where f.org_id = s.org_id and f.source_id = s.id))
+        then 'full' else 'changes' end as kind
+    ) k
+    where s.id = ${sourceId} and s.org_id = ${tx.orgId}
     on conflict (org_id, source_id) where finished_at is null do nothing
     returning kind`
   if (!run) return null
+  // A full listing writes the folders as they are now, so no list of changes may be read against them before one ended well
+  if (run.kind === 'full') await tx.named('knowledge.sync.forget_marker')`update knowledge_sources set change_marker = null where id = ${sourceId} and org_id = ${tx.orgId} and change_marker is not null`
   if (run.kind === 'changes') {
     // What failed last time and may work now is not in the list of what changed since. It keeps `again` and its reason
     // until it is settled or listed: a run that ends before gives it back (`giveBack`)
@@ -251,7 +277,8 @@ export async function askSync(tx: OrgTx, ctx: KnowledgeContext, actor: Knowledge
   const source = await lockSynced(tx, sourceId)
   if (source.state !== 'active') throw new ApiError('conflict', 'This source is paused.', { details: { reason: 'source_paused' } })
   const again = async () => {
-    if (opts.failed) await tx.named('knowledge.sync.ask_again')`update knowledge_sync_items set again = true where org_id = ${tx.orgId} and source_id = ${sourceId} and state in ('failed', 'left_out') and not again`
+    if (opts.failed) await tx.named('knowledge.sync.ask_again')`update knowledge_sync_items set again = true where org_id = ${tx.orgId} and source_id = ${sourceId} and state in ('failed', 'left_out') and not again
+      and error_code not in (select jsonb_array_elements_text(${JSON.stringify(LISTED_REASONS)}::text::jsonb))`
   }
   const [open] = await tx.named('knowledge.sync.open')`select 1 from knowledge_sync_runs where org_id = ${tx.orgId} and source_id = ${sourceId} and finished_at is null`
   if (open) {
@@ -359,14 +386,15 @@ function parsePayload(payload: Record<string, unknown>): { runId: string; step: 
 
 /** Makes this job the run's holder, or null when the step is not the run's next one (it was done, or the run ended). */
 async function takeStep(tx: OrgTx, runId: string, step: number, holder: string, now: Date): Promise<Step | null> {
-  const [run] = await tx.named('knowledge.sync.take')<{ sourceId: string; kind: SyncRunKind; state: OpenState; marker: Uint8Array | null; progressedAt: Date }>`
+  const [run] = await tx.named('knowledge.sync.take')<{ sourceId: string; kind: SyncRunKind; state: OpenState; placing: boolean; marker: Uint8Array | null; progressedAt: Date }>`
     update knowledge_sync_runs set holder = ${holder}, next_step_at = ${now}
     where id = ${runId} and org_id = ${tx.orgId} and step = ${step} and finished_at is null
-    returning source_id as "sourceId", kind, state, page_marker as marker, coalesce(progressed_at, started_at) as "progressedAt"`
+    returning source_id as "sourceId", kind, state, to_place as "placing", page_marker as marker, coalesce(progressed_at, started_at) as "progressedAt"`
   if (!run) return null
   const [source] = await tx.named('knowledge.sync.step_source')<Step['source']>`
-    select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount" from knowledge_sources where id = ${run.sourceId} and org_id = ${tx.orgId}`
-  return source ? { runId, step, holder, kind: run.kind, state: run.state, marker: run.marker, progressedAt: run.progressedAt, source } : null
+    select id, project_id as "projectId", kind, state, wait_until as "waitUntil", wait_count as "waitCount", top_folder as "topFolder", filters
+    from knowledge_sources where id = ${run.sourceId} and org_id = ${tx.orgId}`
+  return source ? { runId, step, holder, kind: run.kind, state: run.state, placing: run.placing, marker: run.marker, progressedAt: run.progressedAt, source } : null
 }
 
 /** Adds to the run's counts, and fails the transaction when another job holds the run. */
@@ -530,7 +558,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         }
         if (err instanceof ConnectorError && err.code === 'throttled') return await waitForSource(step, state, orgId, d, ctx, [err], false)
         const code = codeOf(err)
-        if (code === 'marker_expired' && step.kind === 'changes') return await startOver(step, orgId, d, ctx)
+        if (code === 'marker_expired' && step.kind === 'changes') return await startOver(step, orgId, d, ctx, code)
         ctx.log.warn('Knowledge sync step failed', { event: 'knowledge.sync_step_failed', source_id: step.source.id, run_id: runId, step: number, attempt: ctx.attempt, ...errorFields(err) })
         if (!FINAL.has(code) && ctx.attempt < ctx.maxAttempts) throw new SyncError(code)
         return await end('failed', code)
@@ -565,34 +593,34 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     return 'failed'
   }
 
-  /** Step 5: the source does not know our marker any more. This run stops, and a full one starts with it. */
-  async function startOver(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContext): Promise<StepOutcome> {
+  /** Step 5: this list of changes is of no use. The run stops, and a full one starts with it. */
+  async function startOver(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContext, code: 'marker_expired' | 'folders_changed'): Promise<StepOutcome> {
     const run = await ctx.db.withOrg(
       orgId,
       async (tx) => {
         const now = ctx.now()
-        await endRun(tx, step, 'stopped', 'marker_expired', now)
+        await endRun(tx, step, 'stopped', code, now)
         await answered(tx, step)
-        await tx.named('knowledge.sync.forget_marker')`update knowledge_sources set change_marker = null where id = ${step.source.id} and org_id = ${orgId}`
         return startSync(tx, step.source.id, { now, full: true })
       },
       { name: 'knowledge.sync.start_over' },
     )
     d.metrics?.runs.inc({ state: 'stopped' })
-    ctx.log.info('Knowledge sync starts again: its marker expired', { event: 'knowledge.sync_marker_expired', source_id: step.source.id, run_id: step.runId, next_run_id: run?.id })
+    ctx.log.info('Knowledge sync starts again with a full listing', { event: `knowledge.sync_${code}`, source_id: step.source.id, run_id: step.runId, next_run_id: run?.id })
     return 'stopped'
   }
 
   // ---- listing ----
 
   const list = stepJob('listing', async (step, reader, orgId, d, ctx) => {
+    if (step.placing) return place(step, orgId, d, ctx)
     const marker = step.marker
       ? await ctx.db.withOrg(orgId, async (tx) => new TextDecoder().decode(await d.keys.decryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, unpackEncrypted(new Uint8Array(step.marker!)))), { name: 'knowledge.sync.marker' })
       : null
     const page = await fromSource((signal) => reader.changes(marker, { signal, runId: step.runId }), ctx.signal, SYNC_PAGE_TIMEOUT_MS)
     // A page that leads to itself would be listed for ever
     if (page.more && (page.marker === marker || page.marker === null)) throw new SyncError('listing_stuck')
-    const changes = cleanPage(page.items, d.config.fileMaxBytes)
+    const { changes, folders } = cleanPage(page.items, { limitOf: limitsOf(d, orgId), filters: step.source.filters ?? {} })
     for (const change of changes) if (change.action === 'copy' && !change.problem && (await d.refuses?.(orgId, change.item.contentType))) change.problem = 'unsupported_type'
     const counts = await ctx.db.withOrg(
       orgId,
@@ -600,9 +628,11 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         const found = changes.length > 0 ? await storePage(tx, step, changes) : {}
         await hold(tx, step, found)
         const next = page.marker === null ? null : packEncrypted(await d.keys.encryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, page.marker))
-        await tx.named('knowledge.sync.page_marker')`update knowledge_sync_runs set page_marker = ${next} where id = ${step.runId} and org_id = ${orgId}`
+        await storeFolders(tx, { runId: step.runId, sourceId: step.source.id }, folders, changes.filter((c) => c.action === 'withdraw').map((c) => c.externalId))
+        const placing = !page.more && (step.source.topFolder !== null || (await hasTree(tx, { runId: step.runId, sourceId: step.source.id })))
+        await tx.named('knowledge.sync.page_marker')`update knowledge_sync_runs set page_marker = ${next}, to_place = ${placing} where id = ${step.runId} and org_id = ${orgId}`
         await answered(tx, step)
-        await goOn(tx, step, page.more ? 'listing' : 'copying', ctx.now(), { progress: true })
+        await goOn(tx, step, page.more || placing ? 'listing' : 'copying', ctx.now(), { progress: true })
         return found
       },
       { name: 'knowledge.sync.page' },
@@ -611,6 +641,43 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     ctx.log.info('Knowledge sync listed a page', { event: 'knowledge.sync_listed', source_id: step.source.id, run_id: step.runId, step: step.step, ...counts, more: page.more })
     return 'went_on'
   })
+
+  /** The last step of a listing with folders: the originals get their places (sync-tree.ts), `turnMs` a job. */
+  async function place(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContext): Promise<StepOutcome> {
+    const run: TreeRun = { runId: step.runId, sourceId: step.source.id, full: step.kind === 'full', topFolder: step.source.topFolder, filters: step.source.filters ?? {} }
+    const until = performance.now() + turnMs
+    const tree = await ctx.db.withOrg(
+      orgId,
+      async (tx) => {
+        await hold(tx, step)
+        return treeOf(tx, run)
+      },
+      { name: 'knowledge.sync.tree' },
+    )
+    if (tree === 'gone') throw new ConnectorError('place_gone')
+    if (tree === 'changed') return startOver(step, orgId, d, ctx, 'folders_changed')
+    let more: boolean
+    let originals = 0
+    do {
+      if (ctx.signal.aborted) throw new StepLost()
+      const placed = await ctx.db.withOrg(
+        orgId,
+        async (tx) => {
+          const got = await placeOriginals(tx, run, tree)
+          await hold(tx, step, got.counts)
+          return got
+        },
+        { name: 'knowledge.sync.place' },
+      )
+      if (placed.lost) return startOver(step, orgId, d, ctx, 'folders_changed')
+      countItems(d, placed.counts)
+      originals += placed.taken
+      more = placed.taken === PLACE_BATCH
+    } while (more && performance.now() < until)
+    await ctx.db.withOrg(orgId, (tx) => goOn(tx, step, more ? 'listing' : 'copying', ctx.now(), { progress: true }), { name: 'knowledge.sync.placed' })
+    ctx.log.info('Knowledge sync placed files in their folders', { event: 'knowledge.sync_placed', source_id: step.source.id, run_id: step.runId, step: step.step, originals, more })
+    return 'went_on'
+  }
 
   // ---- copying ----
 
@@ -771,7 +838,8 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       return { state }
     }
     // One that was left out before and is tried again: what its listing says may still be reason enough
-    const known = itemProblem(item, d.config.fileMaxBytes)
+    const limits = limitsOf(d, orgId)
+    const known = itemProblem(item, limits)
     if (known) return settleNow('left_out', known)
 
     const before = await ctx.db.withOrg(
@@ -813,13 +881,14 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         contentType: file.contentType === undefined ? item.contentType : file.contentType.split(';')[0]!.trim().toLowerCase(),
         version: file.version === undefined ? item.version : cleanVersion(file.version),
         modifiedAt: file.modifiedAt === undefined ? item.modifiedAt : (file.modifiedAt?.toISOString() ?? null),
+        ...(file.modifiedBy === undefined ? {} : { by: cleanPerson(file.modifiedBy) }),
       }
-      const problem = itemProblem({ contentType: now.contentType, size: null }, d.config.fileMaxBytes) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
+      const problem = itemProblem({ contentType: now.contentType, size: null }, limits) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
       if (problem) {
         await file.body.cancel().catch(() => undefined)
         throw new ConnectorError(problem)
       }
-      const got = await receive(d.objects, file.body, { orgId, contentType: now.contentType, maxBytes: maxBytesOf(now.contentType, d.config.fileMaxBytes), signal }).catch((err: unknown) => {
+      const got = await receive(d.objects, file.body, { orgId, contentType: now.contentType, maxBytes: maxBytesOf(now.contentType, limits), signal }).catch((err: unknown) => {
         if (ctx.signal.aborted) throw new StepLost()
         throw err instanceof ConnectorError || err instanceof ApiError ? err : new ConnectorError('unavailable')
       })
@@ -894,12 +963,17 @@ async function isKept(tx: OrgTx, row: PushedRow): Promise<boolean> {
 /**
  * Stores what a page says and answers the counts it adds. A line about an original that an earlier page named replaces it.
  * A file whose personal data was refused (DSI-6) is looked at again even when nothing of it changed: the policy may have.
+ * One that is here and that a filter leaves out now goes as one that is gone.
  */
-async function storePage(tx: OrgTx, step: Step, changes: ReturnType<typeof cleanPage>): Promise<Counts> {
-  const rows = changes.map((c) => (c.action === 'copy' ? { external_id: c.externalId, action: c.action, item: c.item, listed: c.listed, problem: c.problem } : { external_id: c.externalId, action: c.action, item: {}, listed: null, problem: null }))
+async function storePage(tx: OrgTx, step: Step, changes: readonly CleanChange[]): Promise<Counts> {
+  const rows = changes.map((c) =>
+    c.action === 'copy'
+      ? { external_id: c.externalId, action: c.action, item: c.item, listed: c.listed, problem: c.problem, to_place: c.item.parent !== undefined, filtered: c.problem !== null && isFiltered(c.problem) }
+      : { external_id: c.externalId, action: c.action, item: {}, listed: null, problem: null, to_place: false, filtered: false },
+  )
   const [counts] = await tx.named('knowledge.sync.store_page')<Record<'listed' | 'unchanged' | 'leftOut' | 'listedBefore' | 'unchangedBefore' | 'leftOutBefore', number>>`
     with given as materialized (
-      select * from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as g (external_id text, action text, item jsonb, listed text, problem text)
+      select * from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as g (external_id text, action text, item jsonb, listed text, problem text, to_place boolean, filtered boolean)
     ),
     held as materialized (
       select f.external_id, f.source_listed, f.source_state, v.personal_data is not distinct from 'refused' as refused
@@ -913,9 +987,9 @@ async function storePage(tx: OrgTx, step: Step, changes: ReturnType<typeof clean
     ),
     stored as (
       insert into knowledge_sync_items as i (org_id, source_id, external_id, run_id, action, state, item, error_code)
-      select ${tx.orgId}, ${step.source.id}, g.external_id, ${step.runId}, g.action,
-        case when g.problem is not null then 'left_out' when g.action = 'copy' and h.source_listed = g.listed and h.source_state = 'current' and not h.refused then 'unchanged' else 'pending' end,
-        g.item, g.problem
+      select ${tx.orgId}, ${step.source.id}, g.external_id, ${step.runId}, case when g.filtered and not g.to_place and h.source_state = 'current' then 'withdraw' else g.action end,
+        case when g.to_place then 'placing' when g.filtered and h.source_state = 'current' then 'pending' when g.problem is not null then 'left_out' when g.action = 'copy' and h.source_listed = g.listed and h.source_state = 'current' and not h.refused then 'unchanged' else 'pending' end,
+        g.item, case when g.filtered and not g.to_place and h.source_state = 'current' then null else g.problem end
       from given g left join held h on h.external_id = g.external_id left join earlier e on e.external_id = g.external_id
       where g.action = 'copy' or h.external_id is not null or e.external_id is not null
       on conflict (org_id, source_id, external_id) do update set run_id = excluded.run_id, action = excluded.action, state = excluded.state, item = excluded.item,
@@ -1002,7 +1076,7 @@ async function follow(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedR
   const { projectId } = step.source
   const name = await freeName(tx, projectId, item.name, row)
   const folder = await ensureFolderPath(tx, ctx, SYNC, projectId, item.folders, { orNearest: true })
-  const changed = await followOriginal(tx, ctx, SYNC, row, { name, folder, url: item.url, version: item.version, modifiedAt: item.modifiedAt }, { newVersion: false })
+  const changed = await followOriginal(tx, ctx, SYNC, row, { name, folder, url: item.url, version: item.version, modifiedAt: item.modifiedAt, modifiedBy: item.by }, { newVersion: false })
   await noteListed(tx, row.id, item)
   return changed
 }
@@ -1019,7 +1093,7 @@ async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: P
   const folder = await ensureFolderPath(tx, ctx, SYNC, projectId, item.folders, { orNearest: true })
   const { fileId, version } = await nextVersion(tx, SYNC, projectId, name, 'file', row, null, folder, { sourceId, externalId, url: item.url })
   await tx.named('knowledge.sync.owner')`update objects set owner_ref = ${ownerRefOf(fileId)} where id = ${object.objectId} and org_id = ${tx.orgId}`
-  await insertVersion(tx, { fileId, version, ...object, contentType: item.contentType, uploadedBy: null, ask: false, sourceVersion: item.version, sourceModifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null })
+  await insertVersion(tx, { fileId, version, ...object, contentType: item.contentType, uploadedBy: null, ask: false, sourceVersion: item.version, sourceModifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null, sourceModifiedBy: item.by ?? null })
   if (row) await followOriginal(tx, ctx, SYNC, row, { name, folder, url: item.url, version: item.version, modifiedAt: item.modifiedAt }, { newVersion: true })
   await noteListed(tx, fileId, item)
   await tx.named('knowledge.sync.processing')`update knowledge_files set status = 'processing', updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`

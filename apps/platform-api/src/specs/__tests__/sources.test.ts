@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPO_ROUTES, SPECS_PARITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPO_ROUTES, SPECS_PARITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES, GUEST_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,12 +53,13 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-06, SPC-07, SPC-08, SPC-09, SPC-10, SPC-11, SPC-12, SPC-13, SPC-17, SAG-01, SAG-06, DOC-5, DOC-1, IMP-3, IMP-5 and DSI-1 (the collaboration socket is a WebSocket route, with no handler here)
+    // every JSON route of SPC-01, SPC-02, SPC-04, SPC-05, SPC-06, SPC-07, SPC-08, SPC-09, SPC-10, SPC-11, SPC-12, SPC-13, SPC-17, SAG-01, SAG-06, DOC-5, DOC-1, IMP-3, IMP-5, DSI-1, SGN-5 and SGN-2 (the collaboration socket is a WebSocket route, with no handler here)
     const jsonRoutes = [
       ...Object.keys(SPECS_ROUTES),
       ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket'),
       ...Object.keys(SPECS_SUGGESTIONS_ROUTES),
       ...Object.keys(SPECS_SOURCES_ROUTES),
+      ...Object.keys(SPECS_OPEN_POINT_ROUTES),
       ...Object.keys(SPECS_COMMENTS_ROUTES),
       ...Object.keys(SPECS_CONTRACT_ROUTES),
       ...Object.keys(SPECS_PROJECT_DOCS_ROUTES),
@@ -68,6 +69,8 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_FEATURE_RULE_ROUTES),
       ...Object.keys(SPECS_RULE_ID_ROUTES),
       ...Object.keys(SPECS_URGENT_FIX_ROUTES),
+      ...Object.keys(SPECS_PROJECT_REQUEST_ROUTES),
+      ...Object.keys(GUEST_ROUTES),
       ...Object.keys(SPECS_AGENT_JOB_ROUTES),
       ...Object.keys(SPECS_CHECKS_ROUTES),
       ...Object.keys(SPECS_APPROVAL_ROUTES),
@@ -101,8 +104,11 @@ describe('the specs module sources', () => {
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
+    // SGN-2: what somebody does who is in no organisation yet: open and accept an invitation, and see where they are a guest
+    const ofThePerson = ['guest.invitations.accept', 'guest.invitations.lookup', 'guest.orgs']
+    expect(Object.keys(handlers).filter((id) => !isOrgAuthz(handlers[id]!.authz)).sort()).toEqual(ofThePerson)
     for (const [id, h] of Object.entries(handlers)) {
-      expect(isOrgAuthz(h.authz)).toBe(true)
+      if (ofThePerson.includes(id)) continue
       const authz = h.authz as { action: string | ((i: unknown) => string); resource?: (i: unknown) => { type: string } }
       const params = { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', attachmentId: 'a', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i', proposalId: 'q', driftCheckId: 'c', chatId: 'h', messageId: 'm' }
       // SAG-08: the agent job create route's action depends on the job's kind
@@ -213,6 +219,15 @@ describe('the specs module sources', () => {
         'specs.orgTemplates.list org.read -',
         'specs.orgTemplates.put org.update -',
         'specs.orgTemplates.reset org.update -',
+        // REG-1: changing and unlinking ask for `specs.document.edit` in the service unless the point is the person's own
+        'specs.openPoints.comment specs.document.comment spec_project',
+        'specs.openPoints.create specs.document.comment spec_project',
+        'specs.openPoints.decide specs.document.edit spec_project',
+        'specs.openPoints.get specs.project.view spec_project',
+        'specs.openPoints.link specs.document.comment spec_project',
+        'specs.openPoints.list specs.project.view spec_project',
+        'specs.openPoints.unlink specs.document.comment spec_project',
+        'specs.openPoints.update specs.document.comment spec_project',
         'specs.phases.approve specs.document.read spec',
         'specs.phases.finish specs.document.read spec',
         'specs.phases.reopen specs.document.read spec',
@@ -265,6 +280,33 @@ describe('the specs module sources', () => {
         'specs.projectDocs.list specs.document.read spec_project',
         'specs.projectDocs.starterSet specs.spec.create spec_project',
         'specs.projectDocs.update specs.document.edit spec_document',
+        // SGN-5: requests between projects, of the side in the path; who answers for the receiving project is checked by mayAnswer
+        'specs.projectRequests.accept specs.workItem.write spec_project',
+        'specs.projectRequests.create specs.workItem.write spec_project',
+        'specs.projectRequests.get specs.project.view spec_project',
+        'specs.projectRequests.list specs.project.view spec_project',
+        'specs.projectRequests.move specs.workItem.write spec_project',
+        'specs.projectRequests.refuse specs.workItem.write spec_project',
+        'specs.projectRequests.settings specs.project.manage spec_project',
+        'specs.projectRequests.targets specs.workItem.write spec_project',
+        'specs.projectRequests.update specs.workItem.write spec_project',
+        'specs.projectRequests.withdraw specs.workItem.write spec_project',
+        // SGN-2: guests, for the Owners and Admins of a project, those of the organisation, and the guest
+        'guest.documents.approve specs.document.read spec_document_shared',
+        'guest.documents.get specs.document.read spec_document_shared',
+        'guest.documents.list org.read -',
+        'guest.documents.sendBack specs.document.read spec_document_shared',
+        'guest.documents.withdrawApproval specs.document.read spec_document_shared',
+        'guests.end guest.manage -',
+        'guests.list guest.manage -',
+        'guests.settings guest.manage -',
+        'guests.updateSettings guest.manage -',
+        'specs.guests.endGrant specs.members.manage spec_project',
+        'specs.guests.invite specs.members.manage spec_project',
+        'specs.guests.list specs.members.manage spec_project',
+        'specs.guests.resend specs.members.manage spec_project',
+        'specs.guests.revoke specs.members.manage spec_project',
+        'specs.guests.updateGrant specs.members.manage spec_project',
         // IMP-5: urgent fixes, read by everyone on the project, written by who may edit work items
         'specs.urgentFixes.close specs.workItem.write spec_urgent_fix',
         'specs.urgentFixes.create specs.workItem.write spec_project',
@@ -322,6 +364,8 @@ describe('the specs module sources', () => {
         'specs.specs.restore specs.spec.delete spec',
         'specs.specs.update specs.document.edit spec',
         // TRC-1: adding and removing ask for `specs.document.edit` in the handler unless the source belongs to a waiting suggestion
+        'specs.sources.codeFiles specs.document.read spec_document',
+        'specs.sources.confirm specs.document.read spec_document_shared',
         'specs.sources.create specs.document.suggest spec_document_shared',
         'specs.sources.list specs.document.read spec_document_shared',
         'specs.sources.remove specs.document.suggest spec_document_shared',
@@ -378,6 +422,8 @@ describe('the specs module sources', () => {
         'specs.parity.prove specs.document.edit spec_project',
         'specs.parity.decide specs.document.edit spec_project',
         'specs.parity.second specs.document.read spec_project',
+        'specs.parity.proposals specs.document.edit spec_project',
+        'specs.parity.undo specs.document.edit spec_project',
         'specs.parity.export specs.document.read spec_project',
         // SCP-9
         'specs.repositoryTemplates.list repo.list -',

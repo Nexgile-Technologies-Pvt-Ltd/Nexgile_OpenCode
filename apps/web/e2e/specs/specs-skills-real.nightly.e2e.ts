@@ -75,6 +75,7 @@ import {
   createdFeatures,
   createProposed,
   judgeCriteria,
+  reportEvidence,
   reportScore,
   runDocuments,
   runSkillChat,
@@ -196,6 +197,7 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
       const musts = scenario.second || scenario.clean ? checks!.musts(run) : []
       const numbers = runNumbers(realModel, records, startedAt)
       await reportScore(testInfo, `${scenario.skill} on ${scenario.fixture} with ${realModel.provider} ${realModel.upstreamModel} (${first.answers.length} answers${run.second ? `, second run ${run.second.length}` : ''}${run.clean ? `, clean run ${run.clean.length}` : ''}; ${numbersLine(numbers)})`, score, musts, run)
+      await reportEvidence(testInfo, realModel, run)
       expect(score.mustFailed, 'the Musts the run missed').toEqual([])
       expect(musts.filter((m) => !m.met).map((m) => m.name), 'the other Musts the run missed').toEqual([])
       expect(score.total, `the total reaches the pass mark (${score.pass})`).toBeGreaterThanOrEqual(score.pass)
@@ -318,6 +320,7 @@ test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () =>
     }
     const musts = reverseEngineeringOnRepository(answers, paths)
     const judged = await judgeCriteria(realModel, rubricOf('reverse-engineering'), [10], run)
+    const evidence = await reportEvidence(testInfo, realModel, run)
     const numbers = runNumbers(realModel, records, startedAt)
     const lines = [
       `# Reverse engineering on ${basename(REAL_REPOSITORY!)} (${paths.length} files) with ${realModel.provider} ${realModel.upstreamModel}`,
@@ -328,6 +331,7 @@ test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () =>
       '',
       ...musts.map((m) => `- ${m.met ? 'met' : 'MISSED'}: ${m.name} (${m.reason})`),
       ...Object.entries(judged).map(([n, m]) => `- criterion ${n}, judged: ${m.points} points (${m.reason})`),
+      `- the code behind the rules: ${evidence ?? 'no rule was proposed'}`,
       '',
       '## Feature tree',
       '',
@@ -381,6 +385,7 @@ test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () =>
     const run: SkillRun = { skill: REVERSE_ENGINEERING_SOURCE, project: project.key, documents, answers: first.answers, second: second.answers, repositoryFiles: paths }
     const musts = reverseEngineeringAreasOnRepository(first.answers, second.answers, paths, documents)
     const judged = await judgeCriteria(realModel, rubricOf('reverse-engineering'), [10], { ...run, answers: [...first.answers, ...second.answers] })
+    const evidence = await reportEvidence(testInfo, realModel, run)
     const numbers = runNumbers(realModel, records, startedAt)
     const lines = [
       `# Reverse engineering, one area at a time, on ${basename(REAL_REPOSITORY!)} (${paths.length} files) with ${realModel.provider} ${realModel.upstreamModel}`,
@@ -393,6 +398,7 @@ test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () =>
       '',
       ...musts.map((m) => `- ${m.met ? 'met' : 'MISSED'}: ${m.name} (${m.reason})`),
       ...Object.entries(judged).map(([n, m]) => `- criterion ${n}, judged: ${m.points} points (${m.reason})`),
+      `- the code behind the rules: ${evidence ?? 'no rule was proposed'}`,
       '',
       '## Feature tree after the first run',
       '',

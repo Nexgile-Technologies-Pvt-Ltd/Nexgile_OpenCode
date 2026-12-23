@@ -33,6 +33,8 @@ export interface RenderContext {
   personal: boolean
   /** The organisation's `notifications.emailDetail`: `minimal` leaves thread titles out. */
   detail: EmailDetail
+  /** The person is a guest of the organisation (SGN-2): the links are those of their own page. */
+  guest?: boolean
   /** The notification settings page; null for an address that is not a person's account (an invitation). */
   preferencesPath: string | null
   /** WEB-15's unsubscribe page for this email's type (or a digest's types), with its token; null for mandatory types. */

@@ -14,6 +14,9 @@
  * table's heading row instead of the overlap, so that a row found alone still says what its cells are.
  * `joinPieces` puts the pieces of a section together again without what is repeated.
  */
+import { sectionsOf, type MarkdownSection } from '@nexgile/spec-model/markdown-sections'
+
+export { sectionsOf }
 
 export const CHUNK_MAX_CHARS = 1500
 export const CHUNK_OVERLAP_CHARS = 150
@@ -46,68 +49,6 @@ export interface Chunk {
 export interface ChunkOptions {
   maxChars?: number
   overlap?: number
-}
-
-/** A heading's text without its markers, emphasis kept as typed, at most 200 characters. */
-function headingTitle(raw: string): string {
-  return raw
-    .replace(/\s+#+\s*$/, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200)
-}
-
-interface Section {
-  path: string[]
-  lines: string[]
-}
-
-/** The sections of `markdown`: each heading starts one; text before the first heading has an empty path. */
-export function sectionsOf(markdown: string): Section[] {
-  const lines = markdown.replace(/\r\n?/g, '\n').replace(/\u0000/g, '').split('\n')
-  const sections: Section[] = [{ path: [], lines: [] }]
-  const stack: Array<{ level: number; title: string }> = []
-  let fence: string | null = null
-  const open = (level: number, title: string) => {
-    while (stack.length > 0 && stack[stack.length - 1]!.level >= level) stack.pop()
-    stack.push({ level, title })
-    sections.push({ path: stack.map((h) => h.title), lines: [] })
-  }
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
-    if (fence) {
-      sections[sections.length - 1]!.lines.push(line)
-      if (fenceMatch && fenceMatch[1]![0] === fence[0] && fenceMatch[1]!.length >= fence.length) fence = null
-      continue
-    }
-    if (fenceMatch) {
-      fence = fenceMatch[1]!
-      sections[sections.length - 1]!.lines.push(line)
-      continue
-    }
-    const atx = /^\s{0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line)
-    if (atx) {
-      const title = headingTitle(atx[2] ?? '')
-      if (title) {
-        open(atx[1]!.length, title)
-        continue
-      }
-    }
-    // Setext: one line of text followed by === (level 1) or --- (level 2); a list item, quote or table row is not a heading.
-    const next = lines[i + 1]
-    if (next !== undefined && /^\s{0,3}(=+|-{2,})\s*$/.test(next) && line.trim() && !/^\s*([-*+>|]|\d+[.)])/.test(line)) {
-      const current = sections[sections.length - 1]!
-      const previous = current.lines[current.lines.length - 1]
-      if (previous === undefined || previous.trim() === '') {
-        open(next.trim().startsWith('=') ? 1 : 2, headingTitle(line))
-        i++
-        continue
-      }
-    }
-    sections[sections.length - 1]!.lines.push(line)
-  }
-  return sections
 }
 
 /** Whether a cut at `at` would part a character of two code units (PostgreSQL's jsonb refuses half of one). */
@@ -274,10 +215,10 @@ const isUnder = (path: readonly string[], parent: readonly string[]) => path.len
  * The sections with each heading that has neither text nor sections under it as a line of the text before it, so that
  * its words can be found and quoted. Unchanged when the document has no text at all: it stays empty then.
  */
-function withBareHeadings(sections: readonly Section[]): Section[] {
-  const isBlank = (section: Section) => section.lines.every((line) => line.trim() === '')
+function withBareHeadings(sections: readonly MarkdownSection[]): MarkdownSection[] {
+  const isBlank = (section: MarkdownSection) => section.lines.every((line) => line.trim() === '')
   if (sections.every(isBlank)) return [...sections]
-  const out: Section[] = []
+  const out: MarkdownSection[] = []
   sections.forEach((section, i) => {
     const next = sections[i + 1]
     if (section.path.length === 0 || !isBlank(section) || (next && isUnder(next.path, section.path))) {

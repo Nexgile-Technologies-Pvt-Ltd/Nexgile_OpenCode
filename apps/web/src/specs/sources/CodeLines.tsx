@@ -1,0 +1,107 @@
+/**
+ * RUL-1: lines of code in the Sources tab: where they stand, the lines, and what is known of them. Lines that a push
+ * changed are shown with what stands in their place now, side by side where there is room for it (the panel is narrow on
+ * most screens: then one above the other); the lines that differ have a sign, a colour and nothing else to tell them
+ * apart by sight alone. A reader who may edit the document says there that the rule still holds (**Still right**).
+ */
+import { useTranslation } from 'react-i18next'
+import type { RequirementSourceCode } from '@nexgile/platform-client'
+import { formatDate } from '../../format'
+import { SecondaryButton } from '../../pages/page-parts'
+import { changedLines, CODE_STATE_KEYS, codeHost, codePlace } from './model'
+
+type Place = Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo' | 'commit' | 'text'> & { url: string | null }
+
+interface CodeBlockProps {
+  place: Place
+  /** What stands before the place: the repository and the routine; for lines beside others, which they are. */
+  about: readonly (string | null)[]
+  /** Of two blocks: which of its lines the other does not have, and the sign for them. */
+  differs?: { lines: readonly boolean[]; sign: '−' | '+' }
+  name: 'named' | 'now'
+}
+
+function CodeBlock({ place, about, differs, name }: CodeBlockProps) {
+  const { t } = useTranslation()
+  const lines = place.lineTo > place.lineFrom ? t('specs.sources.code.lines', { from: place.lineFrom, to: place.lineTo }) : t('specs.sources.code.line', { line: place.lineFrom })
+  const where = [...about, lines, place.commit ? t('specs.sources.code.commit', { commit: place.commit.slice(0, 7) }) : null].filter(Boolean).join(' · ')
+  const label = t(differs ? (name === 'now' ? 'specs.sources.code.labelNow' : 'specs.sources.code.labelNamed') : 'specs.sources.code.label', { place: codePlace(place) })
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-source-code={name}>
+      <p className="min-w-0 break-words text-foreground/70" data-source-code-place="">
+        {where}
+      </p>
+      {place.text !== null && (
+        <pre className="max-h-60 min-w-0 overflow-auto rounded-sm border border-border bg-foreground/5 px-2 py-1 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} role="group" aria-label={label} dir="ltr" data-source-code-text="">
+          {differs
+            ? place.text.split('\n').map((line, i) => (
+                <span key={i} className={`block w-max min-w-full ${differs.lines[i] ? (differs.sign === '+' ? 'bg-accent/10' : 'bg-destructive/10') : ''}`} data-source-code-differs={differs.lines[i] ? '' : undefined}>
+                  {differs.lines[i] ? differs.sign : ' '} {line}
+                </span>
+              ))
+            : place.text}
+        </pre>
+      )}
+      {place.url && (
+        <a href={place.url} target="_blank" rel="noopener noreferrer nofollow" className="w-fit rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-source-open={name}>
+          {t('specs.sources.code.openOn', { host: codeHost(place.url) })}
+          <span className="sr-only">
+            {' '}
+            {codePlace(place)} {t('specs.sources.newTab')}
+          </span>
+        </a>
+      )}
+    </div>
+  )
+}
+
+export interface CodeLinesProps {
+  code: RequirementSourceCode
+  /** The rule still holds with the lines as they are now; null when this person may not say so. */
+  onStillRight: (() => void) | null
+  busy: boolean
+}
+
+export function CodeLines({ code, onStillRight, busy }: CodeLinesProps) {
+  const { t } = useTranslation()
+  const { now } = code
+  const state = CODE_STATE_KEYS[code.state]
+  const differ = now && code.text !== null ? changedLines(code.text, now.text) : null
+  return (
+    <>
+      {code.part && (
+        <p className="min-w-0 break-words" dir="auto" data-source-part="">
+          {code.part}
+        </p>
+      )}
+      {state && (
+        <p className="font-medium" data-source-code-state={code.state}>
+          {t(state, { date: code.changedAt ? formatDate(code.changedAt) : '' })}
+        </p>
+      )}
+      {now ? (
+        <div className="@container min-w-0">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 @lg:grid-cols-[repeat(2,minmax(0,1fr))]">
+            <CodeBlock name="named" place={code} about={[t('specs.sources.code.named'), code.repository, code.routine]} {...(differ ? { differs: { lines: differ.before, sign: '−' as const } } : {})} />
+            <CodeBlock name="now" place={now} about={[t('specs.sources.code.now'), now.path === code.path ? null : now.path]} {...(differ ? { differs: { lines: differ.after, sign: '+' as const } } : {})} />
+          </div>
+        </div>
+      ) : (
+        <CodeBlock name="named" place={code} about={[code.repository, code.routine]} />
+      )}
+      {code.commitGone && code.commit && (
+        <p className="text-foreground/70" data-source-commit-gone="">
+          {t('specs.sources.code.commitGone', { commit: code.commit.slice(0, 7) })}
+        </p>
+      )}
+      {now && onStillRight && (
+        <div className="flex flex-col gap-1">
+          <SecondaryButton className="h-8 w-fit px-3 text-label-sm" disabled={busy} aria-disabled={busy} aria-label={t('specs.sources.code.stillRightOf', { place: codePlace(code) })} onClick={onStillRight} data-source-still-right="">
+            {t('specs.sources.code.stillRight')}
+          </SecondaryButton>
+          <p className="text-foreground/70">{t('specs.sources.code.stillRightHint')}</p>
+        </div>
+      )}
+    </>
+  )
+}

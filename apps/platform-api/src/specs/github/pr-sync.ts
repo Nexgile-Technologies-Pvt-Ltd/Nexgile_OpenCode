@@ -26,6 +26,7 @@
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
+import { createSpecsNotifier } from '../../notifications/producers.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
@@ -110,6 +111,7 @@ export function prSyncEnv(deps: AppDeps): PrSyncEnv {
       onLimit: (limit) => m.specsLimitReached.inc({ limit }),
       onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }),
       logger: deps.logger,
+      notifier: createSpecsNotifier(deps.notifier),
     },
     logger: deps.logger,
     enabled: (orgId) => deps.flags.isEnabled('specs.pr_sync', { orgId }),

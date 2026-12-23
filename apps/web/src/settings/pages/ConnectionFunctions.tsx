@@ -10,6 +10,7 @@ import { gitlabFunctions, type ConnectionFunction } from './git-model'
 
 const STATE_KEYS: Record<ConnectionFunction['state'], string> = {
   works: 'web.settings.git.functions.works',
+  later: 'web.settings.git.functions.worksLater',
   scope: 'web.settings.git.functions.needsScope',
   webhook: 'web.settings.git.functions.needsWebhook',
   both: 'web.settings.git.functions.needsBoth',
@@ -24,12 +25,13 @@ export function ConnectionFunctions({ connection }: { connection: Pick<GitConnec
       <h3 id={id} className="text-label font-medium">{t('web.settings.git.functions.title')}</h3>
       <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
         {gitlabFunctions(connection).map(f => {
-          const Icon = f.state === 'works' ? CircleCheck : CircleAlert
+          const works = f.state === 'works' || f.state === 'later'
+          const Icon = works ? CircleCheck : CircleAlert
           return (
             <li key={f.key} className="flex min-w-0 flex-col gap-1 p-3 text-label-sm @lg:flex-row @lg:items-start @lg:justify-between @lg:gap-4" data-connection-function={f.key.slice(f.key.lastIndexOf('.') + 1)} data-state={f.state}>
               <span className="min-w-0">{t(f.key)}</span>
-              <span className="inline-flex shrink-0 items-start gap-1.5 text-foreground/70">
-                <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${f.state === 'works' ? 'text-success' : 'text-info'}`} />
+              <span className={`inline-flex items-start gap-1.5 text-foreground/70 ${f.state === 'later' ? 'min-w-0 @lg:max-w-72' : 'shrink-0'}`}>
+                <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${works ? 'text-success' : 'text-info'}`} />
                 {t(STATE_KEYS[f.state], { scope: f.scope })}
               </span>
             </li>

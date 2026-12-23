@@ -215,10 +215,10 @@ describe('WI-1: work items extracted from a document', () => {
     const p = extracted(3)
     expect(appliedLine(p, { at: AT, workItems: [{ id: ID, key: 'SHOP-1' }, { id: ID, key: 'SHOP-2' }, { id: ID, key: 'SHOP-3' }] }, en)).toBe('Created SHOP-1, SHOP-2, SHOP-3.')
     expect(appliedLine(p, { at: AT, workItems: [{ id: ID, key: 'SHOP-9' }], duplicates: [{ key: 'SHOP-1', title: 'Part 1' }] }, en)).toBe(
-      'Created SHOP-9. SHOP-1 has the same title and is linked to the same document already, so that item was left out.',
+      'Created SHOP-9. SHOP-1 is there for the same work already, so that item was left out.',
     )
     expect(appliedLine(p, { at: AT, workItems: [], duplicates: [{ key: 'SHOP-1', title: 'Part 1' }, { key: 'SHOP-2', title: 'Part 2' }] }, en)).toBe(
-      'Nothing was created. SHOP-1, SHOP-2 have the same titles and are linked to the same document already, so those 2 items were left out.',
+      'Nothing was created. SHOP-1, SHOP-2 are there for the same work already, so those 2 items were left out.',
     )
     // an empty list without duplicates (a proposal of none cannot be made, but the line still reads)
     expect(appliedLine(p, { at: AT, workItems: [] }, en)).toBe('Nothing was created.')

@@ -34,6 +34,15 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
   })
 
+  test('a request between projects opens on the side of the project it names; without a usable id, the list (SGN-5)', () => {
+    const requestId = '00000000-0000-4000-8000-00000000ABCD'
+    for (const type of ['received', 'changed', 'answered', 'warning'].map(k => `specs.project_request.${k}`)) {
+      expect(link(type, { projectKey: 'NEX', requestId })).toBe(`/o/acme-dev/specs/NEX/requests/${requestId.toLowerCase()}`)
+      expect(link(type, { projectKey: 'NEX', requestId: '../x' })).toBe('/o/acme-dev/specs/NEX/requests')
+    }
+    expect(link('specs.project_request.received', { projectKey: '../NEX', requestId })).toBe('/o/acme-dev/specs')
+  })
+
   test('an urgent fix opens its page; the weekly notice, or a fix without a usable id, the overdue ones (IMP-5)', () => {
     const fixId = '00000000-0000-4000-8000-00000000ABCD'
     for (const type of ['specs.urgent_fix.assigned', 'specs.urgent_fix.draft_ready', 'specs.urgent_fix.due', 'specs.urgent_fix.overdue']) {
@@ -119,6 +128,15 @@ describe('specsNotificationLink', () => {
       expect(link(type, finding)).toBe('/o/acme-dev/specs/NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0')
       for (const findingId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...finding, findingId })).toBe('/o/acme-dev/specs/NEX/security')
       expect(link(type, { ...finding, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
+  test("REG-1: an open point's notice opens the point by its key, or the project's open points without a usable one; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', pointKey: 'OP-12' }
+    for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
+      for (const pointKey of ['12', 'OP-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, pointKey })).toBe('/o/acme-dev/specs/NEX/open-points')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
     }
   })
 

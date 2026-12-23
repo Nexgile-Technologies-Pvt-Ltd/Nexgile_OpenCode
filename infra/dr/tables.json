@@ -191,6 +191,9 @@
   "knowledge_files": {
     "optional": true
   },
+  "knowledge_fingerprints": {
+    "optional": true
+  },
   "knowledge_folders": {
     "optional": true
   },
@@ -200,7 +203,17 @@
   "knowledge_pages": {
     "optional": true
   },
+  "knowledge_parts": {
+    "optional": true,
+    "counts": false
+  },
   "knowledge_picture_descriptions": {
+    "optional": true
+  },
+  "knowledge_similar_files": {
+    "optional": true
+  },
+  "knowledge_source_folders": {
     "optional": true
   },
   "knowledge_source_nodes": {
@@ -262,6 +275,18 @@
   "objects": {
     "optional": true
   },
+  "open_point_events": {
+    "optional": true
+  },
+  "open_point_links": {
+    "optional": true
+  },
+  "open_point_sides": {
+    "optional": true
+  },
+  "open_points": {
+    "optional": true
+  },
   "org_ai_connection_workspaces": {
     "optional": true
   },
@@ -304,6 +329,24 @@
   "platform_settings": {
     "optional": true
   },
+  "project_requests": {
+    "optional": true
+  },
+  "guest_invitations": {
+    "optional": true
+  },
+  "org_guests": {
+    "optional": true
+  },
+  "org_guest_grants": {
+    "optional": true
+  },
+  "org_guest_settings": {
+    "optional": true
+  },
+  "org_guest_reads": {
+    "optional": true
+  },
   "quality_entries": {
     "optional": true
   },
@@ -324,6 +367,9 @@
     "optional": true
   },
   "parity_plans": {
+    "optional": true
+  },
+  "parity_proposals": {
     "optional": true
   },
   "parity_targets": {
@@ -615,6 +661,18 @@
     "optional": true
   },
   "theme_proposals": {
+    "optional": true
+  },
+  "tracker_items": {
+    "optional": true
+  },
+  "tracker_mappings": {
+    "optional": true
+  },
+  "tracker_projects": {
+    "optional": true
+  },
+  "tracker_runs": {
     "optional": true
   },
   "urgent_fixes": {

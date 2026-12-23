@@ -1,7 +1,8 @@
 /**
  * A person's own notifications and preferences (PLT-12 step 11), always through `Db.withUser`: the `user_own`
  * policies show only their rows, and every read joins `memberships`, so leaving an organisation hides its
- * notifications (they come back if the person rejoins before the 90-day retention).
+ * notifications (they come back if the person rejoins before the 90-day retention). A guest of an organisation (SGN-2)
+ * sees those about the documents given to them now.
  */
 import type { Db, Tx } from '@nexgile/db'
 import { isNotificationType, notificationTypeSpec, type NotificationChannel, type NotificationType } from './catalogue.ts'
@@ -63,6 +64,11 @@ export function decodeListCursor(cursor: string | undefined): ListCursor | null 
   return { createdAt, id }
 }
 
+/** The notifications `n` of organisations the person belongs to now, or about a document they see as a guest. */
+const theirs = (tx: Tx, userId: string) => tx.fragment`(
+  exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
+  or (n.resource_type = 'spec_document' and exists (select 1 from guest_own_documents() g where g.org_id = n.org_id and g.document_id::text = n.resource_id)))`
+
 export class Inbox {
   constructor(private readonly db: Db) {}
 
@@ -75,7 +81,7 @@ export class Inbox {
           select n.id, n.org_id, n.type, n.created_at, n.read_at, n.actor_id, n.actor_name, n.resource_type, n.resource_id, n.payload
           from notifications n
           where n.user_id = ${userId} and n.archived_at is null
-            and exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
+            and ${theirs(tx, userId)}
             and (${opts.orgId ?? null}::uuid is null or n.org_id = ${opts.orgId ?? null}::uuid)
             and (${opts.unreadOnly === true} = false or n.read_at is null)
             and (${c?.createdAt ?? null}::timestamptz is null or (n.created_at, n.id) < (${c?.createdAt ?? null}::timestamptz, ${c?.id ?? null}::uuid))
@@ -101,7 +107,7 @@ export class Inbox {
           select n.id, n.org_id, n.type, n.created_at, n.read_at, n.actor_id, n.actor_name, n.resource_type, n.resource_id, n.payload
           from notifications n
           where n.user_id = ${userId} and n.archived_at is null
-            and exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
+            and ${theirs(tx, userId)}
             and (${opts.afterId ?? null}::uuid is null or n.id > ${opts.afterId ?? null}::uuid)
             and (${opts.ids ? uuidArray(opts.ids) : null}::uuid[] is null or n.id = any(${opts.ids ? uuidArray(opts.ids) : null}::uuid[]))
           order by n.id
@@ -133,7 +139,7 @@ export class Inbox {
           select count(*)::int as n from (
             select 1 from notifications n
             where n.user_id = ${userId} and n.archived_at is null and n.read_at is null
-              and exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
+              and ${theirs(tx, userId)}
               and (${orgId ?? null}::uuid is null or n.org_id = ${orgId ?? null}::uuid)
             limit ${UNREAD_COUNT_CAP}) capped`
         return rows[0]?.n ?? 0
@@ -169,9 +175,9 @@ export class Inbox {
       userId,
       async (tx) => {
         const rows = await tx.named('notifications.archive')`
-          update notifications set archived_at = coalesce(archived_at, ${at}), read_at = coalesce(read_at, ${at})
+          update notifications n set archived_at = coalesce(archived_at, ${at}), read_at = coalesce(read_at, ${at})
           where user_id = ${userId} and id = ${id}
-            and exists (select 1 from memberships m where m.org_id = notifications.org_id and m.user_id = ${userId})
+            and ${theirs(tx, userId)}
           returning id`
         return rows.length > 0
       },
@@ -187,7 +193,7 @@ export class Inbox {
    * Sets the given switches (upsert); returns the rows that changed. The caller has checked every type and channel
    * (`checkPreferenceItems`). The switches for every organisation are written through `withUser`; those of one
    * organisation in that organisation's transaction (`withOrg`, after a membership check), so `onChanged` (the audit
-   * row) commits with them. An organisation the person is not a member of changes nothing anywhere.
+   * row) commits with them. An organisation the person is not a member (or a guest) of changes nothing anywhere.
    */
   async setPreferences(
     userId: string,
@@ -204,7 +210,8 @@ export class Inbox {
           async (tx) =>
             new Set(
               (await tx.named('notifications.pref_members')<{ org_id: string }>`
-                select org_id from memberships where user_id = ${userId} and org_id = any(${uuidArray(orgIds)}::uuid[])`).map((r) => r.org_id),
+                select org_id from memberships where user_id = ${userId} and org_id = any(${uuidArray(orgIds)}::uuid[])
+                union select org_id from guest_orgs() where org_id = any(${uuidArray(orgIds)}::uuid[])`).map((r) => r.org_id),
             ),
           { name: 'notifications.pref_members' },
         )
@@ -237,7 +244,7 @@ export class Inbox {
         const done = await this.db.withOrg(
           orgId,
           async (tx) => {
-            const member = await tx.named('notifications.pref_member')`select 1 from memberships where org_id = ${orgId} and user_id = ${userId}`
+            const member = await tx.named('notifications.pref_member')`select 1 from memberships where org_id = ${orgId} and user_id = ${userId} union all select 1 from guest_stay(${userId}::uuid)`
             return member.length > 0 ? write(tx, orgId, group) : null
           },
           { userId, name: 'notifications.preferences_put' },
@@ -263,7 +270,7 @@ export class Inbox {
     return this.db.withOrg(
       orgId,
       async (tx) => {
-        const member = await tx.named('notifications.pref_member')`select 1 from memberships where org_id = ${orgId} and user_id = ${userId}`
+        const member = await tx.named('notifications.pref_member')`select 1 from memberships where org_id = ${orgId} and user_id = ${userId} union all select 1 from guest_stay(${userId}::uuid)`
         if (member.length === 0) return null
         const removed = await tx.named('notifications.pref_reset')<{ type: string; channel: NotificationChannel }>`
           delete from notification_preferences where user_id = ${userId} and org_id = ${orgId}

@@ -196,8 +196,7 @@ const nextTo = (a: XmlElement, b: XmlElement) => {
 }
 
 /** The numbered paragraphs of a document in order, each with its label and its place in a list without a break. */
-function itemsOf(document: XmlDocument, numbering: Numbering): Item[] {
-  const counter = new Counter()
+function itemsOf(document: XmlDocument, numbering: Numbering, counter: Counter): Item[] {
   const items: Item[] = []
   /** The paragraph before, and how many items of each level stand right above. */
   let last: XmlElement | null = null
@@ -216,12 +215,41 @@ function itemsOf(document: XmlDocument, numbering: Numbering): Item[] {
   return items
 }
 
+/** The numbers of a file. A long one is read in parts (DRD-12), and its numbers go on from one part to the next. */
+export class Numbers {
+  readonly #numbering: Numbering | null
+  readonly #counter = new Counter()
+  /** How many parts of the file were counted. */
+  counted = 0
+
+  constructor(numberingPart: XmlDocument | null, styles: XmlDocument | null) {
+    this.#numbering = numberingPart && new Numbering(numberingPart, styles)
+  }
+
+  /** Counts the parts before part `index` that nobody counted: ones that are not read now, or could not be read. */
+  passTo(index: number, read: (index: number) => XmlDocument): void {
+    while (this.counted < index) {
+      const at = this.counted++
+      if (!this.#numbering) continue
+      try {
+        itemsOf(read(at), this.#numbering, this.#counter)
+      } catch {
+        // a part that cannot be read is named in the file's notes
+      }
+    }
+  }
+
+  /** Writes the numbers of the next part into it. */
+  write(document: XmlDocument): void {
+    this.counted++
+    if (this.#numbering) writeNumbers(document, this.#numbering, this.#counter)
+  }
+}
+
 /** Writes the numbers of headings, and of lists that Markdown would number in another way, into the text. */
-export function writeNumbers(document: XmlDocument, numberingPart: XmlDocument | null, styles: XmlDocument | null): void {
-  if (!numberingPart) return
-  const numbering = new Numbering(numberingPart, styles)
+function writeNumbers(document: XmlDocument, numbering: Numbering, counter: Counter): void {
   const isHeading = (item: Item) => numbering.isHeading(attribute(child(child(item.paragraph, 'pPr'), 'pStyle'), 'val'))
-  const items = itemsOf(document, numbering)
+  const items = itemsOf(document, numbering, counter)
   const differs = new Set(items.filter((item) => !isHeading(item) && !showsItself(item)).map((item) => item.counts))
   for (const item of items) {
     if (!isHeading(item) && !differs.has(item.counts)) continue

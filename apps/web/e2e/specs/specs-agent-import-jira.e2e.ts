@@ -18,12 +18,11 @@ import type { AgentChatProposal, AgentChatQuestion } from '@nexgile/platform-cli
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import type { ScriptedModel } from '../support/fixtures.ts'
 import { REPO_ROOT } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
-import { literal, systemSql } from './support/chat-turns.ts'
+import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
-import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const SITE = 'https://acme-shop.atlassian.net'
@@ -99,32 +98,6 @@ const itemsProposal = (title: string, documentId: string, n: number): AgentChatP
   applied: null,
 })
 
-/** The chat's streaming answer ends `done` with `text`, and the card and the proposals the turn stored: the row, then the notification. */
-async function finish(chatId: string, text: string, stored: { questions?: readonly AgentChatQuestion[]; proposals?: readonly AgentChatProposal[] }): Promise<void> {
-  const sets = [`status = 'done'`, `text = ${literal(text)}`, `seq = seq + 1`, `finished_at = now()`]
-  if (stored.questions) sets.push(`questions = ${literal(JSON.stringify(stored.questions))}::jsonb`)
-  if (stored.proposals) sets.push(`proposals = ${literal(JSON.stringify(stored.proposals))}::jsonb`)
-  await systemSql([
-    `with m as (update spec_agent_chat_messages set ${sets.join(', ')}
-       where chat_id = ${literal(chatId)} and role = 'agent' and status = 'streaming' returning id, chat_id, seq)
-     select pg_notify('agent_chat', chat_id::text || ':' || id::text || ':' || seq::text) from m`,
-  ])
-}
-
-/** The organisation's shared AI connection, which a question needs (the answers here never reach a model). */
-async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
-  const client = clientOf(team)
-  await client.call('ai.connections.create', {
-    params: { orgId: team.orgId },
-    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
-  })
-  const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
-  await client.call('ai.policy.put', {
-    params: { orgId: team.orgId },
-    body: { expectedVersion: policy.version, allowedModels: policy.allowedModels, allowedMcpServers: policy.allowedMcpServers, defaultPermissionMode: policy.defaultPermissionMode, allowWorkspaceConnections: policy.allowWorkspaceConnections, defaultConnectionSlug: 'scripted' },
-  })
-}
-
 test('BRN-6: the Jira export attached; four features, then a card before any work item; 16 open tickets proposed, each showing and linking its ticket; Create makes them once', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
   test.setTimeout(300_000)
   const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
@@ -160,7 +133,7 @@ test('BRN-6: the Jira export attached; four features, then a card before any wor
   expect((asked.messages[0]!.attachments ?? []).map((a) => [a.name, a.contentType])).toEqual([['jira-export.csv', 'text/csv']])
 
   // the first answer: four features and the card; no work item yet
-  await finish(chatId, `I propose four feature documents, one per capability: ${FEATURES.join(', ')}.\n\n${LEFT_OUT}`, { proposals: FEATURES.map(featureProposal), questions: CARD })
+  await finishWith(chatId, `I propose four feature documents, one per capability: ${FEATURES.join(', ')}.\n\n${LEFT_OUT}`, { proposals: FEATURES.map(featureProposal), questions: CARD })
   await expect(card(ana)).toHaveAttribute('data-questions-state', 'open', { timeout: 30_000 })
   const featureCards = lastAnswer(ana).locator('[data-proposal-kind="document"]')
   await expect(featureCards).toHaveCount(4)
@@ -192,7 +165,7 @@ test('BRN-6: the Jira export attached; four features, then a card before any wor
 
   // the second answer: one proposal per feature, each item showing the ticket it links to
   const featureId = (title: string) => made.find((f) => f.title === title)!.id
-  await finish(chatId, `16 work items proposed, each linked to its ticket.\n\n${LEFT_OUT}\n\nNothing exists until you press Create under each proposal.`, { proposals: FEATURES.map((title, n) => itemsProposal(title, featureId(title), n)) })
+  await finishWith(chatId, `16 work items proposed, each linked to its ticket.\n\n${LEFT_OUT}\n\nNothing exists until you press Create under each proposal.`, { proposals: FEATURES.map((title, n) => itemsProposal(title, featureId(title), n)) })
   const proposals = lastAnswer(ana).locator('[data-proposal-kind="work_items"]')
   await expect(proposals).toHaveCount(4, { timeout: 30_000 })
   await expect(lastAnswer(ana)).toContainText('34 done tickets')

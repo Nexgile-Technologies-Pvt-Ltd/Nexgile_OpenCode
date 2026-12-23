@@ -32,7 +32,8 @@ import type { Counter } from '../observability/metrics.ts'
 import { nameLeftOut } from './attachments.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
 import { IMAGE_PAGE } from './file-pages.ts'
-import { readAll, storeConversion, SWITCH_OFF_WAIT_MS, withPages, withRecognised, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import { LARGE_FILE_BYTES, readAll, storeConversion, SWITCH_OFF_WAIT_MS, withPages, withRecognised, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import { readAgain, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { listFound } from './personal-data/store.ts'
@@ -56,7 +57,7 @@ export const RECONVERT_FILE_MS = 1000
 const FIRST_ID = '00000000-0000-0000-0000-000000000000'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export interface ReconvertDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'auditSink'> {
+export interface ReconvertDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'auditSink' | 'long'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
   metrics?: {
@@ -78,6 +79,7 @@ interface Candidate {
   version: number
   objectId: string
   contentType: string
+  sizeBytes: number
 }
 
 /** The files the job takes, for a query with `knowledge_files f` and its current `knowledge_versions v`. */
@@ -87,7 +89,7 @@ const toReadAgain = (tx: Pick<Tx, 'fragment'>) => tx.fragment`
 /** The next of them after `after`, in the order of their ids. */
 async function candidates(tx: OrgTx, after: string, limit: number): Promise<Candidate[]> {
   return tx.named('knowledge.reconvert.next')<Candidate>`
-    select f.id as "fileId", v.version, v.object_id as "objectId", v.content_type as "contentType"
+    select f.id as "fileId", v.version, v.object_id as "objectId", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes"
     from knowledge_files f join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
     where f.org_id = ${tx.orgId} and f.id > ${after}::uuid and ${toReadAgain(tx)}
     order by f.id limit ${limit}`
@@ -207,10 +209,10 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     const fields = { file_id: file.fileId, version: file.version }
     if (isKnowledgeImageType(file.contentType)) return image(d, ctx, orgId, file)
     let read: ExtractResult
-    const release = await places.take()
+    const release = await places.take({ large: file.sizeBytes > LARGE_FILE_BYTES })
     try {
-      const bytes = await readAll(await d.objects.read(orgId, file.objectId), d.config.fileMaxBytes)
-      read = await d.extractor.extract(bytes, file.contentType, { signal: ctx.signal })
+      const bytes = await readAll(await d.objects.read(orgId, file.objectId), storedLimit(d), file.sizeBytes)
+      read = await readAgain(d, orgId, bytes, file.contentType, ctx.signal)
     } catch (err) {
       if (err instanceof ExtractError) return keep(ctx, orgId, file, { reason: err.reason })
       ctx.signal.throwIfAborted()

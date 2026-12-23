@@ -23,12 +23,14 @@
  *   with the same scopes, and both lists become one; each hit then says where it is from (`match`). The answer is the
  *   words' alone, as before, without a model or pgvector, while the kill switch `specs.knowledge_meaning` is off, for a
  *   phrase in quotes, and when the question's vector does not come in time.
+ * - REG-2: files that another one replaces (copies/store.ts) come after all the others for a person, each with the file
+ *   that counts. An agent gets the files that count alone (`searchCounting`), and how many others would have been there.
  * - Each snippet is at most `maxChars / limit` characters and passes `redactSecretsInText` before it leaves, a second
  *   guard after the ingest's secret check.
  */
 import type { OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import type { KnowledgeHit, KnowledgeMatch } from '@nexgile/platform-client'
+import type { KnowledgeFileRef, KnowledgeHit, KnowledgeMatch } from '@nexgile/platform-client'
 import type { AppDeps } from '../http/deps.ts'
 import { textArray } from '../modules/oauth/clients.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
@@ -37,6 +39,7 @@ import { breakTags, unbreakTags } from './chunker.ts'
 import type { KnowledgeEmbedder } from './embed/embedder.ts'
 import { vectorLiteral } from './embed/fill.ts'
 import { fileFolderPaths } from './folders.ts'
+import { hasReplaced, replacementsOf } from './copies/store.ts'
 import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
 import { originFields, originsOf } from './origins.ts'
 import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
@@ -63,6 +66,8 @@ export interface KnowledgeSearchInput {
 
 export interface KnowledgeRetriever {
   search(tx: OrgTx, input: KnowledgeSearchInput): Promise<KnowledgeHit[]>
+  /** REG-2: without the files another one replaces; `leftOut`: how many of them would have been among the hits. */
+  searchCounting(tx: OrgTx, input: KnowledgeSearchInput): Promise<{ hits: KnowledgeHit[]; leftOut: number }>
 }
 
 export const DEFAULT_SEARCH_LIMIT = 8
@@ -117,26 +122,28 @@ interface AskInput {
   scopes: { org: boolean; projectId: string | null }
   prefer: readonly string[]
   languages: boolean
+  /** REG-2: only files that another one replaces (true), or only the others (false); null: all of them. */
+  replaced: boolean | null
 }
 
 /** The hits by words, those of preferred files first, then the best of each file by rank. */
-async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages }: AskInput, limit: number): Promise<HitRow[]> {
+async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, replaced }: AskInput, limit: number): Promise<HitRow[]> {
   if (!questions) return []
-  // A function (migration 0160, after SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
+  // A function (migration 0209, after LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
   // this transaction's organisation (app.org_id), and the scopes say which files.
   return tx.named('knowledge.search')<HitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score
     from knowledge_search_languages(
       ${questions.english}::tsquery, ${languages ? questions.configs : null}::text[], ${languages ? questions.queries : null}::text[]::tsquery[],
-      ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}
+      ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}, ${replaced}::boolean
     ) k`
 }
 
 /** The passages nearest to the question, by the same rights; the least similar ones are left out. */
-async function byMeaning(tx: OrgTx, model: string, vector: Float32Array, { scopes }: AskInput): Promise<HitRow[]> {
+async function byMeaning(tx: OrgTx, model: string, vector: Float32Array, { scopes, replaced }: AskInput): Promise<HitRow[]> {
   return tx.named('knowledge.search_meaning')<HitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.similarity::float8 as score
-    from knowledge_search_meaning(${model}, ${vectorLiteral(vector)}::real[], ${scopes.org}, ${scopes.projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real) k`
+    from knowledge_search_meaning(${model}, ${vectorLiteral(vector)}::real[], ${scopes.org}, ${scopes.projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real, ${replaced}::boolean) k`
 }
 
 /**
@@ -180,51 +187,82 @@ export function knowledgeRetrieverOf(deps: Pick<AppDeps, 'metrics' | 'flags' | '
 }
 
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
+  async function find(tx: OrgTx, input: KnowledgeSearchInput, counting: boolean): Promise<{ hits: KnowledgeHit[]; leftOut: number }> {
+    const nothing = { hits: [], leftOut: 0 }
+    // PostgreSQL's text takes no NUL
+    const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
+    const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
+    const maxChars = Math.max(limit, Math.trunc(input.maxChars ?? DEFAULT_SEARCH_MAX_CHARS))
+    if (!query) return nothing
+    const scopes = await knowledgeReadScopes(tx, input.viewerId, input.projectId)
+    if (!scopes.org && !scopes.projectId) return nothing
+    const prefer = (input.preferFileIds ?? []).filter((id) => UUID.test(id)).slice(0, 100)
+    const any = input.match === 'any'
+    const { meaning } = options
+    // the model reads the question while PostgreSQL looks for its words
+    const asked = meaning?.enabled(tx.orgId) && asksForMeaning(query, any ? 'any' : 'all') && (await meaning.questions.ready(tx)) ? meaning.questions.read(query) : null
+    const questions = any ? await anyWordQueries(tx, breakTags(plainWords(query) ?? query), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
+    const languages = options.languages?.(tx.orgId) ?? true
+
+    async function read(replaced: boolean | null, most: number): Promise<HitRow[]> {
+      const ask: AskInput = { scopes, prefer, languages, replaced }
+      const words = await byWords(tx, questions, ask, asked ? NEAREST : most)
+      const vector = await asked
+      if (!vector) return words
+      if (!('vector' in vector)) return words.slice(0, most).map((r) => ({ ...r, match: 'words' }))
+      return byBoth(tx, { query, any, model: meaning!.questions.model, vector: vector.vector }, words, ask, most)
+    }
+
+    const isReplaced = await hasReplaced(tx, scopes)
+    let rows = await read(isReplaced && !counting ? false : null, limit)
+    let leftOut = 0
+    let replacements = new Map<string, KnowledgeFileRef>()
+    if (isReplaced && counting) {
+      leftOut = (await replacementsOf(tx, rows.map((r) => r.fileId))).size
+      if (leftOut > 0) rows = await read(false, limit)
+    } else if (isReplaced && rows.length < limit) {
+      const older = await read(true, limit - rows.length)
+      replacements = await replacementsOf(tx, older.map((r) => r.fileId))
+      rows = [...rows, ...older]
+    }
+    const vector = await asked
+    if (vector) meaning!.results?.inc({ route: options.route ?? 'rest', result: 'vector' in vector ? 'used' : vector.without })
+
+    const each = Math.max(1, Math.floor(maxChars / limit))
+    // KB-2: where each file is filed (the names of its folders from the top)
+    const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
+    const reports = await readingReportsOf(tx, rows)
+    const origins = await originsOf(tx, rows.map((r) => r.fileId))
+    const hits = rows.map((r) => ({
+      fileId: r.fileId,
+      name: r.name,
+      version: r.version,
+      projectId: r.projectId,
+      folderPath: folders.get(r.fileId) ?? [],
+      headingPath: r.headingPath,
+      snippet: redactSecretsInText(cutSnippet(unbreakTags(r.text), each)),
+      score: Number(r.score),
+      ...(r.match ? { match: r.match } : {}),
+      ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
+      ...(replacements.has(r.fileId) ? { replacedBy: replacements.get(r.fileId)! } : {}),
+      ...originFields(origins.get(r.fileId)),
+    }))
+    return { hits, leftOut }
+  }
+
+  async function timed(tx: OrgTx, input: KnowledgeSearchInput, counting: boolean): Promise<{ hits: KnowledgeHit[]; leftOut: number }> {
+    const started = performance.now()
+    try {
+      return await find(tx, input, counting)
+    } finally {
+      options.seconds?.observe({ route: options.route ?? 'rest' }, (performance.now() - started) / 1000)
+    }
+  }
+
   return {
     async search(tx, input) {
-      const started = performance.now()
-      try {
-        // PostgreSQL's text takes no NUL
-        const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
-        const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
-        const maxChars = Math.max(limit, Math.trunc(input.maxChars ?? DEFAULT_SEARCH_MAX_CHARS))
-        if (!query) return []
-        const scopes = await knowledgeReadScopes(tx, input.viewerId, input.projectId)
-        if (!scopes.org && !scopes.projectId) return []
-        const prefer = (input.preferFileIds ?? []).filter((id) => UUID.test(id)).slice(0, 100)
-        const any = input.match === 'any'
-        const { meaning } = options
-        // the model reads the question while PostgreSQL looks for its words
-        const asked = meaning?.enabled(tx.orgId) && asksForMeaning(query, any ? 'any' : 'all') && (await meaning.questions.ready(tx)) ? meaning.questions.read(query) : null
-        const questions = any ? await anyWordQueries(tx, breakTags(plainWords(query) ?? query), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
-        const ask: AskInput = { scopes, prefer, languages: options.languages?.(tx.orgId) ?? true }
-        const words = await byWords(tx, questions, ask, asked ? NEAREST : limit)
-        const vector = await asked
-        if (vector) meaning!.results?.inc({ route: options.route ?? 'rest', result: 'vector' in vector ? 'used' : vector.without })
-        const rows: HitRow[] = !vector ? words
-          : 'vector' in vector ? await byBoth(tx, { query, any, model: meaning!.questions.model, vector: vector.vector }, words, ask, limit)
-          : words.slice(0, limit).map((r) => ({ ...r, match: 'words' }))
-        const each = Math.max(1, Math.floor(maxChars / limit))
-        // KB-2: where each file is filed (the names of its folders from the top)
-        const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
-        const reports = await readingReportsOf(tx, rows)
-        const origins = await originsOf(tx, rows.map((r) => r.fileId))
-        return rows.map((r) => ({
-          fileId: r.fileId,
-          name: r.name,
-          version: r.version,
-          projectId: r.projectId,
-          folderPath: folders.get(r.fileId) ?? [],
-          headingPath: r.headingPath,
-          snippet: redactSecretsInText(cutSnippet(unbreakTags(r.text), each)),
-          score: Number(r.score),
-          ...(r.match ? { match: r.match } : {}),
-          ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
-          ...originFields(origins.get(r.fileId)),
-        }))
-      } finally {
-        options.seconds?.observe({ route: options.route ?? 'rest' }, (performance.now() - started) / 1000)
-      }
+      return (await timed(tx, input, false)).hits
     },
+    searchCounting: (tx, input) => timed(tx, input, true),
   }
 }

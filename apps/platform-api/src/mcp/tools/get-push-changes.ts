@@ -1,30 +1,32 @@
 /**
- * `get_push_changes` (SYNC-1.1): what a push changed in a connected GitHub repository, from `before` to `after`, through
- * SPC-13's Git host client with PLT-05's `spec_link_check` installation tokens (contents and metadata read, as SPC-09's
- * link checks; the same comparison BRN-3.2 reads for moved files). GitHub's three-dot comparison gives each file's path, its earlier path after a rename, its status, its
+ * `get_push_changes` (SYNC-1.1): what a push changed in a connected GitHub or GitLab repository, from `before` to `after`,
+ * through the repository's Git host client: GitHub's with PLT-05's `spec_link_check` installation tokens (contents and
+ * metadata read, as SPC-09's link checks), GitLab's with the connection's token (RPO-2.2). It is the comparison BRN-3.2 reads
+ * for moved files: from the merge base of both commits, each file's path, its earlier path after a rename, its status, its
  * line counts and its diff:
  *
  * - diffs are given for a push of at most 200 files (`pushFilesWithDiffs`) and up to 400 KB of diff in all
- *   (`pushDiffBytes`, in the order GitHub lists the files); a larger push is listed by file only (`too_many_files`), a
- *   file past the budget has none (`size_limit`), and one GitHub shows no diff for (binary, too large) neither
+ *   (`pushDiffBytes`, in the order the host lists the files); a larger push is listed by file only (`too_many_files`), a
+ *   file past the budget has none (`size_limit`), and one the host shows no diff for (binary, too large) neither
  *   (`not_given`);
- * - GitHub lists at most 300 files: then `complete` is false;
+ * - at most 300 files are listed, which is all GitHub gives (`pushFilesListed`): then `complete` is false;
  * - credential-looking values in diffs are masked (`redactSecretsInText`) before they reach a model, as code search hits;
  * - the text answer lists every file and then gives each diff in a fence (`pushChangesText`): an agent's model reads a
  *   tool's text only, never its structured result (SYNC-1.2's browser test found the diffs missing there).
  *
  * Needs `specs:read` and a role on a live project the repository is connected to (Viewers too); otherwise the repository
  * is not found. `feature_disabled` while the organisation's `specs.repo_sync` is off (it turns off Specs' reads of
- * GitHub); `unavailable` when the GitHub App is not configured, the repository is on GitLab, the installation is
- * suspended or removed, or GitHub fails; `rate_limited` at GitHub's limit; `not_found` for a commit GitHub does not
- * have. Paths and diffs are never logged: the call's audit event holds the arguments' ids only.
+ * repositories), and for a GitLab repository while `specs.gitlab_code` is; `unavailable` when the GitHub App is not
+ * configured, the installation is suspended or removed, GitLab refuses the connection's token or it lacks a scope, or the host
+ * fails; `rate_limited` at the host's limit; `not_found` for a commit it does not have. Paths and diffs are never logged:
+ * the call's audit event holds the arguments' ids only.
  */
 import { PUSH_COMPARE_STATUSES, SPECS_MCP_LIMITS, type PUSH_FILE_STATUSES, type PUSH_PATCH_OMITTED } from '@nexgile/platform-client/mcp-tools'
 import type { RepositoryNotRead } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { GitHubError, GitHubRateLimitError, isGitHubUnavailable, type CommitChanges, type ComparedFileChanges } from '../../modules/git/github/client.ts'
-import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../../modules/git/github/tokens.ts'
-import { githubHost } from '../../specs/repo-sync/hosts.ts'
+import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
+import { hostFailureOf, type HostProvider } from '../../specs/repo-sync/host-errors.ts'
+import { repoSyncHost } from '../../specs/repo-sync/hosts.ts'
 import { connectedRepository } from '../../specs/repo-sync/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -62,7 +64,7 @@ const utf8 = new TextEncoder()
 
 /**
  * The files of a comparison as the tool answers them: diffs (credentials masked) while the push has at most
- * `filesWithDiffs` files and the answer's `diffBytes` last, in GitHub's order. Pure.
+ * `filesWithDiffs` files and the answer's `diffBytes` last, in the host's order. Pure.
  */
 export function pushFiles(files: readonly ComparedFileChanges[], limits: PushFileLimits = DEFAULT_LIMITS): { files: PushFile[]; diffBytes: number } {
   const byFileOnly = files.length > limits.filesWithDiffs
@@ -98,11 +100,14 @@ function fenceFor(text: string): string {
  * has no diff), then each diff given in a fence under its path. A model reads this and not the structured result, so
  * nothing the agent needs is only in the structured result. Pure.
  */
-export function pushChangesText(p: { fullName: string; before: string; after: string; commits: number; files: readonly PushFile[]; complete: boolean }): string {
+export function pushChangesText(p: { fullName: string; before: string; after: string; commits: number; files: readonly PushFile[]; complete: boolean; provider?: HostProvider }): string {
   const head = `${p.fullName} ${p.before.slice(0, 12)}…${p.after.slice(0, 12)}: ${p.commits} commit${p.commits === 1 ? '' : 's'}, ${p.files.length}${p.complete ? '' : '+'} file${p.files.length === 1 ? '' : 's'} changed.`
   if (p.files.length === 0) return `${head}\nNo file changed.`
-  const lines = p.files.map((f) => `- ${f.status} ${f.previousPath ? `${f.previousPath} → ` : ''}${f.path} (+${f.additions} −${f.deletions})${f.patchOmitted ? ` [no diff: ${f.patchOmitted.replaceAll('_', ' ')}]` : ''}`)
-  const partial = p.complete ? '' : '\n\n_GitHub lists at most 300 files: this push changed more, which are not listed._'
+  const gitlab = p.provider === 'gitlab'
+  // GitLab counts no lines, the diff does: a file without one has none to give, and "+0 −0" would read as nothing changed
+  const counts = (f: PushFile) => (gitlab && f.patchOmitted === 'not_given' && f.additions === 0 && f.deletions === 0 ? '' : ` (+${f.additions} −${f.deletions})`)
+  const lines = p.files.map((f) => `- ${f.status} ${f.previousPath ? `${f.previousPath} → ` : ''}${f.path}${counts(f)}${f.patchOmitted ? ` [no diff: ${f.patchOmitted.replaceAll('_', ' ')}]` : ''}`)
+  const partial = p.complete ? '' : `\n\n_${gitlab ? 'This list has' : 'GitHub lists'} at most ${SPECS_MCP_LIMITS.pushFilesListed} files: this push changed more, which are not listed._`
   const withDiffs = p.files.filter((f) => f.patch !== null)
   const diffs = withDiffs.length === 0
     ? ''
@@ -115,25 +120,40 @@ export function pushChangesText(p: { fullName: string; before: string; after: st
   return `${head}\n${lines.join('\n')}${partial}${diffs}`
 }
 
-/** `feature_disabled` while Specs' reads of GitHub are off for the organisation (OPS-16's `specs.repo_sync`). */
-function requireRepoSync(deps: McpToolDeps, ctx: McpToolContext, org: Pick<McpOrganisation, 'id'>): void {
-  if (!deps.app.flags.isEnabled('specs.repo_sync', { orgId: org.id, userId: ctx.principal.userId })) {
-    throw new McpToolFailure('feature_disabled', "Reading repositories is turned off for now in this organisation.", { flag: 'specs.repo_sync' })
+const HOST_NAMES: Record<HostProvider, string> = { github: 'GitHub', gitlab: 'GitLab' }
+
+/** `feature_disabled` while Specs' reads of repositories (OPS-16's `specs.repo_sync`), or of GitLab's (RPO-2.1), are off for the organisation. */
+function requireReads(deps: McpToolDeps, ctx: McpToolContext, org: Pick<McpOrganisation, 'id'>, provider: string): void {
+  const off = (flag: 'specs.repo_sync' | 'specs.gitlab_code') => !deps.app.flags.isEnabled(flag, { orgId: org.id, userId: ctx.principal.userId })
+  if (off('specs.repo_sync')) throw new McpToolFailure('feature_disabled', 'Reading repositories is turned off for now in this organisation.', { flag: 'specs.repo_sync' })
+  if (provider === 'gitlab' && off('specs.gitlab_code')) {
+    throw new McpToolFailure('feature_disabled', 'Reading the files of GitLab repositories is turned off for now in this organisation.', { flag: 'specs.gitlab_code' })
   }
 }
 
-/** A failure of GitHub or of the installation as a tool error (never GitHub's own message, which may name paths). */
-function githubFailure(err: unknown): McpToolFailure | null {
-  if (err instanceof GitHubRateLimitError) return new McpToolFailure('rate_limited', "GitHub's rate limit for this repository is reached: try again later.")
-  if (err instanceof GitHubInstallationUnavailableError) {
-    return new McpToolFailure('unavailable', `The GitHub App's installation for this repository is ${err.reason === 'suspended' ? 'suspended' : 'removed'}: an organisation admin fixes it in the web app.`, {
-      reason: `installation_${err.reason}`,
-    })
+/** A failure of the host or of its credential as a tool error (never the host's own message, which may name paths). */
+function hostFailure(err: unknown): McpToolFailure | null {
+  const f = hostFailureOf(err)
+  if (!f) return null
+  const host = HOST_NAMES[f.provider]
+  const reason = (what: string) => ({ reason: `${f.provider}_${what}` })
+  switch (f.kind) {
+    case 'rate_limited':
+      return new McpToolFailure('rate_limited', `${host}'s rate limit for this repository is reached: try again later.`)
+    case 'suspended':
+    case 'removed':
+      return new McpToolFailure('unavailable', `The GitHub App's installation for this repository is ${f.kind}: an organisation admin fixes it in the web app.`, { reason: `installation_${f.kind}` })
+    case 'access':
+      return new McpToolFailure('unavailable', `${host} refuses the token of this repository's connection: an organisation admin replaces it in the web app.`, reason('refused'))
+    case 'scope':
+      return new McpToolFailure('unavailable', `The token of this repository's connection lacks the scope ${f.scope}: an organisation admin replaces it in the web app.`, reason('missing_scope'))
+    case 'unavailable':
+      if (f.status === null) return new McpToolFailure('unavailable', `${host} refused access to this repository for now.`, reason('refused'))
+      if (f.retry) return new McpToolFailure('unavailable', `${host} did not answer: try again in a moment.`, reason('unavailable'))
+      return new McpToolFailure('unavailable', `${host} could not compare these commits.`, { ...reason('error'), status: f.status })
+    case 'gone':
+      return new McpToolFailure('unavailable', `${host} could not compare these commits.`, { ...reason('error'), status: f.status })
   }
-  if (err instanceof GitHubTokenRefusedError) return new McpToolFailure('unavailable', 'GitHub refused access to this repository for now.', { reason: 'github_refused' })
-  if (isGitHubUnavailable(err)) return new McpToolFailure('unavailable', 'GitHub did not answer: try again in a moment.', { reason: 'github_unavailable' })
-  if (err instanceof GitHubError) return new McpToolFailure('unavailable', 'GitHub could not compare these commits.', { reason: 'github_error', status: err.status })
-  return null
 }
 
 /** BRN-4: why a repository is not read for the caller, in a refusal. */
@@ -154,9 +174,12 @@ export const getPushChangesTool = defineSpecsTool('get_push_changes', async (dep
     return repo ? { ...repo, connected: await connectedRepository(tx, repo.projectId, repo.connectionId) } : null
   })
   const repo = found.hit
-  requireRepoSync(deps, ctx, found.org)
-  if (repo.provider !== 'github') throw new McpToolFailure('unavailable', 'The changes of a push are read from GitHub repositories only.', { reason: 'not_github' })
-  if (repo.removed) throw new McpToolFailure('repository_not_connected', `${repo.fullName} was removed from the organisation's GitHub App installation: a project admin connects it again in the web app.`)
+  requireReads(deps, ctx, found.org, repo.provider)
+  const host = HOST_NAMES[repo.provider as HostProvider] as string | undefined
+  if (!host) throw new McpToolFailure('unavailable', 'The changes of a push are read from GitHub and GitLab repositories only.', { reason: 'no_comparison' })
+  if (repo.removed) {
+    throw new McpToolFailure('repository_not_connected', `${repo.fullName} was removed from the organisation's ${repo.provider === 'gitlab' ? 'GitLab connection' : 'GitHub App installation'}: a project admin connects it again in the web app.`)
+  }
   // BRN-4: with the organisation's setting on, only a repository the caller can open on GitHub is read
   const notRead = await repositoryNotRead({ db: deps.app.db, git: deps.app.git }, { orgId: found.org.id, userId: ctx.principal.userId, repositoryId: repo.id })
   if (notRead) {
@@ -165,21 +188,20 @@ export const getPushChangesTool = defineSpecsTool('get_push_changes', async (dep
   const ref = { orgId: found.org.id, repositoryId: repo.connectionId, owner: repo.connected.owner, name: repo.connected.name }
   let comparison: CommitChanges | null
   try {
-    const host = githubHost(deps.app, 'spec_link_check')(found.org.id, repo.connected)
-    if (!host.compareCommits) throw new McpToolFailure('unavailable', 'The changes of a push are read from GitHub repositories only.', { reason: 'not_github' })
-    comparison = await host.compareCommits(ref, before, after)
+    comparison = (await repoSyncHost(deps.app, 'spec_link_check')(found.org.id, repo.connected).compareCommits?.(ref, before, after)) ?? null
   } catch (err) {
-    const failure = githubFailure(err)
+    const failure = hostFailure(err)
     if (failure) throw failure
     throw err
   }
-  if (!comparison) throw new McpToolFailure('not_found', `GitHub has no commit ${before.slice(0, 12)} or ${after.slice(0, 12)} in ${repo.fullName}.`)
+  if (!comparison) throw new McpToolFailure('not_found', `${host} has no commit ${before.slice(0, 12)} or ${after.slice(0, 12)} in ${repo.fullName}.`)
   const status = (PUSH_COMPARE_STATUSES as readonly string[]).includes(comparison.status) ? (comparison.status as (typeof PUSH_COMPARE_STATUSES)[number]) : null
-  if (!status) throw new McpToolFailure('unavailable', 'GitHub could not compare these commits.', { reason: 'github_error' })
+  if (!status) throw new McpToolFailure('unavailable', `${host} could not compare these commits.`, { reason: `${repo.provider}_error` })
   // the call acted on the project it found the repository through (its audit event)
   ctx.scope.projectId = repo.projectId
-  const shaped = pushFiles(comparison.files)
-  const complete = !comparison.truncated
+  // GitLab compares thousands of files; the answer lists as many as GitHub's comparison has at most
+  const shaped = pushFiles(comparison.files.slice(0, SPECS_MCP_LIMITS.pushFilesListed))
+  const complete = !comparison.truncated && shaped.files.length === comparison.files.length
   const result = {
     repository: { id: repo.id, fullName: repo.fullName },
     before,
@@ -190,6 +212,6 @@ export const getPushChangesTool = defineSpecsTool('get_push_changes', async (dep
     complete,
     diffBytes: shaped.diffBytes,
   }
-  const text = pushChangesText({ fullName: repo.fullName, before, after, commits: comparison.totalCommits, files: shaped.files, complete })
+  const text = pushChangesText({ fullName: repo.fullName, before, after, commits: comparison.totalCommits, files: shaped.files, complete, provider: repo.provider as HostProvider })
   return { result, text }
 })

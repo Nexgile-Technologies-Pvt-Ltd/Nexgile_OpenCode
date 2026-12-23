@@ -4,13 +4,16 @@
  * GET    /api/v1/orgs/:orgId/documents/:documentId/sources             specs.sources.list      specs.document.read
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources             specs.sources.create    specs.document.edit, or specs.document.suggest for one of the person's own pending suggestion (201; Idempotency-Key)
  * DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId   specs.sources.remove    the same
+ * POST   /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm   specs.sources.confirm   specs.document.edit, or who could edit the document were it not approved
+ * GET    /api/v1/orgs/:orgId/documents/:documentId/code-files          specs.sources.codeFiles specs.document.read, with a role on the project
  * GET    /api/v1/orgs/:orgId/document-versions/:versionId/sources      specs.sources.version   specs.document.read
  *
  * A source belongs to a place of a document (`anchor`): a criterion or a requirement by its ID, another heading by its
  * slug after `#`. It follows the place when the text is renumbered, moved or reworded, and never changes the text.
  *
  * RUL-1: a source of the kind `code` names lines of a file of a connected repository at a commit; the server reads the
- * file and compares. While the host does not answer it is kept `unchecked` and compared later.
+ * file and compares. While the host does not answer it is kept `unchecked` and compared later. A push that changes the
+ * lines makes it `changed`, with what stands there now beside them (`now`), until a person says that it is still right.
  *
  * What a source says is shown only to people who may open what it names, checked at each read: anyone else gets its
  * place, kind and date (`readable: false`), never a name, a quote or an address.
@@ -18,10 +21,17 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
-/** What a source can be: a knowledge file, a web page, a file attached to a chat, a work item, a comment, what a person said, or lines of code. */
-export const REQUIREMENT_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code'] as const
+/** What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a comment, what a person said, or lines of code. */
+export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code'] as const
+export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
+/**
+ * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
+ * once it is, a `statement` with the decision takes its place. Both name the point: `refId`, and its key in `name`.
+ */
+export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point'] as const
 export type RequirementSourceKind = (typeof REQUIREMENT_SOURCE_KINDS)[number]
 
 /** How a source came to be: named by the person or agent, found in the note of an old suggestion, or imported with the spec. */
@@ -62,6 +72,10 @@ export const REQUIREMENT_SOURCE_LIMITS = {
   codeRepositoryChars: 512,
   codeRoutineChars: 200,
   codePartChars: 80,
+  /** Files without evidence that are named for one repository. */
+  filesNamed: 100,
+  /** Reads of a document's files a minute per person (each may ask the host for the head of the default branch). */
+  filesPerMinute: 30,
 } as const
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -136,8 +150,8 @@ export const CommitSha = z
   .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be a whole commit id (40 characters)')
 const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
 
-/** What a new source names. The server checks that the person may open it, and that the words are in it. */
-export const RequirementSourceTarget = z.discriminatedUnion('kind', [
+/** What a new source names, all but lines of code: also what a side of an open point can name (REG-1). */
+export const WordsTarget = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('knowledge'),
     fileId: Id,
@@ -152,6 +166,10 @@ export const RequirementSourceTarget = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('work_item'), workItemId: Id }),
   z.strictObject({ kind: z.literal('comment'), commentId: Id }),
   z.strictObject({ kind: z.literal('statement'), statement: z.string().trim().min(3).max(L.quoteChars) }),
+])
+/** What a new source names. The server checks that the person may open it, and that the words are in it. */
+export const RequirementSourceTarget = z.discriminatedUnion('kind', [
+  ...WordsTarget.options,
   z.strictObject({
     kind: z.literal('code'),
     /** `owner/name` of a connected repository; without it the project's first one. */
@@ -195,8 +213,23 @@ export const RequirementSourceCode = z.strictObject({
   text: z.string().max(L.codeChars + 1000).nullable(),
   state: z.enum(CODE_SOURCE_STATES),
   checkedAt: Timestamp.nullable(),
-  /** The lines on the repository's host, at the commit. */
+  /** The lines on the repository's host, at the commit; null as well when the commit is gone. */
   url: z.string().max(4096).nullable(),
+  /** When a push changed the lines last, or took them away; null while they are as they were read. */
+  changedAt: Timestamp.nullable(),
+  /** A forced push took the commit out of the default branch: `text` is what is left of it. */
+  commitGone: z.boolean(),
+  /** Of a `changed` one: what stands in the place of the lines now. */
+  now: z
+    .strictObject({
+      path: z.string().max(L.codePathChars),
+      lineFrom: z.number().int().min(1),
+      lineTo: z.number().int().min(1),
+      commit: z.string().max(64),
+      text: z.string().max(L.codeChars + 1000),
+      url: z.string().max(4096).nullable(),
+    })
+    .nullable(),
 })
 export type RequirementSourceCode = z.infer<typeof RequirementSourceCode>
 
@@ -261,6 +294,32 @@ export type RequirementSourceList = z.infer<typeof RequirementSourceList>
 export const VersionRequirementSources = z.strictObject({ items: z.array(RequirementSource).max(L.perDocument) })
 export type VersionRequirementSources = z.infer<typeof VersionRequirementSources>
 
+/** RUL-1.2: "still right": the lines that stand there now take the place of the old ones. */
+export const ConfirmRequirementSourceBody = z.strictObject({
+  /** The change the person looked at (`code.changedAt`): when a push changed the lines again since, it is refused. */
+  changedAt: Timestamp,
+})
+export type ConfirmRequirementSourceBody = z.infer<typeof ConfirmRequirementSourceBody>
+
+/**
+ * RUL-1: how many of the files that a document's code links cover hold evidence of its rules, in each repository it
+ * links (information only). `files` and `withEvidence` are null when the repository could not be read (`error`).
+ */
+export const DocumentCodeFiles = z.strictObject({
+  repositories: z.array(
+    z.strictObject({
+      repositoryId: Id,
+      fullName: z.string().max(512),
+      files: z.number().int().min(0).nullable(),
+      withEvidence: z.number().int().min(0).nullable(),
+      /** The first of the files without evidence, by path. */
+      without: z.array(z.string().max(4096)).max(L.filesNamed),
+      error: CodeCoverageErrorSchema.nullable(),
+    }),
+  ),
+})
+export type DocumentCodeFiles = z.infer<typeof DocumentCodeFiles>
+
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 
 export const SPECS_SOURCES_ROUTES = {
@@ -293,6 +352,26 @@ export const SPECS_SOURCES_ROUTES = {
     params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.sources.confirm': defineRoute({
+    id: 'specs.sources.confirm',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm',
+    params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
+    body: ConfirmRequirementSourceBody,
+    response: RequirementSource,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** RUL-1: the files of the document's code links, and how many of them hold evidence. */
+  'specs.sources.codeFiles': defineRoute({
+    id: 'specs.sources.codeFiles',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/code-files',
+    params: DocumentParams,
+    response: DocumentCodeFiles,
     auth: 'session',
     scope: 'org',
   }),

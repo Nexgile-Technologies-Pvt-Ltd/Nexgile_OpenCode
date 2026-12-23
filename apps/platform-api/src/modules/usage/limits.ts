@@ -18,6 +18,7 @@ const Count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable()
 /** Every limit key, with the schema of its value. An unknown key is refused everywhere (plans files, overrides). */
 export const LIMIT_SCHEMAS = {
   'members.max': Count,
+  'guests.max': Count,
   'workspaces.max': Count,
   'runners.running.max': Count,
   'runner.seconds.monthly': Count,
@@ -131,6 +132,7 @@ export interface DeploymentDefaults {
 
 const EMPTY: Limits = {
   'members.max': null,
+  'guests.max': null,
   'workspaces.max': null,
   'runners.running.max': null,
   'runner.seconds.monthly': null,

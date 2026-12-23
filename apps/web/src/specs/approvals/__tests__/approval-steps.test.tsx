@@ -199,6 +199,13 @@ describe('the fields of a policy', () => {
     expect((html.match(/data-policy-person=/g) ?? []).length).toBe(2)
   })
 
+  test('a guest who may approve is named with their mail domain and the files they were invited for (SGN-2)', () => {
+    const guest: PolicyCandidate = { userId: SUE, displayName: 'Sue Client', role: 'guest', guest: { domain: 'client.test', phases: ['requirements', 'tasks'] } }
+    const text = textOf(fields(DEFAULT_APPROVAL_POLICY, { short: [], candidates: [...people, guest] }))
+    expect(text).toContain('Sue Client · Guest, client.test, for requirements.md, tasks.md')
+    expect(text).toContain('Lena Legal · Editor')
+  })
+
   test('steps: every control has a name that says its step; the ends cannot be passed; the settings for all steps are there', () => {
     const html = fields(POLICY)
     expect([...html.matchAll(/data-policy-step="(\w+)" data-step-turn="(\d)"/g)].map((m) => `${m[2]} ${m[1]}`)).toEqual(['1 legal', '2 security', '3 business'])

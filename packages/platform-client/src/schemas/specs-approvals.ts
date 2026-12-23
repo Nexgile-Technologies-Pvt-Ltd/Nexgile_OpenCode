@@ -211,6 +211,8 @@ export const SpecPhaseApproval = z.strictObject({
   step: z.strictObject({ id: ApprovalStepId, name: z.string().max(APPROVAL_LIMITS.stepNameChars) }).optional(),
   /** SGN-1: true while the text differs from the one approved (`versionId`): it was given for an earlier text. */
   outdated: z.literal(true).optional(),
+  /** SGN-2: a guest gave it, with the mail domain of their account then; `displayName` is the name they signed with. */
+  guest: z.strictObject({ domain: z.string().max(255) }).optional(),
 })
 export type SpecPhaseApproval = z.infer<typeof SpecPhaseApproval>
 
@@ -392,9 +394,21 @@ export const ApprovalPolicyResult = ApprovalPolicy.extend({
 })
 export type ApprovalPolicyResult = z.infer<typeof ApprovalPolicyResult>
 
-/** SGN-1: the people a policy can name and count: everyone with at least the editor role on the project, by name. */
+/**
+ * SGN-1: the people a policy can name and count, by name: everyone with at least the editor role on the project, and
+ * (SGN-2) the guests invited to approve a document of this spec, with the phases they may approve.
+ */
 export const ApprovalCandidates = z.strictObject({
-  items: z.array(z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: z.enum(APPROVER_ROLES) })).max(500),
+  items: z
+    .array(
+      z.strictObject({
+        userId: Id,
+        displayName: z.string().max(200).nullable(),
+        role: z.enum([...APPROVER_ROLES, 'guest']),
+        guest: z.strictObject({ domain: z.string().max(255), phases: z.array(SpecPhaseSchema).max(4) }).optional(),
+      }),
+    )
+    .max(500),
   /** More people than `items` holds. */
   more: z.boolean(),
 })

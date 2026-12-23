@@ -113,7 +113,7 @@ import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUS
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
-import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef, type WorkItemStatus } from './specs-work-items.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
@@ -161,6 +161,8 @@ export const AGENT_CHAT_LIMITS = {
   workItemAcceptanceLines: 10,
   workItemAcceptanceLineChars: 300,
   workItemOutOfScopeChars: 1000,
+  /** JSY-1.2: characters of why a proposed work item starts as Blocked. */
+  workItemBlockedReasonChars: 300,
   /** EDT-1: documents one chat's changes list (the first changed first), and one decision goes through. */
   changedDocuments: 200,
   /** AGT-2: characters of the Markdown a new document is proposed with. */
@@ -343,6 +345,9 @@ export const AgentChatChange = z.strictObject({
 })
 export type AgentChatChange = z.infer<typeof AgentChatChange>
 
+/** JSY-1.2: the states a proposed item may start in. Done and Canceled are none: such work gets no item. */
+export const PROPOSED_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review'] as const satisfies readonly WorkItemStatus[]
+
 export const AgentChatProposedItem = z.strictObject({
   title: z.string().min(1).max(WORK_ITEM_LIMITS.titleChars),
   purpose: z.string().max(AGENT_CHAT_LIMITS.workItemPurposeChars).optional(),
@@ -350,6 +355,10 @@ export const AgentChatProposedItem = z.strictObject({
   acceptance: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
   outOfScope: z.string().max(AGENT_CHAT_LIMITS.workItemOutOfScopeChars).optional(),
   type: z.enum(WORK_ITEM_TYPES).optional(),
+  /** JSY-1.2: the state it starts in, for work that is under way already (a ticket of another tool); absent: the project's own first one. */
+  status: z.enum(PROPOSED_ITEM_STATUSES).optional(),
+  /** Why, when `status` is `blocked`. */
+  blockedReason: z.string().min(1).max(AGENT_CHAT_LIMITS.workItemBlockedReasonChars).optional(),
   /** GRN-1.3: the project member the person chose to take it (their name as it was when proposed). */
   assignee: z.strictObject({ id: Id, name: z.string().max(200) }).optional(),
   /** BRN-6: the ticket it comes from (an imported Jira issue), stored as WI-7 stores a web address; Create links it to the item. */

@@ -2,7 +2,8 @@
 
 "Where in the code does this rule come from?" A rule of a feature document can have an **id**, and rest on **lines of
 code**: the file, the lines and the commit, with the lines themselves beside it (RUL-1). The server has read the file
-and compared the lines before it keeps them, so evidence that was made up never gets in.
+and compared the lines before it keeps them, so evidence that was made up never gets in. After each push the evidence
+follows its lines, and a rule whose code was changed is named to the people who look after it.
 
 ## Ids of rules
 
@@ -70,6 +71,8 @@ evidence says so and stays, so that a person sees what was claimed.
   [`suggest_spec_change`](mcp.md#suggest_spec_change) and [`propose_document`](mcp.md#propose_document), up to 200
   pieces a call, each for the rule's id. One that is wrong refuses the whole call and is named with the reason and the
   right lines, so that the agent corrects it. The answer also counts the rules that have none.
+  [Reverse engineering](reverse-engineering.md) names the lines of every rule it writes, and lists in its answer those
+  that no lines say.
 - **A person** who may edit the document, through the sources API (`target.kind` `code`).
 
 ### What is seen
@@ -77,6 +80,65 @@ evidence says so and stays, so that a person sees what was claimed.
 The **Sources** tab shows each piece with its file, lines, repository, routine and commit, and the code; the file's name
 opens it on the host at that commit. Lines of code are shown only to people with a role in the document's project,
 checked at each read: a person the document is shared with sees that there is a source, and nothing of the code.
+
+## After a push
+
+Each push to the default branch of a connected repository, on GitHub and on GitLab, is compared with the evidence of
+the project's documents (job `specs.evidence.push`, one per project and commit). Only evidence in files the push
+changed is looked at; a push that touches none of them reads no file. In a GitLab repository
+without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hosts.md#pushes)).
+
+| Where the lines are now | What becomes of the evidence |
+| --- | --- |
+| Where they were, or further up or down in the file | It gets the new line numbers and the new commit. Nobody is told anything |
+| In another file: the file was renamed, or split and the push put the lines into another one | The same, at the new place |
+| Other lines stand in their place | **Changed**: the old lines stay, and the new ones are kept beside them, at most 20 |
+| Nothing stands in their place, or the file is gone | **Gone**: the old lines stay |
+
+- Spaces, tabs and line breaks never count, so a reformatted file changes nothing. Lines that could stand anywhere
+  (`return false`) are not looked for in another place.
+- The changed lines of a file that was split into two are found where they went, piece by piece; what is found nowhere
+  is marked.
+- Evidence that is changed or gone is followed further: when a later push brings the old lines back, it is right again.
+- **A forced push** that takes the commit of the evidence out of the branch: the stored lines stay, and the Sources tab
+  says that the commit is gone. Evidence whose lines still stand in the branch gets the branch's newest commit.
+- Evidence an agent read on a branch that is not merged yet is taken over once its lines arrive on the default branch.
+- When the host does not answer, the job tries again for about four hours; the next push catches up with what was
+  missed.
+
+### Sources to check
+
+A mark in the text whose code was changed or taken away has an exclamation mark, and says "1 to check" to a screen
+reader. The **Sources** tab counts them, and **Show only these** leaves out the others. Each shows the lines **As it was
+named** and **As it is now** beside each other (one above the other where there is little room), with the lines that
+differ marked by `-` and `+` and by colour, and a link to each of the two on the host.
+
+**Still right** says that the rule holds with the new lines: they become the evidence, and the mark goes away in every
+open page. Everyone who may edit the document has the button; on an approved document, those who decide its suggestions. When a
+push changed the lines again after the page was loaded, nothing is confirmed and the page shows the newest lines. When
+the rule is no longer right, change its text, or remove the source and add the right one.
+
+The agent of **Detect code drift** ([drift-checks.md](drift-checks.md#drift-on-push)) is given the rules whose code a
+push touched by their ids, so it compares those first, and a feature whose evidence is in a changed file is checked also
+when no link of the document covers the file ([mcp.md](mcp.md#list_linked_documents)).
+
+### Files with evidence
+
+Under the list, the Sources tab of a feature says how many of the files its links cover hold evidence, "7 of 8 linked
+files hold code that a rule rests on", and names those without. It is for information only: a file without evidence may
+hold a rule that nobody has written down. Pictures, lock files and the project's own documents are
+left out, as in the [code coverage](design-documents.md).
+
+## API
+
+| Route | |
+| --- | --- |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids` | **Number the rules**: a suggestion with the ids |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**: `{ changedAt }`, the `code.changedAt` of the lines the person saw. 409 `conflict` with `details.reason` `changed_again` when a push changed them since, `no_lines` when there are none to take over |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/code-files` | the linked files with and without evidence, by repository; at most 100 names each |
+
+The sources themselves are read and written with the routes of [sources.md](sources.md#api): `code` of a source has its
+`state` (`checked`, `unchecked`, `wrong`, `changed`, `gone`), `changedAt`, `commitGone`, and `now` with the new lines.
 
 ## In a repository
 
@@ -88,4 +150,5 @@ is not checked yet, and compared soon after.
 
 The limits are in [limits.md](../cloud/limits.md). The kill switch is `specs.rule_evidence`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrule_evidence)): ids and evidence that are there stay and are
-shown; nothing new is numbered, taken or checked.
+shown; nothing new is numbered, taken or checked, and pushes are not followed. When it is turned on again, the next
+push catches up.

@@ -36,6 +36,8 @@
  *
  * BRN-6 adds each item's `link`, the ticket outside Nexgile it comes from (an imported Jira issue): stored normalised as
  * WI-7 stores a web address, and linked to the item as one when the person presses Create.
+ * JSY-1.2 adds `status` (work that is under way already keeps its state), and refuses an item for a ticket of a copied Jira
+ * project that a work item links already.
  *
  * WI-2 adds `propose_work_item_changes`: a phase or a cancel (a merge, with `duplicateOf`) for several items of the
  * project, each at the version it has now, for the planning skills (work-items/planning.ts). A phase earlier than the
@@ -90,6 +92,7 @@ import { getSpecBySlug } from '../../specs/reads.ts'
 import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
+import { ticketsAt, type LinkedTicket } from '../../trackers/groups.ts'
 import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/work-items/planning.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
@@ -359,6 +362,20 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
 /** WI-1: what a call with `source` says while `specs.agent_extract_work_items` is off. */
 export const EXTRACT_OFF = 'Extracting work items from a document is turned off for now in this organisation: list the items in your answer instead.'
 
+/** JSY-1.2: what is wrong with proposed items whose ticket has a work item, or another item of the proposal; null: nothing. */
+export function ticketTwice(items: ReadonlyArray<{ link?: { url: string } | undefined }>, tickets: ReadonlyMap<string, LinkedTicket>): string | null {
+  const there: string[] = []
+  const first = new Map<string, number>()
+  for (const [n, item] of items.entries()) {
+    const ticket = item.link && tickets.get(item.link.url)
+    if (!ticket) continue
+    if (ticket.workItem) there.push(`items[${n}] (${ticket.workItem})`)
+    else if (first.has(ticket.id)) return `items[${n}].link: items[${first.get(ticket.id)}] is for the same ticket. Propose one work item for each ticket.`
+    else first.set(ticket.id, n)
+  }
+  return there.length > 0 ? `${there.join(', ')}: a work item links this ticket already. Leave ${there.length === 1 ? 'it' : 'them'} out and propose the rest.` : null
+}
+
 export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_work_items')
   // WI-1's kill switch stops extraction (items with a source) only: items proposed without one still go
@@ -390,11 +407,20 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
         ...(acceptance.length > 0 ? { acceptance } : {}),
         ...(i.outOfScope?.trim() ? { outOfScope: i.outOfScope.trim() } : {}),
         ...(i.type ? { type: i.type } : {}),
+        // JSY-1.2: work that is under way already keeps its state
+        ...(i.status ? { status: i.status } : {}),
+        ...(i.status === 'blocked' && i.blockedReason ? { blockedReason: i.blockedReason } : {}),
         ...(i.assignee !== undefined ? { assignee: assignees.get(i.assignee.toLowerCase())! } : {}),
         // BRN-6: the ticket it comes from, stored as WI-7 stores a web address (the schema refused any other)
         ...(i.link !== undefined ? { link: { url: normalizeExternalUrl(i.link.url)!, ...(i.link.title ? { title: i.link.title } : {}) } } : {}),
       }
     })
+    const unexplained = items.findIndex((item) => item.status === 'blocked' && item.blockedReason === undefined)
+    if (unexplained >= 0) throw new McpToolFailure('invalid_input', `items[${unexplained}].blockedReason: say what it waits for, or propose it with another status.`)
+    // JSY-1.2: a ticket copied from Jira gets one work item, however often it is imported
+    const tickets = await ticketsAt(tx, place.projectId, items.flatMap((item) => (item.link ? [item.link.url] : [])))
+    const twice = ticketTwice(items, tickets)
+    if (twice) throw new McpToolFailure('invalid_input', twice)
     // WI-1: no two items of one proposal with one title
     const seen = new Map<string, number>()
     for (const [n, item] of items.entries()) {

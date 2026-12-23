@@ -1,6 +1,7 @@
 /**
  * Connections (SRC-2, #896): `/o/<slug>/settings/connections`, for Owners and Admins (`knowledge.connect`): the
- * SharePoint and Confluence connections that knowledge is read through.
+ * SharePoint and Confluence connections that knowledge is read through, and the Jira ones that tickets are read through
+ * (JSY-1.1).
  *
  * - A card for each: its state, the places with what the last check could read, what is missing by name, what is more
  *   than reading by name, the credential's kind and end (never the credential), and how many files came through it.
@@ -12,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Plus } from 'lucide-react'
 import type { KnowledgeConnection } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -23,7 +25,7 @@ import { SettingsLoading } from '../components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { usePagedList } from '../components/use-paged-list'
 import { reportSettingsProblem } from '../settings-crash'
-import { connectionProblem, type ConnectionProblem } from './connection-model'
+import { connectionProblem, FAMILY_KEYS, familyOf, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
 import { ConnectionCard, type CardAction } from './ConnectionParts'
 
@@ -178,7 +180,7 @@ export default function ConnectionsPage() {
             close()
             list.update(items => items.filter(c => c.id !== connection.id))
             setRemovals(n => n + 1)
-            setNotice(t(connection.fileCount === 0 ? 'web.settings.connections.removed' : copies === 'keep' ? 'web.settings.connections.removedKept' : 'web.settings.connections.removedDeleted', { name: connection.name, count: connection.fileCount }))
+            setNotice(t(connection.fileCount === 0 ? 'web.settings.connections.removed' : FAMILY_KEYS[familyOf(connection.kind)][copies === 'keep' ? 'removedKept' : 'removedDeleted'], { name: connection.name, count: connection.fileCount, number: formatNumber(connection.fileCount) }))
           }}
         />
       )}

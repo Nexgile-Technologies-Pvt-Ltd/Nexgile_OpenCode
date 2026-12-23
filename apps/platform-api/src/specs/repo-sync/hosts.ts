@@ -4,10 +4,12 @@
  */
 import type { AppDeps } from '../../http/deps.ts'
 import { rulesOf } from '../../modules/git/connections.ts'
+import type { PushLookDeps } from '../../modules/git/gitlab-push-look.ts'
 import type { PermissionSetName } from '../../modules/git/github/permission-sets.ts'
 import { credentialOf, tokenOf } from '../../modules/git/token-store.ts'
 import { GitHubHostClient, type GitHostClient, type TokenSource } from './git-host.ts'
 import { GitLabAccessError, GitLabHostClient } from './gitlab-host-client.ts'
+import { hostFailureOf } from './host-errors.ts'
 import type { ConnectedRepository } from './store.ts'
 
 /** GitHub through PLT-05's installation tokens of `permissionSet`, narrowed to the repository, asked per call site and never stored. */
@@ -59,4 +61,27 @@ export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (
   const github = githubHost(deps, permissionSet)
   const gitlab = gitlabHost(deps)
   return (orgId, repo) => (repo.provider === 'gitlab' ? gitlab(orgId, repo) : github(orgId, repo))
+}
+
+/** RPO-2.2: what the look for pushes to GitLab repositories without a webhook needs (modules/git/gitlab-push-look.ts). */
+export function gitlabPushLookDeps(deps: AppDeps): PushLookDeps {
+  const host = gitlabHost(deps)
+  return {
+    bus: deps.git.bus,
+    enabled: (orgId) => deps.flags.isEnabled('specs.gitlab_pushes', { orgId }),
+    headOf: async (orgId, repo, branch) => {
+      // the client knows its project by the repository's id; GitLab's calls need no owner and name
+      const ref = { orgId, repositoryId: repo.id, owner: '', name: '' }
+      return (await host(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).getBranchHead(ref, branch))?.commitSha ?? null
+    },
+    failureOf: (err) => {
+      const f = hostFailureOf(err)
+      if (!f) return null
+      if (f.kind === 'rate_limited') return 'limited'
+      if (f.kind === 'access') return 'refused'
+      // a 403 for one project (its repository is turned off there) says nothing about the others
+      return f.kind === 'unavailable' && f.retry ? 'not_now' : 'gone'
+    },
+    registry: deps.metrics.registry,
+  }
 }

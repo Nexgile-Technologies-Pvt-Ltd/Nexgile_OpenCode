@@ -53,11 +53,20 @@ export function CompareView({ client, orgId, documentId, from, to, initialMode }
   return <CompareBody compare={state.compare} onBack={back} initialMode={initialMode} />
 }
 
+export interface CompareBodyProps {
+  /** Without `from` and `to` when the two texts are no versions of a document: `names` says what they are then. */
+  compare: Pick<VersionCompare, 'hunks' | 'stats'> & Partial<Pick<VersionCompare, 'from' | 'to'>>
+  onBack(): void
+  initialMode?: CompareMode
+  names?: { from: string; to: string }
+  backLabel?: string
+}
+
 /**
  * The compare itself (separate so the view tests render it with `react-dom/server`). `names` and `backLabel` say what
  * the two sides are and where Back goes when they are not versions of the open document (a release's, SCP-4).
  */
-export function CompareBody({ compare, onBack, initialMode = 'rendered', names, backLabel }: { compare: VersionCompare; onBack(): void; initialMode?: CompareMode; names?: { from: string; to: string }; backLabel?: string }) {
+export function CompareBody({ compare, onBack, initialMode = 'rendered', names, backLabel }: CompareBodyProps) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
   const [mode, setMode] = useState<CompareMode>(initialMode)
@@ -66,8 +75,8 @@ export function CompareBody({ compare, onBack, initialMode = 'rendered', names, 
   const stats = statsLine(compare)
   const count = compare.hunks.length
 
-  const sideName = (side: VersionCompare['from']) =>
-    side.versionId === null ? t('specs.versions.compare.current') : (side.name ?? t('specs.versions.untitled', { kind: t(KIND_KEYS[side.kind ?? 'auto']), time: side.createdAt ? dateTime(side.createdAt) : '' }))
+  const sideName = (side: VersionCompare['from'] | undefined) =>
+    !side || side.versionId === null ? t('specs.versions.compare.current') : (side.name ?? t('specs.versions.untitled', { kind: t(KIND_KEYS[side.kind ?? 'auto']), time: side.createdAt ? dateTime(side.createdAt) : '' }))
 
   const from = names?.from ?? sideName(compare.from)
   const to = names?.to ?? sideName(compare.to)

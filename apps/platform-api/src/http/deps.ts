@@ -28,6 +28,7 @@ import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.
 import { createOAuthVerifier, type OAuthVerifier } from '../modules/oauth/verify.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
+import { guestVisits } from '../specs/guests/visits.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { unavailableStore } from '../modules/storage/index.ts'
 import { createMemoryStore } from '../modules/storage/local-stores.ts'
@@ -39,6 +40,8 @@ import type { ConnectionDeps } from '../knowledge/connections/service.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
+import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
+import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
@@ -226,9 +229,16 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   // DSI-6: every way in asks this one switch whether to look for personal data
   usePersonalDataSwitch((orgId) => flags.isEnabled('specs.personal_data', { orgId }))
+  useCopiesSwitch((orgId) => flags.isEnabled('specs.knowledge_copies', { orgId }))
   const authorizer =
     overrides.authorizer ??
-    dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }), ssoEnforcementOff: config.sso.enforcementOff })
+    dbAuthorizer(db, {
+      onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }),
+      ssoEnforcementOff: config.sso.enforcementOff,
+      // SGN-2: whether guests are let in at all, and the audit row of what they read
+      guestsOn: (orgId, userId) => flags.isEnabled('specs.guests', { orgId, userId }),
+      onGuest: guestVisits({ db, now, audit: auditSink }),
+    })
   // PLT-12: every product notifies through this, in the transaction of its event.
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
   const notifier =
@@ -288,18 +298,20 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     { metrics: storageMetrics, log: logger, bucketNames: config.storage.buckets },
   )
   const objectReplica = overrides.objectReplica !== undefined ? overrides.objectReplica : null
+  const longFiles = longFilesOf({ config, flags })
   const objects =
     overrides.objects ??
     createObjectsService({
       db,
       store: objectStore,
       env: config.env,
-      // SAG-02: the knowledge class takes KNOWLEDGE_FILE_MAX_BYTES as its size limit
+      // SAG-02, DRD-12: the knowledge class takes its size limits from the configuration
       classes: withKnowledgeLimits(
         OBJECT_CLASSES,
         config.knowledge.fileMaxBytes,
         // DRD-11: 415 for old Office files and saved emails while they are switched off, or LibreOffice is missing
         olderFilesOff({ enabled: (orgId) => flags.isEnabled('specs.knowledge_old_files', { orgId }), extractor: () => overrides.knowledgeExtractor ?? knowledgeReader() }),
+        (orgId, contentType) => fileLimit({ config: config.knowledge, long: longFiles }, orgId, contentType),
       ),
       queue: createJobQueue(db),
       defaultBytesMax: config.storage.defaultBytesMax,

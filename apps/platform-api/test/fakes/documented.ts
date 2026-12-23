@@ -77,6 +77,16 @@ export const GRAPH_ANSWERS = {
     also: { '@odata.context': ODATA, id: DRIVE_ITEM },
     example: { publication: { level: 'published', versionId: '1.0' } },
   },
+  notebook: {
+    name: 'a notebook of OneNote', source: `${LEARN}/resources/package?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, id: DRIVE_ITEM },
+    example: { package: { type: 'oneNote' } },
+  },
+  shortcut: {
+    name: 'a shortcut to another library', source: `${LEARN}/resources/remoteitem?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, id: DRIVE_ITEM },
+    example: { remoteItem: { id: '1312abc!1231', name: 'Shared folder', folder: { childCount: 2 }, parentReference: { driveId: '1312def', driveType: 'documentLibrary' } } },
+  },
   permissionPerson: {
     name: 'a permission of a person, from a folder above', source: `${LEARN}/driveitem-list-permissions?view=graph-rest-1.0`,
     also: { 'grantedToV2.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedTo.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToV2.siteUser.email': `${LEARN}/resources/sharepointidentity?view=graph-rest-1.0` },
@@ -170,4 +180,52 @@ export const DATA_CENTER_ANSWERS = {
   currentUser: { name: "the token's account", source: `${DATA_CENTER}/api-group-user/`, also: personDcAlso(''), example: personDc },
   groupMembers: { name: 'the members of a group', source: `${DATA_CENTER}/api-group-group/`, also: personDcAlso('results.'), example: { results: [personDc], start: 0, limit: 200, size: 1, _links: dcLinks } },
   error: { name: 'an error', source: `${DATA_CENTER}/api-group-content-resource/`, example: { statusCode: 404, data: { successful: false, allowedInReadOnlyMode: true, authorized: true, valid: true, errors: [] }, message: 'No content found with id', reason: 'Not Found' } },
+} satisfies Record<string, Documented>
+
+const JIRA_V3 = 'https://developer.atlassian.com/cloud/jira/platform/rest/v3'
+const jiraAvatars = { '16x16': 'https://…', '24x24': 'https://…', '32x32': 'https://…', '48x48': 'https://…' }
+const jiraPerson = { self: 'https://…', accountId: '712020:0000aaaa', accountType: 'atlassian', active: true, avatarUrls: jiraAvatars, displayName: 'Mia Member', emailAddress: 'mia@fabrikam.test', timeZone: 'Europe/Vienna' }
+const jiraCategory = { self: 'https://…', id: 3, key: 'done', colorName: 'green', name: 'Done' }
+const jiraType = { self: 'https://…', id: '10001', name: 'Story', description: '', iconUrl: 'https://…', subtask: false, hierarchyLevel: 0 }
+const jiraStatus = { self: 'https://…', id: '10002', name: 'Done', description: '', iconUrl: 'https://…', statusCategory: jiraCategory }
+const jiraRef = { self: 'https://…', id: '10000', name: 'Medium' }
+const jiraProject = { self: 'https://…', id: '10000', key: 'SHOP', name: 'Shop', avatarUrls: jiraAvatars, simplified: false, style: 'classic' }
+const linkedIssue = { id: '10002', key: 'SHOP-2', self: 'https://…', fields: { summary: 'Pay later', status: jiraStatus, priority: jiraRef, issuetype: jiraType } }
+/** What a ticket's `fields` hold is described with the fields, not with the search. */
+const TICKET_FIELDS = 'https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/'
+const ticketAlso = { 'issues.fields.priority.iconUrl': TICKET_FIELDS, 'issues.fields.fixVersions.archived': `${JIRA_V3}/api-group-project-versions/`, 'issues.fields.fixVersions.released': `${JIRA_V3}/api-group-project-versions/`, ...Object.fromEntries(['from', 'fromString', 'to'].map((k) => [`issues.changelog.histories.items.${k}`, `${JIRA_V3}/api-group-issues/#api-rest-api-3-issue-issueidorkey-changelog-get`])) }
+const ticketFields = { summary: 'Refunds', issuetype: jiraType, status: jiraStatus, priority: jiraRef, labels: ['shop'], components: [jiraRef], fixVersions: [jiraRef], created: '2026-01-09T02:02:12.000+0000', updated: '2026-01-09T02:02:12.000+0000', resolutiondate: '2026-01-09T02:02:12.000+0000', reporter: jiraPerson, assignee: null, issuelinks: [{ id: '1', self: 'https://…', type: { id: '10000', name: 'Blocks', inward: 'is blocked by', outward: 'blocks', self: 'https://…' }, outwardIssue: linkedIssue }] }
+const jiraChange = { field: 'status', fieldtype: 'jira', from: '1', fromString: 'To Do', to: '3', toString: 'Done' }
+
+/** From the OpenAPI file of the pages, `https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json`. */
+export const JIRA_CLOUD_ANSWERS = {
+  myself: { name: "the token's account", source: `${JIRA_V3}/api-group-myself/#api-rest-api-3-myself-get`, also: { locale: `${JIRA_V3}/api-group-myself/` }, example: { ...jiraPerson, groups: { size: 3, items: [] }, applicationRoles: { size: 1, items: [] } } },
+  projects: { name: 'the projects, with another page', source: `${JIRA_V3}/api-group-projects/#api-rest-api-3-project-search-get`, also: { 'values.projectTypeKey': `${JIRA_V3}/api-group-projects/`, 'values.isPrivate': `${JIRA_V3}/api-group-projects/` }, example: { self: 'https://…', nextPage: 'https://…', startAt: 0, maxResults: 1, total: 2, isLast: false, values: [jiraProject] } },
+  project: { name: 'a project, with its types', source: `${JIRA_V3}/api-group-projects/#api-rest-api-3-project-projectidorkey-get`, also: { projectTypeKey: `${JIRA_V3}/api-group-projects/`, isPrivate: `${JIRA_V3}/api-group-projects/`, versions: `${JIRA_V3}/api-group-projects/` }, example: { ...jiraProject, description: '', lead: jiraPerson, components: null, issueTypes: [jiraType] } },
+  statuses: { name: "a project's types, with the statuses of each", source: `${JIRA_V3}/api-group-projects/#api-rest-api-3-project-projectidorkey-statuses-get`, example: [{ self: 'https://…', id: '3', name: 'Task', subtask: false, statuses: [{ self: 'https://…', id: '10000', name: 'In Progress', description: '', iconUrl: 'https://…' }] }] },
+  statusList: { name: 'every status, with its category', source: `${JIRA_V3}/api-group-workflow-statuses/#api-rest-api-3-status-get`, example: [jiraStatus] },
+  fields: { name: 'the fields', source: `${JIRA_V3}/api-group-issue-fields/#api-rest-api-3-field-get`, also: { 'schema.items': `${JIRA_V3}/api-group-issue-fields/`, 'schema.custom': `${JIRA_V3}/api-group-issue-fields/`, 'schema.customId': `${JIRA_V3}/api-group-issue-fields/`, 'schema.system': `${JIRA_V3}/api-group-issue-fields/` }, example: [{ id: 'summary', key: 'summary', name: 'Summary', custom: false, orderable: true, navigable: true, searchable: true, clauseNames: ['summary'], schema: { type: 'string' } }] },
+  linkTypes: { name: 'the kinds of links', source: `${JIRA_V3}/api-group-issue-link-types/#api-rest-api-3-issuelinktype-get`, example: { issueLinkTypes: [{ id: '1000', name: 'Duplicate', inward: 'Duplicated by', outward: 'Duplicates', self: 'https://…' }] } },
+  permissions: { name: 'what the account may do', source: `${JIRA_V3}/api-group-permissions/#api-rest-api-3-mypermissions-get`, example: { permissions: { EDIT_ISSUES: { id: '12', key: 'EDIT_ISSUES', name: 'Edit Issues', type: 'PROJECT', description: '', havePermission: true } } } },
+  searchIds: { name: 'a search, its ids only, with another page', source: `${JIRA_V3}/api-group-issue-search/#api-rest-api-3-search-jql-post`, example: { issues: [{ id: '10002' }], isLast: false, nextPageToken: 'abc' } },
+  search: { name: 'a search, with fields and changes', source: `${JIRA_V3}/api-group-issue-search/#api-rest-api-3-search-jql-post`, also: ticketAlso, example: { issues: [{ expand: '', id: '10002', self: 'https://…', key: 'SHOP-1', fields: { ...ticketFields, description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: '…' }] }] } }, changelog: { startAt: 0, maxResults: 40, total: 1, histories: [{ id: '10001', author: jiraPerson, created: '2026-01-09T02:02:12.000+0000', items: [{ ...jiraChange, fieldId: 'status' }] }] } }], isLast: true } },
+  count: { name: 'how many tickets a search finds', source: `${JIRA_V3}/api-group-issue-search/#api-rest-api-3-search-approximate-count-post`, example: { count: 153 } },
+  error: { name: 'an error', source: `${JIRA_V3}/intro/#status-codes`, example: { errorMessages: ['The value does not exist.'], errors: {} } },
+} satisfies Record<string, Documented>
+
+/** The pages show no example answers: these follow the fields of the OpenAPI file they are made from. */
+const JIRA_DC = 'https://developer.atlassian.com/server/jira/platform/rest/v11003'
+const { accountId: _accountId, accountType: _accountType, ...jiraPersonShared } = jiraPerson
+const jiraPersonDc = { ...jiraPersonShared, name: 'mia', key: 'JIRAUSER10100' }
+const { hierarchyLevel: _level, ...jiraTypeDc } = jiraType
+const linkedIssueDc = { ...linkedIssue, fields: { ...linkedIssue.fields, issuetype: jiraTypeDc } }
+
+export const JIRA_DATA_CENTER_ANSWERS = {
+  myself: { name: "the token's account", source: `${JIRA_DC}/api-group-myself/`, example: { ...jiraPersonDc, locale: 'en_US', groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } } },
+  projects: { name: 'the projects', source: `${JIRA_DC}/api-group-project/`, example: [{ self: 'https://…', id: '10000', key: 'SHOP', name: 'Shop', avatarUrls: jiraAvatars, archived: false }] },
+  statuses: { name: "a project's types, with the statuses of each", source: `${JIRA_DC}/api-group-project/`, example: [{ self: 'https://…', id: '1', name: 'Bug', subtask: false, statuses: [jiraStatus] }] },
+  fields: { name: 'the fields', source: `${JIRA_DC}/api-group-field/`, also: { 'schema.items': `${JIRA_DC}/api-group-field/`, 'schema.custom': `${JIRA_DC}/api-group-field/`, 'schema.customId': `${JIRA_DC}/api-group-field/`, 'schema.system': `${JIRA_DC}/api-group-field/` }, example: [{ id: 'summary', name: 'Summary', custom: false, orderable: true, navigable: true, searchable: true, clauseNames: ['summary'], schema: { type: 'string' } }] },
+  permissions: { name: 'what the account may do', source: `${JIRA_DC}/api-group-mypermissions/`, also: { 'permissions.EDIT_ISSUES.key': `${JIRA_DC}/api-group-mypermissions/` }, example: { permissions: { EDIT_ISSUES: { id: '12', name: 'Edit Issues', type: 'PROJECT', description: '', havePermission: true } } } },
+  search: { name: 'a search, with fields, changes and shown text', source: `${JIRA_DC}/api-group-search/`, also: ticketAlso, example: { expand: 'names,schema', startAt: 0, maxResults: 50, total: 1, maxResultWindow: 10_000, warningMessages: [], issues: [{ expand: '', id: '10002', self: 'https://…', key: 'SHOP-1', renderedFields: { summary: null, description: '<p>…</p>', issuetype: null, status: null, priority: null, labels: null, components: null, fixVersions: null, created: null, updated: null, resolutiondate: null, reporter: null, assignee: null, issuelinks: null }, fields: { ...ticketFields, reporter: jiraPersonDc, issuetype: jiraTypeDc, issuelinks: [{ ...ticketFields.issuelinks[0], outwardIssue: linkedIssueDc }], description: '…' }, changelog: { startAt: 0, maxResults: 1, total: 1, histories: [{ id: '10001', author: jiraPersonDc, created: '2026-01-09T02:02:12.000+0000', items: [jiraChange] }] } }] } },
+  error: { name: 'an error', source: `${JIRA_DC}/intro/`, example: { errorMessages: ['The value does not exist.'], errors: {} } },
 } satisfies Record<string, Documented>

@@ -148,7 +148,9 @@ describe('suggestions per page', () => {
     const review: ChatSkill = { ...skill(42, 'review-requirements', 'Review requirements', 'requirements'), source: 'builtin/review-requirements' }
     // SCP-1: Demand list works on a list of demands, not on a document
     const demands: ChatSkill = { ...skill(43, 'demand-list', 'Demand list', 'requirements'), source: 'builtin/demand-list' }
-    expect(suggestedSkills([demands, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
+    // RPL-1: Parity works on two projects, not on a document
+    const parity: ChatSkill = { ...skill(44, 'parity', 'Parity', 'requirements'), source: 'builtin/parity' }
+    expect(suggestedSkills([demands, parity, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
     expect(flatSkills(filterSkills([quality, review], 'quality')).map((s) => s.name)).toEqual(['quality-targets'])
   })
 

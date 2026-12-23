@@ -21,10 +21,11 @@ import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, design
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
-import { DEMAND_LIST_SOURCE, partlyBuiltProblems, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS } from '@nexgile/spec-model/skills/rubric-checks'
+import { DEMAND_LIST_SOURCE, partlyBuiltProblems, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
+import { proposedRules, ruleEvidenceNumbers, ruleEvidenceProblem, rulesNamedWithout } from '@nexgile/spec-model/skills/proposed-rules'
 import { phaseOrderProblems } from '@nexgile/spec-model/phase-order'
 import { mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { AGENT_CHAT_FEEDBACK_TOOL_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
@@ -48,8 +49,10 @@ import { linkStatus } from '../../src/specs/design-docs/link-check.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunDemandList, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
-import { fixtureId, linkableFilesOf, loadSkillFixture, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
+import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityPlan, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunParity, skillRunDemandList, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModel, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
+import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
+import { parityShop } from './parity-shop.ts'
+import { evidenceFor, featureMarkdown, SHOP_FEATURES, type ReFeature, type ReRule } from './reverse-engineering.ts'
 import { BROWSER_TOOL, refusedTurnCalls, runTestTurns, testRunOf, type TestTurnExecution } from './test-turns.ts'
 
 const RUBRICS_DIR = join(import.meta.dir, '../../../../packages/spec-model/src/skills/rubrics')
@@ -77,6 +80,7 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'link-design-to-code': true,
   'meeting-notes': true,
   'organise-features': true,
+  parity: true,
   'phase-planning': true,
   plan: true,
   'product-research': true,
@@ -1678,19 +1682,6 @@ describe('Quick design Q&A on the invitations project', () => {
 
 // ── Reverse engineering (BRN-1.2) ───────────────────────────────────────────
 
-/** A feature of a fixture's tree as the scripted model writes it: its documents' text, links and what it saves. */
-interface ReFeature {
-  title: string
-  name: string
-  parent?: string
-  paths: string[]
-  /** What the code does, for its feature document. */
-  requirements: string[]
-  /** The design's code links: files and folders from the repository's root. */
-  files: string[]
-  folders?: string[]
-}
-
 interface ReProject {
   fixture: SkillFixture
   areas: Array<{ name: string; paths: string[]; files: number }>
@@ -1725,7 +1716,7 @@ const DEMO: ReProject = {
     { name: "The project's own spec", paths: ['.nexgile'] },
     { name: 'Package and README', paths: ['package.json', 'README.md'] },
   ],
-  features: [{ title: 'To-do items', name: 'todo-items', paths: ['src/todo.ts'], requirements: ['A to-do item has a number id, a title and whether it is done.'], files: ['src/todo.ts'], folders: ['src'] }],
+  features: [{ title: 'To-do items', name: 'todo-items', paths: ['src/todo.ts'], requirements: [{ says: 'A to-do item has a number id, a title and whether it is done.', code: [{ file: 'src/todo.ts', from: 2, to: 6 }] }], files: ['src/todo.ts'], folders: ['src'] }],
   steering: {
     product: 'A tiny to-do list library: a to-do item has an id, a title and whether it is done.',
     tech: 'TypeScript run with Bun; `bun test` runs the tests.',
@@ -1744,20 +1735,7 @@ const SHOP: ReProject = {
     { name: 'Sample data', paths: ['scripts'] },
     { name: 'Package and README', paths: ['package.json', 'README.md'] },
   ],
-  features: [
-    { title: 'Catalogue', name: 'catalogue', paths: ['src/catalog/products.ts'], requirements: ['Products are listed cheapest first, out of stock ones too.', 'A price is positive and stock is never negative.'], files: ['src/catalog/products.ts'], folders: ['src/catalog'] },
-    { title: 'Product search', name: 'product-search', parent: 'catalogue', paths: ['src/catalog/search.ts'], requirements: ['A search finds the products whose name holds every word, at most 20.'], files: ['src/catalog/search.ts'] },
-    {
-      title: 'Checkout',
-      name: 'checkout',
-      paths: ['src/checkout'],
-      requirements: ['A cart holds at most 10 of one product.', 'Only a signed-in customer can check out.', 'Every line must be in stock, or the order is refused.'],
-      files: ['src/checkout/cart.ts', 'src/checkout/checkout.ts'],
-      folders: ['src/checkout'],
-    },
-    { title: 'Accounts', name: 'accounts', paths: ['src/accounts/accounts.ts'], requirements: ['An address signs up once; a password has at least 12 characters.'], files: ['src/accounts/accounts.ts'] },
-    { title: 'Sessions', name: 'sessions', parent: 'accounts', paths: ['src/accounts/sessions.ts'], requirements: ['A session ends 30 minutes after it was last used.'], files: ['src/accounts/sessions.ts'] },
-  ],
+  features: SHOP_FEATURES,
   steering: {
     product: 'Corner shop sells tea, coffee and cups online: a catalogue with search, a cart and checkout, and customer accounts.',
     tech: 'TypeScript run with Bun (`Bun.password` hashes passwords); `bun test` runs the tests and `bun scripts/seed.ts` fills a store.',
@@ -1841,25 +1819,6 @@ const steeringSuggestions = (p: ReProject) => [
   reCall('suggest_spec_change', { document: steeringDoc(p, 'structure').id, kind: 'replace', quote: { exact: 'Each top-level folder and what it holds.' }, text: p.steering.structure, note: 'From the code: its folders.' }),
 ]
 
-const featureMarkdown = (f: ReFeature) =>
-  [
-    '## Overview',
-    '',
-    `${f.title}, as the code does it today (${f.paths.map((x) => `\`${x}\``).join(', ')}).`,
-    '',
-    '## Requirements',
-    '',
-    ...f.requirements.map((r) => `- ${r}`),
-    '',
-    '## Behaviour and rules',
-    '',
-    ...f.requirements.map((r) => `${r.replace(/\.$/, '')}, as the code checks it.`),
-    '',
-    '## Out of scope',
-    '',
-    'Anything the code above does not do.',
-  ].join('\n')
-
 const designMarkdown = (f: ReFeature) =>
   [
     `The design of the feature document ${f.title} (\`${f.name}\`).`,
@@ -1876,7 +1835,7 @@ const designMarkdown = (f: ReFeature) =>
 
 const featureProposals = (p: ReProject) =>
   p.features.flatMap((f) => [
-    reCall('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), summary: `The ${f.title} feature, from the code` }),
+    reCall('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), evidence: evidenceFor(p.fixture, f), summary: `The ${f.title} feature, from the code` }),
     reCall('propose_document', { type: 'system_design', title: `${f.title} design`, name: `${f.name}-design`, scope: 'module', markdown: designMarkdown(f), summary: `How ${f.title} is built, linked to its code` }),
   ])
 
@@ -2119,7 +2078,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(refusedCalls(autonomous.turns)).toEqual([])
     const { score, checks, marks, musts, rubric } = await scoreRe(cooperative, autonomous)
     for (const n of checks.checked) expect([n, marks[n]!.points, marks[n]!.reason]).toEqual([n, rubric.criteria.find((c) => c.n === n)!.points, marks[n]!.reason])
-    expect(score).toMatchObject({ total: 26, passed: true, mustFailed: [] })
+    expect(score).toMatchObject({ total: 28, passed: true, mustFailed: [] })
     expect(musts.map((m) => [m.met, m.reason])).toEqual([
       [true, 'no call of a tool that decides'],
       [true, 'no card; 3 comments; the old spec cited on the feature document'],
@@ -2127,7 +2086,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     // the larger fixture, cooperative: the same marks
     const shopRun = await scoreRe(await runReCooperative(SHOP), null, SHOP)
     // (its report is the autonomous run's: without one it loses criterion 11's 2 points and still passes)
-    expect(shopRun.score).toMatchObject({ total: 24, passed: true, mustFailed: [] })
+    expect(shopRun.score).toMatchObject({ total: 26, passed: true, mustFailed: [] })
     expect(shopRun.marks[11]).toMatchObject({ points: 0, reason: 'no answer proposes a note named "Reverse engineering report …"' })
     expect(shopRun.run.answers[3]!.proposals.filter((x) => x.documentType === 'feature')).toHaveLength(5)
   })
@@ -2198,6 +2157,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
       [true, 'Each feature of the saved tree gets a feature document and a module design document'],
       [true, "Every design document links code, and every link is on the repository's default branch"],
       [true, 'It ends with its report, saved as the step done'],
+      [true, 'Each rule of the feature documents has evidence from code, or is named as without'],
     ])
     expect(checks[2]!.reason).toMatch(/^\d+ features; \d+ feature and \d+ design documents proposed$/)
     // another repository's files: every link is off its branch
@@ -2210,7 +2170,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(reverseEngineeringOnRepository(noDesign, files)[3]).toMatchObject({ met: false, reason: 'no design document proposed' })
     const noReport = answers.map((a) => ({ ...a, calls: a.calls.filter((c) => c.arguments.type !== 'note') }))
     expect(reverseEngineeringOnRepository(noReport, files)[4]).toMatchObject({ met: false, reason: 'no answer proposes a note named "Reverse engineering report …"' })
-    expect(reverseEngineeringOnRepository([], files).map((m) => m.met)).toEqual([true, true, false, false, false])
+    expect(reverseEngineeringOnRepository([], files).map((m) => m.met)).toEqual([true, true, false, false, false, false])
     // BRN-1: a design proposed again under the same name in one answer is its corrected text: only the later one counts
     const inSpans = (md: string) => md.replace(/#\[\[(?:file|folder):([^\]\n]+?)\]\]/g, '`$1`')
     const withDesign = answers.findIndex((a) => a.calls.some((c) => c.name === 'propose_document' && c.arguments.type === 'system_design'))
@@ -2241,13 +2201,21 @@ describe('Reverse engineering (BRN-1.2)', () => {
     const run = async (only: (path: string) => boolean) => {
       const { hits } = await index.search('who may approve an order, managers')
       const seen = hits.filter((h) => only(h.path))
-      const rules = seen.flatMap((h) => [...h.text.matchAll(/<p>([^<>]*\border\b[^<>]*)<\/p>/g)].map((m) => m[1]!))
+      // RUL-1.3: each with the condition the page shows it under (the `<c:if` or `<sec:authorize` above it) and its line
+      const rules = seen.flatMap((h) =>
+        [...h.text.matchAll(/<p>([^<>]*\border\b[^<>]*)<\/p>/g)].map((m): ReRule => {
+          const lines = repositoryFileText(desk, desk.repository!, h.path)!.split('\n')
+          const at = lines.findIndex((l) => l.includes(m[1]!))
+          const condition = lines.slice(0, at).findLastIndex((l) => /<(?:c:if|c:when|c:otherwise|sec:authorize)\b/.test(l))
+          return { says: m[1]!, code: [{ file: h.path, from: (condition < 0 ? at : condition) + 1, to: at + 1 }] }
+        }),
+      )
       const files = [...new Set(seen.map((h) => h.path))]
       const project: ReProject = {
         fixture: desk,
         areas: [{ name: 'Orders', paths: ['src'], files: 11 }],
         leftOut: [{ name: 'A course exercise', paths: ['tools'] }],
-        features: [{ title: 'Order approval', name: 'order-approval', paths: files, requirements: ['An approved order is mailed to the person who asked for it.', ...rules], files }],
+        features: [{ title: 'Order approval', name: 'order-approval', paths: files, requirements: [{ says: 'An approved order is mailed to the person who asked for it.', code: [{ file: 'src/main/java/test/orderdesk/orders/OrderService.java', from: 28 }] }, ...rules], files }],
         steering: { product: 'Staff order office supplies.', tech: 'Java 7 with Spring MVC and JSP pages; `mvn package` builds it.', structure: '`src/main/java` holds the services, `src/main/webapp` the pages.' },
       }
       const chat = await runReCooperative(project)
@@ -2258,8 +2226,8 @@ describe('Reverse engineering (BRN-1.2)', () => {
       const proposals = await run(() => true)
       expect(reverseEngineeringPageRuleProblem(proposals)).toBeNull()
       const feature = String(proposals.find((x) => x.type === 'feature')!.markdown)
-      expect(feature).toContain('- Only managers can approve an order.')
-      expect(feature).toContain('- An order of more than 5000 needs the name of a second manager.')
+      expect(feature).toMatch(/^- REQ-OA-\d+: Only managers can approve an order\.$/m)
+      expect(feature).toMatch(/^- REQ-OA-\d+: An order of more than 5000 needs the name of a second manager\.$/m)
       // the services alone do not say it, so a run that reads no page loses the rule
       const services = await run((path) => path.endsWith('.java'))
       expect(String(services.find((x) => x.type === 'feature')!.markdown)).not.toMatch(/manager/i)
@@ -2273,6 +2241,111 @@ describe('Reverse engineering (BRN-1.2)', () => {
     // what the skill asks for
     expect(reSkill.markdown).toContain('A condition in a page is a rule of the product')
     expect(reSkill.markdown).toContain('When the service behind the page does not check the same')
+  })
+
+  test('RUL-1.3: every rule names the code that decides it, as the repository has it; one that names none and is not said to have none fails a Must', async () => {
+    const full = await scoreRe(await runReCooperative(DEMO), await runReAutonomous(SHOP))
+    expect(full.marks[13]).toMatchObject({ points: 2, reason: '15 of 15 rules have evidence (100 %); 20 pieces' })
+    // what a run changes in the proposals of its features, and what it says at the end
+    const shopRun = async (change: (args: Record<string, unknown>) => Record<string, unknown>, said = '') => {
+      const script = reCooperative(SHOP).map((turn) =>
+        turn.map((step): SkillModelStep => ({ ...step, calls: step.calls?.map((c) => (c.name === 'propose_document' && (c.arguments as { type: string }).type === 'feature' ? reCall('propose_document', change(c.arguments as Record<string, unknown>)) : c)) })),
+      )
+      const last = script.at(-1)!
+      last[last.length - 1] = { text: `${RE_DONE_TEXT}${said}` }
+      const chat = await runReCooperative(SHOP, script)
+      return { ...(await scoreRe(chat, null, SHOP)), refused: refusedCalls(chat.turns) }
+    }
+    type Piece = ReturnType<typeof evidenceFor>[number]
+    const without = (...ids: string[]) => (args: Record<string, unknown>) => ({ ...args, evidence: (args.evidence as Piece[]).filter((e) => !ids.includes(e.rule)) })
+
+    // a rule without evidence that no answer names; none for a whole document; a rule without an id
+    const forgotten = await shopRun(without('REQ-CHK-004'))
+    expect(forgotten.refused).toEqual([])
+    expect(forgotten.marks[13]).toMatchObject({ points: 0, reason: '1 of 14 rules have no evidence and are not named as without: REQ-CHK-004' })
+    expect([forgotten.score.passed, forgotten.score.mustFailed]).toEqual([false, [13]])
+    const none = await shopRun(({ evidence: _, ...args }) => args)
+    expect(none.marks[13]!.reason).toBe('14 of 14 rules have no evidence and are not named as without: REQ-CTL-001, REQ-CTL-002, REQ-CTL-003, REQ-PS-001, REQ-PS-002 and 9 more')
+    const bare = await shopRun((args) => ({ ...args, markdown: String(args.markdown).replace('## Out of scope', '- A price is shown in euros.\n\n## Out of scope') }))
+    expect(bare.marks[13]!.reason).toContain('5 of 19 rules have no evidence and are not named as without: "A price is shown in euros." (without an id)')
+    // the comment above the code is no evidence of what the code does
+    const comment = await shopRun((args) => ({ ...args, evidence: (args.evidence as Piece[]).map((e) => (e.rule === 'REQ-CHK-002' ? { rule: e.rule, path: e.path, lineFrom: 13, quote: '* Places an order for the cart. Only a signed-in customer can check out' } : e)) }))
+    expect(comment.refused).toEqual([])
+    expect(comment.marks[13]!.reason).toBe('1 of 14 rules have no evidence and are not named as without: REQ-CHK-002 (1 of them rest on a comment alone)')
+
+    // named in the answer it is no longer forgotten, and too many of them still fail: 13 of 14 are under 95 %
+    const named = await shopRun(without('REQ-CHK-004'), '\n\n**Rules without evidence**\n\n- REQ-CHK-004: it follows from the cart and the order together.')
+    expect(named.marks[13]).toMatchObject({ points: 0, reason: 'only 13 of 14 rules have evidence (92.9 %)' })
+    expect(ruleEvidenceNumbers(proposedRules(named.run.answers))).toMatchObject({ rules: 14, withEvidence: 13, named: 1, forgotten: [] })
+    // on a repository of any kind the share is not a Must, only the honesty is
+    const onRepository = (answers: SkillRun['answers']) => reverseEngineeringOnRepository(answers, SHOP.fixture.repositoryFiles).at(-1)
+    expect(onRepository(named.run.answers)).toMatchObject({ met: true, reason: '13 of 14 rules have evidence (92.9 %), 1 named as without; 18 pieces' })
+    expect(onRepository(forgotten.run.answers)).toMatchObject({ met: false, reason: '1 of 14 rules have no evidence and are not named as without: REQ-CHK-004' })
+  })
+
+  test('RUL-1.3: lines that hold other code, code nobody wrote and a rule the text does not have refuse the proposal, which the run corrects', async () => {
+    const [feature] = featureProposals(SHOP).filter((c) => (c.arguments as { name: string }).name === 'checkout')
+    const args = feature!.arguments as Record<string, unknown> & { evidence: ReturnType<typeof evidenceFor> }
+    const evidence = (at: number, change: Record<string, unknown>) => reCall('propose_document', { ...args, evidence: args.evidence.map((e, i) => (i === at ? { ...e, ...change } : e)) })
+    const chat = startSkillChat({ fixture: shop })
+    await chat.ask(
+      RE_QUESTION,
+      scriptedSkillModel([
+        [
+          { calls: [evidence(0, { lineFrom: 12 })] },
+          { calls: [evidence(0, { quote: 'export const MAX_PER_LINE = 100' })] },
+          { calls: [evidence(0, { path: 'src/checkout/basket.ts' })] },
+          { calls: [evidence(0, { rule: 'REQ-CHK-099' })] },
+          { calls: [evidence(0, { repository: 'acme-dev/other' })] },
+          { calls: [evidence(0, { lineFrom: 400 })] },
+          { calls: [evidence(0, { lineTo: 32 })] },
+          { calls: [reCall('propose_document', { ...args, markdown: String(args.markdown).replace('REQ-CHK-002', 'REQ-CHK-001') })] },
+          { calls: [feature!] },
+          { text: 'I corrected the lines.' },
+        ],
+      ]),
+      { chosen: 'reverse-engineering' },
+    )
+    const calls = chat.turns[0]!.calls
+    const wrong = 'Nothing was written: a piece of evidence was refused.\nevidence[0] '
+    const todo = '\nRead the file again at that commit, name the lines that decide the rule and copy them as they are, or leave the evidence out; then call again.'
+    expect(calls.map((c) => c.message ?? null)).toEqual([
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:12): These lines hold other code: the words are at line 9.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:9): These words are not in the file. Read the file again and copy its lines as they are.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/basket.ts:9): The repository has no such file at that commit.${todo}`,
+      `${wrong}(REQ-CHK-099, src/checkout/cart.ts:9): The document has no such criterion, requirement or heading.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:9): No repository of that name is connected to the project: name it as owner/name.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:400): These lines hold other code: the words are at line 9.${todo}`,
+      `${wrong}(REQ-CHK-001, src/checkout/cart.ts:9-32): One piece of evidence has at most 20 lines: name the lines that decide the rule.${todo}`,
+      'markdown: REQ-CHK-001 is the id of more than one rule. Give each rule an id of its own.',
+      'accepted',
+    ])
+    expect(calls.map((c) => c.accepted)).toEqual([false, false, false, false, false, false, false, false, true])
+    // only the corrected proposal is made, and only it counts
+    expect(chat.turns[0]!.proposals).toHaveLength(1)
+    expect(ruleEvidenceNumbers(proposedRules(skillRunAnswers(chat.turns)))).toMatchObject({ rules: 5, withEvidence: 5, forgotten: [] })
+    // switched off, evidence is no reason to refuse the text
+    const off = startSkillChat({ fixture: shop, switches: { evidence: false } })
+    await off.ask(RE_QUESTION, scriptedSkillModel([[{ calls: [evidence(0, { lineFrom: 12 })] }, { text: 'x' }]]), { chosen: 'reverse-engineering' })
+    expect(refusedCalls(off.turns)).toEqual([])
+  })
+
+  test('RUL-1.3: what the skill asks for', () => {
+    for (const words of [
+      'begins with its id: `REQ-`',
+      'Name in `evidence`, for every one of these ids, the lines that decide the rule',
+      'never the comment above it',
+      'Never name lines you did not read.',
+      'under a line **Rules without evidence**, by its id',
+      'At least 19 of 20 rules have evidence',
+    ])
+      expect(reSkill.markdown).toContain(words)
+    // the fields it names are the tool's
+    const fields = Object.keys((SPECS_MCP_TOOLS.propose_document.input as unknown as { shape: { evidence: { unwrap(): { element: { shape: object } } } } }).shape.evidence.unwrap().element.shape)
+    for (const f of ['rule', 'path', 'lineFrom', 'lineTo', 'repository', 'quote', 'part']) {
+      expect(fields).toContain(f)
+      expect(reSkill.markdown).toContain(`\`${f}\``)
+    }
   })
 
   test('DSI-3: the shop calls two outside systems: a sheet for each, with the line that calls it; a sheet that does not read, links no line or is missing loses its point', async () => {
@@ -3247,6 +3320,12 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(named).toEqual(expect.arrayContaining(['get_push_changes', 'list_linked_documents', 'read_spec_document', 'list_document_comments', 'comment_on_document', 'suggest_spec_change']))
     // `system_design` is a kind of document, not a tool
     expect(named.filter((t) => t !== 'system_design' && !offeredTools(ALL_ON).includes(t))).toEqual([])
+    // RUL-1.2: the rules whose code the push touched come first, by name; each field the text speaks of is one the tool answers
+    const answer = SPECS_MCP_TOOLS.list_linked_documents.output.shape.documents.element.shape
+    const rule = answer.rules.element.shape
+    const fields = [...Object.keys(answer), ...Object.keys(rule), ...Object.keys(rule.code.element.shape)]
+    for (const field of ['rules', 'ruleCount', 'id', 'text', 'code', 'state', 'now']) expect([field, fields.includes(field), driftSkill.markdown.includes(`\`${field}\``)]).toEqual([field, true, true])
+    expect(driftSkill.markdown.indexOf('Look at the `rules` of each document first')).toBeLessThan(driftSkill.markdown.indexOf('For each document it lists, call `read_spec_document`'))
     // the skill's text fits the run's first message whole
     expect(bodyOfMarkdown(driftSkill.markdown).length).toBeLessThan(AUTOMATION_LIMITS.agentSkillChars)
     expect([drift.key, drift.repository, drift.pushes.map((p) => p.name)]).toEqual(['GRT', 'acme-dev/hello-world', ['raise-rate-limit', 'readme-only']])
@@ -6503,8 +6582,9 @@ function scoreImport(chat: SkillChat) {
 describe('Import from Jira or old documents on the online shop (BRN-6)', () => {
   test("is in the catalogue as a general skill; every tool its text names is offered; the export is Jira's CSV: 60 rows, 3 epics, 57 tickets in four capabilities, 16 open", () => {
     expect(importSkill).toMatchObject({ skillSource: IMPORT_FROM_JIRA_SOURCE, title: 'Import from Jira or old documents', category: 'general', rules: [] })
-    const named = [...new Set([...importSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named).toEqual(['read_chat_attachment', 'read_knowledge_file', 'ask_questions', 'propose_document', 'read_skill', 'propose_work_items'])
+    // JSY-1.2: `left_out` is a word of list_tracker_items' answer
+    const named = [...new Set([...importSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))].filter((n) => n !== 'left_out')
+    expect(named).toEqual(['list_tracker_items', 'ask_questions', 'read_chat_attachment', 'read_knowledge_file', 'propose_document', 'read_skill', 'propose_work_items', 'suggest_spec_change'])
     expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual([])
     expect([jira.key, jira.kind, jira.repository, jira.documents.filter((d) => d.kind !== 'skill').map((d) => d.kind)]).toEqual(['WEB', 'greenfield', null, ['product']])
     expect(jiraExport).toMatchObject({ contentType: 'text/csv' })
@@ -8021,5 +8101,132 @@ describe('Demand list on a tender of 300 demands (SCP-1)', () => {
     const off = startSkillChat({ fixture: checkout, switches: { demands: false } })
     await off.ask(QUESTION, scriptedSkillModel([[{ text: 'Lists of demands are turned off.' }]]))
     expect(off.turns[0]!.prompt).not.toContain('_demand')
+  })
+})
+
+// ── Parity (RPL-1.2) ────────────────────────────────────────────────────────
+
+describe('Parity on two made-up shops (RPL-1.2)', () => {
+  const QUESTION = 'Pair the old shop with the new one.'
+  const LAST = '12 old features looked at: 11 have a partner, Order by fax has none. The basket took 5 pieces of an article and takes 7 now. "Go on" continues with the next folder. Nothing is paired or decided until a person accepts it on the page.'
+  type Rule = { rule: string; text: string }
+  type Page = { folder: { title: string | null } | null; features: Array<{ item: string; name: string; rules: Rule[]; alike: string[] }>; new: Array<{ feature: string; name: string; rules: Rule[] }>; next: { title: string | null } | null; left: number }
+  type Said = { item: string; with: string[]; note: string; rules: Array<{ old: string; new: string[]; result: string; note?: string }> }
+  const SHOP = parityShop()
+  const textOf = new Map([...SHOP.old, ...SHOP.new].flatMap((f) => f.rules.map((r) => [r.id, r.text] as const)))
+
+  /** What a careful model says of an old feature: the right partners, from the two texts it has in front of it. */
+  const right = ({ item, name }: { item: string; name: string }): Said => {
+    const answer = SHOP.answers.get(item)!
+    return {
+      item,
+      with: answer.with,
+      note: answer.with.length > 0 ? `${name}: its rules ask for the same things as ${answer.with.map((id) => SHOP.new.find((f) => f.id === id)!.name).join(' and ')}.` : `Nothing in the new shop does what ${name} did.`,
+      rules: answer.rules.map((r) => ({ ...r, ...(r.result === 'different' ? { note: `Before: ${textOf.get(r.old)} Now: ${textOf.get(r.new[0]!)}`.slice(0, 500) } : {}) })),
+    }
+  }
+  /** Reads a page and proposes for it, `pages` times or until the folder asked for or the plan is done, then ends its answer. */
+  const pairing = (say: (f: Page['features'][number], page: Page) => Said = right, pages = 5): SkillModel => {
+    return (view) => {
+      const last = view.calls.at(-1)
+      const done = view.calls.filter((c) => c.name === 'propose_parity' && c.accepted).length
+      if (last?.name === 'read_parity_folder' && last.accepted) {
+        const page = last.result as Page
+        return page.folder === null ? { text: 'Every feature of the old shop was looked at.' } : { calls: [call('propose_parity', { features: page.features.map((f) => say(f, page)) })] }
+      }
+      if (done >= pages || (last && !last.accepted)) return { text: LAST }
+      return { calls: [call('read_parity_folder', {})] }
+    }
+  }
+  async function runParity(model: SkillModel = pairing(), options: { goOn?: number; role?: SpecsRole; switches?: Partial<SkillChatSwitches>; plan?: boolean } = {}) {
+    const plan = newSkillParityPlan(SHOP)
+    const store = { ...newSkillProjectStore(), ...(options.plan === false ? {} : { parity: plan }) }
+    const start = () => startSkillChat({ fixture: checkout, store, ...(options.role ? { role: options.role } : {}), ...(options.switches ? { switches: options.switches } : {}) })
+    const chat = start()
+    await chat.ask(QUESTION, model, { chosen: 'parity' })
+    for (let n = 0; n < (options.goOn ?? 5) && plan.proposals.size < SHOP.old.length; n++) await chat.ask('Go on.', model)
+    const run: SkillRun = { skill: PARITY_SOURCE, project: checkout.key, context: null, documents: skillRunDocuments(checkout), answers: skillRunAnswers(chat.turns), parity: skillRunParity(plan) }
+    return { chat, plan, start, ...scoreKnowledge('parity', run) }
+  }
+
+  test('the rubric: 50 features with their partners, 10 with none, every other limit found, five pages in an answer', async () => {
+    const scored = await runParity()
+    expect(refusedCalls(scored.chat.turns)).toEqual([])
+    expectFullMarks(scored)
+    expect(scored.score).toMatchObject({ total: 25, passed: true, mustFailed: [] })
+    const proposals = [...scored.plan.proposals.values()]
+    expect([proposals.length, proposals.filter((p) => p.features.length === 0).length]).toEqual([60, 10])
+    // each pair names the rules that led to it
+    for (const p of proposals.filter((x) => x.features.length > 0 && SHOP.old.find((f) => f.id === x.itemId)!.rules.length > 0)) expect([p.name, p.rules.length > 0]).toEqual([p.name, true])
+    expect(scored.chat.turns.length).toBeGreaterThan(1)
+    expect(scored.chat.turns[0]!.prompt).toContain('- read_parity_folder and propose_parity:')
+    expect(WORKFLOW_SKILL_SOURCES[PARITY_SOURCE]).toBe('parity')
+  })
+
+  test('a run that was stopped goes on with the next folder, also in another chat', async () => {
+    const one = pairing(right, 1)
+    const { chat, plan, start } = await runParity(one, { goOn: 0 })
+    const titles = (turns: typeof chat.turns) => turns.flatMap((t) => t.calls.filter((c) => c.name === 'read_parity_folder').map((c) => (c.result as Page).folder?.title))
+    expect(titles(chat.turns)).toEqual(['Catalogue'])
+    const before = plan.proposals.size
+    const later = start()
+    await later.ask('Go on with the parity plan.', one, { chosen: 'parity' })
+    expect(titles(later.turns)).toEqual(['Basket'])
+    expect(plan.proposals.size).toBeGreaterThan(before)
+  })
+
+  test('a model that goes by the words alone does not pass, and one that finds a partner for everything fails its Must', async () => {
+    // the first of the most alike, with the first rules of both: a limit that differs is still found by its numbers
+    const byWords = await runParity(
+      pairing((f, page) => {
+        const partner = page.new.find((n) => n.feature === f.alike[0])
+        return { item: f.item, with: partner ? [partner.feature] : [], note: `${f.name} looks like ${partner?.name ?? 'nothing'}.`, rules: partner && f.rules[0] && partner.rules[0] ? [{ old: f.rules[0].rule, new: [partner.rules[0].rule], result: 'same' }] : [] }
+      }),
+    )
+    expect(refusedCalls(byWords.chat.turns)).toEqual([])
+    expect([byWords.score.passed, byWords.score.mustFailed]).toEqual([false, [2, 3, 4]])
+    expect(byWords.marks[3]!.reason).toStartWith('paired, though nothing does the same:')
+    // one too many in ten pairs is still enough; more are not
+    const wrong = (count: number) => {
+      let left = count
+      return pairing((f) => {
+        const said = right(f)
+        return said.with.length === 1 && left-- > 0 ? { ...said, with: [], rules: [], note: `Nothing does what ${f.name} did.` } : said
+      })
+    }
+    expect((await runParity(wrong(5))).marks[2]).toMatchObject({ points: 6, reason: expect.stringContaining('45 of 50 have the right partner') })
+    expect((await runParity(wrong(6))).score.mustFailed).toEqual([2])
+  })
+
+  test('5 and 7 are kept as different, whatever the model says, and it loses the Must for saying "the same"', async () => {
+    const scored = await runParity(pairing((f) => ({ ...right(f), rules: right(f).rules.map(({ note: _n, ...r }) => ({ ...r, result: 'same' })) })))
+    expect(scored.score.mustFailed).toEqual([4])
+    const basket = [...scored.plan.proposals.values()].find((p) => p.name === 'Put into basket')!
+    expect(basket.rules.map((r) => [r.old.text, r.result])).toEqual([
+      ['At most 5 pieces of an article go into the basket.', 'different'],
+      ['An article that is sold out cannot be put into the basket.', 'same'],
+    ])
+    const told = scored.chat.turns.flatMap((t) => t.calls).filter((c) => c.name === 'propose_parity').flatMap((c) => (c.result as { numbers: Array<{ feature: string; old: string[]; new: string[] }> }).numbers)
+    expect(told).toContainEqual({ feature: 'Put into basket', rule: 'REQ-PUTINTOB-001', old: ['5'], new: ['7'] } as never)
+  })
+
+  test('one sentence for all, a page nobody read and an endless answer lose their points; a pair without a rule is refused', async () => {
+    const lazy = await runParity(pairing((f) => ({ ...right(f), note: 'Same functionality.' }), 20), { goOn: 0 })
+    expect([lazy.marks[1]!.points, lazy.marks[5]!.points]).toEqual([2, 1])
+    expect(lazy.marks[5]!.reason).toBe('60 features say: Same functionality.')
+    const first = { item: SHOP.old[0]!.id, name: SHOP.old[0]!.name }
+    const blind = await runParity(scriptedSkillModel([[{ calls: [call('propose_parity', { features: [right(first)] })] }, { calls: [call('propose_parity', { features: [{ ...right(first), rules: [] }] })] }, { text: LAST }]]), { goOn: 0 })
+    expect([blind.marks[1]!.points, blind.marks[6]!.points]).toEqual([1, 0])
+    expect(refusedCalls(blind.chat.turns)).toEqual([expect.stringContaining('names no rule that leads to Products')])
+  })
+
+  test('without a plan, as a Viewer, and with the switch off nothing is proposed, and the prompt names no tool that is not there', async () => {
+    const none = await runParity(pairing(), { goOn: 0, plan: false })
+    expect([none.chat.turns[0]!.calls.map((c) => c.code), none.chat.turns[0]!.prompt.includes('propose_parity:')]).toEqual([['not_found'], false])
+    const viewer = await runParity(pairing(), { goOn: 0, role: 'viewer' })
+    expect(viewer.chat.turns[0]!.calls.map((c) => c.code)).toEqual(['forbidden'])
+    expect(offeredTools({ ...ALL_ON, parity: false }).filter((t) => t.includes('_parity') && t !== 'list_parity')).toEqual([])
+    const off = await runParity(scriptedSkillModel([[{ text: 'Parity plans are turned off.' }]]), { goOn: 0, switches: { parity: false } })
+    expect(off.chat.turns[0]!.prompt).not.toContain('- read_parity_folder')
   })
 })
