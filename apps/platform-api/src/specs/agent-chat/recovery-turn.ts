@@ -1,0 +1,133 @@
+/**
+ * RPO-7.2: what an answer that works on a long recovery run gets, in place of what turns.ts `prepare` reads for a
+ * person's question: the Reverse engineering skill (the project's copy, else the one of this release), the places of its
+ * area, and the run's common list, all as data but the skill (recovery/prompt.ts). It gets neither the project's
+ * documents nor another area's chat, and its runner lets it read only the places of its area (`reads`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { AGENT_CHAT_LIMITS, RECOVERY_LIMITS } from '@nexgile/platform-client'
+import { agentChatLanguageLines, renderAgentChatQuestions, type AgentChatPromptChosenSkill, type AgentChatTurnMessage } from '@nexgile/shared/specs/agent-chat-prompt'
+import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { skillInstructionsOf } from '@nexgile/spec-model/skills'
+import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import { shippedSkillOf } from '../builtin-skills.ts'
+import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
+import { readAreas } from '../recovery/store.ts'
+import { readDocuments, type RecoveryTurn } from '../recovery/work-store.ts'
+import { projectWritingStandard } from '../templates.ts'
+import type { AgentChatEnv } from './service.ts'
+import { projectSkill, promptChosenSkill } from './skills.ts'
+import type { AgentChatMessageRow } from './store.ts'
+import { agentChatTurnPrompts, type AgentChatTurnBase } from './turn-prompt.ts'
+
+export const RECOVERY_SKILL_SOURCE = 'builtin/reverse-engineering'
+/** Features of the project that the common list has at most. */
+const PROJECT_FEATURES = 2_000
+
+async function recoverySkill(tx: OrgTx, projectId: string): Promise<AgentChatPromptChosenSkill> {
+  const [copy] = await tx.named('specs.recovery.skill')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and skill_source = ${RECOVERY_SKILL_SOURCE} and deleted_at is null
+    order by created_at, id limit 1`
+  const own = copy ? await projectSkill(tx, projectId, { id: copy.id }) : null
+  if (own) return promptChosenSkill(own)
+  const shipped = shippedSkillOf(RECOVERY_SKILL_SOURCE)!
+  return { id: shipped.source, name: shipped.name, title: shipped.title, instructions: skillInstructionsOf(shipped.markdown) }
+}
+
+/**
+ * The common list as an area reads it: its own documents, then the project's features, then those of the other areas,
+ * the nearest in the order of the run first (the plan has the places of a repository next to each other).
+ */
+async function commonList(tx: OrgTx, work: RecoveryTurn): Promise<ListedDocument[]> {
+  const project = await tx.named('specs.recovery.project_features')<Omit<ListedDocument, 'of' | 'kind'>>`
+    select d.name, d.title, p.name as parent from spec_documents d left join spec_documents p on p.org_id = d.org_id and p.id = d.parent_id and p.deleted_at is null
+    where d.org_id = ${tx.orgId} and d.project_id = ${work.projectId} and d.kind = 'feature' and d.deleted_at is null and d.spec_id is null order by d.name limit ${PROJECT_FEATURES}`
+  const documents = await readDocuments(tx, work.runId)
+  const position = new Map((await readAreas(tx, work.runId)).map((a) => [a.id, a.position]))
+  const here = position.get(work.area!.id) ?? 0
+  const away = (areaId: string) => Math.abs((position.get(areaId) ?? 0) - here)
+  const own = documents.filter((d) => d.areaId === work.area!.id)
+  const others = documents.filter((d) => d.areaId !== work.area!.id).sort((a, b) => away(a.areaId) - away(b.areaId))
+  const created = new Set(project.map((d) => d.name))
+  const item = (of: ListedDocument['of']) => ({ kind, name, title, parent }: Omit<ListedDocument, 'of'>): ListedDocument => ({ kind, name, title, parent, of })
+  return [
+    ...own.map(item('this_area')),
+    ...project.filter((d) => !own.some((o) => o.name === d.name)).map((d) => item('project')({ kind: 'feature', ...d })),
+    ...others.filter((d) => !created.has(d.name)).map(item('another_area')),
+  ]
+}
+
+/** The features of a run, each with the place of its area. */
+export async function mergeCandidates(tx: OrgTx, runId: string): Promise<MergeCandidate[]> {
+  const areas = new Map((await readAreas(tx, runId)).map((a) => [a.id, a]))
+  return (await readDocuments(tx, runId)).filter((d) => d.kind === 'feature').map(({ name, title, parent, areaId }) => ({ name, title, parent, areaId, place: `${areas.get(areaId)?.repositoryName ?? ''}: ${areas.get(areaId)?.name ?? ''}` }))
+}
+
+export interface RecoveryPromptInput {
+  work: RecoveryTurn
+  base: Pick<AgentChatTurnBase, 'project' | 'today'>
+  /** Every message of the chat before this answer, the question last. */
+  messages: AgentChatMessageRow[]
+  /** The repositories that the workspace keeps, and those it opens on demand, as the person may read them. */
+  repositoryNames: readonly string[]
+  readingNames: readonly string[]
+  several: boolean
+  writes: boolean
+  questions: boolean
+  securityFindings: boolean
+  maxChars: number
+}
+
+type RecoveryPrompt = Pick<SpecAgentChatRequest, 'prompt' | 'promptWithoutTools' | 'followUp' | 'workingDirectory' | 'repositories' | 'reads'>
+
+/** The prompts of the answer and what its runner lets it read; null: the area or its repository is gone, or the person may not read it. */
+export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput): Promise<RecoveryPrompt | null> {
+  const { work, messages } = input
+  const said: AgentChatTurnMessage[] = messages.map((m) => ({ role: m.role, text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text }))
+  const language = agentChatLanguageLines({ project: (await projectWritingStandard(tx, work.projectId)).language, document: null })
+  const limits = { suggestions: env.config.chatSuggestionsPerTurn, documents: env.config.chatDocumentsPerTurn, comments: env.config.chatCommentsPerTurn, proposals: AGENT_CHAT_LIMITS.proposalsPerMessage, mentions: AGENT_CHAT_LIMITS.mentionsPerComment }
+  const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; lines: (continued: boolean) => string[] }) =>
+    agentChatTurnPrompts({
+      base: { ...input.base, ...o.repositories, context: null, documents: [], knowledgeAvailable: false, attachmentsAvailable: false, skills: [], writingRules: [], webSearch: 'off', feedbackAvailable: false, securityFindingsAvailable: input.securityFindings },
+      writes: o.writes,
+      writeLimits: limits,
+      questions: o.questions,
+      testCases: false,
+      itemChanges: false,
+      messages: said,
+      skill: () => [...language, ...o.lines(false)],
+      followUpSkill: [...language, ...o.lines(true)],
+      references: () => [],
+      contextNow: null,
+      maxChars: Math.min(input.maxChars, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
+    })
+
+  if (work.kind === 'merge') {
+    const features = await mergeCandidates(tx, work.runId)
+    // it reads no code at all: the list is all it judges by
+    return { ...prompts({ writes: false, questions: false, repositories: { repositories: [] }, lines: () => mergePromptLines(features) }), reads: { places: [] } }
+  }
+  const { area } = work
+  if (!area) return null
+  const is = (name: string) => name.toLowerCase() === area.repositoryName.toLowerCase()
+  const kept = input.repositoryNames.find(is)
+  const onDemand = input.readingNames.find(is)
+  const name = kept ?? onDemand
+  if (!name) return null
+  const p: AreaPrompt = { area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, list: await commonList(tx, work) }
+  const skill = await recoverySkill(tx, work.projectId)
+  return {
+    ...prompts({
+      writes: input.writes,
+      questions: input.questions,
+      repositories: kept ? { repositories: [name] } : { repositories: [], repositoriesOnDemand: [name] },
+      lines: (continued) => areaPromptLines(p, skill, { continued }),
+    }),
+    // without the tools nothing it writes would be kept, so it does not read the area for nothing
+    promptWithoutTools: AREA_WITHOUT_TOOLS,
+    workingDirectory: REPOSITORY_MOUNT_ROOT,
+    // the commit it read is reported for this repository, also when it is opened first
+    repositories: [name],
+    reads: { repository: name, places: area.paths.map((x) => x.path).slice(0, RECOVERY_LIMITS.filesPerAreaMax) },
+  }
+}

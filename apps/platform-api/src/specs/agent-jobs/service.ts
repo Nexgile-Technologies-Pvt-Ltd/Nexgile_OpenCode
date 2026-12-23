@@ -452,7 +452,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
     }
   }
   // ACC-5: on Nexgile's own model the day's limit is its own, lower cap
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), cap, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), cap, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'daily_cost')
     throw new ApiError('quota_exceeded', "The organisation's agent jobs reached today's cost limit.", {

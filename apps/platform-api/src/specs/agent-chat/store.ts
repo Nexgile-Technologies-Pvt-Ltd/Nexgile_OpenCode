@@ -287,6 +287,8 @@ export async function listChats(tx: OrgTx, input: ListChatsInput): Promise<{ ite
     select ${chatColumns(tx)}
     from spec_agent_chats c
     where c.org_id = ${tx.orgId} and c.project_id = ${input.projectId} and c.user_id = ${input.userId} and c.deleted_at is null
+      -- RPO-7.2: an area of a long recovery run has its chat on the run's page, not among the hundreds here
+      and not exists (select 1 from recovery_jobs j where j.org_id = c.org_id and j.chat_id = c.id)
       and (${input.documentId ?? null}::text is null or c.context->>'documentId' = ${input.documentId ?? null}::text)
       and (${archived}::text = 'include' or (c.archived_at is null) = (${archived}::text = 'exclude'))
       and (${after?.updatedAt ?? null}::timestamptz is null

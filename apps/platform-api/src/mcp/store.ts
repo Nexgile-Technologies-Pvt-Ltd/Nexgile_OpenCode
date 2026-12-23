@@ -16,6 +16,7 @@ import type { McpClientInfo, McpPrincipal } from './actor.ts'
 import type { AgentTurnRef, AutomationTurnRef } from './agent-turn.ts'
 import type { TestTurnRef } from './test-turn.ts'
 import { heldCallMessage, holdAutomationCall } from '../automations/pending-calls.ts'
+import { recoveryTurnOf } from '../specs/recovery/work-store.ts'
 import type { AgentJobRef, HeldCallAnswer } from './tools/define.ts'
 
 /**
@@ -187,7 +188,9 @@ export function dbMcpStore(db: Db): McpStore {
       const turn = isCredential(accessToken, 'access') ? await agentChatTurnOfToken(db, hashCredential(accessToken)) : null
       if (!turn) return null
       const automation = await automationOfTurn(db, turn)
-      return automation ? { ...turn, automation } : turn
+      if (automation) return { ...turn, automation }
+      const recovery = await db.withOrg(turn.orgId, (tx) => recoveryTurnOf(tx, turn.messageId), { name: 'mcp.agent_turn.recovery' })
+      return recovery ? { ...turn, recovery } : turn
     },
     async testTurn(accessToken) {
       const bound = isCredential(accessToken, 'access') ? await testAgentTurnOfToken(db, hashCredential(accessToken)) : null

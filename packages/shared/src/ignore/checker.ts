@@ -21,12 +21,16 @@
  *   inside the project root, the workspace's internal entries when the
  *   workspace folder is the project root, and the project's `.nexgile/` folder
  *   unless a pattern names `.nexgile` explicitly.
+ *
+ * RPO-7.2: a snapshot with `only` turns this around for one session: whatever is
+ * not in its places is excluded, also where no ignore file names it (scope.ts).
  */
 
 import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import * as nodePath from 'node:path';
 import { matchIgnoreRules, parseIgnoreFile, type IgnoreRule } from './matcher.ts';
+import { scopedPlace, type AgentReadScope } from './scope.ts';
 
 /** One ignore file's content, as captured in a snapshot. */
 export interface IgnoreSourceSnapshot {
@@ -52,6 +56,8 @@ export interface AgentIgnoreSnapshot {
   protectedNames: string[];
   /** Case-insensitive matching (macOS / Windows file systems). */
   nocase: boolean;
+  /** RPO-7.2: all that the session may read; absent for every other session. */
+  only?: AgentReadScope;
 }
 
 export interface AgentIgnoreMatch {
@@ -61,6 +67,8 @@ export interface AgentIgnoreMatch {
   pattern: string;
   /** Label of the ignore file the pattern comes from. */
   source: string;
+  /** RPO-7.2: excluded because the session may read other places only, not by a pattern. */
+  outside?: true;
 }
 
 export interface CheckPathOptions {
@@ -211,9 +219,9 @@ export class AgentIgnoreChecker {
     this.outsideRules = rules.filter((rule) => !rule.anchored && rule.source !== undefined && this.globalLabels.has(rule.source));
   }
 
-  /** True when there is at least one pattern to enforce. */
+  /** True when there is something to enforce: at least one pattern, or the places a session is kept to. */
   get hasRules(): boolean {
-    return this.rules.some((rule) => !rule.negate);
+    return this.snapshot.only !== undefined || this.rules.some((rule) => !rule.negate);
   }
 
   /**
@@ -225,6 +233,8 @@ export class AgentIgnoreChecker {
     const abs = resolveToolPath(path, options.cwd ?? this.projectRoot, this.pathApi);
     let dir: boolean | undefined = options.isDir;
     const isDir = () => (dir ??= statIsDir(abs));
+    const { only, nocase } = this.snapshot;
+    if (only && scopedPlace(only, abs, { isDir, nocase, pathApi: this.pathApi }) === 'outside') return { relativePath: path.trim(), pattern: '', source: 'the places this work may read', outside: true };
     // Windows 8.3 short names (`C:\PROJEC~1\SECRET~1\key.txt`): the path is checked as
     // written and in its long form, against the root as given and in its long form. Any match
     // excludes it, so a short name can't hide a path from a pattern.
@@ -318,6 +328,7 @@ export function emptyAgentIgnoreChecker(projectRoot: string): AgentIgnoreChecker
 /** The block message for a tool that touched an ignored path. */
 export function formatIgnoreBlockReason(match: AgentIgnoreMatch, toolName?: string): string {
   const what = toolName ? `${toolName} on \`${match.relativePath}\`` : `\`${match.relativePath}\``;
+  if (match.outside) return `Blocked: ${what} is outside the places this work may read. Do not try to reach it another way; continue without it.`;
   return [
     `Blocked: ${what} is excluded by ${match.source} (pattern \`${match.pattern}\`).`,
     'Files matched by the agent ignore files must not be read, searched, listed or changed. Do not try to access them another way; continue without them or ask the user.',
@@ -338,14 +349,16 @@ export function formatIgnoreBlockReason(match: AgentIgnoreMatch, toolName?: stri
  * - `grep`: `path:line: text` / `path-line- text` lines (Pi grep), `path:line:text`
  *   or `path:count` (ripgrep), paths relative to `baseDir` or absolute.
  *
- * Lines that do not look like a path (notices, blank lines) are kept. Returns
- * the filtered text and how many lines were removed.
+ * Lines that do not look like a path (notices, blank lines) are kept, unless
+ * `strict` (RPO-7.2: a grep line whose file is not known may be another area's).
+ * Returns the filtered text and how many lines were removed.
  */
 export function filterIgnoredOutput(
   checker: AgentIgnoreChecker,
   text: string,
   kind: 'paths' | 'entries' | 'grep',
   baseDir: string,
+  strict = false,
 ): { text: string; removed: number } {
   if (!checker.hasRules || !text) return { text, removed: 0 };
   let removed = 0;
@@ -362,7 +375,8 @@ export function filterIgnoredOutput(
       candidate = m ? m[1]! : null;
     }
     if (candidate === null || candidate === '--') {
-      kept.push(line);
+      if (strict && trimmed !== '--') removed++;
+      else kept.push(line);
       continue;
     }
     const isDir = candidate.endsWith('/');

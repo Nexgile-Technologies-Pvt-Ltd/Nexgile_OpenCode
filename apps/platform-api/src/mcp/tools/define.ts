@@ -26,7 +26,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
-import { automationHoldsCall, automationRefusalScope, automationToolRefusal, confirmUnavailable, turnCallerKey, type AgentTurnRef } from '../agent-turn.ts'
+import { automationHoldsCall, automationRefusalScope, confirmUnavailable, turnCallerKey, turnToolRefusal, type AgentTurnRef } from '../agent-turn.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
@@ -236,8 +236,9 @@ export async function runTool(
     await ctx.recordCall?.({ tool: name, code, durationMs: performance.now() - started, input: args, scope: call.scope })
     return out
   }
-  // AUTO-1: an automation's turn calls only what its run allows (Deny, Confirm until approvals exist, an ended run)
-  const refusal = automationToolRefusal(ctx.agentTurn ?? null, name)
+  // AUTO-1: an automation's turn calls only what its run allows (Deny, Confirm until approvals exist, an ended run);
+  // RPO-7.2: an area of a long recovery run only what its work needs
+  const refusal = turnToolRefusal(ctx.agentTurn ?? null, name)
   if (refusal) {
     call.scope = automationRefusalScope(ctx.agentTurn ?? null)
     return finish('forbidden', toolError('forbidden', refusal))
@@ -323,7 +324,7 @@ export function installToolCalls(
     const call = calls.get(name)
     if (call) return call(request.params.arguments)
     if (known.includes(name)) {
-      const refusal = automationToolRefusal(ctx?.agentTurn ?? null, name)
+      const refusal = turnToolRefusal(ctx?.agentTurn ?? null, name)
       const off = refusal ? null : (switchedOff?.(name) ?? null)
       if (off !== null) {
         await ctx?.recordCall?.({ tool: name, code: 'feature_disabled', durationMs: 0, input: request.params.arguments, scope: newCallScope() })

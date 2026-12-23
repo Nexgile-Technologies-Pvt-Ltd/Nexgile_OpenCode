@@ -31,6 +31,8 @@ export {
   isUnwatchedSession,
   setSessionVerbatim,
   isVerbatimSession,
+  setSessionReadScope,
+  getSessionReadScope,
   setDelegatedCompletionCallbacks,
   getDelegatedCompletionCallbacks,
   isDelegatedTaskSession,
@@ -51,6 +53,7 @@ export {
   getThreadReviewRequest,
   forgetThreadSessions,
   type ThreadReviewRequest,
+  type SessionReadScope,
   // Types
   type SessionScopedToolCallbacks,
   type BrowserPaneFns,

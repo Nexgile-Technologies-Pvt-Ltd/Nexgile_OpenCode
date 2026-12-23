@@ -1457,6 +1457,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | An Ask the agent answer | answer | 3 min (`SPECS_AGENT_CHAT_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout` | SAG-09 |
 | An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering, Demand list): its model cost, reserved the same way | answer | 5.00 USD (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above | BRN-1 |
 | An Ask the agent answer that runs a workflow skill | answer | 15 min (`SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step | BRN-1 |
+| One try of an area of a long recovery run: its model cost, reserved while it is worked on | try | 5.00 USD (`SPECS_RECOVERY_AREA_MAX_COST_USD`) | — | the runner stops the answer; the area waits for its next try, `cost_limit` | RPO-7 |
+| Long recovery runs' cost, all together, apart from the day's agent cost | organisation | 25.00 USD (`SPECS_RECOVERY_ORG_DAILY_COST_USD`) | 1 day (UTC) | the run pauses, `daily_limit`, and goes on the next day by itself | RPO-7 |
+| Areas of a long recovery run that are worked on, each in another repository | run | 2 | at once | the others wait | RPO-7 |
+| Tries of an area of a long recovery run; tries that fail one after another | area; run | 3; 5 | — | the area failed, with the reason; the run pauses, `failures` | RPO-7 |
+| An answer that works on an area; answers of one try | answer; try | 15 min; 6 | — | it goes on in the next answer when it proposed something and money is left; else the try failed, `timeout` | RPO-7 |
+| Features a long recovery run proposes to put together | run | 60 | — | the clearest are kept | RPO-7 |
 | Ask the agent answers a person asks for (deleted chats count) | person and organisation | 60 (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`) | 1 day (UTC) | 429 `rate_limited` with `Retry-After` (the next UTC midnight) | SAG-09 |
 | Ask the agent answers streaming | chat | 1 | at once | 409 `turn_in_progress` (AGT-9: a send with `delivery` queues or steers instead) | SAG-09 |
 | Messages that wait in an Ask the agent chat while its answer streams (queued, or a steer not taken yet) | chat | 3 | at once | 422 `limit_reached` (`details.limit`: `queued_messages`, `details.max`) | AGT-9 |

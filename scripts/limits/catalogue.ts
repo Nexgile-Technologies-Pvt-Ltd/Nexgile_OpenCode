@@ -160,6 +160,7 @@ import { PARTS_MAX } from '../../apps/platform-api/src/specs/frames/content.ts'
 import { ASK_EVERY_MS } from '../../apps/platform-api/src/specs/frames/store.ts'
 import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
+import { AREA_TIMEOUT_MS, ROUNDS_PER_TRY } from '../../apps/platform-api/src/specs/recovery/work.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
@@ -1752,6 +1753,13 @@ function agentRows(c: PlatformConfig): Limit[] {
     // BRN-1.1: a turn that runs a workflow skill (Get started, Reverse engineering) has caps of its own
     { what: "An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering, Demand list): its model cost, reserved the same way", key: 'answer', limit: withVariable(usd(a.chatWorkflowMaxCostUsd), 'SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'), window: '—', over: "the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'] },
     { what: 'An Ask the agent answer that runs a workflow skill', key: 'answer', limit: withVariable(duration(Math.max(a.chatWorkflowTimeoutMs, a.chatTimeoutMs) / 1000), 'SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'), window: '—', over: "the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'] },
+    // RPO-7.2: an answer that works on an area of a long recovery run
+    { what: 'One try of an area of a long recovery run: its model cost, reserved while it is worked on', key: 'try', limit: withVariable(usd(c.specsRecovery.areaMaxCostUsd), 'SPECS_RECOVERY_AREA_MAX_COST_USD'), window: '—', over: 'the runner stops the answer; the area waits for its next try, `cost_limit`', owner: 'RPO-7', variables: ['SPECS_RECOVERY_AREA_MAX_COST_USD'] },
+    { what: "Long recovery runs' cost, all together, apart from the day's agent cost", key: 'organisation', limit: withVariable(usd(c.specsRecovery.orgDailyCostUsd), 'SPECS_RECOVERY_ORG_DAILY_COST_USD'), window: '1 day (UTC)', over: 'the run pauses, `daily_limit`, and goes on the next day by itself', owner: 'RPO-7', variables: ['SPECS_RECOVERY_ORG_DAILY_COST_USD'] },
+    { what: 'Areas of a long recovery run that are worked on, each in another repository', key: 'run', limit: num(RECOVERY_LIMITS.areasAtOnce), window: 'at once', over: 'the others wait', owner: 'RPO-7' },
+    { what: 'Tries of an area of a long recovery run; tries that fail one after another', key: 'area; run', limit: `${num(RECOVERY_LIMITS.tries)}; ${num(RECOVERY_LIMITS.failuresInARow)}`, window: '—', over: 'the area failed, with the reason; the run pauses, `failures`', owner: 'RPO-7' },
+    { what: 'An answer that works on an area; answers of one try', key: 'answer; try', limit: `${duration(AREA_TIMEOUT_MS / 1000)}; ${num(ROUNDS_PER_TRY)}`, window: '—', over: 'it goes on in the next answer when it proposed something and money is left; else the try failed, `timeout`', owner: 'RPO-7' },
+    { what: 'Features a long recovery run proposes to put together', key: 'run', limit: num(RECOVERY_LIMITS.merges), window: '—', over: 'the clearest are kept', owner: 'RPO-7' },
     { what: 'Ask the agent answers a person asks for (deleted chats count)', key: 'person and organisation', limit: withVariable(num(a.chatTurnsPerPersonPerDay), 'SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'), window: '1 day (UTC)', over: '429 `rate_limited` with `Retry-After` (the next UTC midnight)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'] },
     { what: 'Ask the agent answers streaming', key: 'chat', limit: '1', window: 'at once', over: '409 `turn_in_progress` (AGT-9: a send with `delivery` queues or steers instead)', owner: 'SAG-09' },
     // AGT-9: messages sent while an answer streams (Queue, Steer)

@@ -59,7 +59,7 @@ import {
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
@@ -82,8 +82,9 @@ import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
-import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
+import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
+import { LEASE_RENEW_MS, recoveryTurnOf, renewLease } from '../recovery/work-store.ts'
 import { readPlans as readCutoverPlans } from '../cutover/store.ts'
 import { hasPlaces } from '../places/store.ts'
 import { isProgramme } from '../programmes/store.ts'
@@ -91,6 +92,7 @@ import { readPlans } from '../parity/sync.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
+import { recoveryPrompt } from './recovery-turn.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
@@ -153,6 +155,10 @@ interface HeldTurn {
   lost: boolean
   /** Ends the hold (the answer was ended elsewhere); the caller tells the runner. */
   stop(): void
+  /** RPO-7.2: the agent took the turn, so it may have cost something. */
+  began: boolean
+  /** What the turn used, once its runner was told to stop it. */
+  usage: TurnUsage | null
 }
 
 const held = new Map<string, HeldTurn>()
@@ -341,6 +347,7 @@ type Prepared =
 
 /** Reads what the turn needs as the person who asks, and makes its prompts. */
 async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<Prepared> {
+  if (turn.recovery) return prepareRecovery(env, deps, turn)
   const tools = deps.toolFlag('specs.mcp', { orgId: turn.orgId, userId: turn.userId })
   const knowledge = tools && deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId })
   // GRN-7: a Plan first question's turn writes nothing, whatever these switches say (read with the question below)
@@ -623,6 +630,72 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   )
 }
 
+/** RPO-7.2: the same for an answer that works on a long recovery run: only its area, and nothing else of the project (recovery-turn.ts). */
+async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<Prepared> {
+  const who = { orgId: turn.orgId, userId: turn.userId }
+  const tools = deps.toolFlag('specs.mcp', who)
+  const scope = deps.personScope ? await deps.personScope({ orgId: turn.orgId, projectId: turn.projectId, userId: turn.userId }) : null
+  return env.db.withOrg(
+    turn.orgId,
+    async (tx): Promise<Prepared> => {
+      const answer = await readMessage(tx, turn.messageId)
+      if (answer?.status !== 'streaming') return { kind: 'final' }
+      const chat = await readChat(tx, turn.chatId)
+      const project = await findLiveProject(tx, turn.projectId)
+      const work = await recoveryTurnOf(tx, turn.messageId)
+      if (!chat || chat.deletedAt || !project || !work) return { kind: 'gone', detail: 'project_or_chat_gone' }
+      const { allowed } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
+      if (!allowed.includes('document.edit')) return { kind: 'gone', detail: 'no_access' }
+      const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
+        select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
+        where p.id = ${project.id} and p.org_id = ${tx.orgId}`
+      const facts = narrowFacts(await projectRunnerFacts(tx, project.id, opensOnDemand(env.flagEnabled, turn.orgId)), scope)
+      // what failed or waits is not part of the conversation; the common list says what an answer that failed proposed
+      const messages = (await readMessages(tx, chat.id)).filter((m) => m.id !== answer.id && m.createdAt <= answer.createdAt && (m.status === 'done' || (m.role === 'agent' && m.status === 'canceled')))
+      const writes = tools && deps.toolFlag('specs.agent_writes', who)
+      const prompt = await recoveryPrompt(env, tx, {
+        work,
+        base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: new Date(env.now()).toISOString().slice(0, 10) },
+        messages,
+        repositoryNames: facts.repositoryNames,
+        readingNames: facts.readingNames,
+        several: facts.repositoryNames.length + facts.readingNames.length + facts.unreadNames.length + facts.notRead.length > 1,
+        writes,
+        questions: tools && deps.toolFlag('specs.agent_questions', who),
+        securityFindings: tools && deps.toolFlag('specs.security_findings', who),
+        maxChars: deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
+      })
+      if (!prompt) return { kind: 'gone', detail: 'repository_not_read' }
+      const hosted = (await agentReadiness(tx, project.id, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })).hostedModel === 'in_use'
+      return {
+        kind: 'go',
+        request: {
+          chatId: turn.chatId,
+          messageId: turn.messageId,
+          ...prompt,
+          maxCostUsd: turn.maxCostUsd,
+          timeoutMs: turnTimeoutMs(env, turn),
+          ...(hosted ? { llmConnection: HOSTED_RUNNER_SLUG } : { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) }),
+          ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
+        },
+        tools,
+        writes,
+        workspaceId: facts.workspaceId,
+        ownerUserId: facts.ownerUserId,
+        repositoryIds: facts.repositoryIds,
+        workspaceRepositoryIds: facts.workspaceRepositoryIds,
+        readingIds: facts.readingIds,
+        workspaceReadingIds: facts.workspaceReadingIds,
+        accessKey: facts.accessKey,
+        notRead: [],
+        chosenSkillId: null,
+        skillReads: [],
+      }
+    },
+    { userId: turn.userId, name: 'specs.recovery.prepare' },
+  )
+}
+
 // ── the turn ────────────────────────────────────────────────────────────────
 
 /**
@@ -633,7 +706,7 @@ type TurnRef = Pick<AgentChatTurnStart, 'orgId' | 'chatId' | 'messageId' | 'user
 
 export function agentChatTurns(deps: AgentChatTurnsDeps): {
   start: (env: AgentChatEnv, turn: AgentChatTurnStart) => void
-  stop: (env: AgentChatEnv, turn: TurnRef) => Promise<void>
+  stop: (env: AgentChatEnv, turn: TurnRef) => Promise<TurnUsage | null>
   steer: (env: AgentChatEnv, turn: TurnRef & { text: string }) => Promise<boolean>
 } {
   /** The chat's agent workspace on its runner (any instance may reach it), or null when the project has none. */
@@ -673,7 +746,7 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
       // the runner is told here too: the instance that holds the turn may be another one (it also sees the answer
       // end at its next status read, within 2 s), or gone
       const runner = await runnerOf(env, turn, 10_000)
-      if (runner) await cancelOnRunner(env, deps, runner.target, runner.runnerWsId, turn)
+      return runner ? cancelOnRunner(env, deps, runner.target, runner.runnerWsId, turn) : null
     },
     async steer(env, turn) {
       // AGT-9: any instance may give the turn a message, wherever the turn is held; a runner asleep has no turn
@@ -690,12 +763,15 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
   }
 }
 
-async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, turn: TurnRef): Promise<void> {
+/** Stops the turn on its runner, which says what the turn used (RPO-7.2; null: an older runner, one that is gone, or a turn it does not know). */
+async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, turn: TurnRef): Promise<TurnUsage | null> {
   try {
     // AGT-9: the answer is named, so a stop that comes late never ends the chat's next turn
-    await deps.runnerCalls.callRunner(target, 'specs:agentChatCancel', [runnerWsId, turn.chatId, turn.messageId], { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: 10_000 })
+    const out = await deps.runnerCalls.callRunner<SpecAgentChatStopped>(target, 'specs:agentChatCancel', [runnerWsId, turn.chatId, turn.messageId], { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: 10_000 })
+    return usageOf(out ?? {}) ?? null
   } catch (err) {
     env.logger.info('Ask the agent: the runner was not told to stop', { event: 'specs.agent_chat.cancel_unsent', org_id: turn.orgId, chat_id: turn.chatId, reason: detailOf(err) })
+    return null
   }
 }
 
@@ -710,6 +786,8 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     turn,
     stopped: false,
     lost: false,
+    began: false,
+    usage: null,
     stop: () => {
       self.stopped = true
       abort.abort()
@@ -719,11 +797,12 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const end = async (input: Omit<FinishTurnInput, 'orgId' | 'messageId'>) => {
     await finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, ...input })
   }
-  const unavailable = async (detail: string) => {
+  const unavailable = async (detail: string, usage: TurnUsage | null = null) => {
     env.logger.warn('Ask the agent: the runner could not be reached', { event: 'specs.agent_chat.runner_unavailable', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, detail })
-    await end({ status: 'failed', errorCode: 'runner_unavailable' })
+    await end({ status: 'failed', errorCode: 'runner_unavailable', usage })
   }
   let token: string | null = null
+  const lease = turn.recovery ? keepLease(env, turn, self) : null
   try {
     const p = await prepare(env, deps, turn)
     if (p.kind === 'final') return
@@ -808,7 +887,9 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         env.logger.warn('Ask the agent: the runner refused the turn', { event: 'specs.agent_chat.turn_refused', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, detail: detailOf(err) })
         return void (await end({ status: 'failed', errorCode: 'turn_failed' }))
       }
-      return void (await unavailable(detailOf(err)))
+      // the runner may have taken it all the same: it must not work on for nobody
+      const usage = err instanceof RunnerCallError && err.reason === 'timeout' ? await cancelOnRunner(env, deps, target, runnerWsId, turn) : null
+      return void (await unavailable(detailOf(err), usage))
     }
     env.logger.info('Ask the agent turn running', {
       event: 'specs.agent_chat.turn_running',
@@ -827,21 +908,28 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         .withOrg(turn.orgId, (tx) => recordChosenSkill(tx, turn, skillId), { name: 'specs.agent_chat.skill_chosen' })
         .catch((err: unknown) => env.logger.warn('Ask the agent: the chosen skill was not recorded on the answer', { event: 'specs.agent_chat.skill_not_recorded', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
     }
+    self.began = true
+    await lease?.renew()
+    const cancel = async () => {
+      self.usage = await cancelOnRunner(env, deps, target, runnerWsId, turn)
+      return self.usage
+    }
     if (self.stopped) {
       abort.abort()
-      return void (await cancelOnRunner(env, deps, target, runnerWsId, turn))
+      return void (await cancel())
     }
-    await hold(env, deps, turn, self, { it, first, abort, deadline }, () => cancelOnRunner(env, deps, target, runnerWsId, turn))
+    await hold(env, deps, turn, self, { it, first, abort, deadline }, cancel)
   } catch (err) {
     env.logger.error('Ask the agent turn failed', { event: 'specs.agent_chat.turn_error', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' })
     await end({ status: 'failed', errorCode: 'turn_failed' }).catch(() => {})
   } finally {
+    lease?.stop()
     abort.abort()
     held.delete(turn.messageId)
     if (self.lost) {
       env.logger.warn('Ask the agent turn ended: this instance shuts down', { event: 'specs.agent_chat.lost', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
       // AGT-9: a message that waited for this answer is started by an instance that stays
-      await end({ status: 'failed', errorCode: 'lost', queue: 'later' }).catch(() => {})
+      await end({ status: 'failed', errorCode: 'lost', queue: 'later', usage: self.usage }).catch(() => {})
     }
     if (token) {
       await revokeInternalAgentToken(env.db, token, new Date(env.now())).catch((err: unknown) => {
@@ -849,6 +937,21 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       })
     }
   }
+}
+
+/**
+ * RPO-7.2: says every `LEASE_RENEW_MS` that this instance still works on an answer of a long recovery run. An instance
+ * that is gone says nothing, and the area is tried again once its lease is over (recovery/work.ts). `renew` says it now.
+ */
+function keepLease(env: AgentChatEnv, turn: AgentChatTurnStart, self: Pick<HeldTurn, 'began'>): { renew: () => Promise<void>; stop: () => void } {
+  const renew = async () => {
+    await env.db
+      .withOrg(turn.orgId, (tx) => renewLease(tx, turn.messageId, new Date(env.now()), self.began), { name: 'specs.recovery.lease' })
+      .catch((err: unknown) => env.logger.warn('Recovery run: the lease of an area was not renewed', { event: 'specs.recovery.lease_not_renewed', org_id: turn.orgId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
+  }
+  const timer = setInterval(() => void renew(), LEASE_RENEW_MS)
+  timer.unref?.()
+  return { renew, stop: () => clearInterval(timer) }
 }
 
 /**
@@ -904,7 +1007,7 @@ async function stillStreaming(env: AgentChatEnv, turn: AgentChatTurnStart): Prom
   )
 }
 
-function usageOf(e: SpecAgentChatEvent): FinishTurnInput['usage'] {
+function usageOf(e: Pick<SpecAgentChatEvent, 'usage'>): FinishTurnInput['usage'] {
   const u = e.usage
   if (!u || typeof u !== 'object') return null
   return {
@@ -929,7 +1032,7 @@ function endOfError(e: SpecAgentChatEvent): Omit<FinishTurnInput, 'orgId' | 'mes
   return { status: 'failed', errorCode: 'turn_failed', ...common }
 }
 
-async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, cancel: () => Promise<void>): Promise<void> {
+async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, cancel: () => Promise<TurnUsage | null>): Promise<void> {
   const flushMs = deps.flushMs ?? 250
   const statusPollMs = deps.statusPollMs ?? 2_000
   const flagPollMs = deps.flagPollMs ?? 10_000
@@ -964,17 +1067,17 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     const now = Date.now()
     if (now >= sub.deadline) {
       await flush().catch(() => true)
-      await cancel()
+      const usage = await cancel()
       log.warn('Ask the agent turn passed its deadline', { event: 'specs.agent_chat.deadline', ...ids })
-      return void (await finish({ status: 'failed', errorCode: 'timeout' }))
+      return void (await finish({ status: 'failed', errorCode: 'timeout', usage }))
     }
     if (now - lastFlag >= flagPollMs) {
       lastFlag = now
       if (!env.flagEnabled('specs.agent_chat', { orgId: turn.orgId, userId: turn.userId })) {
         await flush().catch(() => true)
-        await cancel()
+        const usage = await cancel()
         log.info('Ask the agent turn stopped by the kill switch', { event: 'specs.agent_chat.kill_switch', ...ids })
-        return void (await finish({ status: 'canceled', errorCode: 'feature_disabled' }))
+        return void (await finish({ status: 'canceled', errorCode: 'feature_disabled', usage }))
       }
     }
     if (now - lastStatus >= statusPollMs) {
@@ -997,8 +1100,8 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
       // the connection to the runner was lost: its events cannot reach this instance any more
       await flush().catch(() => true)
       log.warn('Ask the agent: the runner connection was lost during the turn', { event: 'specs.agent_chat.runner_lost', ...ids, detail: step.type === 'error' ? detailOf(step.e) : 'subscription_closed' })
-      await cancel()
-      return void (await finish({ status: 'failed', errorCode: 'runner_unavailable' }))
+      const usage = await cancel()
+      return void (await finish({ status: 'failed', errorCode: 'runner_unavailable', usage }))
     }
     next = sub.it.next()
     const e = specAgentChatEventOf(step.r.value)

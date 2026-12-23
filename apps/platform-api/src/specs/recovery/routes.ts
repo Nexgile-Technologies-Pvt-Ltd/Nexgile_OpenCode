@@ -18,12 +18,24 @@ import { coverageEnv } from '../design-docs/routes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
-import { areaJson, areaPage, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
+import type { RecoveryWorkEnv } from './work.ts'
+import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
+import { areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
 import { readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
 
 type R = typeof SPECS_RECOVERY_ROUTES
 
 export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({ ...coverageEnv(deps), audit: deps.auditSink, recoveryEnabled: (orgId) => deps.flags.isEnabled(RECOVERY_FLAG, { orgId }) })
+
+export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
+  db: deps.db,
+  now: deps.now,
+  logger: deps.logger,
+  audit: deps.auditSink,
+  config: deps.config.specsRecovery,
+  flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
+  chat: configuredAgentChatEnv() ?? agentChatEnvOf(deps),
+})
 
 export function recoveryHandlers(deps: AppDeps): Handlers<R> {
   const read = { authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: READS, audit: null } as const
@@ -45,7 +57,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
   }
   type Change<T> = (tx: OrgTx, sctx: SpecsContext, actor: SpecsChangeActor) => Promise<T>
   const change = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryRun> => run(ctx, projectId, await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx)))
-  const changeArea = async (ctx: RequestContext, make: Change<AreaRow>): Promise<RecoveryArea> => areaJson(await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx)))
+  const changeArea = async (ctx: RequestContext, runId: string, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, runId, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))]))[0]!
   /** Refuses while the project's agent has no AI connection. */
   const ready = (ctx: RequestContext, projectId: string) => () => refuseWhenNotReady(orgScope(ctx).tx, projectId, hostedModelGate(deps))
 
@@ -79,8 +91,8 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     'specs.recovery.pause': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => pauseRun(tx, sctx, actor, params.projectId, params.runId)) },
     'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, ready(ctx, params.projectId), params.projectId, params.runId)) },
     'specs.recovery.stop': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => stopRun(deps.db, tx, sctx, actor, params.projectId, params.runId)) },
-    'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
-    'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
-    'specs.recovery.mergeAreas': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, (tx, sctx, actor) => mergeAreas(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.mergeAreas': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => mergeAreas(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
   }
 }

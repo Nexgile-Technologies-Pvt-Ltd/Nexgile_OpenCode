@@ -6,8 +6,8 @@ recovery run** (RPO-7) plans all of them at once, with what they may cost, so th
 somebody who says "continue". Nothing it makes becomes part of your documents by itself: everything is a proposal that a
 person accepts.
 
-> The plan, its areas and the states of a run are there (RPO-7.1, #979), for programs that use the routes below. The work on
-> the areas (RPO-7.2, #980) and the page of a run (RPO-7.3, #981) follow.
+> The plan, its areas, the states of a run (RPO-7.1, #979) and the work on the areas (RPO-7.2, #980) are there, for programs that
+> use the routes below. The page of a run (RPO-7.3, #981) follows.
 
 ## Who
 
@@ -62,11 +62,69 @@ The estimate is a range for the whole run, with what is spent in it, and says wh
 | planning | the areas are being listed |
 | planned | the plan is there; nobody started the run |
 | running | |
-| paused | by a person, or by the run itself: the budget is spent, the day's limit is reached, several areas failed one after another, or the agent cannot work |
+| paused | by a person, or by the run itself ([below](#when-it-pauses-by-itself)) |
 | done, stopped, failed | ended |
 
 An area waits, is worked on, is done, failed, or is left out. When a run has ended, each area that is done says **how many of
 its files changed** since the run read them: changed, new or gone. Nothing is said when the host cannot tell.
+
+## How the agent works on it
+
+**Nobody has to say "continue".** The areas are worked on in the order of the plan, at most two at the same time and each of those
+in another repository. For each area the agent has a chat of its own and follows the skill *Reverse engineering* (your project's
+copy when it has one): it writes the features of the area and a design for each, and asks at the end what the code does not say.
+It asks for no scope and writes no product document, no overview and no report.
+
+- **It reads the places of its area and nothing else.** The files, the search and the code graph of the workspace answer nothing
+  from other folders, whatever the agent asks for; it has no terminal and no web. What the area calls elsewhere it names as the
+  code names it, and says that it did not read it.
+- **It works for the person who started the run**, with their rights. Another person who has the run go on after a pause takes that
+  over. Each proposal waits in the chat of its area until that person creates it; the chats are not in the list of your chats.
+- **Areas know of each other by one list only:** names and titles of the features that the project has and that other areas proposed.
+  The agent gets it marked as data. It never sees what another area answered or wrote.
+- **A name and a title are used once in a run.** When two areas find "Invoice", the first one has it, and the other is told so and
+  writes only what it adds, under that feature. Two workers at the same moment change nothing about that.
+- **At the end**, one more answer reads the list and names the features of different areas that are the same under two names
+  ("Invoices" and "Billing documents"). Those pairs are a proposal (`merges` of the run); nothing is put together by itself.
+
+An answer may take 15 minutes. One that runs out of time after it proposed something goes on in the same chat, while money for
+the area is left.
+
+### When something fails
+
+An area is **tried three times**, each time after the areas that still wait. Then it has failed, with the reason, and the run goes on
+with the others: `turn_failed` (the model or the workspace answered with an error), `timeout`, `cost_limit`, `lost` (the service was
+started again in the middle), `no_documents` (it proposed nothing), `tools_unreachable`, `repository_removed` (the repository is
+no longer connected). What an earlier try proposed stays, and the next one is told of it.
+
+After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on. When the service is
+started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
+(3 minutes).
+
+### What counts as spent
+
+The cost of every answer, as its workspace reports it, those that failed included. When a workspace is gone and cannot say, the
+limit of that answer counts. An area may cost 5 US dollars for each try (`SPECS_RECOVERY_AREA_MAX_COST_USD`), and what is being
+worked on counts with its limit, so a run never spends **more than its budget and one area's limit**.
+
+A model whose price Nexgile does not know, such as one on a server of your own, is reported as 0 US dollars. The budget and the
+limits then hold nothing back, only the time and the tries of an area do.
+
+All long runs of an organisation together may cost 25 US dollars in a day, UTC (`SPECS_RECOVERY_ORG_DAILY_COST_USD`). That is apart
+from the daily limit of the agent's other work, and no run takes away from anybody's questions of the day. With
+[Nexgile's own model](../cloud/organisation-ai.md#nexgiles-model) its limit of the day and of the plan hold for both together.
+
+### When it pauses by itself
+
+| | |
+| --- | --- |
+| `budget` | the budget has no room for another area. Raise it, then have the run go on |
+| `daily_limit` | the limit of the day is reached. It goes on the next day by itself |
+| `failures` | five tries failed one after another. Look at the reasons, then have it go on |
+| `agent_unavailable` | the agent cannot work: no AI connection, the person it works for may no longer edit, the agent or its tools are turned off. What it worked on is stopped |
+
+Pausing starts nothing more at once, and lets what is being worked on end. Stopping ends that too, within 30 seconds; what was
+proposed until then stays in its chats.
 
 ## For programs
 
@@ -81,9 +139,13 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read |
 
+An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat
+(`chatId`) of the person the agent worked for.
+
 What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS`: `recovery_active` names
 the run that goes on. An area that changed meanwhile is a 409 `version_conflict`. Without an AI connection a run does not start (409
 `agent_not_ready`). Limits: [limits.md](../cloud/limits.md).
 
-With the kill switch `specs.recovery_runs` off, runs can be read and nothing can be changed. Log lines and the audit log hold
+With the kill switch `specs.recovery_runs` off, runs can be read and nothing can be changed, and a run that works pauses with
+`agent_unavailable` within a minute. Log lines and the audit log hold
 ids, codes and counts, never a path, a name or a reason.

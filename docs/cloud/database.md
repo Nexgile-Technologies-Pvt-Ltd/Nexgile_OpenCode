@@ -1125,9 +1125,14 @@ The base tables:
   version), and whether it is left out; the freeze writes the names, the numbers and whether the project published then, and
   such a row stays when the project leaves or is deleted (`project_id` is set to null). `programme_weeks` are the pages about a
   week with the numbers they were written from; a partial unique index lets one of a programme wait to be sent. Expand only.
-- `0264_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
+- `0264_recovery_work.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds two tables on the tenant convention
+  for the work on a long recovery run. `recovery_jobs`: each answer of the agent that worked on an area or looked for features to put
+  together, with its limit, its cost and the time until which somebody holds it. `recovery_documents`: the documents that the areas
+  proposed; the two unique indexes keep each name and each title once in a run. `recovery_runs` gets how many tries failed one
+  after another, `recovery_areas` how many questions were asked. Rows go with their run; a job outlives its chat. Expand only.
+- `0265_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
   `requirement_sources.kind` be `change`: what somebody wrote about a change of a rule's code. Its `ref_id` is the connection of
-  the repository. The answers to **Why?** are in `agent_jobs.result`; `0265_rule_why_index.sql` builds the index
+  the repository. The answers to **Why?** are in `agent_jobs.result`; `0266_rule_why_index.sql` builds the index
   that finds them by the rule, concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:

@@ -727,10 +727,15 @@
  * minified and 1,390 gzip (738,622 and 172,283 on Linux before them, with SGN-4.2; 745,670 and 173,673 with them). The
  * budget is now 729 KB minified and 170 KB gzip (723 and 169 before).
  *
+ * RPO-7.2 (2026-12-23): the work on long recovery runs (the limits of areas at once, tries and features to put
+ * together, the questions and the chat of an area, the pairs a run proposes to put together), which the page of a run
+ * will read, add 268 bytes minified and 165 gzip (745,670 and 173,673 on Linux before them, with SCP-7.1; 745,938 and
+ * 173,838 with them). The budget of 729 KB minified and 170 KB gzip holds.
+ *
  * DBR-3.2 (2026-12-23): "Why?" beside a rule (schemas/specs-rule-why.ts: its three routes, the answer with its source,
  * change and tickets, the states), the source of the kind `change`, the report of the job and the switch, which the
- * Rules tab reads, add 2,351 bytes minified and 477 gzip (745,672 and 173,809 on Linux before them, with SCP-7.1;
- * 748,023 and 174,286 with them). The budget is now 731 KB minified and 171 KB gzip (729 and 170 before).
+ * Rules tab reads, add 2,351 bytes minified and 477 gzip (745,940 and 173,886 on Linux before them, with RPO-7.2;
+ * 748,291 and 174,363 with them). Both budgets, 731 KB minified and 171 KB gzip, hold.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

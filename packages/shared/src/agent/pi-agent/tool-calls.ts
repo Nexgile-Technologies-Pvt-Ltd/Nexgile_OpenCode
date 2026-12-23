@@ -18,6 +18,7 @@ import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { runSupervisedReview, SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from '../core/supervised-review.ts'
 import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { buildPiIgnoreResultFilter } from '../core/ignore-guard.ts'
+import { getSessionReadScope } from '../session-scoped-tool-callback-registry.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getRtkEnabled, getRtkExcludeCommands, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutContext } from '../core/command-timeout.ts'
@@ -260,6 +261,7 @@ export async function handlePreToolUseRequest(
       const ignoreFilter = buildPiIgnoreResultFilter(toolName, finalInput, {
         workspaceRootPath: rootPath,
         workingDirectory: this.config.session?.workingDirectory,
+        only: getSessionReadScope(sessionId),
       });
       return ignoreFilter ? { ignoreFilter } : {};
     } catch (error) {
