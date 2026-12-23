@@ -15,14 +15,15 @@
  *   another try (jobs.ts). After one such answer a repository is not asked again for the rest of the call.
  * - A file of rules (CIX-8: a process, a decision table) is read in words by agents: a quote may be a line of those, as
  *   long as it comes from the lines named (in-words.ts). The file's own lines are kept.
+ * - The text of a platform's export is its words (DBR-9, file-text.ts), so the lines named and kept are lines of those. The
+ *   object that they belong to stands as their routine, with its id in the platform and the day of the export.
  * - The file's lines are kept with credentials masked (`redactSecretsInText`), as snippets of code are everywhere.
  *
  * Nothing of a file is logged, and no more of it is kept than the lines named.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type CodePage, type RequirementSourceProblem } from '@nexgile/platform-client'
-import { decodeSource } from '@nexgile/shared/codebase-index/charset'
-import { workbookText, type RulesText } from '@nexgile/shared/codebase-index/readers'
+import { exportedObject, exportLanguageOf, type RulesText } from '@nexgile/shared/codebase-index/readers'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { checkCode, CODE_EVIDENCE_MIN_SIGNS, codeLinesOf, codeSigns, withoutLineNumbers, type CodeCheck, type CodeCheckProblem, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { ApiError } from '../../http/errors.ts'
@@ -33,6 +34,7 @@ import { releaseOfDocument, type ReleaseOfDocument } from '../design-docs/docume
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
+import { codeFileText } from './file-text.ts'
 import { overlaps, placesInWords, rulesInWords } from './in-words.ts'
 import type { CheckedCode } from './rows.ts'
 
@@ -60,6 +62,8 @@ export interface NamedCode {
 /** Why a piece is refused; `places`: where its words stand in the file, `lines`: how many the file has. */
 export interface CodeRefusal {
   problem: RequirementSourceProblem
+  /** The file is an export of a platform: only its words have lines. */
+  export?: true
   places?: CodeRange[]
   lines?: number
 }
@@ -102,14 +106,6 @@ export function hostFailure(err: unknown, now: number): TryLater {
   return f.kind === 'unavailable' && f.retry ? 'backoff' : 'no'
 }
 
-/**
- * A file's text, read as the code index reads it (CIX-9), EBCDIC with the repository's code page; null for one that is
- * not text. A workbook has a line for each row of its first sheet, where Drools keeps its decision tables (CIX-8).
- */
-export function codeFileText(path: string, bytes: Uint8Array, codePage?: CodePage | null): string | null {
-  return /\.xlsx$/i.test(path) ? workbookText(bytes) : (decodeSource(bytes, codePage)?.text ?? null)
-}
-
 export interface CodeRepository extends ConnectedRepository {
   /** Why it has no lines to give, before anything is asked: taken off the host, or a host without an API. */
   silent: boolean
@@ -129,8 +125,8 @@ export async function codeRepositories(tx: OrgTx, projectId: string): Promise<Co
   })
 }
 
-/** `inWords`: its rules in words, worked out when it is first asked. */
-type FileRead = { lines: string[]; sha: string | null; inWords: () => RulesText | null } | { refused: CodeRefusal } | { silent: TryLater }
+/** `inWords`: its rules in words, worked out when it is first asked. `export`: it is one of a platform. */
+type FileRead = { lines: string[]; sha: string | null; export: boolean; inWords: () => RulesText | null } | { refused: CodeRefusal } | { silent: TryLater }
 
 /** Runs `fn` at most `size` at a time. */
 export function atMost(size: number): <T>(fn: () => Promise<T>) => Promise<T> {
@@ -240,7 +236,7 @@ class CodeFiles {
     const text = codeFileText(path, got.value.bytes, repo.codePage)
     if (text === null) return { refused: { problem: 'no_text' } }
     let words: RulesText | null | undefined
-    return { lines: codeLinesOf(text), sha: got.value.sha, inWords: () => (words ??= rulesInWords(path, text)) }
+    return { lines: codeLinesOf(text), sha: got.value.sha, export: exportLanguageOf(text) !== undefined, inWords: () => (words ??= rulesInWords(path, text)) }
   }
 }
 
@@ -315,8 +311,10 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     if ('refused' in file) return file
     const found = checkQuote(file, range, quote)
     const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
-    if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines } }
-    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit && !release } }
+    if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines, ...(file.export ? { export: true } : {}) } }
+    const words = file.export ? file.inWords() : null
+    const object = words && exportedObject(words, range.from)
+    return { code: { ...code, ...(object ? { routine: object } : {}), commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit && !release } }
   }
 
   try {
@@ -326,6 +324,9 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
   }
 }
 
+/** What an agent is told that names lines of an export's XML. */
+const EXPORT_LINES = 'This file is an export of a platform, and its evidence is a line of what it says in words, not of the file. Read it with read_code_file_as_rules, copy the line from there, and name the lines given beside it.'
+
 /** A refusal in words an agent can act on: where the words stand, or how many lines the file has. */
 export function codeRefusalText(refusal: CodeRefusal): string {
   const span = (r: CodeRange) => (r.from === r.to ? `${r.from}` : `${r.from}-${r.to}`)
@@ -333,8 +334,10 @@ export function codeRefusalText(refusal: CodeRefusal): string {
     case 'lines_wrong':
       return `These lines hold other code: the words are at line ${(refusal.places ?? []).map(span).join(', or ')}.`
     case 'lines_outside':
+      if (refusal.export) return EXPORT_LINES
       return `The file has ${refusal.lines === 1 ? 'only 1 line' : `only ${refusal.lines ?? 0} lines`}.`
     case 'quote_not_found':
+      if (refusal.export) return EXPORT_LINES
       return 'These words are not in the file. Read the file again and copy its lines as they are.'
     case 'quote_too_short':
       return `The quote is too short to prove anything: copy at least ${CODE_EVIDENCE_MIN_SIGNS} signs, better the whole lines.`

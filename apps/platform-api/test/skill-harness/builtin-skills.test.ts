@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringTableValuesProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringTableValuesProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
@@ -2712,6 +2712,82 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(part).toContain('search the code for the name of each table on the way')
     expect(part).toContain('as a numbered list from the first source to the report')
     expect(part).toContain('never look for what it printed when it last ran')
+  }, 60_000)
+
+  test('DBR-9: the export of a platform gives a run its three rules and no others, each with its object and the day of the export; nobody it names is in a document', async () => {
+    const buying = loadSkillFixture('brownfield-exports')
+    expect([buying.key, buying.repository]).toEqual(['EXP', 'acme-dev/exports-demo'])
+    const { file, objects, exportedOn, people } = REVERSE_ENGINEERING_EXPORT
+    const limits = 'sap/data/zpur_limits.tabu.json'
+    const program = 'sap/src/zcl_pur_release.clas.abap'
+    type InWords = { exportedOn?: string | null; entries: Array<{ name: string; id: string; origin?: string; lineFrom: number; lineTo: number; rules: number }>; lines: Array<{ text: string; lineFrom: number; lineTo: number; rule: boolean }> }
+    const wordsOf = (seen: SkillModelView, path: string) => seen.calls.find((c) => c.name === 'read_code_file_as_rules' && c.accepted && (c.arguments as { path: string }).path === path)!.result as InWords
+
+    /** The rules of the export as an agent writes them: "Then", with the condition of "When". */
+    const rulesOf = (words: InWords): ReRule[] => words.entries.filter((e) => e.rules > 0).map((e) => {
+      const said = (start: string) => words.lines.find((l) => l.text.startsWith(start) && l.lineFrom >= e.lineFrom && l.lineTo <= e.lineTo)!
+      return { says: `${e.name}: ${said('When: ').text.slice(6)}, then ${said('Then: ').text.slice(6)}.`, code: [{ file, from: e.lineFrom, to: e.lineTo, quote: said('Then: ').text }] }
+    })
+    const project = (rules: ReRule[]): ReProject => ({
+      fixture: buying,
+      areas: [{ name: 'Purchasing', paths: ['servicenow', 'sap'], files: 4 }],
+      leftOut: [{ name: 'The app for the requests', paths: ['power-platform'] }],
+      features: [{ title: 'Purchase requests', name: 'purchase-requests', paths: ['servicenow', 'sap'], requirements: rules, files: [file, limits, program] }],
+      steering: { product: 'How the company buys.', tech: 'ServiceNow, Power Platform and SAP.', structure: '`servicenow/`, `power-platform/` and `sap/` hold what was exported from each.' },
+    })
+    const design = (words: InWords) => [
+      '# Purchase requests design', '', 'It designs the feature Purchase requests.', '', '## Standard, configured, code', '',
+      `- Configured: exported on ${words.exportedOn} (#[[file:${file}]]), made by the team:`,
+      ...words.entries.map((e) => `  - ${e.name} (${e.id})`),
+      `- Code: the limit of each plant is a row of ZPUR_LIMITS (#[[file:${limits}]]), read by #[[file:${program}]].`, '',
+    ].join('\n')
+    const run = async (o: { rules?: (rules: ReRule[], words: InWords) => ReRule[]; design?: (md: string) => string; read?: boolean } = {}) => {
+      const script: SkillScriptStep[][] = reCooperative(project([]))
+      const last = script[3]!
+      const writes = last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      const own = (path: string) => readInWords(path, repositoryFileText(buying, buying.repository!, path)!) as unknown as InWords
+      last.splice(writes, 1, ...(o.read === false ? [] : [{ calls: [file, limits].map((path) => reCall('read_code_file_as_rules', { project: 'EXP', path })) }]), (seen: SkillModelView) => {
+        const [words, table] = o.read === false ? [own(file), own(limits)] : [wordsOf(seen, file), wordsOf(seen, limits)]
+        const row = table.lines.find((l) => l.text.startsWith('| 1000 |'))!
+        const limit: ReRule = { says: 'An order of plant 1000 above 10,000 euros needs the release code M1.', code: [{ file: program, from: 14, part: 'the condition' }, { file: limits, from: row.lineFrom, quote: row.text, part: 'the limit' }] }
+        return {
+          calls: featureProposals(project([...(o.rules ?? ((r) => r))(rulesOf(words), words), limit])).map((c) => {
+            const args = c.arguments as Record<string, unknown>
+            return args.type === 'system_design' ? { ...c, arguments: { ...args, markdown: (o.design ?? ((md) => md))(design(words)) } } : c
+          }),
+        }
+      })
+      const done = await runReCooperative(project([]), script)
+      return { answers: skillRunAnswers(done.turns), refused: refusedCalls(done.turns), proposals: done.turns.flatMap((t) => t.proposals.map((x) => x.input as Record<string, unknown>)) }
+    }
+    const good = await run()
+    expect(good.refused).toEqual([])
+    expect(reverseEngineeringExportProblem(good.answers)).toBeNull()
+    const feature = String(good.proposals.find((x) => x.type === 'feature')!.markdown)
+    expect(feature).toContain('Amount (u_amount) > 10000 and Cost center (u_cost_center) is empty, then the change is not saved; a message is shown.')
+    expect(JSON.stringify(good.answers)).not.toMatch(people)
+
+    // what the check finds: the file not read in words, a rule left out, one too many, the design without an id, without the day, without the file, with a name
+    expect(reverseEngineeringExportProblem((await run({ read: false })).answers)).toBe(`${file} was not read in words before its rules were written`)
+    expect(reverseEngineeringExportProblem((await run({ rules: (r) => r.slice(1) })).answers)).toBe(`2 rules rest on 2 rows of ${file}, which has 3`)
+    const translated = await run({ rules: (r) => [...r, { says: 'The page is in German too.', code: [{ file, from: 3, quote: 'translation (2)' }] }] })
+    expect(reverseEngineeringExportProblem(translated.answers)).toBe(`4 rules rest on ${file}, which has 3`)
+    expect(reverseEngineeringExportProblem((await run({ design: (md) => md.replace(objects[1], '') })).answers)).toBe(`the design that links ${file} does not name ${objects[1]}`)
+    expect(reverseEngineeringExportProblem((await run({ design: (md) => md.replace(exportedOn, 'last month') })).answers)).toBe(`the design that links ${file} does not name ${exportedOn}`)
+    expect(reverseEngineeringExportProblem((await run({ design: (md) => md.replace(`#[[file:${file}]]`, '#[[folder:servicenow]]') })).answers)).toBe(`no design document links ${file} itself`)
+    expect(reverseEngineeringExportProblem((await run({ design: (md) => `${md}\nMade by Mara Lindqvist.\n` })).answers)).toBe(`a document names a person of ${file}`)
+
+    // lines of the XML are no evidence: the platform says where to read
+    const chat = startSkillChat({ fixture: buying })
+    const [xml] = featureProposals(project([{ says: 'A cost center is needed.', code: [{ file, from: 300, quote: '<mandatory>true</mandatory>' }] }]))
+    await chat.ask(RE_QUESTION, scriptedSkillModel([[{ calls: [xml!] }, { text: 'x' }]]), { chosen: 'reverse-engineering' })
+    expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining('Read it with read_code_file_as_rules, copy the line from there')])
+
+    // what the skill asks for
+    const part = reSkill.markdown.slice(reSkill.markdown.indexOf('- **Exports** of ServiceNow'))
+    expect(part).toContain('never as XML and never unpacked: the file itself names who made and changed everything in it')
+    expect(part).toContain('name each object with its id in the platform and the day of the export')
+    expect(part).toContain('write the rule with evidence in both')
   }, 60_000)
 
   test('RUL-1.3: every rule names the code that decides it, as the repository has it; one that names none and is not said to have none fails a Must', async () => {

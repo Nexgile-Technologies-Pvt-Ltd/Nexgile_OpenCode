@@ -1,0 +1,38 @@
+[
+  {
+    "MANDT": "100",
+    "BUKRS": "1000",
+    "TOLSL": "PP",
+    "WAERS": "EUR",
+    "WERT1": "0.00",
+    "XW1JA": "",
+    "XW1NE": "X",
+    "WERT2": "50.00",
+    "XW2JA": "X",
+    "XW2NE": "",
+    "PROZ1": "0.00",
+    "XP1JA": "",
+    "XP1NE": "X",
+    "PROZ2": "5.00",
+    "XP2JA": "X",
+    "XP2NE": ""
+  },
+  {
+    "MANDT": "100",
+    "BUKRS": "1000",
+    "TOLSL": "ST",
+    "WAERS": "EUR",
+    "WERT1": "0.00",
+    "XW1JA": "",
+    "XW1NE": "X",
+    "WERT2": "10.00",
+    "XW2JA": "X",
+    "XW2NE": "",
+    "PROZ1": "0.00",
+    "XP1JA": "",
+    "XP1NE": "X",
+    "PROZ2": "0.00",
+    "XP2JA": "",
+    "XP2NE": "X"
+  }
+]

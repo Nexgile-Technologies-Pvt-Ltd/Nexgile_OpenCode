@@ -992,7 +992,7 @@ export const AGENT_CHAT_IMPACT_LINE =
 
 /** CIX-8: the line of the instructions on processes and decision tables, while `specs.rule_files` is on and the project has a repository. */
 export const AGENT_CHAT_RULE_FILES_LINE =
-  '- read_code_file_as_rules: a process (BPMN), a decision table (DMN), rules of Drools, a load (SSIS), a report (SSRS), a SAS program or a notebook in a repository, in words, with the lines of the file that each step and each row is from. Use it for a .bpmn, .dmn, .drl, .dtsx, .rdl, .sas or .ipynb file, for an .xml file with such definitions and for a decision table in Excel, instead of reading the XML with your file tools: the order of the elements in the file is not the order of the steps, and a file can hold passwords and what a notebook printed.';
+  '- read_code_file_as_rules: a process (BPMN), a decision table (DMN), rules of Drools, a load (SSIS), a report (SSRS), a SAS program or a notebook in a repository, in words, with the lines of the file that each step and each row is from. And what was set up in ServiceNow (an update set, .xml), in Power Platform (a solution, .zip) or in SAP (the contents of a table, .tabu.json). Use it for a .bpmn, .dmn, .drl, .dtsx, .rdl, .sas or .ipynb file, for an .xml file with such definitions, for a decision table in Excel and for such an export, instead of reading the XML with your file tools: the order of the elements in the file is not the order of the steps, and a file can hold passwords, what a notebook printed, and who changed what.';
 
 /** REG-1: the lines of the instructions on open points, while `specs.open_points` is on: what is not settled, and what to do with two sources that contradict each other. */
 export const AGENT_CHAT_OPEN_POINTS_READ_LINE =

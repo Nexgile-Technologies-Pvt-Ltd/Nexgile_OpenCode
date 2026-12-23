@@ -23,6 +23,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AgentChatCitation, AgentChatOpenedRelease, SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { citedPassage } from '../../knowledge/passages/cite.ts'
@@ -78,7 +79,8 @@ interface RepoInfo {
 /** The link to a file of a repository on its host; null when the repository's address is not http(s). */
 export function codeUrl(repo: RepoInfo, path: string, line: number | null, commit: string | null): string | null {
   const sha = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : null
-  return filePage(repo, { path, commit: sha, branch: repo.defaultBranch, from: line }, 2048)
+  // a line of a platform's export is one of its words, which the file itself does not have (DBR-9)
+  return filePage(repo, { path, commit: sha, branch: repo.defaultBranch, from: isExportedPlace(path) ? null : line }, 2048)
 }
 
 /**

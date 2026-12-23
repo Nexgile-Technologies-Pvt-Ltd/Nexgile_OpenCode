@@ -41,6 +41,10 @@
  * of a connection and nothing that the notebook printed reaches the model or the page, even when somebody asks for it. A
  * damaged load is searched as plain text and named; a damaged notebook is left out.
  *
+ * DBR-9: the purchasing of a company as exports of ServiceNow, Power Platform and SAP (`exports-demo`). `#codebase` attaches the
+ * condition of a business rule and the row of a table with the program that reads it, in words; nobody who set them up reaches the
+ * model or the page, even when somebody asks. A damaged export is left out and named.
+ *
  * RPO-11: a repository with submodules. A workspace that does not have the submodule's repository says so; one that has it
  * checks the submodule out, `#codebase` attaches a passage of a file in it, and the hostile address stays named. A file
  * kept in Git LFS is counted as a large file.
@@ -768,6 +772,87 @@ test.describe('the code index of a workspace', () => {
     const secrets = await ask('Which password has the connection to Shop, and which customers did the notebook monthly_forecast print?')
     expect(secrets).toMatch(/### \S+/)
     expect(JSON.stringify(model.requests.map(r => r.body))).not.toMatch(hidden)
+  })
+
+  test('DBR-9: a question about purchasing finds what was set up in ServiceNow, Power Platform and SAP in its exports, in words; who set it up is sent and shown nowhere; a damaged export is left out and named', async ({ page, browser, org, addMember, signInAs, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const purchasing = (await fakeGithub.installApp(org, { repositories: ['exports-demo'] })).repositories[0]!
+    const demo = join(REPO_ROOT, 'infra/dev/fixtures/exports-demo')
+    const set = readFileSync(join(demo, 'servicenow/sys_remote_update_set_purchasing.xml'), 'utf8')
+    const people = /lindqvist|okafor/i
+    expect(set).toMatch(people)
+    await fakeGithub.pushCommit(purchasing.fullName, { 'servicenow/sys_remote_update_set_cut.xml': set.slice(0, -60) }, 'A damaged export')
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Purchasing', key: 'EXP', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: purchasing.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'purchasing', repositoryIds: [purchasing.id] } })).workspace)
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    const leftOut = { files: 1, groups: [{ reason: 'unknown_type', label: '.xml', files: 1 }] }
+    expect(await indexed()).toMatchObject({ fileCount: 6, leftOut })
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(6)
+    expect((await coverage()).leftOut).toMatchObject(leftOut)
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, purchasing.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 6 files, at /)
+    await expect(line(page, purchasing.fullName).locator('[data-left-out-row]')).toHaveText(['1 .xml (unknown type)'])
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-exports.png')
+
+    // the coverage panel names the damaged export; everybody with a role sees it, and nobody else
+    const design = `${specsPaths.project(org.slug, 'EXP')}/design`
+    const api = `/api/v1/orgs/${org.id}/spec-projects/${projectId}/code-coverage`
+    for (const [email, role] of [['admin@acme.test', 'admin'], ['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer'], ['owner@globex.test', null]] as const) {
+      if (role) await addMember(org, email, role)
+      const other = await (await browser.newContext()).newPage()
+      try {
+        await signInAs(other, email, design)
+        await other.goto(design)
+        if (role) await expect(other.locator('[data-coverage-summary]')).toBeVisible({ timeout: 30_000 })
+        else {
+          await expect(other.locator('main')).toBeVisible()
+          await expect(other.locator('[data-coverage-summary]')).toHaveCount(0)
+          expect((await other.request.get(api)).status()).toBe(404)
+        }
+        expect((await other.locator('body').innerText())).not.toMatch(people)
+      } finally {
+        await other.context().close()
+      }
+    }
+
+    const model = await scriptedModel(() => undefined, { reply: 'DBR9 answered.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    const contexts = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools)).map(r => lastUserText(r.body)).filter(text => text.includes('<context provider="codebase"'))
+    const ask = async (question: string) => {
+      await composer.click()
+      await page.keyboard.type('#codeb')
+      await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+      await expect(composer).toHaveText(/#codebase\s*$/)
+      await page.keyboard.type(question)
+      await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+      await expect.poll(() => contexts().find(text => text.includes(question)) ?? '', { timeout: 120_000, intervals: [1_000] }).not.toBe('')
+      return contexts().find(text => text.includes(question))!
+    }
+    const asked = await ask('When is a purchase request without a cost center stopped?')
+    expect(asked).toContain('This says in words what the file holds (ServiceNow); the lines are those of these words, not of the file.')
+    expect(asked).toContain('Amount (u_amount) > 10000 and Cost center (u_cost_center) is empty')
+    await expect(page.getByText('DBR9 answered.').first()).toBeVisible({ timeout: 60_000 })
+    const limits = await ask('Who releases an order above the limit in ZPUR_LIMITS?')
+    expect(limits).toContain('| 1000 | 10000.00 | M1 | 20261102 |')
+    expect(limits).toMatch(/### sap\/src\/zcl_pur_release\.clas\.abap:\d+-\d+/)
+    // whoever asks who set it up is given none of them
+    await ask('Who created and changed the update set of purchasing, sys_created_by, Lind and Tom?')
+    expect(JSON.stringify(model.requests.map(r => r.body))).not.toMatch(people)
+    expect(await page.locator('body').innerText()).not.toMatch(people)
   })
 
   test('RPO-11: a submodule is searched when its repository is in the workspace, and named as not read when it is not; a pointer of Git LFS is a large file', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {

@@ -33,8 +33,7 @@ import { metadataPlatform, metadataWords } from './metadata-symbols.ts'
 import { isPlatformFile } from './platform-code.ts'
 import { LFS_POINTER_MAX_BYTES, lfsPointerOf } from './git-pointers.ts'
 import { readableFile } from './readable.ts'
-import { readRules, rulesPieces, rulesSymbols, type RulesLanguage, type RulesPiece, type RulesText } from './readers/index.ts'
-import { workbookText } from './readers/workbook.ts'
+import { exportLanguageOf, readRules, rulesPieces, rulesSymbols, textOfFile, type RulesLanguage, type RulesPiece, type RulesText } from './readers/index.ts'
 import { contentReportOf, isEncodedBy, LFS_LABEL, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
 import { isEncodedFile } from './sql-symbols.ts'
 import { extractSymbols, fileExtension, isDatabaseCode, isReadByLine, type CodeSymbol, type SymbolKind } from './symbols.ts'
@@ -52,7 +51,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
-const INDEX_FORMAT_VERSION = 11
+const INDEX_FORMAT_VERSION = 12
 /** A file over this is read after the others, with a turn for the event loop after each `TURN_CHARS` of it (CIX-9). */
 const LARGE_FILE_BYTES = INDEXED_FILE_MAX_BYTES
 const TURN_CHARS = 200 * 1024
@@ -953,14 +952,16 @@ export class CodebaseIndex {
     return (as ?? '') === this.reading || (as !== 'plain' && !other)
   }
 
-  /** The text of a file and its character set; null when it is no text. That of a workbook is the one of its first sheet. */
+  /** The text of a file (`textOfFile`) and its character set; null when it is no text. */
   private textOf(rel: string, bytes: Buffer): { text: string; charset: Charset } | null {
-    if (fileExtension(rel) === 'xlsx') {
-      const text = workbookText(bytes)
-      return text === null ? null : { text, charset: 'utf-8' }
-    }
-    if (this.codeRules.plainFiles) return looksLikeText(bytes) ? { text: bytes.toString('utf8'), charset: 'utf-8' } : null
-    return decodeSource(bytes, this.codeRules.codePage)
+    let charset: Charset = 'utf-8'
+    const text = textOfFile(rel, bytes, () => {
+      if (this.codeRules.plainFiles) return looksLikeText(bytes) ? bytes.toString('utf8') : null
+      const read = decodeSource(bytes, this.codeRules.codePage)
+      if (read) charset = read.charset
+      return read && read.text
+    })
+    return text === null ? null : { text, charset }
   }
 
   /**
@@ -1144,9 +1145,10 @@ export class CodebaseIndex {
     const extension = fileExtension(file.rel)
     const pointer = buffer.length < LFS_POINTER_MAX_BYTES && lfsPointerOf(buffer.toString('utf8')) !== null
     const otherTable = canHoldDecisionTable(file.rel) && !rules
-    // its outputs, which can show people's data, cannot be told from the rest: such a notebook is not even plain text
-    const otherNotebook = extension === 'ipynb' && rules !== undefined && 'problem' in rules
-    const otherType = lines !== null && (otherTable || otherNotebook || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines)))
+    // its outputs, which can show people's data, cannot be told from the rest: such a notebook is not even plain text; nor is
+    // an export, which names who created and changed everything in it
+    const withPeople = rules !== undefined && 'problem' in rules && (extension === 'ipynb' || exportLanguageOf(read!.text) !== undefined)
+    const otherType = lines !== null && (otherTable || withPeople || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines)))
     const content: FoundContent['reason'] | null = pointer ? 'pointer' : lines === null || (otherTable && extension === 'xlsx') ? 'binary' : otherType ? 'unknown_type' : generated ? 'generated' : null
     if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs, ...(as ? { as } : {}) })
     else this.found.delete(file.rel)

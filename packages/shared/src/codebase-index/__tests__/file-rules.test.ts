@@ -223,6 +223,18 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
     expect(leftOutLabel('deploy/server.key', 'ignored')).toBeNull()
   })
 
+  test('the exports of platforms are known by the names that the platforms give them (DBR-9)', () => {
+    for (const path of ['crm/Purchasing_1_2_0_5.zip', 'crm/Purchasing_1_2_0_5_managed.zip', 'CRM/PURCHASING_1_0.ZIP', 'now/sys_remote_update_set_0a1b.xml', 'sap/data/t169g.tabu.json']) {
+      expect({ path, is: classifyPath(path, 3_000_000) }).toEqual({ path, is: 'indexed' })
+      expect({ path, is: classifyPath(path, 5_000_000) }).toEqual({ path, is: 'too_large' })
+    }
+    // any other package stays closed, whatever its size, and a folder's rule comes first
+    for (const path of ['crm/Purchasing.zip', 'dist2/shop-1.2.0.zip', 'a/b_1.zip', 'a/b_1_2.tar.gz', 'a/b_1_2.jar']) expect({ path, is: classifyPath(path, 900) }).toEqual({ path, is: 'binary' })
+    expect(classifyPath('node_modules/x/Purchasing_1_2_0_5.zip', 900)).toBe('dependency')
+    // other XML and JSON keep the limit they had
+    for (const path of ['now/table.xml', 'sap/rows.json']) expect({ path, is: classifyPath(path, 3_000_000) }).toEqual({ path, is: 'too_large' })
+  })
+
   test('the reasons are the ones the platform\'s answers name', async () => {
     const { LEFT_OUT_GROUPS } = await import('../file-rules.ts')
     const client = await import('../../../../platform-client/src/schemas/code-index.ts')

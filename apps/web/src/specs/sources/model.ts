@@ -244,8 +244,9 @@ function different(a: readonly string[], b: readonly string[]): { before: boolea
 /** Where an address of lines leads: GitLab puts `/-/` before `blob`, on any host; Azure DevOps names the file in the query (RPO-3.2). */
 export const codeHost = (url: string): 'GitHub' | 'GitLab' | 'Azure DevOps' => (/\/-\/blob\//.test(url) ? 'GitLab' : /^[^?#]*\/_git\/[^/?#]+\?path=/.test(url) ? 'Azure DevOps' : 'GitHub')
 
-/** `src/billing/refund.ts:41-43`. */
-export const codePlace = (code: Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo'>): string => `${code.path}:${code.lineFrom}${code.lineTo > code.lineFrom ? `-${code.lineTo}` : ''}`
+/** `src/billing/refund.ts:41-43`. Of a platform's export (`exported`, DBR-9) the file alone: the lines are those of its words, and the file has others. */
+export const codePlace = (code: Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo'>, exported = false): string =>
+  exported ? code.path : `${code.path}:${code.lineFrom}${code.lineTo > code.lineFrom ? `-${code.lineTo}` : ''}`
 
 export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   anchor_not_found: 'specs.sources.errors.anchorNotFound',

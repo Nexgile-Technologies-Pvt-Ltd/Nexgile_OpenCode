@@ -345,6 +345,13 @@ describe('fix', () => {
     const bug = await bugOf(p.fix!.bug!.id)
     expect([bug.key, bug.displayTitle]).toEqual([p.fix!.bug!.key, `${REF} should be: ${RIGHT}`])
     for (const words of [`[OP-${p.number}](/o/${c.orgA.slug}/specs/BHV/open-points/OP-${p.number})`, `/specs/BHV/features/prices-`, `${REF}: ${TODAY}`, 'octo/shop: `src/price/round.ts`, lines 13 to 17', '(commit `aaaaaaaaaaaa`)', RIGHT, SECRET.reason]) expect(bug.description).toContain(words)
+    // of a platform's export the object is named: the lines are those of its words (DBR-9)
+    const exported = await aFeature()
+    await w.t.admin`update requirement_source_code set path = 'now/sys_remote_update_set_1.xml', routine = ${'Business rule "Cut amounts" (sys_script 8a0b, export of 2026-11-03)'} where source_id = ${exported.code}`
+    const ofExport = await decided(await raised(exported), { outcome: 'fix', right: `${REF}: **${RIGHT}**` })
+    const said = (await bugOf(ofExport.fix!.bug!.id)).description
+    expect(said).toContain('octo/shop: `now/sys_remote_update_set_1.xml`, Business rule "Cut amounts" (sys\\_script 8a0b, export of 2026-11-03)')
+    expect(said).not.toMatch(/lines? 13/)
     // the lines themselves stay here: a bug can go to a tracker outside
     expect(bug.description).not.toContain('Math.floor')
     expect(await textOf(f.id)).toBe(before)

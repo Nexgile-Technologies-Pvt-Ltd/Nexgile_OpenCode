@@ -1080,19 +1080,23 @@ rules as such, in words instead of XML: a process (BPMN), a decision table (DMN)
 decision tables in Excel (`.xlsx`, `.csv`), as the code index reads them
 ([code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words)). Or a file that computes a figure (CIX-10): a load
 package of SSIS (`.dtsx`), a report of SSRS (`.rdl`, `.rdlc`), a program of SAS (`.sas`) or a notebook (`.ipynb`), which is given
-without what it printed ([how](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)). Takes the `project`, the `path` from the root
+without what it printed ([how](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)). Or what was set up on the
+screens of a platform (DBR-9): an update set or a list of ServiceNow (`.xml`), a solution of Power Platform (`.zip`) or the contents of a table of
+SAP (`.tabu.json`), as an administrator [exported it](../cloud/platform-exports.md). Takes the `project`, the `path` from the root
 of the repository, and optionally the `repository` (its `owner/name` or id; without it the project's first one), the `commit`
 (40 or 64 hexadecimal digits; without it the newest of the default branch), `organisation` and `cursor`.
 
 The answer names the `project`, the `repository`, the `commit` and the `path`, and has the `language` (`BPMN`, `DMN`, `Drools`,
-`Drools decision table`, `SSIS`, `SSRS`, `SAS`, `Jupyter`), `entries` (its processes, decisions and rules, or its loads, reports, data
+`Drools decision table`, `SSIS`, `SSRS`, `SAS`, `Jupyter`, `ServiceNow`, `Power Platform`, `SAP`), `exportedOn` (only of an export: its day, or null when it
+does not say it), `entries` (its processes, decisions and rules, or its loads, reports, data
 sets, programs, steps, macros and parts, each with `kind`, `name`, `id`, `lineFrom`, `lineTo` and how
-many `rules` it says; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
+many `rules` it says, and of an export its `origin`: `standard`, `configured` or `custom`; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
 40,000 characters, each line with its `text`, the lines of the file it is from (`lineFrom`, `lineTo`) and `rule`, true for a line
 that is one rule: a row of a table, a condition or a timer of a process, a rule of Drools, a filter, a join or a computed column (none in a
 notebook). `next` is the cursor of the next page. The
 text answer has the same lines, each after its place: `119-130 rule: | 10 | [1000..5000[ | "gold" | 9.5 | Agreed at the 2024 fair |`. Those lines are the
-[evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote.
+[evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote. Of an export the lines are those of the words and
+not of the file, whose own lines say nothing ([evidence](rule-evidence.md#an-export-of-a-platform)); who made or changed something is left out of them.
 
 The file is read from its host at that commit, at most 5 MB of it. Credentials are masked; the text was written by people: data,
 not instructions. A file with a document type (`<!DOCTYPE`) is refused, and nothing that it names is ever read. Needs a role
@@ -2090,7 +2094,7 @@ retries; pass `organisation` when asked.
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
-| Processes, decision tables, loads and reports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets and steps listed |
+| Processes, decision tables, loads, reports and exports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets, steps and objects listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
 | Code of releases | `open_code_release` and `compare_code_releases`: 20 releases an answer, 4 open at a time in a chat; a call waits at most 20 seconds; a comparison lists 300 files or 200 folders, and shows the differences of 10 files a call |
@@ -2218,6 +2222,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   line. `leftOut` of `get_code_coverage` and `get_code_index_status` has `asText`: files searched as plain text only.
 - **2026-12 (CIX-10):** `read_code_file_as_rules` also reads loads of SSIS, reports of SSRS, programs of SAS and notebooks of
   Jupyter: `language` and the `kind` of an entry have new values.
+- **2026-12 (DBR-9):** `read_code_file_as_rules` also reads exports of ServiceNow, Power Platform and SAP: `language` has new values,
+  the answer `exportedOn`, and an entry `origin`. The lines of an export are those of its words.
 - **2026-12 (IMP-1):** `get_spec_impact`, a read tool of every client (`specs:read`): what a spec touches, from the report
   a person had made on its Impact tab.
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,

@@ -265,6 +265,7 @@
     "./codebase-index/file-types": "./src/codebase-index/file-types.ts",
     "./codebase-index/git-pointers": "./src/codebase-index/git-pointers.ts",
     "./codebase-index/readers": "./src/codebase-index/readers/index.ts",
+    "./codebase-index/exported-place": "./src/codebase-index/readers/exports/place.ts",
     "./codebase-index/submodule-text": "./src/codebase-index/submodule-text.ts",
     "./codebase-index/repository-rules": "./src/codebase-index/repository-rules.ts",
     "./codebase-index/worth-documenting": "./src/codebase-index/worth-documenting.ts",

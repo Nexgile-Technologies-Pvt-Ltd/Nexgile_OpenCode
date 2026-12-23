@@ -725,6 +725,45 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
     expect(reads.at(-1)!.report).toEqual({})
   })
 
+  it('a company whose rules were set up on platforms: their exports are found in words, without who changed them; a damaged one is left out and reported (DBR-9)', async () => {
+    const demo = join(import.meta.dir, '../../../../infra/dev/fixtures/exports-demo')
+    const set = 'servicenow/sys_remote_update_set_purchasing.xml'
+    const cut = 'servicenow/sys_remote_update_set_cut.xml'
+    const people = /lindqvist|admin@|okafor/i
+    expect(readFileSync(join(demo, set), 'utf8')).toMatch(people)
+    const r = repo('acme/purchasing', work => {
+      cpSync(demo, work, { recursive: true })
+      writeFileSync(join(work, cut), readFileSync(join(demo, set), 'utf8').slice(0, -60))
+      writeFileSync(join(work, 'power-platform', 'Photos_1_0.zip'), readFileSync(join(demo, 'power-platform', 'Purchasing_1_2_0_5.zip')).subarray(0, 300))
+    })
+    const reads: Read[] = []
+    const index = make(r, { onContentRead: (_root, read) => reads.push(read as Read) })
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    // the words of the README, the program of SAP, and four exports
+    expect(status).toMatchObject({ state: 'ready', fileCount: 6, leftOut: { files: 2, groups: [{ reason: 'binary', label: null, files: 1 }, { reason: 'unknown_type', label: '.xml', files: 1 }] } })
+    expect(status.leftOut?.asText).toBeUndefined()
+    expect(reads).toEqual([{ commit: status.commit, report: { unknown_type: [cut], binary: ['power-platform/Photos_1_0.zip'] }, cut: false }])
+    const find = async (query: string) => (await index.indexes.search({ repository: 'acme/purchasing', query, maxHits: 20, maxChars: 60_000 })).hits
+    const rule = (await find('large requests without a cost center'))[0]!
+    expect(rule).toMatchObject({ path: set, inWords: 'ServiceNow' })
+    expect(rule.text).toContain('Amount (u_amount) > 10000 and Cost center (u_cost_center) is empty')
+    expect((await find('Approve large purchase requests'))[0]).toMatchObject({ path: 'power-platform/Purchasing_1_2_0_5.zip', inWords: 'Power Platform' })
+    expect((await find('invoice tolerance price'))[0]).toMatchObject({ path: 'sap/data/t169g.tabu.json', inWords: 'SAP' })
+    // the program that says what the company's own table means is found by the table's name
+    expect((await find('ZPUR_LIMITS')).map(h => h.path)).toEqual(expect.arrayContaining(['sap/data/zpur_limits.tabu.json', 'sap/src/zcl_pur_release.clas.abap']))
+    for (const query of ['lindqvist', 'sys_created_by admin', 'who changed the update set', 'okafor']) expect([query, JSON.stringify(await find(query))]).toEqual([query, expect.not.stringMatching(people)])
+
+    // exported again: the next report is empty
+    cpSync(join(demo, set), join(r.work, cut))
+    rmSync(join(r.work, 'power-platform', 'Photos_1_0.zip'))
+    r.push('exported again')
+    r.sync()
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 7, leftOut: { files: 0, groups: [] } })
+    expect(reads.at(-1)!.report).toEqual({})
+  })
+
   it('a shop with its rules in a process and decision tables: found and shown in words, and the damaged ones are reported as plain text (CIX-8)', async () => {
     const r = repo('acme/rules', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/rules-demo'), work, { recursive: true }))
     const reads: Read[] = []

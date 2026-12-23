@@ -226,7 +226,7 @@ export interface SpecAgentCodeSnippet {
   related?: readonly string[];
   /** The character set of the file, as `Windows-1252`; absent for UTF-8 (CIX-9). The passage is converted. */
   charset?: string;
-  /** The passage is in words, not as the file writes it: a process or a decision table (CIX-8: `BPMN`, `DMN`, `Drools decision table`), a load, a report or a notebook (CIX-10: `SSIS`, `SSRS`, `Jupyter`). */
+  /** The passage is in words, not as the file writes it: a process or a decision table (CIX-8: `BPMN`, `DMN`, `Drools decision table`), a load, a report or a notebook (CIX-10: `SSIS`, `SSRS`, `Jupyter`), or the export of a platform (DBR-9: `ServiceNow`, `Power Platform`, `SAP`). */
   inWords?: string;
 }
 
@@ -720,7 +720,7 @@ export function buildSpecAgentJobPrompt(input: SpecAgentJobPromptInput): string 
       lines.push('Some code is kept in two halves: the specification and the body of an Oracle package, a .NET page and its code file. other-half says in which file and line the half that a passage does not show is.');
     }
     if (code.some((s) => s.inWords)) {
-      lines.push('in-words names what the file is written in (a process in BPMN, a decision table in DMN or of Drools, a load of SSIS, a report of SSRS, a notebook of Jupyter without its outputs): the passage says in words what the file holds, and lines are those of the file.');
+      lines.push('in-words names what the file is written in (a process in BPMN, a decision table in DMN or of Drools, a load of SSIS, a report of SSRS, a notebook of Jupyter without its outputs, an export of ServiceNow, of Power Platform or of a table of SAP): the passage says in words what the file holds, and lines are those of the file. Of an export they are the lines of its words.');
     }
     if (code.some((s) => s.charset)) lines.push('charset names the character set of a file that is not in UTF-8; the passage is shown converted.');
   }

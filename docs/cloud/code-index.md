@@ -49,17 +49,19 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   [below](#processes-and-decision-tables-in-words).
 - What computes a figure (CIX-10): load packages of SSIS (`.dtsx`), reports of SSRS (`.rdl`, `.rdlc`), programs of SAS (`.sas`) and
   notebooks of Jupyter (`.ipynb`). How they are read: [below](#loads-reports-programs-of-sas-and-notebooks-in-words).
+- What was set up on the screens of a platform and exported (DBR-9): ServiceNow (`.xml`), Power Platform (a solution, `.zip`)
+  and the contents of SAP's tables (`.tabu.json`). How they are read: [below](#exports-of-platforms-in-words).
 
 ### What is left out
 
 | reason | which files |
 |---|---|
-| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a file whose ending another program uses too: a `.vm` file that is no template of Velocity, a `.cls`, `.page`, `.component`, `.app` or `.profile` file that is none of [these](#sap-and-salesforce-the-rules-in-the-configuration); a notebook that is damaged, for [what its cells printed](#loads-reports-programs-of-sas-and-notebooks-in-words) cannot be told from their code |
+| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a file whose ending another program uses too: a `.vm` file that is no template of Velocity, a `.cls`, `.page`, `.component`, `.app` or `.profile` file that is none of [these](#sap-and-salesforce-the-rules-in-the-configuration); a notebook that is damaged, for [what its cells printed](#loads-reports-programs-of-sas-and-notebooks-in-words) cannot be told from their code; a damaged [export of a platform](#exports-of-platforms-in-words), for the names of persons in it cannot be told from the rest |
 | `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …) or of copied ones (`vendor`, `third_party` … with a sign of it), counted by folder; what `.gitattributes` calls vendored |
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
-| `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
+| `binary` | pictures, fonts, archives (but for a [solution of Power Platform](#exports-of-platforms-in-words)), office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
 | `lock_file` | a package manager's lock file |
-| `too_large` | source code, a database's files, page templates, the metadata of Salesforce, processes and decision tables, loads, reports, programs of SAS and notebooks over 4 MB; every other file over 512 KB ([large files](#large-files)); a file of which Git holds only the pointer, under the label `Git LFS` ([below](#files-kept-in-git-lfs)) |
+| `too_large` | source code, a database's files, page templates, the metadata of Salesforce, processes and decision tables, loads, reports, programs of SAS, notebooks and exports of platforms over 4 MB; every other file over 512 KB ([large files](#large-files)); a file of which Git holds only the pointer, under the label `Git LFS` ([below](#files-kept-in-git-lfs)) |
 | `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`); metadata of Salesforce that holds no rule, under the label `metadata` ([below](#sap-and-salesforce-the-rules-in-the-configuration)) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |
 | `over_limit` | more than the index has room for ([large repositories](#large-repositories)) |
@@ -335,6 +337,27 @@ computed (CIX-10), with **Sources**, **Steps** and **Targets** in the order in w
 
 Not read: projects of SAS Enterprise Guide (`.egp`) and the connections that a project of SSIS keeps in files of their own
 (`.conmgr`; a package names them, and that name is shown). Informatica and DataStage are not read either.
+
+### Exports of platforms: in words
+
+What a team set up on the screens of a platform is in no program. An administrator can export it and commit the file; how is
+said in [their guide](platform-exports.md), which also has what each format holds. The readers are in
+`packages/shared/src/codebase-index/readers/exports/` (DBR-9): an update set, a list or an application's files of **ServiceNow**,
+a solution of **Power Platform**, and the contents of **SAP**'s tables from abapGit.
+
+- **The words are the file's text.** An update set holds XML inside XML and a solution is an archive, so a line of the file says
+  nothing. For the search, for `read_code_file_as_rules` and for the evidence of a rule the file *is* its words
+  (`textOfFile`, `exports/words.ts`), and every line number is one of theirs. That is the difference to
+  [processes](#processes-and-decision-tables-in-words), whose lines are those of the file. A link to the file therefore has no line.
+- **One paragraph for each object**, with a head such as `## Business rule "Stop large requests" on Purchase request
+  (u_purchase_request) [custom, sys_script ab78ce56…]`, then `When:`, `Then:`, `Message:`, the steps of a workflow or a flow, and
+  the program of a rule. The object is a symbol with the lines of its paragraph. In the brackets stand where it comes from
+  (`standard`, `configured` or `custom`), its table and its id. The first line says of which day the export is.
+- **What makes no rule** (layout, labels, translations, what is turned off) is counted or said, and never marked as one.
+- **Nobody is named.** Who made and changed what, records of persons, their e-mail addresses and named approvers are left out before
+  anything is indexed. So a damaged export is not searched as plain text either: it is counted as `unknown_type`.
+- **Archives.** Only `.zip` files with a `solution.xml` and a `customizations.xml` are opened, in memory; what comes out is counted
+  while it is unpacked, up to 32 MB for a part and 64 MB for a file (`readers/packed.ts`). Every other archive stays `binary`.
 
 ### Which files are the repository's own code
 

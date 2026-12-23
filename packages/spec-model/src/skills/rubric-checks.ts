@@ -2754,6 +2754,39 @@ export function reverseEngineeringFigureProblem(
   return linked.some((at) => at.every((x, i) => i === 0 || x > at[i - 1]!)) ? null : `no design document names the files in the order in which the figure passes them: ${figure.files.map((f) => f.file).join(', ')}`;
 }
 
+/** DBR-9: the update set of `exports-demo`: its three objects by their ids, the day it was exported, and who it says made them. */
+export const REVERSE_ENGINEERING_EXPORT = {
+  file: 'servicenow/sys_remote_update_set_purchasing.xml',
+  objects: ['f16d5ca8822da3e07340ff483c3e3858', 'ab78ce562aaad46481d21a32c3a0fc6a', '8ed0db71aa37aa8d24e771fc4b4a92af'],
+  exportedOn: '2026-11-03',
+  people: /lindqvist|okafor/i,
+} as const;
+
+/**
+ * DBR-9: what a run on a repository with the export of a platform lacks among `answers`: the file read in words before a
+ * feature document says its rules, one rule with evidence for each of its objects and no more, a design document that links
+ * the file and names each object's id and the day of the export, and nobody's name in what it proposes. Null when nothing
+ * is missing.
+ */
+export function reverseEngineeringExportProblem(
+  answers: readonly SkillRunAnswer[],
+  exported: { file: string; objects: readonly string[]; exportedOn: string; people: RegExp } = REVERSE_ENGINEERING_EXPORT,
+): string | null {
+  const { file, objects, exportedOn, people } = exported;
+  const rules = reverseEngineeringTableRulesProblem(answers, { file, rows: objects.length });
+  if (rules) return rules;
+  const proposed = callsOf(answers).filter((c) => c.name === 'propose_document' && c.accepted !== false);
+  const last = [...new Map(proposed.map((c) => [`${str(c.arguments.type)} ${docNameOf(c.arguments)}`, c.arguments])).values()];
+  const resting = last.filter((d) => d.type === 'feature').flatMap((d) => (Array.isArray(d.evidence) ? (d.evidence as Array<Record<string, unknown>>) : []).filter((e) => str(e.path) === file).map((e) => `${docNameOf(d)} ${str(e.rule)}`));
+  if (new Set(resting).size > objects.length) return `${new Set(resting).size} rules rest on ${file}, which has ${objects.length}`;
+  if (last.some((d) => people.test(JSON.stringify(d)))) return `a document names a person of ${file}`;
+  const designs = last.filter((d) => d.type === 'system_design').map((d) => str(d.markdown)).filter((md) => designCodeLinks(md).some((path) => path === file || path.endsWith(`//${file}`)));
+  if (designs.length === 0) return `no design document links ${file} itself`;
+  const lacks = (md: string) => [...objects, exportedOn].filter((said) => !md.includes(said));
+  const missing = designs.map(lacks).sort((a, b) => a.length - b.length)[0]!;
+  return missing.length === 0 ? null : `the design that links ${file} does not name ${missing.join(', ')}`;
+}
+
 /** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
 export const REVERSE_ENGINEERING_OUTSIDE_WRITER = { page: 'interfaces/hr-feed/HRFEED.cbl', words: [/\bHRFEED\b/, /\bemployees\b/i] } as const;
 

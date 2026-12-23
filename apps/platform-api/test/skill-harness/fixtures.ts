@@ -17,6 +17,7 @@ import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/bu
 import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { imageInfo } from '../../src/knowledge/image-info.ts'
+import { codeFileText } from '../../src/specs/rule-evidence/file-text.ts'
 import { copiedProjectOf, type FixtureTracker } from './fixture-tracker.ts'
 import type { FixtureRelease } from './releases.ts'
 
@@ -665,7 +666,7 @@ export function repositoryFileText(fixture: SkillFixture, fullName: string, path
   if (!files.includes(path)) return null
   const file = join(SKILL_FIXTURES_DIR, '..', fullName.slice(FIXTURE_REPOSITORY_OWNER.length + 1), path)
   const at = [file, `${file}.fixture`].find((f) => existsSync(f))
-  return at ? readFileSync(at, 'utf8') : null
+  return at ? codeFileText(path, readFileSync(at)) : null
 }
 
 /** The files a run's links may point at: the first repository's by their path, and every one's behind its name (RPO-1). */

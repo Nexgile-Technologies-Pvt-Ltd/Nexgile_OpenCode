@@ -107,6 +107,20 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     expect((await suggestCodebaseArguments(shop, 'Discount of an order')).map(s => s.detail)).toContain('decision · decisions/discount.dmn:4')
   })
 
+  it('shows what was set up on a platform in words, whose lines are not those of the file, and names nobody (DBR-9)', async () => {
+    const purchasing = join(import.meta.dir, '../../../../../infra/dev/fixtures/exports-demo')
+    const { body } = await resolveCodebaseContext('purchase request without a cost center', undefined, purchasing)
+    expect(body).toMatch(/### servicenow\/sys_remote_update_set_purchasing\.xml:\d+-\d+ \([^\n]*\)\nThis says in words what the file holds \(ServiceNow\); the lines are those of these words, not of the file\.\n```markdown\n/)
+    expect(body).toContain('Amount (u_amount) > 10000 and Cost center (u_cost_center) is empty')
+    expect(body).not.toMatch(/<unload|<payload|sys_created_by/)
+    const flow = (await resolveCodebaseContext('Approve large purchase requests', undefined, purchasing)).body
+    expect(flow).toMatch(/### power-platform\/Purchasing_1_2_0_5\.zip:\d+-\d+ [^\n]*\nThis says in words what the file holds \(Power Platform\); the lines are those of these words, not of the file\./)
+    expect(flow).toContain('If Amount (nwm_amount) > 10000')
+    expect((await suggestCodebaseArguments(purchasing, 'Stop large requests')).map(s => s.detail)).toEqual([expect.stringContaining('servicenow/sys_remote_update_set_purchasing.xml:')])
+    // who made and changed it, and whom a flow asks
+    for (const text of [body, flow]) expect(text).not.toMatch(/lindqvist|okafor|northwind\b/i)
+  })
+
   it('shows a page of .NET with its code file, in the language of each, without the password of a connection string (CIX-2)', async () => {
     const { body } = await resolveCodebaseContext('btnSave_Click', undefined, SHOP)
     expect(body).toContain('The code file of Order.aspx: Shop.Web/Orders/Order.aspx.vb:16\n```html\n')

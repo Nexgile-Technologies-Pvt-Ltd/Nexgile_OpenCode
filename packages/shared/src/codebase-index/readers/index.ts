@@ -1,12 +1,13 @@
 /**
  * The files that hold a company's rules as such (CIX-8): processes in BPMN, decision tables in DMN, the rules of Drools
  * and its decision tables in Excel. And the files that say how a figure is computed (CIX-10): loads of SSIS, reports of
- * SSRS, programs of SAS and notebooks. `readRules` gives such a file in words (rules-text.ts); the index searches and
- * shows those instead of the XML, and the agent's `read_code_file_as_rules` answers them.
+ * SSRS, programs of SAS and notebooks. And the exports of platforms that people set up on screens (DBR-9): ServiceNow, Power
+ * Platform and SAP. `readRules` gives such a file in words (rules-text.ts); the index searches and shows those instead of
+ * the XML, and the agent's `read_code_file_as_rules` answers them.
  *
  * A file that cannot be read as what it is (it is damaged, too deep, or declares a document type, which could name other
- * files) has no words: the index takes it as plain text and says so. Only a damaged notebook it leaves out: its outputs
- * could not be told from the rest.
+ * files) has no words: the index takes it as plain text and says so. Only a damaged notebook and a damaged export it leaves
+ * out: what they say about people could not be told from the rest.
  *
  * Browser-safe and free of Node imports.
  */
@@ -16,17 +17,31 @@ import { checkedXml } from '../xml-elements.ts'
 import { readBpmn } from './bpmn.ts'
 import { readDmn } from './dmn.ts'
 import { csvRows, hasRuleTable, readDecisionRows, readDrl } from './drools.ts'
+import { exportLanguageOf, exportWordsOf, packageText, readExportWords } from './exports/index.ts'
 import { readNotebook } from './notebook.ts'
 import { oneLine, type RulesLanguage, type RulesRead, type RulesText } from './rules-text.ts'
 import { readSas } from './sas.ts'
 import { isSsis, readSsis } from './ssis.ts'
 import { isSsrs, readSsrs } from './ssrs.ts'
-import { workbookRows } from './workbook.ts'
+import { workbookRows, workbookText } from './workbook.ts'
 
 export { withoutSasPasswords } from './sas.ts'
-export { workbookText } from './workbook.ts'
+export { exportedObject, exportLanguageOf, isExportLanguage } from './exports/index.ts'
 
-export { RULES_ENTRY_KINDS, RULES_LANGUAGES, type RulesEntry, type RulesLanguage, type RulesLine, type RulesProblem, type RulesRead, type RulesText } from './rules-text.ts'
+export { OBJECT_ORIGINS, RULES_ENTRY_KINDS, RULES_LANGUAGES, type ObjectOrigin, type RulesEntry, type RulesLanguage, type RulesLine, type RulesProblem, type RulesRead, type RulesText } from './rules-text.ts'
+
+/**
+ * The text of a file: what the index reads, what an agent is shown and where the evidence of a rule stands. Of a workbook its
+ * first sheet, of a platform's export its words (exports/words.ts), of every other file what `decoded` makes of its bytes.
+ * Null for a file that is no text.
+ */
+export function textOfFile(relPath: string, bytes: Uint8Array, decoded: (bytes: Uint8Array) => string | null): string | null {
+  const extension = fileExtension(relPath)
+  if (extension === 'xlsx') return workbookText(bytes)
+  if (extension === 'zip') return packageText(bytes)
+  const text = decoded(bytes)
+  return text === null ? null : (exportWordsOf(relPath, text) ?? text)
+}
 
 /** Where the first element of a file has to stand, after what a tool writes above it. */
 const HEAD_CHARS = 16_000
@@ -56,20 +71,24 @@ export function rulesLanguageOf(relPath: string, text: string): RulesLanguage | 
       return 'SAS'
     case 'ipynb':
       return 'Jupyter'
+    case 'zip':
+    case 'json':
+      return exportLanguageOf(text)
     case 'xml':
-      return DEFINITIONS_RE.exec(text.slice(0, HEAD_CHARS))?.[1] as RulesLanguage | undefined
+      return exportLanguageOf(text) ?? DEFINITIONS_RE.exec(text.slice(0, HEAD_CHARS))?.[1] as RulesLanguage | undefined
     default:
       return undefined
   }
 }
 
 /**
- * The rules of the file at `relPath` in words, or why it has none; undefined for a file of another kind. `text` is that
- * of the file; for a workbook what `workbookText` makes of it.
+ * The rules of the file at `relPath` in words, or why it has none; undefined for a file of another kind. `text` is what
+ * `textOfFile` makes of the file.
  */
 export function readRules(relPath: string, text: string): RulesRead | undefined {
   const language = rulesLanguageOf(relPath, text)
   if (language === undefined) return undefined
+  if (language === 'ServiceNow' || language === 'Power Platform' || language === 'SAP') return readExportWords(text)
   if (language === 'Drools') return { rules: readDrl(text) }
   if (language === 'Drools decision table') return { rules: readDecisionRows(fileExtension(relPath) === 'csv' ? csvRows(text) : workbookRows(text)) }
   if (language === 'SAS') return { rules: readSas(text, relPath) }

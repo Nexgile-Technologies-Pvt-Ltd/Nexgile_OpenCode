@@ -96,6 +96,7 @@ import {
   agentChatLanguageLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { manyUnknownTypes } from '@nexgile/shared/codebase-index'
+import { exportLanguageOf } from '@nexgile/shared/codebase-index/readers'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
@@ -3019,7 +3020,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const text = repositoryFileText(fixture, repository.fullName, e.path)
       if (text === null) return { problem: 'file_not_found' }
       const found = checkQuote({ lines: codeLinesOf(text), inWords: () => rulesInWords(e.path, text) }, range, quote)
-      return found.ok ? null : { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines }
+      return found.ok ? null : { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines, ...(exportLanguageOf(text) === undefined ? {} : { export: true as const }) }
     })
     const places = sourceAnchorsOf(markdown, kind)
     refuse((e) => {
