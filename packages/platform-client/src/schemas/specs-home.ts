@@ -17,7 +17,8 @@
  * - `urgentFixes` (IMP-5): urgent fixes whose spec is owed since before today, for people who may change work items;
  * - `ruleChecks` (RUL-3): the queue of rules that wait for this person's word, as one entry, for people who may suggest.
  * - `contractClauses` (SCP-2): clauses of a contract this person looks after that are due within 14 days, or were, and are
- *   not delivered.
+ *   not delivered;
+ * - `questionSets` (SCP-6): sets of questions of this project that wait for this person's answers, the first last day first.
  *
  * `prompts` are the ids of {@link PROJECT_HOME_PROMPTS} that apply to the project now and that the person's role may
  * act on, in that order; the web turns each into a chip that fills the agent's question box (nothing runs until the
@@ -252,6 +253,15 @@ export const ProjectHomeContractClause = z.strictObject({
 })
 export type ProjectHomeContractClause = z.infer<typeof ProjectHomeContractClause>
 
+export const ProjectHomeQuestionSet = z.strictObject({
+  setId: Id,
+  title: z.string().max(200),
+  /** How many of its questions wait for the person. */
+  waiting: z.number().int().min(1),
+  dueOn: z.iso.date(),
+})
+export type ProjectHomeQuestionSet = z.infer<typeof ProjectHomeQuestionSet>
+
 const list = <T extends z.ZodTypeAny>(item: T) => z.strictObject({ count: z.number().int().min(0), items: z.array(item).max(PROJECT_HOME_LIMITS.items) })
 
 export const ProjectHome = z.strictObject({
@@ -266,6 +276,7 @@ export const ProjectHome = z.strictObject({
     ruleChecks: list(ProjectHomeRuleChecks),
     expertQuestions: list(ProjectHomeExpertQuestions),
     contractClauses: list(ProjectHomeContractClause),
+    questionSets: list(ProjectHomeQuestionSet),
   }),
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
   checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),

@@ -73,6 +73,7 @@ import { CLOSING_KINDS, CLOSING_LIMITS, ClosingProposedPoint } from './schemas/s
 import { MERGE_SIDES, MergeDifferenceText, PRODUCT_MERGE_LIMITS } from './schemas/specs-product-merges.ts'
 import { CUTOVER_KINDS, CUTOVER_LIMITS, CutoverProposedStep } from './schemas/specs-cutover.ts'
 import { PLACE_LIMITS, PLACE_STATES } from './schemas/specs-places.ts'
+import { ProposedQuestionSet, QUESTION_SET_LIMITS } from './schemas/specs-question-sets.ts'
 import { TRANSITION_LIMITS, TRANSITION_OWNERS, TRANSITION_PROBLEMS, TRANSITION_SHARES, TRANSITION_USES } from './schemas/specs-transition.ts'
 import { REPOSITORY_TEMPLATE_LIMITS, RepositoryFullName } from './schemas/specs-repository-templates.ts'
 import { SPEC_TERM_LANGUAGES, SPEC_TERM_LIMITS, SPEC_TERM_STATES, SpecTermMeanings } from './schemas/specs-terms.ts'
@@ -310,6 +311,9 @@ export const SPECS_MCP_LIMITS = {
   topicsPage: 30,
   topicPassages: 3,
   topicsRecorded: 40,
+  /** SCP-6 `propose_question_sets`: the questions people were asked, and the open points nobody was asked about, of one answer. */
+  knownQuestions: 100,
+  unaskedPoints: 60,
   /** SCP-9 `list_repository_templates`: accounts and groups of one answer. */
   repositoryOwners: 50,
   /** RPL-1 `list_parity`: features or rules of one page. */
@@ -920,6 +924,11 @@ const ProposeCutoverInput = z.strictObject({
 const ProposeClosingInput = z.strictObject({
   plan: ParityPlanRef.optional().describe('The id or the name of the parity plan; not needed when the project has one'),
   points: z.array(ClosingProposedPoint).min(1).max(CLOSING_LIMITS.proposedPoints).optional(),
+  requestId: RequestId.optional(),
+})
+
+const ProposeQuestionSetsInput = z.strictObject({
+  sets: z.array(ProposedQuestionSet).min(1).max(QUESTION_SET_LIMITS.proposedAtOnce).optional(),
   requestId: RequestId.optional(),
 })
 
@@ -3573,6 +3582,19 @@ const ProposeClosingOutput = z.strictObject({
   url: z.string(),
 })
 
+const ProposeQuestionSetsOutput = z.strictObject({
+  /** Without `sets`: what people were asked already, the newest first, with each different answer. */
+  asked: z.array(z.strictObject({ text: z.string(), state: z.enum(['not_sent', 'waiting', 'answered', 'differ', 'nobody', 'settled']), set: z.string(), answers: z.array(z.string()), point: z.number().int().nullable() })).max(SPECS_MCP_LIMITS.knownQuestions),
+  /** Without `sets`: open points that nobody was asked about, and topics that are missing. */
+  openPoints: z.array(z.strictObject({ key: z.string(), kind: z.enum(OPEN_POINT_KINDS), title: z.string() })).max(SPECS_MCP_LIMITS.unaskedPoints),
+  topics: z.array(z.strictObject({ topic: z.string(), question: z.string() })),
+  /** The sets that wait for a person now. */
+  proposed: z.array(z.strictObject({ id: Id, title: z.string(), role: z.string(), questions: z.number().int().min(1), url: z.string() })),
+  /** Questions of the call that are known already: the set and the question in it, from 1. */
+  leftOut: z.array(z.strictObject({ set: z.number().int().min(1), question: z.number().int().min(1), why: z.enum(['not_sent', 'waiting', 'answered', 'differ', 'settled']), says: z.string() })),
+  url: z.string(),
+})
+
 const MergeToolFeature = z.strictObject({
   side: z.enum(MERGE_SIDES),
   title: z.string(),
@@ -4584,7 +4606,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * chat's `propose_cutover` (the steps of a switch-over, for a person to accept), RPL-6 the chat's
  * `propose_difference_reasons` (why both systems answer differently, for a person to decide), RPL-9 the chat's
  * `propose_closing` (what has to be done to close the old system, for a person to accept), RPL-8 the chat's `propose_merge`
- * (how products that become one differ, for a person to accept),
+ * (how products that become one differ, for a person to accept), SCP-6 the chat's `propose_question_sets` (questions for the
+ * roles that know, which a person sends),
  * SCP-1 the chat's `read_demand_section` (the next section of a tender nobody read), `list_demands` (the demands that
  * count), `propose_demands` (what it asks for) and `propose_demand_links` (what answers a demand),
  * JSY-1 `list_tracker_items` (the copied tickets of the organisation's Jira in groups, for an import; nothing changes there),
@@ -5260,6 +5283,15 @@ export const SPECS_MCP_TOOLS = {
       'Without rows: the next rows of the page where products become one, with the rules of each product. With rows: propose for a row how the products differ, or that a row of another product is the same feature. A person answers each on the page and chooses; never say which product is better.',
     input: ProposeMergeInput,
     output: ProposeMergeOutput,
+  }),
+  propose_question_sets: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose questions for people',
+    description:
+      'Without sets: what people were asked already and said, and what is open that nobody was asked; read it first. With sets: propose questions for people who are not in this chat, a set for each role, which can answer alone and in minutes. Ask a role only what it knows; ask two roles the same words where they may differ. What is answered or settled is left out. A person chooses who is asked and sends them.',
+    input: ProposeQuestionSetsInput,
+    output: ProposeQuestionSetsOutput,
   }),
   propose_open_point: tool({
     access: 'write',

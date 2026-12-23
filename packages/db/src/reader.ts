@@ -34,7 +34,14 @@ export const currentReader = (): Reader | null => READER.getStore() ?? null
  */
 export async function wholeProject<T>(tx: OrgTx, fn: () => Promise<T>): Promise<T> {
   // on any other transaction somebody with a part has no role at all
-  if (tx.areasOf === undefined) return fn()
+  return tx.areasOf === undefined ? fn() : forNobody(tx, fn)
+}
+
+/**
+ * The rest of `fn` runs as a job of the platform would, although `tx` belongs to a person: for a change of what the person may
+ * see, which goes on after its first step has limited them (they accept a role on one project and something of another).
+ */
+export async function forNobody<T>(tx: OrgTx, fn: () => Promise<T>): Promise<T> {
   const [was] = await tx.named('tx.reader')<{ user: string; reader: string }>`
     select coalesce(current_setting('app.user_id', true), '') as user, coalesce(current_setting('app.reader_id', true), '') as reader`
   if (!was || (!was.user && !was.reader)) return fn()

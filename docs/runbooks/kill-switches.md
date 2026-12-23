@@ -2096,6 +2096,19 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.measurements`, then `set specs.measurements --enabled true`. What was marked before is
   shown again. Guide: [../specs/measurements.md](../specs/measurements.md).
 
+### specs.question_sets
+
+- **When**: the questions for each role (SCP-6) misbehave: sets go to the wrong people, reminders come too often, answers are
+  compared wrongly, or open points are made from answers that say the same.
+- **What people see**: no project has the tab **Questions for people**, and neither an open point nor the page **Topics** offers
+  to ask somebody. The link of somebody who is asked says that the questions cannot be answered now, for members and for
+  people outside the organisation. The MCP tool `propose_question_sets` answers `feature_disabled`, and every request 403
+  `feature_disabled`. Nobody is reminded, and no set is closed. **Keeps working**: everything else, the open points and
+  suggestions made from answers too. Guests keep their accesses; the days run on.
+- **Command and back on**: `kill specs.question_sets`, then `set specs.question_sets --enabled true`. A set whose last day
+  passed meanwhile is closed within the hour: move the last day first where people should still answer. Guide:
+  [../specs/question-sets.md](../specs/question-sets.md).
+
 ### specs.hosted_model
 
 Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for

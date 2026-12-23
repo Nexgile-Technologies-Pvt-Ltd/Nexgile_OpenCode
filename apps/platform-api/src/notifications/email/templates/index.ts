@@ -128,6 +128,22 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     const subject: Msg = data.inviterName
       ? { key: `${P}.guest.invitation_received.subject`, params: { inviterName: data.inviterName } }
       : { key: `${P}.guest.invitation_received.subject_anonymous`, params: { orgName: data.orgName } }
+    // SCP-6: they are asked questions, and see no document
+    if (data.questions) {
+      const params = { count: data.questions, orgName: data.orgName, date: plainDate(data.endsOn) }
+      const asked: Msg = data.inviterName ? { key: `${P}.guest.questions.sent.subject`, params: { ...params, actorName: data.inviterName } } : { key: `${P}.guest.questions.sent.subject_anonymous`, params }
+      return {
+        subject: asked,
+        heading: asked,
+        paragraphs: [
+          { key: `${P}.guest.questions.body`, params },
+          { key: `${P}.guest.invitation_received.sign_in` },
+          { key: `${P}.guest.invitation_received.expires`, params: { date: longDate(data.expiresAt) } },
+        ],
+        action: { label: { key: `${P}.guest.questions.action` }, href: data.acceptUrl },
+        reason: { key: `${P}.guest.questions.invited_reason` },
+      }
+    }
     return {
       subject,
       heading: subject,
@@ -138,6 +154,17 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       ],
       action: { label: { key: `${P}.guest.invitation_received.action` }, href: data.acceptUrl },
       reason: { key: `${P}.guest.invitation_received.reason` },
+    }
+  },
+  'guest.questions': (data) => {
+    const params = { count: data.count, orgName: data.orgName, date: plainDate(data.dueOn) }
+    const subject: Msg = data.actorName && data.kind === 'sent' ? { key: `${P}.guest.questions.sent.subject`, params: { ...params, actorName: data.actorName } } : { key: `${P}.guest.questions.${data.kind}.subject_anonymous`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.guest.questions.body`, params }],
+      action: { label: { key: `${P}.guest.questions.action` }, href: data.openUrl },
+      reason: { key: `${P}.guest.questions.reason`, params },
     }
   },
   'guest.document_added': (data, ctx) => {
@@ -442,6 +469,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
   'specs.expert_interview.sent': (data, ctx) => expertInterviewEmail('sent', data, ctx, 'checks'),
   'specs.expert_interview.done': (data, ctx) => expertInterviewEmail('done', data, ctx, `checks/interviews/${enc(data.interviewId)}`),
+  'specs.question_set.sent': (data, ctx) => questionSetEmail('sent', data, ctx),
+  'specs.question_set.reminder': (data, ctx) => questionSetEmail('reminder', data, ctx),
+  'specs.question_set.done': (data, ctx) => {
+    const params = { projectKey: data.projectKey, count: data.missing }
+    const subject: Msg = { key: `${P}.specs.question_set.done.subject_${data.reason}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.specs.question_set.done.body` }, ...(data.missing > 0 ? [{ key: `${P}.specs.question_set.done.missing`, params }] : [])],
+      action: { label: { key: `${P}.specs.question_set.done.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/question-sets/answers?set=${enc(data.setId)}` },
+      reason: reason(ctx),
+    }
+  },
   'specs.source_questions.reminder': sourceQuestionsEmail,
   'specs.controls.went_back': controlsWentBackEmail,
   'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
@@ -677,6 +717,19 @@ function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.rule_checks.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.rule_checks.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/checks` },
+    reason: reason(ctx),
+  }
+}
+
+/** SCP-6: questions of a set that wait for a member of the organisation, on a page of their own. Never their words or the project. */
+function questionSetEmail(kind: 'sent' | 'reminder', data: NotificationPayload<'specs.question_set.sent'>, ctx: RenderContext): EmailBody {
+  const params = { count: data.count, date: plainDate(data.dueOn), actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }
+  const subject: Msg = { key: `${P}.specs.question_set.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.question_set.body`, params }],
+    action: { label: { key: `${P}.specs.question_set.action` }, href: `/answer/${enc(ctx.orgSlug)}/${enc(data.setId)}` },
     reason: reason(ctx),
   }
 }

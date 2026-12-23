@@ -202,9 +202,10 @@ export const isWritingRules = (s: Pick<ChatSkill, 'source'>): boolean => typeof 
  * - SCP-5: Quality targets, which **Choose quality targets** in the document's toolbar offers (Let the agent ask);
  * - SCP-1: Demand list, which works on a list of demands and not on a document;
  * - SCP-12: Missing topics, which looks at the whole project; its button is on the page Topics;
- * - RPO-10: Compare releases, which works on two releases; its button is on the page Releases.
+ * - RPO-10: Compare releases, which works on two releases; its button is on the page Releases;
+ * - SCP-6: Questions for each role, whose button is on the page Questions for people.
  */
-const MENU_ONLY: ReadonlySet<string> = new Set(['builtin/compare-releases', 'builtin/data-migration-mapping', 'builtin/demand-list', 'builtin/missing-topics', 'builtin/parity', 'builtin/quality-targets'])
+const MENU_ONLY: ReadonlySet<string> = new Set(['builtin/compare-releases', 'builtin/data-migration-mapping', 'builtin/demand-list', 'builtin/missing-topics', 'builtin/parity', 'builtin/quality-targets', 'builtin/questions-for-roles'])
 
 /**
  * The page's suggested skills: those of its categories, in the categories' order, then by title; at most four. The

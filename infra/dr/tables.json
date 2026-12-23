@@ -1104,5 +1104,20 @@
   },
   "workspaces": {
     "optional": true
+  },
+  "question_asks": {
+    "optional": true
+  },
+  "question_outcomes": {
+    "optional": true
+  },
+  "question_set_people": {
+    "optional": true
+  },
+  "question_set_questions": {
+    "optional": true
+  },
+  "question_sets": {
+    "optional": true
   }
 }

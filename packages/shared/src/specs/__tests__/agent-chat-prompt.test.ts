@@ -7,6 +7,7 @@ import {
   AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE,
   AGENT_CHAT_CLOSING_TOOL_LINE,
   AGENT_CHAT_MERGE_TOOL_LINE,
+  AGENT_CHAT_QUESTION_SETS_TOOL_LINE,
   AGENT_CHAT_PLACES_TOOL_LINE,
   AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_PROGRAMME_READ_LINE,
@@ -658,6 +659,11 @@ describe('buildAgentChatInstructions', () => {
     expect(buildAgentChatInstructions(input({ writesAvailable: true, mergeAvailable: true }))).toContain(AGENT_CHAT_MERGE_TOOL_LINE);
     for (const without of [input({ writesAvailable: true }), input({ mergeAvailable: true }), input({ writesAvailable: true, mergeAvailable: true, toolsAvailable: false })]) {
       expect(buildAgentChatInstructions(without)).not.toContain('propose_merge');
+    }
+    // SCP-6: questions for people who are not in the chat
+    expect(buildAgentChatInstructions(input({ writesAvailable: true, questionSetsAvailable: true }))).toContain(AGENT_CHAT_QUESTION_SETS_TOOL_LINE);
+    for (const without of [input({ writesAvailable: true }), input({ questionSetsAvailable: true }), input({ writesAvailable: true, questionSetsAvailable: true, toolsAvailable: false })]) {
+      expect(buildAgentChatInstructions(without)).not.toContain('propose_question_sets');
     }
   });
 

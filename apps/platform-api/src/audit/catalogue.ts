@@ -1877,11 +1877,12 @@ export const AUDIT_ACTIONS = {
       with_area: z.literal(true).optional(),
       /** SGN-10: a role on the whole project. */
       whole_project: z.literal(true).optional(),
+      questions: z.literal(true).optional(),
       role: GuestRoleName,
       ends_on: z.iso.date(),
       added: z.boolean(),
     }),
-    description: 'Somebody outside the organisation was invited to a spec or to documents of it, with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation.',
+    description: 'Somebody outside the organisation was invited to a spec or to documents of it, or is asked questions (SCP-6, `questions`), with a role and a last day (SGN-2). `added`: they were a guest already and saw it at once. The target is the invitation, or the guest. Never the address, nor the words of the invitation.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', role: 'approver', ends_on: '2027-03-22', added: false },
   },
   'specs.guest.invitation_resent': {
@@ -2677,6 +2678,56 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, small_days: z.number().positive(), medium_days: z.number().positive(), large_days: z.number().positive(), must_share: z.number().int().min(1).max(100) }),
     description: 'A project changed the days that S, M and L stand for, or the share of "must" its Scope boards warn at.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', small_days: 1, medium_days: 3, large_days: 8, must_share: 60 },
+  },
+
+  // SCP-6: questions for each role (ids, counts, days and outcomes; never a question, an answer, an address or a name).
+  'specs.question_set.created': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, questions: Count, people: Count }),
+    description: 'A set of questions for a role was written: by a person as a draft, or by an agent as a proposal. How many questions it has and people it names.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 10, people: 1 },
+  },
+  'specs.question_set.deleted': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A set of questions that was never sent was deleted.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.question_set.sent': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, questions: z.number().int().min(1), people: z.number().int().min(1), outside: Count, due_on: z.iso.date() }),
+    description: 'A set of questions was sent: how many questions, to how many people, how many of them outside the organisation, and the last day of an answer.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', questions: 10, people: 2, outside: 1, due_on: '2027-01-15' },
+  },
+  'specs.question_set.answered': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, again: z.boolean() }),
+    description: 'A person who was asked answered all their questions of a set; `again`: they had before, and others were added since.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', again: false },
+  },
+  'specs.question_set.closed': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, early: z.boolean(), missing: Count }),
+    description: 'A set of questions was closed: by a person (`early`), or because its last day was over. How many answers were missing.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', early: false, missing: 3 },
+  },
+  'specs.question_set.until_changed': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, due_on: z.iso.date(), reopened: z.boolean() }),
+    description: 'A sent set of questions got another last day; `reopened`: it was closed and is answered again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', due_on: '2027-01-22', reopened: true },
+  },
+  'specs.question_set.people_changed': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, added: Count, removed: Count, outside: z.boolean(), passed_on: z.boolean() }),
+    description: 'Somebody was added to a set of questions that was sent, or taken out of it; `outside`: they are not of the organisation; `passed_on`: a person who was asked said that they know.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', added: 1, removed: 0, outside: false, passed_on: false },
+  },
+  'specs.question.settled': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, outcome: z.enum(['requirement', 'open_point', 'settled']), answers: Count, by_itself: z.boolean() }),
+    description: 'What became of the answers to a question: a requirement was suggested, an open point was made or got a comment, or a person settled it. `by_itself`: the answers differ, and the point was made without a person.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', outcome: 'open_point', answers: 2, by_itself: true },
   },
 
   // SCP-1: the demands of a tender, a contract or a regulation (ids, counts and states; never the source's words or an answer).
