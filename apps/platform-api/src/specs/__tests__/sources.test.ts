@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_AREA_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CLOSING_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CODE_OWNER_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_IMPACT_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PLACE_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_REPO_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_SCOPE_ROUTES, SPECS_SECOND_LOOK_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCE_QUESTIONS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TOPIC_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_AREA_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CLOSING_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CODE_OWNER_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_IMPACT_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PLACE_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_REPO_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_SCOPE_ROUTES, SPECS_SECOND_LOOK_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCE_QUESTIONS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TOPIC_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -109,6 +109,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_CONTROL_ROUTES),
       ...Object.keys(SPECS_TOPIC_ROUTES),
       ...Object.keys(SPECS_SCOPE_ROUTES),
+      ...Object.keys(SPECS_QUESTION_SET_ROUTES),
       ...Object.keys(SPECS_HOME_ROUTES),
       // GRN-1.3: a guided workflow's progress
       ...Object.keys(SPECS_WORKFLOW_ROUTES),
@@ -437,6 +438,9 @@ describe('the specs module sources', () => {
         'guest.documents.list org.read -',
         'guest.documents.sendBack specs.document.read spec_document_shared',
         'guest.documents.withdrawApproval specs.document.read spec_document_shared',
+        'guest.questionSets.answer org.read -',
+        'guest.questionSets.get org.read -',
+        'guest.questionSets.list org.read -',
         'guests.end guest.manage -',
         'guests.list guest.manage -',
         'guests.settings guest.manage -',
@@ -789,6 +793,22 @@ describe('the specs module sources', () => {
         'specs.scope.cut specs.document.edit spec_project',
         'specs.scope.setSettings specs.project.manage spec_project',
         'specs.scope.document specs.document.read spec_document',
+        // SCP-6: questions for each role; whoever is asked needs no role on the project
+        'specs.questionSets.list specs.document.edit spec_project',
+        'specs.questionSets.create specs.document.edit spec_project',
+        'specs.questionSets.send specs.document.edit spec_project',
+        'specs.questionSets.get specs.document.edit spec_project',
+        'specs.questionSets.save specs.document.edit spec_project',
+        'specs.questionSets.delete specs.document.edit spec_project',
+        'specs.questionSets.close specs.document.edit spec_project',
+        'specs.questionSets.until specs.document.edit spec_project',
+        'specs.questionSets.addPerson specs.document.edit spec_project',
+        'specs.questionSets.removePerson specs.document.edit spec_project',
+        'specs.questionSets.remind specs.document.edit spec_project',
+        'specs.questionAnswers.list specs.document.edit spec_project',
+        'specs.questionAnswers.settle specs.document.edit spec_project',
+        'specs.questionSets.mine org.read -',
+        'specs.questionSets.answer org.read -',
         'specs.traceability.get specs.document.read spec',
         'specs.versions.compare specs.document.read spec_document_shared',
         'specs.versions.restore specs.version.restore spec_document_version',

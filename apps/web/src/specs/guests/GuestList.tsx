@@ -1,7 +1,8 @@
 /**
  * The guests of a document or a project, one entry each (SGN-2.2): who, from which mail domain, since when and who
  * invited them, and under it each access with its role, its last day and **End**. An invitation nobody accepted yet is
- * sent again or withdrawn.
+ * sent again or withdrawn. Questions somebody was asked (SCP-6) end with the last day of their answers, which the set of
+ * questions decides, so nothing of such an access is changed here.
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -84,7 +85,7 @@ function GuestRow({ entry, busy, onRole, onEndsOn, onEndGrant, onConfirm, onRese
       {entry.grants.length > 0 && (
         <ul className="flex flex-col gap-2">
           {entry.grants.map(grant => (
-            <GrantRow key={grant.id} grant={grant} name={name} busy={busy} fixed={invitation || entry.state === 'ended'} onRole={role => onRole(entry, grant, role)} onEndsOn={day => onEndsOn(entry, grant, day)} onConfirm={() => onConfirm(entry, grant)} onEnd={() => onEndGrant(entry, grant)} />
+            <GrantRow key={grant.id} grant={grant} name={name} busy={busy} fixed={invitation || entry.state === 'ended' || grant.questions !== null} onRole={role => onRole(entry, grant, role)} onEndsOn={day => onEndsOn(entry, grant, day)} onConfirm={() => onConfirm(entry, grant)} onEnd={() => onEndGrant(entry, grant)} />
           ))}
         </ul>
       )}
@@ -108,7 +109,7 @@ function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd, onConfirm
     <li className="flex flex-col gap-1.5 rounded-md bg-foreground/[0.03] px-3 py-2 text-label-sm" data-guest-grant={grant.id}>
       <span className="min-w-0 break-words" {...nameProps(title, 200)} />
       {fixed ? (
-        <span className="text-foreground/70">{t(GUEST_ROLE_KEYS[grant.role])} · {grant.over ? t('specs.guests.grant.over', { date }) : t('specs.guests.grant.until', { date })}</span>
+        <span className="text-foreground/70">{t(grant.questions ? 'specs.guests.grant.answers' : GUEST_ROLE_KEYS[grant.role])} · {grant.over ? t('specs.guests.grant.over', { date }) : t('specs.guests.grant.until', { date })}</span>
       ) : (
         <span className="flex flex-wrap items-center gap-2">
           <select value={grant.role} disabled={busy || grant.over} aria-label={t('specs.guests.grant.roleOf', { name, title })} onChange={event => onRole(event.target.value as GuestGrantRole)} className={CONTROL} data-guest-grant-role={grant.role}>

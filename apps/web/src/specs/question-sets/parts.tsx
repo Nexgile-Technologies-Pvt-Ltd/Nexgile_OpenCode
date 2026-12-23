@@ -1,0 +1,51 @@
+/** Small pieces the pages of questions for people share (SCP-6). */
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { PlatformClient, QuestionSetState, QuestionSetSummary } from '@nexgile/platform-client'
+import { formatList, numberFormat } from '../../format'
+import { BADGE } from '../standards/parts'
+import { SET_STATE_WORDS } from './model'
+
+export type SetsClient = Pick<PlatformClient, 'call'>
+export const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
+const TONES: Readonly<Record<QuestionSetState, string>> = { proposed: 'border-info/50 bg-info-tint', draft: 'border-border', open: 'border-accent/40 bg-accent-tint', closed: 'border-border text-foreground/70' }
+
+export function SetStateBadge({ state }: { state: QuestionSetState }) {
+  const { t } = useTranslation()
+  return <span className={`${BADGE} ${TONES[state]}`} data-set-state={state}>{t(SET_STATE_WORDS[state])}</span>
+}
+
+/** Numbers and lists in the person's language. */
+export function useWords() {
+  const { i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  return {
+    number: (n: number) => numberFormat(locale, { maximumFractionDigits: 6 }).format(n),
+    list: (items: string[]) => formatList(items, { locale, type: 'conjunction' }),
+  }
+}
+
+/** "3 of 8 people have answered everything · until 12 January 2027" */
+export function useSetFacts() {
+  const { t } = useTranslation()
+  return (s: Pick<QuestionSetSummary, 'state' | 'forRole' | 'questions' | 'people' | 'done'>, day: string | null): string[] =>
+    [
+      s.forRole,
+      t('specs.questionSets.counts.questions', { count: s.questions }),
+      s.state === 'open' || s.state === 'closed' ? t('specs.questionSets.counts.done', { count: s.people, done: s.done }) : t('specs.questionSets.counts.people', { count: s.people }),
+      day === null ? null : t(s.state === 'closed' ? 'specs.questionSets.wasUntil' : 'specs.questionSets.until.day', { date: day }),
+    ].filter((x): x is string => x !== null)
+}
+
+export function Heading({ id, title, children, actions }: { id: string; title: ReactNode; children?: ReactNode; actions?: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
+        <h2 id={id} tabIndex={-1} className="text-xl font-semibold tracking-tight wrap-anywhere outline-none" data-set-heading="">{title}</h2>
+        {children}
+      </div>
+      {actions && <div className="flex min-w-0 flex-wrap gap-2">{actions}</div>}
+    </div>
+  )
+}

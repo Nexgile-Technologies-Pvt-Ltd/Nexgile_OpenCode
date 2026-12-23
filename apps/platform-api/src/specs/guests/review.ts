@@ -6,6 +6,8 @@
  * - Every `review_months` of the organisation (3; 0: never) the Owners and Admins of a project are asked whether its guests are still
  *   right (`guest.review_due`). They have 14 days; then an access that nobody confirmed is paused: it gives nothing, and gives
  *   again what it gave as soon as one of them confirms it (`confirmGrants` of service.ts). Its last day stays what it was.
+ *
+ * Nobody is asked about an access to questions (SCP-6): the set they belong to has a last day and reminders of its own.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { GUEST_LIMITS } from '@nexgile/platform-client'
@@ -32,7 +34,7 @@ export async function askBeforeEnd(env: GuestExpiryEnv, tx: OrgTx, now: Date): P
   const due = await tx.named('guests.ending')<{ guestId: string; projectId: string; endsAt: Date; told: 14 | 1; by: string | null }>`
     update org_guest_grants gr set ending_told = ${askedNow(tx, now, tx.fragment`gr`)} from spec_projects p
     where gr.org_id = ${tx.orgId} and p.org_id = gr.org_id and p.id = gr.project_id and p.archived_at is null
-      and gr.guest_id is not null and gr.ended_at is null and gr.ends_at > ${now} and ${askNow(tx, now, tx.fragment`gr`)}
+      and gr.guest_id is not null and gr.question_person_id is null and gr.ended_at is null and gr.ends_at > ${now} and ${askNow(tx, now, tx.fragment`gr`)}
     returning gr.guest_id::text as "guestId", gr.project_id::text as "projectId", gr.ends_at as "endsAt", gr.ending_told as told, gr.created_by::text as by`
   // several documents of one guest that end on one day are one question
   const asked = new Map(due.map((g) => [`${g.projectId}:${g.guestId}:${g.by}:${lastDayOf(g.endsAt)}:${g.told}`, g]))
@@ -74,7 +76,7 @@ export async function askToConfirm(env: GuestExpiryEnv, tx: OrgTx, now: Date): P
   const due = await tx.named('guests.review_due')<{ guestId: string; projectId: string; projectKey: string }>`
     update org_guest_grants gr set review_asked_at = ${now} from spec_projects p join organizations o on o.id = p.org_id left join org_guest_settings s on s.org_id = p.org_id
     where gr.org_id = ${tx.orgId} and p.org_id = gr.org_id and p.id = gr.project_id and p.archived_at is null
-      and gr.guest_id is not null and gr.ended_at is null and gr.paused_at is null and gr.review_asked_at is null and ${reviewDue(tx, now)}
+      and gr.guest_id is not null and gr.question_person_id is null and gr.ended_at is null and gr.paused_at is null and gr.review_asked_at is null and ${reviewDue(tx, now)}
     returning gr.guest_id::text as "guestId", gr.project_id::text as "projectId", p.key as "projectKey"`
   await tellManagers(env, tx, 'guest.review_due', due, now)
   return due.length
@@ -85,7 +87,7 @@ export async function pauseUnconfirmed(env: GuestExpiryEnv, tx: OrgTx, now: Date
   const paused = await tx.named('guests.review_over')<{ id: string; guestId: string; projectId: string; projectKey: string; specId: string | null; documentId: string | null }>`
     update org_guest_grants gr set paused_at = ${now} from spec_projects p
     where gr.org_id = ${tx.orgId} and p.org_id = gr.org_id and p.id = gr.project_id and p.archived_at is null
-      and gr.guest_id is not null and gr.ended_at is null and gr.paused_at is null and gr.review_asked_at < ${pauseBefore(now)}
+      and gr.guest_id is not null and gr.question_person_id is null and gr.ended_at is null and gr.paused_at is null and gr.review_asked_at < ${pauseBefore(now)}
     returning gr.id, gr.guest_id::text as "guestId", gr.project_id::text as "projectId", p.key as "projectKey", gr.spec_id as "specId", gr.document_id as "documentId"`
   if (paused.length === 0) return 0
   for (const g of paused) {

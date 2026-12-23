@@ -28,6 +28,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { toolWords } from '../automations/model'
 import { countsWords } from '../feature-rules/certainty'
+import { memberQuestionsPath } from '../../guest/paths'
 import { featuresPath, requirementsWithoutSourcePath, ruleChecksPath } from '../paths'
 import {
   approvalHref,
@@ -369,6 +370,11 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             label={t('specs.project.attention.rulesWaiting', { count: q.waiting })}
             detail={q.sentByName ? t('specs.project.attention.askedBy', { name: q.sentByName, when: when(q.sentAt) }) : t('specs.project.attention.asked', { when: when(q.sentAt) })}
           />
+        ))}
+      </AttentionList>
+      <AttentionList kind="questionSets" title={t('specs.project.attention.questionSets')} count={n.questionSets.count} shown={n.questionSets.items.length}>
+        {n.questionSets.items.map(s => (
+          <Entry key={s.setId} kind="questionSet" href={memberQuestionsPath(place.orgSlug, s.setId)} label={s.title} detail={t('specs.project.attention.questionsWaiting', { count: s.waiting, date: dayWords(s.dueOn, locale) })} />
         ))}
       </AttentionList>
       <AttentionList kind="contractClauses" title={t('specs.project.attention.contractClauses')} count={n.contractClauses.count} shown={n.contractClauses.items.length}>

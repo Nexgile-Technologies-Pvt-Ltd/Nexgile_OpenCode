@@ -45,6 +45,7 @@ whole project.
   opened later keeps its list; the parts count again once it is private.
 - A programme has no parts. A project has up to 200 people with one.
 - Work items can be assigned to them, and people can mention them, for what they see.
+- They can be [asked questions](question-sets.md), like every member. They see their own questions and answers, nobody else's.
 
 **Remove** takes the part away. What the person has open closes within a few seconds, and their work items of the project
 are unassigned.
