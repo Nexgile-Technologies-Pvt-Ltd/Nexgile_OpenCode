@@ -9,12 +9,17 @@
  * 3. Someone who already has spaces sees them listed (their personal space first, then their organisations, each a
  *    link to its Agents home) and what they can still add.
  *
+ * SGN-2.2: the organisations that shared something with the person as a guest are listed before the choices, whichever
+ * step shows: somebody who only came to approve a document needs neither a name nor a space to find it again.
+ *
  * After the owner deleted an organisation (WEB-07's General page), it first says so, and until when it can be
  * restored when the answer said.
  */
 import { ArrowRight, LoaderCircle, LockKeyhole, Mail, Plus, UserRound, UsersRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useGuestOrgs } from '../guest/orgs'
+import { guestHomePath } from '../guest/paths'
 import { deletedNoticeOf } from '../settings/deleted-notice'
 import { formatDateTime } from '../settings/format'
 import { nameProps } from '../shell/display'
@@ -57,6 +62,7 @@ export default function WelcomePage() {
   const heading = usePageHeadingFocus()
   const roleLabel = useRoleLabel()
   const { session } = useSession()
+  const guests = useGuestOrgs(session !== null).items
   const [deleted] = useState(() => deletedNoticeOf(window.location.search))
   // Shown once: the query leaves the address, so a reload or Back does not repeat it
   useEffect(() => {
@@ -103,6 +109,31 @@ export default function WelcomePage() {
         </div>
         {step !== 'you' && <SpaceIllustration />}
       </div>
+
+      {guests.length > 0 && (
+        <section aria-labelledby="welcome-guest" className="flex flex-col gap-3" data-welcome-guest={guests.length}>
+          <h2 id="welcome-guest" className="text-label-lg font-semibold">{t('web.guest.welcome.title')}</h2>
+          <ul className="divide-y divide-border rounded-xl border border-border bg-raised shadow-lift-1">
+            {guests.map(org => (
+              <li key={org.orgId}>
+                <a
+                  href={guestHomePath(org.slug)}
+                  onClick={event => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+                    event.preventDefault()
+                    navigateShell(guestHomePath(org.slug))
+                  }}
+                  data-guest-org={org.slug}
+                  className="flex items-center gap-3 rounded-xl p-4 text-foreground no-underline hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent sm:px-5"
+                >
+                  <span className="line-clamp-2 min-w-0 flex-1 text-label-lg font-semibold" {...nameProps(org.name)} />
+                  <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-secondary rtl:rotate-180" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Step 1, alone on the page: the person's own name (ADR 0013 gives a sign-up by email none) */}
       {step === 'you' && (

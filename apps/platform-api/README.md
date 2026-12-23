@@ -3724,10 +3724,28 @@ anyone else gets 404, signed out 401.
   - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).
     Removing deletes the row with its credential at once; `copies=keep` leaves the files and marks the source
     `disconnected`, `copies=delete` queues `knowledge.source_remove` (`removal.ts`), which deletes them 50 at a time.
+  - *Choosing a place* (SRC-4.2, `choose.ts`; behind the rollout flag `specs.knowledge_connected_sources`, off). A kind
+    whose documents a person can choose has a `SourcePicker` (`picker.ts`), registered in `connectors/registry.ts`; so far
+    only Confluence has one (`connectors/confluence-picker.ts`). `find` answers one part of a list of spaces, or of pages
+    in one, with the document system's own cursor (never a path or an address), and says of a place that cannot be chosen
+    why (`KNOWLEDGE_PLACE_REASONS`). `choose` looks the choice up once more and answers what the source shall read; what
+    it reads is never only what the client said. `KNOWLEDGE_CHOOSABLE_KINDS` tells the page which kinds have a picker.
+    - Counting stores a source in the state `preview`, which `listSources` leaves out for everybody but Owners and Admins.
+      Its first run lists and stops in the state `counted`. `previewOf` answers the numbers by type and by reason, and the
+      limit they are over; each original that was listed is in exactly one of them. `startCounted` (`sync.ts`) lets the same
+      run copy what it listed. A count that nobody started is deleted after 24 hours.
+    - One choice is one source in a place (409 `source_exists`); counting it again replaces a count nobody started.
+    - Removing one source: `specs.knowledge.sources.delete` with `copies=keep|delete`, for Owners and Admins, session only.
+    - Routes: `specs.knowledgeConnections.{places,createSource,preview,start}`. Limits: 1,200 requests for places and 60
+      counts an hour for an organisation. Audit: `specs.knowledge.source_counted`, `source_created`, `source_removed`. What a
+      person looked for, and names and titles, are in no log and no audit row.
+    - Tests: `__tests__/confluence-picker.test.ts`, `__tests__/knowledge-choose.integration.ts`, and
+      `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` in the browser. In `apps/web`, the dialog is
+      `specs/knowledge/ChoosePlaceDialog.tsx` with its rules in `choose-model.ts`.
   - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
     action `knowledge.connect` (Owners and Admins), session only. A project's Editor sees `connectionName` at a source.
     Limits: 20 connections, 50 places each, 20 tries and 60 checks an hour for an organisation. Kill switch
-    `specs.knowledge_connections` (default on): the five routes that call answer 403 `feature_disabled`; the list,
+    `specs.knowledge_connections` (default on): the routes that call answer 403 `feature_disabled`; the list,
     pausing and removing go on. Audit: `specs.knowledge.connection_*`, `source_disconnected`, `source_removed`, with
     kinds, words and counts only.
   - *On a developer's machine* `KNOWLEDGE_CONNECTIONS_FAKE_URL` (refused outside development and test) sends the made-up

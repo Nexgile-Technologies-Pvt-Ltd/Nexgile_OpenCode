@@ -89,14 +89,14 @@ describe('registering', () => {
 
 describe("the web app's pages (pages/index.ts)", () => {
   test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge and Automations (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2)', () => {
-    const owner = ['general', 'data', 'members', 'workspaces', 'git', 'secrets', 'ai', 'network', 'sso', 'api-tokens', 'usage', 'billing', 'audit', 'activity', 'knowledge', 'connections', 'automations']
+    const owner = ['general', 'data', 'members', 'guests', 'workspaces', 'git', 'secrets', 'ai', 'network', 'sso', 'api-tokens', 'usage', 'billing', 'audit', 'activity', 'knowledge', 'connections', 'automations']
     expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
     const readOnly = ['general', 'members', 'workspaces', 'git', 'ai', 'usage', 'activity', 'knowledge', 'automations']
     expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
-    // ADR 0014: the owner of a personal space sees an owner's pages without Members and Single sign-on
-    expect(ids(orgSettingsRegistry.allowedPages('owner', true))).toEqual(owner.filter(id => id !== 'members' && id !== 'sso'))
+    // ADR 0014: the owner of a personal space sees an owner's pages without Members, Guests (SGN-2.2) and Single sign-on
+    expect(ids(orgSettingsRegistry.allowedPages('owner', true))).toEqual(owner.filter(id => !['members', 'guests', 'sso'].includes(id)))
   })
 
   test('General, Members, Workspaces, Git and Secrets are registered, each with a title key under web.settings and a page module', async () => {
@@ -111,6 +111,12 @@ describe("the web app's pages (pages/index.ts)", () => {
     const def = orgSettingsRegistry.page('sso')!
     expect([def.titleKey, def.order, def.action, def.minRole]).toEqual(['web.sso.title', 65, 'org.sso.manage', 'owner'])
     expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual(['owner'])
+  })
+
+  test('Guests: beside Members, and guest.manage (owners and admins), as SGN-2.2 registers it', () => {
+    const def = orgSettingsRegistry.page('guests')!
+    expect([def.titleKey, def.order, def.action, def.minRole]).toEqual(['web.settings.guests.title', 25, 'guest.manage', 'admin'])
+    expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual(['owner', 'admin'])
   })
 
   test('Secrets: order 45 and secret.org.manage (owners and admins), as step 6 registers it', () => {

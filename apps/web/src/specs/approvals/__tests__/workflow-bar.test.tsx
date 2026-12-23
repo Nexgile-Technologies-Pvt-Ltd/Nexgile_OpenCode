@@ -10,7 +10,7 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
-import { approvalProblem, approveRevision, historyOf, rehearsalOf, statusWords, stepsOf, stepWords } from '../model'
+import { approvalProblem, approveRevision, historyOf, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
 import { alsoReopened } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
@@ -18,6 +18,8 @@ const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')
 const SPEC = id(1)
 const ANN = id(11)
 const BEN = id(12)
+/** The words around a name, as the pages give them. */
+const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})` }
 const AT = '2026-12-02T10:00:00.000Z'
 const LATER = '2026-12-02T11:00:00.000Z'
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
@@ -107,7 +109,7 @@ describe('the workflow bar', () => {
 
   test('required lowered to the open approvals: Finish approval for an approver (C17)', () => {
     const value = approvals({ phases: [phase('requirements', { state: 'current', mayFinish: true, approvedByMe: true, approvals: [approval(1, 'requirements')] }), phase('design'), phase('tasks')] })
-    expect(stepsOf(value, 'Someone')[0]!.actions).toEqual(['finish', 'withdraw'])
+    expect(stepsOf(value, WORDS)[0]!.actions).toEqual(['finish', 'withdraw'])
     expect(textOf(bar(value))).toContain('Finish approval')
   })
 
@@ -136,7 +138,7 @@ describe('the workflow bar', () => {
     expect([...html.matchAll(/data-workflow-phase="(\w+)"/g)].map((m) => m[1])).toEqual(['design', 'requirements', 'tasks'])
     expect(textOf(html)).toContain('Design-First')
     const bugfix = approvals({ workflow: { version: 1, createdAt: AT, flow: 'bugfix', approvals: {}, updatedAt: AT }, currentPhase: 'bugfix', phases: [phase('bugfix', { state: 'current' }), phase('design'), phase('tasks')] })
-    expect(stepsOf(bugfix, 'Someone').map((s) => s.file)).toEqual(['bugfix.md', 'design.md', 'tasks.md'])
+    expect(stepsOf(bugfix, WORDS).map((s) => s.file)).toEqual(['bugfix.md', 'design.md', 'tasks.md'])
   })
 
   test('every phase approved, and a deleted account reads "Someone"', () => {
@@ -146,13 +148,13 @@ describe('the workflow bar', () => {
       phases: (['requirements', 'design', 'tasks'] as const).map((p) => phase(p, { state: 'approved', approvedAt: AT, approvals: [approval(1, p, { userId: null, displayName: null })] })),
     })
     expect(textOf(bar(all))).toContain('All phases approved')
-    expect(stepWords(stepsOf(all, 'Someone')[0]!, date)).toEqual({ key: 'specs.approvals.step.approvedBy', values: { names: 'Someone', date: date(AT) } })
+    expect(stepWords(stepsOf(all, WORDS)[0]!, date)).toEqual({ key: 'specs.approvals.step.approvedBy', values: { names: 'Someone', date: date(AT) } })
   })
 })
 
 describe('the Approve dialog', () => {
   test('the revision approved, the counts, and the blocks the policy sets', () => {
-    const step = stepsOf(approvals({ phases: [phase('requirements', { state: 'current', pendingSuggestions: 2, openComments: 1, revision: 7 }), phase('design'), phase('tasks')] }), 'Someone')[0]!
+    const step = stepsOf(approvals({ phases: [phase('requirements', { state: 'current', pendingSuggestions: 2, openComments: 1, revision: 7 }), phase('design'), phase('tasks')] }), WORDS)[0]!
     const text = textOf(render(<ApproveSummary step={step} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))
     expect(text).toContain('You approve revision 7 of requirements.md: the text this page shows.')
     expect(text).toContain('2 pending suggestions Decide these before approving.')
@@ -182,7 +184,7 @@ describe('the Approve dialog', () => {
     expect([state('none'), state('held'), state(null), state('none', 'design'), rehearsalOf(approvals({ rehearsal: 'none' }), 'tasks')]).toEqual(['none', 'held', 'no_checks', null, null])
     // Design-First ends with the tasks too, a flow's last phase whatever it is
     expect(rehearsalOf(approvals({ policy, rehearsal: 'failed', phases: [phase('tasks'), phase('design')] }), 'design')).toBe('failed')
-    const step = stepsOf(approvals(), 'Someone')[2]!
+    const step = stepsOf(approvals(), WORDS)[2]!
     const said = (rehearsal: SpecApprovals['rehearsal']) => textOf(render(<ApproveSummary step={step} policy={policy} revision={7} rehearsal={rehearsal} />))
     expect(said('none')).toContain('and none is entered yet.')
     expect(said('none')).not.toContain('Your approval completes this phase')
@@ -211,7 +213,7 @@ describe('reopen and the policy', () => {
         currentPhase: 'tasks',
         phases: [phase('requirements', { state: 'approved', approvedAt: AT }), phase('design', { state: 'approved', approvedAt: AT }), phase('tasks', { state: 'current' })],
       }),
-      'Someone',
+      WORDS,
     )
     expect(alsoReopened(steps, steps[0]!)).toEqual(['design.md'])
     expect(alsoReopened(steps, steps[1]!)).toEqual([])
@@ -247,7 +249,7 @@ describe('the Approvals panel', () => {
         reviewRequests: [{ id: id(600), phase: 'requirements', requestedBy: BEN, requestedByName: 'Ben Admin', requestedOf: [{ userId: ANN, displayName: 'Ann Owner' }], createdAt: '2026-12-02T08:00:00.000Z', closedAt: AT }],
       },
     })
-    expect(historyOf(value, 'Someone').map((e) => e.kind)).toEqual(['approved', 'reopened', 'approved', 'approverRemoved', 'approved', 'withdrawn', 'approved', 'requested'])
+    expect(historyOf(value, WORDS).map((e) => e.kind)).toEqual(['approved', 'reopened', 'approved', 'approverRemoved', 'approved', 'withdrawn', 'approved', 'requested'])
     const html = render(<ApprovalsHistory approvals={value} now={NOW} />)
     const text = textOf(html)
     expect(text).toContain('Ben Admin approved requirements.md (through an API token)')
@@ -261,6 +263,31 @@ describe('the Approvals panel', () => {
     // a note is text, never markup
     const tricky = approvals({ history: { approvals: [approval(9, 'requirements', { note: '<img src=x onerror=alert(1)>' })], reopens: [], reviewRequests: [] } })
     expect(render(<ApprovalsHistory approvals={tricky} now={NOW} />)).not.toContain('<img')
+  })
+
+  test('a guest reads as a guest with their mail domain, wherever the history names them; the name they signed with outlives the account (SGN-2)', () => {
+    const guest = { domain: 'client.test' }
+    const value = approvals({
+      phases: [phase('requirements', { state: 'approved', approvedAt: AT, approvals: [approval(1, 'requirements', { userId: null, displayName: 'Gina Guest', guest })] }), phase('design', { state: 'current', reviewRequests: [] }), phase('tasks')],
+      history: {
+        approvals: [
+          approval(1, 'requirements', { userId: null, displayName: 'Gina Guest', guest, createdAt: '2026-12-02T10:00:00.000Z' }),
+          approval(2, 'requirements', { userId: BEN, displayName: 'Bo Guest', guest, createdAt: '2026-12-02T09:00:00.000Z', withdrawnAt: '2026-12-02T09:10:00.000Z', withdrawnBy: BEN, withdrawReason: 'withdrawn' }),
+        ],
+        reopens: [],
+        sendBacks: [{ id: id(700), phase: 'requirements', sentBy: BEN, sentByName: 'Bo Guest', guest, source: 'person', stepName: 'Customer', threadId: null, createdAt: '2026-12-02T09:30:00.000Z' }],
+        reviewRequests: [{ id: id(600), phase: 'requirements', requestedBy: ANN, requestedByName: 'Ann Owner', requestedOf: [{ userId: BEN, displayName: 'Bo Guest', guest }, { userId: ANN, displayName: 'Ann Owner' }], createdAt: '2026-12-02T08:00:00.000Z', closedAt: AT }],
+      },
+    })
+    const history = textOf(render(<ApprovalsHistory approvals={value} now={NOW} />))
+    for (const words of [
+      'Gina Guest (guest, client.test) approved requirements.md',
+      'Bo Guest (guest, client.test) withdrew their approval of requirements.md',
+      'Bo Guest (guest, client.test) sent requirements.md back from Customer',
+      'Ann Owner asked Bo Guest (guest, client.test), Ann Owner to review requirements.md',
+    ])
+      expect(history).toContain(words)
+    expect(textOf(bar(value))).toContain(`Approved by Gina Guest (guest, client.test) on ${date(AT)}`)
   })
 
   test('nothing yet', () => {

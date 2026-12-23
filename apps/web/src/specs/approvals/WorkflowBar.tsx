@@ -16,6 +16,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { FLOW_KEYS, DESIGN_LEVEL_KEYS } from '../phase'
 import { groupWords, statusWords, stepsOf, stepWords, type StepAction, type StepView } from './model'
+import { nameWords } from './name-words'
 
 export interface WorkflowBarProps {
   approvals: SpecApprovals
@@ -60,8 +61,7 @@ const MARKS: Record<StepView['state'], string> = { approved: 'âœ“', current: 'â—
 
 export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, formatDate, userId }: WorkflowBarProps) {
   const { t } = useTranslation()
-  const someone = t('specs.approvals.someone')
-  const steps = stepsOf(approvals, someone, userId)
+  const steps = stepsOf(approvals, nameWords(t), userId)
   const short = approvals.shortSteps ?? []
   const status = statusWords(approvals)
   const flow = approvals.workflow.flow

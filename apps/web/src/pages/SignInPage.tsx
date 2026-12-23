@@ -28,6 +28,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SignInError, SignInMethods } from '@nexgile/platform-client/schemas/auth'
 import { isPlatformPath } from '../../build/dev-proxy'
+import { GUEST_INVITE_PATH } from '../guest/paths'
 import { accountDeletedNoticeOf, withoutAccountDeleted } from '../privacy/account-deleted'
 import { formatDateTime } from '../settings/format'
 import { platform } from '../shell/platform'
@@ -173,6 +174,8 @@ export default function SignInPage() {
   const errorKey = signInErrorKey(params.get('error'))
   const notInBeta = params.get('error') === 'not_in_beta'
   const again = params.get('again') === '1'
+  // SGN-2: from the link of a guest's invitation, whose account may not exist yet
+  const invited = returnTo === GUEST_INVITE_PATH
   const methods = useSignInMethods()
   const [emailStep, setEmailStep] = useState<EmailSignInStep>('email')
   const atCode = emailStep === 'code'
@@ -201,6 +204,7 @@ export default function SignInPage() {
       {errorKey && !atCode && <Notice>{t(errorKey)}</Notice>}
       {notInBeta && !atCode && <WaitlistForm />}
       {again && !atCode && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
+      {invited && !atCode && !errorKey && <Notice tone="info">{t('web.guest.invite.signInHint')}</Notice>}
       {methods?.account && !atCode && (
         <div className="flex flex-col gap-2">
           <PrimaryButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo))}>

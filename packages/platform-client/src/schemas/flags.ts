@@ -120,6 +120,7 @@ export const FLAG_KEYS = [
   'specs.gitlab_code',
   'specs.gitlab_pushes',
   'specs.hosted_model',
+  'specs.knowledge_connected_sources',
   'cloud.uploads',
   'cloud.email',
   'cloud.desktop_workspaces',

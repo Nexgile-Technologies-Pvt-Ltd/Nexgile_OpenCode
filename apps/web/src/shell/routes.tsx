@@ -10,6 +10,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import type { FlagKey } from '@nexgile/platform-client'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
+import { GUEST_INVITE_PATH } from '../guest/paths'
 
 /**
  * The part of the product a page belongs to. Crash reports carry it as the `area` tag (with the
@@ -27,6 +28,9 @@ export type ShellRouteName =
   | 'orgNew'
   | 'oauthDone'
   | 'invite'
+  | 'guestInvite'
+  | 'guestHome'
+  | 'guestDocument'
   | 'account'
   | 'accountTab'
   | 'inbox'
@@ -81,6 +85,7 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
 }
 
 const AccountLayout = lazy(() => import('../account/AccountLayout'))
+const GuestPages = lazy(() => import('../guest/GuestPages'))
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
@@ -107,6 +112,10 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // The invitation token is in the fragment (#token=…), as PLT-04's acceptUrl builds it
   // Signed out, it keeps the token and offers the sign-in itself (WEB-03 step 9)
   { name: 'invite', pattern: '/invite', page: lazy(() => import('../pages/InvitePage')), signIn: false, area: 'auth' },
+  // SGN-2.2: a guest's invitation (it handles the sign-in itself), and what an organisation shared with a guest
+  { name: 'guestInvite', pattern: GUEST_INVITE_PATH, page: lazy(() => import('../guest/GuestInvitePage')), signIn: false, area: 'auth' },
+  { name: 'guestHome', pattern: '/shared/:orgSlug', page: GuestPages, signIn: true, area: 'specs' },
+  { name: 'guestDocument', pattern: '/shared/:orgSlug/:documentId', page: GuestPages, signIn: true, area: 'specs' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
   { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
   { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },

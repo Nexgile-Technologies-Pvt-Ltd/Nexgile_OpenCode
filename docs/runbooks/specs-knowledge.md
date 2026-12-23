@@ -418,6 +418,11 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   Nothing was called. A Confluence that only the customer's network reaches needs the relay (SRC-10).
 - **Many tries of one organisation** end by themselves at 20 an hour
   ([limits.md](../cloud/limits.md)).
+- **"Count failed" or "Not started"** at a source (`state = 'preview'` in `knowledge_sources`, SRC-4.2): somebody chose a
+  place, and its files are only counted. `select state, error_code, listed, next_step_at, waiting_until from
+  knowledge_sync_runs where source_id = '<id>'` says how far it is. A count gives up after 3 tries, and with
+  `too_many_files` once it found twice what one source may have. The Admin counts again or discards it; after 24 hours the
+  job `knowledge.sync_due` deletes it (`knowledge.preview_expired`). No file is copied before somebody starts it.
 - **A removed connection leaves files behind** although the person chose to delete them: the job
   `knowledge.source_remove` deletes them, 50 in a transaction. `select id, state from knowledge_sources where state =
   'removing'` lists the sources that are not done; a dead job is run again as below. For a Jira it is `trackers.remove` and

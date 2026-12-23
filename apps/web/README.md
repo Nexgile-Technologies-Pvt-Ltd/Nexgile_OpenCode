@@ -172,7 +172,8 @@ WEB-03 gives every later page these (keep the names; the person-facing guide is 
   no request.
 - **Invitations**: `src/shell/invite-token.ts` reads `#token=…` and removes it from the address bar at once. Signed out,
   the token waits in `sessionStorage` (`nexgile.web.pendingInvitation`, at most an hour) through the sign-in, which
-  returns to `/invite` (the token never goes into `returnTo`). That is the only token the web app writes to browser
+  returns to `/invite` (the token never goes into `returnTo`). A guest's invitation does the same with a key of its own
+  (`nexgile.web.pendingGuestInvitation`) and its own page. Those are the only tokens the web app writes to browser
   storage.
 - Names (organisations, inviters, people) are React text, cut to 80 characters with the whole value in `title`
   (`src/shell/display.ts`).

@@ -4,12 +4,16 @@
  * address bar and the history with `history.replaceState`.
  *
  * While the person signs in, the token waits in `sessionStorage` under
- * `nexgile.web.pendingInvitation` (`{ token, savedAt }`): the only token the web app ever writes to
- * browser storage. It is removed when the page reads it back, and ignored when older than an hour.
+ * `nexgile.web.pendingInvitation` (`{ token, savedAt }`), or `nexgile.web.pendingGuestInvitation` for
+ * a guest's (`/guest-invite#token=…`, SGN-2): the only tokens the web app ever writes to browser
+ * storage. It is removed when the page reads it back, and ignored when older than an hour.
  * It never goes into `returnTo`, which is a query parameter the server sees.
  */
 
 export const PENDING_INVITATION_KEY = 'nexgile.web.pendingInvitation'
+/** A guest's invitation waits apart: neither page takes the other's token. */
+export const PENDING_GUEST_INVITATION_KEY = 'nexgile.web.pendingGuestInvitation'
+type PendingKey = typeof PENDING_INVITATION_KEY | typeof PENDING_GUEST_INVITATION_KEY
 /** A pending token older than this is ignored (and removed). */
 export const PENDING_INVITATION_MAX_AGE_MS = 60 * 60_000
 /** PLT-04's token: 32 random bytes, base64url without padding. */
@@ -44,20 +48,20 @@ function storage(): StorageLike | null {
 }
 
 /** Keeps `token` for the sign-in round trip. */
-export function savePendingInvitation(token: string, store: StorageLike | null = storage(), now = Date.now()): void {
+export function savePendingInvitation(token: string, store: StorageLike | null = storage(), now = Date.now(), key: PendingKey = PENDING_INVITATION_KEY): void {
   try {
-    store?.setItem(PENDING_INVITATION_KEY, JSON.stringify({ token, savedAt: now }))
+    store?.setItem(key, JSON.stringify({ token, savedAt: now }))
   } catch {
     // Storage refused (a private window's quota): the person opens the link again after signing in
   }
 }
 
 /** The pending token, removed as it is read; null when there is none, it is broken or older than an hour. */
-export function takePendingInvitation(store: StorageLike | null = storage(), now = Date.now()): string | null {
+export function takePendingInvitation(store: StorageLike | null = storage(), now = Date.now(), key: PendingKey = PENDING_INVITATION_KEY): string | null {
   let raw: string | null = null
   try {
-    raw = store?.getItem(PENDING_INVITATION_KEY) ?? null
-    store?.removeItem(PENDING_INVITATION_KEY)
+    raw = store?.getItem(key) ?? null
+    store?.removeItem(key)
   } catch {
     return null
   }
@@ -73,9 +77,9 @@ export function takePendingInvitation(store: StorageLike | null = storage(), now
 }
 
 /** Removes any pending token (after an accept, or when the invitation can no longer be used). */
-export function clearPendingInvitation(store: StorageLike | null = storage()): void {
+export function clearPendingInvitation(store: StorageLike | null = storage(), key: PendingKey = PENDING_INVITATION_KEY): void {
   try {
-    store?.removeItem(PENDING_INVITATION_KEY)
+    store?.removeItem(key)
   } catch {
     // Nothing to remove
   }
@@ -85,13 +89,13 @@ export function clearPendingInvitation(store: StorageLike | null = storage()): v
  * The token of this page load: from the fragment (then the address bar shows `/invite` alone),
  * else the pending one kept across the sign-in.
  */
-export function readInvitationToken(win: Pick<Window, 'location' | 'history'> = window, store: StorageLike | null = storage(), now = Date.now()): string | null {
+export function readInvitationToken(win: Pick<Window, 'location' | 'history'> = window, store: StorageLike | null = storage(), now = Date.now(), key: PendingKey = PENDING_INVITATION_KEY): string | null {
   const fromHash = tokenFromHash(win.location.hash)
   if (win.location.hash) win.history.replaceState(win.history.state, '', `${win.location.pathname}${win.location.search}`)
   if (fromHash) {
     // A link opened now wins over an older pending one
-    clearPendingInvitation(store)
+    clearPendingInvitation(store, key)
     return fromHash
   }
-  return takePendingInvitation(store, now)
+  return takePendingInvitation(store, now, key)
 }

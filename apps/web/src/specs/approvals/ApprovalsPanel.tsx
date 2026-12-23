@@ -15,6 +15,7 @@ import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { historyOf, type HistoryEntry } from './model'
+import { nameWords } from './name-words'
 import { useSpecApprovals } from './store'
 
 const ENTRY_KEYS: Record<HistoryEntry['kind'], string> = {
@@ -79,7 +80,7 @@ export function stepsInWords(steps: readonly ApprovalStep[], t: (key: string, va
 /** The history list itself (unit tests render it with `react-dom/server`). */
 export function ApprovalsHistory({ approvals, now }: { approvals: SpecApprovals; now: number }) {
   const { t, i18n } = useTranslation()
-  const entries = historyOf(approvals, t('specs.approvals.someone'))
+  const entries = historyOf(approvals, nameWords(t))
   if (entries.length === 0) return <p className="text-label-sm text-foreground/70" data-approvals-empty="">{t('specs.approvals.panel.empty')}</p>
   return (
     <ol className="flex flex-col divide-y divide-border" data-approvals-history="">

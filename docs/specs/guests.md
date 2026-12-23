@@ -29,7 +29,8 @@ Two things to know before you invite somebody:
 ## Inviting
 
 A project's Owners and Admins invite. **Invite a guest** is in the **Share** dialog of a document and in the project's
-settings under **Guests**.
+settings under **Guests**. The dialog says in one sentence what the person will see and until when, before you send it. The
+**Share** dialog lists the guests of that document, the project's settings all guests of the project.
 
 - Choose **the whole spec**, with the documents it gets later, or **documents** (up to 20 at once). Knowledge notes and
   skills cannot be given to a guest.
@@ -58,9 +59,11 @@ spec's rules let them; and it is their turn.
 - **The Design phase** is approved together with the spec's API contracts, so a guest approves it only while they can read
   every one of them. Give them the spec, not the design alone.
 
-An approval needs a name: a guest without one is asked for it first. The approval keeps the name and the mail domain it was
-given with. It stays, and it counts, when the guest's access ends, when they become a member and when they delete their
-account. Taking somebody's access away never takes back what they agreed to; to ask again, reopen the phase.
+An approval needs a name: a guest without one is asked for it first. The approval keeps the name and the mail domain it
+was given with, and it reads "Mara Klein (guest, client.example)" wherever a member sees who approved, was asked or sent
+back: in the approvals of a spec, in a release and its comparison, and in the text of a pull request. It stays, and it
+counts, when the guest's access ends, when they become a member and when they delete their account. Taking somebody's
+access away never takes back what they agreed to; to ask again, reopen the phase.
 
 A guest cannot be asked for reasons for a contract's breaking changes; a member has to write them first.
 
@@ -94,10 +97,13 @@ document that they read it.
 
 ## For guests
 
-Open the link in the email and sign in with the address it was sent to, or make an account for it. You land on the document.
-**Shared with you** lists all you were given by that organisation; what waits for you is first. You get an email when somebody
-mentions you, asks for your approval or gives you another document, and can turn each kind off. Being a guest costs nothing,
-and changes nothing about an organisation of your own.
+Open the link in the email and sign in with the address it was sent to, or make an account for it. That is four steps at
+most: the link, your address, the code from a second email, and the legal documents the first time. You land on the
+document: its text, its comments beside it, and what you can do with it at the top. It works on a phone too. If your
+access ends while the document is open, the page says so within a few seconds. **Shared with you** lists all you were
+given by that organisation; what waits for you is first. You get an email when somebody mentions you, asks for your
+approval or gives you another document, and can turn each kind off. Being a guest costs nothing, and changes nothing
+about an organisation of your own.
 
 ## Not there yet
 
@@ -107,6 +113,10 @@ and changes nothing about an organisation of your own.
 
 ## For developers
 
+- Web: `apps/web/src/guest/` has the pages of a guest (`/guest-invite`, `/shared/<organisation>` and
+  `/shared/<organisation>/<document>`), `apps/web/src/specs/guests/` the invitation and the lists for a project, and
+  `apps/web/src/settings/pages/GuestsPage.tsx` the overview. Names with the guest mark go through
+  `specs/approvals/name-words.ts`. `apps/web/e2e/specs/specs-guest-approval.e2e.ts` walks through all of it.
 - Code: `apps/platform-api/src/specs/guests/`, `src/authz/guest.ts` and `decideGuest` in `src/authz/authorize.ts`; the
   tables, functions and policies are in migration `0211_guests.sql`; schemas and routes in
   `packages/platform-client/src/schemas/guests.ts`. The routes are listed in the

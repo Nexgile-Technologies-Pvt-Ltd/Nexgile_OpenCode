@@ -38,8 +38,11 @@ export function canDecideKnowledge(scope: { projectRole: SpecsRole | null } | { 
   return role !== null && DECIDERS.includes(role)
 }
 
-/** The run that is open, or null. */
-export const openRun = (source: ConnectedSource): KnowledgeSyncRun | null => (source.sync.run && source.sync.run.finishedAt === null ? source.sync.run : null)
+/** SRC-4.2: a source whose files were counted, or are being counted, and nothing more. */
+export const isPreview = (source: Pick<KnowledgeSource, 'state'>): boolean => source.state === 'preview'
+
+/** The run that is open and at work, or null: one that counted waits for a person. */
+export const openRun = (source: ConnectedSource): KnowledgeSyncRun | null => (source.sync.run && source.sync.run.finishedAt === null && source.sync.run.state !== 'counted' ? source.sync.run : null)
 
 /** Until when the source asked for no request, or null when that is over. */
 export function waitingUntil(source: ConnectedSource, now: number): string | null {
@@ -47,7 +50,7 @@ export function waitingUntil(source: ConnectedSource, now: number): string | nul
   return until !== null && Date.parse(until) > now ? until : null
 }
 
-export type SourcePhase = 'first' | 'listing' | 'copying' | 'waiting' | 'question' | 'failed' | 'paused' | 'synced' | 'disconnected' | 'removing'
+export type SourcePhase = 'first' | 'listing' | 'copying' | 'waiting' | 'question' | 'failed' | 'paused' | 'synced' | 'disconnected' | 'removing' | 'counting' | 'counted' | 'countFailed'
 
 /** SRC-2: the connection of the source was removed, and its copies stay (`disconnected`) or are being deleted (`removing`). */
 const LET_GO: readonly string[] = ['disconnected', 'removing'] satisfies SourcePhase[]
@@ -56,6 +59,7 @@ export const isLetGo = (source: Pick<KnowledgeSource, 'state'>): boolean => LET_
 /** What a source is doing now, the most pressing thing first. */
 export function phaseOf(source: ConnectedSource, now: number): SourcePhase {
   if (isLetGo(source)) return source.state as SourcePhase
+  if (isPreview(source)) return openRun(source) ? 'counting' : source.sync.run?.state === 'counted' ? 'counted' : 'countFailed'
   // paused by itself, or with its connection (SRC-2)
   if (source.state !== 'active') return 'paused'
   const open = openRun(source)
@@ -76,6 +80,9 @@ const PHASES: Readonly<Record<SourcePhase, { key: string; tone: StatusTone }>> =
   synced: { key: 'specs.knowledge.sources.status.synced', tone: 'good' },
   disconnected: { key: 'specs.knowledge.sources.status.disconnected', tone: 'neutral' },
   removing: { key: 'specs.knowledge.sources.status.removing', tone: 'busy' },
+  counting: { key: 'specs.knowledge.sources.status.counting', tone: 'busy' },
+  counted: { key: 'specs.knowledge.sources.status.counted', tone: 'neutral' },
+  countFailed: { key: 'specs.knowledge.sources.status.countFailed', tone: 'bad' },
 }
 
 export const phaseWords = (phase: SourcePhase) => PHASES[phase]
