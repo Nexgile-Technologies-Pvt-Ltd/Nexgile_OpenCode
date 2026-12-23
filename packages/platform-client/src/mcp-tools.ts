@@ -57,6 +57,7 @@ import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, 
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
 import { REPOSITORY_NAME_LIMITS } from './repository-name-rule.ts'
 import { PARITY_DECISIONS, PARITY_LEVELS, PARITY_LIMITS, PARITY_LOOK_AGAIN, PARITY_PROPOSAL_STATES, PARITY_SHOWS, PARITY_STATES, ParityCounts } from './schemas/specs-parity.ts'
+import { CUTOVER_KINDS, CUTOVER_LIMITS, CutoverProposedStep } from './schemas/specs-cutover.ts'
 import { TRANSITION_LIMITS, TRANSITION_OWNERS, TRANSITION_PROBLEMS, TRANSITION_SHARES, TRANSITION_USES } from './schemas/specs-transition.ts'
 import { REPOSITORY_TEMPLATE_LIMITS, RepositoryFullName } from './schemas/specs-repository-templates.ts'
 import { SPEC_TERM_LANGUAGES, SPEC_TERM_LIMITS, SPEC_TERM_STATES, SpecTermMeanings } from './schemas/specs-terms.ts'
@@ -723,6 +724,12 @@ const ReadParityFolderInput = z.strictObject({
   again: z.boolean().optional().describe('true: also the features that were looked at before, with what was proposed. Only when the person asks for it'),
   with: z.array(Id).max(SPECS_MCP_LIMITS.parityNamedFeatures).optional().describe('Up to 10 features of others, to see their rules too, when a name there fits an old feature better'),
   after: Id.optional().describe('With again: the item of the last feature of the page before'),
+})
+
+const ProposeCutoverInput = z.strictObject({
+  plan: ParityPlanRef.optional().describe('The id or the name of the plan; not needed when the project has one'),
+  steps: z.array(CutoverProposedStep).min(1).max(CUTOVER_LIMITS.proposedSteps).optional(),
+  requestId: RequestId.optional(),
 })
 
 const ProposeParityInput = z.strictObject({
@@ -2768,6 +2775,32 @@ const ReadParityFolderOutput = z.strictObject({
   url: z.string(),
 })
 
+const ProposeCutoverOutput = z.strictObject({
+  /** Its window, as the clock in its time zone says it. */
+  plan: z.strictObject({ id: Id, name: z.string(), timeZone: z.string(), startsAt: z.string(), endsAt: z.string() }),
+  /** The steps people have in the plan; a proposal is not among them. */
+  steps: z
+    .array(
+      z.strictObject({
+        n: z.number().int().min(1),
+        name: z.string(),
+        kind: z.enum(CUTOVER_KINDS),
+        startsAt: z.string(),
+        endsAt: z.string(),
+        waitsFor: z.array(z.number().int().min(1)),
+        owner: z.string().nullable(),
+      }),
+    )
+    .max(CUTOVER_LIMITS.steps),
+  /** How many steps were proposed; null: the call only read. */
+  proposed: z.number().int().min(1).nullable(),
+  /** When the last step ends, with the proposed ones, and the minutes left in the window then; less than none: it is too long. */
+  ends: z.string(),
+  spareMinutes: z.number().int(),
+  /** Where the person answers it. */
+  url: z.string(),
+})
+
 const ProposeParityOutput = z.strictObject({
   plan: z.strictObject({ id: Id, name: z.string() }),
   proposed: z
@@ -3519,7 +3552,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * and "reliable" into numbers) and the chat's `suggest_quality_targets` (the person's answers as criteria), SCP-9
  * `list_repository_templates` (what a person can start a new repository from; nothing here creates one), RPL-1
  * `list_parity` (what an old system did and whether the new one does it, as people decided; no tool decides), and the
- * chat's `read_parity_folder` and `propose_parity` (what stands for each old feature, for a person to accept),
+ * chat's `read_parity_folder` and `propose_parity` (what stands for each old feature, for a person to accept), RPL-5 the
+ * chat's `propose_cutover` (the steps of a switch-over, for a person to accept),
  * SCP-1 the chat's `read_demand_section` (the next section of a tender nobody read), `list_demands` (the demands that
  * count), `propose_demands` (what it asks for) and `propose_demand_links` (what answers a demand),
  * JSY-1 `list_tracker_items` (the copied tickets of the organisation's Jira in groups, for an import; nothing changes there),
@@ -4018,6 +4052,15 @@ export const SPECS_MCP_TOOLS = {
       "For features of the old system of a parity plan: which features of the new one do the same, with the rules you compared, or that none does. Pair by what the rules ask for, not by the name alone, and leave a doubtful pair out: none is a good answer. A rule whose number, role, condition or result differs is different, never same. Send every feature of the page from read_parity_folder in one call. Nothing is paired or decided until a person accepts it on the parity page.",
     input: ProposeParityInput,
     output: ProposeParityOutput,
+  }),
+  propose_cutover: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose steps of a switch-over',
+    description:
+      'Without steps: the plan of a switch-over as it is; read it first. With steps: propose them for a person to accept, in place of a proposal nobody answered: work, checks, each decision with its conditions, and no_return, from whose start nobody goes back. waitsFor holds numbers of steps in your list, from 1. Say how to check and undo each, and name an owner only when a document or the person does. It starts and decides nothing in a run.',
+    input: ProposeCutoverInput,
+    output: ProposeCutoverOutput,
   }),
   propose_open_point: tool({
     access: 'write',

@@ -1378,6 +1378,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/parity.md](../specs/parity.md).
 
+### specs.cutover
+
+- **When**: the plans for a switch-over (RPL-5) misbehave: times are wrong, a run shows people different states, or a button
+  writes what it should not.
+- **What stops**: nobody makes, changes or deletes a plan, starts a rehearsal or a run, or presses a button in one (403
+  `feature_disabled`); the agent proposes no plan. **A run that is going on waits where it stands**, so tell its team first: they go on
+  with the printed plan.
+- **What stays**: plans, runs and records can be read, printed and downloaded. Parity plans and transition steps have their own
+  switches.
+- **Command and back on**: `kill specs.cutover`, then `set specs.cutover --enabled true`; a page shows the change when it is
+  loaded again, a run's page within seconds. Guide: [../specs/switch-over.md](../specs/switch-over.md).
+
 ### specs.transition
 
 - **When**: the transition steps of parity plans (RPL-3) misbehave: the table is wrong or slow, or a date moves steps it

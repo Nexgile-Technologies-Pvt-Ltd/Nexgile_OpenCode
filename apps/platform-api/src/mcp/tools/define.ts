@@ -17,7 +17,7 @@
  * The schemas, names and descriptions come from `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { CallToolRequestSchema, ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { isDbUnavailable } from '@nexgile/db'
 import type { z } from 'zod'
@@ -332,4 +332,23 @@ export function installToolCalls(
     }
     throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`)
   })
+}
+
+/**
+ * A definition without the pattern zod writes for each UUID: 190 characters next to `"format": "uuid"`, which says the
+ * same, some fifty times in what the tools of one chat take. The arguments are checked by the tool's own schema all the same.
+ */
+export function shortDefinition<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(shortDefinition) as T
+  if (value === null || typeof value !== 'object') return value
+  const uuid = 'format' in value && value.format === 'uuid'
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (uuid && k === 'pattern' ? [] : [[k, shortDefinition(v)]]))) as T
+}
+
+type Listing = (request: unknown, extra: unknown) => Promise<ListToolsResult>
+/** Answer `tools/list` with the SDK's own list, made shorter (`shortDefinition`). Call it after the tools are registered. */
+export function installToolList(server: McpServer): void {
+  // the SDK has no public way to its own list; without it the list stays as the SDK answers it
+  const list = (server.server as unknown as { _requestHandlers?: Map<string, Listing> })._requestHandlers?.get('tools/list')
+  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortDefinition(await list(request, extra)))
 }

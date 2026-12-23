@@ -1007,6 +1007,12 @@ The base tables:
   rule and person asked: the rule's words when it was sent or answered, the newest answer, the correction's suggestion and
   the open point about answers that contradict each other) and `rule_check_answers` (every answer, only ever added to), on
   the tenant convention. Rows go with their rule; deleted people are set to null. Expand only.
+- `0234_cutover_plans.sql` (RPL-5, [../specs/switch-over.md](../specs/switch-over.md)) adds four tables on the tenant
+  convention for the switch-over from an old system to a new one. `cutover_plans`: the window as the clock in the plan's
+  time zone says it, how to reach people as the team typed it, and the steps the agent proposes until somebody answers.
+  `cutover_steps`: what is done, by whom, for how long, after what. `cutover_runs`: a rehearsal or the real run with a copy of the
+  plan; one goes on at a time. `cutover_entries`: the log of a run. Two triggers refuse every change of a run that ended and
+  of its log, but for the document made from it and for a deleted account's columns.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

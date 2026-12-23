@@ -74,6 +74,18 @@
   "code_imports": {
     "optional": true
   },
+  "cutover_entries": {
+    "optional": true
+  },
+  "cutover_plans": {
+    "optional": true
+  },
+  "cutover_runs": {
+    "optional": true
+  },
+  "cutover_steps": {
+    "optional": true
+  },
   "data_exports": {
     "optional": true
   },

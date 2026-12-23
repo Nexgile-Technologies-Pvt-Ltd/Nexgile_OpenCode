@@ -157,9 +157,13 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   useEffect(() => () => setVersionView(documentInfo.id, { kind: 'live' }), [documentInfo.id])
 
   const featureOff = !flagOn || collab.readOnlyReason === 'feature_disabled'
+  const locked = documentInfo.lock === 'approved' || collab.readOnlyReason === 'locked'
+  // a design document is approved by nobody: one that is locked is the record of a switch-over (RPL-5)
+  const record = locked && documentInfo.kind === 'system_design'
   const facts: ModeFacts = {
     allowed,
-    locked: documentInfo.lock === 'approved' || collab.readOnlyReason === 'locked',
+    locked,
+    record,
     readOnlyReason: collab.readOnlyReason,
     // before the first ticket the server has not said: the role decides until it does
     canWrite: collab.access !== 'read',
@@ -228,7 +232,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
 
   const withheld = editingWithheldBecause(facts)
   const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason) : null
-  const shownReason = mode === 'editing' ? null : reasonKey
+  // the notice of a record says it already
+  const shownReason = mode === 'editing' || record ? null : reasonKey
 
   // A role change or a lock is said aloud as well as shown
   const lastReason = useRef<string | null>(null)
@@ -328,7 +333,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {facts.locked && (
           <div data-approved-banner="">
             <Notice tone="info">
-              {lockedDate && approvedBy.length > 0
+              {record
+                ? t('specs.editor.recordBanner')
+                : lockedDate && approvedBy.length > 0
                 ? t('specs.editor.approvedByBanner', { names: approvedBy.join(', '), date: lockedDate })
                 : lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')}
             </Notice>

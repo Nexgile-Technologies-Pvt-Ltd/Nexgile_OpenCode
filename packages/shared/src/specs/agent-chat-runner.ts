@@ -266,6 +266,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_demand_links',
   // RPL-1: what stands for the features of an old system, on the parity page
   'propose_parity',
+  // RPL-5: the steps of a switch-over, on its page
+  'propose_cutover',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)

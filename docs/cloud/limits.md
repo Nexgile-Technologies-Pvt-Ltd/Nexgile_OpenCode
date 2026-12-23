@@ -331,6 +331,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.contracts.ofProject` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contracts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.replace` (PUT /api/v1/orgs/:orgId/contracts/:documentId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.update` (PATCH /api/v1/orgs/:orgId/contracts/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.cutover.acceptProposal` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/proposal) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.act` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/runs/:runId/entries) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.addStep` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/steps) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.deleteStep` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/steps/:stepId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.dropProposal` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/proposal) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/cutover) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.run` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/runs/:runId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.startRun` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.updateStep` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/steps/:stepId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
 | `specs.demandLinks.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLinks.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/requirements/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLinks.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/requirements/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
@@ -1215,6 +1228,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
 | Parity plans | project | 20 | — | 422 `limit_reached` (`details.limit`: `parity_plans_per_project`) | RPL-1 |
 | Features and rules of a parity plan | plan | 20,000 | — | the rest is left out, and the plan says so | RPL-1 |
+| Plans for a switch-over | project | 20 | — | 422 `limit_reached` (`details.limit`: `cutover_plans`) | RPL-5 |
+| Steps of a plan for a switch-over | plan | 200 | — | 422 `limit_reached` (`details.limit`: `cutover_steps`) | RPL-5 |
+| Steps one step of a switch-over waits for, and conditions of a decision | step | 50 and 20 | — | 400 `validation_failed` | RPL-5 |
+| Rehearsals and runs of a switch-over | plan | 50 | — | 422 `limit_reached` (`details.limit`: `cutover_runs`) | RPL-5 |
+| Entries in the log of a run | run | 2,000 | — | 422 `limit_reached` (`details.limit` is `cutover_entries`); going back and ending the run stay possible | RPL-5 |
+| Length of a step of a switch-over, and of its window | plan | 7 days and 31 days | — | 400 `validation_failed` | RPL-5 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |
 | Kinds of record of the transition steps | plan | 100 | — | 422 `limit_reached` (`details.limit`: `transition_records`) | RPL-3 |
 | Features one transition step names | step | 5,000 | — | 422 `limit_reached` (`details.limit`: `transition_features_per_step`) | RPL-3 |

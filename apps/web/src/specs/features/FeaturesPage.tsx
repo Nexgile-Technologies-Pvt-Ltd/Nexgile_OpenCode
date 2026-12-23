@@ -25,7 +25,7 @@ import { Layers3 } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featurePath, parityPath } from '../paths'
+import { cutoverPath, featurePath, parityPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
@@ -172,6 +172,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const { t, i18n } = useTranslation()
   const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
   const parityOn = useFlag('specs.parity', org.orgId)
+  const cutoverOn = useFlag('specs.cutover', org.orgId)
   const [query, setQuery] = useState(() => (typeof window === 'undefined' ? { view: 'tree' as FeatureView, filter: '' } : readTreeQuery(window.location.search)))
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
@@ -204,8 +205,11 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')}>
-      {parityOn && (
-        <p className="text-label-sm"><ShellLink href={parityPath(org.slug, project.key)} className="text-foreground/70 underline underline-offset-2 hover:text-accent" data-parity-link="">{t('specs.parity.link')}</ShellLink></p>
+      {(parityOn || cutoverOn) && (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm">
+          {parityOn && <ShellLink href={parityPath(org.slug, project.key)} className="text-foreground/70 underline underline-offset-2 hover:text-accent" data-parity-link="">{t('specs.parity.link')}</ShellLink>}
+          {cutoverOn && <ShellLink href={cutoverPath(org.slug, project.key)} className="text-foreground/70 underline underline-offset-2 hover:text-accent" data-cutover-link="">{t('specs.cutover.link')}</ShellLink>}
+        </p>
       )}
       <FeatureList
         orgSlug={org.slug}

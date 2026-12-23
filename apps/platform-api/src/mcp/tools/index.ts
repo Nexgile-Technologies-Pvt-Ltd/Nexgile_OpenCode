@@ -39,6 +39,7 @@
  * `suggest_quality_targets` (chat-only); neither is listed while `specs.quality_targets` is off.
  * RPL-1 added the read tool `list_parity` (what an old system did, and whether the new one does it), for every client, and
  * the turn's `read_parity_folder` and `propose_parity` (chat-only); neither of these is listed while `specs.parity` is off.
+ * RPL-5 adds the turn's `propose_cutover` (chat-only), not listed while `specs.cutover` is off.
  * JSY-1 added the read tool `list_tracker_items` (the tickets copied from Jira, for an import), for every client, not
  * listed while `specs.agent_tracker_items` is off.
  * SCP-9 added the read tool `list_repository_templates` (what a person can start a new repository from), for every
@@ -61,7 +62,7 @@ import { commentOnDocumentTool } from './comment-on-document.ts'
 import { createFeedbackThemeTool } from './create-feedback-theme.ts'
 import { createKnowledgeNoteTool } from './create-knowledge-note.ts'
 import { createWorkItemTool } from './create-work-item.ts'
-import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
+import { installToolCalls, installToolList, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
 import { FEEDBACK_AGENT_OFF, feedbackAgentOn, isFeedbackWriteTool, mergeFeedbackThemesTool, triageFeedbackTool, updateFeedbackThemeTool } from './feedback-writes.ts'
 import { fileBugTool } from './file-bug.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
@@ -81,6 +82,7 @@ import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
 import { listParityTool } from './list-parity.ts'
+import { CUTOVER_OFF, cutoverToolOn, proposeCutoverTool } from './propose-cutover.ts'
 import { PARITY_OFF, parityToolsOn, proposeParityTool, readParityFolderTool } from './propose-parity.ts'
 import { listRepositoryTemplatesTool, REPOSITORY_TEMPLATES_OFF, repositoryTemplatesOn } from './list-repository-templates.ts'
 import { listOpenPointsTool, OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
@@ -188,6 +190,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeOpenPointTool,
   proposeTermsTool,
   proposeParityTool,
+  proposeCutoverTool,
   suggestQualityTargetsTool,
   proposeDemandsTool,
   proposeDemandLinksTool,
@@ -262,7 +265,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const pointsOff = (name: string) => (name === 'list_open_points' || name === 'propose_open_point') && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // RPL-1: what the agent proposes for a parity plan only while its kill switch is on (list_parity goes on reading)
   const parityOff = (name: string) => (name === 'read_parity_folder' || name === 'propose_parity') && !parityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !pointsOff(name) && !trackerItemsOff(name) && !parityOff(name) && !openOff(name)
+  // RPL-5: what the agent proposes for a switch-over only while its kill switch is on
+  const cutoverOff = (name: string) => name === 'propose_cutover' && !cutoverToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !pointsOff(name) && !trackerItemsOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -301,6 +306,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? TRACKER_ITEMS_OFF
                                 : parityOff(name)
                                 ? PARITY_OFF
+                                : cutoverOff(name)
+                                ? CUTOVER_OFF
                                 : openOff(name)
                                   ? OPEN_REPOSITORY_OFF
                                   : null
@@ -317,6 +324,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     switchedOff,
     readsOnly,
   )
+  installToolList(server)
 }
 
 /** GRN-7: what a write tool called in a Plan first turn answers (`insufficient_scope`). */

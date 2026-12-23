@@ -178,7 +178,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
       name="document-file"
       wide
       title={t('specs.docFiles.title')}
-      description={<p>{t(target.of === 'parity' ? 'specs.docFiles.descriptionParity' : 'specs.docFiles.description')}</p>}
+      description={<p>{t(target.of === 'parity' ? 'specs.docFiles.descriptionParity' : target.of === 'cutover' ? 'specs.docFiles.descriptionCutover' : 'specs.docFiles.description')}</p>}
       busy={asking}
       onClose={onClose}
       onSubmit={(event) => {
@@ -205,7 +205,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
     >
       <FileChoices target={target} format={format} include={include} module={module} disabled={locked} onFormat={setFormat} onInclude={toggle} onModule={setModule} />
       <SpecsProblemNotice problem={refusal ?? problem} {...(refusal ? {} : { onRetry: retry })} />
-      {now && !problem && <FileProgress file={now} mayClose={target.of === 'page' || target.of === 'parity'} />}
+      {now && !problem && <FileProgress file={now} mayClose={target.of === 'page' || target.of === 'parity' || target.of === 'cutover'} />}
     </SettingsDialog>
   )
 }

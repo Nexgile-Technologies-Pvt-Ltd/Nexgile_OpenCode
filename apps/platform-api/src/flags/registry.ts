@@ -1047,6 +1047,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above and specs/parity/transition/routes.ts (the answer says that nothing may be changed)',
   },
   {
+    key: 'specs.cutover',
+    description:
+      'The plan for a switch-over, its rehearsals and its run (RPL-5). While off, plans, runs and their records answer enabled: false and can be read, printed and downloaded, and nobody changes a plan, starts a run or presses a button in one (403 feature_disabled); the agent proposes no plan. A run that is going on waits where it stands.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.cutover.create', 'specs.cutover.update', 'specs.cutover.delete', 'specs.cutover.addStep', 'specs.cutover.updateStep', 'specs.cutover.deleteStep', 'specs.cutover.acceptProposal', 'specs.cutover.dropProposal', 'specs.cutover.startRun', 'specs.cutover.act'] },
+    enforcedIn: 'the route gates above, specs/cutover/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-cutover.ts',
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",

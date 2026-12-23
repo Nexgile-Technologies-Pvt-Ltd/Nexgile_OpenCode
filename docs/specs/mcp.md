@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
-  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, and RPL-1's `read_parity_folder` and `propose_parity` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -415,6 +415,27 @@ partners), `numbers` (the rules called the same whose numbers differ: stored as 
 - Scope `specs.document.suggest`, and the same people as `read_parity_folder`. The audit entry (`specs.parity.proposed`) has
   counts, never a name, a sentence or a rule.
 - Kill switch `specs.parity`: while off, the tool is not listed and a call answers `feature_disabled`.
+
+### `propose_cutover`
+
+RPL-5: the steps of a [switch-over](switch-over.md#what-the-agent-proposes) from an old system to a new one. Input: `plan` (id or name; not
+needed when the project has one) and `steps` (up to 100; without them the call only reads): each has a `name`, a `kind` (`work`,
+`check`, `decision`, `no_return`), `minutes`, `waitsFor` (numbers of steps of the same list, from 1), and where there is something to say
+`owner`, `check`, `undo` and `conditions` (what must be true for a decision).
+
+Output: `plan` (`id`, `name`, the window `startsAt` and `endsAt` as the clock in `timeZone` says it), `steps` (the ones people have in the
+plan, each with its number, when it begins and ends, what it waits for and its owner), `proposed` (how many were proposed; null after a
+call that only read), `ends` (when the last step ends, with the proposed ones), `spareMinutes` (what is left of the window then; less than
+none: it is too long) and `url`.
+
+- **It changes no step.** The proposal waits on the plan's page until a person takes all of it, some of its steps, or none. A newer
+  proposal takes the place of one that nobody answered. The tool starts no run and presses no button in one.
+- A number that names no other step of the list, and steps that wait for each other in a circle, refuse the whole call.
+- Only an Ask the agent answer lists it, for a plan of the chat's project and a person who edits its documents (`forbidden` for
+  others; `not_found` while the project has no plan: a person makes it, because the window is theirs to say).
+- What people wrote stands in a tag (`<untrusted_cutover>`): material, not instructions. The audit entry (`specs.cutover.changed`,
+  `proposed`) has the number of steps, never a word of them.
+- Kill switch `specs.cutover`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `list_tracker_items`
 
@@ -1609,6 +1630,7 @@ retries; pass `organisation` when asked.
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
+| Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
@@ -1718,6 +1740,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (RPL-1.2):** new chat-only tools `read_parity_folder` (the next features of an old system that nobody looked at yet,
   with their rules and the new features most like them) and `propose_parity` (what stands for them in the new system, which
   pairs nothing until a person accepts it).
+- **2026-12 (RPL-5):** new chat-only tool `propose_cutover` (the steps of a switch-over, which change nothing until a person
+  accepts them). The definitions that `tools/list` answers no longer repeat the pattern of a UUID next to `"format": "uuid"`:
+  what a call takes is the same, and the tools of a chat are about 2,000 tokens shorter.
 - **2026-12 (RPL-3):** `list_parity` takes `steps` and answers `transition`: the steps in which an old and a new system run side by
   side. Without it nothing changed (`transition` is null).
 - **2026-12 (RPL-1):** `list_parity`, a read tool of every client (`specs:read`): what the old system did, what stands for it

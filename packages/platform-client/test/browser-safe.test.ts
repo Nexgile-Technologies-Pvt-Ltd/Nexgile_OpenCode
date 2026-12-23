@@ -611,6 +611,12 @@
  * which the queue of a person and the sender's page read, adds 7,021 bytes minified and 1,874 gzip (644,995 and 150,034
  * on Linux before it, with TRC-2.2; 652,016 and 151,908 with it). The budget is now 638 KB minified and 149 KB gzip (631
  * and 147 before).
+ *
+ * RPL-5 (2026-12-23): the plan for a switch-over with its rehearsal and its run (the thirteen `specs.cutover` routes with
+ * their plans, steps, runs, entries and bodies, `CUTOVER_LIMITS`, the refusals, the agent's tool, four audit actions and
+ * the kill switch's key), which the page and the dialog of its files read, adds 9,129 bytes minified and 2,137 gzip
+ * (652,016 and 151,908 on Linux before it, with RUL-3; 661,145 and 154,045 with it). The budget is now 646 KB minified
+ * and 151 KB gzip (638 and 149 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -626,7 +632,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 638 * 1024, gzipBytes: 149 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 646 * 1024, gzipBytes: 151 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

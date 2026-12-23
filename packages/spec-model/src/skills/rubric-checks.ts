@@ -364,6 +364,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_open_point',
   'propose_terms',
   'propose_parity',
+  'propose_cutover',
   'suggest_quality_targets',
   'propose_demands',
   'propose_demand_links',

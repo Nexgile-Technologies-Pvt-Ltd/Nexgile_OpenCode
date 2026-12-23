@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
   AGENT_CHAT_PARITY_READ_LINE,
+  AGENT_CHAT_CUTOVER_TOOL_LINE,
   AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_DEMANDS_READ_LINE,
   AGENT_CHAT_OPEN_POINTS_READ_LINE,
@@ -530,6 +531,13 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_parity');
       expect(p).not.toContain('propose_parity');
+    }
+  });
+
+  it('RPL-5: the switch-over plan is named where the project has one, in a turn that may write', () => {
+    expect(buildAgentChatInstructions(input({ writesAvailable: true, cutoverAvailable: true }))).toContain(AGENT_CHAT_CUTOVER_TOOL_LINE);
+    for (const without of [input({ writesAvailable: true }), input({ cutoverAvailable: true }), input({ writesAvailable: true, cutoverAvailable: true, toolsAvailable: false })]) {
+      expect(buildAgentChatInstructions(without)).not.toContain('propose_cutover');
     }
   });
 

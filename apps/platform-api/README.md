@@ -3180,6 +3180,27 @@ for the page, the API's tests and `list_parity` (`steps: true`, `agent.ts`) alik
 `transition_record_exists`, `transition_no_copies`. At most 30 steps and 100 kinds of record a plan (422 `limit_reached`).
 Kill switch `specs.transition`.
 
+**The plan for a switch-over (RPL-5, #1041; migration `0234_cutover_plans.sql`; guide
+[docs/specs/switch-over.md](../../docs/specs/switch-over.md)).** `src/specs/cutover/`: `plans.ts` (the plan, its steps and the
+agent's proposal), `runs.ts` (a rehearsal or the real run, and its log), `record.ts` (both as a document), `store.ts` (the rows).
+
+| Route below `…/spec-projects/:projectId/cutover` | Who | |
+| --- | --- | --- |
+| `GET`, `GET /:planId`, `GET /:planId/runs/:runId` | `specs.document.read` | The plans, one plan, one run; also while the kill switch is off |
+| `POST`, `PATCH /:planId`, `DELETE /:planId` | `specs.document.edit` | A plan; `moveSteps` moves the steps' own starts with the window |
+| `POST /:planId/steps`, `PATCH` and `DELETE /:planId/steps/:stepId` | `specs.document.edit` | A step; its place (`after`) and what it waits for |
+| `POST /:planId/proposal`, `DELETE /:planId/proposal` | `specs.document.edit` | Takes over what the agent proposed (`propose_cutover`), or refuses it |
+| `POST /:planId/runs` | `specs.document.edit` | Starts a rehearsal or the real run, with a copy of the plan |
+| `POST /:planId/runs/:runId/entries` | `specs.document.read` | A button of the run: editors press all but a decision, a decision is for the person it names or the deputy, and whoever a step names presses its buttons whatever their role |
+
+`@nexgile/spec-model/cutover` (pure) works out the times in the plan's time zone, the longest chain, what does not fit, where a run
+stands and how far it is behind, for the page, the files and the API alike. A run is a copy of the plan and a log of
+entries; the row of the run is held while an entry is written, so a button that two people press leaves one entry. What does
+not fit the state is a 409 with one of `CUTOVER_REFUSALS`. When a run ends, triggers keep it and its log as they are, and the
+record of a real run is written as a locked `system_design` document in the same transaction. Each entry is a project event
+(`specs.cutover.entered`), which is how the open pages learn of it. At most 20 plans a project, 200 steps and 50 runs a plan,
+2,000 entries a run (422 `limit_reached`). Kill switch `specs.cutover`.
+
 ### New repositories from a template
 
 `src/specs/repository-templates.ts` (SCP-9, #1060; migration `0194_repository_templates.sql`; guide
