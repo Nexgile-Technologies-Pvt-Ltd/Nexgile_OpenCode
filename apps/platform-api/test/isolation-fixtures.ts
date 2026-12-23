@@ -2073,6 +2073,29 @@ function testCaseFixture(
   }
 }
 
+/** DSI-7: a test set of A with one run. */
+function aiTestSetFixture(make: (s: { projectId: string; setId: string; resultId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aTestCase(ctx)
+      const [setId, resultId, at] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(ctx.world.clock.now)]
+      await ctx.world.deps.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx`insert into ai_test_sets (id, org_id, project_id, name, version, created_at, updated_at) values (${setId}, ${ctx.orgA.id}, ${c.projectId}, ${`Secret questions of A ${setId}`}, 1, ${at}, ${at})`
+          await tx`insert into ai_test_set_versions (set_id, version, org_id, cases, imported_by, imported_at) values (${setId}, 1, ${ctx.orgA.id}, 1, ${ctx.members.A.owner.userId}, ${at})`
+          await tx`insert into ai_test_set_cases (set_id, version, position, org_id, input, expected) values (${setId}, 1, 1, ${ctx.orgA.id}, 'A secret question of A', 'A secret answer of A')`
+          await tx`insert into ai_test_results (id, org_id, set_id, version, model, ran_on, cases, correct, groups, outcomes, created_by, created_at)
+            values (${resultId}, ${ctx.orgA.id}, ${setId}, 1, 'secret-model-of-a', '2026-12-01', 1, 1, ${JSON.stringify([{ group: '', cases: 1, right: 1, dangerous: null, handedOver: null }])}::text::jsonb, 'r', ${ctx.members.A.owner.userId}, ${at})`
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ projectId: c.projectId, setId, resultId }, ctx)
+      return { input, ids: [...c.ids, setId, resultId, 'A secret question of A', 'secret-model-of-a'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DBR-7: a test case of A for which the agent proposed the secret rule of A's feature. */
 function testCaseRuleFixture(
   make: (l: { projectId: string; caseId: string; ruleId: string; linkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
@@ -4943,6 +4966,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.importTools': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
   // the file is text/csv, which the caller here does not send; the 404 comes before the file is read
   'specs.testCases.import': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, query: { tool: 'qTest' } })),
+  // DSI-7: B's owner finds no test set of A, and imports, renames, counts and deletes nothing there; the 404 comes before a file is read
+  'specs.aiTestSets.list': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
+  'specs.aiTestSets.import': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId }, query: { set: s.setId } })),
+  'specs.aiTestSets.get': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId } })),
+  'specs.aiTestSets.rename': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId }, body: { name: 'Renamed by B' } })),
+  'specs.aiTestSets.remove': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId } })),
+  'specs.aiTestSets.cases': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId }, query: { result: s.resultId } })),
+  'specs.aiTestSets.export': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId } })),
+  'specs.aiTestSets.importResult': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId }, query: { model: 'model-of-b' } })),
+  'specs.aiTestSets.count': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId, resultId: s.resultId }, body: {} })),
+  'specs.aiTestSets.removeResult': aiTestSetFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId, setId: s.setId, resultId: s.resultId } })),
   'specs.testCaseRules.list': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), projectId: l.projectId } })),
   'specs.testCaseRules.decide': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), projectId: l.projectId }, body: { decision: 'accept', linkIds: [l.linkId] } })),
   'specs.testCaseRules.find': testCaseRuleFixture((l, ctx) => ({ params: { orgId: A(ctx), projectId: l.projectId }, query: { q: 'secret' } })),

@@ -542,6 +542,8 @@ export interface RequirementsTemplateInput {
   standard?: RequirementsStandard;
   /** The prefix of stable IDs; absent: one made from `featureName` (`idPrefixFromName`). */
   idPrefix?: string;
+  /** DSI-7: Markdown between the introduction (or the terms) and the requirements; absent: nothing. */
+  before?: string;
   /** Pre-filled requirements; omitted = one placeholder requirement with one criterion per main pattern. */
   requirements?: Array<{
     title: string;
@@ -569,6 +571,7 @@ export function buildRequirementsTemplate(input: RequirementsTemplateInput): str
     '',
   ];
   if (standard.terminology) parts.push(`## ${headings.terminology.text}`, '', texts.terminology, '');
+  if (input.before) parts.push(input.before);
   parts.push(`## ${headings.requirements.text}`, '');
   reqs.forEach((r, i) => {
     // a template's `{{prefix}}` is not a prefix yet, so the heading is made by the style, not read back from the ID
