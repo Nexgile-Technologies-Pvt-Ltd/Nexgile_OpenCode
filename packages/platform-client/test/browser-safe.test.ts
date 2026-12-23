@@ -1019,6 +1019,8 @@ describe('browser build', () => {
       './connect-snippets': './src/connect-snippets.ts',
       './internal': './src/internal/index.ts',
       './mcp-tools': './src/mcp-tools.ts',
+      // the whole route table, which the web app loads after its first page (`createClient`'s `moreRoutes`)
+      './routes': './src/routes.ts',
       './schemas/*': './src/schemas/*.ts',
     })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])

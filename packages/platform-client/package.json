@@ -6,11 +6,13 @@
   "license": "Apache-2.0",
   "type": "module",
   "main": "src/index.ts",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./connect-snippets": "./src/connect-snippets.ts",
     "./internal": "./src/internal/index.ts",
     "./mcp-tools": "./src/mcp-tools.ts",
+    "./routes": "./src/routes.ts",
     "./schemas/*": "./src/schemas/*.ts"
   },
   "scripts": {

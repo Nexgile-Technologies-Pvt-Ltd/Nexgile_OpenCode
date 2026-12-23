@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createPlatformClient } from '../src/client.ts'
+import { createPlatformClient } from '../src/platform-client.ts'
 import { DEFAULT_MAX_PAGES, paginate } from '../src/pagination.ts'
 import { json, mockFetch, ORG, TEST_ROUTES } from './helpers.ts'
 

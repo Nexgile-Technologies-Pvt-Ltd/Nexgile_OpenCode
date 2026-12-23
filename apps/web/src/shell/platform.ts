@@ -1,7 +1,8 @@
 /**
- * The tab's platform client (WEB-03 step 1): one `createPlatformClient` in cookie mode for every
+ * The tab's platform client (WEB-03 step 1): one client in cookie mode for every
  * page of the web app (`@nexgile/platform-client`, PLT-13). Pages call `platform.call(id, input)`;
- * no file of `apps/web/src` calls `fetch` itself.
+ * no file of `apps/web/src` calls `fetch` itself. It starts with the routes the shell calls (`api-routes.ts`)
+ * and loads the others, with the schemas of their answers, at the first call that needs one (WEB-12's budget).
  *
  * - The session cookie is `HttpOnly` (PLT-03): no script reads it. The CSRF token comes from
  *   `GET /api/v1/me` (`session.ts` hands it to `setCsrfToken`) and lives in memory only; the client
@@ -23,9 +24,10 @@
  *   else the `X-Request-Id` header, as `PlatformApiError` reads it) becomes the tab's last one (`last-request-id.ts`),
  *   which the Help menu's "Report a problem" puts in its draft. A 401 keeps none: the session handles it.
  */
-import { createPlatformClient, type PlatformClient } from '@nexgile/platform-client'
+import { createClient, type PlatformClient, type Routes } from '@nexgile/platform-client'
 import { rememberRequestId } from './last-request-id'
 import { safeReturnTo } from './return-to'
+import { SHELL_API_ROUTES } from './api-routes'
 import { withTraceparent } from './traceparent'
 
 /** The path every `details.signInUrl` of `reauth_required` starts with (PLT-03). */
@@ -100,6 +102,8 @@ export interface WebPlatformClientOptions {
   onLegalNotAccepted?(): void
   /** Tests pass their own. */
   fetch?: FetchLike
+  /** The whole route table; by default a chunk of its own. Tests pass their own. */
+  moreRoutes?: () => Promise<Routes>
 }
 
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */
@@ -109,7 +113,9 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
   // The client calls onUnauthorized right after the response that answered 401, so the address
   // read from that response is the one this call hands on
   let reauth: string | null = null
-  return createPlatformClient({
+  return createClient<Routes>({
+    routes: SHELL_API_ROUTES,
+    moreRoutes: options.moreRoutes ?? (async () => (await import('@nexgile/platform-client/routes')).ROUTES),
     baseUrl: '',
     auth: { type: 'cookie' },
     clientName: 'web',

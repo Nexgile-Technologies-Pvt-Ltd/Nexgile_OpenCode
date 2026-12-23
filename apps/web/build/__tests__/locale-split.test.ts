@@ -1,12 +1,12 @@
 /**
  * The web build's split of the English strings (WEB-12, build/locale-split.ts): the shell's keys load at start, the
- * shared app's with the workspace page.
+ * Specs area's with its page, the shared app's with the workspace page.
  */
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { build, type Rollup } from 'vite'
-import { APP_BOUNDARIES, localeSplitChunk, namedAs, shellModules, splitMessages, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, namedAs, shellModules, splitMessages, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -67,6 +67,14 @@ describe('splitMessages', () => {
     expect(Object.keys(splitMessages(MESSAGES, ["'web' + id", '`model${id}`']).shell)).toEqual([])
   })
 
+  test('the Specs area\'s keys are its own: the app keeps those it names too, and every one that is not `specs.*`', () => {
+    const messages = { 'common.save': 'Save', 'specs.a': 'A', 'specs.b_one': '{{count}} b', 'specs.b_other': '{{count}} b', 'specs.shared': 'Both', 'specs.unnamed': 'By nobody', 'web.title': 'The shell' }
+    const parts = splitMessages(messages, ["t('web.title')"], ["t('web.title'); t('common.save'); t('specs.a'); t('specs.b', { count }); t('specs.shared')"], ["t('specs.shared')"])
+    expect(Object.keys(parts.shell)).toEqual(['web.title'])
+    expect(Object.keys(parts.specs)).toEqual(['common.save', 'specs.a', 'specs.b_one', 'specs.b_other', 'specs.shared'])
+    expect(Object.keys(parts.app)).toEqual(['common.save', 'specs.shared', 'specs.unnamed'])
+  })
+
   test('code that only looks like a key (a property path, a sentence) names nothing', () => {
     const { shell } = splitMessages(MESSAGES, ['props.current.view; const note = "See the docs."; a.b.c()'])
     expect(Object.keys(shell)).toEqual([])
@@ -87,6 +95,18 @@ describe('shellModules', () => {
     expect([...shellModules(graph, ['/src/main.tsx'])].sort()).toEqual(['/src/main.tsx', '/src/page.tsx', '/src/shared.ts', '/src/shell.tsx'])
   })
 
+  test('the Specs area is a boundary too, and a module it shares with another page is the shell\'s', () => {
+    const withSpecs = new Map<string, GraphModule>([
+      ['/repo/apps/web/src/main.tsx', { importedIds: [], dynamicallyImportedIds: ['/repo/apps/web/src/specs/routes.tsx', '/repo/apps/web/src/account.tsx'] }],
+      ['/repo/apps/web/src/account.tsx', { importedIds: ['/repo/apps/web/src/specs/deputies.tsx'], dynamicallyImportedIds: [] }],
+      ['/repo/apps/web/src/specs/routes.tsx', { importedIds: ['/repo/apps/web/src/specs/deputies.tsx', '/repo/apps/web/src/specs/home.tsx'], dynamicallyImportedIds: [] }],
+      ['/repo/apps/web/src/specs/deputies.tsx', { importedIds: [], dynamicallyImportedIds: [] }],
+      ['/repo/apps/web/src/specs/home.tsx', { importedIds: [], dynamicallyImportedIds: [] }],
+    ])
+    expect([...shellModules(withSpecs, ['/repo/apps/web/src/main.tsx'])].sort()).toEqual(['/repo/apps/web/src/account.tsx', '/repo/apps/web/src/main.tsx', '/repo/apps/web/src/specs/deputies.tsx'])
+    expect(SPECS_BOUNDARIES).toEqual(['/apps/web/src/specs/routes.tsx'])
+  })
+
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {
     expect(APP_BOUNDARIES).toEqual(['/packages/app-ui/src/renderer/mount.tsx', '/packages/app-ui/src/renderer/artifact-web-mount.tsx'])
   })
@@ -98,7 +118,7 @@ describe('webLocaleSplit in a real build', () => {
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'] })],
+      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'] })],
       build: {
         write: false,
         minify: false,
@@ -116,16 +136,20 @@ describe('webLocaleSplit in a real build', () => {
   test('the shell\'s chunk holds the keys the shell and its lazy page name; the app\'s chunk the rest; the entry loads only the shell\'s', async () => {
     const output = await run()
     const chunks = output.output.filter((item): item is Rollup.OutputChunk => item.type === 'chunk')
-    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !chunk.fileName.includes('locale-en-app'))
+    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs)-/.test(chunk.fileName))
+    const specs = chunks.find(chunk => chunk.fileName.includes('locale-en-specs'))
     const app = chunks.find(chunk => chunk.fileName.includes('locale-en-app'))
     expect(shell).toBeDefined()
     expect(app).toBeDefined()
     expect(Object.keys(messagesOf(shell!))).toEqual(['model.fast', 'model.slow', 'page.title', 'web.chats_one', 'web.chats_other', 'web.title', 'web.titles.settings.ai', 'web.titles.settings.members'])
-    expect(Object.keys(messagesOf(app!))).toEqual(['app.only', 'app.files_one', 'app.files_other'])
+    expect(Object.keys(messagesOf(specs!))).toEqual(['specs.area', 'specs.both'])
+    expect(Object.keys(messagesOf(app!))).toEqual(['app.only', 'app.files_one', 'app.files_other', 'specs.both'])
     const entry = chunks.find(chunk => chunk.isEntry)!
     expect(entry.imports).toContain(shell!.fileName)
-    expect(entry.imports).not.toContain(app!.fileName)
-    expect(entry.dynamicImports).toContain(app!.fileName)
+    for (const later of [specs!, app!]) {
+      expect(entry.imports).not.toContain(later.fileName)
+      expect(entry.dynamicImports).toContain(later.fileName)
+    }
     expect(chunks.some(chunk => chunk.code.includes('__NEXGILE_LOCALE'))).toBe(false)
   }, 60_000)
 })
