@@ -163,8 +163,8 @@ beforeEach(() => {
   net.calls.length = 0
 })
 
-/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts. */
-const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | 'google_drive'>, (places?: string[]) => ConnectionConfig> = {
+/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts, Notion's in connections-notion.test.ts. */
+const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | 'google_drive' | 'notion'>, (places?: string[]) => ConnectionConfig> = {
   sharepoint: (places = ['https://fabrikam.sharepoint.com/sites/handbook']) => ({ tenant: 'fabrikam.onmicrosoft.test', clientId: CLIENT, credential: 'secret', places: placesOf('sharepoint', places) }),
   confluence_cloud: (places = ['SHOP']) => ({ address: 'https://fabrikam.atlassian.net/wiki', credential: 'token', places: placesOf('confluence_cloud', places) }),
   confluence_datacenter: (places = ['SHOP']) => ({ address: 'https://confluence.fabrikam.test', credential: 'token', places: placesOf('confluence_datacenter', places) }),

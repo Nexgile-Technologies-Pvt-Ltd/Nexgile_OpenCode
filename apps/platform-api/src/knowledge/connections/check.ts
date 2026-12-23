@@ -9,6 +9,8 @@
  *   403 for a site without the app's role: both are `none`.
  * - Google Drive has no list of chosen places: the shared drives that have the service account as a member are its places, and
  *   an account that is in none reads nothing.
+ * - Notion neither: the pages and databases that were shared with the connection are its places, as far as the search leads
+ *   to them. A token of a person is refused, because it reads whatever that person may.
  * - **Missing and too much, by name.** Microsoft's token lists the app's permissions, which are compared with
  *   `KNOWLEDGE_CONNECTION_RIGHTS`. Atlassian's tokens do not tell, so each scope is tried with one small call.
  * - **A write that must fail** shows an app or account that could do more than read, also through a role on one place:
@@ -17,12 +19,14 @@
  *   refuses the scope or the account first (401, 403), and the missing title only of one that may write (400). Jira Cloud
  *   is asked for a ticket without a project in the same way; Jira Data Center tells what the account may do.
  *   Google Drive tells what the account may do in each drive: our sign-in can only read, but the key could be used for more.
- *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first.
+ *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first. Notion is asked
+ *   for a page in a page that does not exist, and for a change of that one.
  */
 import { isTrackerKind, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { DRIVE_FIELDS, driveOf } from './google-drives.ts'
 import { ConnectionProblem, findsPlaces, type StoredPlace } from './kinds.ts'
+import { answerOf, notionPost, sharedPlaces } from './notion-pages.ts'
 import type { ConnectionSession, SessionRequest } from './session.ts'
 
 /** Places read at the same time. */
@@ -266,6 +270,35 @@ async function checkJira(session: ConnectionSession): Promise<Found> {
   return { places: read, ...rights }
 }
 
+// ── Notion ───────────────────────────────────────────────────────────────────
+
+/** What a connection of Notion may be able to do besides reading, by the names of its capabilities in the Developer portal. */
+async function notionWrites(session: ConnectionSession): Promise<string[]> {
+  // a page that nobody has: a connection with the capability hears that it is not there (404)
+  const nobody = crypto.randomUUID()
+  const page = notionPost({ parent: { type: 'page_id', page_id: nobody }, properties: { title: { title: [{ type: 'text', text: { content: 'Nexgile check' } }] } } })
+  const tried = await Promise.all([inScope(session, '/v1/pages', page), inScope(session, `/v1/pages/${nobody}`, { ...notionPost({ properties: {} }), method: 'PATCH' })])
+  return ['Insert content', 'Update content'].filter((_, i) => tried[i])
+}
+
+async function checkNotion(session: ConnectionSession): Promise<Found> {
+  const missing = { places: session.config.places, missingRights: [...KNOWLEDGE_CONNECTION_RIGHTS.notion], excessRights: [] }
+  // refused only when the connection may neither read nor write
+  if (!(await inScope(session, '/v1/users/me'))) return missing
+  const me = objectOf(await session.request('/v1/users/me'))
+  const bot = me?.bot as { owner?: { type?: unknown } } | undefined
+  if (me?.object !== 'user' || !bot) throw new ConnectionProblem('unreachable', 'Notion did not answer as expected.')
+  if (bot.owner?.type !== 'workspace') throw new ConnectionProblem('personal_token', 'This is the token of a person. The token of an internal connection of the workspace is needed.')
+  const excessRights = await notionWrites(session)
+  if (!(await inScope(session, '/v1/search', notionPost({ page_size: 1 })))) return { ...missing, excessRights }
+  const { places } = await sharedPlaces(async (path, init) => {
+    const answer = answerOf(await session.request(path, init))
+    if (answer === undefined) throw new ConnectionProblem('unreachable', 'Notion did not answer as expected.')
+    return answer
+  })
+  return { places: places.slice(0, KNOWLEDGE_CONNECTION_LIMITS.places).map((p) => ({ ref: p.url ?? p.id, id: `${p.kind}/${p.id}`, name: text(p.title, 255), access: 'read', writable: false })), missingRights: [], excessRights }
+}
+
 // ── Figma ────────────────────────────────────────────────────────────────────
 
 /** A file that nobody has: Figma looks at the token's scopes before it looks for the file. */
@@ -290,6 +323,7 @@ async function checkFigma(session: ConnectionSession): Promise<Found> {
 function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'sharepoint') return checkSharePoint(session)
   if (session.kind === 'google_drive') return checkGoogleDrive(session)
+  if (session.kind === 'notion') return checkNotion(session)
   if (session.kind === 'figma') return checkFigma(session)
   return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)
 }
