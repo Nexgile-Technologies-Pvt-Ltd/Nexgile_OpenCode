@@ -10,6 +10,9 @@ without Nexgile.
 It works with **Azure DevOps Services**, whose address starts with `https://dev.azure.com/` or ends in `.visualstudio.com`.
 It does not work with Azure DevOps Server, which you run yourself, and not with repositories of the kind TFVC.
 
+This is for **repositories**. Work items are read with a sign-in of their own:
+[Connect Azure DevOps Boards](/guides/connect-azure-boards).
+
 ## What you need
 
 - An organisation of Azure DevOps that is connected to your Microsoft Entra ID. You see it in the organisation's settings

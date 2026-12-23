@@ -224,15 +224,16 @@ export const CommitSha = z
   .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be a whole commit id (40 characters)')
 const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
 
-/** The key of a ticket, `SHOP-14`, in any case. */
-export const TicketKey = z.string().trim().min(1).max(255).regex(/^[\p{L}][\p{L}\p{N}_]*-\d{1,18}$/u, 'must be the key of a ticket, such as SHOP-14')
+/** The key of a ticket: `SHOP-14` in Jira, in any case, or `#1234` in Azure DevOps. */
+export const TicketKey = z.string().trim().min(1).max(255).regex(/^(?:[\p{L}][\p{L}\p{N}_]*-\d{1,18}|#\d{1,15})$/u, 'must be the key of a ticket, such as SHOP-14 or #1234')
 export const CommentNumber = z.number().int().min(1).max(1_000_000)
-/** What Jira numbers a comment by, in the address that "Copy link to comment" gives. */
+/** What the tracker numbers a comment by, in the address that "Copy link to comment" gives. */
 export const TicketCommentId = z.string().regex(/^\d{1,18}$/)
 
 /**
  * The ticket and the comment that somebody typed or pasted: `SHOP-14`, `SHOP-14 #3`, or an address in Jira such as
- * `https://acme.atlassian.net/browse/SHOP-14?focusedCommentId=10042`; null for anything else.
+ * `https://acme.atlassian.net/browse/SHOP-14?focusedCommentId=10042`; in Azure DevOps `#1234`, `#1234 #3`, or an address such
+ * as `https://dev.azure.com/acme/Shop/_workitems/edit/1234#5678`. Null for anything else.
  */
 export function ticketPlaceOf(typed: string): { ticket: string; comment?: number; commentId?: string } | null {
   const text = typed.trim()
@@ -244,6 +245,9 @@ export function ticketPlaceOf(typed: string): { ticket: string; comment?: number
   }
   if (!/^https?:\/\//i.test(text) || !URL.canParse(text)) return null
   const url = new URL(text)
+  // the address of a work item, or of a board or a query with a work item open in it
+  const item = /\/_workitems\/edit\/(\d{1,15})(?:\/|$)/i.exec(url.pathname)?.[1] ?? (/\/_[a-z]+(?:\/|$)/i.test(url.pathname) ? /^\d{1,15}$/.exec(url.searchParams.get('workitem') ?? '')?.[0] : undefined)
+  if (item !== undefined) return { ticket: `#${item}`, ...(/^#\d{1,18}$/.test(url.hash) ? { commentId: url.hash.slice(1) } : {}) }
   const key = TicketKey.safeParse(url.pathname.split('/').filter(Boolean).at(-1) ?? '')
   const asked = url.searchParams.get('selectedIssue') ? TicketKey.safeParse(url.searchParams.get('selectedIssue')) : key
   if (!asked.success) return null

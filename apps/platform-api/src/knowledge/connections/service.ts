@@ -61,7 +61,7 @@ import { dropWithdrawals } from '../sync-withdrawal.ts'
 import { SOURCE_PREVIEW } from '../sync-preview.ts'
 import { stopOpenRuns } from '../sync.ts'
 import { checkConnection, closedDrivesOf, type CheckResult } from './check.ts'
-import { baseAddressOf, ConnectionProblem, credentialKindOf, findsPlaces, isCloud, placesOf, serviceAccountOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
+import { baseAddressOf, ConnectionProblem, credentialKindOf, findsPlaces, isCloud, organisationAddressOf, placesOf, serviceAccountOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
 import { enqueueSourceRemoval } from './removal.ts'
 import { openSession, problemOf, readCertificate, type ConnectionSession, type FetchRules } from './session.ts'
 import {
@@ -104,6 +104,8 @@ export interface ConnectionDeps {
   enabled(orgId: string): boolean
   /** Tests and the local stack: where the made-up hosts are. */
   fetchRules?: FetchRules
+  /** The same for the made-up Azure DevOps, which has a tenant of its own. */
+  azureFetchRules?: FetchRules
 }
 
 export interface ConnectionCaller extends KnowledgeActor {
@@ -216,8 +218,12 @@ async function requireConnection(tx: OrgTx, id: string, opts: { lock?: boolean }
 
 // ── calls ────────────────────────────────────────────────────────────────────
 
+const rulesFor = (deps: ConnectionDeps, kind: KnowledgeConnectionKind): { rules?: FetchRules } => {
+  const rules = (kind === 'azure_devops' ? deps.azureFetchRules : undefined) ?? deps.fetchRules
+  return rules ? { rules } : {}
+}
 const sessionOf = (deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, signal?: AbortSignal): ConnectionSession =>
-  openSession(kind, config, credential, { version: deps.version, now: deps.now, ...(signal ? { signal } : {}), ...(deps.fetchRules ? { rules: deps.fetchRules } : {}) })
+  openSession(kind, config, credential, { version: deps.version, now: deps.now, ...(signal ? { signal } : {}), ...rulesFor(deps, kind) })
 
 /** Signs in and reads the places; `config.cloudId` is set when Confluence Cloud told it. */
 async function check(deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential): Promise<CheckResult> {
@@ -229,7 +235,7 @@ async function check(deps: ConnectionDeps, kind: KnowledgeConnectionKind, config
 }
 
 /** The end of the credential: the certificate's own, or what the person said. One that has passed is refused. */
-function endOf(credential: ConnectionCredential, given: string | null | undefined, now: number): Date | null {
+export function endOf(credential: ConnectionCredential, given: string | null | undefined, now: number): Date | null {
   const end = 'certificate' in credential ? readCertificate(credential).expiresAt : given ? new Date(given) : null
   if (end && end.getTime() <= now) throw new ConnectionProblem('credential_expired', 'certificate' in credential ? 'The certificate has expired.' : 'The end date of the credential has passed.')
   return end
@@ -237,10 +243,10 @@ function endOf(credential: ConnectionCredential, given: string | null | undefine
 
 type GivenCredential = KnowledgeConnectionCredentialBody['credential']
 
-/** `credential` has the shape of the connection's kind (a union in the contract, so checked here). */
-function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCredential): void {
+/** `credential` has the shape of the connection's kind (a union in the contract, so checked here). `app`: an app reads in Azure DevOps, and no token. */
+function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCredential, app: boolean): void {
   const token = 'token' in credential && (isCloud(kind) || credential.email === undefined) && (kind === 'confluence_cloud' || credential.organisationKey === undefined)
-  const wanted = kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
+  const wanted = kind === 'sharepoint' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
 
@@ -253,6 +259,7 @@ const saidBy = (credential: ConnectionCredential): Pick<ConnectionConfig, 'crede
 /** Where a new connection leads to. */
 function targetOf(body: KnowledgeConnectionCreateBody): Partial<ConnectionConfig> {
   if (body.kind === 'sharepoint') return { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() }
+  if (body.kind === 'azure_devops') return { address: organisationAddressOf(body.address), ...(body.tenant && body.clientId ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : {}) }
   return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' ? {} : { address: baseAddressOf(body.kind, body.address) }
 }
 
@@ -480,8 +487,9 @@ async function lostBy(deps: ConnectionDeps, orgId: string, row: ConnectionRow, s
 
 export async function changeCredential(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionCredentialBody): Promise<KnowledgeConnection> {
   const { row } = await loaded(deps, caller.orgId, id)
-  requireCredentialOf(row.kind, body.credential)
-  if (body.clientId !== undefined && row.kind !== 'sharepoint') throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: 'is only for SharePoint' }] })
+  const app = row.kind === 'azure_devops' && row.config.clientId !== undefined
+  requireCredentialOf(row.kind, body.credential, app)
+  if (body.clientId !== undefined && row.kind !== 'sharepoint' && !app) throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: 'is only for an app of Microsoft Entra ID' }] })
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
     const credential = credentialFrom(body.credential)
     const config: ConnectionConfig = { ...structuredClone(row.config), ...saidBy(credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }

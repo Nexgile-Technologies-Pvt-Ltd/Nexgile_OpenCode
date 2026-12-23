@@ -1,10 +1,11 @@
 /**
  * The words for a failed work item call (SPC-10 step 7): the codes of step 6 (`specs.workItems.errors.*`, the keys
  * `ERROR_CODES` of `@nexgile/platform-client` names), the `conflict` reason `has_children` with the open sub-tasks,
- * a refused task-owned field, a field that the item's ticket in Jira sets (JSY-2), and SPC-16's sentences for everything else (`specsProblem`).
+ * a refused task-owned field, a field that the item's ticket sets (JSY-2), and SPC-16's sentences for everything else (`specsProblem`).
  */
 import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { trackerOfKey } from '../trackers/words'
 
 export const WORK_ITEM_CODE_KEYS: Readonly<Record<string, string>> = {
   version_conflict: 'specs.workItems.errors.versionConflict',
@@ -38,7 +39,7 @@ export function workItemProblem(error: unknown): WorkItemProblem {
   }
   if (code === 'set_in_tracker') {
     const key = detailString(error, 'key')
-    return key ? { key: 'specs.workItems.ticket.setInJira', values: { key } } : { key: 'specs.workItems.errors.setInJira' }
+    return key ? { key: 'specs.workItems.ticket.setInJira', values: { tracker: trackerOfKey(key), key } } : { key: 'specs.workItems.errors.setInJira' }
   }
   if (code && Object.hasOwn(WORK_ITEM_CODE_KEYS, code)) return { key: WORK_ITEM_CODE_KEYS[code]!, ...(code === 'version_conflict' ? { conflict: true } : {}) }
   if ((code === 'conflict' || statusOf(error) === 409) && reasonOf(error) === 'has_children') {

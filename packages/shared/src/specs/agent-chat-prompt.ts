@@ -581,6 +581,8 @@ export interface AgentChatPromptKnowledgeFile {
   origin?: SpecAgentKnowledgeOrigin;
   /** REG-3: whether it is a draft or replaced. */
   state?: SpecAgentFileState;
+  /** JSY-4: what Nexgile knows about an export of tickets, in its own words; it stands above the tag. */
+  ticketExport?: string;
 }
 
 /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
@@ -1638,6 +1640,8 @@ export interface AgentChatPromptAttachment {
   text: string | null;
   /** DRD-1: what was found while the file was read (no text, little text), in plain words. */
   readingNotes?: readonly string[];
+  /** JSY-4: what Nexgile knows about an export of tickets, in its own words; it stands above the tag. */
+  ticketExport?: string;
 }
 
 /**
@@ -1776,7 +1780,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
     case 'knowledgeFile': {
       const k = r.file;
       const text = k.text !== null && k.text.trim() ? k.text : null;
-      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section> :: <words>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : null, reading: knowledgeFileLines(k) };
+      return { attrs: ['kind="knowledge_file"', ...knowledgeFileAttrs(k)], text, cite: `Cite it as \`[kb:${k.id}#<section> :: <words>]\`.`, tool: 'read_knowledge_file', note: text === null && !k.readingNotes?.length ? 'It has no text to read yet.' : (k.ticketExport ?? null), reading: knowledgeFileLines(k) };
     }
     case 'member': {
       const m = r.member;
@@ -1787,7 +1791,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
       const cite = `Cite it as \`[file:${a.id}]\`.`;
       if (AGENT_CHAT_IMAGE_TYPES.includes(a.contentType)) return { tag: 'untrusted_attachment', attrs: attachmentAttrs(a), text: null, cite, tool: 'read_chat_attachment', note: 'An image the person attached.', image: true };
       const text = a.text !== null && a.text.trim() ? a.text : null;
-      return { tag: 'untrusted_attachment', attrs: attachmentAttrs(a), text, cite, tool: 'read_chat_attachment', note: text === null ? 'A file the person attached; it has no text.' : null, reading: readingLine(a.readingNotes) };
+      return { tag: 'untrusted_attachment', attrs: attachmentAttrs(a), text, cite, tool: 'read_chat_attachment', note: text === null ? 'A file the person attached; it has no text.' : (a.ticketExport ?? null), reading: readingLine(a.readingNotes) };
     }
   }
 }

@@ -1,17 +1,17 @@
 /**
- * JSY-2.1 (#1090): the settings by which a copied Jira project and its work items are kept in step. Who sees the Specs
+ * JSY-2.1 (#1090): the settings by which a copied project and its work items are kept in step. Who sees the Specs
  * project sees them; Owners and Admins of the organisation change them (`knowledge.connect`; the routes check it).
  *
  * - **Turning it on** makes the pairs from the links that are there and applies every ticket once; from then on the project
  *   is asked every five minutes what changed. A copy from before this needs every ticket again, for the accounts and
  *   sprints that it does not have.
  * - **Turning it off** gives the fields back at once. The pairs stay, so turning it on again goes on with them.
- * - **Any change** has every pair looked at again. Who an account is counts for each project of the same Jira.
+ * - **Any change** has every pair looked at again. Who an account is counts for each project of the same tracker.
  *
- * Names of people and priorities are Jira's: no audit entry and no log line holds one.
+ * Names of people and priorities are the tracker's: no audit entry and no log line holds one.
  */
 import type { OrgTx } from '@nexgile/db'
-import { TRACKER_SYNC_LIMITS, type TrackerNewTickets, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
+import { TRACKER_SYNC_LIMITS, type TrackerConnectionKind, type TrackerNewTickets, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -19,6 +19,7 @@ import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { nameKey } from '../mapping.ts'
 import { mappingOf } from '../mappings.ts'
+import { productOf } from '../products.ts'
 import { sendSoon } from '../send/queue.ts'
 import { changedOwners, sendingView } from '../send/settings.ts'
 import { findTracker, lockTracker, readAllAgain, setNextRead, startRun, stopRuns, type TrackerRow } from '../store.ts'
@@ -34,7 +35,8 @@ export interface SyncViewer {
   publicUrl: string
 }
 
-export const hookUrl = (publicUrl: string, hookId: string): string => `${publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/jira/${hookId}`
+/** The path says which tracker calls: each proves in its own way that it is the one. */
+export const hookUrl = (publicUrl: string, kind: TrackerConnectionKind, hookId: string): string => `${publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/${kind === 'azure_devops' ? 'azure-boards' : 'jira'}/${hookId}`
 
 export async function requireTracker(tx: OrgTx, trackerId: string, opts: { lock?: boolean } = {}): Promise<TrackerRow> {
   const tracker = await (opts.lock ? lockTracker : findTracker)(tx, trackerId)
@@ -56,7 +58,7 @@ export async function syncView(tx: OrgTx, trackerId: string, viewer: SyncViewer)
     changedAt: sync.changedAt?.toISOString() ?? null,
     webhook: hook && {
       // only who can use it is told the address
-      url: viewer.canManage ? hookUrl(viewer.publicUrl, hook.id) : null,
+      url: viewer.canManage ? hookUrl(viewer.publicUrl, tracker.kind, hook.id) : null,
       madeBy: hook.externalId === null ? 'person' : 'nexgile',
       madeAt: hook.madeAt.toISOString(),
       heardAt: hook.heardAt?.toISOString() ?? null,
@@ -66,7 +68,7 @@ export async function syncView(tx: OrgTx, trackerId: string, viewer: SyncViewer)
     newTickets: { ...sync.newTickets, since: sync.newSince?.toISOString() ?? null },
     types: types.map(({ id, name, level }) => ({ id, name, level })),
     statuses: statuses.map(({ id, name }) => ({ id, name })),
-    canMakeWebhook: tracker.kind === 'jira_cloud',
+    canMakeWebhook: productOf(tracker.kind).webhooks !== null,
     canManage: viewer.canManage,
     enabled: viewer.enabled,
   }

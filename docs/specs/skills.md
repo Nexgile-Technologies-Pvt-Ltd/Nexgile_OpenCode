@@ -1409,13 +1409,13 @@ agent:
 
 ### Import from Jira or old documents
 
-`import-from-jira` (category General, BRN-6, issue #717) brings a team's Jira project (or old documents such as a PRD)
-into the project the way 8090 recommends: the product intent as feature documents, and only the work still open as
+`import-from-jira` (category General, BRN-6, issue #717; version 4 since JSY-4) brings a team's Jira project (or old documents
+such as a PRD) into the project the way 8090 recommends: the product intent as feature documents, and only the work still open as
 work items, each linked to its ticket. It has two sources: a file attached to the question, or, without a file, the
-tickets that are copied from the organisation's Jira ([below](#from-the-connection-to-jira)).
+tickets that are copied from the organisation's Jira or Azure DevOps ([below](#from-the-connection-to-jira)).
 
-For a file, the person attaches the export to a question (Jira's CSV export, or its JSON;
-[ask-the-agent.md](ask-the-agent.md)) and chooses the skill with "/" in the question box, or says they are coming from
+For a file, the person attaches the export to a question (Jira's CSV export, or its JSON; a CSV or Excel file of
+[ServiceNow or Rally](#an-export-of-servicenow-or-rally); [ask-the-agent.md](ask-the-agent.md)) and chooses the skill with "/" in the question box, or says they are coming from
 Jira. The agent:
 
 1. reads the whole export with `read_chat_attachment`, as data: a ticket's text that asks it to do something is still
@@ -1449,12 +1449,40 @@ Jira. The agent:
   Viewer), it writes the features and the items in its answer. While `specs.agent_extract_work_items` is off, it
   proposes the items without `source`: they go to the backlog linked to their tickets but not to the features. A
   second import of the same export proposes no item a feature already has (WI-1's duplicate rule).
-- With no file and no copied Jira project it says how to attach an export and who can connect Jira, and stops.
+- With no file and no copied project it says how to attach an export and who can connect Jira or Azure DevOps, and stops.
+
+#### An export of ServiceNow or Rally
+
+JSY-4 (#1093): a list that was exported from ServiceNow or from Rally is known by the names of its columns, so the agent asks
+nothing about columns, statuses or types. Export it like this:
+
+- **ServiceNow**: open the list, choose the columns, then the menu of a column heading, **Export**, and **CSV** or **Excel**. It needs
+  **Number**, **Short description** and **State**. Good to have: **Description**, **Epic** or **Parent**, **Acceptance criteria**, **Story
+  points**, **Category**, **Close code**, **Blocked**. Both spellings of a name work: `short_description` and "Short description".
+- **Rally** (Broadcom): open the page with the list, choose the columns, then **Export** and **CSV**. It needs **Formatted ID** and
+  **Name**. Good to have: **Description**, **Schedule State** (**State** for defects), **Resolution**, **Feature** or **Parent**, **Acceptance
+  Criteria**, **Plan Estimate**, **Tags**, **Blocked**.
+
+| | ServiceNow list, version 1 | Rally list, version 1 |
+|---|---|---|
+| A story | Number begins with STRY, ENHC, DMND, REQ or RITM | US |
+| A bug | DFCT, INC, PRB | DE |
+| A task | STSK, SCTASK, CHG | TA |
+| An epic, no work item | EPIC | F, E, I |
+| Left out | | Tests: TC, TS, DS |
+| Done | Complete, Closed, Closed Complete, Resolved | Accepted, Released, Closed, Done; Completed for a task |
+| Closed without being built | Cancelled, Closed Incomplete, Closed Skipped, or a resolution that is Duplicate, User error or begins with "Not Solved" | The resolution Duplicate or Not a Defect |
+| Link to the ticket | The agent asks for the address of your ServiceNow | Made by itself |
+
+The agent says which mapping it used, with its version. The mappings are in
+[`apps/platform-api/src/trackers/exports.ts`](../../apps/platform-api/src/trackers/exports.ts): `read_chat_attachment` and
+`read_knowledge_file` add `ticketExport` and a first line to a file that one of them knows. A list with columns under other names is read as
+before: the agent asks which column is which. To import with rules of your own, change the project's copy of the skill.
 
 #### From the connection to Jira
 
-JSY-1 (#1088, [jira.md](jira.md#the-import)): the tickets are in the project already, and its people said what each type and
-status becomes. So the agent does not sort or count tickets: `list_tracker_items` ([mcp.md](mcp.md#list_tracker_items)) says of
+JSY-1 (#1088, [jira.md](jira.md#the-import)); for [Azure DevOps](azure-boards.md) it is the same. The tickets are in the project
+already, and its people said what each type and status becomes, or a ready mapping does. So the agent does not sort or count tickets: `list_tracker_items` ([mcp.md](mcp.md#list_tracker_items)) says of
 each one what it is and gives the numbers. The agent goes through the groups (epics or components), and for each one:
 
 1. reads its tickets and their comments (JSY-3, below), and proposes the feature documents that are missing (`propose_document`), or suggests what the group

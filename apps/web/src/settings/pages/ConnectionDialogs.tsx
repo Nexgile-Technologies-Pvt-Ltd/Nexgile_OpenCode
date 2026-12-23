@@ -145,7 +145,7 @@ export function ConnectDialog({ taken, onConnected, onClose }: { taken: readonly
       ) : (
         <>
           {state.summary}
-          <KindChoice kind={state.form.kind} busy={state.busy} onPick={kind => state.change({ ...withoutCredential(state.form), kind, places: '' })} />
+          <KindChoice kind={state.form.kind} busy={state.busy} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '' })} />
           <RightsExplained key={state.form.kind} kind={state.form.kind} origin={window.location.origin} />
           <NameField {...state.fields} />
           <AddressFields {...state.fields} />
@@ -198,7 +198,7 @@ export function EditConnectionDialog({ connection, taken, onSaved, onClose }: { 
 export function CredentialDialog({ connection, onSaved, onClose }: { connection: KnowledgeConnection; onSaved(connection: KnowledgeConnection): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const initial: ConnectionForm = { ...emptyForm(connection.kind), clientId: connection.clientId ?? '', proof: connection.credential === 'certificate' ? 'certificate' : 'secret' }
+  const initial: ConnectionForm = { ...emptyForm(connection.kind), clientId: connection.clientId ?? '', ...(connection.credential === 'key' ? {} : { proof: connection.credential }) }
   const state = useConnectionForm(initial, form => credentialFormProblems(form, new Date()), async (form, accepted) => {
     onSaved((await platform.call('specs.knowledgeConnections.setCredential', { params: { orgId: org.orgId, connectionId: connection.id }, body: credentialBody(form, accepted) })).connection)
   })
@@ -227,7 +227,7 @@ export function CredentialDialog({ connection, onSaved, onClose }: { connection:
           {state.summary}
           <p className="text-label-sm text-secondary"><KindAndAddress connection={connection} /></p>
           {connection.kind === 'sharepoint' && <ClientIdField {...state.fields} />}
-          <CredentialFields {...state.fields} />
+          <CredentialFields {...state.fields} keeps={connection.credential} />
           <ProblemNotice problem={state.problem} />
         </>
       )}

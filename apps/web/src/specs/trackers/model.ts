@@ -1,9 +1,9 @@
 /**
- * The words and rules of **Jira tickets**, a tab of a project's settings (JSY-1.1, docs/specs/jira.md), without React:
- * what a Jira project that is copied here is doing now, why a reading waits or failed, and the sentence of a failed call.
+ * The words and rules of **Tickets**, a tab of a project's settings (JSY-1.1, docs/specs/jira.md; JSY-4,
+ * docs/specs/azure-boards.md), without React: what a project of a tracker that is copied here is doing now, why a reading waits or failed, and the sentence of a failed call.
  * The server decides every request.
  */
-import { TRACKER_LIMITS, type Tracker, type TrackerCategory, type TrackerCommentLeftOut, type TrackerCommentReading, type TrackerFieldKind, type TrackerRun } from '@nexgile/platform-client'
+import { TRACKER_COMMENT_READING, TRACKER_LIMITS, type Tracker, type TrackerCategory, type TrackerCommentLeftOut, type TrackerCommentReading, type TrackerFieldKind, type TrackerRun } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import { originalHref, type StatusTone } from '../knowledge/model'
@@ -43,12 +43,17 @@ export const PHASE_HINTS: Readonly<Partial<Record<TrackerPhase, string>>> = {
   disconnected: 'specs.trackers.hint.disconnected',
 }
 
-/** JSY-3: which comments are read with the tickets. */
-export const COMMENT_READING_KEYS: Readonly<Record<TrackerCommentReading, { name: string; help: string }>> = {
+type CommentReadingWords = Readonly<Record<TrackerCommentReading, { name: string; help: string }>>
+const COMMENT_READING_KEYS: CommentReadingWords = {
   none: { name: 'specs.trackers.comments.none', help: 'specs.trackers.comments.noneHelp' },
   open: { name: 'specs.trackers.comments.open', help: 'specs.trackers.comments.openHelp' },
   all: { name: 'specs.trackers.comments.all', help: 'specs.trackers.comments.allHelp' },
 }
+const AZURE_OPEN = { name: 'specs.trackers.comments.azureOpen', help: 'specs.trackers.comments.azureOpenHelp' }
+/** JSY-3: which comments are read with the tickets. */
+export const commentReadingKeys = (kind: Tracker['kind']): CommentReadingWords => (kind === 'azure_devops' ? { ...COMMENT_READING_KEYS, open: AZURE_OPEN } : COMMENT_READING_KEYS)
+/** Those to choose from: Azure DevOps has no comments that only some people can read. `now`: what is chosen, which always stands there. */
+export const commentReadings = (kind: Tracker['kind'], now: TrackerCommentReading): readonly TrackerCommentReading[] => TRACKER_COMMENT_READING.filter((choice) => kind !== 'azure_devops' || choice !== 'all' || now === 'all')
 /** Why comments are not in the copy, with how many there are. */
 export const COMMENT_OUT_KEYS: Readonly<Record<TrackerCommentLeftOut, string>> = {
   limited: 'specs.trackers.comments.outLimited',
@@ -92,18 +97,18 @@ const FAILURES: Readonly<Record<string, string>> = {
   places_closed: 'specs.trackers.failed.placesClosed',
 }
 const OWN_FAILURES: readonly string[] = ['connection_waits', 'turned_off', 'stopped', 'lost', 'internal']
-/** Why a run ended, or why Jira could not be asked: the tab's own words, else the ones the Connections page has. */
-export function failure(code: string | null): { key: string; values?: Record<string, number>; connection: boolean } {
+/** Why a run ended, or why the tracker could not be asked: the tab's own words, else the ones the Connections page has. */
+export function failure(code: string | null, kind?: Tracker['kind']): { key: string; values?: Record<string, number>; connection: boolean } {
   if (code !== null && Object.hasOwn(FAILURES, code)) return { key: FAILURES[code]!, values: { max: TRACKER_LIMITS.tickets }, connection: false }
   if (code === null || OWN_FAILURES.includes(code)) return { key: 'specs.trackers.failed.other', connection: false }
-  return { key: problemKey(code), connection: true }
+  return { key: problemKey(code, kind), connection: true }
 }
 
 /** How far a run is: `share` from 0 to 1 while the number of tickets is known. */
 export function progressOf(run: TrackerRun): { key: string; share: number | null } {
   if (run.phase === 'preparing') return { key: 'specs.trackers.progress.preparing', share: null }
   if (run.phase === 'checking') return { key: 'specs.trackers.progress.checking', share: null }
-  // more tickets than Jira said there are: some were made while it was read
+  // more tickets than the tracker said there are: some were made while it was read
   return run.expected ? { key: 'specs.trackers.progress.of', share: Math.min(1, run.read / run.expected) } : { key: 'specs.trackers.progress.soFar', share: null }
 }
 
@@ -130,8 +135,8 @@ export const FIELD_KIND_KEYS: Readonly<Record<TrackerFieldKind, string>> = {
   other: 'specs.trackers.fieldKind.other',
 }
 
-/** The project's page in Jira, or null for an address that is not `https`. */
-export const projectHref = ({ address, key }: Pick<Tracker, 'address' | 'key'>): string | null => originalHref(`${address}/browse/${encodeURIComponent(key)}`)
+/** The project's page in the tracker, or null for an address that is not `https`. */
+export const projectHref = ({ kind, address, key }: Pick<Tracker, 'kind' | 'address' | 'key'>): string | null => originalHref(`${address}/${kind === 'azure_devops' ? '' : 'browse/'}${encodeURIComponent(key)}`)
 
 const CONFLICTS: Readonly<Record<string, string>> = {
   already_there: 'specs.trackers.errors.alreadyThere',

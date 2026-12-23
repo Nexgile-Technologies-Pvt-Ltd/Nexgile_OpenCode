@@ -3,11 +3,11 @@
  * until somebody who may change it presses the button.
  *
  * The ticket is made with the item's title and text; making.ts joins the two, and the sender gives it the item's other
- * values before anything of the new ticket counts for the item. Jira may make the ticket and its answer may get lost: then
+ * values before anything of the new ticket counts for the item. The tracker may make it and its answer may get lost: then
  * the person is told so, the item finds its ticket by itself, and a second one cannot be made meanwhile.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { MakeWorkItemTicketBody, TrackerTypeTarget, WorkItemTicketTargets, WorkItemType } from '@nexgile/platform-client'
+import { ticketKindOf, type MakeWorkItemTicketBody, type TrackerTypeTarget, type WorkItemTicketTargets, type WorkItemType } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
@@ -17,9 +17,9 @@ import { findOpenProject } from '../../specs/authz.ts'
 import { keyOf, readItem, type WorkItemRow } from '../../specs/work-items/records.ts'
 import { addLink, requireRoomForLink, type WorkItemActor, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import { ticketAddress } from '../client.ts'
-import { jiraClient } from '../jira/client.ts'
 import { typeOf } from '../mapping.ts'
 import { mappingOf } from '../mappings.ts'
+import { clientOf } from '../products.ts'
 import { connectionProblem } from '../read.ts'
 import { trackersOf, type TrackerRow } from '../store.ts'
 import { syncOf } from '../sync/store.ts'
@@ -60,12 +60,12 @@ export async function ticketTargets(tx: OrgTx, item: WorkItemRow): Promise<WorkI
   const targets: WorkItemTicketTargets['targets'] = []
   for (const tracker of await targetsOf(tx, item)) {
     const type = typeOf((await mappingOf(tx, tracker)).mapping)
-    targets.push({ trackerId: tracker.id, key: tracker.key, name: tracker.name, types: typesOf(tracker).map(({ id, name }) => ({ id, name, suggested: type({ typeId: id, type: name }) === TYPE_OF[item.type] })) })
+    targets.push({ trackerId: tracker.id, kind: ticketKindOf(tracker.kind), key: tracker.key, name: tracker.name, types: typesOf(tracker).map(({ id, name }) => ({ id, name, suggested: type({ typeId: id, type: name }) === TYPE_OF[item.type] })) })
   }
   return { targets }
 }
 
-/** Whether Jira surely made nothing: it refused the call, or never got it. An error of its own, or no answer in time, says nothing. */
+/** Whether the tracker surely made nothing: it refused the call, or never got it. An error of its own, or no answer in time, says nothing. */
 const madeNothing = (problem: ConnectionProblem): boolean => problem.code !== 'unreachable'
 
 export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: WorkItemActor, orgId: string, itemId: string, body: MakeWorkItemTicketBody): Promise<void> {
@@ -76,8 +76,8 @@ export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: Wor
     if (!item) throw new ApiError('not_found')
     if (item.ticket) throw conflict('has_ticket', 'This work item has a ticket already.', { key: item.ticket.key })
     const tracker = (await targetsOf(tx, item)).find((t) => t.id === body.trackerId)
-    if (!tracker) throw conflict('not_sending', 'No tickets are made in this Jira project at the moment.')
-    if (!typesOf(tracker).some((t) => t.id === body.typeId)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'typeId', message: 'must be a type of this Jira project' }] })
+    if (!tracker) throw conflict('not_sending', 'No tickets are made in this project of the tracker at the moment.')
+    if (!typesOf(tracker).some((t) => t.id === body.typeId)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'typeId', message: 'must be a type of the project there' }] })
     await requireRoomForLink(tx, c, item.id, 'external')
     const title = titleThere(item.title)
     const before = await startMaking(tx, tracker.id, item.id, title, new Date(deps.now()))
@@ -88,11 +88,11 @@ export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: Wor
 
   let made: { id: string; key: string }
   try {
-    const writer = await openWriter(deps.connections, orgId, tracker.connectionId!, signal)
+    const writer = await openWriter(deps.connections, orgId, tracker, signal)
     const answer = await writer.create({ project: tracker.externalId, type: body.typeId, title, purpose })
     if (!('id' in answer)) {
       await inTx('make_refused', (tx) => noteMade(tx, tracker.id, itemId, null))
-      throw conflict('refused', 'Jira did not make the ticket.', { words: answer.words })
+      throw conflict('refused', 'The tracker did not make the ticket.', { words: answer.words })
     }
     made = answer
   } catch (err) {
@@ -103,7 +103,7 @@ export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: Wor
       throw conflict(problem.code, problem.message)
     }
     c.logger?.warn('A ticket may have been made', { event: 'trackers.make_lost', org_id: orgId, tracker_id: tracker.id, reason: problem?.code ?? 'internal' })
-    throw conflict('not_answered', 'Jira did not say whether it made the ticket.')
+    throw conflict('not_answered', 'The tracker did not say whether it made the ticket.')
   }
 
   await inTx('make_link', async (tx) => {
@@ -118,7 +118,7 @@ export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: Wor
   })
   try {
     const policy = await inTx('make_policy', async (tx) => (personalDataOn(orgId) ? await personalDataPolicy(tx) : null))
-    const reader = jiraClient(tracker.kind, await openConnection(deps.connections, orgId, tracker.connectionId!, signal))
+    const reader = clientOf(tracker.kind, await openConnection(deps.connections, orgId, tracker.connectionId!, signal))
     await readAgain(deps.db, orgId, tracker, reader, [made.id], policy, () => new Date(deps.now()))
     await inTx('make_join', async (tx) => {
       if ((await finishMade(tx, c, tracker)) > 0) await sendSoon(tx, tracker.id)

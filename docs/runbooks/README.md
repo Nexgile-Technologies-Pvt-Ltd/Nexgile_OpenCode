@@ -125,7 +125,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-suggestions-apply.md](specs-suggestions-apply.md) | SPC-04 | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket | 2026-12-02 |
 | [specs-versions-prune.md](specs-versions-prune.md) | SPC-06 | `SpecsVersionsPruneDead` (SPC-06) | ticket | 2026-12-03 |
 | [specs-work-items-generate.md](specs-work-items-generate.md) | SPC-10 | `SpecsWorkItemsGenerateDead`, `SpecsWorkItemsSyncFailing` (SPC-10); also generating the items of one spec by hand | ticket | 2026-12-03 |
-| [specs-trackers.md](specs-trackers.md) | JSY-2 | `SpecsTrackerWebhooksNotRenewed`, `SpecsTrackerChangesNotSent`, `SpecsTrackerJobsDead` (JSY-2); also work items that do not follow their Jira tickets, and changes that do not get to Jira | ticket | 2026-12-23 |
+| [specs-trackers.md](specs-trackers.md) | JSY-2 | `SpecsTrackerWebhooksNotRenewed`, `SpecsTrackerChangesNotSent`, `SpecsTrackerJobsDead` (JSY-2); also work items that do not follow their tickets in Jira or Azure DevOps, and changes that do not get there | ticket | 2026-12-23 |
 | [specs-work-items-list-slow.md](specs-work-items-list-slow.md) | SPC-11 | `SpecsWorkItemsListSlow` (SPC-11); also finding a slow view's filters and plan | ticket | 2026-12-03 |
 | [sso.md](sso.md) | PLT-18 | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket | 2026-12-02 |
 | [status-page.md](status-page.md) | OPS-04 | `StatusPageUpdaterFailing`, `StatusPageUpdaterSilent` (tickets); also how components change, holding one during an incident, the incident templates | ticket | 2026-12-10 |

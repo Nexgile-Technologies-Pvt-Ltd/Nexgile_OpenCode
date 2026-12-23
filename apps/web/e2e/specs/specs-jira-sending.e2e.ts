@@ -22,7 +22,7 @@ import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths,
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const LEAD = 'Only <the lead> can start work.'
-const s = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.sync.sending.${key}`, values)
+const s = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.sync.sending.${key}`, { tracker: 'Jira', ...values })
 
 const settings = (team: SpecsTeam, trackerId: string) => `${specsPaths.project(team.orgSlug, 'SHP')}/settings/tickets?sync=${trackerId}`
 const item = (team: SpecsTeam, key: string) => specsPaths.item(team.orgSlug, 'SHP', key)
@@ -104,7 +104,7 @@ test('the test says what would be sent, Start asks for a token, a refused change
     await openShown(page, team, item(team, 'SHP-1'), page.locator('[data-item-ticket-sends="yes"]'))
     await field(page, 'status').selectOption('in_progress')
     const refused = page.locator('[data-item-ticket-problem="refused"]')
-    await expect(refused).toHaveText(en('specs.workItems.ticket.problem.refused', { field: en('specs.workItems.field.status'), key: share, value: LEAD }), { timeout: 30_000 })
+    await expect(refused).toHaveText(en('specs.workItems.ticket.problem.refused', { tracker: 'Jira', field: en('specs.workItems.field.status'), key: share, value: LEAD }), { timeout: 30_000 })
     await expect(field(page, 'status')).toHaveValue('in_progress')
     await expectNoSeriousViolations(page)
     await expectNoOverflow(page)
@@ -175,7 +175,7 @@ test('a ticket is made of a work item, and a work item of each new ticket that t
     const make = page.locator('[data-item-make-ticket]')
     await make.locator('[data-make-ticket="type"]').selectOption({ label: 'Bug' })
     await make.locator('[data-make-ticket="go"]').click()
-    await expect(make).toContainText(en('specs.workItems.ticket.make.errors.refused', { words: 'A title starts with a verb.' }))
+    await expect(make).toContainText(en('specs.workItems.ticket.make.errors.refused', { tracker: 'Jira', words: 'A title starts with a verb.' }))
     await expectNoSeriousViolations(page)
     await expectNoOverflow(page)
     await order('jira', { product: 'cloud', project: jira.key, refuse: { summary: null } })
@@ -242,7 +242,7 @@ test('an Editor tries again and starts nothing, a Viewer reads, another organisa
   await openShown(owner, team, settings(team, trackerId), owner.getByText(s('off')))
   await openShown(owner, team, item(team, 'SHP-1'), owner.locator('[data-item-ticket-sends="no"]'))
   await field(owner, 'status').selectOption('in_progress')
-  await expect(owner.locator('[data-item-ticket-sends="no"]')).toContainText(en('specs.workItems.ticket.notSending'))
+  await expect(owner.locator('[data-item-ticket-sends="no"]')).toContainText(en('specs.workItems.ticket.notSending', { tracker: 'Jira' }))
   await openShown(owner, team, settings(team, trackerId), list(owner, 'changes').locator(`[data-sync-row="${share} status"]`))
   expect((await ticketOf(share)).status).toBe('To Do')
   // stopping is always possible
