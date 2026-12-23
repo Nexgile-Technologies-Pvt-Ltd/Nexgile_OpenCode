@@ -1,4 +1,4 @@
-package test.orderdesk.orders;
+package demo.orderdesk.orders;
 
 import java.math.BigDecimal;
 

@@ -440,7 +440,7 @@ describe('what is refused', () => {
     expect(refused(await read(P.editor, { path: 'processes/old-approval.bpmn' }))).toEqual(['invalid_input', 'damaged'])
     expect(textOf(await read(P.editor, { path: 'processes/old-approval.bpmn' }))).toContain('its tags do not fit together')
     expect(refused(await read(P.editor, { path: 'processes/deep.bpmn' }))).toEqual(['invalid_input', 'too_deep'])
-    for (const path of ['service/src/main/java/test/shop/OrderDesk.java', 'README.md', 'decisions/no-table.csv', 'pom.xml']) {
+    for (const path of ['service/src/main/java/demo/shop/OrderDesk.java', 'README.md', 'decisions/no-table.csv', 'pom.xml']) {
       const r = await read(P.editor, { path })
       expect(refused(r)).toEqual(['invalid_input', 'no_rules'])
       expect(textOf(r)).toContain('Read it with your file tools')

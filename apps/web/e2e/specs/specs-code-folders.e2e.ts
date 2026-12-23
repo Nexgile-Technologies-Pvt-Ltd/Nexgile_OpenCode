@@ -28,9 +28,9 @@ const FILES: Record<string, string> = {
   'src/vendor/index.ts': 'export const vendors = []\n',
   'src/vendor/invoice.ts': 'export const invoice = 1\n',
   // copied libraries, with Go's list of them
-  'vendor/modules.txt': '# example.test/lib v1.0.0\n',
-  'vendor/example.test/lib/lib.go': 'package lib\n',
-  'vendor/example.test/lib/more.go': 'package lib\n',
+  'vendor/modules.txt': '# example.invalid/lib v1.0.0\n',
+  'vendor/example.invalid/lib/lib.go': 'package lib\n',
+  'vendor/example.invalid/lib/more.go': 'package lib\n',
   'dist/app.js': 'console.log(1)\n',
   'node_modules/left-pad/index.js': 'module.exports = 1\n',
   'old/one.ts': 'export const one = 1\n',

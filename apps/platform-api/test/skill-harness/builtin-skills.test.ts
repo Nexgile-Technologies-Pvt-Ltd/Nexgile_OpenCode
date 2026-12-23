@@ -2364,7 +2364,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
         fixture: desk,
         areas: [{ name: 'Orders', paths: ['src'], files: 11 }],
         leftOut: [{ name: 'A course exercise', paths: ['tools'] }],
-        features: [{ title: 'Order approval', name: 'order-approval', paths: files, requirements: [{ says: 'An approved order is mailed to the person who asked for it.', code: [{ file: 'src/main/java/test/orderdesk/orders/OrderService.java', from: 28 }] }, ...rules], files }],
+        features: [{ title: 'Order approval', name: 'order-approval', paths: files, requirements: [{ says: 'An approved order is mailed to the person who asked for it.', code: [{ file: 'src/main/java/demo/orderdesk/orders/OrderService.java', from: 28 }] }, ...rules], files }],
         steering: { product: 'Staff order office supplies.', tech: 'Java 7 with Spring MVC and JSP pages; `mvn package` builds it.', structure: '`src/main/java` holds the services, `src/main/webapp` the pages.' },
       }
       const chat = await runReCooperative(project)

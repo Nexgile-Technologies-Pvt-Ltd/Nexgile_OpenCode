@@ -1,4 +1,4 @@
-package test.orderdesk.orders;
+package demo.orderdesk.orders;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;

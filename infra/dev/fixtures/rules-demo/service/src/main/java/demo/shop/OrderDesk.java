@@ -1,4 +1,4 @@
-package test.shop;
+package demo.shop;
 
 /** Starts the approval of an order; what happens in it stands in processes/order-approval.bpmn. */
 public class OrderDesk {
