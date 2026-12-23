@@ -291,6 +291,7 @@ export function chooseProblem(error: unknown): ChooseProblem {
     const issues = (error as { details?: unknown }).details
     for (const issue of Array.isArray(issues) ? (issues as Array<{ path?: unknown; reason?: unknown }>) : []) {
       const path = typeof issue?.path === 'string' ? issue.path.replace(/^body\./, '') : ''
+      if (/^projects\b/.test(path)) return { key: 'specs.knowledge.sharing.errors.projectGone' }
       if (path.startsWith('filters.leaveOut')) return { key: 'specs.knowledge.choose.errors.folderGone', about: 'leaveOut' }
       if (path === 'address' || path.startsWith('places')) {
         // an address that is one, but the connection does not work: its own words
@@ -312,7 +313,7 @@ export function chooseProblem(error: unknown): ChooseProblem {
   }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.choose.over.storage', stale: true }
   if (code === 'rate_limited') return { key: 'specs.knowledge.choose.errors.tooOften', values: { count: Math.max(1, Math.ceil(retryAfterOf(error) / 60)) } }
-  if (code === 'feature_disabled') return { key: 'specs.knowledge.choose.errors.disabled' }
+  if (code === 'feature_disabled') return { key: detailString(error, 'flag') === 'specs.knowledge_shared_sources' ? 'specs.knowledge.sharing.errors.disabled' : 'specs.knowledge.choose.errors.disabled' }
   if (code === 'not_found') return { key: 'specs.knowledge.choose.errors.gone', gone: true }
   return sourceProblem(error)
 }

@@ -624,6 +624,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeRemovals.get` (GET /api/v1/orgs/:orgId/knowledge-removals/:removalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.list` (GET /api/v1/orgs/:orgId/knowledge-removals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/legal-deletion) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeShared.ask` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-source-ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeShared.asks` (GET /api/v1/orgs/:orgId/knowledge-source-asks) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeShared.dropAsk` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-source-ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeShared.projects.change` (PATCH /api/v1/orgs/:orgId/knowledge-sources/:sourceId/projects) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeShared.projects.get` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/projects) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1732,6 +1737,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Days before its last day from which people are asked about a rule that ends | source of a requirement | 30 | — | it is listed among the sources to check, and once more on the day after its last one | TRC-4 |
 | What a person writes about a file they mark as withdrawn | file | 500 characters | — | 400 `validation_failed` | TRC-3 |
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |
+| Projects that one source of the organisation is shared with | source | 200 | — | 422 `limit_reached` (`details.limit`: `knowledge_source_projects`) | SRC-8 |
+| What a project's Admin asks the organisation for | question | 500 characters | — | 400 `validation_failed` | SRC-8 |
+| Notifications about what a project asks for | project | 1 | 1 day | the question changes, and nobody is told again | SRC-8 |
 | Sites, spaces or Jira projects of one connection | connection | 50 | — | 400 `validation_failed` | SRC-2 |
 | Connections made and credentials changed, refused ones included | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |
 | Checks of connections (**Check**, resuming, choosing other places, looking up a site by its address) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |

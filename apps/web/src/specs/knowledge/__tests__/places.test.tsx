@@ -294,7 +294,7 @@ describe("a source's row while its files are counted", () => {
   const NONE = { listed: 0, added: 0, changed: 0, updated: 0, unchanged: 0, withdrawn: 0, leftOut: 0, failed: 0 }
   const run = (state: string, more: Partial<KnowledgeSyncRun> = {}): KnowledgeSyncRun => ({ id: '00000000-0000-4000-8000-000000000e01', kind: 'full', state, startedAt: new Date(NOW - 60_000).toISOString(), finishedAt: null, errorCode: null, bytes: 0, counts: { ...NONE, listed: 1200 }, ...more })
   const source = (state: string, r: KnowledgeSyncRun | null, more: Partial<KnowledgeSource> = {}): ConnectedSource =>
-    ({ id: '00000000-0000-4000-8000-000000000d01', projectId: null, kind: 'sharepoint', name: 'Handbook', state, fileCount: 0, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'Contoso', deleteAfterDays: null, filterable: true, createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(), ...more, sync: { everyMinutes: 60, nextAt: null, syncedAt: null, waitUntil: null, failedRuns: 0, notCopied: 0, withdrawal: null, run: r } }) as ConnectedSource
+    ({ id: '00000000-0000-4000-8000-000000000d01', projectId: null, shared: false, sharedWith: null, kind: 'sharepoint', name: 'Handbook', state, fileCount: 0, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'Contoso', connectionAt: null, deleteAfterDays: null, filterable: true, createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(), ...more, sync: { everyMinutes: 60, nextAt: null, syncedAt: null, waitUntil: null, failedRuns: 0, notCopied: 0, withdrawal: null, run: r } }) as ConnectedSource
   const none = () => undefined
   const row = (s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {}) =>
     render(

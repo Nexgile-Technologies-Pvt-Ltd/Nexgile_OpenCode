@@ -105,7 +105,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
   if (!source.readable)
     return (
       <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-readable="false">
-        <p>{source.change ? t('specs.sourcesToCheck.hidden') : source.withdrawn || source.validity ? t(HIDDEN_KEYS[askedOf(source)]) : name}</p>
+        <p>{source.notShared ? name : source.change ? t('specs.sourcesToCheck.hidden') : source.withdrawn || source.validity ? t(HIDDEN_KEYS[askedOf(source)]) : name}</p>
         {remove}
       </li>
     )
@@ -265,7 +265,7 @@ function TicketFacts({ ticket }: { ticket: RequirementSourceTicket }) {
 
 /** What a source is called: a name, a page's address, the start of what a person said. */
 export function nameOf(source: RequirementSource, t: Translate): string {
-  if (!source.readable) return t('specs.sources.notOpen')
+  if (!source.readable) return t(source.notShared ? 'specs.knowledge.notShared.title' : 'specs.sources.notOpen')
   if (source.name) return source.kind === 'comment' ? t('specs.sources.commentBy', { name: source.name }) : source.kind === 'ticket' ? ticketName(source.name, t) : source.name
   if (source.url) return source.url
   if (source.fileState === 'not_in_project') return t('specs.sources.fileNotHere')

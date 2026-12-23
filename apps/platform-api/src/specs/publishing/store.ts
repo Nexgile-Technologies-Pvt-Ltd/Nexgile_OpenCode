@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { ProjectPublishing, PublicationProblem, PublishedSpecs, PublishTargetProblem, SpecPublication } from '@nexgile/platform-client'
 import { isOpenTo, NOBODY } from '../../knowledge/authz.ts'
+import { isShared } from '../../knowledge/shared/rule.ts'
 
 type Phase = SpecPublication['documents'][number]['kind']
 
@@ -218,7 +219,10 @@ export async function limitedSources(tx: OrgTx, specId: string): Promise<{ count
   const rows = await tx.readFilesAs('platform', () => tx.named('specs.publishing.limited')<{ id: string }>`
     select r.id from requirement_sources r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id
     where r.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null and r.removed_at is null and r.activated_at is not null
-      and (exists (select 1 from knowledge_files f where f.org_id = r.org_id and f.id = r.file_id and (f.access_state <> 'open' or not (${isOpenTo(tx, NOBODY)})))
+      and (exists (select 1 from knowledge_files f where f.org_id = r.org_id and f.id = r.file_id and (f.access_state <> 'open' or not (${isOpenTo(tx, NOBODY)})
+          -- SRC-8: of a source that is not shared with the project any more
+          or (f.project_id is null and ${isShared(tx)} and not exists (select 1 from knowledge_source_projects g where g.org_id = f.org_id and g.project_id = r.project_id
+            and g.source_id = coalesce(f.source_id, (select m.source_id from knowledge_files m where m.org_id = f.org_id and m.id = f.attached_to))))))
         or exists (select 1 from tracker_comments c where r.kind = 'ticket' and c.org_id = r.org_id and c.id = r.ref_id and c.limited))
     order by r.id`)
   return { count: rows.length, mark: createHash('sha256').update(rows.map((r) => r.id).join(',')).digest('hex') }

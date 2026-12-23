@@ -60,11 +60,10 @@ export async function sectionsOfFile(tx: OrgTx, fileId: string): Promise<SourceS
  */
 export async function sectionsOfFiles(tx: OrgTx, userId: string, projectId: string, fileIds: readonly string[]): Promise<SourceSection[]> {
   const ids = [...new Set(fileIds)]
-  const readable = await readableKnowledgeFiles(tx, userId, ids)
+  const readable = await readableKnowledgeFiles(tx, userId, ids, { inProject: projectId })
   const sections: SourceSection[] = []
   for (const id of ids) {
-    const file = readable.get(id)
-    if (!file || (file.projectId !== null && file.projectId !== projectId)) throw new DemandsRefused('not_found', { fileId: id })
+    if (!readable.has(id)) throw new DemandsRefused('not_found', { fileId: id })
     const own = await sectionsOfFile(tx, id)
     if (!own || own.length === 0) throw new DemandsRefused('no_text', { fileId: id })
     sections.push(...own)
@@ -77,16 +76,16 @@ export async function sectionsOfFiles(tx: OrgTx, userId: string, projectId: stri
 }
 
 /**
- * Reads stored sections from their files again, each file once. Refused when the person may not open the file, or when its
- * text is another one now.
+ * Reads stored sections from their files again, each file once. Refused when the person may not open the file, when it is
+ * not shared with the project any more, or when its text is another one now.
  */
-export function sectionReader(tx: OrgTx, userId: string): (section: { fileId: string | null; hash: string }) => Promise<SourceSection> {
+export function sectionReader(tx: OrgTx, userId: string, projectId: string): (section: { fileId: string | null; hash: string }) => Promise<SourceSection> {
   const files = new Map<string, Map<string, SourceSection>>()
   return async ({ fileId, hash }) => {
     if (fileId === null) throw new DemandsRefused('not_found')
     let sections = files.get(fileId)
     if (!sections) {
-      if (!(await readableKnowledgeFiles(tx, userId, [fileId])).has(fileId)) throw new DemandsRefused('not_found')
+      if (!(await readableKnowledgeFiles(tx, userId, [fileId], { countingIn: projectId })).has(fileId)) throw new DemandsRefused('not_found')
       sections = new Map((await sectionsOfFile(tx, fileId))?.map((s) => [s.hash, s]))
       files.set(fileId, sections)
     }

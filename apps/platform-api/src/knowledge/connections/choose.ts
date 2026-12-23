@@ -47,6 +47,7 @@ import { pickerOf, placeRulesOf } from '../connectors/registry.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { cutTo } from '../limits.ts'
 import { requireToldReaders, setSourceReaders } from '../readers/rules.ts'
+import { changeSharing } from '../shared/store.ts'
 import { API_SOURCE, deleteSource, getSource, listSources, nameSource, recordSource, requireApiSource } from '../sources.ts'
 import { COUNT_KEPT_MS, overLimits, RUN_COUNTED, SOURCE_PREVIEW, type FoundNumbers, type Room } from '../sync-preview.ts'
 import type { SourceFilters } from '../sync-rules.ts'
@@ -374,6 +375,7 @@ export async function startSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeCon
     return { source, started: false }
   }
   await requirePlace(tx, caller, row.projectId)
+  if (body.projects && (row.projectId !== null || row.state !== SOURCE_PREVIEW)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.projects', message: "is only for a new source of the organisation's own files" }] })
   if (body.countId && body.countId.toLowerCase() !== row.runId) throw changed()
   if (row.finished || row.runState !== RUN_COUNTED || !row.found) throw new ApiError('conflict', 'The files are not counted yet.', { details: { reason: row.finished ? 'preview_failed' : 'preview_not_ready' } })
   const { room, files, leftOut, gone } = row.found
@@ -405,6 +407,8 @@ export async function startSource(tx: OrgTx, deps: ChooseDeps, ctx: KnowledgeCon
   }
   // SRC-6: before the first file is copied; nothing said is the rule it was counted with, the strictest
   if (first && body.readers) await setSourceReaders(tx, ctx, caller, sourceId, body.readers)
+  // SRC-8: before the first file is copied too, so nobody in another project finds one for a moment
+  if (first && body.projects) await changeSharing(tx, ctx, caller, sourceId, { only: true, add: body.projects }, 'body.projects')
   return { source: await getSource(tx, sourceId, CHOOSER), started: true }
 }
 

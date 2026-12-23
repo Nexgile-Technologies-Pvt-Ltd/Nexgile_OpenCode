@@ -6,6 +6,7 @@
  *
  * SRC-5: above the files, the sources a connection copies them from (KnowledgeSources.tsx), when there is one, and
  * for Owners and Admins the way to connect one (SRC-4.2).
+ * SRC-8: and above them what the Admins of projects ask for (SourceAsks.tsx).
  * SRC-19: under the files, for Owners and Admins, the files that were removed (RemovedFiles.tsx).
  * DRD-9: under the files, whether a file with a secret is refused (RefuseSecretFilesPanel.tsx).
  * DSI-6: under that, what the organisation does with personal data that is found (PersonalDataPanel.tsx).
@@ -13,7 +14,7 @@
 import { useEffect, useState } from 'react'
 import { FileX2, KeyRound, ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { roleAllows } from '@nexgile/platform-client'
+import { roleAllows, type KnowledgeSource } from '@nexgile/platform-client'
 import { PersonalDataPanel } from '../../settings/PersonalDataPanel'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
@@ -27,6 +28,7 @@ import { KnowledgeSources } from './KnowledgeSources'
 import { RefuseSecretFilesPanel } from './RefuseSecretFilesPanel'
 import { canEraseKnowledge, REMOVED_ANCHOR } from './removal-model'
 import { RemovedFiles } from './RemovedFiles'
+import { SourceAsks } from './SourceAsks'
 import { canDecideKnowledge } from './sources-model'
 import { useCanConnectPlaces } from './use-can-connect'
 
@@ -49,13 +51,16 @@ export default function OrgKnowledgePage() {
     if (canErase && window.location.hash === `#${REMOVED_ANCHOR}`) showRemoved()
   }, [canErase])
   const [reread, setReread] = useState(0)
+  const [sources, setSources] = useState<readonly KnowledgeSource[]>([])
+  const [sharedRound, setSharedRound] = useState(0)
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('specs.knowledge.org.title')}>{t('specs.knowledge.org.intro')}</SettingsPageHeading>
       <p className="text-label-sm">
         {t('specs.standards.fromKnowledge')} <ShellLink href={standardsPath(org.slug)} className="underline underline-offset-2" data-standards-link="">{t('specs.standards.title')}</ShellLink>
       </p>
-      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} orgSlug={org.slug} client={platform} onReadersChanged={() => setReread((n) => n + 1)} />
+      {canConnect && <SourceAsks key={`${org.orgId}:asks`} orgId={org.orgId} sources={sources} round={reread} client={platform} onShared={() => setSharedRound((round) => round + 1)} />}
+      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} orgSlug={org.slug} client={platform} onReadersChanged={() => setReread((n) => n + 1)} onRead={(answer) => setSources(answer.sources)} round={sharedRound} />
       <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} canErase={canErase} onErased={() => setRemovedRound((round) => round + 1)} onShowRemoved={showRemoved} reread={reread} />
       {canErase && (
         <SettingsCard icon={FileX2} id={REMOVED_ANCHOR} title={t('specs.knowledge.removal.report.title')} subtitle={t('specs.knowledge.removal.report.intro')}>

@@ -11,7 +11,7 @@ import { FileWithdrawn, WithdrawForm } from '../FileWithdrawn'
 import { asksLater, withdrawnReasonKey } from '../withdrawn-model'
 
 const AT = '2026-12-01T10:00:00.000Z'
-const SOURCE: NonNullable<KnowledgeFile['source']> = { id: '00000000-0000-4000-8000-000000000d01', kind: 'sharepoint', name: 'Handbook', url: 'https://fabrikam.sharepoint.com/a', state: 'withdrawn', externalId: 'x', version: '1', modifiedAt: null, modifiedBy: null, connectionName: null, disconnected: false } as never
+const SOURCE: NonNullable<KnowledgeFile['source']> = { id: '00000000-0000-4000-8000-000000000d01', kind: 'sharepoint', name: 'Handbook', url: 'https://fabrikam.sharepoint.com/a', state: 'withdrawn', externalId: 'x', version: '1', modifiedAt: null, modifiedBy: null, connectionName: null, connectionAt: null, disconnected: false } as never
 const gone = (over: Partial<NonNullable<KnowledgeFile['withdrawn']>> = {}): NonNullable<KnowledgeFile['withdrawn']> => ({ at: AT, reason: 'deleted', note: null, byName: null, ...over })
 const set = async () => null
 const row = (file: Partial<KnowledgeFile>, maySet = true, busy = false) => render(createElement(FileWithdrawn, { file: { name: 'Refunds.md', withdrawn: null, source: null, ...file }, busy, ...(maySet ? { onSet: set } : {}) }))
