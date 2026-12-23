@@ -1346,6 +1346,13 @@ The base tables:
 - `0319_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
   tenant convention: the rule of a feature document (`feature_rules`) that a test case checks. `proposed` waits for a person,
   `accepted` counts, `declined` is kept so that the agent does not propose it again. The people are set to null. Expand only.
+- `0320_knowledge_shared_sources.sql` (SRC-8, [../specs/share-a-source.md](../specs/share-a-source.md)) adds `knowledge_sources.shared`, and two
+  tables on the tenant template: `knowledge_source_projects` (the projects a source of the organisation is shared with) and
+  `knowledge_source_asks` (what the Admin of a project asks for, one a project). The restrictive policy `shared_with` on
+  `knowledge_files` takes away the files of a shared source from who has no role on one of its projects; `shared_sources_beside(project)`
+  is the rule, and with a project it names the sources that are not shared with this one too. `attached_in_sources()` finds what is
+  attached to the emails of a source. The functions of the search and of near-copies are made again with both. A database without a
+  shared source pays one look at an index a statement. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -91,6 +91,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'knowledge_pages.corrected_by',
     'knowledge_picture_descriptions.decided_by',
     'knowledge_removals.asked_by',
+    'knowledge_source_asks.asked_by',
+    'knowledge_source_projects.shared_by',
     'knowledge_sources.created_by',
     'knowledge_sync_runs.asked_by',
     'knowledge_sync_runs.confirmed_by',

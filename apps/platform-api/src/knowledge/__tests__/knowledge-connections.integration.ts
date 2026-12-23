@@ -213,13 +213,13 @@ describe('who may', () => {
     for (const [method, path, body] of routes.slice(0, 1).concat(routes.slice(2))) expect((await call(P.admin, method, base() + path, body)).status).toBe(method === 'DELETE' ? 204 : 200)
   })
 
-  test("an Editor of a project sees the connection's name at its source, and nothing else of it", async () => {
+  test("an Editor of a project sees the connection's name and tenant at its source (SRC-8), and nothing else of it", async () => {
     const mine = await connection(sharepoint({ name: 'Company handbook' }))
     await sourceOf(mine.id)
     const list = await call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge-sources`)
     expect(list.body.sources).toHaveLength(1)
-    expect(list.body.sources[0]).toMatchObject({ kind: 'sharepoint', connectionName: 'Company handbook' })
-    for (const hidden of [TENANT, clientId, SITE, mine.id]) expect(list.text).not.toContain(hidden)
+    expect(list.body.sources[0]).toMatchObject({ kind: 'sharepoint', connectionName: 'Company handbook', connectionAt: TENANT })
+    for (const hidden of [clientId, SITE, mine.id]) expect(list.text).not.toContain(hidden)
     expect((await call(P.editor, 'GET', `${base()}/${mine.id}`)).status).toBe(403)
   })
 

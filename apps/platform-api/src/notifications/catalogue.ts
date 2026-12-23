@@ -114,6 +114,8 @@ export const KnowledgeSourcePayload = z.strictObject({
   projectId: Id.nullable(),
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
 })
+/** SRC-8: a project whose Admin asks the organisation's Owners and Admins for a source, and who that is. Never what they asked for. */
+export const KnowledgeSourceAskedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), actorName: z.string().max(200).nullable() })
 /** TRC-2: a project, and how many of its requirements quote a file that changed, or that was withdrawn (TRC-3), or that ends soon or ended (TRC-4: `period`). Never the file's name or its words. */
 export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1), withdrawn: z.literal(true).optional(), period: z.enum(SOURCE_VALIDITY_STEPS).optional() })
 /** RPL-1: a parity plan of a project, and which of its lists has what waits, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&show=waiting`. */
@@ -705,6 +707,15 @@ export const NOTIFICATION_TYPES = {
     payload: KnowledgeSourcePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'knowledge.decide', of: (p: { sourceId: string }, orgId: string) => ({ type: 'knowledge_source', id: p.sourceId, orgId }) },
+  },
+  // SRC-8: the Admin of a project asks for documents of the organisation: to the organisation's Owners and Admins, who share a
+  // source with the project or put the ask aside. Once a day for a project.
+  'specs.knowledge_source.asked': {
+    category: 'specs',
+    owner: 'SRC-8',
+    payload: KnowledgeSourceAskedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // TRC-2, TRC-3: a file that requirements quote has other words now, or was withdrawn: to the author of each spec and the people who may approve
   // the document, once a day for a file. To people who may still see the project.

@@ -11,16 +11,19 @@
  * **Connect a place** opens `ChoosePlaceDialog`, and a source that was only counted is a row of its own until it starts.
  *
  * SRC-6: the same people say in `ReadersDialog` who can read the files of a source.
+ * SRC-8: and in `SharingDialog` for whom a source of the organisation is. What the answer says of sources that others share
+ * with a project goes to the page (`onRead`), which shows them on their own.
  *
  * Each source is a `KnowledgeSourceRow`; the server decides every request, and its refusal is worded with `sourceProblem`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderSync, Plus } from 'lucide-react'
-import type { KnowledgeSource, KnowledgeTrustLevel, PlatformClient } from '@nexgile/platform-client'
+import type { KnowledgeSource, KnowledgeSourceList, KnowledgeTrustLevel, PlatformClient } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { ChoosePlaceDialog } from './ChoosePlaceDialog'
@@ -31,6 +34,7 @@ import { ReadersDialog } from './ReadersDialog'
 import { deleteAfterKey } from './removal-model'
 import { RemoveSourceDialog } from './RemoveSourceDialog'
 import { ScriptSources } from './ScriptSources'
+import { SharingDialog } from './SharingDialog'
 import { connectedSources, everyWords, isPreview, newsOf, NOT_COPIED_PAGE, openRun, phaseOf, phaseWords, SOURCES_ANCHOR, SOURCES_REFRESH_MS, SOURCES_WORKING_MS, sourceProblem, waitingUntil, type ConnectedSource } from './sources-model'
 import { LEVELS } from './trust-model'
 
@@ -51,6 +55,10 @@ export interface KnowledgeSourcesProps {
   only?(source: KnowledgeSource): boolean
   /** SRC-6: other people read the files of a source now, or they count more or less (SRC-16): a list of files next to this one is not what it was. */
   onReadersChanged?(): void
+  /** SRC-8: each answer of the server, with what is shared with the project and what it asks for. */
+  onRead?(answer: KnowledgeSourceList): void
+  /** Another number: a source was shared elsewhere on the page, so they are read again. */
+  round?: number
 }
 
 /** What is open or on its way in one source's row. */
@@ -61,13 +69,16 @@ interface RowState {
   notCopied?: NotCopiedState | null
 }
 
-type OpenDialog = { kind: 'choose'; review?: string; change?: ConnectedSource } | { kind: 'remove' | 'readers'; source: ConnectedSource }
+type OpenDialog = { kind: 'choose'; review?: string; change?: ConnectedSource } | { kind: 'remove' | 'readers' | 'sharing'; source: ConnectedSource }
 
-export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, canApprove = false, orgSlug = '', client, only, onReadersChanged }: KnowledgeSourcesProps) {
+export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, canApprove = false, orgSlug = '', client, only, onReadersChanged, onRead, round = 0 }: KnowledgeSourcesProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { orgId, projectId } = scope
   const canDelete = useFlag('specs.knowledge_removals', orgId)
+  const sharing = useFlag('specs.knowledge_shared_sources', orgId)
+  // Nobody else is in a personal space, so there is nobody to share with
+  const alone = useOptionalCurrentOrg()?.personal === true
   const [sources, setSources] = useState<ConnectedSource[] | null>(null)
   const [scripts, setScripts] = useState<readonly KnowledgeSource[]>([])
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
@@ -81,6 +92,8 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
   const cameHere = useRef(typeof window !== 'undefined' && window.location.hash === `#${SOURCES_ANCHOR}`)
   const filter = useRef(only)
   filter.current = only
+  const told = useRef(onRead)
+  told.current = onRead
   /** Answers that were asked for before a change of a source, or by a page that is gone, are not shown. */
   const turn = useRef(0)
 
@@ -108,6 +121,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
       const answer = projectId === null ? await client.call('specs.knowledge.org.sources.list', { params: { orgId } }) : await client.call('specs.knowledge.project.sources.list', { params: { orgId, projectId } })
       if (mine !== turn.current) return
       setLoadProblem(null)
+      told.current?.(answer)
       const mineOnly = answer.sources.filter((s) => filter.current?.(s) ?? true)
       show(connectedSources(mineOnly))
       setScripts(mineOnly.filter((s) => s.sync === null && s.trust !== undefined))
@@ -121,7 +135,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
     return () => {
       turn.current += 1
     }
-  }, [refresh])
+  }, [refresh, round])
 
   const working = (sources ?? []).some((s) => openRun(s) && !waitingUntil(s, now))
   usePeriodicRefresh(() => void refresh(), working ? SOURCES_WORKING_MS : SOURCES_REFRESH_MS)
@@ -338,6 +352,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
                 canDecide={canDecide}
                 canConnect={canConnect}
                 canDelete={canDelete}
+                canShare={sharing && !alone}
                 busy={row.busy ?? false}
                 problem={row.problem ?? null}
                 confirming={row.confirming ?? false}
@@ -359,6 +374,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
                 onChange={() => setDialog({ kind: 'choose', change: source })}
                 onReview={() => setDialog({ kind: 'choose', review: source.id })}
                 onReaders={() => setDialog({ kind: 'readers', source })}
+                onSharing={() => setDialog({ kind: 'sharing', source })}
               />
             )
           })}
@@ -400,6 +416,23 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
             seen.current = seen.current.map((s) => (s.id === after.id ? (after as ConnectedSource) : s))
             setSources((all) => (all ?? []).map((s) => (s.id === after.id ? (after as ConnectedSource) : s)))
             setAnnouncement(t('specs.knowledge.readers.dialog.saved', { source: after.name }))
+            onReadersChanged?.()
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'sharing' && (
+        <SharingDialog
+          source={dialog.source}
+          orgId={orgId}
+          client={client}
+          onSaved={(after) => {
+            setDialog(null)
+            if (!after) return
+            turn.current += 1
+            seen.current = seen.current.map((s) => (s.id === after.id ? (after as ConnectedSource) : s))
+            setSources((all) => (all ?? []).map((s) => (s.id === after.id ? (after as ConnectedSource) : s)))
+            setAnnouncement(t('specs.knowledge.sharing.dialog.saved', { source: after.name }))
             onReadersChanged?.()
           }}
           onClose={() => setDialog(null)}

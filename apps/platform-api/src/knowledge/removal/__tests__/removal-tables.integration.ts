@@ -99,6 +99,7 @@ const HOLDS_NONE: Record<string, string> = {
   'configuration tables that people import, a source of their own that is no knowledge file': `config_tables config_table_versions config_table_rows requirement_source_config_rows`,
   'where test cases of another tool came from, out of a file that a person sends to the project': `test_case_origins test_case_import_tools`,
   'what was measured of a system that runs, from a file of numbers that a person sends to the project': `measurement_imports measurement_series requirement_source_measurements`,
+  'a question for documents that are not here yet, which goes with its answer': `knowledge_source_asks`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
 const NONE = Object.values(HOLDS_NONE).flatMap((tables) => tables.split(/\s+/).filter(Boolean))

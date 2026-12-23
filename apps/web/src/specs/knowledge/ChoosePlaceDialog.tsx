@@ -15,6 +15,8 @@
  *   **Choose something else** gives it up.
  * - With the numbers the person says who can read the copies (SRC-6, #908): the same people as at the source, unless they
  *   choose something else. Notion does not say who that is, which stands here before anything is counted: they always choose.
+ * - A source of the organisation's own files is for everyone in the organisation or for the projects that are ticked
+ *   (SRC-8, #911), before its first file is here.
  * - The server looks the choice up once more and decides every request; its refusals are worded in `choose-model.ts`.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -25,8 +27,10 @@ import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { Choice } from '../../settings/components/form-fields'
+import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { projectsStore } from '../hooks/useSpecsProject'
 import { becomesKey, browserWords, byName, canLeaveOut, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, isBrowsed, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
 import { countSentence } from './counted-model'
 import { CountedFiles } from './CountedFiles'
@@ -35,7 +39,9 @@ import { FiltersFields } from './FiltersFields'
 import type { KnowledgeScope } from './model'
 import { PlacePicker } from './PlacePicker'
 import { NEW_READERS, readersBody, readersFault, systemOf, tellsReaders, withoutSourceRule, type ReadersDraft } from './readers-model'
+import { ProjectsChoice } from './ProjectsChoice'
 import { ReadersChoice } from './ReadersChoice'
+import { FOR_EVERYONE, type SharingDraft } from './sharing-model'
 import { SiteBrowser } from './SiteBrowser'
 import { whenWords } from './sources-model'
 import { usePlaces } from './use-places'
@@ -104,6 +110,8 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   const [name, setName] = useState<string | null>(null)
   const [chosenReaders, setReaders] = useState<ReadersDraft>(NEW_READERS)
   const [readersAsked, setReadersAsked] = useState(false)
+  /** SRC-8: for whom a new source of the organisation's own files is. */
+  const [sharing, setSharing] = useState<SharingDraft>(FOR_EVERYONE)
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState<'count' | 'start' | 'back' | null>(null)
   const [problem, setProblem] = useState<ChooseProblem | null>(null)
@@ -265,6 +273,9 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   const leftOutWords = (field: 'types' | 'since'): string | null => (asked && leftOutFaults[field] ? t(leftOutFaults[field].key, leftOutFaults[field].values) : null)
   const shownPreview = state === null ? null : preview
   const alone = useOptionalCurrentOrg()?.personal === true
+  // Nobody else is in a personal space, so there is nobody to share with
+  const asksForWhom = useFlag('specs.knowledge_shared_sources', orgId) && projectId === null && !alone
+  const some = asksForWhom && sharing.only
   const readers = shownPreview === null || tellsReaders(shownPreview.kind) ? chosenReaders : withoutSourceRule(chosenReaders, alone)
   const becomes = place ? becomesKey(place.kind) : null
   const nameBlank = shownPreview?.state === 'counted' && shownPreview.first && name !== null && name.trim() === ''
@@ -297,6 +308,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     } catch (error) {
       const found = chooseProblem(error)
       setProblem(found)
+      if (found.key === 'specs.knowledge.sharing.errors.projectGone') void projectsStore(orgId, client).refresh()
       if (found.about) errors.show(true)
       if (found.stale && counting) {
         const now = await readPreview(counting).catch(() => null)
@@ -352,7 +364,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   const start = (counted: KnowledgeSourcePreview) =>
     run('start', async () => {
       const wantedName = name?.trim()
-      const answer = await client.call('specs.knowledgeConnections.start', { params: { orgId, sourceId: counted.sourceId }, body: { countId: counted.countId, ...(counted.first ? { readers: readersBody(readers) } : {}), ...(counted.first && wantedName !== undefined && wantedName !== counted.name ? { name: wantedName } : {}) } })
+      const answer = await client.call('specs.knowledgeConnections.start', { params: { orgId, sourceId: counted.sourceId }, body: { countId: counted.countId, ...(counted.first ? { readers: readersBody(readers), ...(some ? { projects: [...sharing.projects] } : {}) } : {}), ...(counted.first && wantedName !== undefined && wantedName !== counted.name ? { name: wantedName } : {}) } })
       onStarted(answer.source, counted.first)
     })
   /** The count is given up: another place is chosen then, or a source that is copied already stays as it is. */
@@ -697,7 +709,8 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                     data-choose-name=""
                   />
                 )}
-                {canStart && shownPreview.first && <ReadersChoice draft={readers} orgId={orgId} projectId={projectId} system={system} client={client} busy={busy !== null} asked={readersAsked} notTold={!tellsReaders(shownPreview.kind)} onChange={setReaders} />}
+                {canStart && shownPreview.first && asksForWhom && <ProjectsChoice draft={sharing} orgId={orgId} client={client} busy={busy !== null} onChange={setSharing} />}
+                {canStart && shownPreview.first && <ReadersChoice draft={readers} orgId={orgId} projectId={projectId} shared={some} system={system} client={client} busy={busy !== null} asked={readersAsked} notTold={!tellsReaders(shownPreview.kind)} onChange={setReaders} />}
                 <p className="text-label-sm text-foreground/70">{t(keeps ? 'specs.knowledge.choose.expiresChange' : 'specs.knowledge.choose.expires', { when: whenWords(shownPreview.expiresAt, Date.now(), locale) })}</p>
               </>
             )}

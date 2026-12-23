@@ -123,7 +123,7 @@ export const readDemandSectionTool = defineSpecsTool('read_demand_section', asyn
     const progress = await demandProgress(tx, list)
     const about = { id: list.id, name: list.name, kind: list.kind, edition: list.edition }
     if (!row) return { result: { list: about, section: null, progress }, text: allRead(list.id, progress) }
-    const source = await sectionReader(tx, ctx.principal.userId)(row).catch(refused)
+    const source = await sectionReader(tx, ctx.principal.userId, place.projectId)(row).catch(refused)
     const { section, text } = sectionAnswer({ listId: list.id, id: row.id, position: row.position, found: row.found }, source, await missedOf(tx, row.id, source), progress)
     return { result: { list: about, section, progress }, text }
   })
@@ -232,7 +232,7 @@ export const proposeDemandsTool = defineSpecsTool('propose_demands', async (deps
     if (!list) throw new McpToolFailure('not_found', `The list ${input.list} was not found in this chat's project.`)
     if (list.isUsed) throw new McpToolFailure('forbidden', ORGANISATIONS)
     const row = (await oneSection(tx, list, input.section))!
-    const source = await sectionReader(tx, ctx.principal.userId)(row).catch(refused)
+    const source = await sectionReader(tx, ctx.principal.userId, place.projectId)(row).catch(refused)
     const named = namedDemands(input.demands, source)
     const known = named.filter((d) => d !== null)
     // a place that is not there is refused beside the others: the section stays unread then

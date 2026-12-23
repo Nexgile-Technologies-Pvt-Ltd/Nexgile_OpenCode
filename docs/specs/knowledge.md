@@ -183,7 +183,8 @@ copies, with their number. **Keep the copies**: they
 stay readable, are marked **No longer connected** and do not change any more. **Delete** takes them away with all their
 versions within a few minutes.
 
-A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
+A project's Editors and Viewers see on each file which connection it came through, by its name and address, and cannot see or change
+connections. An organisation can have 20 connections, also several to systems of the same kind.
 
 #### When a person leaves, and when the sign-in ends
 
@@ -308,6 +309,10 @@ are described below ([SharePoint](#choose-what-is-copied-from-sharepoint), [Goog
    is deleted.
 4. Give the source a name, which stands next to each file, and press **Start copying**. From then on it is a connected source
    like every other one.
+
+On the organisation's page you also say **for whom the source is**: everyone in the organisation, or only people of the projects you
+choose. So six projects share one library that is stored once ([One source for several projects](share-a-source.md)). There an
+Admin of a project also asks for documents they need.
 
 A source that is over a limit cannot be started: it has at most 50,000 files and 20 GB ([limits.md](../cloud/limits.md)), and
 the storage of the organisation must have room for it. Choose one page or a label instead, in SharePoint and Google Drive a smaller

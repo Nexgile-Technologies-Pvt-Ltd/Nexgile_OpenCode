@@ -127,7 +127,7 @@ async function agentReads(at: At, version: 1 | 2 = 1, who = P.editor): Promise<v
     const list = await requireList(tx, at.projectId, at.listId, true)
     const actor = { userId: who.userId, source: 'agent' as const }
     for (const row of await sectionRows(tx, list.id, list.edition, { unread: true, limit: 100 })) {
-      const source = await sectionReader(tx, who.userId)(row)
+      const source = await sectionReader(tx, who.userId, at.projectId)(row)
       const own = contractClauses(version).filter((d) => source.text.includes(d.text))
       const results = await addFound(tx, sctx, actor, list, row, source, own.map((d) => ({ number: d.number, quote: d.text, kind: 'must', clause: { deliverable: d.deliverable, acceptance: d.acceptance, hasPenalty: d.deliverable ? d.penalty : null, dueOn: d.due } })), 'agent')
       expect(results.filter((r) => r.result !== 'added')).toEqual([])
@@ -212,7 +212,7 @@ describe('what a contract says', () => {
     await as(P.editor, async (tx) => {
       const list = await requireList(tx, projectId, at.listId, true)
       const [, row] = await sectionRows(tx, list.id, list.edition)
-      const source = await sectionReader(tx, P.editor.userId)(row!)
+      const source = await sectionReader(tx, P.editor.userId, projectId)(row!)
       const [first, second] = contractClauses().filter((d) => d.deliverable !== null)
       const named = (d: NonNullable<typeof first>, due: string | null) => ({ number: d.number, quote: d.text, kind: 'must' as const, clause: { deliverable: d.deliverable, acceptance: null, hasPenalty: null, dueOn: due } })
       const results = await addFound(tx, sctx, { userId: P.editor.userId, source: 'agent' }, list, row!, source, [named(first!, first!.due), named(second!, '2031-01-01')], 'agent')

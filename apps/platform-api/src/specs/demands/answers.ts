@@ -156,7 +156,7 @@ export async function createDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   const id = Bun.randomUUIDv7()
   const [section] = body.sectionId === null ? [] : await sectionRows(tx, listId, list.edition, { ids: [body.sectionId] })
   if (body.sectionId !== null && !section) throw new ApiError('not_found')
-  const source = section ? await sectionReader(tx, actor.userId)(section) : null
+  const source = section ? await sectionReader(tx, actor.userId, projectId)(section) : null
   const found = source ? demandFinder(source).find(body.text, body.number) : null
   if (typeof found === 'string') throw new DemandsRefused(found === 'number_not_found' ? 'number_not_found' : 'quote_not_found')
   const number = found ? found.number : body.number

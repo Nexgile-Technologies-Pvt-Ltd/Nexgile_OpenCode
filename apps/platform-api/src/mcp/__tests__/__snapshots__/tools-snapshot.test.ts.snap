@@ -2665,6 +2665,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maxLength": 20000,
                 "type": "string",
               },
+              "sourceConnection": {
+                "maxLength": 1200,
+                "type": "string",
+              },
               "sourceName": {
                 "maxLength": 100,
                 "type": "string",
@@ -3077,6 +3081,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "name",
           ],
           "type": "object",
+        },
+        "sourceConnection": {
+          "maxLength": 1200,
+          "type": "string",
         },
         "sourceName": {
           "maxLength": 100,

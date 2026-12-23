@@ -596,7 +596,13 @@ export type KnowledgeSourcePreviewResult = z.infer<typeof KnowledgeSourcePreview
  * may read what is copied, of a new source; `source` when it is not said. Of `KNOWLEDGE_KINDS_WITHOUT_READERS` it has to be said, and
  * `source` is refused: 409 `conflict` with `reason: 'readers_not_told'`.
  */
-export const KnowledgeSourceStartBody = z.strictObject({ name: KnowledgeSourceName.optional(), countId: Id.optional(), readers: KnowledgeReadersBody.optional() })
+export const KnowledgeSourceStartBody = z.strictObject({
+  name: KnowledgeSourceName.optional(),
+  countId: Id.optional(),
+  readers: KnowledgeReadersBody.optional(),
+  /** SRC-8: a new source of the organisation's own files is shared with these projects alone, before its first file is here; not said: it is for everyone in the organisation. */
+  projects: z.array(Id).max(200).optional(),
+})
 export type KnowledgeSourceStartBody = z.infer<typeof KnowledgeSourceStartBody>
 
 /** SRC-6: the rule of a source with the people an Admin chose (none for another rule, and none who left the organisation). */

@@ -53,6 +53,9 @@ class FakeSources {
     lastFullRunAt: minutes(-60),
     createdBy: null,
     connectionName: null,
+    connectionAt: null,
+    shared: false,
+    sharedWith: null,
     deleteAfterDays: null as number | null,
     filterable: true,
     // SRC-6: everyone who opens the place reads the files (./specs-knowledge-readers.e2e.ts has the other answers)
@@ -85,7 +88,7 @@ class FakeSources {
     const url = new URL(request.url())
     const what = url.pathname.split('/knowledge-sources')[1]!.split('/')[2] ?? ''
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-    if (request.method() === 'GET' && what === '') return json({ sources: [this.source] })
+    if (request.method() === 'GET' && what === '') return json({ sources: [this.source], shared: [], ask: null })
     if (request.method() === 'GET') {
       if (this.listFails-- > 0) return json({ error: { code: 'internal', message: 'x', requestId: 'req_e2e' } }, 500)
       const from = Number(url.searchParams.get('cursor') ?? 0)

@@ -113,6 +113,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.knowledge_source.failing':
     case 'specs.knowledge_source.withdrawal':
       return { sourceId: crypto.randomUUID(), sourceName: 'Policies library', projectId: crypto.randomUUID(), projectKey: 'NEX' }
+    case 'specs.knowledge_source.asked':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', actorName: 'A development owner' }
     case 'specs.source.changed':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 3 }
     case 'specs.parity.asked':

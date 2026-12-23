@@ -60,6 +60,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/readers/store.ts': 'stores the lists of readers and which files have them',
   'knowledge/removal/remove.ts': 'a deletion for legal reasons takes every copy of the original that who deletes it reads; the question before counts them',
   'knowledge/removal/report.ts': 'that a file with the same words is there, without its name for who may not read it',
+  'knowledge/shared/rule.ts': 'whether a file that something here rests on is not shared with the project any more (SRC-8), by id: the place says that it is not, and nothing of the file',
   'knowledge/sources.ts': 'the size of a source for its Admins, a free name for a new file, and letting a source go',
   'knowledge/sync-withdrawal.ts': 'answers whether deleted originals are deleted here too; the question has a number',
   'knowledge/version-texts.ts': 'keeps the text of a version before it is replaced, for the job of the changes',

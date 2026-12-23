@@ -112,7 +112,7 @@ describe('what an Admin chooses', () => {
 
 function source(readers: KnowledgeSource['readers'], overrides: Partial<ConnectedSource> = {}): ConnectedSource {
   return {
-    id: id(1), projectId: id(8), kind: 'sharepoint', name: 'Team site', state: 'active', fileCount: 3, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'SharePoint', deleteAfterDays: null, filterable: true, readers,
+    id: id(1), projectId: id(8), shared: false, sharedWith: null, kind: 'sharepoint', name: 'Team site', state: 'active', fileCount: 3, withdrawnCount: 0, lastFullRunAt: null, createdBy: null, connectionName: 'SharePoint', connectionAt: null, deleteAfterDays: null, filterable: true, readers,
     createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(),
     sync: { everyMinutes: 60, nextAt: null, syncedAt: new Date(NOW).toISOString(), waitUntil: null, failedRuns: 0, notCopied: null, withdrawal: null, run: { id: id(2), kind: 'full', state: 'done', startedAt: new Date(NOW).toISOString(), finishedAt: new Date(NOW).toISOString(), errorCode: null, counts: null, bytes: null } },
     ...overrides,
@@ -136,7 +136,7 @@ describe('the row of a source', () => {
     expect(textOf(row(source({ rule: 'people', people: 500, you: 'known', all: null })))).toContain('Read by 500 people who were chosen.')
     expect(textOf(row(source({ rule: 'everyone', people: null, you: 'known', all: null })))).toContain('Read by everyone who can open this project.')
     expect(textOf(row(source({ rule: 'everyone', people: null, you: 'known', all: null }, { projectId: null })))).toContain('Read by everyone in the organisation.')
-    expect(rowReaders({ readers: null, projectId: null })).toBeNull()
+    expect(rowReaders({ readers: null, projectId: null, shared: false })).toBeNull()
   })
 
   test('tells a person who can read none of them why, each reason in its own words', () => {
@@ -194,15 +194,15 @@ describe('a file', () => {
       const w = fileReaders(readers, projectId)
       return en(w.key, { system: 'SharePoint', count: w.count, number: String(w.count) })
     }
-    expect(words({ rule: 'source', people: 5 })).toBe('5 people here, as in SharePoint.')
-    expect(words({ rule: 'source', people: 1 })).toBe('1 person here, as in SharePoint.')
-    expect(words({ rule: 'people', people: 2 })).toBe('2 people who were chosen for this source.')
-    expect(words({ rule: 'everyone', people: null })).toBe('Everyone who can open this project.')
-    expect(words({ rule: 'everyone', people: null }, null)).toBe('Everyone in the organisation.')
+    expect(words({ rule: 'source', people: 5, shared: false })).toBe('5 people here, as in SharePoint.')
+    expect(words({ rule: 'source', people: 1, shared: false })).toBe('1 person here, as in SharePoint.')
+    expect(words({ rule: 'people', people: 2, shared: false })).toBe('2 people who were chosen for this source.')
+    expect(words({ rule: 'everyone', people: null, shared: false })).toBe('Everyone who can open this project.')
+    expect(words({ rule: 'everyone', people: null, shared: false }, null)).toBe('Everyone in the organisation.')
   })
 
   test('that a person or a script added has nothing to say', () => {
-    const line = (kind: string | null) => render(<FileReadersLine file={{ id: id(3), name: SCRIPT, projectId: null, source: kind === null ? null : { id: id(1), name: 'x', kind, externalId: 'e', url: null, state: 'current', deletesAt: null, connectionName: null, disconnected: false, version: null, modifiedAt: null, modifiedBy: null } }} load={async () => null} />)
+    const line = (kind: string | null) => render(<FileReadersLine file={{ id: id(3), name: SCRIPT, projectId: null, source: kind === null ? null : { id: id(1), name: 'x', kind, externalId: 'e', url: null, state: 'current', deletesAt: null, connectionName: null, connectionAt: null, disconnected: false, version: null, modifiedAt: null, modifiedBy: null } }} load={async () => null} />)
     expect(line(null)).toBe('')
     expect(line('api')).toBe('')
     expect(line('sharepoint')).toContain('aria-expanded="false"')
