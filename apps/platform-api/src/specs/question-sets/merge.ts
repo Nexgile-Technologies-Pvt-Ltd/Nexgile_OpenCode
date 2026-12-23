@@ -202,6 +202,6 @@ export function mergedJson(m: Merged): MergedQuestion {
 }
 
 /** The requirements documents of the project that a requirement can be suggested in. */
-export const requirementDocuments = (tx: OrgTx, projectId: string) => tx.named('specs.question_answers.documents')<{ id: string; title: string }>`
-  select d.id, case when s.title is null or s.title = d.title then d.title else left(s.title || ': ' || d.title, 4000) end as title from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+export const requirementDocuments = (tx: OrgTx, projectId: string) => tx.named('specs.question_answers.documents')<{ id: string; title: string; specSlug: string | null }>`
+  select d.id, case when s.title is null or s.title = d.title then d.title else left(s.title || ': ' || d.title, 4000) end as title, s.slug as "specSlug" from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
   where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'requirements' and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) order by s.updated_at desc nulls last, d.title, d.id limit 1000`

@@ -63,6 +63,8 @@ export const QUESTION_SET_LIMITS = {
   people: 30,
   /** Sets sent in one step. */
   sendAtOnce: 30,
+  /** Sets an agent proposes in one call. */
+  proposedAtOnce: 10,
   /** Sets of a project, and those of them that an agent proposed and nobody sent. */
   perProject: 500,
   proposed: 50,
@@ -94,7 +96,8 @@ const line = (max: number) =>
     .trim()
     .min(1)
     .max(max)
-    .regex(/^[^\p{Cc}\u2028\u2029]*$/u, { message: 'must be one line without control characters' })
+    // a refinement and not a pattern: an agent's tool takes these too, and not every client reads \p in a pattern
+    .refine((t) => !/[\p{Cc}\u2028\u2029]/u.test(t), { message: 'must be one line without control characters' })
     .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const words = (max: number) => z.string().trim().min(1).max(max).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const Day = z.iso.date()
@@ -123,16 +126,25 @@ export const QuestionInput = z
     /** The requirement that the answer makes, with `{answer}` in its place. */
     becomes: line(L.becomesChars)
       .refine((t) => t.includes(ANSWER_PLACE), { message: `must have ${ANSWER_PLACE} where the answer goes` })
-      .optional(),
+      .optional()
+      .describe(`The requirement an answer makes, with ${ANSWER_PLACE} in its place`),
     /** The requirements document the answer belongs into. */
-    documentId: Id.optional(),
+    documentId: Id.optional().describe('The requirements it belongs into'),
     /** The number of the open point it comes from. */
-    openPoint: z.number().int().min(1).max(1_000_000).optional(),
+    openPoint: z.number().int().min(1).max(1_000_000).optional().describe('12 for OP-12'),
   })
   .refine((q) => (q.options !== undefined) === (q.kind === 'choice' || q.kind === 'choices'), { message: 'belongs to a question with a choice', path: ['options'] })
   .refine((q) => q.unit === undefined || q.kind === 'number', { message: 'belongs to a question for a number', path: ['unit'] })
 export type QuestionInput = z.infer<typeof QuestionInput>
 const questionKey = (q: QuestionInput) => JSON.stringify([q.kind, alike(q.text), (q.options ?? []).map(alike), alike(q.unit ?? '')])
+
+/** A set as an agent proposes it: for a role in words, never for a person. */
+export const ProposedQuestionSet = z.strictObject({
+  title: line(L.titleChars),
+  role: line(L.roleChars).describe('Who can know: Dispatch, Works council'),
+  intro: words(L.introChars).optional().describe('What they need to know first; strangers may read it'),
+  questions: z.array(QuestionInput).min(1).max(L.agentQuestions).refine((q) => new Set(q.map(questionKey)).size === q.length, { message: 'must not ask a question twice' }),
+})
 
 /** Who is asked: a member of the organisation, or somebody outside it by their address. */
 export const AskedInput = z.union([z.strictObject({ userId: Id }), z.strictObject({ email: z.email().max(320) })])
@@ -184,6 +196,9 @@ export type SentQuestionSets = z.infer<typeof SentQuestionSets>
 export const QUESTION_SET_GAPS = ['no_questions', 'no_people', 'person_left', 'no_date', 'date_over'] as const
 export type QuestionSetGap = (typeof QUESTION_SET_GAPS)[number]
 
+const DocumentName = z.strictObject({ id: Id, title: z.string().max(4_000) })
+/** A requirements document of the project, and the spec it is in. */
+const RequirementsDocument = DocumentName.extend({ specSlug: z.string().max(200).nullable() })
 const Question = z.strictObject({
   id: Id,
   kind: z.enum(QUESTION_KINDS),
@@ -192,7 +207,7 @@ const Question = z.strictObject({
   options: z.array(z.string().max(L.optionChars)).max(L.optionsMax),
   unit: z.string().max(L.unitChars).nullable(),
   becomes: z.string().max(L.becomesChars).nullable(),
-  document: z.strictObject({ id: Id, title: z.string().max(4_000) }).nullable(),
+  document: DocumentName.nullable(),
   openPoint: z.number().int().nullable(),
 })
 
@@ -258,6 +273,8 @@ export const QuestionSetList = z.strictObject({
   outside: z.enum(['yes', 'not_you', 'off']),
   /** Questions whose answers a person still has to look at. */
   toSettle: Count,
+  /** The requirements documents a question can be about. */
+  documents: z.array(RequirementsDocument).max(1_000),
 })
 export type QuestionSetList = z.infer<typeof QuestionSetList>
 
@@ -368,7 +385,7 @@ export const MergedQuestion = z.strictObject({
   options: z.array(z.string().max(L.optionChars)).max(L.optionsMax),
   unit: z.string().max(L.unitChars).nullable(),
   becomes: z.string().max(L.becomesChars).nullable(),
-  document: z.strictObject({ id: Id, title: z.string().max(4_000) }).nullable(),
+  document: DocumentName.nullable(),
   openPoint: z.number().int().nullable(),
   sets: z.array(z.strictObject({ id: Id, title: z.string().max(L.titleChars), open: z.boolean() })),
   answers: z.array(PersonsAnswer),
@@ -398,7 +415,7 @@ export const MergedQuestions = z.strictObject({
   /** There are more questions than are listed. */
   more: z.boolean(),
   /** The requirements documents a requirement can be suggested in. */
-  documents: z.array(z.strictObject({ id: Id, title: z.string().max(4_000) })).max(1_000),
+  documents: z.array(RequirementsDocument).max(1_000),
 })
 export type MergedQuestions = z.infer<typeof MergedQuestions>
 export const MergedQuestionsQuery = z.strictObject({ setId: Id.optional() })

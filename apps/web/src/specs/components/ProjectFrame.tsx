@@ -1,20 +1,20 @@
 /**
  * The frame of a project's pages (SPC-16): a way back to the Specs home (and to the project, on a spec), the project's
  * name (or the spec's title), key and the person's role as the page heading (focused when the page shows), and the
- * project's tabs (the projects of a programme, Specs, Work items, Tests, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, Security findings, Open points, Topics, Sources to check, Demands, Releases, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
+ * project's tabs (the projects of a programme, Specs, Work items, Tests, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, Security findings, Open points, Questions for people, Topics, Sources to check, Demands, Releases, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
  *
  * AGT-1: the header's **Agent** button opens the agent drawer (`agent/chat/AgentDrawer.tsx`, also Alt+J), and the frame
  * tells the drawer which project it is in and which list page shows (the chip, unless the page names something of its
  * own with `useAgentContext`). Not on the Agent page itself.
  *
  * Tests (TST-1) shows while the organisation's `specs.tests` is on (OPS-16's flags as the person's tab reads them; on
- * until the platform says off), Open points (REG-1) while `specs.open_points` is, Sources to check (TRC-2) while `specs.requirement_sources` and one of `specs.source_changes` and `specs.rule_evidence` are, Topics (SCP-12) while `specs.missing_topics` is, Scope (SCP-11) while `specs.scope` is, Demands (SCP-1) while `specs.demands` is, Releases (SCP-4) while `specs.releases` is, and Changes (SCP-3) while `specs.change_requests` is. Security findings (IMP-10) shows only when the project's answer says `securityFindings`:
+ * until the platform says off), Open points (REG-1) while `specs.open_points` is, Sources to check (TRC-2) while `specs.requirement_sources` and one of `specs.source_changes` and `specs.rule_evidence` are, Questions for people (SCP-6) for who may edit its documents while `specs.question_sets` is, Topics (SCP-12) while `specs.missing_topics` is, Scope (SCP-11) while `specs.scope` is, Demands (SCP-1) while `specs.demands` is, Releases (SCP-4) while `specs.releases` is, and Changes (SCP-3) while `specs.change_requests` is. Security findings (IMP-10) shows only when the project's answer says `securityFindings`:
  * to a security contact, and to a person on a finding's list.
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, CircleHelp, ClipboardList, FileCheck2, FileText, FlaskConical, FolderOpen, GitPullRequestArrow, History, Layers3, ListChecks, ListTodo, MessageSquareText, Network, Package, Palette, Scale, Settings2, ShieldAlert, Sparkles, Zap } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, CircleHelp, ClipboardList, FileCheck2, FileText, FlaskConical, FolderOpen, GitPullRequestArrow, History, Layers3, ListChecks, ListTodo, MessageCircleQuestion, MessageSquareText, Network, Package, Palette, Scale, Settings2, ShieldAlert, Sparkles, Zap } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -23,7 +23,7 @@ import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, productPath, projectHistoryPath, projectPath, projectSettingsPath, programmePath, releasesPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, specsHomePath, testsPath, topicsPath, workItemsPath } from '../paths'
+import { askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, productPath, projectHistoryPath, projectPath, projectSettingsPath, programmePath, questionSetsPath, releasesPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, specsHomePath, testsPath, topicsPath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 import { SpecsSearchBar } from '../search/SearchBox'
@@ -31,12 +31,12 @@ import { KeyBadge, RoleBadge, ShellLink } from './parts'
 import { SPECS_PAGE } from './SpecsScreen'
 import { SwitchedOffNote } from './SwitchedOff'
 
-export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'topics' | 'sourcesToCheck' | 'demands' | 'scope' | 'releases' | 'changes' | 'history' | 'settings'
+export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'questionSets' | 'topics' | 'sourcesToCheck' | 'demands' | 'scope' | 'releases' | 'changes' | 'history' | 'settings'
 
 const TAB_ICONS = {
   programme: Network, specs: FileText, items: ListTodo, tests: FlaskConical, feedback: MessageSquareText, product: Boxes,
   features: Layers3, design: Palette, skills: Sparkles, knowledge: BookOpen, ask: Bot,
-  automations: Zap, security: ShieldAlert, openPoints: CircleHelp, topics: ListChecks, sourcesToCheck: FileCheck2, demands: ClipboardList, scope: Scale, releases: Package, changes: GitPullRequestArrow, history: History, settings: Settings2,
+  automations: Zap, security: ShieldAlert, openPoints: CircleHelp, questionSets: MessageCircleQuestion, topics: ListChecks, sourcesToCheck: FileCheck2, demands: ClipboardList, scope: Scale, releases: Package, changes: GitPullRequestArrow, history: History, settings: Settings2,
 } satisfies Record<ProjectTab, typeof FileText>
 
 export function ProjectFrame({ orgSlug, project, current, title, children }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode }) {
@@ -50,6 +50,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
   const fileChangesOn = useFlag('specs.source_changes', org?.orgId ?? null)
   const codeChangesOn = useFlag('specs.rule_evidence', org?.orgId ?? null)
   const toCheckOn = sourcesOn && (fileChangesOn || codeChangesOn)
+  const questionsOn = useFlag('specs.question_sets', org?.orgId ?? null) && project.allowed.includes('document.edit')
   const topicsOn = useFlag('specs.missing_topics', org?.orgId ?? null)
   const demandsOn = useFlag('specs.demands', org?.orgId ?? null)
   const scopeOn = useFlag('specs.scope', org?.orgId ?? null)
@@ -82,6 +83,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
     ...(project.securityFindings ? [{ id: 'security' as const, label: t('specs.project.tabs.security'), href: securityFindingsPath(orgSlug, project.key) }] : []),
     // REG-1: what is not settled in the project, while `specs.open_points` is on
     ...(pointsOn ? [{ id: 'openPoints' as const, label: t('specs.project.tabs.openPoints'), href: openPointsPath(orgSlug, project.key) }] : []),
+    // SCP-6: what people were asked and what they said, while `specs.question_sets` is on
+    ...(questionsOn ? [{ id: 'questionSets' as const, label: t('specs.project.tabs.questionSets'), href: questionSetsPath(orgSlug, project.key) }] : []),
     // SCP-12: what its documents speak of and what is missing, while `specs.missing_topics` is on
     ...(topicsOn ? [{ id: 'topics' as const, label: t('specs.project.tabs.topics'), href: topicsPath(orgSlug, project.key) }] : []),
     // TRC-2: the sources of requirements that changed since somebody looked
@@ -120,7 +123,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
     const tab = active.getBoundingClientRect()
     if (tab.left < frame.left) nav.scrollBy({ left: tab.left - frame.left - 4 })
     else if (tab.right > frame.right) nav.scrollBy({ left: tab.right - frame.right + 4 })
-  }, [current, testsOn, pointsOn, toCheckOn, demandsOn, scopeOn, releasesOn, changesOn, programmesOn, project.securityFindings])
+  }, [current, testsOn, pointsOn, questionsOn, toCheckOn, demandsOn, scopeOn, releasesOn, changesOn, programmesOn, project.securityFindings])
   return (
     <div className={SPECS_PAGE} data-project-page={project.key}>
       <header className="flex min-w-0 flex-col gap-3 sm:gap-4">

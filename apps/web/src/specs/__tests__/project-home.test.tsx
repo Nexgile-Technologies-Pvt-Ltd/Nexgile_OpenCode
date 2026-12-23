@@ -55,7 +55,7 @@ const refusing = {
 
 function home(overrides: Partial<ProjectHome['needsAttention']> = {}, prompts: ProjectHome['prompts'] = []): ProjectHome {
   const none = { count: 0, items: [] }
-  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, urgentFixes: none, ruleChecks: none, contractClauses: none, ...overrides }, prompts, checklist: [], areas: null, rules: null, sources: null }
+  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, urgentFixes: none, ruleChecks: none, contractClauses: none, questionSets: none, ...overrides }, prompts, checklist: [], areas: null, rules: null, sources: null }
 }
 
 describe('this browser\'s list of what the person opened', () => {
@@ -334,6 +334,17 @@ describe('the blocks as they render', () => {
     // the day itself is not over yet
     expect(text.match(/Overdue/g)).toHaveLength(1)
     expect(text).toContain('In work · Contract 2026')
+  })
+
+  test('SCP-6: questions that wait for the person open their own page, with how many and until when', () => {
+    const snapshot = { status: 'ready' as const, error: null, home: home({ questionSets: { count: 2, items: [{ setId: ID(90), title: '<b>Dispatch</b>', waiting: 3, dueOn: '2027-01-12' }, { setId: ID(91), title: 'Sales', waiting: 1, dueOn: '2027-01-13' }] } }) }
+    expect(attentionTotal(snapshot.home)).toBe(2)
+    const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
+    expect([...html.matchAll(/data-attention="(\w+)"/g)].map(m => m[1])).toEqual(['questionSets'])
+    expect(html).toContain(`href="/answer/acme/${ID(90)}"`)
+    expect(html).not.toContain('<b>Dispatch')
+    expect(textOf(html)).toContain('3 questions wait for you, until Jan 12, 2027')
+    expect(textOf(html)).toContain('1 question waits for you, until Jan 13, 2027')
   })
 
   test('IMP-5: an urgent fix whose spec is overdue: its bug and line, who owes it until when, linked to its page and counted', () => {

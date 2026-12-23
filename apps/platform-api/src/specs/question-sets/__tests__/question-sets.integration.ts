@@ -16,6 +16,7 @@ import {
   MyQuestion,
   MyQuestionSet,
   OpenPointDetail,
+  ProjectHome,
   QUESTION_SET_LIMITS,
   QuestionSet,
   QuestionSetList,
@@ -700,6 +701,46 @@ describe('the last day', () => {
     expect((await daily()).failed).toBe(0)
     expect((await told(people[0]!, 'specs.question_set.reminder')).filter((n) => n.setId === set.id)).toEqual([])
     w.clock.now = start
+  })
+})
+
+describe('around it', () => {
+  test('the project home has what waits for its reader, with who else is asked left out', async () => {
+    const p = await aProject()
+    const waits = async (who: Person) => ProjectHome.parse(ok(await call(who, 'GET', `/api/v1/orgs/${A}/spec-projects/${p.id}/home`))).needsAttention.questionSets
+    const late = await sent(p, [change, free], [P.viewer, P.ed], { title: 'Later', dueOn: dayFrom(9) })
+    const soon = await sent(p, [change], [P.viewer], { title: 'Soon', dueOn: dayFrom(2) })
+    // a draft, and a set of another project
+    await create(p, { title: 'Not sent', questions: [change], people: [{ userId: P.viewer.userId }] })
+    await sent(await aProject(), [change], [P.viewer], { title: 'Elsewhere' })
+    expect(await waits(P.viewer)).toEqual({ count: 2, items: [{ setId: soon.id, title: 'Soon', waiting: 1, dueOn: dayFrom(2) }, { setId: late.id, title: 'Later', waiting: 2, dueOn: dayFrom(9) }] })
+    expect((await waits(P.ed)).items.map((s) => s.title)).toEqual(['Later'])
+    expect(await waits(P.lead)).toEqual({ count: 0, items: [] })
+    await says(P.viewer, late.id, { answer: 'unknown' })
+    await says(P.viewer, soon.id, { answer: 'given', chosen: [0] })
+    expect(await waits(P.viewer)).toEqual({ count: 1, items: [{ setId: late.id, title: 'Later', waiting: 1, dueOn: dayFrom(9) }] })
+    ok(await call(P.lead, 'POST', setsUrl(p, `/${late.id}/close`)))
+    expect((await waits(P.viewer)).count).toBe(0)
+    const again = await sent(p, [change], [P.viewer], { title: 'Taken out' })
+    ok(await call(P.lead, 'DELETE', setsUrl(p, `/${again.id}/people/${again.asks[0]!.id}`)))
+    expect((await waits(P.viewer)).count).toBe(0)
+    const off = await sent(p, [change], [P.viewer], { title: 'Off' })
+    expect((await waits(P.viewer)).items.map((s) => s.setId)).toEqual([off.id])
+    await flip(false)
+    expect((await waits(P.viewer)).count).toBe(0)
+    await flip(true)
+  })
+
+  test('open pages hear of a change, and the list names the requirements documents with their spec', async () => {
+    const p = await aProject()
+    const heard = async () => ((await w.t.admin`select 1 from spec_activity where org_id = ${A} and project_id = ${p.id} and event_type = 'question_set.changed'`) as unknown[]).length
+    const set = await create(p, { questions: [change], people: [{ userId: people[0]!.userId }], dueOn: dayFrom(3) })
+    const before = await heard()
+    ok(await send(p, [set]))
+    expect(await heard()).toBeGreaterThan(before)
+    const { documents } = await list(p)
+    expect(documents).toEqual([{ id: p.documentId, title: expect.any(String), specSlug: expect.stringMatching(/^orders-/) }])
+    expect((await merged(p)).documents).toEqual(documents)
   })
 })
 

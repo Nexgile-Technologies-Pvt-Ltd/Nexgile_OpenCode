@@ -91,6 +91,7 @@
  * week, which waits until a person sends it), for a chat of the programme and its automations.
  * RPL-9 adds the chat's `propose_closing` (what has to be done to close the old system, which waits on the parity page for a person), chat-only.
  * RPL-8 adds the chat's `propose_merge` (how products that become one differ, which waits on their page for a person), chat-only.
+ * SCP-6 adds the chat's `propose_question_sets` (questions for the roles that know, which a person sends), chat-only.
  * RPL-6 adds the chat's `propose_difference_reasons` (why both systems of a parity plan answer differently: a person decides), chat-only.
  * SCP-1 adds the chat's `read_demand_section` (the next section of a tender nobody read), `propose_demands` (what it
  * asks for), `list_demands` (the demands that count) and `propose_demand_links` (the requirement that answers one), all
@@ -198,9 +199,10 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_parity',
   'propose_difference_reasons',
   'propose_cutover',
-  'read_ticket_file',
   'propose_closing',
   'propose_merge',
+  'propose_question_sets',
+  'read_ticket_file',
   'set_workflow_state',
   'file_bug',
   'write_programme_week',

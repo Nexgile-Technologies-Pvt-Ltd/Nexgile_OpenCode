@@ -92,6 +92,9 @@ const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
 const TopicsPage = lazy(() => import('./topics/TopicsPage'))
+const QuestionSetsPage = lazy(() => import('./question-sets/QuestionSetsPage'))
+const QuestionSetPage = lazy(() => import('./question-sets/QuestionSetPage'))
+const AnswersPage = lazy(() => import('./question-sets/AnswersPage'))
 const OrgControlsPage = lazy(() => import('./controls/OrgControlsPage'))
 const ScopePage = lazy(() => import('./scope/ScopePage'))
 const KnowledgeFilePage = lazy(() => import('./knowledge/KnowledgeFilePage'))
@@ -259,6 +262,13 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <Suspense fallback={null}><PlacesPage key={`${route.key}/places`} projectKey={route.key} /></Suspense>
     case 'topics':
       return <Suspense fallback={null}><TopicsPage key={`${route.key}/topics`} projectKey={route.key} /></Suspense>
+    case 'questionSets':
+      return <Suspense fallback={null}><QuestionSetsPage key={`${route.key}/question-sets`} projectKey={route.key} /></Suspense>
+    case 'questionAnswers':
+      return <Suspense fallback={null}><AnswersPage key={`${route.key}/question-sets/answers`} projectKey={route.key} /></Suspense>
+    // one key for all of them: a new set that is stored gets its own address and keeps the form
+    case 'questionSet':
+      return <Suspense fallback={null}><QuestionSetPage key={`${route.key}/question-set`} projectKey={route.key} setId={route.setId} /></Suspense>
     case 'whatChanged':
       return <Suspense fallback={null}><WhatChangedPage key={`${route.key}/what-changed`} projectKey={route.key} /></Suspense>
     case 'scope':
