@@ -243,8 +243,8 @@ export interface StartedRun {
 
 /** Tickets that changed this long before the last good run began are asked for again: two clocks, and Jira's own delay. */
 const OVERLAP_MS = 60 * 60_000
-/** How often a run also looks for tickets that are gone, when nobody asked for it. */
-const CHECK_EVERY_MS = 24 * 3_600_000
+/** How often a run also looks for tickets that are gone, when nobody asked for it; more often while work items are kept in step (JSY-2.1), for Jira tells nobody that a ticket went to another project. */
+const CHECK_EVERY_HOURS = { read: 24, inStep: 1 }
 
 /**
  * Starts a run of an active project in the caller's transaction; null when one is open. The first run reads every ticket,
@@ -253,14 +253,14 @@ const CHECK_EVERY_MS = 24 * 3_600_000
  */
 export async function startRun(tx: OrgTx, trackerId: string, opts: { now: Date; askedBy?: string | null }): Promise<StartedRun | null> {
   const id = Bun.randomUUIDv7()
-  const checkBefore = new Date(opts.now.getTime() - CHECK_EVERY_MS)
   const [run] = await tx.named('trackers.start')<StartedRun>`
     insert into tracker_runs (id, org_id, tracker_id, kind, since, after_id, checks, read, added, changed, unchanged, refused, next_step_at, asked_by, began_at, started_at)
     select ${id}, p.org_id, p.id, case when p.changed_since is null then 'full' else 'changes' end, p.changed_since - ${OVERLAP_MS} * interval '1 millisecond',
-      before.after_id, p.changed_since is null or ${opts.askedBy != null} or p.checked_at is null or p.checked_at < ${checkBefore},
+      before.after_id, p.changed_since is null or ${opts.askedBy != null} or p.checked_at is null
+        or p.checked_at < ${opts.now}::timestamptz - make_interval(hours => case when sync.state = 'on' then ${CHECK_EVERY_HOURS.inStep}::int else ${CHECK_EVERY_HOURS.read}::int end),
       coalesce(before.read, 0), coalesce(before.added, 0), coalesce(before.changed, 0), coalesce(before.unchanged, 0), coalesce(before.refused, 0),
       ${opts.now}, ${opts.askedBy ?? null}::uuid, coalesce(before.began_at, ${opts.now}), ${opts.now}
-    from tracker_projects p left join lateral (
+    from tracker_projects p left join tracker_sync sync on sync.org_id = p.org_id and sync.tracker_id = p.id left join lateral (
       select r.* from (select * from tracker_runs where org_id = p.org_id and tracker_id = p.id order by started_at desc, id desc limit 1) r
       where p.changed_since is null and r.kind = 'full' and r.state <> 'done' and r.finished_at is not null and r.after_id is not null
     ) before on true

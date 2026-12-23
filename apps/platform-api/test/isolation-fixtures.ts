@@ -1942,7 +1942,7 @@ async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: st
         config: { address: made.address, credential: 'token', places: [] },
       })
       await insertTracker(tx, { id, projectId: f.projectId, connectionId, kind: 'jira_cloud', address: made.address, project: { externalId: String(10_000 + k), key: made.key, name: made.name }, createdBy: ctx.members.A.owner.userId, now })
-      const shape = JSON.stringify({ types: [], statuses: [], fields: [{ id: 'customfield_1', name: made.field, kind: 'text' }], linkTypes: [], epicField: null })
+      const shape = JSON.stringify({ types: [], statuses: [], fields: [{ id: 'customfield_1', name: made.field, kind: 'text' }], linkTypes: [], epicField: null, sprintField: null })
       await tx.named('test.trackers.shape')`update tracker_projects set shape = ${shape}::text::jsonb where id = ${id} and org_id = ${tx.orgId}`
       await tx.named('test.trackers.ticket')`
         insert into tracker_items (id, org_id, tracker_id, external_id, key, title, type_id, status_id, type, status, created_on, changed_on, digest, read_at)
@@ -2314,6 +2314,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'webhooks.gitlab': {
     exempt: "GitLab's webhook: checked with the connection's signing token or secret token and takes no organisation id; an unknown connection, a wrong signature and no signature all answer 401 (gitlab-webhooks.integration.ts)",
+  },
+  'webhooks.jira': {
+    exempt: "Jira's webhook: signed with the secret of the one project it belongs to and takes no organisation id; an unknown id, a wrong signature and no signature all answer 401 (trackers/sync/__tests__/webhooks.integration.ts)",
   },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
@@ -3433,6 +3436,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.trackers.remove': trackerFixture({ query: { copy: 'delete' } }),
   'specs.trackers.mapping': trackerFixture(),
   'specs.trackers.saveMapping': trackerFixture({ body: { mapping: trackerMapping('Story'), saveAs: 'Another set' } }),
+  'specs.trackerSync.get': trackerFixture(),
+  'specs.trackerSync.update': trackerFixture({ body: { on: true } }),
+  'specs.trackerSync.makeWebhook': trackerFixture({ body: { by: 'person' } }),
+  'specs.trackerSync.removeWebhook': trackerFixture(),
   'specs.trackers.removeMappingSet': {
     setup: async (ctx) => {
       const set = await aMappingSet(ctx)

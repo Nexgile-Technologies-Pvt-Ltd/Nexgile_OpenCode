@@ -5,7 +5,7 @@
  */
 import { expect } from 'bun:test'
 import type { Db } from '@nexgile/db'
-import { TrackerChoices, TrackerList, TrackerMappingResult, TrackerResult, type TrackerDetail } from '@nexgile/platform-client'
+import { TrackerChoices, TrackerList, TrackerMappingResult, TrackerResult, TrackerSyncResult, type TrackerDetail } from '@nexgile/platform-client'
 import { createFakeJira, type FakeJira, type JiraPerson } from '../../../test/fakes/fake-jira.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
@@ -119,6 +119,7 @@ export async function call(who: Person | null, method: string, path: string, bod
     if (path.includes('/tracker-projects')) TrackerChoices.parse(a.body)
     else if (method === 'GET' && path.endsWith('/trackers')) TrackerList.parse(a.body)
     else if (path.includes('/mapping')) TrackerMappingResult.parse(a.body)
+    else if (path.endsWith('/sync')) TrackerSyncResult.parse(a.body)
     else if (path.includes('/trackers')) TrackerResult.parse(a.body)
   }
   return a

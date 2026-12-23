@@ -10,7 +10,7 @@
  *   stays off. Without a webhook nothing is lost: the question every five minutes finds each change.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { TrackerWebhookBody, TrackerWebhookProblem } from '@nexgile/platform-client'
+import type { TrackerWebhookProblem } from '@nexgile/platform-client'
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -73,7 +73,7 @@ async function takeAway(deps: HookDeps, orgId: string, connectionId: string | nu
 }
 
 /** Answers the secret for who makes the webhook by hand. */
-export async function makeWebhook(deps: HookDeps, caller: ConnectionCaller, trackerId: string, by: TrackerWebhookBody['by'], sees: (tx: OrgTx, tracker: TrackerRow) => Promise<unknown>): Promise<string | null> {
+export async function makeWebhook(deps: HookDeps, caller: ConnectionCaller, trackerId: string, by: 'person' | 'nexgile', sees: (tx: OrgTx, tracker: TrackerRow) => Promise<unknown>): Promise<string | null> {
   const { orgId } = caller
   const { tracker, old } = await deps.db.withOrg(
     orgId,
@@ -140,7 +140,7 @@ export interface LookDeps extends HookDeps {
 export async function lookAfterWebhooks(deps: LookDeps, ctx: Pick<JobContext, 'db' | 'now' | 'log' | 'signal'>): Promise<Record<LookResult, number>> {
   const results: Record<LookResult, number> = { there: 0, made_again: 0, turned_off: 0, not_allowed: 0, failed: 0 }
   const due = await ctx.db.system(
-    'trackers.webhooks',
+    'trackers.due',
     (tx) => tx.named('trackers.hook.due')<{ orgId: string; trackerId: string; hookId: string; externalId: string; connectionId: string; project: string }>`
       select s.org_id as "orgId", s.tracker_id as "trackerId", s.hook_id as "hookId", s.hook_external_id as "externalId", p.connection_id as "connectionId", p.external_id as project
       from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id join organizations o on o.id = s.org_id

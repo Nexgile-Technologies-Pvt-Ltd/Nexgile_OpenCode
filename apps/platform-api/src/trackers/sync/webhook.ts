@@ -20,7 +20,7 @@ import { enqueueHear } from './queue.ts'
 import { hear } from './store.ts'
 
 /** What encrypts the secret of a webhook; its id is the other half. */
-export const HOOK_SECRET_LABEL = 'tracker_sync.hook_secret'
+export const HOOK_SECRET_LABEL = 'tracker-webhook-secret'
 
 const EVENTS = /^jira:issue_(?:created|updated|deleted)$/
 const utf8 = new TextDecoder('utf-8', { fatal: true })
@@ -58,7 +58,7 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
     return result
   }
   const [hook] = await deps.db.system(
-    'trackers.webhook',
+    'webhook.route',
     (tx) => tx.named('trackers.hook.find')<{ orgId: string; trackerId: string; secret: Uint8Array; on: boolean }>`
       select s.org_id as "orgId", s.tracker_id as "trackerId", s.hook_secret as secret, s.state = 'on' and p.state = 'active' as on
       from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id join organizations o on o.id = s.org_id
