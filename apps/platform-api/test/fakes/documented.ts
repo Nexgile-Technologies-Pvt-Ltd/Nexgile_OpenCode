@@ -174,6 +174,15 @@ export const GRAPH_ANSWERS = {
     also: { '@odata.context': ODATA, 'value.displayName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userPrincipalName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userType': `${LEARN}/resources/user?view=graph-rest-1.0` },
     example: { value: [{ '@odata.type': '#microsoft.graph.user', id: '11111111-2222-3333-4444-555555555555', mail: 'mia@fabrikam.test' }] },
   },
+  groupMembersDirect: {
+    name: 'the members of a group, people and groups', source: `${LEARN}/group-list-members?view=graph-rest-1.0`,
+    also: { 'value.@odata.type': `${LEARN}/group-list-transitivemembers?view=graph-rest-1.0`, 'value.displayName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userPrincipalName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userType': `${LEARN}/resources/user?view=graph-rest-1.0` },
+    example: { '@odata.context': 'https://graph.microsoft.com/v1.0/$metadata#directoryObjects', value: [{ id: '11111111-2222-3333-4444-555555555555', mail: 'mia@fabrikam.test' }] },
+  },
+  users: {
+    name: 'the people of a company, with the properties that are asked for', source: `${LEARN}/user-list?view=graph-rest-1.0`, also: { 'value.@odata.type': `${LEARN}/group-list-transitivemembers?view=graph-rest-1.0`, 'value.userType': `${LEARN}/resources/user?view=graph-rest-1.0` },
+    example: { '@odata.context': 'https://graph.microsoft.com/v1.0/$metadata#users', value: [{ id: '6ea91a8d-e32e-41a1-b7bd-d2d185eed0e0', displayName: 'Mia', mail: 'mia@fabrikam.test', userPrincipalName: 'mia@fabrikam.test' }] },
+  },
   error: {
     name: 'an error', source: 'https://learn.microsoft.com/en-us/graph/errors',
     also: { 'error.innerError.client-request-id': 'https://learn.microsoft.com/en-us/graph/errors' },
@@ -225,6 +234,13 @@ export const CLOUD_ANSWERS = {
   directoryPeople: { name: "an organisation's people with their addresses", source: `${ORGANISATIONS}/api-group-users/#api-v2-orgs-orgid-directories-directoryid-users-search-post`, example: { data: [{ accountId: '712020:0000aaaa', accountType: 'atlassian', status: 'active', accountStatus: 'active', membershipStatus: 'active', addedToOrg: '2026-01-01T00:00:00.000Z', name: 'Mia', nickname: 'Mia', email: 'mia@fabrikam.test', emailVerified: true, claimStatus: 'managed' }], links: { next: 'abc' } } },
   currentUser: { name: "the token's account", source: `${CLOUD_V1}/api-group-users/#api-wiki-rest-api-user-current-get`, also: { '_links.self': SELF.self }, example: personV1 },
   groupMembers: { name: 'the members of a group', source: `${CLOUD_V1}/api-group-group/#api-wiki-rest-api-group-groupid-membersbygroupid-get`, also: { '_links.self': SELF.self, '_links.base': SELF.self, '_links.context': SELF.self, 'results._links.self': SELF.self }, example: { results: [personV1], start: 0, limit: 200, size: 1, _links: {} } },
+  searchUsers: {
+    name: 'a search for people', source: `${CLOUD_V1}/api-group-search/#api-wiki-rest-api-search-user-get`, also: { 'results.user._links.self': SELF.self, 'results.user._links': SELF.self },
+    example: {
+      results: [{ user: personV1, title: 'Mia', excerpt: '', url: '/people/712020:0000aaaa', breadcrumbs: [], entityType: 'user', iconCssClass: 'aui-icon content-type-profile', lastModified: '2026-01-09T02:02:12.000Z', score: 0 }],
+      start: 0, limit: 25, size: 1, totalSize: 1, cqlQuery: 'type=user', searchDuration: 5, _links: { base: 'https://…', context: '/wiki', next: '/rest/api/search/user?cql=type=user&limit=25&start=25', self: 'https://…' },
+    },
+  },
   search: {
     name: 'a search', source: `${CLOUD_V1}/api-group-content/#api-wiki-rest-api-content-search-get`,
     also: Object.fromEntries(['space', 'version', 'extensions', '_expandable', '_links.webui', '_links.edit', '_links.tinyui', '_links.self'].map((k) => [`results.${k}`, `${CLOUD_V1}/api-group-content/`])),
@@ -279,6 +295,7 @@ export const DATA_CENTER_ANSWERS = {
   },
   currentUser: { name: "the token's account", source: `${DATA_CENTER}/api-group-user/`, also: personDcAlso(''), example: personDc },
   groupMembers: { name: 'the members of a group', source: `${DATA_CENTER}/api-group-group/`, also: personDcAlso('results.'), example: { results: [personDc], start: 0, limit: 200, size: 1, _links: dcLinks } },
+  groupsInGroup: { name: 'the groups in a group', source: `${DATA_CENTER}/api-group-group/`, also: { 'results._links': EXAMPLES }, example: { results: [{ type: 'group', name: 'rules-writers' }], start: 0, limit: 200, size: 1, _links: dcLinks } },
   error: { name: 'an error', source: `${DATA_CENTER}/api-group-content-resource/`, example: { statusCode: 404, data: { successful: false, allowedInReadOnlyMode: true, authorized: true, valid: true, errors: [] }, message: 'No content found with id', reason: 'Not Found' } },
 } satisfies Record<string, Documented>
 

@@ -59,6 +59,12 @@ copies stay closed to everybody.
 You make the second key in [Atlassian Administration](https://admin.atlassian.com) under **Settings**, **API keys**, with this scope and no
 other. Your colleague enters it beside the token.
 
+One more is only for spaces that "All Confluence users" may see. Without it, such a space is read by the people and groups it names.
+
+| Right for the whole company | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `read:content-details:confluence` | Confluence Cloud, as a scope of the token | Finds everybody who may use your Confluence, up to 10,000 people. Of a larger site nobody comes in this way. |
+
 ## Confluence Cloud
 
 You need to be an administrator of your organisation at Atlassian.
@@ -71,8 +77,8 @@ You need to be an administrator of your organisation at Atlassian.
    the space.
 3. Go back to the service account and select **Create credentials**, **API token**. Give it a name and the day it ends, at
    most one year ahead.
-4. Choose the five scopes of the table above, the three of the next one when the same people are to read the copies, and the two
-   others if you like. They cannot be changed later: a token with other scopes is a new token.
+4. Choose the five scopes of the table above, the three of the next one when the same people are to read the copies,
+   `read:content-details:confluence` when "All Confluence users" are to read them too, and the two others if you like. They cannot be changed later: a token with other scopes is a new token.
 5. Select **Create** and copy the token. Atlassian shows it once.
 
 Atlassian describes this in
@@ -141,8 +147,9 @@ confirmed and is written to the audit log. Keep the account
 out of restricted pages that nobody needs here.
 
 **The same people as in Confluence** means: who may see the space, and is let in by every restriction from the page up to the top. A
-page below a whiteboard or a database is read by nobody, because Confluence does not say who may open these. Access for people
-without an account lets nobody in here.
+page below a whiteboard or a database is read by nobody, because Confluence does not say who may open these. A space that
+opens without an account is read by everybody who may read the project it was copied to. Nexgile finds that out by opening the space
+once without signing in.
 
 **When a page is archived, deleted or closed to the account,** the copy stays, and is marked with the day and the reason. For that Nexgile
 asks for the status of the page by its number, with the same rights.

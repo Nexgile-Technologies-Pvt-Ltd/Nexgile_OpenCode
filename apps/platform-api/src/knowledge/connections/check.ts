@@ -25,7 +25,7 @@
  * - **Who may open files** (SRC-6.3): each place is asked for its permissions once, and what is missing for them is named apart
  *   (`missingReaderRights`, `readers` of a place). The connection works without them, so none of it is a problem or too much.
  */
-import { isTrackerKind, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionPlace, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
+import { isTrackerKind, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionPlace, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { projectNamed, projectsOf } from '../../trackers/azure/client.ts'
 import { AZURE_WRITER_SCOPE, azureWriter } from '../../trackers/azure/writer.ts'
@@ -139,12 +139,13 @@ async function checkSharePoint(session: ConnectionSession): Promise<Found> {
   await session.signIn()
   const needed: readonly string[] = KNOWLEDGE_CONNECTION_RIGHTS.sharepoint
   const forReaders: readonly string[] = KNOWLEDGE_READER_RIGHTS.sharepoint
+  const asked: readonly string[] = [...needed, ...forReaders, ...KNOWLEDGE_COMPANY_RIGHTS.sharepoint]
   const granted = session.granted()
   return {
     // an app without any permission opens no site: nothing to ask for
     places: granted?.length === 0 ? session.config.places.map(closed) : await eachOf(session.config.places, (place) => readSite(session, place)),
     missingRights: granted ? needed.filter((right) => !granted.includes(right)) : [],
-    excessRights: granted ? granted.filter((right) => !needed.includes(right) && !forReaders.includes(right)) : [],
+    excessRights: granted ? granted.filter((right) => !asked.includes(right)) : [],
     ...(granted ? { missingReaderRights: forReaders.filter((right) => ![right, ...(HOLDS[right] ?? [])].some((r) => granted.includes(r))) } : {}),
   }
 }

@@ -1330,16 +1330,20 @@ The base tables:
   values that were tried, `lost_program_notes` the wishes, the questions and what is set aside, and `lost_program_sessions` the times
   that the agent went through a program, one running in a project at most. `spec_attachments` takes the target `program_screen`
   and `requirement_sources` the kind `observation`. Expand only.
-- `0315_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
+- `0315_knowledge_reader_rules.sql` and `0316_knowledge_principals_everyone.sql` (SRC-7,
+  [../specs/knowledge-sources.md](../specs/knowledge-sources.md#who-reads-the-copy)) add `members_problem` to `knowledge_principals`: why the
+  people of a group are not known. A principal of the kind `everyone` lets every reader in, whoever sees the place the file is copied to:
+  `knowledge_readable()` and `knowledge_list_people()` count it, and a partial index finds it. Expand only.
+- `0317_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects
   something else than a rule. Expand only.
-- `0316_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
+- `0318_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
   tenant convention for test cases that came from a file of another tool. `test_case_origins`: the tool of a case, its key,
   folder and address there, and a digest of each part as it was imported, by which the next import tells a change here from a
   change there. A tool's key is there once per project. `test_case_import_tools`: the columns of each tool's last file. The
   file is not kept; the person who imported is set to null. Expand only.
-- `0317_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
+- `0319_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
   tenant convention: the rule of a feature document (`feature_rules`) that a test case checks. `proposed` waits for a person,
   `accepted` counts, `declined` is kept so that the agent does not propose it again. The people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their

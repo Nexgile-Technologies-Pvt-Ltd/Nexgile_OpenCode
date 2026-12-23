@@ -640,6 +640,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.start` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/start) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.states.get` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.states.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.unreadFiles` (GET /api/v1/orgs/:orgId/knowledge-unread-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.update` (PATCH /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.validity.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
 | `specs.knowledgeRemovals.create` (POST /api/v1/orgs/:orgId/knowledge/:fileId/legal-deletion) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

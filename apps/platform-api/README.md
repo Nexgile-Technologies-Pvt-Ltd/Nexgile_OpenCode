@@ -4881,7 +4881,7 @@ anyone else gets 404, signed out 401.
     checked), `everyone` (needs `confirmed: true`). A script's source has none and is open. A change writes every file of the
     source in one transaction and one audit row, `specs.knowledge.source_readers_set`, with the rule and a number.
   - *A file* (`store.ts`; `knowledge_files.access_state`): `open`, `mirrored` with a list, or `unknown` with a reason
-    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`, `access_ended`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
+    (`not_read_yet`, `source_gone`, `check_failed`, `access_ended`, and `CLOSED_REASONS` in `connectors/readers.ts`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
     files of rule `source` when their connection goes. `readerList` finds or makes the list with the same readers; a list is never
     changed, and `dropUnusedLists` deletes one no file has.
   - *Folders* (`folders.ts`): one that a source made is hidden from who can read nothing in or below it.
@@ -4898,7 +4898,16 @@ anyone else gets 404, signed out 401.
     and an agent's prompt name the sources. `connections/check.ts` says of each place whether it tells the readers (`readers`: `all`,
     `people`, `none`) and `missingReaderRights`. Kill switch `specs.knowledge_source_permissions`: off, nobody is asked and the files of rule
     `source` close within the hour. **A database that does not come from `deps.db` never asks**: such a file is then not there.
-  - *Routes*: `specs.knowledgeConnections.readers.{get,set}` and `.closedFiles`, for Owners and Admins, session only;
+  - *What each kind of permission does* (SRC-7, `connectors/reader-rules.ts`, migrations `0315_knowledge_reader_rules.sql` and
+    `0316_knowledge_principals_everyone.sql`): a table with one row for each kind, which `docs/specs/knowledge-sources.md` has in the same words;
+    `connectors/reader-rules.test.ts` compares both and tries every row at the made-up systems. **A kind without a row closes the file** and is
+    counted (`knowledge.permission_kind_unknown`). Groups are read level by level, once for all files of a source (`readGroups`): 10 levels
+    and 50,000 people at most, and a ring closes. The members of the company are the group `COMPANY`, asked for only with the right for it
+    and with the switch `specs.knowledge_company_readers` (`switch.ts`); what is open without an account is the principal `EVERYONE`.
+  - *Files nobody can read* (`closed.ts`): files with a reason, and files with a list that lets nobody of the organisation in (`nobody_here`,
+    `nobody_chosen`), by source and reason. A source has 50,000 files and a list 50,000 people: it compares the members of the organisation
+    with the lists once, not list by list.
+  - *Routes*: `specs.knowledgeConnections.readers.{get,set}`, `.closedFiles` and `.unreadFiles`, for Owners and Admins, session only;
     `readers` at a source and at a file.
   - Tests: `__tests__/knowledge-access.integration.ts` asks every knowledge route, every tool and every other place as people who
     may not read the file. **A new route or tool fails it until it has an entry.** `__tests__/knowledge-readers.integration.ts` has the
@@ -5544,7 +5553,7 @@ text (`criteria`, document order, at most 2,000) besides the counts, for the cas
 tab is `apps/web/src/specs/tests/` ([docs/specs/tests.md](../../docs/specs/tests.md#in-the-web-app)).
 
 **Cases from another tool** (DBR-7, [docs/specs/tests.md](../../docs/specs/tests.md#cases-from-another-tool)): `imports/`, migration
-`0316_test_case_imports.sql`. The file is the body of `specs.testCases.import`, and what its columns mean is in the query.
+`0318_test_case_imports.sql`. The file is the body of `specs.testCases.import`, and what its columns mean is in the query.
 
 - `table.ts` (bytes to cells), `columns.ts` (the presets of qTest, ALM and Zephyr; which columns to propose), `cell-text.ts` (HTML of
   the tools to Markdown, the steps of one cell) and `cases.ts` (rows to cases; the rows that cannot be read) are pure. The file is read before a
@@ -5555,7 +5564,7 @@ tab is `apps/web/src/specs/tests/` ([docs/specs/tests.md](../../docs/specs/tests
   twice, limits, both sides changed, roles), and in the browser `apps/web/e2e/specs/specs-test-imports.e2e.ts`.
 
 **Rules of cases** (DBR-7, [docs/specs/tests.md](../../docs/specs/tests.md#cases-and-rules)): `rules.ts` and `rule-routes.ts`
-(`specs.testCaseRules.{list,decide,find,ofCase,link,unlink}`), migration `0317_test_case_rules.sql`.
+(`specs.testCaseRules.{list,decide,find,ofCase,link,unlink}`), migration `0319_test_case_rules.sql`.
 
 - A link names a row of `feature_rules`, so it follows the rule when its words change. `proposed` waits, `accepted` counts, `declined` is
   kept and never proposed again. The agent proposes with `propose_test_links` (`src/mcp/tools/propose-test-links.ts`).

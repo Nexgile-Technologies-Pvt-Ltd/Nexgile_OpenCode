@@ -2,7 +2,7 @@
  * SRC-6 (#908): who can read the files that a connection copies, in words, and what an Admin chooses about it: the same
  * people as at the source, people they name, or everyone where the files go.
  */
-import { KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READERS_MAX_PEOPLE, type KnowledgeConnectionKind, type KnowledgeFileReaders, type KnowledgeReadersBody, type KnowledgeReadersRule, type KnowledgeReaderStand, type KnowledgeSource } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READERS_MAX_PEOPLE, type KnowledgeConnectionKind, type KnowledgeFileReaders, type KnowledgeReadersBody, type KnowledgeReadersRule, type KnowledgeReaderStand, type KnowledgeSource } from '@nexgile/platform-client'
 import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { sourceProblem } from './sources-model'
@@ -89,8 +89,43 @@ const CLOSED: Readonly<Record<string, string>> = {
   check_failed: 'specs.knowledge.readers.closed.checkFailed',
   // SRC-9
   access_ended: 'specs.knowledge.readers.closed.accessEnded',
+  // SRC-7
+  unknown_kind: 'specs.knowledge.readers.closed.unknownKind',
+  group_too_large: 'specs.knowledge.readers.closed.groupTooLarge',
+  group_levels: 'specs.knowledge.readers.closed.groupLevels',
+  only_anyone_link: 'specs.knowledge.readers.closed.onlyAnyoneLink',
+  groups_unread: 'specs.knowledge.readers.closed.groupsUnread',
+  company_unread: 'specs.knowledge.readers.closed.companyUnread',
+  nobody_named: 'specs.knowledge.readers.closed.nobodyNamed',
+  nobody_here: 'specs.knowledge.readers.closed.nobodyHere',
+  nobody_chosen: 'specs.knowledge.readers.closed.nobodyChosen',
 }
 export const closedKey = (reason: string): string => (Object.hasOwn(CLOSED, reason) ? CLOSED[reason]! : 'specs.knowledge.readers.closed.other')
+
+const TODO: Readonly<Record<string, string>> = {
+  not_read_yet: 'specs.knowledge.readers.closed.todo.wait',
+  source_gone: 'specs.knowledge.readers.closed.todo.choose',
+  no_right: 'specs.knowledge.readers.closed.todo.rights',
+  not_found: 'specs.knowledge.readers.closed.todo.deleted',
+  above_unknown: 'specs.knowledge.readers.closed.todo.move',
+  own_permissions: 'specs.knowledge.readers.closed.todo.choose',
+  check_failed: 'specs.knowledge.readers.closed.todo.connection',
+  access_ended: 'specs.knowledge.readers.closed.todo.signIn',
+  unknown_kind: 'specs.knowledge.readers.closed.todo.share',
+  group_too_large: 'specs.knowledge.readers.closed.todo.smallerGroup',
+  group_levels: 'specs.knowledge.readers.closed.todo.innerGroup',
+  only_anyone_link: 'specs.knowledge.readers.closed.todo.share',
+  groups_unread: 'specs.knowledge.readers.closed.todo.rights',
+  nobody_named: 'specs.knowledge.readers.closed.todo.share',
+  nobody_here: 'specs.knowledge.readers.closed.todo.invite',
+  nobody_chosen: 'specs.knowledge.readers.closed.todo.choose',
+}
+/** What opens such a file, with the right that is missing at a source of this kind. */
+export function closedTodo(reason: string, kind: string): { key: string; right?: string } {
+  const right = reason === 'company_unread' && Object.hasOwn(KNOWLEDGE_COMPANY_RIGHTS, kind) ? KNOWLEDGE_COMPANY_RIGHTS[kind as KnowledgeConnectionKind][0] : undefined
+  if (right) return { key: 'specs.knowledge.readers.closed.todo.companyRight', right }
+  return { key: Object.hasOwn(TODO, reason) ? TODO[reason]! : 'specs.knowledge.readers.closed.todo.choose' }
+}
 
 /** The sentence of a refused answer. */
 export function readersProblem(error: unknown): SpecsProblem {

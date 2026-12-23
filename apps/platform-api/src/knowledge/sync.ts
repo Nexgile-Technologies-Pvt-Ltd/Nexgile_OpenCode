@@ -77,7 +77,7 @@ import { enqueueIngest, enqueueSyncStep, SYNC_COPY_JOB, SYNC_DUE_JOB, SYNC_LIST_
 import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { lookUpOwners } from './owners/look-up.ts'
 import { storeSourceOwner } from './owners/store.ts'
-import { whoReads } from './readers/asking.ts'
+import { noteUnknownKinds, whoReads } from './readers/asking.ts'
 import { asksSource, readAgain, readSoon, storeFound, type FileAsked } from './readers/reading.ts'
 import { gonesDue } from './removal/gone.ts'
 import { neverCopied } from './removal/never-copied.ts'
@@ -1257,9 +1257,10 @@ async function follow(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedR
  * not for everyone has closed the copy too. Null: nobody is asked. A source that takes us no more, or asks for time, stops
  * the original, which comes later with its readers; one that only does not say who reads it leaves the copy closed.
  */
-async function readersNow(step: Step, reader: SourceReader, externalId: string, item: ListedItem, orgId: string, d: SyncDeps, ctx: Pick<SyncJobContext, 'db'>, signal: AbortSignal): Promise<ReadersFound | null> {
+async function readersNow(step: Step, reader: SourceReader, externalId: string, item: ListedItem, orgId: string, d: SyncDeps, ctx: Pick<SyncJobContext, 'db' | 'log'>, signal: AbortSignal): Promise<ReadersFound | null> {
   if (!step.source.asksReaders || d.asksReaders?.(orgId) === false) return null
   const found = await whoReads(ctx.db, reader, { orgId, id: step.source.id }, [{ externalId, attachedTo: item.attachedTo ?? null }], signal)
+  noteUnknownKinds(ctx.log, { orgId, id: step.source.id }, found)
   if (found.stopped && found.stopped.code !== 'unavailable') throw found.stopped
   return found
 }

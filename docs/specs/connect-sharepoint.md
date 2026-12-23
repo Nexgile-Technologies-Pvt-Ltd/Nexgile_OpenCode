@@ -33,6 +33,13 @@ Ask your colleague whether they want it. If not, skip this table: without it, su
 
 You can give `fullcontrol` on one site and `read` on another.
 
+One more is only for files that are shared with your whole company: by a link for people in your organisation, or with "Everyone except
+external users". Without it, such a file is read by the people and groups it names, and everything else works.
+
+| Right for the whole company | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `User.Read.All` | Microsoft Entra, as an application permission of Microsoft Graph, in place of `User.ReadBasic.All` | Reads who is a member of your company and who is a guest, and whose account is turned off. Microsoft does not tell this to an app with the weaker one. Nexgile reads the ids, email addresses and sign-in names, and nothing else of a person. |
+
 ## Before you start
 
 - To make the app and to agree to its permission you need an administrator role in Microsoft Entra that may grant
@@ -59,7 +66,8 @@ You can give `fullcontrol` on one site and `read` on another.
 
 When the same people are to read the copies, add `GroupMember.ReadBasic.All` and `User.ReadBasic.All` in the same way. Then
 select **Add a permission** once more, choose **SharePoint** in place of Microsoft Graph, **Application permissions**, and tick its
-own `Sites.Selected`. Grant the consent after that.
+own `Sites.Selected`. Grant the consent after that. For files that are shared with your whole company, add `User.Read.All` in place of
+`User.ReadBasic.All`.
 
 ## Step 3: make a certificate or a secret
 

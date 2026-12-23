@@ -8,7 +8,8 @@
  * used to guess a secret or to look around in a network.
  *
  * SRC-4.2 (#902): choosing what a source reads (choose.ts). Finding a place and counting it call the document system too;
- * the numbers and the start do not. SRC-6 (#908): so do who reads the copies, and the names of those that nobody reads.
+ * the numbers and the start do not. SRC-6 (#908): so do who reads the copies, and the names of those that nobody reads,
+ * and how many there are in the organisation (SRC-7).
  */
 import type { KNOWLEDGE_CONNECTION_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
@@ -23,7 +24,7 @@ import { siteOf } from '../connectors/sharepoint.ts'
 import type { KnowledgeContext } from '../files.ts'
 import { choiceOf, countSource, discardPreview, findPlaces, PLACE_REQUESTS_PER_ORG_HOUR, previewOf, PREVIEWS_PER_ORG_HOUR, recountSource, startSource, type ChooseDeps } from './choose.ts'
 import { changeSourceReaders, readersOf } from '../readers/rules.ts'
-import { closedFiles } from '../readers/store.ts'
+import { closedFiles, unreadFiles } from '../readers/closed.ts'
 import {
   changeCredential,
   checkNow,
@@ -293,6 +294,15 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
         // 404 for a source that is not there, and a script's, which has none
         await readersOf(tx, params.sourceId)
         return closedFiles(tx, params.sourceId, query)
+      },
+    },
+
+    'specs.knowledgeConnections.unreadFiles': {
+      authz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return unreadFiles(orgScope(ctx).tx)
       },
     },
 

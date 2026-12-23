@@ -377,8 +377,8 @@ class ConfluenceReader implements SourceReader {
     this.who = new ConfluenceReaders(kind === 'confluence_cloud', connection, settings.space, now)
   }
 
-  readers(items: readonly ReadersAsked[], { signal, known }: CallOptions & { known: ReadersKnown }): Promise<ReadersFound> {
-    return this.who.of(items, known, signal)
+  readers(items: readonly ReadersAsked[], { signal, known, wide }: CallOptions & { known: ReadersKnown; wide: boolean }): Promise<ReadersFound> {
+    return this.who.of(items, known, signal, wide)
   }
 
   private product(opts: CallOptions): Product {

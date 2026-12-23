@@ -338,6 +338,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
   const jiraOf = (i: Input) => (i.product === 'datacenter' ? docs.jiraDataCenter : docs.jira)
   const jiraPerson = (i: Input, email: string) => jiraOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.groups ? { groups: i.groups } : {}) })
   const readersOf = (i: Input, readers: unknown[]): Array<Exclude<Reader, { anonymous: true }>> => (readers as string[]).map(email => ({ person: wikiPerson(i, email) }))
+  const spaceReadersOf = (i: Input, readers: unknown[]): Reader[] => (readers as Array<string | Reader>).map(r => (typeof r === 'string' ? { person: wikiPerson(i, r) } : r))
   const accountOf = (name: string): FakeServiceAccount => {
     const made = docs.googleAccounts.get(name) ?? docs.google.account(name)
     docs.googleAccounts.set(name, made)
@@ -441,19 +442,37 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     group: {
-      takes: '{ name, members: [{ person: email } | { group: name }] }: a group of Microsoft Entra ID',
+      takes: '{ name, members: [{ person: email } | { group: name }], dynamic? }: a group of Microsoft Entra ID, or who is in the one of this name from now on',
       run(i) {
-        const group = graph.group(need(i.name, 'name'), (need(i.members, 'members') as PersonRef[]).map(m => ('person' in m ? personOf(m.person) : groupOf(m.group))))
+        const members = (need(i.members, 'members') as PersonRef[]).map(m => ('person' in m ? personOf(m.person) : groupOf(m.group)))
+        const known = groups.get(need(i.name, 'name'))
+        if (known) known.members.splice(0, known.members.length, ...members)
+        const group = known ?? graph.group(i.name, members, { dynamic: i.dynamic === true })
         groups.set(i.name, group)
         return { id: group.id }
       },
     },
+    person: {
+      takes: '{ person: email, guest?, enabled? }: somebody of the Microsoft tenant; a guest is of another one',
+      run(i) {
+        const known = people.get(need(i.person, 'person'))
+        const person = known ?? graph.person(i.person.split('@')[0]!, i.person, { guest: i.guest === true })
+        if (known && i.guest !== undefined && known.guest !== i.guest) throw new BadCommand(`${i.person} is in the tenant already`)
+        if (i.enabled !== undefined) person.enabled = i.enabled === true
+        people.set(i.person, person)
+        return { id: person.id }
+      },
+    },
     space: {
-      takes: '{ product: "cloud" | "datacenter", space, name?, pages?, levels?, perPage?, readers?: [email] }: a space (a key with ~ in front: a person\'s own), and a tree of made-up pages in it',
+      takes: '{ product: "cloud" | "datacenter", space, name?, pages?, levels?, perPage?, readers?: [email | { class: "all-licensed-users" } | { anonymous: true }] }: a space (a key with ~ in front: a person\'s own), and a tree of made-up pages in it',
       run(i) {
         // As in Confluence, the key of a person's own space begins with a tilde
         const space = wikiOf(i).space(need(i.space, 'space'), i.name ?? i.space, String(i.space).startsWith('~') ? { type: 'personal' } : {})
-        if (i.readers) wikiOf(i).spaceReaders(i.space, readersOf(i, i.readers))
+        if (i.readers) {
+          wikiOf(i).spaceReaders(i.space, spaceReadersOf(i, i.readers))
+          // for the whole site: only spaces with such a reader open without an account
+          if (i.readers.some((r: Input | string) => typeof r === 'object' && r.anonymous)) wikiOf(i).anonymousAccess = true
+        }
         return { id: space.id, key: space.key, pages: i.pages ? space.fill({ pages: i.pages, levels: i.levels, perPage: i.perPage }) : [] }
       },
     },

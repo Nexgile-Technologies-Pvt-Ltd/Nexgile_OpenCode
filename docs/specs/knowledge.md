@@ -222,7 +222,8 @@ is made and before anything is copied, the first answer is not offered, and you 
 - It holds everywhere and at once: in lists and their numbers, search, previews and downloads, for the agent and its answers, in
   exports, and for scripts and MCP clients. Who may not read a file gets the same answer as when it was never there.
 - **Also for Owners and Admins.** They see how many files a source has and which of them nobody can read, with the reason and
-  the name, so that they can put it right. They cannot open them. **Show which** next to "Nobody can read 3 files here" lists these.
+  the name, so that they can put it right. They cannot open them. **Show which** next to "Nobody can read 3 files here" lists these,
+  and **Settings**, **Files nobody can read** has those of all sources.
 - An API token of a service, which stands for no person, and a guest read only what everyone reads.
 - **Who can read it** on the page of a file says how many people here can.
 - A person who sees none of a source's files is told why on its row: their address is not confirmed, nobody there has it, or
@@ -258,16 +259,27 @@ Who counts:
   A file attached to a page has the readers of the page.
 - **A SharePoint list is one file here**, or several when it is long. Who may not open one of its rows there does not read the
   file it is in. When more than 100 rows of such a file are for some people only, nobody reads it, and you choose the people yourself.
-- **Links**: one that names people lets these in. A link for everyone in the company, or for anybody who has it, lets nobody in
-  here, and neither do "Everyone except external users", or pages of Confluence that are open without an account.
+- **Links, "Everyone except external users" and spaces of Confluence that open without an account** each have a rule. A link that names
+  people lets these in, one for the company lets in every member of it who has an account here, and one for anybody who has it
+  lets nobody in by itself. [The rule of each kind](knowledge-sources.md#who-reads-the-copy)
 
-What is missing closes a file and never opens it. **Show which** at the source names each file that nobody can read, with the reason:
+What is missing closes a file and never opens it, and so does a kind of permission that we do not know. Owners and Admins find these
+files for the whole organisation under **Settings**, **Files nobody can read**: by source, with the number of files for each reason
+and what opens them. **Show which** there, and at the source, names them:
 
 | Reason | What to do |
 | --- | --- |
-| The connection is not told who can open it | Its rights are missing: **Settings**, **Connections** says which. After **Check** the files open by themselves. [What to grant in SharePoint](connect-sharepoint.md), [in Confluence](connect-confluence.md) |
-| It is not at the source any more, or the connection can't open it | Nothing, when it was deleted there. A page in the archive of Confluence stays open to the same people |
-| It is below something in Confluence that doesn't say who can open it | Move the page, or choose who reads the files of this source |
+| The connection is not told who has access | Its rights are missing: **Settings**, **Connections** says which. After **Check now** the files open by themselves. [What to grant in SharePoint](connect-sharepoint.md), [in Confluence](connect-confluence.md) |
+| Only groups have access, and we are not told who is in them | The same: a right is missing that shows the people of a group |
+| Shared with the whole company, and we are not told who that is | Give the connection the right to read the people of the company, and press **Check now**. [In SharePoint](connect-sharepoint.md), [in Confluence](connect-confluence.md) |
+| Shared only by a link that anyone can use | Share it there with people or groups. Whoever has a link is no list of people |
+| Shared in a way that we don't know | Share it there with people or groups, and tell us about it |
+| The groups with access are in each other more than 10 levels deep, or in a ring | Share it there with one of the inner groups directly |
+| A group with access has more than 50,000 people | Share it there with a smaller group, or choose who reads the files of this source |
+| The source names nobody who could be let in here | Only an app or an empty group has access. Share it there with people |
+| Of the people who have access at the source, nobody is in this organisation | Invite them, with the address they have there |
+| Gone from the source, or closed to the connection | Nothing, when it was deleted there. A page in the archive of Confluence stays open to the same people |
+| Below something in Confluence that doesn't say who has access | Move the page, or choose who reads the files of this source |
 | More than 100 rows of the list are for some people only | Choose who reads the files of this source |
 | We asked again and again and got no answer | Look at the connection: it says what is wrong |
 | The connection has not been let in for more than 7 days | Replace its sign-in. [More about it](#when-a-person-leaves-and-when-the-sign-in-ends) |

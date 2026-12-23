@@ -5,13 +5,15 @@
  * tested by `apps/web/e2e/specs/specs-knowledge-readers.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { I18nextProvider } from 'react-i18next'
 import { KNOWLEDGE_READER_STANDS, KNOWLEDGE_READERS_MAX_PEOPLE, KNOWLEDGE_READERS_RULES, KnowledgeReadersBody, PlatformApiError, type KnowledgeSource } from '@nexgile/platform-client'
 import { personalSpaceI18n } from '../../../shell/space-wording'
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { FileReadersLine } from '../FileReaders'
 import { KnowledgeSourceRow, type KnowledgeSourceRowProps } from '../KnowledgeSourceRow'
-import { closedKey, fileReaders, isFull, NEW_READERS, readersBody, readersFault, readersProblem, rowReaders, standKey, systemOf, tellsReaders, withoutSourceRule, type ReadersDraft } from '../readers-model'
+import { closedKey, closedTodo, fileReaders, isFull, NEW_READERS, readersBody, readersFault, readersProblem, rowReaders, standKey, systemOf, tellsReaders, withoutSourceRule, type ReadersDraft } from '../readers-model'
 import { ReadersChoice, type ReadersChoiceProps } from '../ReadersChoice'
 import type { ConnectedSource } from '../sources-model'
 
@@ -219,8 +221,29 @@ describe('refusals', () => {
     expect(readersProblem(refused(403, 'forbidden')).key).toBeTruthy()
   })
 
-  test('why nobody reads a file: an unknown reason reads as a general sentence', () => {
-    expect(new Set(['not_read_yet', 'source_gone', 'no_right', 'not_found', 'above_unknown', 'own_permissions', 'check_failed', 'access_ended', 'something_new'].map((r) => en(closedKey(r)))).size).toBe(9)
-    expect(closedKey('constructor')).toBe('specs.knowledge.readers.closed.other')
+  test('why nobody reads a file: each reason of the server has its sentence and what to do; an unknown one reads as general ones', () => {
+    // the reasons as the server's code has them: one that is added there alone fails here
+    const server = (path: string) => readFileSync(resolve(import.meta.dir, '../../../../../platform-api/src/knowledge', path), 'utf8')
+    const [, list] = /CLOSED_REASONS = \[([\s\S]*?)\] as const/.exec(server('connectors/readers.ts'))!
+    const named = [list!.replace(/\/\/.*/g, ''), ...[...(server('readers/store.ts') + server('readers/closed.ts')).matchAll(/^export const (?:NOT_READ_YET|SOURCE_GONE|CHECK_FAILED|ACCESS_ENDED|NOBODY_HERE|NOBODY_CHOSEN) = ('[a-z_]+')$/gm)].map((m) => m[1]!)]
+    const reasons = [...named.join(' ').matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!)
+    expect(reasons).toHaveLength(17)
+    const sentences = reasons.map((reason) => en(closedKey(reason)))
+    expect(new Set(sentences).size).toBe(17)
+    for (const reason of reasons) {
+      expect([reason, closedKey(reason)]).not.toEqual([reason, 'specs.knowledge.readers.closed.other'])
+      expect(en(closedKey(reason))).toMatch(/^[A-Z].{20,}\.$/)
+      const todo = closedTodo(reason, 'sharepoint')
+      expect(en(todo.key, { right: todo.right })).toMatch(/^[A-Z][^{}]{15,}\.$/)
+    }
+    expect([closedKey('something_new'), closedKey('constructor')]).toEqual(['specs.knowledge.readers.closed.other', 'specs.knowledge.readers.closed.other'])
+    expect(closedTodo('constructor', 'constructor').key).toBe('specs.knowledge.readers.closed.todo.choose')
+  })
+
+  test('the right that is missing is the one of the system; where there is none, somebody chooses the readers', () => {
+    const words = (kind: string) => { const todo = closedTodo('company_unread', kind); return en(todo.key, { right: todo.right }) }
+    expect(words('sharepoint')).toBe('Give the connection the right User.Read.All and press Check now, or choose who can read the files of this source.')
+    expect(words('confluence_cloud')).toContain('the right read:content-details:confluence and press')
+    expect(words('confluence_datacenter')).toBe('Choose who can read the files of this source.')
   })
 })

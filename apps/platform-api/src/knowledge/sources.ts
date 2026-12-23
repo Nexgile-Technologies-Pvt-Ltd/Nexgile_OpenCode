@@ -75,6 +75,7 @@ import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
 import { careOn, endedAt } from './connections/access.ts'
 import { ownerRefOf } from './object-class.ts'
 import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { unreadCounts } from './readers/closed.ts'
 import { ruleOf } from './readers/store.ts'
 import { neverCopied } from './removal/never-copied.ts'
 import { API_SOURCE } from './source-kind.ts'
@@ -229,7 +230,8 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
       s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind in ('sharepoint', 'google_drive') and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
       coalesce(u.email_verified, false) as verified,
       exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.address = u.primary_email and u.email_verified)
-        or exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.sign_in = u.primary_email and u.email_verified) as matched,
+        or exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.sign_in = u.primary_email and u.email_verified)
+        or exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.kind = 'everyone') as matched,
       exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.user_id = u.id) as chosen,
       (select count(*)::int from knowledge_principals p join memberships m on m.org_id = p.org_id and m.user_id = p.user_id where p.org_id = s.org_id and p.source_id = s.id) as "chosenPeople",
       exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.kind not in ('chosen', 'member')) as "permissionsRead",
@@ -260,17 +262,18 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
 const NO_FILES: SourceTotals = { files: 0, withdrawn: 0, asked: 0, closed: 0 }
 
 /** Every file of these sources, by source: what `SourceRights` lets through of it is said by `sourceJson`. */
-async function totalsOf(tx: OrgTx, sourceIds: readonly string[]): Promise<Map<string, SourceTotals>> {
+async function totalsOf(tx: OrgTx, sourceIds: readonly string[], may: SourceRights): Promise<Map<string, SourceTotals>> {
   if (sourceIds.length === 0) return new Map()
-  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.sources.totals')<SourceTotals & { id: string }>`
-    select f.source_id as id, count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn, (count(*) filter (where f.source_missing = 'asked'))::int as asked,
-      (count(*) filter (where f.access_state = 'unknown' or (f.access_state = 'mirrored' and f.readers_id is null)))::int as closed
+  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.sources.totals')<Omit<SourceTotals, 'closed'> & { id: string }>`
+    select f.source_id as id, count(*)::int as files, (count(*) filter (where f.source_state = 'withdrawn'))::int as withdrawn, (count(*) filter (where f.source_missing = 'asked'))::int as asked
     from knowledge_files f where f.org_id = ${tx.orgId} and f.source_id = any(${`{${sourceIds.join(',')}}`}::uuid[]) and f.status <> 'deleted' group by f.source_id`)
-  return new Map(rows.map(({ id, ...n }) => [id, { files: Number(n.files), withdrawn: Number(n.withdrawn), asked: Number(n.asked), closed: Number(n.closed) }]))
+  // only who manages connections is told how many nobody reads
+  const closed = may.connects ? await unreadCounts(tx, rows.map((r) => r.id)) : new Map<string, number>()
+  return new Map(rows.map(({ id, ...n }) => [id, { files: Number(n.files), withdrawn: Number(n.withdrawn), asked: Number(n.asked), closed: closed.get(id) ?? 0 }]))
 }
 
 async function shown(tx: OrgTx, rows: readonly SourceRow[], may: SourceRights): Promise<KnowledgeSource[]> {
-  const totals = await totalsOf(tx, rows.filter((r) => r.kind !== API_SOURCE).map((r) => r.id))
+  const totals = await totalsOf(tx, rows.filter((r) => r.kind !== API_SOURCE).map((r) => r.id), may)
   return rows.map((r) => sourceJson(r, totals.get(r.id) ?? NO_FILES, may))
 }
 
@@ -286,7 +289,7 @@ export async function getSource(tx: OrgTx, sourceId: string, may: SourceRights =
 
 /** How many files the source has, whoever may read them; for the audit log. */
 async function allFilesOf(tx: OrgTx, sourceId: string): Promise<number> {
-  return ((await totalsOf(tx, [sourceId])).get(sourceId) ?? NO_FILES).files
+  return ((await totalsOf(tx, [sourceId], {})).get(sourceId) ?? NO_FILES).files
 }
 
 const NOT_COPIED_CURSOR = /^([a-z][a-z0-9_]{0,59}):([0-9a-f]{32})$/

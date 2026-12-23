@@ -92,6 +92,13 @@ async function anHourLater(): Promise<void> {
   await w.t.admin`update knowledge_files set access_checked_at = access_checked_at - interval '61 minutes' where org_id = ${A}`
   await w.t.admin`update knowledge_principals set members_read_at = members_read_at - interval '61 minutes' where org_id = ${A}`
 }
+/** As if all of it had been read 19 hours ago, so that the daily reading is due and nothing is closed yet. */
+async function theNextDay(): Promise<void> {
+  await w.t.admin`update knowledge_files set access_checked_at = access_checked_at - interval '19 hours' where org_id = ${A} and access_state <> 'open'`
+  await w.t.admin`update knowledge_principals set members_read_at = members_read_at - interval '19 hours' where org_id = ${A}`
+  await w.t.admin`update knowledge_sources set readers_next_at = now() where org_id = ${A}`
+  server.forget()
+}
 /** What a person's search finds of a word that every document here has. */
 async function finds(person: Person): Promise<string[]> {
   const res = await app.call(person, 'GET', `${org()}/spec-projects/${project}/knowledge/search?q=kingfisher&limit=20`)
@@ -202,6 +209,59 @@ describe('SharePoint', () => {
     expect((await both()).viewer).toMatchObject([expect.stringContaining('Duties')])
   })
 
+  test('SRC-7: a link for the company, a guest, and a link for anyone; without the right to read people the company is nobody, with it its members', async () => {
+    const guest = graph.person('Gil', P.admin.email, { guest: true })
+    const library = site.library('Documents')
+    for (const name of ['Company', 'Guest', 'Anyone', 'Both']) library.addFile(`${name}.md`, text(name))
+    library.permissions('Company.md', [{ link: 'organization' }])
+    library.permissions('Guest.md', [{ person: guest }])
+    library.permissions('Anyone.md', [{ link: 'anonymous' }])
+    library.permissions('Both.md', [{ link: 'anonymous' }, { everyoneExceptExternal: true }, { person: ed }])
+    const made = await connection()
+    const id = await source(made.id, 'Documents')
+    await copied(id)
+    const three = async () => ({ ...(await both()), admin: await finds(P.admin) })
+    const closed = async () => Object.fromEntries(((await app.call(P.admin, 'GET', `${org()}/knowledge-sources/${id}/closed-files`)).body.items as Array<{ name: string; reason: string }>).map((f) => [f.name, f.reason]))
+    expect(await three()).toEqual({ editor: ['Both.md'], viewer: [], admin: ['Guest.md'] })
+    expect(await closed()).toEqual({ 'Company.md': 'company_unread', 'Anyone.md': 'only_anyone_link' })
+    const page = async () => (await app.call(P.admin, 'GET', `${org()}/knowledge-unread-files`)).body
+    expect(await page()).toMatchObject({ files: 2, sources: [{ id, kind: 'sharepoint', reasons: [{ reason: 'company_unread', files: 1 }, { reason: 'only_anyone_link', files: 1 }] }] })
+
+    graph.app({ clientId: APP, secret: 'made-up-secret', certificate, permissions: ['Sites.Selected', 'GroupMember.ReadBasic.All', 'User.ReadBasic.All', 'User.Read.All'], sharePointPermissions: ['Sites.Selected'] })
+    graph.revokeTokens()
+    // nobody has to wait for the next day: a check of the connection asks again, also for who was asked for a moment ago
+    expect((await app.call(P.admin, 'POST', `${org()}/knowledge-connections/${made.id}/check`, {})).status).toBe(200)
+    server.forget()
+    expect(await reads()).toEqual(['done'])
+    // the guest has an account there, and is no member of the company
+    expect(await three()).toEqual({ editor: ['Both.md', 'Company.md'], viewer: ['Both.md', 'Company.md'], admin: ['Guest.md'] })
+    expect(await closed()).toEqual({ 'Anyone.md': 'only_anyone_link' })
+    // the people of the company were asked for once, for both files
+    expect(server.seen.filter((s) => s.path.includes('/users?'))).toHaveLength(1)
+
+    // who leaves the company, or becomes a guest of it, loses both with the next answer after the hour
+    vi.enabled = false
+    await anHourLater()
+    expect((await both()).viewer).toEqual([])
+    vi.enabled = true
+    vi.guest = true
+    await theNextDay()
+    expect(await reads()).toEqual(['done'])
+    expect((await both()).viewer).toEqual([])
+  })
+
+  test('SRC-7: a kind of permission without a rule closes the file, and only that; the log says which kind', async () => {
+    const library = site.library('Documents')
+    for (const name of ['Plain', 'Strange']) library.addFile(`${name}.md`, text(name))
+    library.permissions('Plain.md', [{ person: ed }])
+    library.permissions('Strange.md', [{ person: ed }, { unknown: { link: { scope: 'partners', type: 'view' } } }])
+    const id = await source((await connection()).id, 'Documents')
+    await copied(id)
+    expect(await both()).toEqual({ editor: ['Plain.md'], viewer: [] })
+    expect((await app.call(P.admin, 'GET', `${org()}/knowledge-unread-files`)).body.sources).toMatchObject([{ id, files: 1, reasons: [{ reason: 'unknown_kind', files: 1 }] }])
+    expect(log.entries().filter((l) => l.event === 'knowledge.permission_kind_unknown' && l.source_id === id)).toMatchObject([{ kinds: ['link partners'] }])
+  })
+
   test('without the right to read permissions every copy stays closed; once it is there and the connection was checked, they open by themselves', async () => {
     site.grant(APP, 'read')
     const library = site.library('Documents')
@@ -274,6 +334,51 @@ for (const product of ['cloud', 'datacenter'] as const) {
       expect([await opened(P.editor), await opened(P.viewer)]).toEqual([['other'], ['top', 'other']])
       expect(await finds(P.editor)).toEqual(['Lunch.html'])
     })
+
+    test('SRC-7: a space that is open without an account is read by everybody of the project, until it is closed there', async () => {
+      space.addPage({ title: 'Lunch', body: '<p>kingfisher lunch</p>' })
+      wiki.spaceReaders('HR', [reader(), ed(), { anonymous: true }])
+      wiki.anonymousAccess = true
+      const page = space.addPage({ title: 'Pay', body: '<p>kingfisher pay</p>' })
+      wiki.restrict(page, [reader(), ed()])
+      const id = await source()
+      await copied(id)
+      expect(await both()).toEqual({ editor: ['Lunch.html', 'Pay.html'], viewer: ['Lunch.html'] })
+      expect(await finds(P.owner)).toEqual(['Lunch.html'])
+      // the site as a whole asks for an account again: the right in the space alone opens nothing
+      wiki.anonymousAccess = false
+      await anHourLater()
+      expect(await both()).toEqual({ editor: ['Lunch.html', 'Pay.html'], viewer: [] })
+      wiki.anonymousAccess = true
+      await theNextDay()
+      expect(await reads()).toEqual(['done'])
+      expect((await both()).viewer).toEqual(['Lunch.html'])
+      // nobody says so for a moment: what was read holds, and is asked again
+      await theNextDay()
+      server.fail({ path: cloud ? /^\/wiki\/api\/v2\/spaces\/\d+$/ : /\/rest\/api\/space\/HR$/, times: 100 }, { kind: 'status', status: 503 })
+      await reads()
+      expect(await finds(P.viewer)).toEqual(['not checked: 1'])
+      server.clearFaults()
+      await w.t.admin`update knowledge_sources set readers_next_at = now(), wait_until = null where org_id = ${A}`
+      expect(await reads()).toEqual(['done'])
+      expect(await finds(P.viewer)).toEqual(['Lunch.html'])
+    })
+
+    if (cloud) {
+      test('SRC-7: "All Confluence users" are the people of the site who are here, when the token may search for people', async () => {
+        const scopes = [...KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud, 'read:space.permission:confluence', 'read:group:confluence', 'read:user:confluence']
+        space.addPage({ title: 'Lunch', body: '<p>kingfisher lunch</p>' })
+        wiki.spaceReaders('HR', [reader(), { class: 'all-licensed-users' }])
+        const id = await source()
+        await copied(id)
+        expect(await both()).toEqual({ editor: [], viewer: [] })
+        wiki.token(TOKEN, { account: reader().person, scopes: [...scopes, 'read:content-details:confluence'] })
+        await theNextDay()
+        expect(await reads()).toEqual(['done'])
+        expect(await both()).toEqual({ editor: ['Lunch.html'], viewer: ['Lunch.html'] })
+        expect(await finds(P.owner)).toEqual([])
+      })
+    }
 
     test('who left the group that sees the space has lost its pages', async () => {
       space.addPage({ title: 'Lunch', body: '<p>kingfisher lunch</p>' })

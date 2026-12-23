@@ -9,7 +9,8 @@
  *   source with the rule `source` starts `unknown`, in the transaction that stores it, so nobody reads it before its
  *   permissions are there.
  * - **Principals**: a person of the source has an address and a sign-in name, by which people here are matched, and no
- *   name: it is not needed, and it is somebody's data. A group has its name and its people.
+ *   name: it is not needed, and it is somebody's data. A group has its name and its people. `everyone` (SRC-7) is whoever sees
+ *   the place of the file: what is open there without an account.
  * - **Lists**: files with the same readers name one list. A list has layers, and a reader needs a place in each. It never
  *   changes: a file whose readers changed gets another one, so a query sees the old readers or the new ones.
  * - A file attached to a copied email (DRD-11) has the access of that email, always.
@@ -19,11 +20,10 @@
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import type { KnowledgeClosedFiles, KnowledgeFileReaders, KnowledgeReadersRule } from '@nexgile/platform-client'
-import { ApiError } from '../../http/errors.ts'
+import type { KnowledgeFileReaders, KnowledgeReadersRule } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { endedAt, keepsReaders } from '../connections/access.ts'
-import type { SourcePrincipal } from '../connectors/readers.ts'
+import type { GroupProblem, SourcePrincipal } from '../connectors/readers.ts'
 import { API_SOURCE } from '../source-kind.ts'
 
 /** Who may read a file: the principals' ids of each layer. No layer, or one with nobody in it, lets nobody in. */
@@ -70,7 +70,7 @@ export async function storePrincipals(tx: OrgTx, sourceId: string, principals: r
       id: Bun.randomUUIDv7(),
       external_id: p.externalId,
       kind: p.kind,
-      asked: p.kind === 'group' || p.address !== undefined,
+      asked: p.kind !== 'person' || p.address !== undefined,
       name: p.kind === 'group' ? (p.name?.slice(0, 500) || null) : null,
       address: p.kind === 'person' ? p.address?.trim().slice(0, 320) || null : null,
       sign_in: p.kind === 'person' ? p.signIn?.trim().slice(0, 320) || null : null,
@@ -83,7 +83,7 @@ export async function storePrincipals(tx: OrgTx, sourceId: string, principals: r
         on conflict (org_id, source_id, external_id) do update set kind = excluded.kind returning p.id, p.external_id
       ), told as (
         insert into knowledge_principals as p (id, org_id, source_id, external_id, kind, name, address, sign_in, read_at)
-        select id, ${tx.orgId}, ${sourceId}, external_id, kind, name, address, sign_in, case when kind = 'person' then now() end from given where asked order by external_id
+        select id, ${tx.orgId}, ${sourceId}, external_id, kind, name, address, sign_in, case when kind <> 'group' then now() end from given where asked order by external_id
         on conflict (org_id, source_id, external_id) do update set kind = excluded.kind, name = excluded.name, address = excluded.address, sign_in = excluded.sign_in, read_at = excluded.read_at
         returning p.id, p.external_id
       )
@@ -93,14 +93,14 @@ export async function storePrincipals(tx: OrgTx, sourceId: string, principals: r
   return ids
 }
 
-/** The people of a group, all of them as of `at`: who is not named is not in it any more, and holds nothing by it from now on. */
-export async function storeMembers(tx: OrgTx, groupId: string, memberIds: Iterable<string>, at: Date): Promise<void> {
+/** The people of a group, all of them as of `at`: who is not named is not in it any more, and holds nothing by it from now on. `problem`: why they are not known. */
+export async function storeMembers(tx: OrgTx, groupId: string, memberIds: Iterable<string>, at: Date, problem: GroupProblem | null = null): Promise<void> {
   const ids = uuids(memberIds)
   await tx.named('knowledge.readers.members_gone')`
     delete from knowledge_principal_members where org_id = ${tx.orgId} and group_id = ${groupId} and not member_id = any(${ids}::uuid[])`
   await tx.named('knowledge.readers.members')`
     insert into knowledge_principal_members (org_id, group_id, member_id) select ${tx.orgId}, ${groupId}, m.id from unnest(${ids}::uuid[]) as m (id) on conflict do nothing`
-  await tx.named('knowledge.readers.members_read')`update knowledge_principals set members_read_at = ${at} where org_id = ${tx.orgId} and id = ${groupId}`
+  await tx.named('knowledge.readers.members_read')`update knowledge_principals set members_read_at = ${at}, members_problem = ${problem}::text where org_id = ${tx.orgId} and id = ${groupId}`
 }
 
 // ── lists ────────────────────────────────────────────────────────────────────
@@ -246,19 +246,6 @@ export async function readersOfFile(tx: OrgTx, fileId: string): Promise<Knowledg
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
   if (!file || file.kind === API_SOURCE) return null
   return { rule: ruleOf(file.rule), people: file.state === 'open' ? null : Number(file.people ?? 0) }
-}
-
-const CLOSED_CURSOR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-
-/** Step 6: the files of a source that nobody may read, for who may manage connections: a name and why, and nothing else. */
-export async function closedFiles(tx: OrgTx, sourceId: string, q: { limit: number; cursor?: string }): Promise<KnowledgeClosedFiles> {
-  if (q.cursor !== undefined && !CLOSED_CURSOR.test(q.cursor)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
-  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.readers.closed_files')<{ id: string; name: string; reason: string }>`
-    select id, name, coalesce(access_reason, ${NOT_READ_YET}) as reason from knowledge_files
-    where org_id = ${tx.orgId} and source_id = ${sourceId} and access_state = 'unknown' and status <> 'deleted' and (${q.cursor ?? null}::uuid is null or id > ${q.cursor ?? null}::uuid)
-    order by id limit ${q.limit + 1}`)
-  const items = rows.slice(0, q.limit).map((r) => ({ id: r.id, name: r.name, reason: r.reason }))
-  return { items, nextCursor: rows.length > q.limit ? items[items.length - 1]!.id : null }
 }
 
 // ── the rule of a source ─────────────────────────────────────────────────────

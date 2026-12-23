@@ -39,6 +39,8 @@ registerOrgSettingsPage({ id: 'activity', titleKey: 'web.settings.activity.title
 registerOrgSettingsPage({ id: 'knowledge', titleKey: 'specs.knowledge.org.title', order: 200, load: () => import('../../specs/knowledge/OrgKnowledgePage') })
 // SRC-2: the document systems that knowledge is read through
 registerOrgSettingsPage({ id: 'connections', titleKey: 'web.settings.connections.title', order: 205, action: 'knowledge.connect', minRole: 'admin', load: () => import('./ConnectionsPage') })
+// SRC-7: the copies that nobody can read, with the reason
+registerOrgSettingsPage({ id: 'unread-files', titleKey: 'web.settings.unreadFiles.title', order: 206, action: 'knowledge.connect', minRole: 'admin', load: () => import('./UnreadFilesPage') })
 // SAG-04: Pause all automations; every member sees whether they run, owners and admins pause and resume them
 registerOrgSettingsPage({ id: 'automations', titleKey: 'specs.automations.org.title', order: 210, load: () => import('../../specs/automations/OrgAutomationsPage') })
 

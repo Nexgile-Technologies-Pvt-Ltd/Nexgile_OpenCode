@@ -209,6 +209,7 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledgeConnections.readers.get': { quiet: () => ['GET', ofSource('/readers')] },
   'specs.knowledgeConnections.readers.set': { quiet: () => ['PUT', ofSource('/readers'), { rule: 'source' }] },
   'specs.knowledgeConnections.closedFiles': { quiet: () => ['GET', ofSource('/closed-files')] },
+  'specs.knowledgeConnections.unreadFiles': { quiet: () => ['GET', `${org()}/knowledge-unread-files`] },
   'specs.knowledgeConnections.states.get': { quiet: () => ['GET', ofConnection('/states')] },
   'specs.knowledgeConnections.states.set': { quiet: () => ['PUT', ofConnection('/states'), { words: [] }] },
   'specs.knowledgeConnections.validity.set': { none: "answers the connection, whose shape `get` has; validity/__tests__/validity.integration.ts has what becomes of a restricted file's days" },

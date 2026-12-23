@@ -59,7 +59,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -315,9 +315,18 @@ describe('commands', () => {
     const { body: library } = await own('/_dev/library', at)
     const item = `/drives/${library.id}/items/${file.id}`
     expect((await graph(item, app)).body).toMatchObject({ name: 'one.md', size: 5 })
-    await own('/_dev/group', { name: 'Readers', members: [{ person: 'member@acme.test' }] })
+    const { body: group } = await own('/_dev/group', { name: 'Readers', members: [{ person: 'member@acme.test' }] })
     expect((await own('/_dev/file', { ...at, path: 'A/one.md', grants: [{ group: 'Readers' }, { person: 'owner@acme.test', role: 'owner' }, { link: 'users', people: ['viewer@acme.test'] }] })).status).toBe(200)
     expect((await graph(`${item}/permissions`, app)).body.value.map((p: any) => p.grantedToV2?.group?.displayName ?? p.grantedToV2?.user.email ?? p.grantedToIdentitiesV2[0].user.email)).toEqual(['Readers', 'owner@acme.test', 'viewer@acme.test'])
+    // SRC-7: a guest in the group; the same name again changes who is in it, and a kind of permission nobody knows is passed on
+    const member = async () => (await graph(`/groups/${group.id}/members`, app)).body.value.map((p: any) => `${p.mail} ${p.userType}`)
+    await own('/_dev/app', { ...app, permissions: ['Sites.Selected', 'GroupMember.ReadBasic.All', 'User.ReadBasic.All'] })
+    await own('/_dev/person', { person: 'guest@globex.test', guest: true })
+    expect((await own('/_dev/group', { name: 'Readers', members: [{ person: 'guest@globex.test' }] })).body).toEqual({ id: group.id })
+    expect(await member()).toEqual([expect.stringContaining('guest@globex.test')])
+    expect((await own('/_dev/person', { person: 'guest@globex.test', guest: false })).status).toBe(400)
+    await own('/_dev/file', { ...at, path: 'A/one.md', grants: [{ unknown: { grantedToV2: { robot: { id: '1' } } } }] })
+    expect((await graph(`${item}/permissions`, app)).body.value).toMatchObject([{ grantedToV2: { robot: { id: '1' } } }])
     await own('/_dev/file', { ...at, path: 'A/one.md', moveTo: 'B' })
     await own('/_dev/file', { ...at, path: 'B/one.md', rename: 'two.md' })
     expect((await graph(item, app)).body).toMatchObject({ name: 'two.md', parentReference: { name: 'B' } })

@@ -89,7 +89,7 @@ describe('registering', () => {
 
 describe("the web app's pages (pages/index.ts)", () => {
   test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge and Automations (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2)', () => {
-    const owner = ['general', 'data', 'members', 'guests', 'workspaces', 'git', 'secrets', 'ai', 'network', 'sso', 'api-tokens', 'usage', 'billing', 'audit', 'activity', 'knowledge', 'connections', 'automations']
+    const owner = ['general', 'data', 'members', 'guests', 'workspaces', 'git', 'secrets', 'ai', 'network', 'sso', 'api-tokens', 'usage', 'billing', 'audit', 'activity', 'knowledge', 'connections', 'unread-files', 'automations']
     expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
     const readOnly = ['general', 'members', 'workspaces', 'git', 'ai', 'usage', 'activity', 'knowledge', 'automations']
@@ -128,6 +128,12 @@ describe("the web app's pages (pages/index.ts)", () => {
   test('Connections: beside Knowledge, and knowledge.connect (owners and admins), as SRC-2 registers it', () => {
     const def = orgSettingsRegistry.page('connections')!
     expect([def.titleKey, def.order, def.action, def.minRole]).toEqual(['web.settings.connections.title', 205, 'knowledge.connect', 'admin'])
+    expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual(['owner', 'admin'])
+  })
+
+  test('Files nobody can read: below Connections, for the same people, as SRC-7 registers it', () => {
+    const def = orgSettingsRegistry.page('unread-files')!
+    expect([def.titleKey, def.order, def.action, def.minRole]).toEqual(['web.settings.unreadFiles.title', 206, 'knowledge.connect', 'admin'])
     expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual(['owner', 'admin'])
   })
 

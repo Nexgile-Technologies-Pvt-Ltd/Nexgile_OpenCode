@@ -158,9 +158,10 @@ export interface SourceReader {
   team?(opts: CallOptions): Promise<string | null>
   /**
    * SRC-6.3: who may read these originals there. A problem of the source is in the answer (`stopped`), beside what was read
-   * before it. Absent: the source has no permissions we could copy.
+   * before it. Absent: the source has no permissions we could copy. `wide`: whether what is open to the whole company, or to
+   * everybody, lets anybody in here (SRC-7).
    */
-  readers?(items: readonly ReadersAsked[], opts: CallOptions & { known: ReadersKnown }): Promise<ReadersFound>
+  readers?(items: readonly ReadersAsked[], opts: CallOptions & { known: ReadersKnown; wide: boolean }): Promise<ReadersFound>
   /** Every version the source keeps of an original, in any order (JSY-5); absent when it keeps none. */
   versions?(item: Pick<SourceItem, 'externalId'>, opts: CallOptions): Promise<readonly SourceVersion[]>
 }

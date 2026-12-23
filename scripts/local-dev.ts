@@ -56,7 +56,8 @@ export const LOCAL_DEV_USAGE = `Usage:
   bun run local:dev probe                     which way this machine reaches staging's database
 
 The database is staging's (infra/dev/staging-db.env). With --local-db it is a PostgreSQL of this machine.
-Set NEXGILE_DEV_SMTP_URL_FILE to use SMTP with staging's database. Otherwise mail is written to files.
+Set NEXGILE_DEV_SMTP_URL_FILE for staging or NEXGILE_DEV_LOCAL_SIGNIN_SMTP_URL_FILE for sign-in codes
+with --local-db. Otherwise mail is written to files.
 Where port 5432 is closed (a Claude Code web session), staging's database is reached through its relay on port 443.`
 
 export const MIN_POSTGRES_MAJOR = 16
@@ -273,11 +274,11 @@ export const stagingCa = (repoRoot: string) => join(repoRoot, 'infra', 'fly', 's
  * What platform-api gets in either mode: the stack's environment without what only a container serves. Mail goes to
  * files, objects to a folder, and there is no GitHub, no runner provider and no telemetry collector.
  */
-export function localApiEnv(stack: Readonly<Record<string, string>>, paths: Pick<StackPaths, 'repoRoot' | 'dataDir'>): Record<string, string> {
+function baseApiEnv(stack: Readonly<Record<string, string>>, paths: Pick<StackPaths, 'repoRoot' | 'dataDir'>): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(stack)) {
     if (key.startsWith('OBJECT_STORAGE_') || key.startsWith('GITHUB_') || key.startsWith('GITLAB_') || key.startsWith('RUNNER_') || key.startsWith('OTEL_')) continue
-    if (key === 'PLATFORM_SMTP_URL' || key === 'PLATFORM_SMTP_URL_FILE') continue
+    if (key === 'PLATFORM_SMTP_URL' || key === 'PLATFORM_SMTP_URL_FILE' || key === 'PLATFORM_EMAIL_SIGNIN_SMTP') continue
     env[key] = value
   }
   env.NEXGILE_ENV = 'development'
@@ -291,6 +292,18 @@ export function localApiEnv(stack: Readonly<Record<string, string>>, paths: Pick
   return env
 }
 
+/** Local workers still write queued notifications to disk. Only sign-in codes may leave the machine. */
+export function localApiEnv(stack: Readonly<Record<string, string>>, paths: Pick<StackPaths, 'repoRoot' | 'dataDir'>): Record<string, string> {
+  const env = baseApiEnv(stack, paths)
+  const smtpUrlFile = stack.NEXGILE_DEV_LOCAL_SIGNIN_SMTP_URL_FILE
+  if (smtpUrlFile) {
+    env.PLATFORM_EMAIL_SIGNIN_SMTP = 'true'
+    env.PLATFORM_SMTP_URL_FILE = resolve(paths.repoRoot, smtpUrlFile)
+    env.PLATFORM_EMAIL_FROM = 'notifications@nxgyle.ai'
+  }
+  return env
+}
+
 /**
  * The same against staging's database: its two developers' logins and its master key, the server's certificate
  * checked, few connections, and the `api` role only, so no job, no reconciler pass and no email of staging's queue
@@ -298,7 +311,7 @@ export function localApiEnv(stack: Readonly<Record<string, string>>, paths: Pick
  * checks the certificate, so the API gets no CA of its own and keeps the machine's.
  */
 export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: StagingSettings, paths: Pick<StackPaths, 'repoRoot' | 'dataDir'>, tunnelled = false): Record<string, string> {
-  const env = localApiEnv(stack, paths)
+  const env = baseApiEnv(stack, paths)
   const smtpUrlFile = stack.NEXGILE_DEV_SMTP_URL_FILE
   if (smtpUrlFile) {
     env.PLATFORM_EMAIL_PROVIDER = 'smtp'
@@ -958,6 +971,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     ? `SMTP from ${apiEnv.PLATFORM_EMAIL_FROM}`
     : `files in ${apiEnv.PLATFORM_EMAIL_DIR}`
   io.out(`Mail                 ${mailLine}`)
+  if (apiEnv.PLATFORM_EMAIL_SIGNIN_SMTP === 'true') io.out(`Sign-in codes        SMTP from ${apiEnv.PLATFORM_EMAIL_FROM}`)
   io.out(`Logs                 ${join(paths.logsDir, 'local-*.log')}`)
   io.out('')
   printPeople(paths, tokens, io.out)

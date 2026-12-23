@@ -8,24 +8,37 @@
  * - **People** have no address in a permission. Cloud tells the ones people show; what they hide, by default all, is told by
  *   the organisation to a key of it, when the connection has one. Data Center tells them in its list of active people. An
  *   account that was closed has no address any more.
- * - **Groups** with their people. In Data Center only an administrator may read them, and the space's permissions.
- * - Access without an account, and for everyone with a licence, lets nobody in yet (SRC-7, #910).
+ * - **Groups** with their people, and in Data Center with the groups in them. There only an administrator may read them, and
+ *   the space's permissions.
+ * - **Access without an account** (SRC-7, reader-rules.ts) is tried, not read: the space is opened once without signing in.
+ *   Cloud's list of permissions does not name it, and a space can have the right while the site as a whole is closed. When
+ *   nobody answers, what was open within the last 24 hours is asked for again later, and nothing is taken for open.
+ * - **Cloud's classes of people** ("All Confluence users") are in the space's roles. Their people are what the search for users
+ *   finds, for a token with `read:content-details:confluence`; it finds 10,000 at most, and more is a group that is too large.
  */
-import { ATLASSIAN_API_HOST } from '../connections/kinds.ts'
+import type { SafeResponse } from '../../http/safe-fetch.ts'
+import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
 import { listOf, recordOf, textOf, type ConnectionReader, type Json } from './connection-reader.ts'
 import { ConnectorError } from './connector.ts'
-import { Once, readersOfEach, type FileReaders, type GroupRead, type ReadersAsked, type ReadersFound, type ReadersKnown, type SourceGroup, type SourcePerson, type SourcePrincipal } from './readers.ts'
+import { GROUP_PEOPLE_MAX, type ReaderRuleId } from './reader-rules.ts'
+import { COMPANY, EVERYONE, letIn, Once, readersOfEach, readGroups, type FileReaders, type GroupProblem, type GroupRead, type ReadersAsked, type ReadersFound, type ReadersKnown, type SourceGroup, type SourcePerson, type SourcePrincipal } from './readers.ts'
 
 /** Deeper than any space is; a tree without an end is none. */
 const LEVELS_MAX = 100
-/** A larger group is not read: nobody has access by it. */
-const GROUP_PEOPLE_MAX = 50_000
 const PEOPLE_PER_CALL = 250
 const HIDDEN_PER_CALL = 100
+/** What the search for users finds at most: with so many, some may be missing. */
+const FOUND_USERS_MAX = 10_000
+const OPEN_MS = 5_000
 const ADMIN = `https://${ATLASSIAN_API_HOST}/admin`
 
-/** A person or a group as a permission names it. */
-type Named = { kind: 'person'; id: string } | { kind: 'group'; id: string; name: string | null }
+/** What a permission is for: a person or a group with its id, or a class of people. `word`: the source's name of a kind we do not know. */
+type Named = { kind: 'person'; id: string } | { kind: 'group'; id: string; name: string | null } | { kind: Exclude<ReaderRuleId, 'person' | 'group'>; word?: string }
+/** Who is in a group: people by their ids, and groups. */
+interface Members {
+  people: string[]
+  groups?: SourceGroup[]
+}
 type Address = Pick<SourcePerson, 'address'>
 /** One thing on the way from a page to the top; `readers`: null when it has no restriction of its own. */
 interface Level {
@@ -41,8 +54,12 @@ interface Product {
   levels(pageId: string, signal: AbortSignal): Promise<Named[][] | 'unknown'>
   /** Who may see the space; null: we may not ask. */
   space(signal: AbortSignal): Promise<Named[] | null>
-  /** The people of a group; null: we may not ask, or there are too many. */
-  members(groupId: string, signal: AbortSignal): Promise<string[] | null>
+  /** Whether the space opens for whom nobody knows. */
+  opensUnsigned(signal: AbortSignal): Promise<boolean>
+  /** The people of a group, or why they are not told. */
+  members(groupId: string, signal: AbortSignal): Promise<Members | GroupProblem>
+  /** The same for everybody with access to the site. */
+  siteUsers(signal: AbortSignal): Promise<Members | GroupProblem>
   addresses(ids: readonly string[], signal: AbortSignal): Promise<Map<string, Address>>
 }
 
@@ -55,6 +72,7 @@ export class ConfluenceReaders {
   private readonly once = new Once<Named[] | null>()
   private readonly levels = new Once<Named[][] | 'unknown'>()
   private readonly groups = new Once<GroupRead>()
+  private readonly open = new Once<boolean>()
   private readonly people = new Map<string, Promise<Address>>()
 
   constructor(
@@ -71,7 +89,7 @@ export class ConfluenceReaders {
     return this.once.get('space', () => this.product.space(signal))
   }
 
-  of(items: readonly ReadersAsked[], known: ReadersKnown, signal: AbortSignal): Promise<ReadersFound> {
+  of(items: readonly ReadersAsked[], known: ReadersKnown, signal: AbortSignal, wide = true): Promise<ReadersFound> {
     return readersOfEach(items, signal, async (item, groups): Promise<FileReaders> => {
       const space = await this.space(signal)
       if (!space) return { reason: 'no_right' }
@@ -80,21 +98,38 @@ export class ConfluenceReaders {
       if (!page) throw new ConnectorError('not_found')
       const levels = await this.levels.get(page, () => this.product.levels(page, signal))
       if (levels === 'unknown') return { reason: 'above_unknown' }
-      return { layers: await Promise.all([space, ...levels].map((named) => this.principals(named, known, groups, signal))) }
+      const open: Named[] = wide && (await this.opens(known, signal)) ? [{ kind: 'anonymous' }] : []
+      const layers = await Promise.all([[...space, ...open], ...levels].map((named) => this.principals(named, known, signal, wide)))
+      await readGroups(layers.flat().filter((p) => p.kind === 'group'), known, groups, (group) => this.groupOf(group, known, signal))
+      return { layers }
     })
   }
 
-  private async principals(named: readonly Named[], known: ReadersKnown, groups: Map<string, GroupRead>, signal: AbortSignal): Promise<SourcePrincipal[]> {
-    const its = named.filter((n) => n.kind === 'group').map((n): SourceGroup => ({ kind: 'group', externalId: `group:${n.id}`, name: n.name }))
-    const [people] = await Promise.all([
-      this.persons(named.filter((n) => n.kind === 'person').map((n) => n.id), known, signal),
-      ...its.map(async (group) => {
-        if ((await known.groups([group.externalId])).has(group.externalId)) return
-        const read = await this.groups.get(group.externalId, async () => ({ name: group.name, readAt: new Date(this.now()), members: await this.persons((await this.product.members(group.externalId.slice('group:'.length), signal)) ?? [], known, signal) }))
-        groups.set(group.externalId, read)
-      }),
-    ])
-    return [...people, ...its]
+  /** Whether the space is open without an account. Unknown when nobody answered: then what was open lately is asked about again later. */
+  private opens(known: ReadersKnown, signal: AbortSignal): Promise<boolean> {
+    return this.open.get('space', async () => {
+      try {
+        return await this.product.opensUnsigned(signal)
+      } catch (err) {
+        if (!(err instanceof ConnectionProblem)) throw err
+        const passes = err instanceof BusyProblem || err.code === 'unreachable' || err.code === 'address_unknown'
+        if (passes && (await known.people([EVERYONE.externalId])).has(EVERYONE.externalId)) throw new ConnectorError('unavailable')
+        return false
+      }
+    })
+  }
+
+  private async principals(named: readonly Named[], known: ReadersKnown, signal: AbortSignal, wide: boolean): Promise<SourcePrincipal[]> {
+    const people = await this.persons(named.flatMap((n) => (n.kind === 'person' ? [n.id] : [])), known, signal)
+    return [...people, ...named.flatMap((n) => (n.kind === 'person' ? [] : n.kind === 'group' ? letIn('group', [{ kind: 'group', externalId: `group:${n.id}`, name: n.name }], wide) : letIn(n.kind, [], wide, n.word)))]
+  }
+
+  private groupOf(group: SourceGroup, known: ReadersKnown, signal: AbortSignal): Promise<GroupRead> {
+    return this.groups.get(group.externalId, async () => {
+      const found = await (group.externalId === COMPANY.externalId ? this.product.siteUsers(signal) : this.product.members(group.externalId.slice('group:'.length), signal))
+      const at = { name: group.name, readAt: new Date(this.now()) }
+      return typeof found === 'string' ? { ...at, members: [], problem: found } : { ...at, members: [...(await this.persons(found.people, known, signal)), ...(found.groups ?? [])] }
+    })
   }
 
   private async persons(ids: readonly string[], known: ReadersKnown, signal: AbortSignal): Promise<SourcePerson[]> {
@@ -111,14 +146,40 @@ export class ConfluenceReaders {
   }
 }
 
+/** A question that anybody may ask, without the token. */
+const UNSIGNED = { unsigned: true, maxRedirects: 0, timeoutMs: OPEN_MS } as const
+/** Whether it is what was asked for: a page to sign in at answers 200, too. */
+function isAnswer(res: SafeResponse, is: (answer: Json) => boolean): boolean {
+  if (res.status !== 200) return false
+  try {
+    return is(recordOf(res.json()))
+  } catch {
+    return false
+  }
+}
+
 const chunksOf = <T>(items: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
 
 // ── Confluence Cloud ─────────────────────────────────────────────────────────
 
+/** Cloud's classes of people in the roles of a space. Anonymous access is tried (`opensUnsigned`): the role alone does not open the site. */
+const CLASSES: Readonly<Record<string, Named[]>> = {
+  'anonymous-users': [],
+  'authenticated-users': [{ kind: 'site_users' }],
+  'all-licensed-users': [{ kind: 'site_users' }],
+  'all-product-admins': [{ kind: 'site_admins' }],
+  'jsm-project-admins': [{ kind: 'site_admins' }],
+}
+
 const named = (kind: unknown, id: unknown): Named[] => {
   const of = textOf(id)
-  const is = typeof kind === 'string' ? kind.toLowerCase() : ''
-  return !of ? [] : is === 'user' ? [{ kind: 'person', id: of }] : is === 'group' ? [{ kind: 'group', id: of, name: null }] : []
+  const is = typeof kind === 'string' ? kind.toLowerCase() : 'none'
+  if (is === 'user') return of ? [{ kind: 'person', id: of }] : []
+  if (is === 'group') return of ? [{ kind: 'group', id: of, name: null }] : []
+  // who has a role is in the list of the space's roles
+  if (is === 'role') return []
+  if (is === 'access_class') return CLASSES[of ?? ''] ?? [{ kind: 'unknown', word: `class ${of ?? 'none'}` }]
+  return [{ kind: 'unknown', word: `principal ${is}` }]
 }
 
 function confluenceCloud(connection: ConnectionReader, spaceId: string): Product {
@@ -152,6 +213,18 @@ function confluenceCloud(connection: ConnectionReader, spaceId: string): Product
       }
     })
 
+  async function peopleOf(path: string, most: number, personOf: (row: Json) => Json, signal: AbortSignal): Promise<Members | GroupProblem> {
+    const people: string[] = []
+    for (let next: string | null = path; next; ) {
+      const answer: Json | null | undefined = await connection.getIfAllowed(next, { signal })
+      if (!answer) return 'unread'
+      people.push(...listOf(answer.results).map((row) => textOf(personOf(row).accountId)).filter((id) => id !== null))
+      if (people.length > most) return 'group_too_large'
+      next = restOf(answer)
+    }
+    return { people }
+  }
+
   return {
     pageOf: async (fileId, signal) => textOf((await connection.getIfAllowed(`/api/v2/attachments/${encodeURIComponent(fileId)}`, { signal }))?.pageId),
     async levels(pageId, signal) {
@@ -176,21 +249,17 @@ function confluenceCloud(connection: ConnectionReader, spaceId: string): Product
       if (!permissions) return null
       return [
         ...permissions.filter((p) => recordOf(p.operation).key === 'read' && recordOf(p.operation).targetType === 'space').flatMap((p) => named(recordOf(p.principal).type, recordOf(p.principal).id)),
-        // each role lets its people see the space; a class of people (`ACCESS_CLASS`) is SRC-7's
+        // each role lets its people see the space
         ...(roles ?? []).flatMap((r) => named(recordOf(r.principal).principalType, recordOf(r.principal).principalId)),
       ]
     },
-    async members(groupId, signal) {
-      const found: string[] = []
-      for (let next: string | null = `/rest/api/group/${encodeURIComponent(groupId)}/membersByGroupId?limit=200`; next; ) {
-        const answer: Json | null | undefined = await connection.getIfAllowed(next, { signal })
-        if (!answer) return null
-        found.push(...listOf(answer.results).map((p) => textOf(p.accountId)).filter((id) => id !== null))
-        if (found.length > GROUP_PEOPLE_MAX) return null
-        next = restOf(answer)
-      }
-      return found
+    async opensUnsigned(signal) {
+      const res = await connection.session.request(`${new URL(connection.session.config.address!).origin}/wiki/api/v2/spaces/${encodeURIComponent(spaceId)}`, { ...UNSIGNED, signal })
+      return isAnswer(res, (space) => textOf(space.id) === spaceId)
     },
+    members: (groupId, signal) => peopleOf(`/rest/api/group/${encodeURIComponent(groupId)}/membersByGroupId?limit=200`, GROUP_PEOPLE_MAX, (p) => p, signal),
+    // people with access to Confluence are what is found when nothing else is asked for
+    siteUsers: (signal) => peopleOf(`/rest/api/search/user?cql=${encodeURIComponent('type=user')}&limit=200`, FOUND_USERS_MAX - 1, (row) => recordOf(row.user), signal),
     async addresses(ids, signal) {
       const found = new Map<string, Address>()
       const hidden: string[] = []
@@ -252,6 +321,13 @@ function confluenceDataCenter(connection: ConnectionReader, spaceKey: string): P
     const name = textOf(g.name)
     return name ? [{ kind: 'group', id: name, name }] : []
   }
+  /** Who a permission of the space is for. One without a subject is for people without an account, which is tried. */
+  const subjectOf = (row: Json): Named[] => {
+    if (row.subject === null || row.subject === undefined) return []
+    const subject = recordOf(row.subject)
+    if (subject.userKey !== undefined) return personOf(subject)
+    return subject.name !== undefined ? groupOf(subject) : [{ kind: 'unknown', word: `subject ${textOf(subject.type) ?? 'none'}` }]
+  }
   const restrictionOf = (id: string, signal: AbortSignal) =>
     restrictions.get(id, async () => {
       const answer = await connection.get(`/rest/api/content/${encodeURIComponent(id)}/restriction/byOperation/read`, { signal })
@@ -284,22 +360,37 @@ function confluenceDataCenter(connection: ConnectionReader, spaceKey: string): P
         rows = null
       }
       if (!Array.isArray(rows)) throw new ConnectorError('unavailable')
-      // a row without a subject is for people without an account
       return listOf(rows)
         .filter((r) => recordOf(r.operation).targetType === 'space' && recordOf(r.operation).operationKey === 'read')
-        .flatMap((r) => (recordOf(r.subject).userKey === undefined ? groupOf(recordOf(r.subject)) : personOf(recordOf(r.subject))))
+        .flatMap(subjectOf)
+    },
+    async opensUnsigned(signal) {
+      return isAnswer(await connection.session.request(`/rest/api/space/${encodeURIComponent(spaceKey)}`, { ...UNSIGNED, signal }), (space) => textOf(space.key)?.toLowerCase() === spaceKey.toLowerCase())
     },
     async members(groupId, signal) {
-      const found: string[] = []
-      for (let next: string | null = `/rest/api/group/${encodeURIComponent(groupId)}/member?limit=200`; next; ) {
-        const answer: Json | null = await connection.get(next, { signal })
-        if (!answer) return null
-        found.push(...listOf(answer.results).map((p) => textOf(p.userKey)).filter((id) => id !== null))
-        if (found.length > GROUP_PEOPLE_MAX) return null
-        next = restOf(answer)
+      const at = `/rest/api/group/${encodeURIComponent(groupId)}`
+      const list = async (path: string): Promise<Json[] | GroupProblem> => {
+        const found: Json[] = []
+        for (let next: string | null = path; next; ) {
+          const answer: Json | null = await connection.get(next, { signal })
+          if (!answer) return 'unread'
+          found.push(...listOf(answer.results))
+          if (found.length > GROUP_PEOPLE_MAX) return 'group_too_large'
+          next = restOf(answer)
+        }
+        return found
       }
-      return found
+      const [people, groups] = await Promise.all([list(`${at}/member?limit=200`), list(`${at}/groupmember?limit=200`)])
+      if (typeof people === 'string') return people
+      if (groups === 'group_too_large') return groups
+      return {
+        people: people.map((p) => textOf(p.userKey)).filter((id) => id !== null),
+        // an older version does not tell which groups are in it: nobody comes in by them
+        groups: (typeof groups === 'string' ? [] : groups).flatMap((g) => (textOf(g.name) ? [{ kind: 'group' as const, externalId: `group:${textOf(g.name)}`, name: textOf(g.name) }] : [])),
+      }
     },
+    // Data Center has no such class: everybody with an account is in a group
+    siteUsers: async () => 'unread',
     addresses: (_ids, signal) =>
       active.get('all', async () => {
         const found = new Map<string, Address>()

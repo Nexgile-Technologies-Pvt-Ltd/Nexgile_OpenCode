@@ -4,91 +4,42 @@
  * ../__tests__/knowledge-source-readers.integration.ts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind } from '@nexgile/platform-client'
-import { madeUpCertificate } from '../../../test/fakes/certificate.ts'
+import { KNOWLEDGE_CONNECTION_RIGHTS } from '@nexgile/platform-client'
 import { createFakeConfluence, type ConfluenceSpace, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
 import type { FakeList } from '../../../test/fakes/fake-graph-lists.ts'
-import { createFakeGraph, type FakeGraph, type FakeLibrary, type FakePerson, type FakeSite } from '../../../test/fakes/fake-graph.ts'
-import { createFakeNetwork } from '../../../test/fakes/fake-network.ts'
-import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
-import { FAKE_DOCUMENT_HOSTS } from '../connections/development.ts'
-import type { ConnectionConfig, ConnectionCredential } from '../connections/kinds.ts'
-import { openSession } from '../connections/session.ts'
-import { connectionReader, type ConnectionReader } from './connection-reader.ts'
-import { ConfluenceReaders } from './confluence-readers.ts'
-import { ConnectorError } from './connector.ts'
-import { NOTHING_KNOWN, type ReadersFound, type ReadersKnown, type SourcePrincipal } from './readers.ts'
+import type { FakeGraph, FakeLibrary, FakePerson, FakeSite } from '../../../test/fakes/fake-graph.ts'
+import type { SourceServer } from '../../../test/fakes/source-server.ts'
+import { askFor as one, CONFLUENCE_READER_SCOPES, openReadersWorld, READERS_APP as APP, READERS_CERTIFICATE as certificate, soon as signal, whoReads, type ReadersWorld } from '../../../test/helpers/readers-world.ts'
+import type { ConnectionCredential } from '../connections/kinds.ts'
+import type { ConfluenceReaders } from './confluence-readers.ts'
+import { NOTHING_KNOWN, type ReadersKnown, type SourcePrincipal } from './readers.ts'
 import { listPlaces } from './sharepoint-lists.ts'
 import { pagePlaces } from './sharepoint-pages.ts'
-import { libraryPlaces, permissionCalls, SharePointReaders, type PermissionCalls, type PermissionPlaces } from './sharepoint-readers.ts'
+import type { PermissionCalls, PermissionPlaces } from './sharepoint-readers.ts'
 
-let clock = Date.parse('2026-12-23T08:00:00Z')
+let world: ReadersWorld
 let server: SourceServer
+let noted: ReadersWorld['noted']
 let graph: FakeGraph
 let wiki: FakeConfluence
-const net = createFakeNetwork()
-const noted: Array<string | null> = []
 
 beforeAll(async () => {
-  const fake = (of: () => FakeGraph | FakeConfluence) => ({ answersFor: (h: string) => of().answersFor(h), handle: (r: never) => of().handle(r), failure: (s: number, r: never) => of().failure(s, r) })
-  graph = createFakeGraph({ now: () => clock })
-  wiki = createFakeConfluence({ now: () => clock })
-  server = await serveSources([fake(() => graph), fake(() => wiki)] as never, { now: () => clock })
-  for (const host of FAKE_DOCUMENT_HOSTS) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
+  world = await openReadersWorld()
+  ;({ server, noted } = world)
 })
-afterAll(() => server.stop())
-beforeEach(() => {
-  server.clearFaults()
-  server.forget()
-  noted.length = 0
-})
-
-const signal = () => AbortSignal.timeout(20_000)
-const open = (kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential): Promise<ConnectionReader> =>
-  connectionReader(
-    async () => openSession(kind, config, credential, { version: '1', now: () => clock, rules: { resolve: net.resolve, fetch: net.fetch } }),
-    async (problem) => void noted.push(problem),
-    kind,
-  )
-const one = (externalId: string, attachedTo: string | null = null) => ({ externalId, attachedTo })
-
-/** The people of each layer by their address, with those of the groups in it, as the database works it out. */
-function whoReads(found: ReadersFound, id: string): string[][] | string {
-  const file = found.files.get(id)
-  if (!file) return `not read: ${found.stopped?.code}`
-  if ('reason' in file) return file.reason
-  const people = (p: SourcePrincipal): string[] => (p.kind === 'group' ? (found.groups.get(p.externalId)?.members ?? []).flatMap(people) : [p.address ?? p.signIn ?? '-'])
-  return file.layers.map((layer) => [...new Set(layer.flatMap(people))].sort())
-}
+afterAll(() => world.stop())
+beforeEach(() => world.clean())
 
 describe('SharePoint', () => {
-  const APP = '7c1d5f0e-0000-4000-a000-0000000000aa'
-  const { certificate, privateKey } = madeUpCertificate()
   let site: FakeSite
   let library: FakeLibrary
   let id = ''
-  let n = 0
 
   beforeEach(() => {
-    graph = createFakeGraph({ now: () => clock })
-    graph.app({ clientId: APP, secret: 'made-up-secret', certificate, permissions: ['Sites.Selected', 'GroupMember.ReadBasic.All', 'User.ReadBasic.All'], sharePointPermissions: ['Sites.Selected'] })
-    site = graph.site(`/sites/handbook-${++n}`, 'Handbook')
-    site.grant(APP, 'fullcontrol')
-    library = site.library('Documents')
-    id = library.addFile('HR/Pay.docx', 'v1')
+    ;({ site, library, id } = world.sharePoint())
+    graph = world.graph
   })
-  async function readers(credential: ConnectionCredential = { certificate, privateKey }, places: (calls: PermissionCalls) => PermissionPlaces = () => libraryPlaces(library.id)): Promise<SharePointReaders> {
-    const config: ConnectionConfig = { tenant: graph.tenantName, clientId: APP, credential: 'secret' in credential ? 'secret' : 'certificate', places: [{ ref: site.address, id: site.id, name: 'Handbook', access: 'read', writable: false }] }
-    const connection = await open('sharepoint', config, credential)
-    const get = async (address: string, signal: AbortSignal) => {
-      const res = await connection.request(address, { signal })
-      if (res.status === 403) throw new ConnectorError('blocked')
-      if (res.status === 404) throw new ConnectorError('not_found')
-      return res.json() as Record<string, unknown>
-    }
-    const calls = permissionCalls(connection, site.address, get, () => clock)
-    return new SharePointReaders(calls, places(calls))
-  }
+  const readers = (credential?: ConnectionCredential, places?: (calls: PermissionCalls) => PermissionPlaces) => world.sharePointReaders({ site, library }, credential, places)
   const read = async (known: ReadersKnown = NOTHING_KNOWN, credential?: ConnectionCredential) => (await readers(credential)).of([one(id)], known, signal())
 
   test('people, a group of Entra ID with the groups in it, and a group of the site, each once', async () => {
@@ -100,9 +51,9 @@ describe('SharePoint', () => {
     const found = await read()
     expect(whoReads(found, id)).toEqual([['ada@fabrikam.test', 'eva@fabrikam.test', 'mia@fabrikam.test', 'taro@fabrikam.test']])
     expect(found.stopped).toBeNull()
-    expect([...found.groups.values()].every((g) => g.readAt.getTime() === clock)).toBe(true)
+    expect([...found.groups.values()].every((g) => g.readAt.getTime() === world.clock)).toBe(true)
     // the group that is in a permission and in the site's group was asked for once
-    expect(server.seen.filter((s) => s.path.includes('transitiveMembers'))).toHaveLength(1)
+    expect(server.seen.filter((s) => s.path.includes(`/groups/${outer.id}/`))).toHaveLength(1)
     // what is inherited from the library is told as the file's own
     library.permissions('HR/Pay.docx', null)
     site.siteGroup('Handbook Visitors', [mia])
@@ -288,22 +239,17 @@ describe('SharePoint', () => {
 for (const product of ['cloud', 'datacenter'] as const) {
   describe(`Confluence, ${product}`, () => {
     const cloud = product === 'cloud'
-    const kind = cloud ? ('confluence_cloud' as const) : ('confluence_datacenter' as const)
-    const SCOPES = [...KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud, 'read:space.permission:confluence', 'read:group:confluence', 'read:user:confluence']
     let space: ConfluenceSpace
     const who = (name: string, o: { emailShown?: boolean } = {}) => wiki.person(name, `${name.toLowerCase()}@fabrikam.test`, o)
 
     beforeEach(() => {
-      wiki = createFakeConfluence({ product, now: () => clock })
+      wiki = world.wiki = createFakeConfluence({ product, now: () => world.clock })
       const reader = wiki.person('Reader', 'reader@fabrikam.test', { admin: true })
-      wiki.token('t', { account: reader, ...(cloud ? { scopes: SCOPES } : {}) })
+      wiki.token('t', { account: reader, ...(cloud ? { scopes: CONFLUENCE_READER_SCOPES } : {}) })
       space = wiki.space('HR', 'People', { readers: [{ person: reader }, { person: who('Ada') }, { person: who('Mia') }, { group: wiki.group('staff', [who('Taro'), who('Eva')]) }] })
     })
     const reader = () => ({ person: who('Reader') })
-    async function readers(organisationKey?: string): Promise<ConfluenceReaders> {
-      const config: ConnectionConfig = { address: wiki.address, credential: 'token', places: [] }
-      return new ConfluenceReaders(cloud, await open(kind, config, { token: 't', ...(organisationKey ? { organisationKey } : {}) }), { id: space.id, key: space.key }, () => clock)
-    }
+    const readers = (organisationKey?: string): Promise<ConfluenceReaders> => world.confluenceReaders(space, { token: 't', ...(organisationKey ? { organisationKey } : {}) })
     const read = async (id: string, known: ReadersKnown = NOTHING_KNOWN, key?: string) => whoReads(await (await readers(key)).of([one(id)], known, signal()), id)
     const SPACE = ['ada@fabrikam.test', 'eva@fabrikam.test', 'mia@fabrikam.test', 'reader@fabrikam.test', 'taro@fabrikam.test']
 

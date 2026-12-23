@@ -356,7 +356,14 @@ select state, readers_rule, readers_next_at, wait_until from knowledge_sources w
 - **"I cannot find a file that I can open in SharePoint."** Look at `access_reason` first. `mirrored`: the person is matched by the
   confirmed address of their account with the address or the sign-in name there; a group counts when its people could be read.
   A person who was given a right there is found here with the next reading of the file, within 24 hours, or when anybody who may read
-  it asks. **Check** at the connection reads all closed files again at once.
+  it asks. **Check now** at the connection reads all closed files again at once, and the people of groups that we were not told before.
+- **One file, or many of the same kind, are closed.** `access_reason` says why, and **Settings**, **Files nobody can read** shows the
+  organisation's Admins the same with what to do. `select access_reason, count(*) from knowledge_files where access_state = 'unknown' group by 1`
+  as an operator is the whole platform's. `only_anyone_link` and `nobody_named` are as they should be. **`unknown_kind`** is a kind of
+  permission that has no rule: the log line `knowledge.permission_kind_unknown` names the kind, never a person. Give it a row in
+  `connectors/reader-rules.ts` and in the table of [knowledge-sources.md](../specs/knowledge-sources.md#who-reads-the-copy); a test compares both.
+- **A file that is shared with the whole company has no readers**: with `company_unread` the right is missing; with `nobody_named` for
+  many such files at once look whether the kill switch `specs.knowledge_company_readers` is off. The people of the company are one group for a source, read once in 45 minutes at most.
 - **`no_right` for all files of a source**: the app is not shown who reads. **Settings**, **Connections** names the missing right.
 - **`check_failed`, or many 503 `readers_not_checked`**: the source does not answer. Log lines: `knowledge.readers_checked` (one for each
   source an answer waited for: `result` is `read`, `late`, `stopped` or `off`, with the time in `ms`), `knowledge.readers_read` (a run

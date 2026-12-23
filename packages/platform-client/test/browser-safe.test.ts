@@ -919,11 +919,16 @@
  * 11,437 bytes minified and 2,484 gzip (882,535 and 206,478 on Linux before them; 893,972 and 208,962 with them). The budget is now
  * 875 KB minified and 205 KB gzip (863 and 202 before).
  *
+ * SRC-7 (2026-12-23): the files that nobody can read with their reasons, what a connection needs to be told who is in a company,
+ * and the switch `specs.knowledge_company_readers`, which the settings pages read, add 767 bytes minified and 155 gzip
+ * (893,972 and 208,962 on Linux before them; 894,739 and 209,117 with them). The budget of 875 KB minified and 205 KB gzip
+ * holds.
+ *
  * DBR-7 (2026-12-23): test cases from other tools (schemas/specs-test-imports.ts: the import with its mapping, limits
  * and reasons), the rules that a case checks (schemas/specs-test-rules.ts: six routes, the proposals by feature), tests
  * among the lines of code that a rule rests on, and two switches, which the pages of tests read, add 8,132 bytes
- * minified and 2,070 gzip (893,963 and 209,042 on Linux before them, with DBR-10; 902,095 and 211,112 with them). The
- * budget is now 882 KB minified and 207 KB gzip (875 and 205 before).
+ * minified and 2,070 gzip (894,730 and 209,153 on Linux before them, with SRC-7; 902,862 and 211,223 with them). Both
+ * budgets, 882 KB minified and 207 KB gzip, hold.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -121,6 +121,8 @@ describe('Microsoft', () => {
     show('permissionPerson', inherited.value[0])
     show('permissionLink', (await get(`/drives/${library.id}/items/${library.idOf('Rules/Rates.xlsx')}/permissions`)).value[0])
     show('groupMembers', await get(`/groups/${rules.id}/transitiveMembers`))
+    show('groupMembersDirect', await get(`/groups/${rules.id}/members`))
+    show('users', await get('/users'))
     const limited = ((await (await login({ client_id: 'app-2' })).json()) as { access_token: string }).access_token
     show('groupMembersLimited', await (await server.ask(`${GRAPH}/groups/${rules.id}/transitiveMembers`, { headers: { authorization: `Bearer ${limited}` } })).json())
     // the library itself inherits from its site, whose groups Microsoft names and whose people SharePoint knows
@@ -189,6 +191,7 @@ for (const product of ['cloud', 'datacenter'] as const) {
         show('roleAssignments', await get(`/api/v2/spaces/${space.id}/role-assignments`))
         show('currentUser', await get('/rest/api/user/current'))
         show('groupMembers', await get(`/rest/api/group/${team.id}/membersByGroupId`))
+        show('searchUsers', await get(`/rest/api/search/user?cql=${encodeURIComponent('type=user')}&limit=1`))
         const post = async (address: string, token: string, body: object): Promise<any> => (await server.ask(address, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
         show('spaceOperations', await get(`/api/v2/spaces/${space.id}/operations`))
         show('people', await post(`${root}/api/v2/users-bulk`, 'made-up-token', { accountIds: [mia.accountId] }))
@@ -222,6 +225,8 @@ for (const product of ['cloud', 'datacenter'] as const) {
         show('spacePermissions', await get('/rest/api/space/RULES/permissions'))
         show('currentUser', await get('/rest/api/user/current'))
         show('groupMembers', await get(`/rest/api/group/${encodeURIComponent('Rules team')}/member`))
+        wiki.group('Everybody', [mia, team])
+        show('groupsInGroup', await get('/rest/api/group/Everybody/groupmember'))
         wiki.restrict(page, [{ person: mia }, { group: team }])
         show('restriction', await get(`/rest/api/content/${page}/restriction/byOperation/read?expand=restrictions.user,restrictions.group`))
         show('activePeople', await get('/rest/api/admin/users/list/active'))

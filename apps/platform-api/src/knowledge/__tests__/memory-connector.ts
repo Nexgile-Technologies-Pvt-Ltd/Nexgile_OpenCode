@@ -6,7 +6,7 @@
  * in it.
  */
 import type { KnowledgeConnector, SourceChange, SourceFile, SourceItem, SourcePage, SourceReader, WentAway } from '../connectors/connector.ts'
-import { Once, readersOfEach, type FileReaders, type GroupRead, type ReadersAsked, type SourcePrincipal } from '../connectors/readers.ts'
+import { Once, readGroups, readersOfEach, type FileReaders, type GroupProblem, type GroupRead, type ReadersAsked, type SourcePrincipal } from '../connectors/readers.ts'
 
 export interface Original {
   id: string
@@ -46,9 +46,11 @@ export class MemoryConnector implements KnowledgeConnector {
   /** Null: it cannot say why an original is gone. */
   why: ((id: string, signal: AbortSignal) => Promise<WentAway | null> | WentAway | null) | null = null
   /** Who may read an original; null: it has no permissions of its own. An error is why it does not say. */
-  who: ((file: ReadersAsked, signal: AbortSignal) => Promise<FileReaders> | FileReaders) | null = null
+  who: ((file: ReadersAsked, signal: AbortSignal, wide: boolean) => Promise<FileReaders> | FileReaders) | null = null
   /** The people of its groups by the groups' ids; one that is not here has nobody in it. */
   readonly groups = new Map<string, SourcePrincipal[]>()
+  /** What is wrong with a group, which then has nobody in it. */
+  readonly problems = new Map<string, GroupProblem>()
   /** Its clock: when a group was read. */
   clock: () => number = Date.now
   /** Reads going on now, and the most there ever were. */
@@ -136,20 +138,12 @@ export class MemoryConnector implements KnowledgeConnector {
         : {}),
       ...(this.who
         ? {
-            readers: (files, { signal, known }) => {
-              const once = new Once<GroupRead | null>()
-              const read = (id: string) => once.get(id, async () => ((await known.groups([id])).has(id) ? null : this.group(id)))
+            readers: (files, { signal, known, wide }) => {
+              const once = new Once<GroupRead>()
               return readersOfEach(files, signal, async (file, groups) => {
                 this.calls.push(`who ${file.externalId}`)
-                const said = await this.who!(file, signal)
-                const next = 'layers' in said ? said.layers.flat() : []
-                for (const p of next) {
-                  if (p.kind !== 'group' || groups.has(p.externalId)) continue
-                  const group = await read(p.externalId)
-                  if (!group) continue
-                  groups.set(p.externalId, group)
-                  next.push(...group.members)
-                }
+                const said = await this.who!(file, signal, wide)
+                if ('layers' in said) await readGroups(said.layers.flat().filter((p) => p.kind === 'group'), known, groups, (group) => once.get(group.externalId, async () => this.group(group.externalId)))
                 return said
               })
             },
@@ -173,7 +167,8 @@ export class MemoryConnector implements KnowledgeConnector {
 
   private group(id: string): GroupRead {
     this.calls.push(`group ${id}`)
-    return { name: id, readAt: new Date(this.clock()), members: this.groups.get(id) ?? [] }
+    const problem = this.problems.get(id)
+    return { name: id, readAt: new Date(this.clock()), members: problem ? [] : (this.groups.get(id) ?? []), ...(problem ? { problem } : {}), ...(problem === 'unknown_kind' ? { word: `member of ${id}` } : {}) }
   }
 
   private item(o: Kept): SourceItem {
