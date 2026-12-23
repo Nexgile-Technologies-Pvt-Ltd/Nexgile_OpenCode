@@ -50,6 +50,7 @@ import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './k
 import { CONFIG_TABLE_LIMITS, RequirementSourceConfigRow } from './specs-config-tables.ts'
 import { FIGMA_LIMITS, RequirementSourceFrame } from './specs-figma.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
+import { RequirementSourceMeasurement } from './specs-measurements.ts'
 import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
@@ -66,8 +67,10 @@ export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
  * once it is, a `statement` with the decision takes its place. Both name the point: `refId`, and its key in `name`.
  * `change` (DBR-3.2): why the code of a rule was changed, kept from the answer to "Why?" (specs-rule-why.ts): the words
  * of a commit, a pull request, a ticket or a comment (`quote`), its `name` with the date of the change, and its `url`.
+ * `measurement` (IMP-8): what was measured of the system that runs today (specs-measurements.ts). It comes with the target
+ * that is set from it, never by itself.
  */
-export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point', 'change'] as const
+export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point', 'change', 'measurement'] as const
 export type RequirementSourceKind = (typeof REQUIREMENT_SOURCE_KINDS)[number]
 
 /** How a source came to be: named by the person or agent, found in the note of an old suggestion, or imported with the spec. */
@@ -462,6 +465,8 @@ export const RequirementSource = z.strictObject({
   point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),
   /** JSY-3: of a source of the kind `ticket`. Absent for another kind. */
   ticket: RequirementSourceTicket.optional(),
+  /** IMP-8: of a source of the kind `measurement`. Absent for another kind. */
+  measurement: RequirementSourceMeasurement.optional(),
   /** TRC-5: of a statement taken from a reply to a question (`refId`, the comment): who wrote it, and when. Absent for any other. */
   said: z.strictObject({ byName: z.string().max(200).nullable(), at: Timestamp }).optional(),
   createdBy: Id.nullable(),
@@ -490,10 +495,10 @@ export type RequirementSourceList = z.infer<typeof RequirementSourceList>
 export const VersionRequirementSources = z.strictObject({ items: z.array(RequirementSource).max(L.perDocument) })
 export type VersionRequirementSources = z.infer<typeof VersionRequirementSources>
 
-/** RUL-1.2, TRC-2, DSI-5, DBR-2: "still right": the lines, the passage, the frame or the value of now take the place of the old ones. */
+/** RUL-1.2, TRC-2, DSI-5, DBR-2, IMP-8: "still right": the lines, the passage, the frame, the value or the measurement of now take the place of the old ones. */
 export const ConfirmRequirementSourceBody = z.strictObject({
   /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `validity.asks.since`, `frame.changedAt`,
-   * `configRow.changedAt`): when it changed again since, it is refused. */
+   * `configRow.changedAt`, `measurement.changedAt`): when it changed again since, it is refused. */
   changedAt: Timestamp,
   /** Why it is still right, for who reads it later. */
   note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),

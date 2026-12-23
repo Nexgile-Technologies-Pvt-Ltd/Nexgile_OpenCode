@@ -21,6 +21,9 @@ constraints, and what one feature needs into its spec.
 4. **Add to the document**. In Suggesting the button is **Suggest**, and somebody accepts or rejects it like any other
    suggestion.
 
+**A system runs today?** Start from what it really does: import what was measured, choose a margin, and the targets say both
+numbers ([measurements.md](measurements.md)). The window has a link to the project's measurements.
+
 What you typed stays while the page is open, also when you close the window to look something up. A number that is none,
 an empty blank or a word that cannot be tested ("fast searches") is said at its field.
 

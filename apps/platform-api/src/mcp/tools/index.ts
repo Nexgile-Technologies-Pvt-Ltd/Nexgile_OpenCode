@@ -39,6 +39,8 @@
  * `propose_terms` (chat-only); neither is listed while `specs.terms` is off.
  * SCP-5 added the read tool `list_quality_questions` (which numbers a system needs), for every client, and the turn's
  * `suggest_quality_targets` (chat-only); neither is listed while `specs.quality_targets` is off.
+ * IMP-8 added the read tool `list_measurements` (what was measured of the system that runs today), for every client, and the
+ * turn's `suggest_measured_targets` (chat-only); neither is listed while `specs.measurements` is off.
  * RPL-1 added the read tool `list_parity` (what an old system did, and whether the new one does it), for every client, and
  * the turn's `read_parity_folder` and `propose_parity` (chat-only); neither of these is listed while `specs.parity` is off.
  * RPL-5 adds the turn's `propose_cutover` (chat-only), not listed while `specs.cutover` is off.
@@ -113,8 +115,10 @@ import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
 import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-tracker-items.ts'
 import { readTicketFileTool } from './read-ticket-file.ts'
 import { readTrackerItemTool, TICKET_COMMENTS_OFF, ticketToolsOn } from './read-tracker-item.ts'
+import { listMeasurementsTool, MEASUREMENTS_OFF, measurementToolsOn } from './list-measurements.ts'
 import { listQualityQuestionsTool } from './list-quality-questions.ts'
 import { QUALITY_OFF, qualityToolsOn } from './quality-documents.ts'
+import { suggestMeasuredTargetsTool } from './suggest-measured-targets.ts'
 import { suggestQualityTargetsTool } from './suggest-quality-targets.ts'
 import { isTopicTool, listTopicsTool, recordTopicsTool, TOPICS_OFF, topicToolsOn } from './topics.ts'
 import { DEMANDS_OFF, demandToolsOn, isDemandTool, listDemandsTool, proposeDemandLinksTool, proposeDemandsTool, readDemandSectionTool } from './demands.ts'
@@ -185,6 +189,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listSkillsTool,
   listTermsTool,
   listQualityQuestionsTool,
+  listMeasurementsTool,
   listTopicsTool,
   listParityTool,
   listLiveFeaturesTool,
@@ -240,6 +245,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeClosingTool,
   proposeMergeTool,
   suggestQualityTargetsTool,
+  suggestMeasuredTargetsTool,
   recordTopicsTool,
   proposeDemandsTool,
   proposeDemandLinksTool,
@@ -312,6 +318,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const termsOff = (name: string) => (name === 'list_terms' || name === 'propose_terms') && !termsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-5: the questions and the targets only while their kill switch is on
   const qualityOff = (name: string) => (name === 'list_quality_questions' || name === 'suggest_quality_targets') && !qualityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // IMP-8: what was measured, and targets out of it, only while their kill switch is on
+  const measurementsOff = (name: string) => (name === 'list_measurements' || name === 'suggest_measured_targets') && !measurementToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-9: the repository templates only while their kill switch is on
   const templatesOff = (name: string) => name === 'list_repository_templates' && !repositoryTemplatesOn(deps, ctx, ctx.agentTurn?.orgId)
   // JSY-1: the tickets copied from Jira only while their kill switch is on
@@ -348,7 +356,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const outsidePart = (name: string) => ctx.agentTurn?.areas === true && !AREA_TOOLS.has(name)
   // CIX-8: processes and decision tables in words only while their kill switch is on
   const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -377,6 +385,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                           ? TERMS_OFF
                           : qualityOff(name)
                             ? QUALITY_OFF
+                            : measurementsOff(name)
+                              ? MEASUREMENTS_OFF
                             : templatesOff(name)
                               ? REPOSITORY_TEMPLATES_OFF
                             : demandsOff(name)

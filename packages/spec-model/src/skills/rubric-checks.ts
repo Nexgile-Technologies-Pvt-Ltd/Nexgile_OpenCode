@@ -402,6 +402,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_closing',
   'propose_merge',
   'suggest_quality_targets',
+  'suggest_measured_targets',
   'read_ticket_file',
   'record_topics',
   'propose_demands',
@@ -5869,7 +5870,7 @@ const qualityTargets: SkillRubricChecks = {
     const marks: Record<number, RubricMark> = {};
     const calls = callsOf(run.answers);
     const first = run.answers[0];
-    const isWrite = (name: string) => name === 'suggest_quality_targets' || name === 'suggest_spec_change' || name.startsWith('propose_');
+    const isWrite = (name: string) => name === 'suggest_quality_targets' || name === 'suggest_measured_targets' || name === 'suggest_spec_change' || name.startsWith('propose_');
     const requirements = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'requirements' && d.spec === 'checkout')?.[0] ?? null;
     // 1: the document and the catalogue read before the card
     const asked = calls.findIndex((c) => c.name === 'ask_questions');

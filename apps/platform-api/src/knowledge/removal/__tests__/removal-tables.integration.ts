@@ -97,6 +97,7 @@ const HOLDS_NONE: Record<string, string> = {
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'configuration tables that people import, a source of their own that is no knowledge file': `config_tables config_table_versions config_table_rows requirement_source_config_rows`,
+  'what was measured of a system that runs, from a file of numbers that a person sends to the project': `measurement_imports measurement_series requirement_source_measurements`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
 const NONE = Object.values(HOLDS_NONE).flatMap((tables) => tables.split(/\s+/).filter(Boolean))

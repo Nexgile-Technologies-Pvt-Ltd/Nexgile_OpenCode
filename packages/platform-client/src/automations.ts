@@ -343,6 +343,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'read_skill',
   'list_terms',
   'list_quality_questions',
+  'list_measurements',
   'list_parity',
   'list_live_features',
   'list_tracker_items',

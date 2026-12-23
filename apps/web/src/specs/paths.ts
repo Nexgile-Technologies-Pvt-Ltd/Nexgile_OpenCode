@@ -86,6 +86,7 @@
  *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
+ *   '<KEY>/measurements'                 what was measured of the system that runs today, and the targets set from it (IMP-8)
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
@@ -232,6 +233,8 @@ export type SpecsRoute =
   /** SCP-3: the project's change requests, and one by its number; null: a new one. */
   | { page: 'changes'; key: string }
   | { page: 'change'; key: string; number: number | null }
+  /** IMP-8: what was measured of the system that runs today. */
+  | { page: 'measurements'; key: string }
   /** RPL-1.2: the parity plans of the project. */
   | { page: 'parity'; key: string }
   /** RPL-5: the plans for a switch-over. */
@@ -433,6 +436,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
+  if (second === 'measurements') return third === undefined ? { page: 'measurements', key } : NOT_FOUND
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
   if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
   if (second === 'scope') return third === undefined ? { page: 'scope', key } : NOT_FOUND
@@ -878,6 +882,11 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 /** Where each feature of the project is live (RPL-7). */
 export function placesPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/places`
+}
+
+/** What was measured of the project's system, and the targets set from it (IMP-8). */
+export function measurementsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/measurements`
 }
 
 /** The features whose code changed since their rules were last right (RUL-7). */

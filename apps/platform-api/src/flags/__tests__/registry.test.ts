@@ -351,6 +351,10 @@ describe('the registry', () => {
       'specs.cutover.dropProposal': 'specs.cutover',
       'specs.cutover.startRun': 'specs.cutover',
       'specs.cutover.act': 'specs.cutover',
+      // IMP-8: reading what was measured goes on with it off
+      'specs.measurements.import': 'specs.measurements',
+      'specs.measurements.delete': 'specs.measurements',
+      'specs.measurements.suggest': 'specs.measurements',
       'specs.parityRuns.import': 'specs.parity_runs',
       'specs.parityRuns.delete': 'specs.parity_runs',
       'specs.parityRuns.decide': 'specs.parity_runs',

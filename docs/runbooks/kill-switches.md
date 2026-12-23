@@ -1988,6 +1988,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
   meanwhile for requirements that are "not now": they stay. An open page reads the switch again within 30 seconds of the
   next change. Guide: [../specs/scope.md](../specs/scope.md).
 
+### specs.measurements
+
+- **When**: what was measured of today's systems (IMP-8) misbehaves: imports load the database, a second file marks requirements
+  that show nothing new, or suggested targets have wrong numbers.
+- **What stops**: no file is imported or deleted and no target is suggested (403 `feature_disabled`). The MCP tools
+  `list_measurements` and `suggest_measured_targets` are not listed, and the agent is not told of measurements.
+- **What people see**: the page **Measurements** by its address with everything that was imported, and that it is turned off;
+  **Features** and **Choose quality targets** have no link to it. No requirement is shown as one to check because of new values.
+- **What stays**: the imports, and the measurements that requirements have as their source, with the values of then.
+- **Command and back on**: `kill specs.measurements`, then `set specs.measurements --enabled true`. What was marked before is
+  shown again. Guide: [../specs/measurements.md](../specs/measurements.md).
+
 ### specs.hosted_model
 
 Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for

@@ -10,6 +10,7 @@
  * still says them stands below (JSY-3).
  * **Ask the owner** sends a question about a file's passage to who keeps the file (TRC-5, `source-questions/`); a reply that
  * became a source says who wrote it and when.
+ * What was measured of today's system (IMP-8, `MeasurementLines.tsx`) shows the limit it was set with, and the values since.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +26,7 @@ import { CodeLines } from './CodeLines'
 import { ConfigCellView } from './ConfigCellView'
 import { FrameView } from './FrameView'
 import { askedOf, ASSUMPTION_KEYS, assumptionOf, groupName, HIDDEN_KEYS, SOURCE_KIND_KEYS, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
+import { MeasurementLines } from './MeasurementLines'
 import { PassageChange, StillRight } from './PassageChange'
 import { SourceEnds, SourceValidity } from './SourceValidity'
 import { SourceWithdrawn } from './SourceWithdrawn'
@@ -167,6 +169,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       {source.code && usesOf?.(source.code)}
       {source.frame && <FrameView orgId={orgId} projectId={projectId} source={source} name={name} frame={source.frame} onStillRight={onStillRight && framesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {source.configRow && <ConfigCellView name={name} cell={source.configRow} href={configTablesOn ? configTableHref(source, pathname) : null} onStillRight={onStillRight && configTablesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {source.measurement && <MeasurementLines measurement={source.measurement} name={name} pathname={pathname} onStillRight={onStillRight ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {/* what was read of the frame is no longer kept: its address is */}
       {source.kind === 'frame' && !source.frame && source.url && (
         <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} w-fit`} data-frame-open="">

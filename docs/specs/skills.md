@@ -154,7 +154,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
-| Quality targets | SCP-5 (#1054) | Yes, version 1 |
+| Quality targets | SCP-5 (#1054) | Yes, version 2 (IMP-8, #1031: starts from what was measured of the system that runs today) |
 | Demand list | SCP-1 (#1046) | Yes, version 3 (SCP-2, #1049: what a clause of a contract delivers) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
@@ -1081,10 +1081,13 @@ agent:
 
 1. reads the document, takes the kind of system it describes (a card asks when two fit) and reads the questions for it
    (`list_quality_questions`), leaving out those the document answers;
-2. asks 4 to 6 questions on a card, the ones behind the document's vague words first, with the usual values and their
+2. where something was measured of the system that runs today ([measurements.md](measurements.md)), reads it
+   (`list_measurements`), asks for the margin on each value that needs a target, and passes the margins to
+   `suggest_measured_targets`, which writes both numbers;
+3. asks 4 to 6 questions on a card, the ones behind the document's vague words first, with the usual values and their
    sources in the text before it. An answer to pick says where its number comes from, or "my suggestion"; each question
    has "Not relevant here" and "Nobody knows yet", and only a number with a source is ever marked as recommended;
-3. passes the answers to `suggest_quality_targets`, which writes the sentences as suggestions, and says what stays open
+4. passes the answers to `suggest_quality_targets`, which writes the sentences as suggestions, and says what stays open
    and which targets have no proof yet.
 
 - Its rubric is [`quality-targets.rubric.md`](../../packages/spec-model/src/skills/rubrics/quality-targets.rubric.md); the

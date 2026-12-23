@@ -4461,7 +4461,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "cursor": {
-          "description": "next of the previous call",
           "pattern": "^\\d{1,9}$",
           "type": "string",
         },
@@ -4634,7 +4633,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "project": {
-          "description": "A project key such as NEX, or its id",
           "maxLength": 100,
           "type": "string",
         },
@@ -4749,12 +4747,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "cursor": {
-          "description": "next of the previous call",
           "pattern": "^\\d{1,9}$",
           "type": "string",
         },
         "project": {
-          "description": "A project key such as NEX, or its id",
           "maxLength": 100,
           "type": "string",
         },
@@ -5507,6 +5503,253 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "List the quality questions",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "List what was measured",
+    },
+    "description": "What was measured of the system that runs today: for each name its average, its worst day, the period, how it changed, and the requirements set from it. Say the period with each value, and when it holds no end of a month (hasMonthEnd false): runs often take longest then. An empty list means that nobody imported anything: never guess how fast today's system is.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "organisation": {
+          "description": "Its slug (whoami); without it, all of yours",
+          "type": "string",
+        },
+        "project": {
+          "description": "A project key such as NEX, or its id",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "system": {
+          "description": "Adds what to measure of such a system",
+          "enum": [
+            "web_shop",
+            "internal_tool",
+            "api",
+            "batch",
+            "mobile_app",
+            "data_platform",
+            "machine_control",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "project",
+      ],
+      "type": "object",
+    },
+    "name": "list_measurements",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "measurements": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "average": {
+                "maxLength": 100,
+                "type": "string",
+              },
+              "change": {
+                "anyOf": [
+                  {
+                    "maxLength": 60,
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "from": {
+                "format": "date",
+                "type": "string",
+              },
+              "hasMonthEnd": {
+                "type": "boolean",
+              },
+              "marginIn": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "percent",
+                      "minutes",
+                    ],
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "name": {
+                "type": "string",
+              },
+              "p95": {
+                "anyOf": [
+                  {
+                    "maxLength": 100,
+                    "type": "string",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "requirements": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "beyond": {
+                      "type": "boolean",
+                    },
+                    "changed": {
+                      "type": "boolean",
+                    },
+                    "criterion": {
+                      "type": "string",
+                    },
+                    "document": {
+                      "format": "uuid",
+                      "type": "string",
+                    },
+                    "limit": {
+                      "maxLength": 100,
+                      "type": "string",
+                    },
+                    "proposed": {
+                      "type": "boolean",
+                    },
+                    "spec": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                  },
+                  "required": [
+                    "document",
+                    "spec",
+                    "criterion",
+                    "proposed",
+                    "limit",
+                    "changed",
+                    "beyond",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "to": {
+                "format": "date",
+                "type": "string",
+              },
+              "values": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer",
+              },
+              "worst": {
+                "maxLength": 100,
+                "type": "string",
+              },
+              "worstOn": {
+                "format": "date",
+                "type": "string",
+              },
+            },
+            "required": [
+              "name",
+              "average",
+              "p95",
+              "worst",
+              "worstOn",
+              "values",
+              "from",
+              "to",
+              "hasMonthEnd",
+              "change",
+              "marginIn",
+              "requirements",
+            ],
+            "type": "object",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "omitted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer",
+        },
+        "project": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string",
+            },
+            "key": {
+              "type": "string",
+            },
+            "name": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "key",
+            "name",
+          ],
+          "type": "object",
+        },
+        "toMeasure": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+              },
+              "unit": {
+                "type": "string",
+              },
+              "what": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "name",
+              "unit",
+              "what",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "url": {
+          "maxLength": 2048,
+          "type": "string",
+        },
+      },
+      "required": [
+        "project",
+        "url",
+        "measurements",
+        "omitted",
+      ],
+      "type": "object",
+    },
+    "title": "List what was measured",
   },
   {
     "annotations": {
@@ -10718,7 +10961,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "cursor": {
-          "description": "nextCursor of the last answer, for more",
           "maxLength": 200,
           "type": "string",
         },
@@ -18098,7 +18340,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -18478,7 +18719,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -18573,7 +18813,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -18701,7 +18940,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "Where it goes: with item, the work item it goes under (a key such as NEX-12, or its id); with feature, the feature document it goes under (its id); with knowledgeFile or knowledgeFolder, the knowledge folder it goes in (its id, from list_knowledge_folders); null for the top level",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -18791,7 +19029,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -18917,7 +19154,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -19036,7 +19272,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "object",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -19207,7 +19442,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "object",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -19401,7 +19635,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -19525,7 +19758,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -19668,6 +19900,151 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Suggest targets from what was measured",
+    },
+    "description": "Suggest acceptance criteria out of measured values in a spec's requirements document: the server takes the value of list_measurements, adds the margin and writes the sentence and its source. The margin is a person's choice: ask for it with a card first, never pick one yourself. Send every target in one call. A person accepts the suggestion in the document.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "called": {
+          "description": "What the other criteria call the new system, in German or French with its article. Default "the system"",
+          "maxLength": 80,
+          "type": "string",
+        },
+        "document": {
+          "description": "The requirements document of a spec",
+          "format": "uuid",
+          "type": "string",
+        },
+        "note": {
+          "description": "Who chose the margins, and why",
+          "maxLength": 2000,
+          "type": "string",
+        },
+        "requestId": {
+          "maxLength": 64,
+          "minLength": 8,
+          "type": "string",
+        },
+        "targets": {
+          "items": {
+            "properties": {
+              "margin": {
+                "description": "What the person allows on top of today's value: percent, or minutes for a time of day (marginIn). 0 keeps it, a negative one asks for less",
+                "maximum": 1000,
+                "minimum": -720,
+                "type": "number",
+              },
+              "measuredBy": {
+                "description": "A report that will measure the new system, only when the person named it",
+                "maxLength": 200,
+                "type": "string",
+              },
+              "measurement": {
+                "description": "Its name, as list_measurements writes it",
+                "maxLength": 120,
+                "type": "string",
+              },
+              "what": {
+                "description": "Words for a name that is a code (PAYRUN01: the pay run)",
+                "maxLength": 80,
+                "type": "string",
+              },
+            },
+            "required": [
+              "measurement",
+              "margin",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
+      },
+      "required": [
+        "document",
+        "targets",
+        "note",
+      ],
+      "type": "object",
+    },
+    "name": "suggest_measured_targets",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "criteria": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+              },
+              "measurement": {
+                "type": "string",
+              },
+              "text": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "id",
+              "measurement",
+              "text",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "suggestion": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string",
+            },
+            "status": {
+              "enum": [
+                "pending",
+                "accepted",
+                "rejected",
+                "outdated",
+                "withdrawn",
+              ],
+              "type": "string",
+            },
+            "url": {
+              "maxLength": 2048,
+              "type": "string",
+            },
+          },
+          "required": [
+            "id",
+            "status",
+            "url",
+          ],
+          "type": "object",
+        },
+      },
+      "required": [
+        "suggestion",
+        "criteria",
+      ],
+      "type": "object",
+    },
+    "title": "Suggest targets from what was measured",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Record which topics are missing",
     },
     "description": "How the topics of list_topics stand in the project's documents: covered or partly, with the words that decide it, missing, or not relevant with why. The server looks each quote up in its document and refuses what is not there. Call a topic missing only after you searched the documents for it with other words too. Send all topics of a page in one call. They stand on the page Topics of the project; a person says what happens with a missing one, and only a person takes a topic out.",
@@ -19678,7 +20055,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -19956,7 +20332,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -20210,7 +20585,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -20414,7 +20788,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -20690,7 +21063,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -20924,7 +21296,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -21232,7 +21603,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -21363,7 +21733,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -21737,7 +22106,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -21879,7 +22247,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -22231,7 +22598,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "project": {
-          "description": "A project key such as NEX, or its id",
           "maxLength": 100,
           "type": "string",
         },
@@ -22873,12 +23239,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "project": {
-          "description": "A project key such as NEX, or its id",
           "maxLength": 100,
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -23912,7 +24276,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -25026,7 +25389,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -25108,7 +25470,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "object",
         },
         "project": {
-          "description": "A project key such as NEX, or its id",
           "maxLength": 100,
           "type": "string",
         },
@@ -25123,7 +25484,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -25466,7 +25826,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "project": {
-          "description": "A project key such as NEX, or its id",
           "maxLength": 100,
           "type": "string",
         },
@@ -25476,7 +25835,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",
@@ -25609,7 +25967,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "project": {
-          "description": "A project key such as NEX, or its id",
           "maxLength": 100,
           "type": "string",
         },
@@ -25619,7 +25976,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "requestId": {
-          "description": "New for each change, the same on a retry",
           "maxLength": 64,
           "minLength": 8,
           "type": "string",

@@ -624,6 +624,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeRemovals.get` (GET /api/v1/orgs/:orgId/knowledge-removals/:removalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.list` (GET /api/v1/orgs/:orgId/knowledge-removals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/legal-deletion) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.measurements.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.measurements.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/measurements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.measurements.suggest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/targets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1290,6 +1295,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.knowledge.org.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.project.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.sources.seen` | request | 6 MiB | — | 413 `payload_too_large` | SRC-1 |
+| A request body of `specs.measurements.import` | request | 6 MiB | — | 413 `payload_too_large` | IMP-8 |
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.orgTerms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
 | A request body of `specs.orgTerms.update` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
@@ -1538,6 +1544,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Features the table of the transition steps lists | plan | 2,000 | — | the rest is left out, and the table says so | RPL-3 |
 | Features or rules one is paired with | item of a parity plan | 20 | — | 400 `validation_failed` | RPL-1 |
 | Features or rules decided on, or proposals answered, at once | request | 100 | — | 400 `validation_failed` | RPL-1 |
+| Rows of one file of measurements, and its size | file | 50,000 and 6 MiB | — | 400 `validation_failed`, `too_many_rows`; 413 `payload_too_large` | IMP-8 |
+| Names in one file of measurements | file | 200 | — | 400 `validation_failed`, `too_many_names` | IMP-8 |
+| Imported files of measurements | project | 200 | — | 422 `limit_reached` (`details.limit`: `measurement_imports`) | IMP-8 |
+| Targets suggested from measurements at once | request | 20 | — | 400 `validation_failed` | IMP-8 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
 | Lists of demands (of tenders, contracts, regulations) | project | 50 | — | 422 `limit_reached` (`details.limit`: `demand_lists_per_project`) | SCP-1 |

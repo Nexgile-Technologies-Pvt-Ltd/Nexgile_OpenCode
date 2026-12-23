@@ -93,6 +93,7 @@ const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const CompareSystemsPage = lazy(() => import('./compare-systems/CompareSystemsPage'))
 const ComparisonPage = lazy(() => import('./compare-systems/ComparisonPage'))
+const MeasurementsPage = lazy(() => import('./measurements/MeasurementsPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
 const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
@@ -269,6 +270,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} />
     case 'recovery':
       return <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
+    case 'measurements':
+      return <MeasurementsPage key={`${route.key}/measurements`} projectKey={route.key} />
     case 'places':
       return <PlacesPage key={`${route.key}/places`} projectKey={route.key} />
     case 'topics':

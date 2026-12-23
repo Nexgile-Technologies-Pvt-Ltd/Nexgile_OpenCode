@@ -17,6 +17,8 @@ import {
   AGENT_CHAT_OPEN_POINTS_READ_LINE,
   AGENT_CHAT_OPEN_POINTS_TOOL_LINE,
   AGENT_CHAT_DEMANDS_TOOL_LINE,
+  AGENT_CHAT_MEASUREMENTS_READ_LINE,
+  AGENT_CHAT_MEASUREMENTS_TOOL_LINE,
   AGENT_CHAT_QUALITY_READ_LINE,
   AGENT_CHAT_QUALITY_TOOL_LINE,
   AGENT_CHAT_REPOSITORY_TEMPLATES_LINE,
@@ -606,6 +608,20 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_quality_questions');
       expect(p).not.toContain('suggest_quality_targets');
+    }
+  });
+
+  it('IMP-8: what was measured is named where the project has it: reading in every turn with tools, suggesting in one that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, measurementsAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_MEASUREMENTS_READ_LINE);
+    expect(both.indexOf(AGENT_CHAT_MEASUREMENTS_TOOL_LINE)).toBeGreaterThan(both.indexOf('## What you may change'));
+    const read = buildAgentChatInstructions(input({ measurementsAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_MEASUREMENTS_READ_LINE);
+    expect(read).not.toContain('suggest_measured_targets');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, measurementsAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('list_measurements');
+      expect(p).not.toContain('suggest_measured_targets');
     }
   });
 

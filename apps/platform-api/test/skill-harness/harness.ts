@@ -130,6 +130,7 @@ import { RECOVERY_SKILL_SOURCE, recoveryTurnPrompts } from '../../src/specs/agen
 import { releaseNamed, repositoryOf, withLinks } from '../../src/mcp/tools/code-releases.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
 import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, noListOf, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
+import { measuredEntry, whatToMeasure } from '../../src/mcp/tools/list-measurements.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
 import { matchFound, type FoundClause, type KnownDemand } from '../../src/specs/demands/finds.ts'
 import { isTopicTool, NO_SYSTEMS, recordedAnswer, topicsAnswer, TOPICS_FORBIDDEN } from '../../src/mcp/tools/topics.ts'
@@ -139,6 +140,7 @@ import { PROJECT_TOPICS } from '@nexgile/spec-model/topic-catalogue'
 import { requirementsOf, sentenceOf, type LinkResult } from '../../src/specs/demands/links.ts'
 import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
+import { MEASURED_TARGET_PROBLEM_WORDS } from '../../src/mcp/tools/suggest-measured-targets.ts'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { framesAnswer, FRAMES_OFF } from '../../src/mcp/tools/read-frames.ts'
 import { CONFIG_TABLES_OFF } from '../../src/mcp/tools/read-config-tables.ts'
@@ -167,11 +169,13 @@ import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
 import { firstDocumentKind, mergedFromNote, mergedIntoNote } from '../../src/specs/agent-chat/proposals.ts'
 import { buildStarterDocument, starterTitleOnly } from '@nexgile/spec-model/starter-documents'
+import type { MeasuredSeries } from '@nexgile/spec-model/measurements'
 import { holdsQualityTargets } from '@nexgile/spec-model/quality-note'
 import { QUALITY_SYSTEM_NAMES, type QualitySystem } from '@nexgile/spec-model/quality-catalogue'
 import { answerQuestions, exampleOfBlank, organisationCatalogue, qualityEntryNamed, questionsFor, usualFor } from '@nexgile/spec-model/quality-entries'
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
 import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
+import { writeTargets } from '../../src/specs/measurements/targets.ts'
 import { checkProposals, featuresOfPage, folderPage, nextOf, type CheckedProposal, type NewFeature, type OldDetail, type OldFeature, type ProposedFeature } from '../../src/specs/parity/compare.ts'
 import { checkPoints } from '../../src/specs/parity/closing/fill.ts'
 import type { PointRow } from '../../src/specs/parity/closing/store.ts'
@@ -231,6 +235,8 @@ export interface SkillChatSwitches {
   terms?: boolean
   /** SCP-5: `specs.quality_targets`, `list_quality_questions` and `suggest_quality_targets`. */
   quality?: boolean
+  /** IMP-8: `specs.measurements`, `list_measurements` and `suggest_measured_targets` (`SkillProjectStore.measured`). */
+  measurements?: boolean
   /** SCP-1: `specs.demands`, `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`. */
   demands?: boolean
   /** SCP-12: `specs.missing_topics`, `list_topics` and `record_topics` (absent: on). */
@@ -280,7 +286,7 @@ export interface SkillConfigTable {
   rows: string[][]
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, evidence: true, points: true, ruleDecisions: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, measurements: true, parity: true, demands: true, evidence: true, points: true, ruleDecisions: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -321,6 +327,8 @@ export interface SkillProjectStore {
   merge?: SkillMerge
   /** RPL-7: where its features are live, for questions such as "What can a customer in France do today?" (a test sets it). */
   places?: SkillPlaces
+  /** IMP-8: what was measured of the system that runs today (a test sets it), as an import keeps it. */
+  measured?: readonly MeasuredSeries[]
   /** REG-1.2: the project's open points: those the chats proposed, and what a person did with them since (`state`). */
   points: SkillOpenPoint[]
   /** SGN-4.2: the project is a programme, with these numbers (a test sets it); left out, it is a project. */
@@ -1136,6 +1144,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
         ...(switches.tools && switches.closing === true && store.parity?.closing ? { closingAvailable: true } : {}),
         ...(switches.tools && switches.merge === true && store.merge?.rows.some((r) => r.toLookAt) ? { mergeAvailable: true } : {}),
+        // IMP-8: a project with measured values (turns.ts)
+        ...(switches.tools && switches.measurements !== false && store.measured?.length ? { measurementsAvailable: true } : {}),
         // RPL-7: a project that says where its features are live (turns.ts)
         ...(switches.tools && store.places ? { placesAvailable: true } : {}),
         ...(switches.tools && store.programme ? { programmeAvailable: true } : {}),
@@ -1778,6 +1788,34 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           suggestions: [{ id, status: 'pending', url: `https://app.test/suggestions/${id}` }],
           criteria: answered.targets.map((t, i) => ({ id: made.criterionIds[i]!, text: t.text, measuredBy: t.measuredBy ?? null })),
         }
+      }
+      case 'list_measurements': {
+        // IMP-8 (mcp/tools/list-measurements.ts): what the project's imports came to
+        if (str('project') !== fixture.key && str('project') !== fixture.projectId) throw new Refusal('not_found', `The project ${str('project')} was not found, or you cannot open it.`)
+        return {
+          project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          url: 'https://app.test/measurements',
+          measurements: (store.measured ?? []).map((series) => measuredEntry({ series, change: null, places: [] })),
+          omitted: 0,
+          ...(input.system === undefined ? {} : { toMeasure: whatToMeasure(input.system as QualitySystem) }),
+        }
+      }
+      case 'suggest_measured_targets': {
+        // IMP-8 (mcp/tools/suggest-measured-targets.ts): the sentences of the server, then the section as the editor writes it
+        const doc = documentOf(str('document')!)
+        if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
+        if (doc.kind !== 'requirements') throw new Refusal('invalid_input', "document: targets go into a spec's requirements document: use its id.")
+        const measured = store.measured ?? []
+        const asked = input.targets as Array<{ measurement: string; margin: number; what?: string; measuredBy?: string }>
+        const { targets, refused } = writeTargets({ language: 'en', called: str('called'), targets: asked, measured: (key) => measured.find((m) => m.key === key), around: measured })
+        if (refused.length > 0) throw new Refusal('invalid_input', `Nothing was suggested. ${refused.map((r) => `${asked[r.index]!.measurement}: ${MEASURED_TARGET_PROBLEM_WORDS[r.problem]}${r.detail ? ` (${r.detail})` : ''}`).join('; ')}.`)
+        requireRulesRead(turn, skillRuleActionOfKind('requirements'))
+        if (turns.some((t) => t.suggestions.some((s) => s.documentId === doc.id && (s.input.targets as unknown[] | undefined)?.length))) throw new Refusal('needs_person', QUALITY_WAITING)
+        const made = qualitySection(specSchema('requirements').nodeFromJSON(parseSpecMarkdown(doc.markdown, 'requirements').doc), 'requirements', { language: 'en', system: null, targets, notRelevant: [] })
+        if ('pending' in made) throw new Refusal('needs_person', QUALITY_WAITING)
+        const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
+        turn.suggestions.push({ id, documentId: doc.id, input: { ...input, text: made.places.map((x) => x.markdown).join('\n') }, turn: turn.index })
+        return { suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` }, criteria: targets.map((t, i) => ({ id: made.criterionIds[i]!, measurement: t.series.name, text: t.text })) }
       }
       case 'propose_wireframe': {
         // UX-1: as the tool checks it (mcp/tools/propose-wireframe.ts): the person may edit the document, the rules were
@@ -3310,6 +3348,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.contracts !== false || t !== 'propose_contract') &&
       (switches.terms !== false || (t !== 'list_terms' && t !== 'propose_terms')) &&
       (switches.quality !== false || (t !== 'list_quality_questions' && t !== 'suggest_quality_targets')) &&
+      (switches.measurements !== false || (t !== 'list_measurements' && t !== 'suggest_measured_targets')) &&
       (switches.parity !== false || (t !== 'read_parity_folder' && t !== 'propose_parity')) &&
       // SCP-9: the harness's organisation has no Git connection, so no templates
       t !== 'list_repository_templates' &&

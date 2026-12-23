@@ -1388,6 +1388,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above and specs/parity/runs/routes.ts (the answers say that nothing may be changed)',
   },
   {
+    key: 'specs.measurements',
+    description:
+      'What was measured of the system that runs today (IMP-8): the import of a file, the targets set from it, and the marks on targets that later values do not hold. While off, everything there is can be read, nobody imports, deletes or sets a target from it (403 feature_disabled), and no target is marked.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.measurements.import', 'specs.measurements.delete', 'specs.measurements.suggest'] },
+    enforcedIn: 'the route gates above, specs/measurements/routes.ts (the answers say that nothing may be changed), specs/source-changes/switch.ts (the marks) and mcp/tools/index.ts',
+  },
+  {
     key: 'specs.closing',
     description:
       'Closing the old system of a parity plan (RPL-9): its list, the proofs and the later dates. While off, everything there is can be read, nobody changes it or closes a system (403 feature_disabled), and nobody is reminded of a date; a system that is closed stays closed, its project can only be read, and an Admin can open it again.',

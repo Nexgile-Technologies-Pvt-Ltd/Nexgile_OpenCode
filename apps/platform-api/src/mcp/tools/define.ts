@@ -378,23 +378,28 @@ function closedOnce<T>(value: T, inside = false): T {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (inside && k === 'additionalProperties' && v === false ? [] : [[k, closedOnce(v, true)]]))) as T
 }
 
+/** Arguments that mean the same in every tool, thirty times each: their words stand in the first tool of a turn's list that takes them. */
+const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor'])
+
 /**
  * The arguments with each description once: one of the same name that has the same words further down goes without them
- * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`).
+ * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`). `inList` has what the tools
+ * before this one said of the arguments of `SAID_ONCE_A_LIST` (900 tokens).
  */
-function describedOnce<T>(value: T, said = new Set<string>(), name?: string): T {
-  if (Array.isArray(value)) return value.map((v) => describedOnce(v, said)) as T
+function describedOnce<T>(value: T, inList: Set<string>, said = new Set<string>(), name?: string): T {
+  if (Array.isArray(value)) return value.map((v) => describedOnce(v, inList, said)) as T
   if (value === null || typeof value !== 'object') return value
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
       if (name !== undefined && k === 'description' && typeof v === 'string') {
         const words = JSON.stringify([name, v])
-        if (said.has(words)) return []
-        said.add(words)
+        const before = SAID_ONCE_A_LIST.has(name) ? inList : said
+        if (before.has(words)) return []
+        before.add(words)
       }
       // under `properties` a key is an argument's own name
-      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, describedOnce(p, said, n)]))]]
-      return [[k, describedOnce(v, said)]]
+      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, describedOnce(p, inList, said, n)]))]]
+      return [[k, describedOnce(v, inList, said)]]
     }),
   ) as T
 }
@@ -407,13 +412,14 @@ function describedOnce<T>(value: T, said = new Set<string>(), name?: string): T 
  * each tool that no other argument is taken (`closedOnce`) and what an argument is (`describedOnce`); an argument that a tool does not know is refused by name.
  */
 export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false): ListToolsResult {
+  const saidInList = new Set<string>()
   const short = (tool: ListToolsResult['tools'][number]) => {
     const { $schema: _, ...inputSchema } = shortDefinition(tool.inputSchema)
     if (oneOrganisation && inputSchema.properties && !inputSchema.required?.includes('organisation')) {
       const { organisation: _organisation, ...properties } = inputSchema.properties
       inputSchema.properties = properties
     }
-    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema)) : inputSchema }
+    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), saidInList) : inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
 }

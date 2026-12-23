@@ -43,6 +43,8 @@ import { closingJson } from '../src/specs/parity/closing/reads.ts'
 import { proposeForRows } from '../src/specs/product-merges/agent.ts'
 import { loadMerge } from '../src/specs/product-merges/load.ts'
 import { chooseRows, createMerge } from '../src/specs/product-merges/service.ts'
+import { importMeasurements } from '../src/specs/measurements/service.ts'
+import { readMeasurementFile } from '../src/specs/measurements/read-file.ts'
 import { importRun as importParityRun, addRule as addParityRunRule, runsOf as parityRunsOf } from '../src/specs/parity/runs/service.ts'
 import { addPlaces, placesOf, setStates } from '../src/specs/places/service.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
@@ -1491,6 +1493,28 @@ function parityRunFixture(make: (p: { projectId: string; planId: string; runId: 
       )
       const input = make({ projectId, planId, ...made }, ctx)
       return { input, ids: [...plan.ids, ...Object.values(made), 'A secret field', 'A secret reason to expect it', 'SECRET-1', 'SECRET-2', '77.77', 'A secret country'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** IMP-8: what was measured of A's system, and a requirements document of the same project. */
+function measurementFixture(make: (p: { projectId: string; documentId: string; importId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const importId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const file = await readMeasurementFile(new TextEncoder().encode('name,value,unit,period,source\nA secret run: end,05:25,time,2026-11-30,A secret scheduler\n'), { decimal: 'point', today: '2026-12-01' })
+          return (await importMeasurements(tx, sctx, undefined, actor, p.projectId, file, false)).importId!
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, documentId: p.documentIds[0]!, importId }, ctx)
+      return { input, ids: [...p.ids, importId, 'A secret run', 'A secret scheduler'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3473,6 +3497,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.parityRuns.changeRule': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, ruleId: p.ruleId }, body: { version: 1, when: { kind: 'any' }, groups: ['B'], reason: 'B was here', itemId: null, until: null } })),
   'specs.parityRuns.deleteRule': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, ruleId: p.ruleId } })),
   'specs.parityRuns.setGoal': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { goal: 3 } })),
+  'specs.measurements.list': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // the file is text/csv, which the caller here does not send; the 404 comes before the file is read
+  'specs.measurements.import': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.measurements.delete': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, importId: p.importId } })),
+  'specs.measurements.suggest': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { documentId: p.documentId, targets: [{ measurement: 'A secret run: end', margin: 5 }] } })),
   'specs.places.get': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.places.add': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { names: ['B was here'] } })),
   'specs.places.change': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { word: 'B was here' } })),

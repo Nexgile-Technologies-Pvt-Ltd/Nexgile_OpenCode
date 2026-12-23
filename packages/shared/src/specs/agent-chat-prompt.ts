@@ -734,6 +734,11 @@ export interface AgentChatPromptInput {
    */
   qualityAvailable?: boolean;
   /**
+   * IMP-8: the project has measured values of the system that runs today, and `specs.measurements` is on: the agent reads
+   * them with `list_measurements`, and with `writesAvailable` suggests targets from them (`suggest_measured_targets`).
+   */
+  measurementsAvailable?: boolean;
+  /**
    * SCP-9: the organisation has templates for new repositories (and `specs.repository_templates` is on): the agent may
    * propose one, with a name, and never creates a repository.
    */
@@ -972,6 +977,11 @@ export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
 export const AGENT_CHAT_QUALITY_TOOL_LINE =
   "- suggest_quality_targets: the person's answers to those questions, as acceptance criteria of a spec's requirements document or of the project's constraints document, with what is not relevant and why. The numbers are the person's: never fill one in yourself, and never pass a usual value off as an answer.";
+/** IMP-8: the lines of the instructions on what was measured of the system that runs today, where the project has such values. */
+export const AGENT_CHAT_MEASUREMENTS_READ_LINE =
+  "- list_measurements: what people measured of the system that runs today: average, worst day with its date, period, and how it changed since the values before. Read it before you say anything about how fast, how large or how busy today's system is, and before a target for one of these; name the period, and say when no end of a month is in it.";
+export const AGENT_CHAT_MEASUREMENTS_TOOL_LINE =
+  '- suggest_measured_targets: acceptance criteria out of those values: the server writes the measured value with the margin, the worst day and the period. The margin is the person\'s: ask how much slower or faster the new system may be than today before you call it, and never choose it yourself.';
 /** SCP-9: the line of the instructions on `list_repository_templates`, where the organisation has templates. */
 export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
   "- list_repository_templates: what the organisation starts new repositories from, and the rule for their names. When a product needs a new repository, propose one template and a name that follows the rule, say why, and give the address of the form the tool answers with your proposal filled in. You never create a repository: a person does it on the Git host.";
@@ -1267,6 +1277,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
+    if (input.measurementsAvailable === true) lines.push(AGENT_CHAT_MEASUREMENTS_READ_LINE);
     if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
@@ -1329,6 +1340,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       'You suggest; you never decide. Everything you change waits for a person of the team to accept or answer it:',
       '- suggest_spec_change proposes an insert, delete or replace in a document, anchored by quoting its text exactly. The document does not change until a person accepts the suggestion. Make one suggestion per change, in as many documents as the request needs.',
       ...(input.qualityAvailable === true ? [AGENT_CHAT_QUALITY_TOOL_LINE] : []),
+      ...(input.measurementsAvailable === true ? [AGENT_CHAT_MEASUREMENTS_TOOL_LINE] : []),
       '- comment_on_document starts a comment thread on a passage of a document (or the whole document): a question, a concern, a review note.',
       '- Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it, so that a person confirms or corrects it.',
       '- add_comment writes in a work item\'s discussion.',

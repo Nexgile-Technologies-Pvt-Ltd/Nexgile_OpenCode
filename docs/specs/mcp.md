@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, RPL-8's `propose_merge` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -396,6 +396,21 @@ With `document` (the requirements document of a spec, or the project's constrain
 questions it answers already (`target`) or calls `not_relevant`, and `document` has its targets with their criterion ids
 and measurements, and its reasons. While the kill switch `specs.quality_targets` is off the tool is not listed and a call
 answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `invalid_input` (another kind of document),
+`feature_disabled`.
+
+### `list_measurements`
+
+Read (IMP-8, `specs:read`, every client, the Ask the agent chat's included). What people measured of the system that runs
+today ([measurements.md](measurements.md)): `project`, with `organisation` and `system` (a kind of system, as in
+`list_quality_questions`) optional. `measurements` has at most 100 names, the newest file first, each with its `average`,
+`p95` (null for few values), `worst` with its day (`worstOn`), the number of `values`, the days they are `from` and `to`,
+`hasMonthEnd` (false: no end of a month is in them, when runs often take longest), `change` since the values before
+(`slower by 18%`, null for the first), `marginIn` (`percent`, or `minutes` for a time of day; null: no target is made of
+it) and `requirements`, the criteria that were set from it, each with its `limit`, whether what was measured last needs a
+look (`changed`) and whether it is `beyond` the limit. Values are written out in English. `omitted` counts the names past
+the limit, and `url` is the page. With `system`, `toMeasure` has the lines of a file that are worth measuring. No tool
+imports a file or removes one. While the kill switch `specs.measurements` is off the tool is not listed and a call answers
+`feature_disabled`. Names and values reach no log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`,
 `feature_disabled`.
 
 ### `list_topics`
@@ -1599,6 +1614,23 @@ refused, because it would take the same numbers. Rights, writing rules, limits a
 `feature_disabled`. Errors: `not_found`, `forbidden`, `invalid_input`, `rules_not_read`, `limit_reached`, `too_large`,
 `feature_disabled`, `request_id_reused`.
 
+### `suggest_measured_targets`
+
+Write, Ask the agent turns only (IMP-8, [measurements.md](measurements.md)). Writes targets out of measured values into a
+spec's requirements document of the chat's project, as one suggestion: `document`, `called` (what the sentences call the
+system, optional), `targets` (1 to 20, each a `measurement` by its name, the `margin` a person chose, and optionally
+`what`, the words for a name that is a code, and `measuredBy`) and `note`. The margin is in percent, or in minutes for a
+time of day; 0 keeps today's value. The value, the sentence with today's average, the worst day and the period, and the
+criterion's source (TRC-1) are the server's. One target that cannot be made (a name nobody imported, a start time or a
+share, a margin out of range, words that do not read as a requirement) refuses the whole call with `invalid_input`.
+
+The answer has the `suggestion` (`id`, `status`, `url`) and `criteria`, each with the `id` it gets once accepted, its
+`measurement` and its `text`. They go under the requirement **Quality targets**, so while a suggestion with targets waits in
+the document, another one is refused (`needs_person`). Rights, writing rules, limits and record are those of
+`suggest_spec_change`. While `specs.measurements` is off the tool is not listed and a call answers `feature_disabled`.
+Errors: `not_found`, `forbidden`, `invalid_input`, `needs_person`, `rules_not_read`, `limit_reached`, `too_large`,
+`feature_disabled`, `request_id_reused`.
+
 ### `record_topics`
 
 Write, Ask the agent turns only (SCP-12, [missing-topics.md](missing-topics.md)): how the topics of `list_topics` stand.
@@ -2082,6 +2114,7 @@ retries; pass `organisation` when asked.
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
+| Measured values | `list_measurements`: 100 names; `suggest_measured_targets`: 20 targets a call |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
 | Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides (1 to 5 against a rule), 20 things it concerns, 100 proposed points of a project that wait |
@@ -2256,6 +2289,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   "fast" or "reliable" into a number for a kind of system, with the criterion each becomes and the usual values with
   their sources; and `suggest_quality_targets`, a write tool of the Ask the agent chat only: the person's answers as
   suggestions in a document. Kill switch `specs.quality_targets`.
+- **2026-12 (IMP-8):** `list_measurements`, a read tool of every client (`specs:read`): what people measured of the system
+  that runs today, how it changed and the requirements set from it; and `suggest_measured_targets`, a write tool of the Ask
+  the agent chat only: targets out of these values with the margin a person chose. Kill switch `specs.measurements`.
 - **2026-12 (DSI-5):** `read_frames`, a read tool of every client (`specs:read`): the texts, parts and states of the frames in
   Figma that a document's places rest on, and what changed since. `read_spec_document` answers `frames`: how many places rest
   on one. Kill switch `specs.figma_frames`.

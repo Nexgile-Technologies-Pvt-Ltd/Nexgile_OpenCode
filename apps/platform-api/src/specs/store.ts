@@ -104,6 +104,7 @@ export type SpecsLimitName =
   | 'product_merges_per_project'
   // RPL-6: the expected differences of a plan (`PARITY_RUN_LIMITS`)
   | 'parity_run_rules'
+  | 'measurement_imports'
   | 'transition_records'
   | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)

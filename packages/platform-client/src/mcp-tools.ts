@@ -77,6 +77,7 @@ import { REPOSITORY_TEMPLATE_LIMITS, RepositoryFullName } from './schemas/specs-
 import { SPEC_TERM_LANGUAGES, SPEC_TERM_LIMITS, SPEC_TERM_STATES, SpecTermMeanings } from './schemas/specs-terms.ts'
 import { TRACKER_COMMENT_READING, TRACKER_GROUPINGS, TRACKER_LEFT_OUT, TRACKER_LIMITS, TRACKER_STATES, TrackerNumbers } from './schemas/specs-trackers.ts'
 import { CLAUSE_DELIVERIES, DEMAND_KINDS, DEMAND_LIMITS, DEMAND_LIST_KINDS, DEMAND_STATES } from './schemas/specs-demands.ts'
+import { MEASUREMENT_LIMITS } from './schemas/specs-measurements.ts'
 import { QUALITY_ENTRY_SYSTEMS, QUALITY_ENTRY_TOPICS, SPEC_QUALITY_LIMITS } from './schemas/specs-quality.ts'
 import { TOPIC_FINDINGS, TOPIC_LIMITS, TopicId } from './schemas/specs-topics.ts'
 import { DOCUMENT_VERSION_KINDS } from './schemas/specs-versions.ts'
@@ -302,6 +303,8 @@ export const SPECS_MCP_LIMITS = {
   /** SCP-5 `list_quality_questions`: the questions of one answer, and what a document already says. */
   qualityQuestions: 200,
   qualityWritten: 200,
+  /** IMP-8 `list_measurements`: measured values of one answer. */
+  measurements: 100,
   /** SCP-12 `list_topics`: topics of one answer, and passages of each. `record_topics`: topics of one call, and refused ones of an answer. */
   topicsPage: 30,
   topicPassages: 3,
@@ -3014,6 +3017,34 @@ const SuggestQualityTargetsInput = z
   })
   .refine((v) => v.targets.length + v.notRelevant.length > 0, { message: 'needs at least one target, or one question that is not relevant' })
 
+const ListMeasurementsInput = z.strictObject({
+  organisation: Organisation.optional(),
+  project: ProjectRef,
+  system: QualitySystem.optional().describe('Adds what to measure of such a system'),
+})
+
+const SuggestMeasuredTargetsInput = z.strictObject({
+  document: Id.describe('The requirements document of a spec'),
+  called: plainLine(MEASUREMENT_LIMITS.calledChars).optional().describe('What the other criteria call the new system, in German or French with its article. Default "the system"'),
+  targets: z
+    .array(
+      z.strictObject({
+        measurement: plainLine(MEASUREMENT_LIMITS.nameChars).describe('Its name, as list_measurements writes it'),
+        margin: z
+          .number()
+          .min(MEASUREMENT_LIMITS.marginMin)
+          .max(MEASUREMENT_LIMITS.marginMax)
+          .describe("What the person allows on top of today's value: percent, or minutes for a time of day (marginIn). 0 keeps it, a negative one asks for less"),
+        what: plainLine(MEASUREMENT_LIMITS.whatChars).optional().describe('Words for a name that is a code (PAYRUN01: the pay run)'),
+        measuredBy: plainLine(MEASUREMENT_LIMITS.measuredByChars).optional().describe('A report that will measure the new system, only when the person named it'),
+      }),
+    )
+    .min(1)
+    .max(MEASUREMENT_LIMITS.targets),
+  note: Note.describe('Who chose the margins, and why'),
+  requestId: RequestId.optional(),
+})
+
 const ProductKinds = z.array(QualitySystem).min(1).max(QUALITY_ENTRY_SYSTEMS.length)
 
 const ListTopicsInput = z.strictObject({
@@ -3133,6 +3164,58 @@ const ReadProgrammeStateOutput = z.strictObject({
   waiting: z.strictObject({ writtenBy: z.enum(PROGRAMME_WEEK_WRITERS), day: z.string() }).nullable(),
 })
 const WriteProgrammeWeekOutput = z.strictObject({ day: z.string(), url: z.string() })
+
+/** A measured value in English: `4 h 5 min`, `05:25`, `1,200,000`. */
+const MeasuredWords = z.string().max(100)
+const ListMeasurementsOutput = z.strictObject({
+  project: z.strictObject({ id: Id, key: z.string(), name: z.string() }),
+  url: Url,
+  measurements: z
+    .array(
+      z.strictObject({
+        name: z.string(),
+        average: MeasuredWords,
+        /** Of 100 values, 95 were not above it; null for few values. */
+        p95: MeasuredWords.nullable(),
+        worst: MeasuredWords,
+        worstOn: z.iso.date(),
+        values: z.number().int().min(0),
+        from: z.iso.date(),
+        to: z.iso.date(),
+        /** False: no end of a month is in it, when runs often take longest. */
+        hasMonthEnd: z.boolean(),
+        /** Against the values before it: `slower by 18%`, `40 minutes later`; null for the first. */
+        change: z.string().max(60).nullable(),
+        /** What the margin of a target is written in; null: no target is made of it (a start time, a share). */
+        marginIn: z.enum(['percent', 'minutes']).nullable(),
+        /** The requirements that were set from it. */
+        requirements: z.array(
+          z.strictObject({
+            document: Id,
+            spec: z.string().nullable(),
+            criterion: z.string(),
+            /** It waits in a suggestion. */
+            proposed: z.boolean(),
+            limit: MeasuredWords,
+            /** What was measured last needs a look at it. */
+            changed: z.boolean(),
+            /** What was measured last is beyond the limit. */
+            beyond: z.boolean(),
+          }),
+        ),
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.measurements),
+  omitted: z.number().int().min(0),
+  /** With `system`: the lines of a file to measure, and what each is. */
+  toMeasure: z.array(z.strictObject({ name: z.string(), unit: z.string(), what: z.string() })).optional(),
+})
+
+const SuggestMeasuredTargetsOutput = z.strictObject({
+  suggestion: z.strictObject({ id: Id, status: z.enum(SUGGESTION_STATUSES), url: z.string().max(2048) }),
+  /** The criteria the targets become once a person accepts them; each has its measurement as the source. */
+  criteria: z.array(z.strictObject({ id: z.string(), measurement: z.string(), text: z.string() })).max(MEASUREMENT_LIMITS.targets),
+})
 
 const SuggestQualityTargetsOutput = z.strictObject({
   /** One for a new section; up to three for a section that is there (its kind of system, its targets, its reasons). */
@@ -4454,7 +4537,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * wireframe or HTML prototype of a document, for the Design system skill), IMP-10 `report_security_finding` of the
  * chat's own client (a weakness for the project's security contacts alone), DSI-4 `list_terms` (the project's words for
  * things, for every client) and the chat's `propose_terms`, SCP-5 `list_quality_questions` (the questions that turn "fast"
- * and "reliable" into numbers) and the chat's `suggest_quality_targets` (the person's answers as criteria), SCP-9
+ * and "reliable" into numbers) and the chat's `suggest_quality_targets` (the person's answers as criteria), IMP-8 `list_measurements` (what was
+ * measured of the system that runs today) and the chat's `suggest_measured_targets` (targets out of it), SCP-9
  * `list_repository_templates` (what a person can start a new repository from; nothing here creates one), RPL-1
  * `list_parity` (what an old system did and whether the new one does it, as people decided; no tool decides), and the
  * chat's `read_parity_folder` and `propose_parity` (what stands for each old feature, for a person to accept), RPL-5 the
@@ -4643,6 +4727,14 @@ export const SPECS_MCP_TOOLS = {
       "The questions about speed, load, outages, security and the rest that somebody has to answer with a number for a kind of system: each with the acceptance criterion it becomes (its blanks in braces), the usual value with its published source where there is one, and how the target is tested. With document, also which of them the document answers already. Say a usual value only together with its source; where usual is empty, say that there is no usual value.",
     input: ListQualityQuestionsInput,
     output: ListQualityQuestionsOutput,
+  }),
+  list_measurements: tool({
+    access: 'read',
+    title: 'List what was measured',
+    description:
+      "What was measured of the system that runs today: for each name its average, its worst day, the period, how it changed, and the requirements set from it. Say the period with each value, and when it holds no end of a month (hasMonthEnd false): runs often take longest then. An empty list means that nobody imported anything: never guess how fast today's system is.",
+    input: ListMeasurementsInput,
+    output: ListMeasurementsOutput,
   }),
   list_topics: tool({
     access: 'read',
@@ -5048,6 +5140,15 @@ export const SPECS_MCP_TOOLS = {
       "Suggest the person's answers to list_quality_questions as acceptance criteria of a spec's requirements document, or of the project's constraints document: each answer becomes the question's sentence with its numbers, under the requirement Quality targets, and what does not matter is listed there with its reason. Send only numbers the person gave or agreed to, never your own guess and never a usual value nobody chose; send every answer in one call. A person accepts the suggestion in the document.",
     input: SuggestQualityTargetsInput,
     output: SuggestQualityTargetsOutput,
+  }),
+  suggest_measured_targets: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Suggest targets from what was measured',
+    description:
+      "Suggest acceptance criteria out of measured values in a spec's requirements document: the server takes the value of list_measurements, adds the margin and writes the sentence and its source. The margin is a person's choice: ask for it with a card first, never pick one yourself. Send every target in one call. A person accepts the suggestion in the document.",
+    input: SuggestMeasuredTargetsInput,
+    output: SuggestMeasuredTargetsOutput,
   }),
   record_topics: tool({
     access: 'write',

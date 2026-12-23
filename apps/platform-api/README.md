@@ -4008,6 +4008,31 @@ The targets of a document are only in its text (`@nexgile/spec-model/quality-tar
 copy to keep in step. The MCP tools are `src/mcp/tools/{list-quality-questions,suggest-quality-targets}.ts`; both write
 and read through `@nexgile/spec-editor/quality-section`, as the app does.
 
+## Measurements
+
+`src/specs/measurements/` (IMP-8, #1031; migration `0297_measurements.sql`): what a customer measured of the system that runs
+today, and quality targets set from it ([docs/specs/measurements.md](../../docs/specs/measurements.md)). What a unit, a period, a
+place of 100, a change and a sentence are is `@nexgile/spec-model/{measurement-values,measurements,measured-targets}`, without a
+database, which the web app and the skill harness use too. Kill switch `specs.measurements`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/measurements` | `tests.read`, also with a token of the scope `specs:read` | The newest of each name with the one before, how it differs and the requirements set from it; also with the switch off |
+| `POST …/measurements/imports?decimal=&check=` | `tests.write`, also with a token of the scope `specs:write` | `text/csv`, up to 50,000 rows and 6 MiB; 60 an hour a person. `check=true` only looks. 400 `validation_failed` with `reason`, `column` and `row`, never a value |
+| `DELETE …/measurements/imports/:importId` | `tests.write` | Targets keep the values they were set with |
+| `POST …/measurements/targets` | `specs.document.suggest` of the document | Up to 20 targets as one suggestion; 409 `conflict` with `targets_waiting` while one waits |
+
+- `read-file.ts` (no database) streams the file and keeps one summary for each name; the rows are gone after it.
+- `service.ts`, `importMeasurements`: one import, held by an advisory lock of the project. **Another reader** (the durations a
+  scheduler knows, DBR-6) hands its rows to the same function. The digest is of the values, so that the same ones in another
+  order or unit are one import.
+- `targets.ts` writes the sentences and puts them into the document as one suggestion, through the same section as the quality
+  targets (`@nexgile/spec-editor/quality-section`). Each target is a source of the kind `measurement`
+  (`requirement_source_measurements`): the values of then, the limit, and what was measured since.
+- An import compares each target of its names with the newest values: 5% or 15 minutes worse, or beyond the limit, makes it one of
+  the sources to check, and the people who follow the document are told once (`specs/source-changes`).
+- **Events**: `specs.measurement.imported` (rows and names, as numbers) and `.deleted`, both sent as `measurements.changed`.
+
 ## Missing topics
 
 `src/specs/topics/` (SCP-12, #1063; migration `0275_missing_topics.sql`): which topics a project's documents speak of

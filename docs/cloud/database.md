@@ -1259,6 +1259,12 @@ The base tables:
   spec's documents. A release is marked deleted, not removed, so the reference is only emptied when the project goes. Expand only.
 - `0296_spec_documents_code_release_idx.sql` builds the partial index of that column, concurrently: the documents of a release are looked up when
   its branch is pushed to and when it changes. Expand only.
+- `0297_measurements.sql` (IMP-8, [../specs/measurements.md](../specs/measurements.md)) adds three tables on the tenant convention
+  for what was measured of a system that runs today. `measurement_imports`: a file, with its number of rows, its days and the
+  digest of what was read; the rows are not kept. `measurement_series`: what one name of a file came to (average, places of 100,
+  worst value and its day). `requirement_source_measurements`: the values a target was set with, its limit, and what was measured
+  since. Rows go with their project, import or source; the person who imported is set to null. The check of
+  `requirement_sources.kind` is replaced by one that allows `measurement` (added `not valid`, then validated). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

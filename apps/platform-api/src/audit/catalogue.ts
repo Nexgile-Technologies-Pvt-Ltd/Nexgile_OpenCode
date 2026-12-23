@@ -1449,6 +1449,18 @@ export const AUDIT_ACTIONS = {
     description: 'The compared runs of a parity plan were changed: a run came in or was deleted, somebody decided on differences, or changed the expected ones or how many runs without a new difference are wanted. The entry holds counts, no key of a case, field, value or reason.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'imported', rows: 3000, fresh: 50 },
   },
+  'specs.measurement.imported': {
+    targetType: 'measurement_import',
+    details: z.strictObject({ project_id: Uuid, rows: Count.optional(), names: Count }),
+    description: 'Somebody imported what was measured of the system that runs today. The entry holds how many rows and names the file had, no name and no value.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rows: 90, names: 3 },
+  },
+  'specs.measurement.deleted': {
+    targetType: 'measurement_import',
+    details: z.strictObject({ project_id: Uuid, rows: Count.optional(), names: Count }),
+    description: 'Somebody deleted an import of measured values. Targets that were set from it keep their own copy.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', names: 3 },
+  },
   'specs.closing.changed': {
     targetType: 'parity_plan',
     details: z.strictObject({ project_id: Uuid, change: z.enum(CLOSING_CHANGES), points: Count.optional() }),
