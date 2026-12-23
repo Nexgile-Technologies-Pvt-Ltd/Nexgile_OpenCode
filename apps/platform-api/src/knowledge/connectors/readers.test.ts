@@ -1,11 +1,12 @@
 /**
- * SRC-6.3 (#909): who may read an original, asked of the made-up Microsoft and the made-up Confluence (`test/fakes/`) over
+ * SRC-6.3 (#909), SRC-12 (#915): who may read an original, asked of the made-up Microsoft, Google and Confluence (`test/fakes/`) over
  * HTTP, through a real session. What is stored of the answers, and when it is asked again, is in
  * ../__tests__/knowledge-source-readers.integration.ts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_CONNECTION_RIGHTS } from '@nexgile/platform-client'
 import { createFakeConfluence, type ConfluenceSpace, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
+import type { FakeServiceAccount, FakeSharedDrive } from '../../../test/fakes/fake-google-drive.ts'
 import type { FakeList } from '../../../test/fakes/fake-graph-lists.ts'
 import type { FakeGraph, FakeLibrary, FakePerson, FakeSite } from '../../../test/fakes/fake-graph.ts'
 import type { SourceServer } from '../../../test/fakes/source-server.ts'
@@ -232,6 +233,166 @@ describe('SharePoint', () => {
     expect(await ofPages()).toEqual([[['ada@fabrikam.test', 'mia@fabrikam.test']], [['ada@fabrikam.test']], 'not_found'])
     site.grant(APP, 'write')
     expect(await ofPages()).toEqual(['no_right', 'no_right', 'no_right'])
+    expect(noted).toEqual([])
+  })
+})
+
+describe('Google Drive', () => {
+  let drive: FakeSharedDrive
+  let account: FakeServiceAccount
+  let id = ''
+  const PAY = 'HR/Pay.docx'
+  const DIRECTORY = 'admin.googleapis.com'
+  const askedDirectory = () => server.seen.filter((s) => s.host === DIRECTORY).map((s) => decodeURIComponent(s.path.split('?')[0]!.replace('/admin/directory/v1/', '')))
+
+  beforeEach(() => {
+    ;({ drive, account, id } = world.googleDrive())
+  })
+  const read = async (known: ReadersKnown = NOTHING_KNOWN, ids: readonly string[] = [id]) => (await world.googleReaders(account)).of(ids.map((x) => one(x)), known, signal())
+
+  test('two readers are these two, and nobody else; our own account is none', async () => {
+    drive.share(PAY, 'ada@fabrikam.test')
+    drive.share(PAY, 'Mia@fabrikam.test', 'writer')
+    const found = await read()
+    expect(whoReads(found, id)).toEqual([['Mia@fabrikam.test', 'ada@fabrikam.test']])
+    expect((found.files.get(id) as { layers: SourcePrincipal[][] }).layers[0]).toContainEqual({ kind: 'person', externalId: 'address:mia@fabrikam.test', address: 'Mia@fabrikam.test', signIn: null })
+    expect(found.stopped).toBeNull()
+    drive.share(PAY, 'ada@fabrikam.test', null)
+    expect(whoReads(await read(), id)).toEqual([['Mia@fabrikam.test']])
+    drive.share(PAY, 'Mia@fabrikam.test', null)
+    expect(whoReads(await read(), id)).toEqual([[]])
+    expect(noted).toEqual([])
+  })
+
+  test('who comes in from the drive, a folder above and the file itself, each once; a group is asked for once', async () => {
+    const { google } = world
+    const inner = google.group('Payroll', ['taro@fabrikam.test'])
+    const hr = google.group('HR', ['mia@fabrikam.test', inner])
+    drive.member(hr, 'reader')
+    drive.member('boss@fabrikam.test', 'organizer')
+    drive.share('HR', 'eva@fabrikam.test')
+    drive.share(PAY, 'mia@fabrikam.test')
+    const other = drive.addFile('Rules.docx', 'v1')
+    const found = await read(NOTHING_KNOWN, [id, other])
+    expect(whoReads(found, id)).toEqual([['boss@fabrikam.test', 'eva@fabrikam.test', 'mia@fabrikam.test', 'taro@fabrikam.test']])
+    expect(whoReads(found, other)).toEqual([['boss@fabrikam.test', 'mia@fabrikam.test', 'taro@fabrikam.test']])
+    expect(askedDirectory().sort()).toEqual([`groups/${hr.email}/members`, `groups/${inner.email}/members`])
+    expect([...found.groups.values()].map((g) => [g.name, g.readAt.getTime()])).toEqual([['HR', world.clock], [inner.email, world.clock]])
+  })
+
+  test('a folder with limited access: who is named on it and who manages the drive, not the drive’s other members', async () => {
+    for (const who of ['ada@fabrikam.test', 'mia@fabrikam.test']) drive.member(who, 'reader')
+    drive.member('boss@fabrikam.test', 'organizer')
+    expect(whoReads(await read(), id)).toEqual([['ada@fabrikam.test', 'boss@fabrikam.test', 'mia@fabrikam.test']])
+    drive.limit('HR')
+    // the account sees nothing in it any more
+    expect(whoReads(await read(), id)).toBe('not_found')
+    drive.share('HR', account, 'writer')
+    drive.share('HR', 'mia@fabrikam.test')
+    expect(whoReads(await read(), id)).toEqual([['boss@fabrikam.test', 'mia@fabrikam.test']])
+    // of the folder itself the others see the name, which opens nothing
+    expect(whoReads(await read(NOTHING_KNOWN, [drive.idOf('HR')]), drive.idOf('HR'))).toEqual([['boss@fabrikam.test', 'mia@fabrikam.test']])
+  })
+
+  test('a target audience is a domain by its look only: it stands for nobody, and nothing is asked about it', async () => {
+    drive.share(PAY, { domain: '03ab12.audience.googledomains.com' })
+    drive.share(PAY, 'mia@fabrikam.test')
+    const found = await read()
+    expect(whoReads(found, id)).toEqual([['mia@fabrikam.test']])
+    expect([found.groups.size, askedDirectory()]).toEqual([0, []])
+  })
+
+  test('a Viewer is not told; a Contributor of one folder is told of the files in it', async () => {
+    drive.member(account, 'reader')
+    drive.share(PAY, 'ada@fabrikam.test')
+    const other = drive.addFile('Rules.docx', 'v1')
+    let found = await read(NOTHING_KNOWN, [id, other])
+    expect([whoReads(found, id), whoReads(found, other)]).toEqual(['no_right', 'no_right'])
+    drive.share('HR', account, 'writer')
+    found = await read(NOTHING_KNOWN, [id, other])
+    expect([whoReads(found, id), whoReads(found, other)]).toEqual([[['ada@fabrikam.test']], 'no_right'])
+    expect(noted).toEqual([])
+  })
+
+  test('a group that is known is not read; one that we may not read has nobody, and the connection is not at fault', async () => {
+    const { google } = world
+    const hr = google.group('HR', ['mia@fabrikam.test'])
+    drive.share(PAY, 'ada@fabrikam.test')
+    drive.share(PAY, hr)
+    const groups = async () => new Set([`group:${hr.email}`])
+    expect((await read({ groups, people: async () => new Set() })).groups.size).toBe(0)
+    expect(askedDirectory()).toEqual([])
+    const unread = async () => {
+      const found = await read()
+      expect(whoReads(found, id)).toEqual([['ada@fabrikam.test']])
+      return [...found.groups.values()].map((g) => [g.name, g.problem])
+    }
+    google.admin(account, {})
+    expect(await unread()).toEqual([['HR', 'unread']])
+    google.admin(account, { groups: true })
+    google.api(false, 'admin')
+    expect(await unread()).toEqual([['HR', 'unread']])
+    google.api(true, 'admin')
+    // the sign-in for this alone is refused
+    server.fail({ host: 'oauth2.googleapis.com', times: 1, skip: 1 }, { kind: 'status', status: 401 })
+    expect(await unread()).toEqual([['HR', 'unread']])
+    server.clearFaults()
+    // Google tells nobody who is in a group of another company
+    drive.share(PAY, hr, null)
+    drive.share(PAY, google.group('Partners', ['pat@partners.test'], { outside: true }))
+    expect(await unread()).toEqual([['Partners', 'unread']])
+    expect(noted).toEqual([])
+    // nobody is in a group that is empty
+    drive.share(PAY, google.group('Empty', []))
+    const both = (await read()).groups
+    expect([...both.values()].map((g) => [g.name, g.problem ?? null, g.members.length]).sort()).toEqual([['Empty', null, 0], ['Partners', 'unread', 0]])
+  })
+
+  test('each token opens one thing: the drive, the groups or the users', async () => {
+    const { google } = world
+    google.admin(account, { groups: true, users: true })
+    google.user('Mia')
+    drive.share(PAY, google.group('HR', ['mia@fabrikam.test']))
+    drive.share(PAY, { domain: google.company.domain })
+    expect(whoReads(await read(), id)).toEqual([['mia@fabrikam.test']])
+    expect(google.signIns().map((scope) => scope.replace('https://www.googleapis.com/auth/', '')).sort()).toEqual(['admin.directory.group.member.readonly', 'admin.directory.user.readonly', 'drive.readonly'])
+  })
+
+  test('more permissions, members and users than one answer has', async () => {
+    const { google } = world
+    google.admin(account, { groups: true, users: true })
+    for (let i = 0; i < 250; i++) drive.share(PAY, `p${i}@fabrikam.test`)
+    drive.share(PAY, google.group('HR', Array.from({ length: 450 }, (_, i) => `m${i}@fabrikam.test`)))
+    drive.share(PAY, { domain: google.company.domain })
+    for (let i = 0; i < 1_100; i++) google.user(`u${i}`)
+    // a user of another domain of the same company is not one of this domain
+    google.user('Sub', { domain: 'sub.fabrikam.test' })
+    expect((whoReads(await read(), id) as string[][])[0]).toHaveLength(250 + 450 + 1_100)
+    expect(server.seen.filter((s) => s.path.includes('/permissions?'))).toHaveLength(3)
+    expect([askedDirectory().filter((p) => p.startsWith('groups/')).length, askedDirectory().filter((p) => p === 'users').length]).toEqual([3, 3])
+  })
+
+  test('one that is gone or closed is told, and a wait or a failure stops the rest', async () => {
+    const ids = Array.from({ length: 20 }, (_, i) => drive.addFile(`Rules/${i}.md`, 'x'))
+    drive.share('Rules/3.md', world.google.group('HR', ['mia@fabrikam.test']))
+    const found = await read(NOTHING_KNOWN, ['gone', ...ids])
+    expect(whoReads(found, 'gone')).toBe('not_found')
+    expect(found.files.size).toBe(21)
+    // Google says with a 403, too, that we ask too often: at the drive and at the directory
+    for (const [host, of] of [['www.googleapis.com', ids], [DIRECTORY, [ids[3]!]]] as const) {
+      for (const status of [403, 429]) {
+        server.fail({ host, times: 100 }, { kind: 'status', status, retryAfter: 7 })
+        const some = await read(NOTHING_KNOWN, of)
+        expect([host, status, some.stopped?.code, some.stopped?.retryAfter, some.files.size]).toEqual([host, status, 'throttled', '7', 0])
+        server.clearFaults()
+      }
+      server.fail({ host, times: 100 }, { kind: 'status', status: 503 })
+      expect((await read(NOTHING_KNOWN, of)).stopped).toMatchObject({ code: 'throttled' })
+      server.clearFaults()
+      server.fail({ host, times: 100 }, { kind: 'status', status: 500 })
+      expect((await read(NOTHING_KNOWN, of)).stopped).toMatchObject({ code: 'unavailable' })
+      server.clearFaults()
+    }
     expect(noted).toEqual([])
   })
 })

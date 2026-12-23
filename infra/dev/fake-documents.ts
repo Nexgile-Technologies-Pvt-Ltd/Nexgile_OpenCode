@@ -25,7 +25,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFakeConfluence, type FakeConfluence, type PageStatus, type Reader } from '../../apps/platform-api/test/fakes/fake-confluence.ts'
 import { createFakeFigma, moveBy, payFrame, wordsIn, type FakeFigma, type FakeFigmaFile } from '../../apps/platform-api/test/fakes/fake-figma.ts'
-import { createFakeGoogle, type DriveRole, type FakeGoogle, type FakeServiceAccount, type FakeSharedDrive } from '../../apps/platform-api/test/fakes/fake-google-drive.ts'
+import { createFakeGoogle, type DriveRole, type FakeGoogle, type FakeGoogleGroup, type FakeServiceAccount, type FakeSharedDrive, type GoogleGrantee, type GoogleMember } from '../../apps/platform-api/test/fakes/fake-google-drive.ts'
 import { createFakeGraph, type FakeGraph, type FakeGroup, type FakePerson, type ItemGrant, type SiteRole } from '../../apps/platform-api/test/fakes/fake-graph.ts'
 import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-graph-lists.ts'
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
@@ -78,6 +78,7 @@ export interface FakeDocuments {
   /** Its shared drives and service accounts, by their name. */
   drives: Map<string, FakeSharedDrive>
   googleAccounts: Map<string, FakeServiceAccount>
+  googleGroups: Map<string, FakeGoogleGroup>
   notion: FakeNotion
   /** Its pages and databases by title, and its connections by name. */
   notionPages: Map<string, FakeNotionPage>
@@ -211,8 +212,11 @@ const OFFICE_FILES = { document: 'word-table.docx', spreadsheet: 'excel-hidden.x
 const isOfGoogle = (kind: unknown): kind is keyof typeof OFFICE_FILES => typeof kind === 'string' && Object.hasOwn(OFFICE_FILES, kind)
 const officeFile = (kind: keyof typeof OFFICE_FILES) => new Uint8Array(readFileSync(join(import.meta.dir, '../../apps/platform-api/src/knowledge/__tests__/fixtures', OFFICE_FILES[kind])))
 
-/** Shared drives: the shop's rules with a Doc, a Sheet and Slides, one the reader may write to, and one that lets no reader download. */
-function fillGoogle(google: FakeGoogle): Pick<FakeDocuments, 'drives' | 'googleAccounts'> {
+/**
+ * Shared drives: the shop's rules with a Doc, a Sheet and Slides, one whose readers the account is told (a group, and a folder and a
+ * file for some of them), and one that lets no reader download.
+ */
+function fillGoogle(google: FakeGoogle): Pick<FakeDocuments, 'drives' | 'googleAccounts' | 'googleGroups'> {
   const reader = google.account(DEV_GOOGLE.account)
   const drive = (name: string, role: DriveRole | null): FakeSharedDrive => {
     const made = google.drive(name)
@@ -230,13 +234,22 @@ function fillGoogle(google: FakeGoogle): Pick<FakeDocuments, 'drives' | 'googleA
   handbook.addFile('Salaries/Salaries.md', '# Salaries\n\nThe connection does not see this file.\n')
   handbook.limit('Salaries')
   const team = drive('Team notes', 'writer')
-  team.addFile('Notes.md', '# Notes\n\nThe reader could change this file: Nexgile warns of it.\n')
+  team.addFile('Notes.md', '# Notes\n\nEverybody in the group Shop team reads this file.\n')
+  const [olivia, eddie, mia] = ['owner', 'editor', 'member'].map(name => google.user(name, { domain: 'acme.test' })) as [string, string, string]
+  const shop = google.group('Shop team', [olivia, eddie, mia])
+  google.admin(reader, { groups: true, users: true })
+  team.member(shop, 'reader')
+  team.addFile('Contracts/Rent.md', '# Rent\n\nOnly the owner and the editor read this file.\n')
+  team.limit('Contracts')
+  for (const who of [reader, olivia, eddie]) team.share('Contracts', who, who === reader ? 'writer' : 'reader')
+  team.addFile('For the auditor.md', '# For the auditor\n\nThe viewer reads this file, and nothing else of the drive.\n')
+  team.share('For the auditor.md', google.user('viewer', { domain: 'acme.test' }))
   const finance = drive('Finance', 'reader')
   finance.viewersDownload(false)
   finance.addFile('Budget.md', '# Budget\n\nThe settings of this drive let nobody who only reads download it.\n')
   const board = drive('Board', null)
   board.addFile('Minutes.md', '# Minutes\n\nThe reader is no member of this drive.\n')
-  return { drives: new Map([handbook, team, finance, board].map(d => [d.name, d])), googleAccounts: new Map([[DEV_GOOGLE.account, reader]]) }
+  return { drives: new Map([handbook, team, finance, board].map(d => [d.name, d])), googleAccounts: new Map([[DEV_GOOGLE.account, reader]]), googleGroups: new Map([[shop.name, shop]]) }
 }
 
 /** A handbook with pages in pages and a table, one page that is closed to the connection, and notes that were not shared with it. */
@@ -348,6 +361,16 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
     const made = docs.drives.get(name) ?? docs.google.drive(name)
     docs.drives.set(name, made)
     return made
+  }
+  /** Of Google: an address, `{ group }`, `{ domain }`, `{ account }` or "anyone". */
+  const googleRef = (ref: unknown): Exclude<GoogleGrantee, 'anyone'> => {
+    const one = ref as string | { group?: string; domain?: string; account?: string }
+    if (typeof one === 'string') return one
+    if (one.account) return accountOf(one.account)
+    if (one.domain) return { domain: one.domain }
+    const group = docs.googleGroups.get(need(one.group, 'group'))
+    if (!group) throw new BadCommand(`there is no group ${one.group}: make it with /_dev/google`)
+    return group
   }
   const notionPage = (title: string): FakeNotionPage => {
     const page = docs.notionPages.get(title)
@@ -556,16 +579,18 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     drive: {
-      takes: '{ drive, account?, role?: "reader" | "writer" | ... | null, viewersDownload?, files?, perFolder?, type?, size? }: a shared drive of Google, the role of a service account in it, and thousands of made-up files',
+      takes: '{ drive, account?, role?: "reader" | "writer" | ... | null, members?: [email | { group }], leave?: [the same], viewersDownload?, files?, perFolder?, type?, size? }: a shared drive of Google, the role of a service account in it, who else reads it, and thousands of made-up files',
       run(i) {
         const drive = driveOf(need(i.drive, 'drive'))
         if (i.account || i.role !== undefined) drive.member(accountOf(i.account ?? DEV_GOOGLE.account), i.role === undefined ? 'reader' : (i.role as DriveRole | null))
+        for (const who of (i.members ?? []) as unknown[]) drive.member(googleRef(who), 'reader')
+        for (const who of (i.leave ?? []) as unknown[]) drive.member(googleRef(who), null)
         if (i.viewersDownload !== undefined) drive.viewersDownload(i.viewersDownload === true)
         return { id: drive.id, address: `https://drive.google.com/drive/folders/${drive.id}`, made: i.files ? drive.fill({ files: i.files, perFolder: i.perFolder, type: i.type, size: i.size }).length : 0 }
       },
     },
     drivefile: {
-      takes: '{ drive, path, content? | google?: "document" | "spreadsheet" | "presentation" | rename? | moveTo? | trash? | remove?, limit?, block? }: adds, changes or removes a file or a folder of a shared drive; limit closes a folder to who is not named on it, block lets nobody download a file',
+      takes: '{ drive, path, content? | google?: "document" | "spreadsheet" | "presentation" | rename? | moveTo? | trash? | remove?, limit?, block?, share?: [email | { group } | { domain } | { account } | "anyone"], unshare?: [the same], role? }: adds, changes or removes a file or a folder of a shared drive; limit closes a folder to who is not named on it, block lets nobody download a file, share names readers of this one',
       run(i) {
         const drive = driveOf(need(i.drive, 'drive'))
         const path = need(i.path, 'path') as string
@@ -583,6 +608,8 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         const id = known ?? (isOfGoogle(i.google) ? drive.addGoogle(path, i.google, content) : drive.addFile(path, content!))
         if (i.limit !== undefined) drive.limit(path, i.limit === true)
         if (i.block !== undefined) drive.block(path, i.block === true)
+        for (const who of (i.share ?? []) as unknown[]) drive.share(path, who === 'anyone' ? who : googleRef(who), (i.role as DriveRole | undefined) ?? 'reader')
+        for (const who of (i.unshare ?? []) as unknown[]) drive.share(path, who === 'anyone' ? who : googleRef(who), null)
         if (i.moveTo !== undefined) drive.move(path, i.moveTo)
         else if (i.rename) drive.rename(path, i.rename)
         else if (i.trash) drive.trash(path)
@@ -591,16 +618,27 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     google: {
-      takes: '{ account, revoke? }: a service account of Google, answered with its key file; { api: false } turns the Drive API off, { policy: "sign-in" | "drive" | null } is a rule of the administrator',
+      takes: '{ account, revoke?, groups?, users? }: a service account of Google, answered with its key file, and whether an admin role lets it read groups and users; { group, members: [email | { group } | "everybody"] }: a group; { user: email, suspended?, guest? }: a user; { api: false } turns the Drive API off, { adminApi: false } the Admin SDK API, { policy: "sign-in" | "drive" | null } is a rule of the administrator',
       run(i) {
         if (i.api !== undefined) docs.google.api(i.api === true)
+        if (i.adminApi !== undefined) docs.google.api(i.adminApi === true, 'admin')
         if (i.policy !== undefined) docs.google.policy(i.policy as 'sign-in' | 'drive' | null)
+        if (i.user) {
+          const [name, domain] = (i.user as string).split('@') as [string, string | undefined]
+          return { email: docs.google.user(name, { domain, suspended: i.suspended === true, guest: i.guest === true }) }
+        }
+        if (i.group) {
+          const group = docs.google.group(i.group, (need(i.members, 'members') as unknown[]).map((m): GoogleMember => (m === 'everybody' ? m : (googleRef(m) as GoogleMember))))
+          docs.googleGroups.set(group.name, group)
+          return { email: group.email }
+        }
         if (!i.account) return undefined
         const account = accountOf(i.account)
         if (i.revoke) {
           docs.google.revoke(account)
           docs.googleAccounts.delete(i.account)
         }
+        if (i.groups !== undefined || i.users !== undefined) docs.google.admin(account, { groups: i.groups === true, users: i.users === true })
         return { email: account.email, keyFile: account.keyFile }
       },
     },
@@ -736,7 +774,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   fillJira(jira)
   fillJira(jiraDataCenter)
   const figmaFiles = fillFigma(figma)
-  const { drives, googleAccounts } = fillGoogle(google)
+  const { drives, googleAccounts, googleGroups } = fillGoogle(google)
   const ofNotion = fillNotion(notion)
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest
@@ -746,7 +784,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, notion, ...ofNotion }
+  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts, googleGroups, notion, ...ofNotion }
   return docs
 }
 

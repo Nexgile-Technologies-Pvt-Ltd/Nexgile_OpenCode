@@ -87,8 +87,8 @@ describe('the key file', () => {
 })
 
 test('the hosts it may call, and no other', () => {
-  for (const host of ['oauth2.googleapis.com', 'www.googleapis.com']) expect(mayCall('google_drive', config, host)).toBe(true)
-  for (const host of ['googleapis.com', 'storage.googleapis.com', 'drive.google.com', 'www.googleapis.com.evil.test', 'graph.microsoft.com']) expect(mayCall('google_drive', config, host)).toBe(false)
+  for (const host of ['oauth2.googleapis.com', 'www.googleapis.com', 'admin.googleapis.com']) expect(mayCall('google_drive', config, host)).toBe(true)
+  for (const host of ['googleapis.com', 'storage.googleapis.com', 'drive.google.com', 'www.googleapis.com.evil.test', 'admin.googleapis.com.evil.test', 'graph.microsoft.com']) expect(mayCall('google_drive', config, host)).toBe(false)
 })
 
 describe('the sign-in', () => {
@@ -151,6 +151,9 @@ describe('the sign-in', () => {
     expect(await problem(() => s.request('https://evil.test/drive/v3/files'))).toBe('address_invalid')
     // it signed in at Google, and nothing left for the other host
     expect(net.calls).toEqual(['https://oauth2.googleapis.com/token'])
+    // a token for the directory is for the directory alone, also not for Drive
+    for (const address of ['https://evil.test/admin/directory/v1/users', 'https://www.googleapis.com/drive/v3/drives']) for (const signedFor of ['members', 'users', 'site', 'organisation'] as const) expect(await problem(() => s.request(address, { signedFor }))).toBe('address_invalid')
+    expect(net.calls).toHaveLength(1)
   })
 })
 
@@ -186,5 +189,66 @@ describe('the shared drives', () => {
     team.member(reader, 'reader')
     team.viewersDownload(false)
     expect((await closedDrivesOf(session(), [{ id: handbook.id }, { id: team.id }, { id: gone.id }, { id: 'made/up' }])).map((d) => d.id)).toEqual([team.id, gone.id, 'made/up'])
+  })
+})
+
+describe('who may open the files (the last criterion of #915)', () => {
+  const told = async () => {
+    const found = await checkConnection(session())
+    return { places: found.places.map((p) => [p.name, p.access, p.readers]), missing: found.missingReaderRights, problem: found.problem }
+  }
+
+  test('is told to a Contributor and stronger, not to a weaker role, and that is no problem of the connection', async () => {
+    const team = google.drive('Team')
+    for (const role of ['reader', 'commenter'] as const) {
+      team.member(reader, role)
+      expect(await told()).toEqual({ places: [['Handbook', 'read', 'none'], ['Team', 'read', 'none']], missing: [], problem: null })
+    }
+    for (const role of ['writer', 'fileOrganizer', 'organizer'] as const) {
+      team.member(reader, role)
+      expect((await told()).places[1]).toEqual(['Team', 'read', 'all'])
+    }
+    // a drive whose files nobody gets has no readers to ask for
+    handbook.viewersDownload(false)
+    expect((await told()).places[0]).toEqual(['Handbook', 'none', undefined])
+  })
+
+  test('who is in a group is told to an account with the admin role, once the API is on; each group is tried once', async () => {
+    const team = google.drive('Team')
+    const hr = google.group('HR', ['mia@fabrikam.test'])
+    for (const drive of [handbook, team]) {
+      drive.member(reader, 'writer')
+      drive.member(hr, 'reader')
+    }
+    const all = (readers: string) => [['Handbook', 'read', readers], ['Team', 'read', readers]]
+    expect(await told()).toEqual({ places: all('people'), missing: ['Groups Reader'], problem: null })
+    google.api(false, 'admin')
+    expect(await told()).toEqual({ places: all('people'), missing: ['Admin SDK API'], problem: null })
+    google.api(true, 'admin')
+    google.admin(reader, { groups: true })
+    server.forget()
+    expect(await told()).toEqual({ places: all('all'), missing: [], problem: null })
+    expect(server.seen.filter((s) => s.host === GOOGLE_HOSTS.admin).map((s) => s.path)).toEqual([`/admin/directory/v1/groups/${encodeURIComponent(hr.email)}/members?maxResults=1`])
+    // a group whose account was deleted is not asked for
+    team.member(hr, 'reader', { deleted: true })
+    google.admin(reader, {})
+    expect((await told()).places).toEqual([['Handbook', 'read', 'people'], ['Team', 'read', 'all']])
+  })
+
+  test('a group of another company is told to nobody: with one of our own beside it nothing is missing', async () => {
+    google.admin(reader, { groups: true })
+    handbook.member(reader, 'writer')
+    handbook.member(google.group('Partners', ['pat@partners.test'], { outside: true }), 'reader')
+    expect(await told()).toEqual({ places: [['Handbook', 'read', 'people']], missing: ['Groups Reader'], problem: null })
+    handbook.member(google.group('HR', []), 'reader')
+    expect(await told()).toEqual({ places: [['Handbook', 'read', 'all']], missing: [], problem: null })
+  })
+
+  test('Google that asks to wait while it is tried is a wait of the check', async () => {
+    google.admin(reader, { groups: true })
+    handbook.member(reader, 'writer')
+    handbook.member(google.group('HR', []), 'reader')
+    server.fail({ host: GOOGLE_HOSTS.admin, times: 1 }, { kind: 'status', status: 403 })
+    expect(await problem(told)).toBe('too_many_requests')
   })
 })

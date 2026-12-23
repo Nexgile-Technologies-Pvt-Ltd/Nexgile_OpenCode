@@ -17,7 +17,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED } from '../connections/kinds.ts'
 import { GROUP_LEVELS_MAX, GROUP_PEOPLE_MAX } from '../connectors/reader-rules.ts'
-import { COMPANY, type ClosedReason, type FileReaders, type GroupProblem, type ReadersAsked, type ReadersFound, type ReadersKnown, type SourcePrincipal } from '../connectors/readers.ts'
+import { isCompany, type ClosedReason, type FileReaders, type GroupProblem, type ReadersAsked, type ReadersFound, type ReadersKnown, type SourcePrincipal } from '../connectors/readers.ts'
 import { API_SOURCE } from '../source-kind.ts'
 import { noteChecked, readerList, setFileAccess, storeMembers, storePrincipals } from './store.ts'
 
@@ -107,7 +107,7 @@ function closedBy(readers: Extract<FileReaders, { layers: unknown }>, stands: Re
     const groups = groupsIn(layer)
     if (layer.some((p) => p.kind !== 'group') || groups.some((g) => g.stand.hasPeople)) continue
     const unread = groups.filter((g) => g.stand.problems.includes('unread'))
-    if (unread.length > 0) return unread.some((g) => g.id === COMPANY.externalId) ? 'company_unread' : 'groups_unread'
+    if (unread.length > 0) return unread.some((g) => isCompany(g.id)) ? 'company_unread' : 'groups_unread'
     return readers.anyoneLink ? 'only_anyone_link' : 'nobody_named'
   }
   return readers.layers.length === 0 ? 'nobody_named' : null

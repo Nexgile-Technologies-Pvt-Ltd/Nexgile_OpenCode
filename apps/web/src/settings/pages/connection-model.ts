@@ -18,8 +18,8 @@ import {
   type KnowledgeConnectionRight,
   type KnowledgeReaderPlaceRight,
   type KnowledgeReaderRight,
-  tellsReaders,
   type TrackerSendingBody,
+  writesNeedlessly,
 } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
 import type { FieldProblems } from '../components/use-checked-form'
@@ -227,6 +227,8 @@ export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, st
 /** SRC-6.3: the same for the rights that tell who may open each file. */
 export const READER_RIGHT_KEYS: Readonly<Record<KnowledgeReaderRight, string>> = {
   'GroupMember.ReadBasic.All': 'web.settings.connections.readers.right.groups',
+  'Admin SDK API': 'web.settings.connections.readers.right.googleApi',
+  'Groups Reader': 'web.settings.connections.readers.right.googleGroups',
   'User.ReadBasic.All': 'web.settings.connections.readers.right.people',
   'read:space.permission:confluence': 'web.settings.connections.readers.right.spaces',
   'read:group:confluence': 'web.settings.connections.readers.right.groups',
@@ -235,29 +237,38 @@ export const READER_RIGHT_KEYS: Readonly<Record<KnowledgeReaderRight, string>> =
 /** SRC-7: the same for the rights that tell who the whole company is. */
 export const COMPANY_RIGHT_KEYS: Readonly<Record<KnowledgeCompanyRight, string>> = {
   'User.Read.All': 'web.settings.connections.readers.right.company',
+  'Users > Read': 'web.settings.connections.readers.right.googleUsers',
   'read:content-details:confluence': 'web.settings.connections.readers.right.siteUsers',
 }
 export const READER_PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeReaderPlaceRight, string>> = {
   fullcontrol: 'web.settings.connections.readers.right.fullControl',
+  Contributor: 'web.settings.connections.readers.right.googleContributor',
   'Confluence Administrator': 'web.settings.connections.readers.right.administrator',
 }
 
 export const readersClosedKey = (kind: KnowledgeConnectionKind): string =>
-  kind === 'sharepoint' ? 'web.settings.connections.readers.closedSites' : kind === 'confluence_datacenter' ? 'web.settings.connections.readers.closedOwnSpaces' : 'web.settings.connections.readers.closedSpaces'
+  kind === 'sharepoint'
+    ? 'web.settings.connections.readers.closedSites'
+    : kind === 'google_drive'
+      ? 'web.settings.connections.readers.closedDrives'
+      : kind === 'confluence_datacenter'
+        ? 'web.settings.connections.readers.closedOwnSpaces'
+        : 'web.settings.connections.readers.closedSpaces'
+export const readersGroupsKey = (kind: KnowledgeConnectionKind): string => (kind === 'google_drive' ? 'web.settings.connections.readers.groupsOfDrives' : 'web.settings.connections.readers.groups')
 
 /** What there is to say about reading who may open files: the rights that are missing by name, and the places. */
 export interface ReadersNotes {
   rights: string[]
   /** Nobody is told. */
   closed: string[]
-  /** People who come in by a group of the site are not told. */
+  /** People who come in by a group of the site, or of the drive, are not told. */
   groups: string[]
-  /** We are told, by a role that could write too. */
+  /** We are told, by a role that could write too, and by no stronger one. */
   writable: string[]
 }
 export function readersNotesOf(c: Pick<KnowledgeConnection, 'missingReaderRights' | 'places'>): ReadersNotes | null {
   const named = (is: (place: KnowledgeConnection['places'][number]) => boolean) => c.places.filter(is).map(placeName)
-  const notes = { rights: c.missingReaderRights ?? [], closed: named((p) => p.readers === 'none'), groups: named((p) => p.readers === 'people'), writable: named((p) => p.writable && tellsReaders(p)) }
+  const notes = { rights: c.missingReaderRights ?? [], closed: named((p) => p.readers === 'none'), groups: named((p) => p.readers === 'people'), writable: named((p) => p.writable && !writesNeedlessly(p)) }
   return Object.values(notes).some((names) => names.length > 0) ? notes : null
 }
 

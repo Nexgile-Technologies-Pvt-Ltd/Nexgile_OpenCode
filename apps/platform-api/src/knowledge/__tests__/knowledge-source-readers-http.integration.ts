@@ -1,6 +1,6 @@
 /**
- * SRC-6.3 (#909): who may read a copy, from the document system to the person, against PostgreSQL and the made-up Microsoft
- * and Confluence (`test/fakes/`): a connection as an Admin makes one, a source whose permissions count, its copies, and
+ * SRC-6.3 (#909), SRC-12 (#915): who may read a copy, from the document system to the person, against PostgreSQL and the made-up
+ * Microsoft, Google and Confluence (`test/fakes/`): a connection as an Admin makes one, a source whose permissions count, its copies, and
  * two people of the project. What one of them loses there, they have lost here at the next answer after the hour.
  *
  * ./knowledge-source-readers.integration.ts has when and how often a source is asked; ../connectors/readers.test.ts what a
@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { KNOWLEDGE_CONNECTION_RIGHTS, KnowledgeConnection, type KnowledgeHit } from '@nexgile/platform-client'
 import { madeUpCertificate } from '../../../test/fakes/certificate.ts'
 import { createFakeConfluence, type ConfluenceSpace, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
+import { createFakeGoogle, type FakeGoogle, type FakeServiceAccount, type FakeSharedDrive } from '../../../test/fakes/fake-google-drive.ts'
 import { createFakeGraph, type FakeGraph, type FakePerson, type FakeSite } from '../../../test/fakes/fake-graph.ts'
 import { createFakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
@@ -36,6 +37,7 @@ const net = createFakeNetwork()
 let server: SourceServer
 let graph: FakeGraph
 let wiki: FakeConfluence
+let google: FakeGoogle
 let deps: ConnectionDeps
 let app: WorldApp
 let n = 0
@@ -44,8 +46,9 @@ beforeAll(async () => {
   await openSyncWorld('readers-http')
   graph = createFakeGraph({ now: () => w.clock.now })
   wiki = createFakeConfluence({ now: () => w.clock.now })
-  const fake = (of: () => FakeGraph | FakeConfluence) => ({ answersFor: (h: string) => of().answersFor(h), handle: (r: never) => of().handle(r), failure: (s: number, r: never) => of().failure(s, r) })
-  server = await serveSources([fake(() => graph), fake(() => wiki)] as never, { now: () => w.clock.now })
+  google = createFakeGoogle({ now: () => w.clock.now })
+  const fake = (of: () => FakeGraph | FakeConfluence | FakeGoogle) => ({ answersFor: (h: string) => of().answersFor(h), handle: (r: never) => of().handle(r), failure: (s: number, r: never) => of().failure(s, r) })
+  server = await serveSources([fake(() => graph), fake(() => wiki), fake(() => google)] as never, { now: () => w.clock.now })
   for (const host of FAKE_DOCUMENT_HOSTS) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
   deps = { ...w.deps.knowledgeConnections, logger: log.logger, fetchRules: { resolve: net.resolve, fetch: net.fetch } }
 }, 120_000)
@@ -282,6 +285,158 @@ describe('SharePoint', () => {
     expect(await reads()).toEqual(['done'])
     expect(await both()).toEqual({ editor: [], viewer: ['Rules.md'] })
     expect(await closed()).toEqual([])
+  })
+})
+
+// ── Google Drive ─────────────────────────────────────────────────────────────
+
+describe('Google Drive', () => {
+  let drive: FakeSharedDrive
+  let account: FakeServiceAccount
+  let ed = ''
+  let vi = ''
+
+  beforeEach(() => {
+    google = createFakeGoogle({ now: () => w.clock.now })
+    account = google.account('nexgile-reader')
+    google.admin(account, { groups: true })
+    drive = google.drive('Handbook')
+    drive.member(account, 'writer')
+    // the address there is written in another way than here
+    ed = P.editor.email.toUpperCase()
+    vi = P.viewer.email
+  })
+  const connection = () => connect({ kind: 'google_drive', credential: { serviceAccountKey: account.keyFile } })
+  const source = (connectionId: string) => connected({ kind: 'google_drive', connectionId, settings: { driveId: drive.id }, readersRule: 'source' })
+  const check = async (id: string) => KnowledgeConnection.parse((await app.call(P.admin, 'POST', `${org()}/knowledge-connections/${id}/check`, {})).body.connection)
+  const closed = async (id: string) => Object.fromEntries(((await app.call(P.admin, 'GET', `${org()}/knowledge-sources/${id}/closed-files`)).body.items as Array<{ name: string; reason: string }>).map((f) => [f.name, f.reason]))
+  const everybody = async () => Object.fromEntries(await Promise.all((['owner', 'admin', 'editor', 'viewer'] as const).map(async (who) => [who, await finds(P[who])])))
+
+  test('#915: a file with two readers is found by these two only, and nobody else can open it or learn of it', async () => {
+    const pay = drive.addFile('Pay.md', text('pay'))
+    drive.share('Pay.md', ed)
+    drive.share('Pay.md', vi)
+    const made = await connection()
+    expect(made.places.map((p) => p.readers)).toEqual(['all'])
+    const ids = await copied(await source(made.id))
+    expect(await everybody()).toEqual({ owner: [], admin: [], editor: ['Pay.md'], viewer: ['Pay.md'] })
+    const status = async (who: Person) => (await app.call(who, 'GET', `${org()}/knowledge/${ids[pay]}`)).status
+    expect([await status(P.editor), await status(P.viewer), await status(P.owner), await status(P.admin), await status(P.outsider)]).toEqual([200, 200, 404, 404, 404])
+    // within the hour nothing is asked
+    expect(server.requests).toBe(0)
+
+    // one of the two is taken off there, and the other one's access gets an end
+    drive.share('Pay.md', vi, null)
+    drive.share('Pay.md', ed, 'reader', { until: new Date(w.clock.now + 7_200_000) })
+    await anHourLater()
+    expect(await everybody()).toEqual({ owner: [], admin: [], editor: ['Pay.md'], viewer: [] })
+    w.clock.now += 7_200_000
+    await anHourLater()
+    expect(await everybody()).toEqual({ owner: [], admin: [], editor: [], viewer: [] })
+    // no bytes were read again
+    expect(server.seen.filter((s) => /alt=media|export/.test(s.path))).toEqual([])
+  })
+
+  test('members of the drive, a group in a group, and a folder with limited access; who leaves the group has lost its files', async () => {
+    drive.addFile('Rules.md', text('rules'))
+    drive.addFile('Board/Minutes.md', text('minutes'))
+    const inner = google.group('Payroll', [vi])
+    drive.member(google.group('Staff', [inner]), 'reader')
+    drive.member(ed, 'reader')
+    drive.limit('Board')
+    drive.share('Board', account, 'writer')
+    drive.share('Board', ed)
+    const id = await source((await connection()).id)
+    await copied(id)
+    expect(await both()).toEqual({ editor: ['Minutes.md', 'Rules.md'], viewer: ['Rules.md'] })
+    expect(await closed(id)).toEqual({})
+
+    google.group('Payroll', [])
+    drive.share('Board', ed, null)
+    drive.share('Board', vi)
+    await anHourLater()
+    expect(await both()).toEqual({ editor: ['Rules.md'], viewer: ['Minutes.md'] })
+  })
+
+  test('the link for the company, for anyone, and a kind without a rule; the company once the account may read users', async () => {
+    google.user('nobody here')
+    for (const name of ['Company', 'Anyone', 'Strange']) drive.addFile(`${name}.md`, text(name))
+    drive.share('Company.md', { domain: google.company.domain })
+    drive.share('Anyone.md', 'anyone')
+    drive.share('Strange.md', ed, 'reader', { raw: { role: 'curator' } })
+    const made = await connection()
+    const id = await source(made.id)
+    await copied(id)
+    expect(await both()).toEqual({ editor: [], viewer: [] })
+    expect(await closed(id)).toEqual({ 'Company.md': 'company_unread', 'Anyone.md': 'only_anyone_link', 'Strange.md': 'unknown_kind' })
+    expect(log.entries().filter((l) => l.event === 'knowledge.permission_kind_unknown' && l.source_id === id)).toMatchObject([{ kinds: ['role curator'] }])
+
+    // the domain's users are those of the test's own addresses here
+    const [name, domain] = vi.split('@') as [string, string]
+    google.user(name, { domain })
+    google.user(P.editor.email.split('@')[0]!, { domain, suspended: true })
+    drive.share('Company.md', { domain: google.company.domain }, null)
+    drive.share('Company.md', { domain })
+    google.admin(account, { groups: true, users: true })
+    expect((await check(made.id)).lastErrorCode).toBeNull()
+    expect(await reads()).toEqual(['done'])
+    expect(await both()).toEqual({ editor: [], viewer: ['Company.md'] })
+    expect(await closed(id)).toEqual({ 'Anyone.md': 'only_anyone_link', 'Strange.md': 'unknown_kind' })
+  })
+
+  test('as a Viewer the account is told nothing and every copy stays closed; as a Contributor they open by themselves', async () => {
+    drive.member(account, 'reader')
+    drive.addFile('Rules.md', text('rules'))
+    drive.share('Rules.md', google.group('Staff', [vi]))
+    const made = await connection()
+    expect([made.places.map((p) => p.readers), made.missingReaderRights]).toEqual([['none'], []])
+    const id = await source(made.id)
+    await copied(id)
+    expect(await both()).toEqual({ editor: [], viewer: [] })
+    expect(await closed(id)).toEqual({ 'Rules.md': 'no_right' })
+
+    // the role is there, and the right to read groups is not
+    drive.member(account, 'writer')
+    drive.member(google.group('Drive', [ed]), 'reader')
+    google.admin(account, {})
+    let checked = await check(made.id)
+    expect([checked.places.map((p) => p.readers), checked.missingReaderRights, checked.state]).toEqual([['people'], ['Groups Reader'], 'ok'])
+    expect(await reads()).toEqual(['done'])
+    expect(await closed(id)).toEqual({ 'Rules.md': 'groups_unread' })
+
+    google.admin(account, { groups: true })
+    checked = await check(made.id)
+    expect([checked.places.map((p) => p.readers), checked.missingReaderRights]).toEqual([['all'], []])
+    expect(await reads()).toEqual(['done'])
+    expect(await both()).toEqual({ editor: ['Rules.md'], viewer: ['Rules.md'] })
+    expect(await closed(id)).toEqual({})
+  })
+
+  test('Google that does not answer in time: the answer comes, without its files, and says so', async () => {
+    drive.addFile('Rules.md', text('rules'))
+    drive.share('Rules.md', vi)
+    await copied(await source((await connection()).id))
+    await anHourLater()
+    server.fail({ path: /\/permissions/, times: 100 }, { kind: 'slow', ms: 6_000 })
+    const began = performance.now()
+    expect(await finds(P.viewer)).toEqual(['not checked: 1'])
+    expect(performance.now() - began).toBeLessThan(4_000)
+    server.clearFaults()
+    expect(await reads()).toEqual(['done'])
+    expect(await finds(P.viewer)).toEqual(['Rules.md'])
+  })
+
+  test('a key that was taken back: who could read a file still does for seven days (SRC-9), then nobody', async () => {
+    drive.addFile('Rules.md', text('rules'))
+    drive.share('Rules.md', vi)
+    const id = await source((await connection()).id)
+    await copied(id)
+    google.revoke(account)
+    await anHourLater()
+    expect([await finds(P.viewer), await finds(P.editor)]).toEqual([['Rules.md'], []])
+    await w.t.admin`update knowledge_connections c set access_ended_at = access_ended_at - interval '8 days' from knowledge_sources s where s.connection_id = c.id and s.id = ${id}`
+    await w.t.admin`update knowledge_files set access_checked_at = access_checked_at - interval '8 days' where source_id = ${id}`
+    expect(await finds(P.viewer)).toEqual(['not checked: 1'])
   })
 })
 

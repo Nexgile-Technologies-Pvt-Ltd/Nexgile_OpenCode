@@ -49,6 +49,11 @@ async function drive(path: string, query: Record<string, string>, keyFile: strin
   const answer = await docs.server.ask(`https://www.googleapis.com/drive/v3${path}?${new URLSearchParams({ supportsAllDrives: 'true', ...query })}`, { headers: { authorization: `Bearer ${signedIn.access_token}` } })
   return { status: answer.status, body: await answer.json() }
 }
+/** Who may open a file of a shared drive, as the account is told: addresses and domains, in their order. */
+async function readersOf(id: string, keyFile: string): Promise<string[] | number> {
+  const { status, body } = await drive(`/files/${id}/permissions`, { fields: 'permissions(type,emailAddress,domain)' }, keyFile)
+  return status === 200 ? body.permissions.map((p: any) => p.emailAddress ?? p.domain ?? p.type).sort() : status
+}
 async function notion(path: string, body?: object, token: string = DEV_NOTION.token): Promise<{ status: number; body: any }> {
   const answer = await docs.server.ask(`https://api.notion.com/v1${path}`, { headers: { authorization: `Bearer ${token}`, 'notion-version': '2026-03-11', 'content-type': 'application/json' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
   return { status: answer.status, body: await answer.json() }
@@ -169,6 +174,32 @@ describe('Google Drive', () => {
     expect((await drive('/drives', {}, keyFile)).status).toBe(401)
     // the same name gets another key afterwards
     expect((await own('/_dev/google', { account: 'e2e' })).body.keyFile).not.toBe(keyFile)
+  })
+})
+
+describe('who may open files of Google Drive', () => {
+  it('starts with a drive that a group reads, a folder of it for two people, and a file for one more', async () => {
+    const { body: { google: { account, keyFile } } } = await own('/_dev')
+    const team = docs.drives.get('Team notes')!
+    expect(await readersOf(team.idOf('Notes.md'), keyFile)).toEqual([account, 'shop-team@fabrikam.test'])
+    expect(await readersOf(team.idOf('Contracts/Rent.md'), keyFile)).toEqual(['editor@acme.test', account, 'owner@acme.test'])
+    expect(await readersOf(team.idOf('For the auditor.md'), keyFile)).toEqual([account, 'shop-team@fabrikam.test', 'viewer@acme.test'])
+    // a Viewer is not told
+    expect(await readersOf(docs.drives.get('Shop handbook')!.idOf('Planning/Prices'), keyFile)).toBe(403)
+  })
+
+  it('a group, a member of a drive, a file that is shared and shared no more', async () => {
+    const { body: { keyFile, email } } = await own('/_dev/google', { account: 'told', groups: true })
+    await own('/_dev/google', { group: 'Buyers', members: ['mia@acme.test'] })
+    await own('/_dev/google', { group: 'All buyers', members: [{ group: 'Buyers' }, 'everybody'] })
+    const { body: { id } } = await own('/_dev/drive', { drive: 'Told', account: 'told', role: 'writer', members: [{ group: 'All buyers' }, 'adam@acme.test'] })
+    expect(await readersOf(id, keyFile)).toEqual(['adam@acme.test', 'all-buyers@fabrikam.test', email])
+    await own('/_dev/drive', { drive: 'Told', leave: ['adam@acme.test'] })
+    const { body: file } = await own('/_dev/drivefile', { drive: 'Told', path: 'Prices.md', content: 'x', share: ['eve@acme.test', { domain: 'fabrikam.test' }, 'anyone'] })
+    expect(await readersOf(file.id, keyFile)).toEqual(['all-buyers@fabrikam.test', 'anyone', 'eve@acme.test', 'fabrikam.test', email].sort())
+    await own('/_dev/drivefile', { drive: 'Told', path: 'Prices.md', unshare: ['anyone', { domain: 'fabrikam.test' }] })
+    expect(await readersOf(file.id, keyFile)).toEqual(['all-buyers@fabrikam.test', 'eve@acme.test', email].sort())
+    for (const [command, wrong] of [['drive', { drive: 'Told', members: [{ group: 'Nobody' }] }], ['google', { group: 'Buyers' }]] as const) expect((await own(`/_dev/${command}`, wrong)).status).toBe(400)
   })
 })
 

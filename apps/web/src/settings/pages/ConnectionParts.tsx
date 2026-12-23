@@ -7,14 +7,14 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_COMPANY_RIGHTS, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, tellsReaders, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
 import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersNotesOf, PROOFS_OF, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 
 export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
@@ -237,7 +237,7 @@ function ExcessWords({ kind, excess }: { kind: KnowledgeConnectionKind; excess: 
   )
 }
 
-export const excessOf = (c: Pick<KnowledgeConnection, 'excessRights' | 'places'>): Excess => ({ rights: c.excessRights, places: c.places.filter(p => p.writable && !tellsReaders(p)).map(placeName) })
+export const excessOf = (c: Pick<KnowledgeConnection, 'excessRights' | 'places'>): Excess => ({ rights: c.excessRights, places: c.places.filter(writesNeedlessly).map(placeName) })
 
 function ExcessFinding({ connection }: { connection: KnowledgeConnection }) {
   const { t } = useTranslation()
@@ -264,7 +264,7 @@ function ReadersFinding({ connection: c }: { connection: KnowledgeConnection }) 
       {missing && <p className="font-medium">{t('web.settings.connections.readers.title')}</p>}
       {notes.rights.length > 0 && <p>{t('web.settings.connections.readers.missing', { rights: notes.rights.join(', ') })}</p>}
       {notes.closed.length > 0 && <p>{t(readersClosedKey(c.kind), places(notes.closed))}</p>}
-      {notes.groups.length > 0 && <p>{t('web.settings.connections.readers.groups', places(notes.groups))}</p>}
+      {notes.groups.length > 0 && <p>{t(readersGroupsKey(c.kind), places(notes.groups))}</p>}
       {missing && <p>{t('web.settings.connections.readers.effect')}</p>}
       {notes.writable.length > 0 && <p>{t('web.settings.connections.readers.writable', places(notes.writable))}</p>}
     </Finding>

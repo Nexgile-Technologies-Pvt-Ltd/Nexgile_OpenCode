@@ -1584,8 +1584,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: looking after connections (SRC-9) misbehaves: people are told too often or wrongly that a sign-in ends, or the
   daily checks trouble a document system.
 - **What people see**: nobody is told before or after the sign-in of a connection ends, no connection is checked by itself, and who
-  looks after one is not shown and cannot be changed (403 `feature_disabled`). **Files that are read by the people whom SharePoint or Confluence
-  names close 24 hours after the sign-in ended, and not after 7 days**: those that are open longer than that close within minutes.
+  looks after one is not shown and cannot be changed (403 `feature_disabled`). **Files that are read by the people whom SharePoint, Google
+  Drive or Confluence names close 24 hours after the sign-in ended, and not after 7 days**: those that are open longer than that close within minutes.
   **Keeps working**: checking by hand, replacing a sign-in, copying, and the warning on the card 30 days before the end.
 - **Command and back on**: `kill specs.knowledge_connection_care` (or `set specs.knowledge_connection_care --deny-org <slug>` for one
   organisation), then `set specs.knowledge_connection_care --enabled true`. The next hour tells of what ends then; what was told already is
@@ -1594,9 +1594,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_company_readers
 
-- **When**: what is open to a whole company at SharePoint or Confluence (SRC-7) lets the wrong people in here, or reading a company's
+- **When**: what is open to a whole company at SharePoint, Google Drive or Confluence (SRC-7) lets the wrong people in here, or reading a company's
   list of people troubles its system.
-- **What people see**: a link for people in the company, "Everyone except external users", "Everyone", "All Confluence users" and a
+- **What people see**: a link for people in the company, a group with the whole company in it, "Everyone except external users", "Everyone", "All Confluence users" and a
   Confluence space that is open without an account let nobody in any more. The people and groups that a file names stay its readers,
   and a file without any is closed: an Owner or Admin finds it under **Settings**, **Files nobody can read**. Files that were read
   before close when their source is asked again, for an answer after 60 minutes and everywhere within 24 hours.
@@ -1608,10 +1608,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_source_permissions
 
-- **When**: asking SharePoint and Confluence who may read their files (SRC-6) misbehaves: the calls trouble a customer's system or
+- **When**: asking SharePoint, Google Drive and Confluence who may read their files (SRC-6) misbehaves: the calls trouble a customer's system or
   use up what it allows us, the answers of people wait for it, or it lets somebody in who may not open the file there.
 - **What people see**: no source is asked any more. **What was read before counts for 60 minutes. After that nobody can open the
-  files of a source with the rule "The same people as in SharePoint" (or Confluence)**: they are left out of every search, which says so,
+  files of a source with the rule "The same people as in SharePoint" (or Google Drive, or Confluence)**: they are left out of every search, which says so,
   their pages answer 503 `unavailable` (`readers_not_checked`), and after 24 hours they are closed. New copies stay closed.
   **Keeps working**: copying, and the files of every source for which an Admin chose people or everyone, uploads and notes.
 - **For one organisation that needs its files meanwhile**, an Owner or Admin chooses the people of a source by hand (**Change** on its row).

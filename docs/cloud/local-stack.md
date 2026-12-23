@@ -725,7 +725,7 @@ connections of the stories SRC-2, SRC-12, JSY-1 and DSI-5, and for publishing ap
 `graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
 (`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`), a Jira Data
 Center (`jira.fabrikam.test`), Figma (`api.figma.com`), shared drives of Google (`oauth2.googleapis.com`,
-`www.googleapis.com`), and a workspace of Notion (`api.notion.com`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
+`www.googleapis.com`, `admin.googleapis.com`), and a workspace of Notion (`api.notion.com`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
 header `x-fake-host`, so the addresses in an answer are the ones the real system gives.
 
 The fakes themselves are `fake-graph.ts`, `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts` and `fake-notion.ts` in `apps/platform-api/test/fakes/`,
@@ -771,6 +771,12 @@ curl -d '{"drive":"Archive","role":"reader","files":3000}' http://127.0.0.1:4140
 curl -d '{"drive":"Archive","path":"Plan","google":"document"}' http://127.0.0.1:4140/_dev/drivefile
 curl -d '{"drive":"Archive","path":"Folder 1","limit":true}' http://127.0.0.1:4140/_dev/drivefile
 curl -d '{"drive":"Archive","role":null}' http://127.0.0.1:4140/_dev/drive
+# who may open files there: the account as Contributor is told, and reads who is in a group; a group, a member of the drive, and
+# a file for one more person ("Team notes" has all of this from the start)
+curl -d '{"account":"nexgile-reader","groups":true}' http://127.0.0.1:4140/_dev/google
+curl -d '{"group":"Keepers","members":["member@acme.test"]}' http://127.0.0.1:4140/_dev/google
+curl -d '{"drive":"Archive","role":"writer","members":[{"group":"Keepers"}]}' http://127.0.0.1:4140/_dev/drive
+curl -d '{"drive":"Archive","path":"Plan","share":["viewer@acme.test"]}' http://127.0.0.1:4140/_dev/drivefile
 # Notion: a connection that can only read, with its token (/_dev has the one that is there from the start); a page that is shared
 # with it, a page in that one, and a database of 200 pages with one more
 curl -d '{"connection":"Archive reader"}' http://127.0.0.1:4140/_dev/notion

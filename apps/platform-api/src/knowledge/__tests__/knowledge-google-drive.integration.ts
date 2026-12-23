@@ -192,10 +192,14 @@ describe('connecting', () => {
     expect(audit!.details).toEqual({ kind: 'google_drive', sign_in: 'key', expires_at: null, places: 2, closed: 0, excess_rights: [], writable: 1 })
   })
 
-  test('a drive the account could write in is told first, and needs a person’s word', async () => {
-    handbook.member(reader, 'organizer')
-    expect(reasonOf(await connect())).toEqual([409, 'excess_rights'])
-    expect(connectionOf(await connect({ acceptExcessRights: true })).places[0]!.writable).toBe(true)
+  test('a role stronger than any that is needed is told first, and needs a person’s word; Contributor does not, who is told the readers', async () => {
+    for (const role of ['organizer', 'fileOrganizer'] as const) {
+      handbook.member(reader, role)
+      expect([role, reasonOf(await connect())]).toEqual([role, [409, 'excess_rights']])
+    }
+    expect(connectionOf(await connect({ acceptExcessRights: true })).places[0]).toMatchObject({ writable: true, readers: 'all', tooStrong: true })
+    handbook.member(reader, 'writer')
+    expect(connectionOf(await connect()).places[0]).toEqual({ ref: `https://drive.google.com/drive/folders/${handbook.id}`, name: 'Handbook', access: 'read', writable: true, readers: 'all' })
   })
 
   test('what is refused names the field and the reason', async () => {
@@ -594,7 +598,7 @@ describe('errors', () => {
   })
 })
 
-test('as at the source: until its permissions are read, nobody reads a file of it', async () => {
+test('as at the source: while the account is a Viewer, who is not told the readers, nobody reads a file of it', async () => {
   handbook.addFile('A.md', 'a')
   const { sourceId, countId } = await counted()
   ok(await call('POST', `/knowledge-sources/${sourceId}/start`, { countId }))
@@ -605,7 +609,7 @@ test('as at the source: until its permissions are read, nobody reads a file of i
 })
 
 test('only Google was called, and no name, address, token or key is in a log line', () => {
-  expect(new Set(net.calls.map((address) => new URL(address).host))).toEqual(new Set(Object.values(GOOGLE_HOSTS)))
+  expect(new Set(net.calls.map((address) => new URL(address).host))).toEqual(new Set([GOOGLE_HOSTS.signIn, GOOGLE_HOSTS.api]))
   const lines = log.lines.map((line) => JSON.stringify(line)).join('\n')
   expect(lines.length).toBeGreaterThan(1000)
   for (const secret of ['Handbook', 'Bands', 'Refunds', 'Mia', 'gserviceaccount', 'ya29', 'PRIVATE KEY', handbook.id, 'googleapis.com/drive']) expect([secret, lines.includes(secret)]).toEqual([secret, false])

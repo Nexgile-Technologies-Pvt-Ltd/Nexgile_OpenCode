@@ -287,9 +287,10 @@ describe('what is missing, and what is too much', () => {
   })
 
   test('SharePoint: each permission besides ours by its name, and every site it can write to', async () => {
-    const clientId = app(['Sites.Selected', 'Sites.ReadWrite.All', 'User.Read.All'])
+    // User.Read.All is asked for since SRC-7, for files of the whole company
+    const clientId = app(['Sites.Selected', 'Sites.ReadWrite.All', 'User.ReadWrite.All', 'User.Read.All'])
     const config = { ...configs.sharepoint([site('/sites/handbook'), site('/sites/people')]), clientId }
-    expect(await rights('sharepoint', config, SECRET)).toEqual({ missing: [], excess: ['Sites.ReadWrite.All', 'User.Read.All'], writable: ['Handbook', 'People'], problem: null })
+    expect(await rights('sharepoint', config, SECRET)).toEqual({ missing: [], excess: ['Sites.ReadWrite.All', 'User.ReadWrite.All'], writable: ['Handbook', 'People'], problem: null })
   })
 
   test('SharePoint: a role that writes on one site only is found by the write that is tried, and what was allowed is cancelled without the token', async () => {

@@ -207,7 +207,7 @@ describe('a connection', () => {
     const drive = (name: string, access: 'read' | 'none', writable = false) => ({ ref: `https://drive.google.com/drive/folders/${name}`, name, access, writable })
     const html = card({ ...google, places: [drive('Handbook', 'read', true), drive('Finance', 'none')], fileCount: 3 }, { states: false })
     const text = textOf(html)
-    for (const part of ['Google Drive · nexgile-reader@fabrikam-docs.iam.gserviceaccount.test', 'Shared drives', 'Key', '3 files', 'No access to shared drive Finance', 'The account can also change files in: Handbook.']) expect(text).toContain(part)
+    for (const part of ['Google Drive · nexgile-reader@fabrikam-docs.iam.gserviceaccount.test', 'Shared drives', 'Key', '3 files', 'No access to shared drive Finance', 'The account has a stronger role than it needs in: Handbook.']) expect(text).toContain(part)
     expect(textOf(card({ ...google, places: [] }))).toContain('The account is in no shared drive yet, so nothing can be read.')
     const failing = (lastErrorCode: string) => textOf(card({ ...google, state: 'failing', lastErrorCode }))
     expect(failing('api_disabled')).toContain('The Google Drive API is not turned on')
@@ -245,6 +245,20 @@ describe('who may open the files there', () => {
     expect(excessOf({ excessRights: [], places: [place('A', 'none', true), place('B', 'people', true), place('C', undefined, true)] })).toEqual({ rights: [], places: ['A', 'C'] })
   })
 
+  test('Google Drive says it in its own words: a weaker role, and groups', () => {
+    const google = { kind: 'google_drive' as const, tenant: null, clientId: null, account: 'nexgile-reader@fabrikam-docs.iam.gserviceaccount.test', credential: 'key' as const, credentialExpiresAt: null }
+    const html = card({ ...google, missingReaderRights: ['Groups Reader'], places: [place('Handbook', 'none'), place('Team', 'people', true)] })
+    expect(findings(html)).toEqual(['readers'])
+    const text = textOf(html)
+    for (const part of ['a right is missing: Groups Reader.', 'Google tells only a Contributor, or a stronger role, who may open files. The account has a weaker role in: Handbook.', 'people who are let in by one read no copies from: Team.', 'could also change files in: Team.']) expect(text).toContain(part)
+    for (const other of ['certificate', 'groups of a site', 'administrators of the space']) expect(text).not.toContain(other)
+    expect(findings(card({ ...google, missingReaderRights: [], places: [place('Handbook', 'all')] }))).toEqual([])
+    // more than a Contributor: too much, though we are told; and said once
+    const manager = card({ ...google, missingReaderRights: [], places: [{ ...place('Handbook', 'all', true), tooStrong: true }] })
+    expect(findings(manager)).toEqual(['excess'])
+    expect(textOf(manager)).toContain('“Viewer” is enough, or “Contributor” when the same people are to read the copies.')
+  })
+
   test('Confluence says it in its own words', () => {
     const wiki = { tenant: null, clientId: null, address: 'https://wiki.fabrikam.test', credential: 'token' as const, places: [place('Shop', 'none')] }
     expect(textOf(card({ ...wiki, kind: 'confluence_datacenter' }))).toContain('Confluence tells only its administrators who may see: Shop.')
@@ -257,10 +271,10 @@ describe('what the administrator gives', () => {
     for (const kind of KNOWLEDGE_CONNECTION_KINDS) {
       const html = render(<RightsExplained kind={kind} origin="https://app.example.test" />)
       const rows = [...html.matchAll(/data-right="([^"]+)"><dt[^>]*>([^<]*)<\/dt><dd[^>]*>([^<]*)<\/dd>/g)]
-      expect(rows.map(([, right]) => right)).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind], ...KNOWLEDGE_READER_RIGHTS[kind], ...(KNOWLEDGE_READER_PLACE_RIGHTS[kind] ? [KNOWLEDGE_READER_PLACE_RIGHTS[kind]] : []), ...KNOWLEDGE_COMPANY_RIGHTS[kind]])
-      expect(html.includes('data-company-rights')).toBe(kind === 'sharepoint' || kind === 'confluence_cloud')
+      expect(rows.map(([, right]) => right!.replace('&gt;', '>'))).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind], ...KNOWLEDGE_READER_RIGHTS[kind], ...(KNOWLEDGE_READER_PLACE_RIGHTS[kind] ? [KNOWLEDGE_READER_PLACE_RIGHTS[kind]] : []), ...KNOWLEDGE_COMPANY_RIGHTS[kind]])
+      expect(html.includes('data-company-rights')).toBe(kind === 'sharepoint' || kind === 'google_drive' || kind === 'confluence_cloud')
       // SRC-6.3: what only copied permissions need stands apart, and is said to be left out otherwise
-      expect(html.includes('data-reader-rights')).toBe(kind === 'sharepoint' || kind.startsWith('confluence'))
+      expect(html.includes('data-reader-rights')).toBe(kind === 'sharepoint' || kind === 'google_drive' || kind.startsWith('confluence'))
       if (html.includes('data-reader-rights')) expect(html.indexOf('data-reader-rights')).toBeGreaterThan(html.indexOf(`data-right="${KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]}"`))
       for (const [, right, name, sentence] of rows) {
         expect(name).toBe(right)

@@ -38,6 +38,9 @@ export type SourcePrincipal = SourcePerson | SourceGroup | SourceEveryone
 export const EVERYONE: SourceEveryone = { kind: 'everyone', externalId: 'everyone' }
 /** The members of the company at the source: a group that the source has no id for. */
 export const COMPANY: SourceGroup = { kind: 'group', externalId: 'company', name: null }
+/** The same where a source names the company, because it knows several: by its domain, or its id there. */
+export const companyNamed = (name: string): SourceGroup => ({ kind: 'group', externalId: `${COMPANY.externalId}:${name}`, name })
+export const isCompany = (externalId: string): boolean => externalId === COMPANY.externalId || externalId.startsWith(`${COMPANY.externalId}:`)
 
 /** Why nobody may read an original for now; the words are shown to who manages connections. */
 export const CLOSED_REASONS = [
@@ -71,15 +74,16 @@ export class UnknownKind extends Error {
 }
 
 /**
- * Whom a permission of this kind lets in, by its rule. `them`: those it names. `wide`: whether what is open to a company or to
- * everybody counts (`specs.knowledge_company_readers`).
+ * Whom a permission of this kind lets in, by its rule. `them`: those it names; of a kind for a company, the company when the
+ * permission says which. `wide`: whether what is open to a company or to everybody counts (`specs.knowledge_company_readers`).
  */
 export function letIn(kind: ReaderRuleId, them: readonly SourcePrincipal[], wide: boolean, word: string = kind): readonly SourcePrincipal[] {
   const { lets } = READER_RULES[kind]
   if (lets === 'closes') throw new UnknownKind(word)
   if (lets === 'them') return them
   if (lets === 'nobody' || !wide) return []
-  return [lets === 'company' ? COMPANY : EVERYONE]
+  if (lets === 'everyone') return [EVERYONE]
+  return them.length > 0 ? them : [COMPANY]
 }
 
 export interface ReadersAsked {

@@ -944,6 +944,11 @@
  * changes are open and until when, their source on suggestions and comments, and the kill switch's key), which the line
  * about the published pages and the two panels read, add 165 bytes minified and 55 gzip (907,300 and 212,215 on Linux
  * before them, with SRC-11; 907,465 and 212,270 with them). The budget of 887 KB minified and 208 KB gzip holds.
+ *
+ * SRC-12 (2026-12-23), who may read a file of Google Drive: the rights for it (`Admin SDK API`, `Groups Reader`,
+ * `Contributor`, `Users > Read`) and the role that is stronger than needed add 160 bytes minified and 102 gzip
+ * (907,931 and 212,312 on Linux before them, with SRC-18; 908,091 and 212,414 with them), within the 887 KB minified
+ * and 208 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -34,7 +34,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AZURE_DEVOPS_SCOPE } from '../../modules/git/azure-devops/names.ts'
 import { AzurePace } from '../../modules/git/azure-devops/pace.ts'
-import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GOOGLE_ADMIN_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs'>
@@ -47,15 +47,19 @@ export interface SessionOptions {
   rules?: FetchRules
 }
 
+export type SignedFor = 'site' | 'organisation' | 'members' | 'users'
+
 export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'stream' | 'maxRedirects' | 'signal'> & {
   /** An address that carries its own right, such as an upload's: the token is not sent to it. */
   unsigned?: boolean
   /**
    * SRC-6.3, for who may read a file. `site`: a full address on the host of a chosen site, signed for SharePoint's own
    * service, which takes it only from an app with a certificate. `organisation`: one of Atlassian's organisation, signed
-   * with its key. A connection works without either: what is refused is `rights_missing`, and no problem of the connection.
+   * with its key. `members`, `users`: one of Google's Directory API, signed for reading who is in a group, or who the users
+   * of the company are, and nothing else. A connection works without any of them: what is refused is `rights_missing`, and no
+   * problem of the connection.
    */
-  signedFor?: 'site' | 'organisation'
+  signedFor?: SignedFor
 }
 
 export interface ConnectionSession {
@@ -155,11 +159,17 @@ export async function assertionOf(credential: { certificate: string; privateKey:
 // ── Google ───────────────────────────────────────────────────────────────────
 
 const GOOGLE_TOKEN = `https://${GOOGLE_LOGIN_HOST}/token`
+/** What a token is asked for: each opens one thing. */
+const GOOGLE_SCOPES = {
+  drive: KNOWLEDGE_CONNECTION_RIGHTS.google_drive.join(' '),
+  members: 'https://www.googleapis.com/auth/admin.directory.group.member.readonly',
+  users: 'https://www.googleapis.com/auth/admin.directory.user.readonly',
+} as const
 
 /** What a service account signs to get a token, as Google describes it (RS256; an hour at most). */
-async function googleStatement({ account, keyId, privateKey }: ServiceAccount, now: number): Promise<string> {
+async function googleStatement({ account, keyId, privateKey }: ServiceAccount, scope: string, now: number): Promise<string> {
   const at = Math.floor(now / 1000)
-  return new SignJWT({ scope: KNOWLEDGE_CONNECTION_RIGHTS.google_drive.join(' ') })
+  return new SignJWT({ scope })
     .setProtectedHeader({ alg: 'RS256', typ: 'JWT', ...(keyId ? { kid: keyId } : {}) })
     .setIssuer(account)
     .setAudience(GOOGLE_TOKEN)
@@ -189,11 +199,17 @@ export function googleReasonOf(res: SafeResponse): string | null {
 
 const GOOGLE_BUSY = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded', 'quotaExceeded', 'RATE_LIMIT_EXCEEDED'])
 
+/** Google says it with a 403, too. */
+const googleBusy = (res: SafeResponse): BusyProblem | null => (GOOGLE_BUSY.has(googleReasonOf(res) ?? '') ? new BusyProblem('too_many_requests', 'Google asks us to wait.', retryAfterOf(res)) : null)
+/** The API that was called is not turned on in the service account's own project. */
+export const isGoogleApiOff = (res: SafeResponse): boolean => ['accessNotConfigured', 'SERVICE_DISABLED'].includes(googleReasonOf(res) ?? '')
+
 /** What a 403 of Drive says of the connection; null when it is about a drive or a file. */
 function googleRefusal(res: SafeResponse): ConnectionProblem | null {
   const reason = googleReasonOf(res) ?? ''
-  if (GOOGLE_BUSY.has(reason)) return new BusyProblem('too_many_requests', 'Google asks us to wait.', retryAfterOf(res))
-  if (reason === 'accessNotConfigured' || reason === 'SERVICE_DISABLED') return new ConnectionProblem('api_disabled', "The Google Drive API is not turned on in the service account's project.")
+  const busy = googleBusy(res)
+  if (busy) return busy
+  if (isGoogleApiOff(res)) return new ConnectionProblem('api_disabled', "The Google Drive API is not turned on in the service account's project.")
   if (reason === 'domainPolicy') return new ConnectionProblem('policy_blocked', "A rule of the customer's Google administrator keeps programs out of Drive.")
   if (reason === 'insufficientPermissions' || reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT') return new ConnectionProblem('rights_missing', 'The sign-in lacks the right to read Drive.', undefined, KNOWLEDGE_CONNECTION_RIGHTS.google_drive)
   return null
@@ -240,7 +256,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     }
   }
 
-  /** Of Entra ID by what each is for (its scope), and Google's by its address. */
+  /** By what each is for: its scope. */
   const tokens = new Map<string, { value: string; until: number }>()
   const tokenSays = (): string[] | null => {
     try {
@@ -273,15 +289,15 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     return keepToken(scope, answer.access_token, answer.expires_in)
   }
 
-  async function googleToken(again: boolean): Promise<string> {
-    const known = tokens.get(GOOGLE_TOKEN)
+  async function googleToken(again: boolean, scope: string = GOOGLE_SCOPES.drive): Promise<string> {
+    const known = tokens.get(scope)
     if (known && !again && known.until > opts.now()) return known.value
     if (!('account' in credential)) throw new ConnectionProblem('credential_refused', 'This is not the key of a service account.')
-    const form = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: await googleStatement(credential, opts.now()) })
+    const form = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: await googleStatement(credential, scope, opts.now()) })
     const res = await send(GOOGLE_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() }, null)
     const answer = jsonOf(res)
     if (res.status !== 200 || typeof answer.access_token !== 'string') throw googleSignInProblem(res)
-    return keepToken(GOOGLE_TOKEN, answer.access_token, answer.expires_in)
+    return keepToken(scope, answer.access_token, answer.expires_in)
   }
 
   function keepToken(scope: string, value: string, expiresIn: unknown): string {
@@ -319,17 +335,21 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   }
 
   /** The token of a call that is not the document system's own (`signedFor`). */
-  async function otherToken(signedFor: 'site' | 'organisation', address: string): Promise<string> {
+  async function otherToken(signedFor: SignedFor, address: string): Promise<string> {
     const { hostname } = new URL(address)
+    /** The same credential signs in to Graph, or to Drive: what is refused here is the right to this service alone. */
+    const orMissing = (token: Promise<string>, words: string) =>
+      token.catch((err: unknown) => {
+        if (err instanceof ConnectionProblem && !(err instanceof BusyProblem) && err.code !== 'unreachable') throw new ConnectionProblem('rights_missing', words)
+        throw err
+      })
     if (signedFor === 'site') {
       if (kind !== 'sharepoint' || hostname === GRAPH_HOST || hostname === MICROSOFT_LOGIN_HOST || !allowHost(hostname)) throw new ConnectionProblem('address_invalid', 'The address may not be called.')
-      try {
-        return await microsoftToken(false, `https://${hostname}/.default`)
-      } catch (err) {
-        // the same credential signs in to Graph: what is refused here is the app's right to SharePoint's own service
-        if (err instanceof ConnectionProblem && !(err instanceof BusyProblem) && err.code !== 'unreachable') throw new ConnectionProblem('rights_missing', 'The app may not ask SharePoint itself.')
-        throw err
-      }
+      return orMissing(microsoftToken(false, `https://${hostname}/.default`), 'The app may not ask SharePoint itself.')
+    }
+    if (signedFor !== 'organisation') {
+      if (kind !== 'google_drive' || hostname !== GOOGLE_ADMIN_HOST) throw new ConnectionProblem('address_invalid', 'The address may not be called.')
+      return orMissing(googleToken(false, GOOGLE_SCOPES[signedFor]), 'The service account may not ask who is in the company.')
     }
     // the key opens the whole organisation: it goes to Atlassian's own host and nowhere else
     if (!('token' in credential) || !credential.organisationKey || !isCloud(kind) || hostname !== ATLASSIAN_API_HOST) throw new ConnectionProblem('address_invalid', 'The address may not be called.')
@@ -386,6 +406,8 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       if (signedFor) {
         const res = await send(path, init, `Bearer ${await otherToken(signedFor, path)}`)
         if (res.status === 401) throw new ConnectionProblem('rights_missing', 'This credential may not ask that.')
+        const busy = kind === 'google_drive' && res.status === 403 ? googleBusy(res) : null
+        if (busy) throw busy
         if (res.status === 429 || res.status >= 500) throw statusProblem(res)
         return res
       }

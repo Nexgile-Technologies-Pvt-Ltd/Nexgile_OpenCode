@@ -111,8 +111,8 @@ export type KnowledgeConnectionPlaceRight = (typeof KNOWLEDGE_CONNECTION_PLACE_R
  */
 export const KNOWLEDGE_READER_RIGHTS = {
   sharepoint: ['GroupMember.ReadBasic.All', 'User.ReadBasic.All'],
-  // not read yet (#915): each file of a drive stays closed until a person says who reads it
-  google_drive: [],
+  // an API that is turned on in the account's project, and an admin role of the account in Google Workspace
+  google_drive: ['Admin SDK API', 'Groups Reader'],
   confluence_cloud: ['read:space.permission:confluence', 'read:group:confluence', 'read:user:confluence'],
   confluence_datacenter: [],
   // `KNOWLEDGE_KINDS_WITHOUT_READERS`
@@ -124,7 +124,7 @@ export const KNOWLEDGE_READER_RIGHTS = {
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeReaderRight = (typeof KNOWLEDGE_READER_RIGHTS)[KnowledgeConnectionKind][number]
 /** In place of `KNOWLEDGE_CONNECTION_PLACE_RIGHTS`: a weaker role is not told who else may open a file. Null: the same is enough. */
-export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: null, confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
+export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: 'Contributor', confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
 export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLACE_RIGHTS)[KnowledgeConnectionKind]>
 
 /**
@@ -133,7 +133,8 @@ export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLA
  */
 export const KNOWLEDGE_COMPANY_RIGHTS = {
   sharepoint: ['User.Read.All'],
-  google_drive: [],
+  // a privilege of an admin role that the customer makes
+  google_drive: ['Users > Read'],
   confluence_cloud: ['read:content-details:confluence'],
   // everybody with an account there is in a group
   confluence_datacenter: [],
@@ -280,10 +281,14 @@ export const KnowledgeConnectionPlace = z.strictObject({
    * which SharePoint tells only an app with a certificate. Absent: not looked at.
    */
   readers: z.enum(['all', 'people', 'none']).optional(),
+  /** SRC-12: the role there may do more than a role that is told who may open files has to: a Manager of a shared drive. */
+  tooStrong: z.boolean().optional(),
 })
 export type KnowledgeConnectionPlace = z.infer<typeof KnowledgeConnectionPlace>
 /** The last check was told there who may open files, all of them or not those of a group. */
 export const tellsReaders = (place: Pick<KnowledgeConnectionPlace, 'readers'>): boolean => place.readers === 'all' || place.readers === 'people'
+/** It could be written to, and nothing needs that: who may open files is told only to a role that could write, but not to it alone. */
+export const writesNeedlessly = (place: Pick<KnowledgeConnectionPlace, 'writable' | 'readers' | 'tooStrong'>): boolean => place.writable && (place.tooStrong === true || !tellsReaders(place))
 
 /** A right as the document system names it. */
 const RightNames = z.array(z.string().max(100)).max(50)

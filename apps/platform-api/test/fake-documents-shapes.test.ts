@@ -393,6 +393,21 @@ describe('Google', () => {
       show('error', await get('/files/nothing', { supportsAllDrives: 'true' }))
       server.fail({ path: '/drives' }, { kind: 'status', status: 429 })
       show('tooMany', await get('/drives', {}))
+
+      const permissions = { supportsAllDrives: 'true', pageSize: '1', fields: 'kind,nextPageToken,permissions(kind,id,type,role,emailAddress,displayName,deleted)' }
+      show('permissionsRefused', await get(`/files/${handbook.idOf('Rules/Refunds.docx')}/permissions`, permissions))
+      const [mia, eddie] = [google.user('Mia'), google.user('Eddie')]
+      const shop = google.group('Shop', [mia, eddie])
+      for (const who of [mia, shop]) handbook.member(who, 'reader')
+      handbook.member(reader, 'writer')
+      show('permissions', await get(`/files/${handbook.idOf('Rules/Refunds.docx')}/permissions`, permissions))
+      google.admin(reader, { groups: true, users: true })
+      const directory = async (scope: string, path: string) => {
+        const { access_token } = await signIn(`https://www.googleapis.com/auth/admin.directory.${scope}.readonly`)
+        return (await server.ask(`https://admin.googleapis.com/admin/directory/v1${path}`, { headers: { authorization: `Bearer ${access_token}` } })).json()
+      }
+      show('members', await directory('group.member', `/groups/${encodeURIComponent(shop.email)}/members?maxResults=1`))
+      show('users', await directory('user', `/users?domain=${google.company.domain}&maxResults=1&fields=kind,etag,nextPageToken,users(kind,id,etag,primaryEmail,suspended,archived,isGuestUser)`))
     } finally {
       await server.stop()
     }
