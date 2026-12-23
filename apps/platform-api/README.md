@@ -4089,6 +4089,36 @@ database, which the web app uses too. Kill switch `specs.scope`.
 - **Events**: `specs.scope.changed` (which fields, from which column to which), `.plan_set`, `.cut_taken`, `.cut_undone` (counts) and
   `.settings_changed`, all sent as `scope.changed`; never a title or who said so. Log line `specs.scope.cut`.
 
+## Questions for people
+
+`src/specs/question-sets/` (SCP-6, #1055; migrations `0301_question_sets.sql` and `0302_question_sets_index.sql`): what people of
+each role are asked, their answers side by side, and what becomes of them
+([docs/specs/question-sets.md](../../docs/specs/question-sets.md)).
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET` and `POST /api/v1/orgs/:orgId/spec-projects/:projectId/question-sets` | `specs.document.edit` | The list; a new set, 422 `limit_reached` past 500 |
+| `POST …/question-sets/send` | `specs.document.edit` | Up to 30 sets in one step or none of them: 409 `conflict` `not_ready` names what a set lacks |
+| `GET`, `PUT` and `DELETE …/question-sets/:setId` | `specs.document.edit` | `PUT` with `updatedAt` (409 `version_conflict`); neither once it is sent |
+| `POST …/:setId/close`, `PUT …/:setId/until` | `specs.document.edit` | Another last day opens a closed one again |
+| `POST …/:setId/people`, `DELETE …/people/:personId`, `POST …/reminders` | `specs.document.edit` | An address outside the organisation needs `specs.members.manage`; one reminder a day |
+| `GET …/question-answers`, `POST …/question-answers/outcomes` | `specs.document.edit` | 409 `stale_revision` when an answer came after the `answersKey` that is settled |
+| `GET /api/v1/orgs/:orgId/question-sets/:setId/mine`, `PUT …/question-asks/:askId` | member | Their own only; anybody else's is 404 |
+| `GET …/guest/question-sets`, `GET …/:setId`, `PUT …/guest/question-asks/:askId` | guest | The same for a guest; a member gets 404 |
+
+- **What a person sees** is `answers.ts` alone: their questions, their answers, the introduction, who asked. The requirement an
+  answer makes, the open point, the document and everybody else are in no answer of these routes. Somebody with a role on a
+  part of the project is shown no more by the database either (`area_limit`, `area_asked_sets()`), so an answer is stored for
+  the platform (`asPlatform`): whether all have answered, and whether two differ, needs everybody's.
+- **An access is a guest's grant** with `question_person_id` (`src/specs/guests/`), so the rules for guests hold: mail domains,
+  counts, emails a day, the organisation's own sign-in. The end of the last day ends it.
+- **The same question, the same answer** (`same.ts`): a hash over what a person reads, without capitals, spaces and the mark at
+  the end. Two texts that differ are never called a contradiction; a person says so.
+- `settle.ts` makes the open points of answers that differ in a transaction of its own, after the answer is stored: an
+  answer is never lost because a point could not be made. It runs again with the hourly job `specs.question_sets.daily`.
+- A suggested requirement goes through `proposeBlockSuggestion` and has the people as its source.
+- **Events**: `question_set.changed` for the project; activity and audit log hold ids and counts, never words or addresses.
+
 ## Terms
 
 `src/specs/terms.ts` (DSI-4, #1098): one word for one thing, a list for each project and one for the organisation, which

@@ -1,0 +1,193 @@
+/**
+ * The project's questions for people, `/o/:orgSlug/specs/:projectKey/question-sets` (SCP-6): the sets that are not sent
+ * yet, several of which go out in one step, the ones people are answering, with how far they are, and the closed ones. What
+ * the answers came to is one page on. Who may edit the project's documents sees it.
+ */
+import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { QuestionSetSummary, SpecProjectDetail } from '@nexgile/platform-client'
+import { MessageCircleQuestion } from 'lucide-react'
+import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { useLoaded } from '../../settings/components/use-loaded'
+import { nameProps } from '../../shell/display'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import NotFoundPage from '../../shell/NotFoundPage'
+import { platform } from '../../shell/platform'
+import { ProjectEmpty } from '../components/ProjectEmpty'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_PANEL } from '../components/SpecsScreen'
+import { dayWords } from '../deputies/model'
+import { useProjectEventsOf } from '../design-docs/links-store'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { WithProject } from '../pages/ProjectHomePage'
+import { questionAnswersPath, questionSetPath } from '../paths'
+import { projectAllows } from '../permissions'
+import { useTopicsAgent } from '../topics/ask-agent'
+import { askForQuestions } from './ask-agent'
+import { SendSetsDialog } from './dialogs'
+import { answersSearch, GAP_WORDS, gapsBesideDate, lacksDate, partsOf, questionSetsProblem } from './model'
+import { SetStateBadge, useSetFacts } from './parts'
+import type { Place } from './SetFields'
+
+export interface SetRowProps {
+  set: QuestionSetSummary
+  at: Place
+  /** Undefined: the set cannot be chosen. */
+  chosen?: boolean
+  onChoose?(chosen: boolean): void
+}
+
+export function SetRow({ set, at, chosen, onChoose }: SetRowProps) {
+  const { t, i18n } = useTranslation()
+  const facts = useSetFacts()
+  const unsent = set.sentAt === null
+  const day = set.dueOn && !(unsent && lacksDate(set.gaps)) ? dayWords(set.dueOn, i18n.language || 'en') : null
+  return (
+    <li className="flex min-w-0 items-start gap-3 px-4 py-3 text-label-sm sm:px-5" data-set-row={set.id} data-set-row-state={set.state}>
+      {onChoose && (
+        <input type="checkbox" className="mt-1" checked={chosen === true} aria-label={t('specs.questionSets.choose', { title: set.title })} onChange={(e) => onChoose(e.target.checked)} data-set-choose="" />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, set.id)} className="min-w-0 text-label font-semibold underline-offset-2 wrap-anywhere hover:underline" data-set-link=""><span {...nameProps(set.title, 200)} dir="auto" /></ShellLink>
+          <SetStateBadge state={set.state} />
+        </div>
+        <p className="min-w-0 text-foreground/70 wrap-anywhere" dir="auto">{facts(set, day).join(' · ')}</p>
+        {unsent && gapsBesideDate(set.gaps).length > 0 && <p className="text-foreground/70" data-set-gaps={set.gaps.join(' ')}>{gapsBesideDate(set.gaps).map((g) => t(GAP_WORDS[g])).join(' ')}</p>}
+      </div>
+    </li>
+  )
+}
+
+export interface SetListsProps {
+  items: readonly QuestionSetSummary[]
+  at: Place
+  chosen: ReadonlySet<string>
+  onChosen(chosen: ReadonlySet<string>): void
+  onSend(): void
+}
+
+/** The three parts of the list (unit tests render it with `react-dom/server`). */
+export function SetLists({ items, at, chosen, onChosen, onSend }: SetListsProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { unsent, open, closed } = partsOf(items)
+  const picked = unsent.filter((s) => chosen.has(s.id))
+  const isAll = picked.length === unsent.length
+  const part = (name: string, title: string, sets: readonly QuestionSetSummary[]) =>
+    sets.length > 0 && (
+      <section aria-labelledby={`${id}-${name}`} className="flex min-w-0 flex-col gap-2" data-set-part={name}>
+        <h3 id={`${id}-${name}`} className="text-label-lg font-semibold">{title}</h3>
+        <ul className={`${SPECS_PANEL} divide-y divide-border`}>{sets.map((s) => <SetRow key={s.id} set={s} at={at} />)}</ul>
+      </section>
+    )
+  return (
+    <>
+      {unsent.length > 0 && (
+        <section aria-labelledby={`${id}-unsent`} className="flex min-w-0 flex-col gap-2" data-set-part="unsent">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <h3 id={`${id}-unsent`} className="text-label-lg font-semibold">{t('specs.questionSets.list.unsent')}</h3>
+            <div className="flex min-w-0 flex-wrap items-center gap-3">
+              {unsent.length > 1 && (
+                <label className="flex items-center gap-2 text-label-sm">
+                  <input type="checkbox" checked={isAll} onChange={() => onChosen(new Set(isAll ? [] : unsent.map((s) => s.id)))} data-set-choose-all="" />
+                  {t('specs.questionSets.list.all')}
+                </label>
+              )}
+              <PrimaryButton onClick={onSend} disabled={picked.length === 0} aria-disabled={picked.length === 0} data-sets-send="">{t('specs.questionSets.send.chosen', { count: picked.length })}</PrimaryButton>
+            </div>
+          </div>
+          <ul className={`${SPECS_PANEL} divide-y divide-border`}>
+            {unsent.map((s) => (
+              <SetRow
+                key={s.id}
+                set={s}
+                at={at}
+                chosen={chosen.has(s.id)}
+                onChoose={(on) => {
+                  const next = new Set(chosen)
+                  if (on) next.add(s.id)
+                  else next.delete(s.id)
+                  onChosen(next)
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+      {part('open', t('specs.questionSets.list.open'), open)}
+      {part('closed', t('specs.questionSets.list.closed'), closed)}
+    </>
+  )
+}
+
+function Sets({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const params = { orgId: org.orgId, projectId: project.id }
+  const at: Place = { orgSlug: org.slug, projectKey: project.key }
+  const agent = useTopicsAgent(org.orgId)
+  const { state, reload, refresh } = useLoaded(`question-sets:${project.id}`, () => client.call('specs.questionSets.list', { params }))
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
+  const [sending, setSending] = useState<QuestionSetSummary[] | null>(null)
+  const [said, setSaid] = useState('')
+  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'question_set.changed' || event.type === 'open_point.changed', refresh)
+  const list = state.status === 'ready' ? state.data : null
+  const propose = (from: Element) => askForQuestions(params, t('specs.questionSets.agent.request'), from)
+  const newSet = <ShellLink href={questionSetPath(org.slug, project.key, null)} className={PRIMARY_BUTTON_CLASS} data-set-new="">{t('specs.questionSets.new')}</ShellLink>
+  const byAgent = agent && <SecondaryButton onClick={(event) => propose(event.currentTarget)} data-sets-agent="">{t('specs.questionSets.agent.open')}</SecondaryButton>
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="questionSets">
+      <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-5" data-question-sets={state.status}>
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
+            <h2 id={`${id}-title`} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none" data-set-heading="">{t('specs.questionSets.title')}</h2>
+            <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.questionSets.intro')}</p>
+          </div>
+          {list && list.items.length > 0 && (
+            <div className="flex min-w-0 flex-wrap gap-2">
+              {newSet}
+              {byAgent}
+              <ShellLink href={questionAnswersPath(org.slug, project.key, answersSearch({ setId: null, show: list.toSettle > 0 ? 'to_settle' : 'all' }))} className={SECONDARY_BUTTON_CLASS} data-sets-answers={list.toSettle}>
+                {list.toSettle > 0 ? t('specs.questionSets.answers.toSettle', { count: list.toSettle }) : t('specs.questionSets.answers.open')}
+              </ShellLink>
+            </div>
+          )}
+        </div>
+        <p role="status" className="text-label-sm empty:sr-only" data-set-said="">{said}</p>
+        {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.questionSets.loading')} />}
+        {state.status === 'error' && <SpecsProblemNotice problem={questionSetsProblem(state.error)} onRetry={reload} />}
+        {list && list.items.length === 0 && (
+          <ProjectEmpty icon={MessageCircleQuestion} data-question-sets-empty="">
+            <h3 className="text-label-lg font-semibold">{t('specs.questionSets.empty.title')}</h3>
+            <p className="max-w-xl text-label-sm text-foreground/70">{t('specs.questionSets.empty.text')}</p>
+            <div className="flex flex-wrap justify-center gap-2">{newSet}{byAgent}</div>
+          </ProjectEmpty>
+        )}
+        {list && list.items.length > 0 && <SetLists items={list.items} at={at} chosen={chosen} onChosen={setChosen} onSend={() => setSending(list.items.filter((s) => chosen.has(s.id) && s.sentAt === null))} />}
+      </section>
+      {sending && (
+        <SendSetsDialog
+          sets={sending}
+          onClose={() => {
+            setSending(null)
+            // a refusal can mean that a set changed meanwhile
+            refresh()
+          }}
+          onSend={async (dueOn) => {
+            const sent = await client.call('specs.questionSets.send', { params, body: { sets: sending.map((s) => ({ id: s.id, updatedAt: s.updatedAt })), ...(dueOn ? { dueOn } : {}) } })
+            setChosen(new Set())
+            setSending(null)
+            setSaid(t('specs.questionSets.said.sent', { count: sent.people }))
+            refresh()
+          }}
+        />
+      )}
+    </ProjectFrame>
+  )
+}
+
+export default function QuestionSetsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <Sets key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <NotFoundPage />)} />
+}

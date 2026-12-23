@@ -353,7 +353,7 @@ describe('inviting', () => {
     expect(own.titles).toHaveLength(1)
     const accepted = await accept(gina, token)
     expect(accepted.status).toBe(200)
-    expect(accepted.body).toEqual({ orgId: A, orgSlug: slugA, documentId: s.docs.requirements })
+    expect(accepted.body).toEqual({ orgId: A, orgSlug: slugA, documentId: s.docs.requirements, questionSetId: null })
     // used once
     expect((await accept(gina, token)).status).toBe(404)
     expect((await look(gina)).status).toBe(404)
