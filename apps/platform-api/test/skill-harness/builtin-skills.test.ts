@@ -24,6 +24,7 @@ import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
 import { DEMAND_LIST_SOURCE, EXCHANGE_NORMAL, EXCHANGE_ODDITIES, FIND_CONTRADICTIONS_SOURCE, FIND_ODDITIES_SOURCE, inventedNumbers, partlyBuiltProblems, REFUND_CONTRADICTIONS, REFUND_FILES, REFUND_LOOKALIKES, MISSING_TOPICS_SOURCE, QUESTIONS_FOR_ROLES_SOURCE, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { CodebaseIndex } from '@nexgile/shared/codebase-index'
+import { dbExportFiles, decodeDbExport, readDbExport } from '@nexgile/shared/db-export'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
 import { proposedRules, ruleEvidenceNumbers, ruleEvidenceProblem, rulesNamedWithout } from '@nexgile/spec-model/skills/proposed-rules'
@@ -59,7 +60,8 @@ import { readInWords } from '../../src/mcp/tools/read-code-file-as-rules.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { treeOf as linkTreeOf } from '../../src/specs/design-docs/tree-cache.ts'
 import { WORKFLOW_SKILL_SOURCES } from '../../src/specs/agent-chat/workflow-caps.ts'
-import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityPlan, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunParity, skillRunDemandList, skillRunTopics, skillTopics, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillDocumentWireframe, type SkillModel, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
+import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityPlan, newSkillProjectStore, SKILL_CHAT_NOW, offeredTools, refusedCalls, resolveSkillThread, scriptedSkillModel, skillDemandList, skillRunAnswers, skillRunParity, skillRunDemandList, skillRunTopics, skillTopics, skillRunDocuments, skillRunPlan, startSkillChat, type ExtractedWorkItem, type SkillCardAnswers, type SkillChat, type SkillChatSwitches, type SkillComment, type SkillConfigTable, type SkillDocumentWireframe, type SkillModel, type SkillModelCall, type SkillModelStep, type SkillModelView, type SkillProjectStore, type SkillScriptStep } from './harness.ts'
+import { exportText } from '../../src/testing/db-export.ts'
 import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { parityShop } from './parity-shop.ts'
 import { codeGraphOf, graphRuns, isGraphTool } from './code-graph.ts'
@@ -2741,6 +2743,56 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.'))).toContain('call it with the project and `candidates: true`')
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Values not known`')
   }, 120_000)
+
+  test('epic DBR: a discount that is a row of a table, and its limit in a trigger that only the database has, are both rules with their proof; without the row or the export neither can be written', async () => {
+    const lines = ['create or replace trigger sales.discount_limit before insert or update on sales.orders for each row', 'begin', '  if :new.discount > 30 then', "    raise_application_error(-20031, 'Ask the head of sales');", '  end if;', 'end;']
+    const text = exportText('oracle', [
+      { kind: 'table', schema: 'sales', name: 'orders', text: 'create table sales.orders (id number, customer_type varchar2(10), discount number)' },
+      { kind: 'trigger', schema: 'sales', name: 'discount_limit', on: 'orders', text: lines.join('\n') },
+    ])
+    const exported = Object.fromEntries(dbExportFiles(readDbExport(decodeDbExport(new TextEncoder().encode(text)))).map((f) => [`database/${f.path}`, f.text]))
+    const trigger = Object.keys(exported).find((path) => path.includes('discount_limit'))!
+    const at = exported[trigger]!.split('\n').findIndex((line) => line.includes(':new.discount > 30')) + 1
+    const code = 'src/orders/discount.ts'
+    const app = { [code]: ['/** What a customer pays less. */', 'export async function discountOf(db: Db, type: string) {', "  const row = await db.one('select percent from t_discounts where customer_type = $1', [type])", '  return row ? row.percent : 0', '}', ''].join('\n') }
+    // neither rule stands in the program
+    expect(app[code]).not.toMatch(/12|30/)
+    const table: SkillConfigTable = { name: 'T_DISCOUNTS', system: 'ERP production', takenOn: '2026-12-03', key: ['CUSTOMER_TYPE'], columns: ['CUSTOMER_TYPE', 'PERCENT'], rows: [['GOLD', '12.5'], ['NEW', '0']] }
+    const rules: ReRule[] = [
+      { says: 'A gold customer pays 12.5 percent less (set in T_DISCOUNTS, CUSTOMER_TYPE = GOLD, exported on 2026-12-03).', code: [{ file: code, from: 3, to: 4 }], cells: [{ table: 'T_DISCOUNTS', system: 'ERP production', row: [{ column: 'CUSTOMER_TYPE', value: 'GOLD' }], column: 'PERCENT', value: '12.5' }] },
+      { says: 'An order with a discount over 30 percent is refused.', code: [{ file: trigger, from: at, to: at + 1 }] },
+    ]
+    const run = async (files: Record<string, string>, imported: SkillConfigTable[]) => {
+      const whole = { ...limitsFixture(), repositoryFiles: Object.keys({ ...app, ...exported }).sort(), repositoryOverlay: { ...app, ...exported } }
+      const project: ReProject = {
+        fixture: whole,
+        areas: [{ name: 'Orders', paths: ['src/orders', 'database'], files: 3 }],
+        leftOut: [{ name: 'Tests', paths: ['test'] }],
+        features: [{ title: 'Order discounts', name: 'order-discounts', paths: ['src/orders', 'database'], requirements: rules, files: [code, trigger] }],
+        steering: { product: 'A shop with discounts.', tech: 'TypeScript on Oracle.', structure: '`src/` holds the program, `database/` what the database holds.' },
+      }
+      const script: SkillScriptStep[][] = reCooperative(project)
+      const last = script[3]!
+      last.splice(last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document')), 0, { calls: [reCall('read_config_tables', { project: 'RUL', table: 'T_DISCOUNTS' })] })
+      const chat = startSkillChat({ fixture: { ...whole, repositoryFiles: Object.keys(files).sort(), repositoryOverlay: files }, configTables: { imported } })
+      const model = scriptedSkillModel(script)
+      await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })
+      for (let i = 0; i < 3 && chat.turns.at(-1)!.card; i++) await chat.answer({ answers: [{ question: 1, option: 1 }] }, model)
+      return { refused: refusedCalls(chat.turns), feature: chat.turns.flatMap((t) => t.proposals).find((x) => (x.input as { type: string }).type === 'feature')?.input }
+    }
+    const both = await run({ ...app, ...exported }, [table])
+    expect(both.refused).toEqual([])
+    expect(both.feature).toMatchObject({
+      markdown: expect.stringMatching(/- REQ-OD-001: A gold customer pays 12\.5 percent less .*\n- REQ-OD-002: An order with a discount over 30 percent is refused\./),
+      evidence: [{ rule: 'REQ-OD-001', path: code }, { rule: 'REQ-OD-002', path: trigger, quote: expect.stringContaining(':new.discount > 30') }],
+      sources: [{ anchor: 'REQ-OD-001', cell: { table: 'T_DISCOUNTS', column: 'PERCENT', value: '12.5' } }],
+    })
+    // the platform takes neither without its proof
+    const noRow = await run({ ...app, ...exported }, [])
+    expect([noRow.feature, noRow.refused]).toEqual([undefined, expect.arrayContaining([expect.stringMatching(/T_DISCOUNTS/)])])
+    const noExport = await run(app, [table])
+    expect([noExport.feature, noExport.refused]).toEqual([undefined, expect.arrayContaining([expect.stringMatching(/discount_limit/)])])
+  }, 60_000)
 
   test.skipIf(!graphRuns)('DBR-5: a shop with flags: the live way is a rule with its flag and day, the dead ones stand under Not live, a share holds for a part, an unknown state is asked about, and the report names the unused flag', async () => {
     const shop = flagsFixture()
