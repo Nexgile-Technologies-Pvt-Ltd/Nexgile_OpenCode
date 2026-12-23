@@ -363,6 +363,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
+  'specs.knowledge_source.asked': knowledgeSourceAskedEmail,
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
@@ -646,6 +647,19 @@ function knowledgeSourceEmail(kind: 'failing' | 'withdrawal', data: Notification
     heading: subject,
     paragraphs: [{ key: `${P}.specs.knowledge_source.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.knowledge_source.action` }, href: knowledgeSourcesPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** SRC-8: the Admin of a project asks for documents of the organisation. What they wrote is on the page only. */
+function knowledgeSourceAskedEmail(data: NotificationPayload<'specs.knowledge_source.asked'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.knowledge_source.asked.someone`)) }
+  const subject: Msg = { key: `${P}.specs.knowledge_source.asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.knowledge_source.asked.body`, params }],
+    action: { label: { key: `${P}.specs.knowledge_source.asked.action` }, href: knowledgeSourcesPath(ctx, { projectKey: null }) },
     reason: reason(ctx),
   }
 }

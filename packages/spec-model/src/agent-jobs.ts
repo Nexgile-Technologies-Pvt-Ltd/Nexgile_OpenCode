@@ -83,6 +83,8 @@ export interface SpecAgentValidity {
  */
 export interface SpecAgentKnowledgeOrigin {
   name: string | null;
+  /** SRC-8: the connection the source reads through, with its tenant or address, which tells two sources of one kind apart. Absent for a script's source. */
+  connection?: string;
   /** The original's `https` address; null when the source gave none. */
   url: string | null;
   withdrawn: boolean | SpecAgentWithdrawn;
@@ -115,9 +117,9 @@ export const KNOWLEDGE_VALIDITY_RULES =
  */
 export function knowledgeOriginLine(origin: SpecAgentKnowledgeOrigin | null | undefined): string | null {
   if (!origin) return null;
-  const { name, url, withdrawn, validity } = origin;
+  const { name, connection, url, withdrawn, validity } = origin;
   const parts = [
-    name === null ? '' : `A copy from the source ${oneLine(name)}.`,
+    name === null ? '' : `A copy from the source ${oneLine(name)}${connection ? ` of the connection ${oneLine(connection)}` : ''}.`,
     // TRC-3: what it says is not what holds now, and why
     typeof withdrawn === 'object'
       ? `Withdrawn on ${withdrawn.at.slice(0, 10)}: ${withdrawn.reason ? WITHDRAWN_WHY[withdrawn.reason] : 'the original is no longer at its source'}. It says what held before, not what holds now.`

@@ -16,6 +16,9 @@
  *   `MENTION_LIMITS.targetsPerKind` of each; and what `#` offers (DOC-3): the names of the component registry. An
  *   item comes with its row's id (`itemId`, AGT-4.3), which Ask the agent's `@` sends as a reference.
  *
+ * SRC-8: a file of a source that is not shared with the document's project (any more) is not found, and its chip says why
+ * (`notShared`); the picker does not offer it.
+ *
  * A component mention (DOC-3) is stored with its name's key (NFC, lower case) as its ref, so `#billingservice` and
  * `#BillingService` name the same component; its chip says the defining document's title and the block's kind.
  *
@@ -28,8 +31,11 @@ import { agentChatHeadingSlugs } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { headingOfHref, parseItemMention, type ItemMentionKind } from '@nexgile/spec-editor/mentions'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
+import { filesNotSharedWith, ofProject } from '../../knowledge/shared/rule.ts'
 import { designRoots, documentFilePath } from './export-path.ts'
 import type { FoundLink } from './links.ts'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** An item mention as stored: the item and the first link that names it. */
 export interface StoredMention {
@@ -161,7 +167,7 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
         when 'work_item' then (select w.title from work_items w where w.org_id = m.org_id and w.project_id = m.project_id and w.number::text = split_part(m.target_ref, '-', 2))
         when 'feedback' then (select f.title from feedback_items f where f.org_id = m.org_id and f.project_id = m.project_id and f.number::text = split_part(m.target_ref, '-', 2))
         when 'theme' then (select t.title from feedback_themes t where t.org_id = m.org_id and t.project_id = m.project_id and t.number::text = split_part(m.target_ref, '-', 2))
-        when 'knowledge' then (select k.name from knowledge_files k where k.org_id = m.org_id and k.id::text = m.target_ref and (k.project_id = m.project_id or k.project_id is null) and k.status <> 'deleted')
+        when 'knowledge' then (select f.name from knowledge_files f where f.org_id = m.org_id and f.id::text = m.target_ref and ${ofProject(tx, doc.projectId)} and f.status <> 'deleted')
         when 'component' then (select left(d.title, 1000) from spec_design_components c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null
                                left join specs s on s.org_id = d.org_id and s.id = d.spec_id
                                where c.org_id = m.org_id and c.project_id = m.project_id and c.name_key = m.target_ref and (d.spec_id is null or s.deleted_at is null)
@@ -171,7 +177,7 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
         when 'work_item' then (select w.status from work_items w where w.org_id = m.org_id and w.project_id = m.project_id and w.number::text = split_part(m.target_ref, '-', 2))
         when 'feedback' then (select f.status from feedback_items f where f.org_id = m.org_id and f.project_id = m.project_id and f.number::text = split_part(m.target_ref, '-', 2))
         when 'theme' then (select t.status from feedback_themes t where t.org_id = m.org_id and t.project_id = m.project_id and t.number::text = split_part(m.target_ref, '-', 2))
-        when 'knowledge' then (select k.status from knowledge_files k where k.org_id = m.org_id and k.id::text = m.target_ref and (k.project_id = m.project_id or k.project_id is null) and k.status <> 'deleted')
+        when 'knowledge' then (select f.status from knowledge_files f where f.org_id = m.org_id and f.id::text = m.target_ref and ${ofProject(tx, doc.projectId)} and f.status <> 'deleted')
         when 'component' then (select c.kind from spec_design_components c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null
                                left join specs s on s.org_id = d.org_id and s.id = d.spec_id
                                where c.org_id = m.org_id and c.project_id = m.project_id and c.name_key = m.target_ref and (d.spec_id is null or s.deleted_at is null)
@@ -190,6 +196,8 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
     order by l.position
     limit ${MENTION_LIMITS.documentChips}`
   const headings = new Map<string, Set<string>>()
+  // SRC-8: files that are shared with other projects now, not with this one
+  const notShared = await filesNotSharedWith(tx, doc.projectId, items.flatMap((r) => (r.kind === 'knowledge' && r.title === null && UUID.test(r.ref) ? [r.ref] : [])))
   const out: DocumentMention[] = items.map((r) => ({
     href: r.href,
     target: r.kind,
@@ -202,7 +210,7 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
     title: r.title,
     status: r.status,
     found: r.title !== null,
-    ...(tx.areasOf && r.title === null ? { closed: true as const } : {}),
+    ...(notShared.has(r.ref) ? { notShared: true as const } : tx.areasOf && r.title === null ? { closed: true as const } : {}),
   }))
   if (tx.areasOf) {
     // SGN-7: links to documents that are not in the reader's part
@@ -322,9 +330,9 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
   if (want.has('work_item')) await keyed('work_item')
   if (want.has('knowledge')) {
     const rows = await tx.named('specs.mentions.targets.knowledge')<{ id: string; name: string; status: string }>`
-      select id, name, status from knowledge_files
-      where org_id = ${tx.orgId} and (project_id = ${projectId} or project_id is null) and status <> 'deleted' and name ilike ${like}
-      order by (name ilike ${prefix}) desc, (project_id is null), length(name), id limit ${take}`
+      select f.id, f.name, f.status from knowledge_files f
+      where f.org_id = ${tx.orgId} and ${ofProject(tx, projectId)} and f.status <> 'deleted' and f.name ilike ${like}
+      order by (f.name ilike ${prefix}) desc, (f.project_id is null), length(f.name), f.id limit ${take}`
     for (const r of rows) out.push(item('knowledge', r.id, r.name, r.status, r.id))
   }
   if (want.has('feedback')) await keyed('feedback')

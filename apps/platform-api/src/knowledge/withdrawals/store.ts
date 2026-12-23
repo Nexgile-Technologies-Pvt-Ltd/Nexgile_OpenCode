@@ -10,6 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_NO_ACCESS_DAYS, type KnowledgeFileWithdrawn, type KnowledgeWithdrawalReason, type KnowledgeWithdrawnMark } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { inScopes, type KnowledgeReadScopes } from '../shared/rule.ts'
 import { withdrawalsOn } from './switch.ts'
 
 type Fragment = ReturnType<OrgTx['fragment']>
@@ -58,9 +59,9 @@ export async function withdrawnOf(tx: OrgTx, fileIds: readonly string[]): Promis
 }
 
 /** Whether one of the files a search in these places finds is withdrawn. */
-export async function hasWithdrawn(tx: OrgTx, scopes: { org: boolean; projectId: string | null }): Promise<boolean> {
+export async function hasWithdrawn(tx: OrgTx, scopes: KnowledgeReadScopes): Promise<boolean> {
   if (!withdrawalsOn(tx.orgId)) return false
   const rows = await tx.named('knowledge.withdrawals.any')`
-    select 1 from knowledge_files where org_id = ${tx.orgId} and source_state = 'withdrawn' and ((${scopes.org} and project_id is null) or project_id = ${scopes.projectId}::uuid) limit 1`
+    select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.source_state = 'withdrawn' and ${inScopes(tx, scopes)} limit 1`
   return rows.length > 0
 }

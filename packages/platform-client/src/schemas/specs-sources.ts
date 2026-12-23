@@ -457,6 +457,8 @@ export const RequirementSource = z.strictObject({
    * words name none, and for another kind. Of one the reader may not open only whether people are asked about it (`asks`).
    */
   validity: SourceValidity.optional(),
+  /** SRC-8: not readable, because the file's source is not shared with this project any more. */
+  notShared: z.literal(true).optional(),
   confirmed: RequirementSourceConfirmed.nullable(),
   /** REG-4: of an open point: which one, and whether it is an assumption that nobody confirmed or that was wrong. Absent for another kind. */
   point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),

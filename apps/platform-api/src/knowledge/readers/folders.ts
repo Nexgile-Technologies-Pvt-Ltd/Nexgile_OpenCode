@@ -2,7 +2,8 @@
  * SRC-6 (#908): the folders that a sync made (nobody is `created_by`) have the names they have at the source, and a name can
  * say as much as a file. So such a folder is there for who may read a file in it or below it, and for nobody else. A folder
  * that a person made is there for everyone, as long as they have an account: after that nobody is its `created_by` either. In a
- * place where everyone reads every source nothing is hidden, also not a folder that a sync left empty.
+ * place where everyone reads every source nothing is hidden, also not a folder that a sync left empty. A source that is shared
+ * with some projects (SRC-8) is not read by everyone.
  */
 import type { OrgTx } from '@nexgile/db'
 import { API_SOURCE } from '../source-kind.ts'
@@ -13,7 +14,7 @@ export async function hiddenFolders(tx: OrgTx, projectId: string | null): Promis
   const rows = await tx.named('knowledge.folders.hidden')<{ id: string; parentId: string | null }>`
     with recursive place as materialized (
       select id, parent_id, created_by from knowledge_folders where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid
-        and exists (select 1 from knowledge_sources s where s.org_id = ${tx.orgId} and s.project_id is not distinct from ${projectId}::uuid and s.kind <> ${API_SOURCE} and coalesce(s.readers_rule, 'source') <> 'everyone')
+        and exists (select 1 from knowledge_sources s where s.org_id = ${tx.orgId} and s.project_id is not distinct from ${projectId}::uuid and s.kind <> ${API_SOURCE} and (s.shared or coalesce(s.readers_rule, 'source') <> 'everyone'))
     ),
     told (id) as (
       select p.id from place p where p.created_by is not null

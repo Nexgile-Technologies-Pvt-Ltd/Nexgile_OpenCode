@@ -91,6 +91,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId: Bun.randomUUIDv7(), projectKey: 'NEX', findingId } as never, 'org-1')).toEqual({ type: 'spec_security_finding', id: findingId, orgId: 'org-1' })
         continue
       }
+      if (type === 'specs.knowledge_source.asked') {
+        // SRC-8: the project that asks
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', actorName: null } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.knowledge_source.')) {
         // SRC-5: the source itself; who must answer is asked for with the right to answer
         const sourceId = Bun.randomUUIDv7()
