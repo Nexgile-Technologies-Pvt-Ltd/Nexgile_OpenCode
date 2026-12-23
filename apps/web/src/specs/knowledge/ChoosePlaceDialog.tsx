@@ -41,6 +41,8 @@ export interface ChoosePlaceDialogProps {
   review?: string
   /** A source that is copied from SharePoint, to leave other files of it out. */
   change?: Pick<KnowledgeSource, 'id' | 'name'>
+  /** SRC-19: after how many days that source deletes the copy of a file that is gone there. */
+  deleteAfter?: number | null
   /** A count was started or given up: the list of sources is not what it was. */
   onChanged(): void
   /** `first` is false when a source that was copied already has other filters now. */
@@ -63,7 +65,7 @@ const NOWHERE: Trail = []
 /** A connection has at most some thousands of spaces; a list that never ends is not read for ever. */
 const SPACE_PARTS = 100
 
-export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, onChanged, onStarted, onKept, onClose }: ChoosePlaceDialogProps) {
+export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, deleteAfter = null, onChanged, onStarted, onKept, onClose }: ChoosePlaceDialogProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -644,7 +646,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, onCh
             )}
             {shownPreview?.state === 'counted' && (
               <>
-                <CountedFiles preview={shownPreview} locale={locale} />
+                <CountedFiles preview={shownPreview} locale={locale} deleteAfter={deleteAfter} />
                 {canStart && !keeps && (
                   <TextField
                     id={`${id}-name`}
