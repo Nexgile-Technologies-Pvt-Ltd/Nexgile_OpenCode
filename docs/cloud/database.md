@@ -842,6 +842,26 @@ The base tables:
   with the file) and `feature_rule_prefixes` (the highest number given under each prefix of rule ids in a project, so
   that none is given twice). Rows go with the source and the project; `repository_id` and `document_id` are set to null.
   The two checks of `requirement_sources` are added `not valid` and then validated. Expand only.
+- `0197_parity_plans.sql` (RPL-1, [../specs/parity.md](../specs/parity.md)) adds four tables on the tenant convention.
+  `parity_plans`: two sides, each a project and a folder of its feature tree, with their last names, and what the feature
+  documents looked like when the items were last compared with them. `parity_items`: one row for each old feature and rule
+  (and for each new one that nothing old is paired with), with its last words, the decision, what it was made on, and the
+  proof. `parity_targets`: what stands for an item in the new system. `parity_events`: the history. A purged document,
+  rule or test sets its id to null and leaves the names; a person whose account is gone too. Expand only.
+- `0198_knowledge_page_corrections.sql` (DRD-5.3, [../specs/knowledge.md](../specs/knowledge.md#check-and-correct-what-was-read))
+  adds `corrected_text`, `corrected_by`, `corrected_at` and `revision` to `knowledge_pages`: the text a person put in the place
+  of what was read, which stays beside it. `revision` counts the changes, so that the second of two people is told. A
+  conversion of the same version keeps them, a new version starts without. Expand only.
+- `0199_knowledge_source_nodes.sql` (SRC-4, [../specs/connect-confluence.md](../specs/connect-confluence.md)) adds
+  `knowledge_source_nodes` on the tenant convention: the pages, folders and attached files of a connected space with the
+  one each is below, which the next listing of the source writes again and which go with the source or its connection.
+  `knowledge_sources.settings` says what of a connection a source reads. Expand only.
+- `0200_trackers.sql` (JSY-1, [../specs/jira.md](../specs/jira.md)) adds three tables on the tenant convention:
+  `tracker_projects` (a project of the organisation's Jira that is copied into a spec project, through a connection of
+  `knowledge_connections`), `tracker_runs` (one reading of it with its bookmark; one open run for each project, and `holder`
+  names the job that may write for it) and `tracker_items` (a ticket as it was last read, known by the Jira's own id, with a
+  digest that keeps an unchanged one from being written again). Rows go with the project and the organisation; the
+  connection and the people are set to null. 40,000 tickets take about 40 MB. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -132,6 +132,15 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'specs.project.view.',
   },
   {
+    route: 'specs.parity.export',
+    bound: 'exports',
+    reason:
+      'RPL-1\'s CSV of one parity plan (names, rules, decisions with their reasons, people and days), not OPS-07\'s data ' +
+      'export: what the person already sees on the page, without the rules\' words of an old project they may not read, at ' +
+      'most 20,000 rows, built in one short transaction and audited (specs.parity.exported). 10 a minute per person; ' +
+      'specs.document.read.',
+  },
+  {
     route: 'specs.collab.socket',
     bound: 'public',
     reason:

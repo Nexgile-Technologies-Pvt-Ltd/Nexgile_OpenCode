@@ -23,8 +23,10 @@
  *   page or file ends as failed.
  * - **An expired marker** (`marker_expired`): the run stops, and a full one starts in the same transaction. It copies no
  *   unchanged file, and withdraws only at its end, as every full run.
- * - **The end**: what a full run did not list, or a listing said is gone, becomes `withdrawn` (the copies stay), and the
- *   marker for the next run is stored on the source. Before that, a run that fails changes no marker, so the next one
+ * - **The end**: what a full run did not list, or a listing said is gone, becomes `withdrawn` (the copies stay), the file of
+ *   an original that is attached to another one is linked to that one's file, and the marker for the next run is stored on
+ *   the source. It has none when the source cannot say what changed: then every run is a full one. Before that, a run that
+ *   fails changes no marker, so the next one
  *   lists again from the same place.
  * - **A mass withdrawal** (more than 20 % of the source's files, and at least 50) looks like a lost right on a folder. The
  *   run stops before it: the files stay as they are, marked `asked`, and the source has a question
@@ -587,9 +589,9 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     const marker = step.marker
       ? await ctx.db.withOrg(orgId, async (tx) => new TextDecoder().decode(await d.keys.decryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, unpackEncrypted(new Uint8Array(step.marker!)))), { name: 'knowledge.sync.marker' })
       : null
-    const page = await fromSource((signal) => reader.changes(marker, { signal }), ctx.signal, SYNC_PAGE_TIMEOUT_MS)
+    const page = await fromSource((signal) => reader.changes(marker, { signal, runId: step.runId }), ctx.signal, SYNC_PAGE_TIMEOUT_MS)
     // A page that leads to itself would be listed for ever
-    if (page.more && page.marker === marker) throw new SyncError('listing_stuck')
+    if (page.more && (page.marker === marker || page.marker === null)) throw new SyncError('listing_stuck')
     const changes = cleanPage(page.items, d.config.fileMaxBytes)
     for (const change of changes) if (change.action === 'copy' && !change.problem && (await d.refuses?.(orgId, change.item.contentType))) change.problem = 'unsupported_type'
     const counts = await ctx.db.withOrg(
@@ -597,7 +599,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       async (tx) => {
         const found = changes.length > 0 ? await storePage(tx, step, changes) : {}
         await hold(tx, step, found)
-        const next = packEncrypted(await d.keys.encryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, page.marker))
+        const next = page.marker === null ? null : packEncrypted(await d.keys.encryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, page.marker))
         await tx.named('knowledge.sync.page_marker')`update knowledge_sync_runs set page_marker = ${next} where id = ${step.runId} and org_id = ${orgId}`
         await answered(tx, step)
         await goOn(tx, step, page.more ? 'listing' : 'copying', ctx.now(), { progress: true })
@@ -1040,6 +1042,11 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
     async (tx) => {
       await lockKnowledge(tx)
       await hold(tx, step)
+      await tx.named('knowledge.sync.attach')`
+        update knowledge_files f set attached_to = p.id
+        from knowledge_sync_items i left join knowledge_files p on p.org_id = i.org_id and p.source_id = i.source_id and p.external_id = i.item->>'attachedTo' and p.external_id <> i.external_id and p.status <> 'deleted'
+        where i.org_id = ${orgId} and i.source_id = ${step.source.id} and i.run_id = ${step.runId} and i.action = 'copy' and i.item ? 'attachedTo'
+          and f.org_id = i.org_id and f.source_id = i.source_id and f.external_id = i.external_id and f.status <> 'deleted' and f.attached_to is distinct from p.id`
       const now = ctx.now()
       const { withdrawn, asked } = await withdrawGone(tx, { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id }, now)
       await hold(tx, step, { withdrawn })

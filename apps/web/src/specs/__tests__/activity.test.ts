@@ -38,6 +38,7 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.member.role_changed', objectType: 'user', objectId: BOB, data: { from: 'editor', to: 'commenter' } }))).toBe('Alice made Bob Commenter')
     expect(say(entry({ verb: 'specs.member.removed', objectType: 'user', objectId: BOB }))).toBe('Alice removed Bob')
     expect(say(entry({ verb: 'specs.repository.connected', objectType: 'spec_project_repository' }))).toBe('Alice connected a repository')
+    expect(say(entry({ verb: 'specs.parity.decided', objectType: 'parity_plan' }))).toBe('Alice decided what the new system keeps from the old one')
     expect(say(entry({ verb: 'specs.repository.creation_started', objectType: 'repository_creation' }))).toBe('Alice started a new repository from a template')
     expect(say(entry({ verb: 'specs.repository.created_from_template', objectType: 'spec_project_repository' }))).toBe('Alice connected a new repository started from a template')
     expect(say(entry({ verb: 'specs.repository.disconnected', objectType: 'spec_project_repository' }))).toBe('Alice disconnected a repository')

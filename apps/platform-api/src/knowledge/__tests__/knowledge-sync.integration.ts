@@ -138,6 +138,82 @@ describe('a run', () => {
   })
 })
 
+describe('a source that cannot say what changed (SRC-4)', () => {
+  test('every run is a full listing: it reads what is new only, and withdraws what is not listed any more', async () => {
+    const m = new MemoryConnector()
+    m.feed = false
+    m.pageSize = 3
+    m.put(...originals(7))
+    const id = await connected()
+    const o = { deps: depsWith([m]), options: MANY }
+    expect((await sync(id, o)).run).toMatchObject({ kind: 'full', state: 'done', listed: 7, added: 7, ended: true })
+    const markers = async () => ((await w.t.admin`select change_marker from knowledge_sources where id = ${id}`) as Array<{ change_marker: unknown }>)[0]!.change_marker
+    expect(await markers()).toBeNull()
+    // the pages of one listing name one run, the next listing a later one
+    const first = [...new Set(m.runs)]
+    expect([m.runs.length, first.length]).toEqual([3, 1])
+
+    m.forget().remove('doc-0002').change('doc-0004', { text: 'Four is new.' })
+    w.clock.now += 3_600_000
+    expect((await sync(id, o)).run).toMatchObject({ kind: 'full', state: 'done', listed: 6, added: 0, changed: 1, unchanged: 5, withdrawn: 1 })
+    expect(m.reads).toEqual(['doc-0004'])
+    expect(m.calls[0]).toBe('page ')
+    expect(m.runs.at(-1)! > first[0]!).toBe(true)
+    expect(await markers()).toBeNull()
+  })
+
+  test('a page that promises more and does not say where fails the run, and withdraws nothing', async () => {
+    const m = new MemoryConnector().put(...originals(3))
+    m.feed = false
+    const id = await connected()
+    await sync(id, { deps: depsWith([m]) })
+    const open = m.open.bind(m)
+    m.open = async () => ({ ...(await open()), changes: async (marker: string | null) => ({ items: [], marker: marker === null ? 'second' : null, more: true }) })
+    expect((await sync(id, { deps: depsWith([m]) })).run).toMatchObject({ state: 'failed', error_code: 'listing_stuck', withdrawn: 0 })
+    expect((await files(id)).map((f) => f.source_state)).toEqual(['current', 'current', 'current'])
+  })
+})
+
+describe('an original that is attached to another one (SRC-4)', () => {
+  const attached = async (sourceId: string) =>
+    Object.fromEntries(((await w.t.admin`select f.external_id as id, p.external_id as "to" from knowledge_files f left join knowledge_files p on p.id = f.attached_to where f.source_id = ${sourceId} and f.status <> 'deleted' order by 1`) as Array<{ id: string; to: string | null }>).map((r) => [r.id, r.to]))
+
+  test('its file is linked to the other one, whatever comes first, and follows when it is moved to another', async () => {
+    const m = new MemoryConnector()
+    m.pageSize = 2
+    // the file comes before its page, and in another page of the list
+    m.put({ id: 'a-file', name: 'Rates.md', text: 'r', attachedTo: 'page' }, { id: 'b', name: 'B.md', text: 'b' }, { id: 'page', name: 'Page.md', text: 'p' }, { id: 'self', name: 'Self.md', text: 's', attachedTo: 'self' }, { id: 'lost', name: 'Lost.md', text: 'l', attachedTo: 'nowhere' })
+    const id = await connected()
+    const o = { deps: depsWith([m]), options: MANY }
+    expect((await sync(id, o)).run).toMatchObject({ added: 5 })
+    expect(await attached(id)).toEqual({ 'a-file': 'page', b: null, page: null, self: null, lost: null })
+
+    // moved without a new version: it is not read again
+    m.forget().change('a-file', { attachedTo: 'b', version: 'v1' })
+    expect((await sync(id, o)).run).toMatchObject({ listed: 1, changed: 0 })
+    expect(m.reads).toEqual([])
+    expect((await attached(id))['a-file']).toBe('b')
+    m.change('a-file', { attachedTo: null, version: 'v1' })
+    await sync(id, o)
+    expect((await attached(id))['a-file']).toBeNull()
+
+    // a run that says nothing of it leaves it as it is
+    m.change('a-file', { attachedTo: 'page', version: 'v1' })
+    await sync(id, o)
+    m.change('page', { text: 'p2' })
+    await sync(id, o)
+    expect((await attached(id))['a-file']).toBe('page')
+  })
+
+  test('two sources with the same ids do not meet', async () => {
+    const m = new MemoryConnector().put({ id: 'page', name: 'Page.md', text: 'p' }, { id: 'file', name: 'File.md', text: 'f', attachedTo: 'page' })
+    const [one, two] = [await connected(), await connected()]
+    for (const id of [one, two]) await sync(id, { deps: depsWith([m]) })
+    const rows = (await w.t.admin`select f.source_id = p.source_id as same from knowledge_files f join knowledge_files p on p.id = f.attached_to where f.source_id in (${one}, ${two})`) as Array<{ same: boolean }>
+    expect(rows).toEqual([{ same: true }, { same: true }])
+  })
+})
+
 describe('a stop at any point', () => {
   /** A database and a store whose work stops for good at the `at`th transaction, before it or just after it committed. */
   function stopsAt(at: number, when: 'before' | 'after') {

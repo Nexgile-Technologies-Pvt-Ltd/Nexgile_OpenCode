@@ -25,6 +25,11 @@ export interface SourceItem {
   contentType: string
   /** Null when the listing does not say. */
   sizeBytes: number | null
+  /**
+   * The `externalId` of the original it is attached to (a page's file): the copies are linked the same way. Null: to none
+   * (any more); absent: this source has no such links, and the file keeps what it has.
+   */
+  attachedTo?: string | null
 }
 
 /** One line of a listing: an original that is there (new, changed, or in a full listing any), or the id of one that is gone. */
@@ -35,9 +40,10 @@ export interface SourcePage {
   items: readonly SourceChange[]
   /**
    * Where to go on: the next page while there is `more`, and after the last page the place later changes start from. It may
-   * hold a token, so it is stored encrypted.
+   * hold a token, so it is stored encrypted. Null after the last page: the source cannot say what changed, so the next run
+   * lists everything again (an original with the version we hold is still not read).
    */
-  marker: string
+  marker: string | null
   more: boolean
 }
 
@@ -60,6 +66,14 @@ export interface CallOptions {
   signal: AbortSignal
 }
 
+export interface ListOptions extends CallOptions {
+  /**
+   * The run that lists, a UUIDv7: the same for all pages of one listing, also for a page that two workers ask for at once,
+   * and greater than the one of any listing before. What a connector writes down while it lists goes under this id.
+   */
+  runId: string
+}
+
 /** One earlier or current version of an original, as the source's own list of versions has it (JSY-5). */
 export interface SourceVersion {
   /** As the source counts it: `3.0`, `12`. */
@@ -74,7 +88,7 @@ export interface SourceVersion {
 /** One job's view of a source: its settings and credential were read once. */
 export interface SourceReader {
   /** The page at `marker`; null: the first page of everything that is there. */
-  changes(marker: string | null, opts: CallOptions): Promise<SourcePage>
+  changes(marker: string | null, opts: ListOptions): Promise<SourcePage>
   read(item: SourceItem, opts: CallOptions): Promise<SourceFile>
   /** Every version the source keeps of an original, in any order (JSY-5); absent when it keeps none. */
   versions?(item: Pick<SourceItem, 'externalId'>, opts: CallOptions): Promise<readonly SourceVersion[]>

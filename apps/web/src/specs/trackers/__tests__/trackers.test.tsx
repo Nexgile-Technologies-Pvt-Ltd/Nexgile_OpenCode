@@ -1,0 +1,183 @@
+/**
+ * JSY-1.1 (#1087): the words and rules of **Jira tickets** (`../model.ts`) and what a project's card shows
+ * (`../TrackerCard.tsx`), with the English strings: each state with what it means for the copy, why a reading waits or
+ * failed, the progress, the numbers to compare with Jira, who gets which button, and the details. The dialogs need a page:
+ * `e2e/specs/specs-jira-tickets.e2e.ts` walks through them in Chromium.
+ */
+import { describe, expect, test } from 'bun:test'
+import { KNOWLEDGE_CONNECTION_PROBLEMS, PlatformApiError, TRACKER_CATEGORIES, TRACKER_FIELD_KINDS, TRACKER_PROBLEMS, TRACKER_RUN_STATES, Tracker, TrackerDetail, TrackerRun } from '@nexgile/platform-client'
+import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
+import { CATEGORY_KEYS, didWords, failure, FIELD_KIND_KEYS, isWorking, PHASE_WORDS, phaseOf, progressOf, projectHref, trackerProblem, waitKey } from '../model'
+import { TrackerCard, type TrackerCardProps } from '../TrackerCard'
+
+const NOW = Date.parse('2026-12-23T12:00:00.000Z')
+const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
+const nothing = () => {}
+
+const run = (over: Partial<TrackerRun> = {}): TrackerRun =>
+  TrackerRun.parse({ id: id(9), kind: 'full', state: 'done', phase: 'checking', expected: 120, read: 120, added: 120, changed: 0, unchanged: 0, gone: 0, refused: 0, waiting: null, errorCode: null, startedAt: '2026-12-22T10:00:00.000Z', finishedAt: '2026-12-22T10:01:00.000Z', ...over })
+const tracker = (over: Partial<Tracker> = {}): Tracker =>
+  Tracker.parse({
+    id: id(1), projectId: PROJECT_ID, kind: 'jira_cloud', connectionId: id(2), externalId: '10001', key: 'SHOP', name: 'Shop', address: 'https://fabrikam.atlassian.net',
+    state: 'active', tickets: 120, gone: 0, seen: 120, lastReadAt: '2026-12-22T10:01:00.000Z', nextReadAt: '2026-12-24T11:01:00.000Z', run: run(), createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-22T10:01:00.000Z', ...over,
+  })
+const detail = (over: Partial<TrackerDetail> = {}): TrackerDetail =>
+  TrackerDetail.parse({
+    ...tracker(),
+    fields: [{ id: 'customfield_1', name: 'Acceptance criteria', kind: 'text' }],
+    types: [{ id: '1', name: 'Anforderung', level: 'item', tickets: 80 }, { id: '2', name: 'Epic', level: 'epic', tickets: 40 }],
+    statuses: [{ id: '3', name: 'Erledigt', category: 'done', tickets: 1200 }, { id: '4', name: 'Odd', category: null, tickets: 0 }],
+    ownFields: [], runs: [run(), run({ id: id(8), kind: 'changes', state: 'failed', errorCode: 'credential_refused' })], ...over,
+  })
+const open = (over: Partial<TrackerRun>) => run({ state: 'running', phase: 'reading', finishedAt: null, ...over })
+const card = (over: Partial<Tracker> = {}, props: Partial<TrackerCardProps> = {}) =>
+  render(<TrackerCard tracker={tracker(over)} locale="en" now={NOW} canManage running={null} problem={null} detail={null} onAction={nothing} onToggleDetail={nothing} {...props} />)
+/** The actions of a card that can be pressed, and the others in brackets. */
+const buttons = (html: string) => [...html.matchAll(/<button([^>]*data-tracker-action="(\w+)"[^>]*)>/g)].map(([, attrs, action]) => (attrs!.includes('aria-disabled="true"') ? `(${action})` : action))
+const phaseIn = (html: string) => /data-tracker-phase="(\w+)"/.exec(html)![1]
+
+describe('what a project is doing', () => {
+  test('each state of the copy and of its last reading has its own words, and says what happens to the copy', () => {
+    const cases: Array<[Partial<Tracker>, string, string]> = [
+      [{ run: null, seen: null, lastReadAt: null, tickets: 0 }, 'first', 'The first reading starts in a moment.'],
+      [{ run: open({}) }, 'reading', 'Reading'],
+      [{ run: open({ state: 'waiting', waiting: { reason: 'too_many_requests', until: '2026-12-23T12:05:00.000Z' } }) }, 'waiting', 'Jira asked Nexgile to wait.'],
+      [{ run: run({ state: 'failed', errorCode: 'project_gone' }) }, 'failed', 'This project is not in Jira any more, or the account cannot see it. What was copied before stays, and it is tried again by itself.'],
+      [{ run: run({ state: 'stopped' }) }, 'stopped', 'The next one goes on where it ended.'],
+      [{}, 'ready', 'Up to date'],
+      [{ state: 'paused' }, 'paused', 'Nothing is read until somebody resumes it.'],
+      [{ state: 'connection_paused' }, 'connection_paused', 'The connection to Jira is paused'],
+      [{ state: 'disconnected', connectionId: null, nextReadAt: null }, 'disconnected', 'The copy stays as it was.'],
+    ]
+    expect(cases.map(([, phase]) => phase).sort()).toEqual(Object.keys(PHASE_WORDS).sort())
+    for (const [over, phase, words] of cases) {
+      const html = card(over)
+      expect([phase, phaseIn(html)]).toEqual([phase, phase])
+      expect(textOf(html)).toContain(words)
+      expect(textOf(html)).toContain(en(PHASE_WORDS[phaseOf(tracker(over))].key))
+    }
+    expect(cases.filter(([over]) => isWorking(tracker(over))).map(([, phase]) => phase)).toEqual(['first', 'reading'])
+  })
+
+  test('the progress: the names first, then so many of so many, then the look for missing ones', () => {
+    const progress = (over: Partial<TrackerRun>) => progressOf(open(over)).share
+    expect([progress({ phase: 'preparing' }), progress({ read: 30 }), progress({ read: 130 }), progress({ expected: null }), progress({ expected: 0, read: 0 }), progress({ phase: 'checking' })]).toEqual([null, 0.25, 1, null, null, null])
+    const html = card({ run: open({ expected: 38_412, read: 1_500 }) })
+    expect(textOf(html)).toContain('1,500 of 38,412 tickets read')
+    expect(html).toMatch(/<progress[^>]*aria-label="How far Shop is read"/)
+    expect(textOf(card({ run: open({ expected: null, read: 1 }) }))).toContain('1 ticket read')
+    expect(card({ run: open({ phase: 'preparing' }) })).not.toContain('<progress')
+    // a run that was open when the project was paused is not going on
+    expect(card({ state: 'paused', run: open({}) })).not.toContain('data-tracker-progress')
+  })
+
+  test('every reason to wait or to fail that the contract names has a sentence, and an unknown one a general one', () => {
+    const when = { when: '14:05' }
+    for (const reason of ['too_many_requests', 'connection_waits', 'unreachable', 'turned_off']) expect([reason, waitKey(reason) === waitKey('something_new'), /^[A-Z].*\.$/.test(en(waitKey(reason), when))]).toEqual([reason, false, true])
+    expect(en(waitKey('constructor'), when)).toBe('The reading waits. It goes on at 14:05.')
+    for (const code of [...TRACKER_PROBLEMS, ...KNOWLEDGE_CONNECTION_PROBLEMS]) {
+      const { key, values } = failure(code)
+      const sentence = en(key, values)
+      expect([code, sentence === key, /^[A-Z].*\.$/.test(sentence)]).toEqual([code, false, true])
+    }
+    // what is wrong with the connection is mended there, not here
+    expect([failure('credential_expired').connection, failure('too_many_tickets').connection, failure(null).connection]).toEqual([true, false, false])
+    expect(textOf(card({ run: run({ state: 'failed', errorCode: 'too_many_tickets' }) }))).toContain('This project has more than 100,000 tickets')
+    const refused = card({ run: run({ state: 'failed', errorCode: 'credential_refused' }) })
+    expect(textOf(refused)).toContain('The sign-in was refused.')
+    expect(textOf(refused)).toContain('Check the connection in the settings, under Connections.')
+  })
+
+  test('each kind of field and each meaning of a status has a word', () => {
+    expect([Object.keys(FIELD_KIND_KEYS), Object.keys(CATEGORY_KEYS)]).toEqual([[...TRACKER_FIELD_KINDS], [...TRACKER_CATEGORIES]])
+    for (const key of [...Object.values(FIELD_KIND_KEYS), ...Object.values(CATEGORY_KEYS)]) expect(en(key)).not.toBe(key)
+  })
+})
+
+describe('the card', () => {
+  test('the numbers: the copy, the ones that left Jira, what the account sees, and what the last reading did', () => {
+    const html = card({ tickets: 38_412, seen: 38_412, gone: 3, run: run({ kind: 'changes', added: 2, changed: 1, gone: 1 }) })
+    const text = textOf(html)
+    for (const part of ['38,412 tickets', 'and 3 that are not in this Jira project any more', 'The account sees 38,412 tickets. Compare with the number in Jira.', '2 new, 1 changed, and 1 gone']) expect(text).toContain(part)
+    expect(textOf(card({ run: run({ added: 0 }) }))).toContain('Nothing had changed')
+    expect(didWords(run({ added: 0 }))).toEqual([])
+    const fresh = textOf(card({ run: null, seen: null, lastReadAt: null, nextReadAt: null, tickets: 0 }))
+    expect(fresh).toContain('Never')
+    expect(fresh).not.toContain('The account sees')
+    expect(textOf(card({ tickets: 1, seen: 1 }))).toContain('The account sees 1 ticket. Compare')
+    // tickets without their text are said, whatever the reading did else
+    expect(textOf(card({ run: run({ refused: 2 }) }))).toContain('2 tickets came without their text')
+    // the next reading only while one is planned and none is open
+    expect(textOf(card({ nextReadAt: '2026-12-23T11:59:00.000Z' }))).toContain('In a moment')
+    expect(textOf(card({ run: open({}) }))).not.toContain('Next')
+  })
+
+  test('the buttons of each state, and none of them for somebody who only reads', () => {
+    expect(buttons(card())).toEqual(['read', 'fields', 'pause', 'remove'])
+    expect(buttons(card({ run: open({}) }))).toEqual(['(read)', 'fields', 'pause', 'remove'])
+    expect(buttons(card({ state: 'paused' }))).toEqual(['fields', 'resume', 'remove'])
+    expect(buttons(card({ state: 'connection_paused' }))).toEqual(['fields', 'pause', 'remove'])
+    expect(buttons(card({ state: 'disconnected' }))).toEqual(['remove'])
+    expect(textOf(card({ state: 'disconnected' }))).toContain('Delete the copy')
+    // while one runs the others wait
+    expect(buttons(card({}, { running: 'pause' }))).toEqual(['(read)', '(fields)', '(pause)', '(remove)'])
+    const reader = card({}, { canManage: false })
+    expect(buttons(reader)).toEqual([])
+    expect(reader).toContain('data-tracker-detail-toggle')
+    // each says of which project it is
+    for (const label of ['Read now: Shop', 'Own fields: Shop', 'Pause: Shop', 'Remove: Shop', 'Details of Shop']) expect(card()).toContain(`aria-label="${label}"`)
+  })
+
+  test('the details: types and statuses with what they mean, the own fields and the last readings', () => {
+    const html = card({}, { detail: detail() })
+    const text = textOf(html)
+    for (const part of ['Anforderung', '80', 'Erledigt', 'Done', '1,200', 'Acceptance criteria', 'Every ticket, started', 'What changed, started', 'It failed.', 'The sign-in was refused.', 'Read: 120. New: 120. Changed: 0. Same: 0. Gone: 0.']) expect(text).toContain(part)
+    expect(html).toContain('aria-expanded="true"')
+    expect([...html.matchAll(/data-tracker-run="(\w+)"/g)].map(([, state]) => state)).toEqual(['done', 'failed'])
+    const empty = textOf(card({}, { detail: detail({ types: [], statuses: [], fields: [], runs: [] }) }))
+    expect(empty.match(/Known after the first reading\./g)).toHaveLength(3)
+    expect(card({}, { detail: 'loading' })).toContain('data-specs-skeleton')
+    expect(textOf(card({}, { detail: { key: 'specs.trackers.errors.gone' } }))).toContain('Somebody else may have removed it.')
+    // every state of a run is said
+    for (const state of TRACKER_RUN_STATES) expect(textOf(card({}, { detail: detail({ runs: [run({ state })] }) }))).toMatch(/It (is running|waits|ended well|failed|was stopped)\./)
+  })
+
+  test('its page in Jira opens beside the app; an address that is not https has no link', () => {
+    expect(projectHref(tracker())).toBe('https://fabrikam.atlassian.net/browse/SHOP')
+    expect(projectHref(tracker({ address: 'https://jira.fabrikam.test/jira', key: 'Ü/1' }))).toBe('https://jira.fabrikam.test/jira/browse/%C3%9C%2F1')
+    expect(card()).toMatch(/<a href="https:\/\/fabrikam\.atlassian\.net\/browse\/SHOP" target="_blank" rel="noopener noreferrer nofollow"/)
+    for (const address of ['http://jira.fabrikam.test', 'javascript:alert(1)//', 'nowhere']) expect(card({ address })).not.toContain('<a ')
+  })
+
+  test('names that try to be markup are text', () => {
+    const bad = '<img src=x onerror=alert(1)>'
+    const html = card({ name: bad, key: '<b>K</b>' }, { detail: detail({ types: [{ id: '1', name: bad, level: 'item', tickets: 1 }], fields: [{ id: 'f', name: bad, kind: 'text' }] }) })
+    expect(html).not.toMatch(/<img|<b>/)
+    expect(textOf(html).split(bad).length).toBeGreaterThan(3)
+  })
+})
+
+describe('a call that failed', () => {
+  const said = (code: string, details?: Record<string, unknown>, status = 409, retryAfterSeconds?: number) => {
+    const found = trackerProblem(new PlatformApiError({ status, code: code as never, message: 'no', details, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) } as never))
+    return en(found.key, found.values)
+  }
+  test('each reason of the server in the words of this page', () => {
+    expect(said('conflict', { reason: 'already_there' })).toBe('This project is copied here already.')
+    expect(said('conflict', { reason: 'paused' })).toBe('This project is paused. Resume it first.')
+    expect(said('conflict', { reason: 'connection_paused' })).toContain('The connection to Jira is paused.')
+    expect(said('conflict', { reason: 'disconnected' })).toBe('This project is not connected any more.')
+    expect(said('conflict', { reason: 'project_gone' })).toBe('This project is not in Jira any more, or the account cannot see it.')
+    expect(said('conflict', { reason: 'too_many_requests' })).toBe('It asked Nexgile to wait. Try again in a few minutes.')
+    expect(said('conflict', { reason: 'a_newer_word' })).toBe('It did not work. Try again in a few minutes.')
+    expect(said('conflict')).toBe('The reading did not work.')
+    expect(said('limit_reached', { limit: 'trackers_per_project' }, 422)).toBe('20 Jira projects are the most for one project. Remove one first.')
+    expect(said('feature_disabled', undefined, 403)).toBe('Reading from Jira is turned off for now. What was copied stays.')
+    expect(said('not_found', undefined, 404)).toBe('This is not there any more. Somebody else may have removed it.')
+    expect(said('rate_limited', { limit: 'tracker_ask', retryAfterSeconds: 130 }, 429)).toMatch(/^It was read a moment ago\. Try again in \d minutes?\.$/)
+    expect(trackerProblem(new PlatformApiError({ status: 403, code: 'forbidden', message: 'no' } as never)).notAllowed).toBe(true)
+  })
+  test('nothing of an organisation reaches the words', () => {
+    expect(said('conflict', { reason: ORG_ID })).not.toContain(ORG_ID)
+  })
+})

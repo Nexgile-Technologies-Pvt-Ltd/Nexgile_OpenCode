@@ -46,7 +46,7 @@ export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[numb
  */
 export const KNOWLEDGE_CONNECTION_RIGHTS = {
   sharepoint: ['Sites.Selected'],
-  confluence_cloud: ['read:space:confluence', 'read:page:confluence', 'read:hierarchical-content:confluence', 'read:label:confluence', 'read:attachment:confluence'],
+  confluence_cloud: ['read:space:confluence', 'read:page:confluence', 'read:folder:confluence', 'read:label:confluence', 'read:attachment:confluence'],
   confluence_datacenter: [],
   jira_cloud: ['read:jira-work', 'read:jira-user'],
   jira_datacenter: [],
@@ -88,6 +88,7 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'address_private',
   'address_unknown',
   'not_confluence',
+  'version_too_old',
   'not_jira',
   'unreachable',
   'too_many_requests',

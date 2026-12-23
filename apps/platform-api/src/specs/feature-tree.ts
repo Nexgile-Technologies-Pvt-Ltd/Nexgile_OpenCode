@@ -108,7 +108,8 @@ export function arrangeFeatures(rows: readonly TreeFeatureRow[]): ArrangedFeatur
   return out
 }
 
-async function liveFeatures(tx: OrgTx, projectId: string): Promise<TreeFeatureRow[]> {
+/** The project's live feature documents, in no order. */
+export async function liveFeatures(tx: OrgTx, projectId: string): Promise<TreeFeatureRow[]> {
   return tx.named('specs.feature_tree.features')<TreeFeatureRow>`
     select id, name, title, parent_id as "parentId", position, updated_at as "updatedAt"
     from spec_documents

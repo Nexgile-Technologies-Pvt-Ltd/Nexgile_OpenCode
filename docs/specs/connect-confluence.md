@@ -26,7 +26,7 @@ reads:
 | --- | --- | --- |
 | `read:space:confluence` | Confluence Cloud, as a scope of the token | Finds the chosen spaces and their names. |
 | `read:page:confluence` | Confluence Cloud, as a scope of the token | Reads the pages: their titles, texts, versions and labels. |
-| `read:hierarchical-content:confluence` | Confluence Cloud, as a scope of the token | Reads which page is under which, so that the copies keep the same order. |
+| `read:folder:confluence` | Confluence Cloud, as a scope of the token | Reads the names of the folders that pages are in, so that the copies keep the same order. |
 | `read:label:confluence` | Confluence Cloud, as a scope of the token | Finds the pages with a label, when only these are wanted. |
 | `read:attachment:confluence` | Confluence Cloud, as a scope of the token | Reads the files that are attached to pages. |
 
@@ -53,7 +53,7 @@ Atlassian describes this in
 
 ## Confluence Data Center
 
-You need to be a Confluence administrator. Personal access tokens exist from version 7.9 on.
+You need to be a Confluence administrator, and your Confluence needs version 7.18 or later.
 
 1. Make a user `nexgile-specs` that may use Confluence. Put it in no group that opens more than you want.
 2. In each space you choose, open **Space tools**, **Permissions**, and give this user **View** and nothing else.
@@ -95,6 +95,8 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - **The address, and the names and keys of the chosen spaces**, until the connection is removed.
 - **Copies of the pages that your colleagues choose in these spaces**, with their attached files, titles, addresses,
   versions and labels, until somebody deletes them or removes the connection with its copies.
+- **A list of all pages of a chosen space that the account can read**: their titles, addresses and places in the page
+  tree, also when only some of them are copied. It is deleted when the connection is removed.
 - Backups hold what was deleted for 35 days more.
 
 **Who can read the copies:** everybody who may read the project they were copied to, or everybody in the organisation at

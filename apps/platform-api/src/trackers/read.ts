@@ -26,7 +26,7 @@ import { sqlState, type OrgTx } from '@nexgile/db'
 import type { KnowledgeConnectionProblem, PersonalDataPolicy, TrackerConnectionKind } from '@nexgile/platform-client'
 import { TRACKER_LIMITS } from '@nexgile/platform-client'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
-import { ConnectionProblem } from '../knowledge/connections/kinds.ts'
+import { BusyProblem, ConnectionProblem } from '../knowledge/connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../knowledge/connections/service.ts'
 import { problemOf, TOO_LARGE, type ConnectionSession } from '../knowledge/connections/session.ts'
 import { personalDataOn, personalDataPolicy } from '../knowledge/personal-data/policy.ts'
@@ -94,8 +94,8 @@ type ReadContext = Pick<JobContext, 'orgId' | 'db' | 'log' | 'signal' | 'now' | 
 const isTooLarge = (err: unknown) => err instanceof ConnectionProblem && err.code === 'unreachable' && err.detail === TOO_LARGE
 
 /** When the tracker may be asked again after `failures` tries that came to nothing before this one. */
-export function waitUntil(problem: Pick<ConnectionProblem, 'detail'>, failures: number, now: Date, random: () => number): Date {
-  const asked = retryAfterAt(problem.detail ?? null, now)
+export function waitUntil(problem: ConnectionProblem, failures: number, now: Date, random: () => number): Date {
+  const asked = problem instanceof BusyProblem ? retryAfterAt(problem.retryAfter, now) : null
   const growing = Math.min(WAIT_MAX_MS, WAIT_FIRST_MS * 2 ** Math.min(20, failures))
   if (asked) return new Date(Math.min(asked.getTime(), now.getTime() + WAIT_ASKED_MAX_MS) + Math.round(random() * WAIT_FIRST_MS))
   return new Date(now.getTime() + Math.round(growing * (0.5 + random() / 2)))

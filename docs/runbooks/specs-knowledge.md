@@ -169,8 +169,12 @@ seconds and at the end. An image is read in the same way. The version stays the 
   seconds of one processor.
 - **At most 300 scanned pages of a file** are read (`KNOWLEDGE_OCR_MAX_PAGES`); the note names the pages that are missing.
 - **States of a page**: `text` (the file has it), `waiting`, `read`, `failed`, `left_out`. As the organisation: `select
-  state, count(*), round(avg(confidence)) from knowledge_pages where file_id = '<id>' group by 1`. Never copy `text` or
-  `read_text`.
+  state, count(*), round(avg(confidence)) from knowledge_pages where file_id = '<id>' group by 1`. Never copy `text`,
+  `read_text` or `corrected_text`.
+- **Corrections** (DRD-5.3): a person's text of a page stands in `corrected_text`, beside what was read, and `revision` counts
+  its changes. The audit entry `specs.knowledge.page_corrected` names the file, the version and the page, never the words. The job
+  `knowledge.page_texts` `{ fileId, version }` then puts the file's text together again, within seconds. A conversion of the same
+  version keeps the corrections; a new version starts without them and says so (`corrections_dropped`).
 - **Logs**: `knowledge.recognised` (one run: `status`, `read`, `unsure`, `empty`, `failed`, `duration_ms`),
   `knowledge.recognise_refused` (`rule`, `page`), `knowledge.recognise_failed` (the file cannot be opened: `reason`,
   `pages`), `knowledge.recognise_gave_up` (the extract service did not answer three times), `knowledge.recognise_due`
@@ -349,7 +353,7 @@ for an incident.
 
 ### A connection to a document system does not work
 
-The connection of an organisation to SharePoint or Confluence (SRC-2) says itself what is wrong: its state and
+The connection of an organisation to SharePoint, Confluence or Jira (SRC-2, JSY-1) says itself what is wrong: its state and
 `last_error_code`. As the organisation: `select id, kind, state, last_error_code, last_checked_at, credential_expires_at
 from knowledge_connections; rollback;`. Do not copy its name, `config` or the credential's column into a ticket. The log
 lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowledge.connection_state` have the same words.
@@ -358,10 +362,12 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   credential, and an Owner or Admin enters it. We cannot renew it: it is the customer's.
 - **`app_unknown`, `tenant_unknown`, `rights_missing`, `places_closed`**: a right was taken away, or never given. The
   guides for the administrator say each step: [SharePoint](../specs/connect-sharepoint.md),
-  [Confluence](../specs/connect-confluence.md). The app shows them without an account at `/guides/connect-sharepoint` and
-  `/guides/connect-confluence`. The connection's card names what is missing and which place is closed.
+  [Confluence](../specs/connect-confluence.md), [Jira](../specs/connect-jira.md). The app shows them without an account at
+  `/guides/connect-sharepoint`, `/guides/connect-confluence` and `/guides/connect-jira`. The connection's card names what is missing and which place is closed.
 - **"This connection could do more than read"** on its card: the customer's app or account has a right we never ask for.
   Nothing is broken, and we do not use it. Their administrator takes it away; the next check then ends the warning.
+- **`version_too_old`**: the customer's Confluence Data Center is older than 7.18 and has no list we can read to its end.
+  They upgrade it; nothing on our side helps.
 - **`unreachable`, `too_many_requests`** in one organisation: its document system. In many at once: Microsoft's or
   Atlassian's status page first, then our own way out of the network.
 - **`address_private`** (`knowledge.connection_ssrf_refused`): someone gave an address that leads into a private network.
@@ -370,7 +376,8 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   ([limits.md](../cloud/limits.md)).
 - **A removed connection leaves files behind** although the person chose to delete them: the job
   `knowledge.source_remove` deletes them, 50 in a transaction. `select id, state from knowledge_sources where state =
-  'removing'` lists the sources that are not done; a dead job is run again as below.
+  'removing'` lists the sources that are not done; a dead job is run again as below. For a Jira it is `trackers.remove` and
+  `select id, state from tracker_projects where state = 'removing'` ([../specs/jira.md](../specs/jira.md#for-operators)).
 
 ### Dead jobs
 

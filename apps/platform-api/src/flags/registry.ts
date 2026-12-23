@@ -462,12 +462,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_scans',
     description:
-      "Text recognition in scanned pages and images of the knowledge base (DRD-5): while off, no page is read, a scan keeps the warning that it has no text, and what was read before stays. Pages that came meanwhile are read once it is on again.",
+      "Text recognition in scanned pages and images of the knowledge base (DRD-5): while off, no page is read, a scan keeps the warning that it has no text, correcting the text of a page answers 403 feature_disabled, and what was read or corrected before stays. Pages that came meanwhile are read once it is on again.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    enforcedIn: 'knowledge/ingest.ts (withPages: the ingest job queues no reading) and knowledge/recognise-job.ts (a queued run ends, and knowledge.recognise_due queues none), per organisation',
+    gates: { routes: ['specs.knowledge.pages.correct'] },
+    enforcedIn: 'the route gate of the correction, knowledge/ingest.ts (withPages: the ingest job queues no reading) and knowledge/recognise-job.ts (a queued run ends, and knowledge.recognise_due queues none), per organisation',
   },
   {
     key: 'specs.knowledge_images',
@@ -825,6 +826,17 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'the route gates above, specs/repository-templates.ts (the list says enabled) and mcp/tools (list_repository_templates)',
+  },
+  {
+    key: 'specs.parity',
+    description:
+      'Parity plans (RPL-1): what an old system does and whether the new one does it. While off, the list answers enabled: false, plans can be read and exported, and nobody starts, changes or deletes one, pairs, decides, agrees to a drop or names a proof (403 feature_disabled); the agent tool list_parity goes on reading.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.parity.create', 'specs.parity.update', 'specs.parity.delete', 'specs.parity.pair', 'specs.parity.prove', 'specs.parity.decide', 'specs.parity.second'] },
+    enforcedIn: 'the route gates above and specs/parity/routes.ts (the answers say that nothing may be changed)',
   },
   {
     key: 'specs.terms',

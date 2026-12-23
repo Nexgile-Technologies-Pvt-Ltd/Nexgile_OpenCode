@@ -8,11 +8,12 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
 import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
-import { CREDENTIAL_KEYS, endsSoon, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, RIGHT_KEYS, shortPlaceName, STATE_KEYS, type ConnectionField, type ConnectionForm, type Excess, type FormProblems } from './connection-model'
+import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsSoon, FAMILY_KEYS, familyOf, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, RIGHT_KEYS, shortPlaceName, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type FormProblems } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 
 const INPUT = 'rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -45,6 +46,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, o
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
   const checked = c.lastCheckedAt ? formatShortDateTime(c.lastCheckedAt, locale) : null
+  const words = FAMILY_KEYS[familyOf(c.kind)]
   const button = (action: CardAction, label: string, busy: string, off = false, danger = false) => (
     <SecondaryButton
       className={`${SMALL_BUTTON} ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
@@ -92,12 +94,12 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, o
             {ends ? t('web.settings.connections.credentialEnds', { kind: t(CREDENTIAL_KEYS[c.credential]), date: ends }) : t(CREDENTIAL_KEYS[c.credential])}
           </Fact>
           <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>
-          <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t('web.settings.connections.files', { count: c.fileCount })}</span></Fact>
+          <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t(words.copied, { count: c.fileCount, number: formatNumber(c.fileCount, { locale }) })}</span></Fact>
         </dl>
 
         <div className="flex flex-col gap-2">
-          <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(c.kind === 'sharepoint' ? 'web.settings.connections.sites' : 'web.settings.connections.spaces')}</h3>
-          <ul aria-labelledby={`${id}-places`} className="flex flex-col divide-y divide-border rounded-md border border-border">
+          <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(words.places)}</h3>
+          {c.places.length > 0 && <ul aria-labelledby={`${id}-places`} className="flex flex-col divide-y divide-border rounded-md border border-border">
             {c.places.map(place => (
               <li key={place.ref} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-place={place.ref} data-place-access={place.access}>
                 <span className="flex min-w-0 flex-col">
@@ -107,8 +109,9 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, o
                 <PlaceAccess kind={c.kind} place={place} />
               </li>
             ))}
-          </ul>
-          {c.places.length === 0 && <p className="text-label-sm text-secondary">{t('web.settings.connections.noPlaces')}</p>}
+          </ul>}
+          {c.places.length === 0 && <p className="text-label-sm text-secondary">{t(words.noPlaces)}</p>}
+          {familyOf(c.kind) === 'jira' && <p className="text-label-sm text-secondary" data-connection-next="">{t('web.settings.connections.jira.next')}</p>}
         </div>
       </SettingsCard>
     </div>
@@ -130,7 +133,7 @@ function PlaceAccess({ kind, place }: { kind: KnowledgeConnectionKind; place: Kn
     return (
       <span className="inline-flex min-w-0 items-center gap-1.5 text-destructive">
         <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
-        {t(kind === 'sharepoint' ? 'web.settings.connections.noAccessSite' : 'web.settings.connections.noAccessSpace', { name: shortPlaceName(place) })}
+        {t(FAMILY_KEYS[familyOf(kind)].noAccess, { name: shortPlaceName(place) })}
       </span>
     )
   }
@@ -166,13 +169,13 @@ function Finding({ tone, name, children }: { tone: 'error' | 'warning'; name: st
 
 // ── too much ─────────────────────────────────────────────────────────────────
 
-/** The names of what is more than reading: permissions, and the sites or spaces it could write to. */
+/** The names of what is more than reading: permissions, and the sites, spaces or projects it could write to. */
 function ExcessWords({ kind, excess }: { kind: KnowledgeConnectionKind; excess: Excess }) {
   const { t } = useTranslation()
   return (
     <>
       {excess.rights.length > 0 && <p>{t(kind === 'sharepoint' ? 'web.settings.connections.excess.appRights' : 'web.settings.connections.excess.tokenRights', { rights: excess.rights.join(', ') })}</p>}
-      {excess.places.length > 0 && <p>{t(kind === 'sharepoint' ? 'web.settings.connections.excess.appWrites' : 'web.settings.connections.excess.accountWrites', { places: excess.places.join(', ') })}</p>}
+      {excess.places.length > 0 && <p>{t(FAMILY_KEYS[familyOf(kind)].writes, { places: excess.places.join(', ') })}</p>}
     </>
   )
 }
@@ -353,15 +356,15 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the document system is, and the app in it. */
+/** Where the system is, and for SharePoint the app in it. */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useField(props)
   if (props.form.kind !== 'sharepoint') {
-    const cloud = props.form.kind === 'confluence_cloud'
+    const words = ADDRESS_WORDS[props.form.kind]
     return field('address', t('web.settings.connections.form.address'), {
-      hint: t(cloud ? 'web.settings.connections.form.addressCloudHint' : 'web.settings.connections.form.addressDataCenterHint'),
-      placeholder: cloud ? 'https://contoso.atlassian.net' : 'https://wiki.contoso.com',
+      hint: t(words.hint),
+      placeholder: words.example,
       type: 'url',
       maxLength: KNOWLEDGE_CONNECTION_LIMITS.addressChars,
     })
@@ -403,7 +406,7 @@ export function CredentialFields(props: FormFieldsProps) {
         />
       )}
       {form.kind !== 'sharepoint'
-        ? field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: t(form.kind === 'confluence_cloud' ? 'web.settings.connections.form.tokenCloudHint' : 'web.settings.connections.form.tokenDataCenterHint') })
+        ? field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: t(tokenHint(form.kind)) })
         : !certificate && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
       {certificate && (
         <>
@@ -418,14 +421,14 @@ export function CredentialFields(props: FormFieldsProps) {
 
 export function PlacesField(props: FormFieldsProps) {
   const { t } = useTranslation()
-  const sites = props.form.kind === 'sharepoint'
+  const words = FAMILY_KEYS[familyOf(props.form.kind)]
   return (
     <TextArea
       {...props}
       field="places"
       rows={3}
-      label={t(sites ? 'web.settings.connections.sites' : 'web.settings.connections.spaces')}
-      hint={t(sites ? 'web.settings.connections.form.sitesHint' : 'web.settings.connections.form.spacesHint')}
+      label={t(words.places)}
+      hint={t(words.placesHint)}
     />
   )
 }
@@ -433,19 +436,21 @@ export function PlacesField(props: FormFieldsProps) {
 // ── removing ─────────────────────────────────────────────────────────────────
 
 /** What happens to the copies; nothing is picked beforehand. Without a copy there is nothing to ask. */
-export function CopiesQuestion({ files, value, busy, onPick }: { files: number; value: 'keep' | 'delete' | null; busy: boolean; onPick(value: 'keep' | 'delete'): void }) {
+export function CopiesQuestion({ kind, files, value, busy, onPick }: { kind: KnowledgeConnectionKind; files: number; value: 'keep' | 'delete' | null; busy: boolean; onPick(value: 'keep' | 'delete'): void }) {
   const { t } = useTranslation()
-  if (files === 0) return <p className="text-label-sm" data-copies-none="">{t('web.settings.connections.removeNoFiles')}</p>
+  const words = FAMILY_KEYS[familyOf(kind)]
+  const number = formatNumber(files)
+  if (files === 0) return <p className="text-label-sm" data-copies-none="">{t(words.removeNone)}</p>
   return (
     <Choice
-      legend={t('web.settings.connections.removeQuestion', { count: files })}
+      legend={t(words.removeQuestion, { count: files, number })}
       name="copies"
       value={value}
       busy={busy}
       onPick={onPick}
       options={[
         { value: 'keep', label: t('web.settings.connections.removeKeep'), hint: t('web.settings.connections.removeKeepHint') },
-        { value: 'delete', label: t('web.settings.connections.removeDelete', { count: files }), hint: t('web.settings.connections.removeDeleteHint') },
+        { value: 'delete', label: t(words.removeDelete, { count: files, number }), hint: t('web.settings.connections.removeDeleteHint') },
       ]}
     />
   )

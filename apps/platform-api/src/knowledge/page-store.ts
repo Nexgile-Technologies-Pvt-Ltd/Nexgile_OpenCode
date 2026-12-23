@@ -13,17 +13,19 @@ export interface VersionRef {
 /** The version's pages in their order; empty for a file without scans. */
 export async function pagesOf(tx: OrgTx, at: VersionRef): Promise<KnowledgePage[]> {
   return tx.named('knowledge.pages.get')<KnowledgePage>`
-    select page, state, text, read_text as "readText", confidence from knowledge_pages
+    select page, state, text, read_text as "readText", confidence, corrected_text as "correctedText" from knowledge_pages
     where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId} order by page`
 }
 
 /**
  * Keeps what a conversion said of the version's pages, and answers them. What was read before stays, so that a file that
  * is converted again is not read again; a scan that could not be read waits once more. Of the scans, `maxPages` are read.
+ * A page that a person corrected stays as it is, also when the converter does not take it for a scan any more.
  */
 export async function savePages(tx: OrgTx, at: VersionRef, pages: readonly OwnPage[], maxPages: number): Promise<KnowledgePage[]> {
   await tx.named('knowledge.pages.shorten')`
-    delete from knowledge_pages where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId} and page > ${pages.length}`
+    delete from knowledge_pages where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId} and page > ${pages.length} and corrected_at is null`
+  if (pages.length === 0) return []
   let scans = 0
   const rows = pages.map(({ text, scanned }, i): { page: number; state: KnowledgePageState; text: string } => {
     if (scanned) scans += 1
@@ -35,10 +37,10 @@ export async function savePages(tx: OrgTx, at: VersionRef, pages: readonly OwnPa
       select ${tx.orgId}, ${at.fileId}, ${at.version}, r.page, r.state, r.text
       from jsonb_to_recordset((${{ rows: rows.slice(i, i + INSERT_BATCH) }}::jsonb) -> 'rows') as r(page int, state text, text text)
       on conflict (file_id, version, page) do update set text = excluded.text,
-        state = case when p.state = 'read' and excluded.state <> 'text' then 'read' else excluded.state end,
-        read_text = case when excluded.state <> 'text' then p.read_text end,
-        confidence = case when excluded.state <> 'text' then p.confidence end,
-        read_at = case when excluded.state <> 'text' then p.read_at end`
+        state = case when p.corrected_at is not null or (p.state = 'read' and excluded.state <> 'text') then p.state else excluded.state end,
+        read_text = case when p.corrected_at is not null or excluded.state <> 'text' then p.read_text end,
+        confidence = case when p.corrected_at is not null or excluded.state <> 'text' then p.confidence end,
+        read_at = case when p.corrected_at is not null or excluded.state <> 'text' then p.read_at end`
   }
   return pagesOf(tx, at)
 }
@@ -46,7 +48,7 @@ export async function savePages(tx: OrgTx, at: VersionRef, pages: readonly OwnPa
 /** Keeps what was read of a page that waited (null: it could not be read), unless the file would have more than `maxChars` of text with it. */
 export async function savePageRead(tx: OrgTx, at: VersionRef, page: number, read: { text: string; confidence: number } | null, maxChars: number): Promise<void> {
   const [now] = await tx.named('knowledge.pages.length')<{ chars: number }>`
-    select coalesce(sum(char_length(coalesce(read_text, text))), 0)::float8 as chars from knowledge_pages where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`
+    select coalesce(sum(char_length(coalesce(corrected_text, read_text, text))), 0)::float8 as chars from knowledge_pages where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`
   const fits = read !== null && Number(now?.chars ?? 0) + read.text.length <= maxChars
   await tx.named('knowledge.pages.read')`
     update knowledge_pages set state = ${fits ? 'read' : read ? 'left_out' : 'failed'}, read_text = ${fits ? read.text : null}, confidence = ${fits ? read.confidence : null}, read_at = now()
@@ -62,4 +64,23 @@ export async function failWaiting(tx: OrgTx, at: VersionRef): Promise<void> {
 /** The file is refused, or its pages no longer apply: their text goes. */
 export async function forgetPages(tx: OrgTx, at: VersionRef): Promise<void> {
   await tx.named('knowledge.pages.delete')`delete from knowledge_pages where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`
+}
+
+/** Whether a person corrected a page of the version. */
+export async function hasCorrections(tx: OrgTx, at: VersionRef): Promise<boolean> {
+  const rows = await tx.named('knowledge.pages.corrected')`
+    select 1 from knowledge_pages where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId} and corrected_at is not null limit 1`
+  return rows.length > 0
+}
+
+/** The pages that were corrected in the version before this one and are not in it: a new version is read anew. */
+export async function droppedCorrections(tx: OrgTx, at: VersionRef): Promise<number[]> {
+  if (at.version === 1) return []
+  const rows = await tx.named('knowledge.pages.dropped')<{ page: number }>`
+    select p.page from knowledge_pages p
+    where p.file_id = ${at.fileId} and p.org_id = ${tx.orgId} and p.corrected_at is not null
+      and p.version = (select max(version) from knowledge_versions where file_id = ${at.fileId} and org_id = ${tx.orgId} and version < ${at.version})
+      and not exists (select 1 from knowledge_pages n where n.file_id = p.file_id and n.version = ${at.version} and n.page = p.page and n.corrected_at is not null)
+    order by p.page`
+  return rows.map((r) => r.page)
 }

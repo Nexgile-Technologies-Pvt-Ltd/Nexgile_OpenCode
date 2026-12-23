@@ -21,11 +21,12 @@ import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
 import { redactSecretsInMarkup } from '../utils/redaction.ts'
 import { chunkLines } from './chunker.ts'
 import { codeFilesOf, isDotnetPage } from './dotnet-symbols.ts'
-import { LeftOutCounter, type LeftOut } from './file-rules.ts'
+import { LeftOutCounter, leftOutLabel, type LeftOut } from './file-rules.ts'
 import { readableFile } from './readable.ts'
 import { contentReportOf, isEncodedBy, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
 import { isEncodedFile } from './sql-symbols.ts'
-import { extractSymbols, isDatabaseCode, type CodeSymbol, type SymbolKind } from './symbols.ts'
+import { extractSymbols, fileExtension, isDatabaseCode, type CodeSymbol, type SymbolKind } from './symbols.ts'
+import { isVelocity } from './template-symbols.ts'
 import { pathTerms, queryIdentifiers, queryTerms, stem, tokenize } from './tokenize.ts'
 import {
   DEFAULT_WALK_LIMITS,
@@ -38,7 +39,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say). */
-const INDEX_FORMAT_VERSION = 4
+const INDEX_FORMAT_VERSION = 5
 const BM25_K1 = 1.2
 const BM25_B = 0.75
 const MAX_LINE_CHARS = 300
@@ -159,6 +160,8 @@ interface FileData {
   symbols: CodeSymbol[]
   chunks: ChunkData[]
   pathTermIds: Set<number>
+  /** Conditions and forms, whose names are sentences: the terms of each, with the names of a form's fields. */
+  worded: Map<CodeSymbol, ReadonlySet<number>>
 }
 
 /** What the content of a file said, and the file it was read of. */
@@ -168,7 +171,7 @@ interface FoundContent {
   mtimeMs: number
 }
 
-type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema' | 'codeFile'>]
+type PersistedSymbol = [string, SymbolKind, number] | [string, SymbolKind, number, Pick<CodeSymbol, 'of' | 'half' | 'schema' | 'codeFile' | 'fields'>]
 
 interface PersistedIndex {
   version: number
@@ -187,6 +190,14 @@ interface PersistedIndex {
 }
 
 const NOOP_LOGGER: CodebaseIndexLogger = { info: () => {}, warn: () => {} }
+
+/** A symbol as a hit names it. */
+const symbolLabel = (s: CodeSymbol): string => {
+  if (s.kind === 'trigger' && s.of) return `${s.name} on ${s.of}`
+  if (s.kind === 'form') return `form ${s.name}`
+  // `unless …` and `disabled when …` say it themselves
+  return s.kind === 'condition' && !/^(?:unless|disabled when|readonly when) /.test(s.name) ? `if ${s.name}` : s.name
+}
 
 const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve))
 
@@ -378,7 +389,7 @@ export class CodebaseIndex {
       // Counted by everything but its content, and still not in the index: that content, the file limit, or a checkout
       // larger than Git's blob (LFS)
       const content = this.found.get(file.path)?.reason
-      counter.add(content ?? (this.truncated ? 'over_limit' : 'too_large'), isEncodedBy(file.path, content) ? WRAPPED_LABEL : null)
+      counter.add(content ?? (this.truncated ? 'over_limit' : 'too_large'), isEncodedBy(file.path, content) ? WRAPPED_LABEL : content === 'unknown_type' ? leftOutLabel(file.path, content) : null)
     }
     return counter.result()
   }
@@ -678,7 +689,8 @@ export class CodebaseIndex {
     const lines = looksLikeText(buffer) ? buffer.toString('utf8').split(/\r?\n/) : null
     const database = isDatabaseCode(file.rel)
     const generated = lines !== null && (saysGenerated(file.rel, lines) || (database && isEncodedFile(lines)))
-    const content: ContentReason | null = lines === null ? 'binary' : generated ? 'generated' : null
+    const otherType = lines !== null && fileExtension(file.rel) === 'vm' && !isVelocity(lines)
+    const content: ContentReason | null = lines === null ? 'binary' : otherType ? 'unknown_type' : generated ? 'generated' : null
     if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs })
     else this.found.delete(file.rel)
     if (lines === null || (content && !this.takes(file.rel, content))) {
@@ -719,7 +731,16 @@ export class CodebaseIndex {
       symbols,
       chunks,
       pathTermIds: new Set(pathTerms(file.rel).map(t => this.termId(t))),
+      worded: this.wordedOf(symbols),
     })
+  }
+
+  private wordedOf(symbols: readonly CodeSymbol[]): FileData['worded'] {
+    const out: FileData['worded'] = new Map()
+    for (const s of symbols) {
+      if (s.kind === 'condition' || s.kind === 'form') out.set(s, new Set(tokenize([s.name, ...(s.fields ?? [])].join(' ')).map(t => this.termId(t))))
+    }
+    return out
   }
 
   private addFile(data: FileData): void {
@@ -810,17 +831,22 @@ export class CodebaseIndex {
           matched++
         }
         // Definitions named in the query
+        const worded = new Set<number>()
         for (const symbol of file.symbols) {
           if (symbol.line < chunk.start || symbol.line > chunk.end) continue
           const name = symbol.name.toLowerCase()
           if (identifiers.has(name)) score += 15
           else if (termSet.has(name)) score += 2 * this.idf(this.termIds.get(name)!)
+          const words = file.worded.get(symbol)
+          if (words) for (let q = 0; q < ids.length; q++) if (words.has(ids[q]!)) worded.add(q)
           // a question about a table is one about its triggers too
           if (symbol.kind !== 'trigger' || symbol.of === undefined) continue
           const table = symbol.of.toLowerCase()
           if (identifiers.has(table)) score += 8
           else if (termSet.has(stem(table))) score += this.idf(this.termIds.get(stem(table))!)
         }
+        // a page can ask for the same role at every button: each word counts once
+        for (const q of worded) score += idfs[q]!
         if (score <= 0) continue
         // Path matches ("the mention parser" → src/mentions/…)
         for (let q = 0; q < ids.length; q++) {
@@ -875,7 +901,8 @@ export class CodebaseIndex {
         score: Math.round(candidate.score * 100) / 100,
         symbols: candidate.file.symbols
           .filter(s => s.line >= candidate.chunk.start && s.line <= candidate.chunk.end && s.kind !== 'heading')
-          .map(s => (s.kind === 'trigger' && s.of ? `${s.name} on ${s.of}` : s.name)),
+          .map(symbolLabel)
+          .filter((label, i, all) => all.indexOf(label) === i),
         text,
         ...(related.length > 0 ? { related } : {}),
       })
@@ -1039,11 +1066,13 @@ export class CodebaseIndex {
     if (data?.version !== INDEX_FORMAT_VERSION || data.root !== this.root || !Array.isArray(data.files) || !Array.isArray(data.terms)) return
     const idMap = data.terms.map(term => this.termId(term))
     for (const file of data.files) {
+      const symbols = file.y.map(([name, kind, line, more]): CodeSymbol => ({ name, kind, line, ...more }))
       this.addFile({
         rel: file.p,
         size: file.s,
         mtimeMs: file.m,
-        symbols: file.y.map(([name, kind, line, more]) => ({ name, kind, line, ...more })),
+        symbols,
+        worded: this.wordedOf(symbols),
         chunks: file.c.map(([start, end, length, ids, tfs]) => {
           const pairs = ids.map((id, i) => [idMap[id]!, tfs[i]!] as const).sort((a, b) => a[0] - b[0])
           return {

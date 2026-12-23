@@ -191,6 +191,9 @@
   "knowledge_picture_descriptions": {
     "optional": true
   },
+  "knowledge_source_nodes": {
+    "optional": true
+  },
   "knowledge_sources": {
     "optional": true
   },
@@ -300,6 +303,18 @@
     "counts": false
   },
   "repositories": {
+    "optional": true
+  },
+  "parity_events": {
+    "optional": true
+  },
+  "parity_items": {
+    "optional": true
+  },
+  "parity_plans": {
+    "optional": true
+  },
+  "parity_targets": {
     "optional": true
   },
   "repository_creations": {

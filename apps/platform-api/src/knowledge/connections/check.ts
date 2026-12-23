@@ -116,12 +116,12 @@ function spacesOf(res: SafeResponse): Array<Record<string, unknown>> {
 
 /**
  * One small call for each scope of the token; a right that is added without one does not compile. The gateway looks at the
- * scope before anything else, so it does not matter whether the page is there.
+ * scope before anything else, so it does not matter whether the folder is there.
  */
 const CLOUD_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud)[number], string>> = {
   'read:space:confluence': '/api/v2/spaces?limit=1',
   'read:page:confluence': '/api/v2/pages?limit=1',
-  'read:hierarchical-content:confluence': '/api/v2/pages/1/direct-children?limit=1',
+  'read:folder:confluence': '/api/v2/folders/1',
   'read:label:confluence': '/api/v2/labels?limit=1',
   'read:attachment:confluence': '/api/v2/attachments?limit=1',
 }
@@ -162,6 +162,8 @@ async function checkConfluence(session: ConnectionSession): Promise<Found> {
     const who = me.status === 200 ? objectOf(me) : null
     if (!who || typeof who.type !== 'string') throw new ConnectionProblem(me.status === 403 ? 'credential_refused' : 'not_confluence', me.status === 403 ? 'Confluence refused the token.' : 'What answers at this address is not Confluence.')
     if (who.type === 'anonymous') throw new ConnectionProblem('credential_refused', 'Confluence refused the token.')
+    // the list our copies are made from came with version 7.18; before that, `scan` was read as the id of a page
+    if ([400, 404].includes((await session.request('/rest/api/content/scan?type=page&limit=1')).status)) throw new ConnectionProblem('version_too_old', 'This Confluence is older than version 7.18.')
   }
   // people write a key in small letters; the document system may not read `shop` as `SHOP`, so both are asked for
   const found = new Map<string, { id: string; name: string | null; key: string }>()

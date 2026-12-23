@@ -25,9 +25,10 @@ const SHA = '0123456789abcdef0123456789abcdef01234567'
 const DIGEST = `@sha256:${'c'.repeat(64)}`
 
 describe('infra/images.json', () => {
-  test('lists the API, runner and backup images, each with a Dockerfile, a variable and a budget', () => {
+  test('lists the API, extract, runner and backup images, each with a Dockerfile, a variable and a budget', () => {
     expect(images.map((i) => [i.name, i.dockerfile, i.imageEnv, i.defaultImage])).toEqual([
       ['platform-api', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_API', 'nexgile/platform-api:dev'],
+      ['knowledge-extract', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_EXTRACT', 'nexgile/knowledge-extract:dev'],
       ['cloud-runner', 'infra/Dockerfile.runner', 'NEXGILE_IMAGE_RUNNER', 'nexgile/cloud-runner:dev'],
       ['backup', 'infra/Dockerfile.backup', 'NEXGILE_IMAGE_BACKUP', 'nexgile/backup:dev'],
     ])
@@ -49,6 +50,7 @@ describe('infra/images.json', () => {
       expect(write([{ ...ok, maxBytes: undefined }])).toThrow('exactly one of')
       expect(write([{ ...ok, maxBytes: -5 }])).toThrow('positive whole number')
       expect(write([{ ...ok, name: 'Platform API' }])).toThrow('lower case')
+      for (const buildArgs of [{ office: 'x' }, { OFFICE: 1 }, { OFFICE: '' }]) expect(write([{ ...ok, buildArgs }])).toThrow('"buildArgs" must be')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -75,6 +77,12 @@ describe('the Dockerfile of each image', () => {
     expect(sourceCopyProblems(api.replace('COPY packages/curry/src packages/curry/src\n', ''), 'apps/platform-api')).toEqual(['apps/platform-api loads packages/curry, but the final stage does not copy packages/curry/src'])
     // A COPY in an earlier stage does not reach the final image.
     expect(sourceCopyProblems(`FROM x AS a\nCOPY packages/db/src packages/db/src\nFROM y\n`, 'packages/db')).toContain('packages/db loads packages/db, but the final stage does not copy packages/db/src')
+  })
+
+  test('DRD-11: the build arguments of an image are arguments of its Dockerfile; only the extract image has LibreOffice', () => {
+    for (const image of images) for (const name of Object.keys(image.buildArgs ?? {})) expect(readFileSync(join(ROOT, image.dockerfile), 'utf8')).toMatch(new RegExp(`^ARG ${name}=`, 'm'))
+    expect(images.filter((i) => i.buildArgs?.OFFICE).map((i) => i.name)).toEqual(['knowledge-extract'])
+    expect(readFileSync(join(ROOT, 'infra/Dockerfile.api'), 'utf8')).toContain('ARG OFFICE=none\n')
   })
 
   test('both images use the same Bun base image digest (one Dependabot update moves both)', () => {

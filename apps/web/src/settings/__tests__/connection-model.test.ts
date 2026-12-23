@@ -29,11 +29,13 @@ const APP = '7c1d5f0e-0000-4000-a000-000000000001'
 const CERTIFICATE = '-----BEGIN CERTIFICATE-----\nmade up\n-----END CERTIFICATE-----'
 const KEY = '-----BEGIN PRIVATE KEY-----\nmade up\n-----END PRIVATE KEY-----'
 
-const forms: Record<'secret' | 'certificate' | 'cloud' | 'own', ConnectionForm> = {
+const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira', ConnectionForm> = {
   secret: { ...emptyForm('sharepoint'), name: ' Handbook ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP}\n`, secret: ' made-up-secret ', places: 'https://fabrikam.sharepoint.com/sites/handbook\n\n  https://fabrikam.sharepoint.com/sites/people  \nhttps://fabrikam.sharepoint.com/sites/handbook', ends: '2027-06-30' },
   certificate: { ...emptyForm('sharepoint'), name: 'Handbook', tenant: '3f0c0b2e-0000-4000-a000-000000000001', clientId: APP, proof: 'certificate', certificate: `${CERTIFICATE}\n`, privateKey: KEY, places: 'https://fabrikam.sharepoint.com', ends: '2020-01-01' },
   cloud: { ...emptyForm('confluence_cloud'), name: 'Wiki', address: ' https://fabrikam.atlassian.net ', token: 'made-up-token', places: 'SHOP' },
   own: { ...emptyForm('confluence_datacenter'), name: 'Wiki', address: 'https://wiki.fabrikam.test/confluence', token: 'made-up-token', places: 'SHOP\r\nTEAM' },
+  jira: { ...emptyForm('jira_cloud'), name: 'Tickets', address: 'https://fabrikam.atlassian.net', token: 'made-up-token' },
+  ownJira: { ...emptyForm('jira_datacenter'), name: 'Tickets', address: 'https://jira.fabrikam.test/jira', token: 'made-up-token', places: 'SHOP\nhr' },
 }
 const wrong = (form: ConnectionForm, over: Partial<ConnectionForm>, taken: string[] = []) => connectProblems({ ...form, ...over }, taken, NOW)
 /** `[field, sentence]` of each problem, in English. */
@@ -57,6 +59,9 @@ describe('what is sent', () => {
     expect(createBody(forms.certificate, false)).toMatchObject({ credential: { certificate: CERTIFICATE, privateKey: KEY }, credentialExpiresAt: null })
     expect(createBody(forms.cloud, false)).toEqual({ kind: 'confluence_cloud', name: 'Wiki', address: 'https://fabrikam.atlassian.net', credential: { token: 'made-up-token' }, credentialExpiresAt: null, places: ['SHOP'] })
     expect(createBody(forms.own, false).places).toEqual(['SHOP', 'TEAM'])
+    // a Jira may be left without places: then every project its account sees can be chosen
+    expect(createBody(forms.jira, false)).toEqual({ kind: 'jira_cloud', name: 'Tickets', address: 'https://fabrikam.atlassian.net', credential: { token: 'made-up-token' }, credentialExpiresAt: null, places: [] })
+    expect(createBody(forms.ownJira, false)).toMatchObject({ kind: 'jira_datacenter', places: ['SHOP', 'hr'] })
   })
 
   test('the yes to a credential that could do more is sent only when it was given', () => {
@@ -81,6 +86,7 @@ describe('what is wrong before anything is sent', () => {
     expect(fields('sharepoint')).toEqual(['clientId', 'name', 'places', 'secret', 'tenant'])
     expect(fields('sharepoint', { proof: 'certificate' })).toEqual(['certificate', 'clientId', 'name', 'places', 'privateKey', 'tenant'])
     for (const kind of ['confluence_cloud', 'confluence_datacenter'] as const) expect(fields(kind)).toEqual(['address', 'name', 'places', 'token'])
+    for (const kind of ['jira_cloud', 'jira_datacenter'] as const) expect(fields(kind)).toEqual(['address', 'name', 'token'])
     // each has a sentence, not a key
     for (const kind of KNOWLEDGE_CONNECTION_KINDS) for (const [field, sentence] of words(wrong(emptyForm(kind), {}))) expect([field, /^[A-Z].*\.$/.test(sentence!)]).toEqual([field, true])
   })
@@ -142,6 +148,7 @@ describe('what the server refuses', () => {
       [forms.secret, 'tenant', 'tenant_unknown', 'tenant'],
       [forms.secret, 'clientId', 'app_unknown', 'clientId'],
       [forms.own, 'address', 'address_private', 'address'],
+      [forms.ownJira, 'address', 'not_jira', 'address'],
       [forms.secret, 'credentialExpiresAt', 'credential_expired', 'ends'],
       [forms.secret, 'body.places', 'places_closed', 'places'],
     ]
@@ -163,6 +170,8 @@ describe('what the server refuses', () => {
     expect(words(place.found.fieldProblems!)).toEqual([['places', 'https://fabrikam.sharepoint.com/sites/people is not the address of a SharePoint site.']])
     const space = await refused(invalid('places.0', 'place_invalid'), forms.cloud)
     expect(words(space.found.fieldProblems!)).toEqual([['places', 'SHOP is not the key or the address of a space.']])
+    const project = await refused(invalid('places.1', 'place_invalid'), forms.ownJira)
+    expect(words(project.found.fieldProblems!)).toEqual([['places', 'hr is not the key or the address of a project.']])
     const missing = await refused(invalid('credential', 'rights_missing', { rights: ['read:label:confluence', 'read:attachment:confluence'] }), forms.cloud)
     expect(words(missing.found.fieldProblems!)).toEqual([['token', 'A right is missing: read:label:confluence, read:attachment:confluence. Ask your IT for a token that has it.']])
     expect(words((await refused(invalid('credential', 'rights_missing'), forms.own)).found.fieldProblems!)).toEqual([['token', 'A right is missing. Compare it with the guide.']])

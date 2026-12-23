@@ -50,12 +50,24 @@ export class ConnectionProblem extends Error {
   constructor(
     readonly code: KnowledgeConnectionProblem,
     message: string,
-    /** The blocked range (`address_private`), the place (`place_invalid`), how long to wait (`too_many_requests`, `unreachable`). */
+    /** The blocked range (`address_private`), the place (`place_invalid`). */
     readonly detail?: string,
     /** The rights that are missing (`rights_missing`), by name. */
     readonly rights: readonly string[] = [],
   ) {
     super(message)
+  }
+}
+
+/** The document system asks for time (429, or 503): a sync sends nothing before it is over. */
+export class BusyProblem extends ConnectionProblem {
+  constructor(
+    code: 'too_many_requests' | 'unreachable',
+    message: string,
+    /** Its `Retry-After` as it came, seconds or a date; null when it has none. */
+    readonly retryAfter: string | null,
+  ) {
+    super(code, message)
   }
 }
 

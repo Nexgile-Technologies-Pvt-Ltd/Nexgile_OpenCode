@@ -1,0 +1,7 @@
+#macro( days $n )$n day#if( $n != 1 )s#end#end
+<p>Hello $manager.firstName,</p>
+<p>these orders wait for you:</p>
+#foreach( $order in $orders )
+<p>$order.id, asked for by $order.requestedBy, #days($order.age)
+#if( $order.age > 14 )(it is cancelled tomorrow)#end</p>
+#end

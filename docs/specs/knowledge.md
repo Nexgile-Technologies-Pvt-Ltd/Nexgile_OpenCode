@@ -145,12 +145,12 @@ goes on by itself after that.
 
 ### Connections to SharePoint and Confluence
 
-An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Nobody at Nexgile
-gets access by itself: your own IT makes an app or an account that only reads, chooses its sites or spaces, and can take
-it back at any time.
+An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira is connected
+on the same page, for its tickets: [Tickets from Jira](jira.md). Nobody at Nexgile gets access by itself: your own IT makes
+an app or an account that only reads, chooses its sites or spaces, and can take it back at any time.
 
-1. **Connect a document system** says in one sentence what each right is for. **Open the guide** or **Copy its address**
-   and send it to your IT: [SharePoint](connect-sharepoint.md), [Confluence](connect-confluence.md). It opens without an
+1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and
+   send it to your IT: [SharePoint](connect-sharepoint.md), [Confluence](connect-confluence.md). It opens without an
    account.
 2. Enter what they send you, and the sites or spaces. Nexgile signs in at once. What is refused is said at its field, and
    nothing is stored then.
@@ -522,16 +522,34 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
 A PDF can hold pages that are pictures of text, from a scanner or a camera. Nexgile reads these pages itself, on its own
 servers; no page leaves them.
 
-- The file is **Ready** at once, with a note that text is missing. The scanned pages are read in the background, 2 to 4 seconds
-  each, and what was read is found every few seconds after that. No new version is made.
+- The file is **Ready** at once, with a note that text is still being read. The scanned pages are read in the background, 2 to 4
+  seconds each, and what was read is found every few seconds after that. No new version is made.
 - Each page has a heading that a search result and the agent name: **Page 4 (read from a scan)**, or **Page 4 (read from a
   scan, hard to read)** when the words are likely wrong. Pages with text of their own stay in their place between them.
 - Text in an image (PNG, JPEG, GIF, WebP) is read in the same way and found beside its name and description.
 - English and German are read; your operator can add languages. Handwriting is not read, and the cells of a scanned table become
   lines of text.
-- At most 300 scanned pages of a file are read; the file says which ones are missing.
+- At most 300 scanned pages of a file are read; the file says which ones are missing, and you can type their text.
 - What is read is checked like any text: a secret on a page refuses the file and names the page, and personal data on it is
   treated by your organisation's rules ([personal-data.md](personal-data.md)).
+
+### Check and correct what was read
+
+**Preview** shows the text of a scanned page beside the page (below it on a narrow screen), and the text of an image beside
+the image. Everyone who can see the file sees it.
+
+- **Scanned pages** lists them with what is known of each: hard to read, corrected, still being read, or without text. A
+  button leads to the next page that was hard to read.
+- People who can change the file press **Correct the text**, or **Type the text** for a page without any, and save. Search
+  and the agent use the corrected text a few seconds later and no longer find the wrong one; the heading becomes **Page 4 (read
+  from a scan, corrected by a person)**. The preview says who corrected the page and when.
+- **Use the text that was read** takes a correction back.
+- When somebody else corrected the page while you were writing, you see their text beside yours and choose: **Replace it with
+  my text** or **Keep their text**.
+- A correction belongs to this version of the file. It stays when the file is read again after an improvement of Nexgile. A new
+  version is read anew, and a note names the pages that were corrected in the version before.
+- A correction is checked like any text. One that looks like it holds a password or a key, or personal data your
+  organisation refuses, is not saved. A page can have at most 100,000 characters.
 
 ## What a file says about itself
 
@@ -542,11 +560,14 @@ to a chat with the agent, show the same words.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Wait some minutes: scanned pages are read in the background ([Scanned pages](#scanned-pages)). If the note stays, upload a version with real text, for example one that a scanner has made searchable. |
+| No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | If text is still being read, wait some minutes ([Scanned pages](#scanned-pages)). Otherwise upload a version with real text, for example one that a scanner has made searchable. |
+| Text in pictures of this file is still being read (12). | That many scanned pages, or this image, wait for their turn. | Nothing. The note goes away by itself. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
-| Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Compare a number that matters with the page itself. |
-| Some scanned pages were hard to read (1). | The computer was unsure of the words on them, for example because they are blurred. The agent is told so. | Scan these pages again, straight and at 300 dots an inch, and upload the file again. |
-| Some scanned pages have no text yet (2). | They are still being read, they could not be read, or the file has more than 300 scanned pages. | If the note stays, split the file, or upload the pages that matter as a file of their own. |
+| Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Open the preview, compare what matters with the page and [correct it](#check-and-correct-what-was-read). |
+| Some scanned pages were hard to read (1). | The computer was unsure of the words on them, for example because they are blurred. The agent is told so. | Open the preview and correct them, or scan these pages again, straight and at 300 dots an inch, and upload the file again. |
+| Some scanned pages have no text (2). | They could not be read, or the file has more than 300 scanned pages. | Open the preview and type what matters, or split the file and upload the pages that matter as a file of their own. |
+| A person corrected text that was read from pictures (1). | The note names the pages. Search and the agent use the corrected text. | Nothing. |
+| Pages corrected in the version before were read anew in this one (1). | Corrections belong to one version of a file. | Open the preview, compare these pages and correct them again where it matters. |
 | This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |

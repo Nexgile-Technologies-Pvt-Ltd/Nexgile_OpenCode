@@ -907,10 +907,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 ### specs.knowledge_scans
 
 - **When**: reading scanned pages and images (DRD-5) misbehaves: it takes the extract service's processor from uploads, or
-  adds wrong text to files.
+  adds wrong text to files. Also when correcting a page does.
 - **What people see**: a scan is **Ready** with the note that it has no text or very little, as before DRD-5, and an image is
   found by its name and description only. **Keeps working**: everything else about knowledge files; text that was
-  read already stays in its file. A run ends with the page it is at.
+  read already stays in its file, with its corrections, and the preview shows it. A run ends with the page it is at. Saving a
+  correction answers that this is turned off.
 - **Command and back on**: `kill specs.knowledge_scans` (or `set specs.knowledge_scans --deny-org <slug>` for one
   organisation), then `set specs.knowledge_scans --enabled true`. The job `knowledge.recognise_due` queues the files whose
   pages wait within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md#scanned-pages).
@@ -1122,6 +1123,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.past_versions`, then `set specs.past_versions --enabled true`. What waited to be
   checked is there again. Guide: [../specs/past-versions.md](../specs/past-versions.md).
 
+### specs.parity
+
+- **When**: parity plans (RPL-1) misbehave: comparing the two sides loads the database, items or decisions are wrong after a
+  document was edited, or somebody sees words of a project they may not read (then also tell the security contact).
+- **What stops**: nobody starts, changes or deletes a plan, pairs features or rules, decides, agrees to a drop or names a
+  proof (403 `feature_disabled`), and the page offers none of it.
+- **What stays**: plans can be read and exported, and the agent's `list_parity` goes on reading. Reading still brings a plan's
+  items up to date with the documents. Nothing that was decided is lost.
+- **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
+  loaded again. Guide: [../specs/parity.md](../specs/parity.md).
+
 ### specs.repository_templates
 
 - **When**: new repositories from templates (SCP-9) misbehave: the page a person is sent to is wrong, the checks of a name
@@ -1146,6 +1158,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   deleted.
 - **Command and back on**: `kill specs.terms`, then `set specs.terms --enabled true`. An open document reads the list
   again within 30 seconds of the next change. Runbook: [../specs/terms.md](../specs/terms.md).
+
+### specs.trackers
+
+- **When**: reading tickets from customers' Jira (JSY-1) misbehaves: it loads a customer's Jira or our database, copies
+  tickets it should not, or fills the queue with jobs.
+- **What stops**: nobody chooses, changes, pauses or reads a Jira project (403 `feature_disabled`), no reading starts on its
+  schedule, and an open one asks again every 10 minutes whether it may go on. **Project settings > Jira tickets** is gone.
+- **What stays**: the copied tickets, the last readings and the connection. A Jira project can still be removed over the API,
+  and a connection to Jira can still be paused and removed on the Connections page. `specs.knowledge_connections` stops the
+  calls to Jira too, and those to SharePoint and Confluence.
+- **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
+  within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
 
 ### specs.quality_targets
 

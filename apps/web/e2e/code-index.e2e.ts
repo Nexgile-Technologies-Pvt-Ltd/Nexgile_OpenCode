@@ -20,6 +20,9 @@
  * CIX-2: an older .NET shop (`dotnet-demo`): `#codebase` with one question attaches the rule from the page, from its code
  * file and from Web.config, and no password of a connection string reaches the model.
  *
+ * CIX-3: an order desk with JSP pages (`jsp-demo`): the coverage counts its pages once the runner said which `.vm` file is
+ * no template, and `#codebase` with "who may approve" attaches the page that alone says it.
+ *
  * Making a workspace needs runner containers (`NEXGILE_DEV_RUNNERS=provider`, docs/cloud/local-stack.md): the tests
  * skip without them.
  */
@@ -310,6 +313,51 @@ test.describe('the code index of a workspace', () => {
     expect(sent()).toContain('Data Source=sql.shop.test;Initial Catalog=Shop;User ID=shop_web;')
     expect(sent()).toContain('Password=[REDACTED]')
     expect(model.requests.map(r => JSON.stringify(r.body)).join('\n')).not.toContain('example-only')
+  })
+
+  test('CIX-3: an order desk with JSP pages: the rule that only a page holds is found by a question; a .vm file that is no template is counted as unknown, in the coverage too', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const desk = (await fakeGithub.installApp(org, { repositories: ['jsp-demo'] })).repositories[0]!
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Order desk', key: 'DSK', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: desk.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    // before a runner has read the repository, the ending alone counts
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(14)
+    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'desk', repositoryIds: [desk.id] } })).workspace)
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    const { fileCount, leftOut } = await indexed()
+    expect([fileCount, leftOut]).toEqual([13, { files: 1, groups: [{ reason: 'unknown_type', label: '.vm', files: 1 }] }])
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(13)
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, desk.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 13 files, at /)
+    await expect(line(page, desk.fullName).locator('[data-left-out-row]')).toHaveText(['1 .vm (unknown type)'])
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-jsp.png')
+
+    const model = await scriptedModel(() => undefined, { reply: 'CIX3 answered.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    await composer.click()
+    await page.keyboard.type('#codeb')
+    await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+    await expect(composer).toHaveText(/#codebase\s*$/)
+    await page.keyboard.type('may any person approve an order, or only a manager?')
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    const sent = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools)).map(r => lastUserText(r.body)).find(text => text.includes('<context provider="codebase"')) ?? ''
+    await expect.poll(sent, { timeout: 120_000, intervals: [1_000] }).toContain('Only managers can approve an order.')
+    expect(sent()).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \(if hasRole\('MANAGER'\), form \/orders\/\{order\.id\}\/approve/)
+    expect(sent()).toContain('```html\n')
+    expect(sent()).not.toContain('push constant')
   })
 
   test('an editor of the workspace reads the code index and is not offered Rebuild index', async ({ page, org, addMember, signInAs }) => {

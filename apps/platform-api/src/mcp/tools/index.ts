@@ -37,6 +37,7 @@
  * `propose_terms` (chat-only); neither is listed while `specs.terms` is off.
  * SCP-5 added the read tool `list_quality_questions` (which numbers a system needs), for every client, and the turn's
  * `suggest_quality_targets` (chat-only); neither is listed while `specs.quality_targets` is off.
+ * RPL-1 added the read tool `list_parity` (what an old system did, and whether the new one does it), for every client.
  * SCP-9 added the read tool `list_repository_templates` (what a person can start a new repository from), for every
  * client, not listed while `specs.repository_templates` is off.
  */
@@ -68,6 +69,7 @@ import { listBacklinksTool } from './list-backlinks.ts'
 import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
+import { listParityTool } from './list-parity.ts'
 import { listRepositoryTemplatesTool, REPOSITORY_TEMPLATES_OFF, repositoryTemplatesOn } from './list-repository-templates.ts'
 import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
 import { listQualityQuestionsTool } from './list-quality-questions.ts'
@@ -130,6 +132,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listSkillsTool,
   listTermsTool,
   listQualityQuestionsTool,
+  listParityTool,
   listRepositoryTemplatesTool,
   readSkillTool,
   readSharedChatsTool,

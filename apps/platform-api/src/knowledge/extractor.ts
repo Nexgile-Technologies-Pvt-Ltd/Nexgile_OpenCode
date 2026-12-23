@@ -75,7 +75,7 @@ export interface ExtractResult {
   personalData?: PersonalDataFinding[]
   /** The pictures whose content is not in the text (DRD-8); absent when there are none. */
   pictures?: FilePicture[]
-  /** The pages of a PDF with scanned pages (DRD-5); absent for every other file. */
+  /** The pages of a PDF, and which of them are scans (DRD-5); absent for every other file. */
   filePages?: FilePages
 }
 

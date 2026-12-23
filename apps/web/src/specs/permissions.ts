@@ -63,6 +63,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.view')) tabs.push('standards')
   // IMP-5: every member reads the label, the date and the limit of urgent fixes; project.manage changes them
   if (projectAllows(project, 'project.view')) tabs.push('urgent-fixes')
+  // JSY-1.1: every member reads what is copied from Jira; the organisation's Owners and Admins change it (the answer says so)
+  if (projectAllows(project, 'project.view')) tabs.push('tickets')
   return tabs
 }
 

@@ -2779,6 +2779,30 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
 
+### Parity plans
+
+`src/specs/parity/` (RPL-1, #1036; migration `0197_parity_plans.sql`; guide
+[docs/specs/parity.md](../../docs/specs/parity.md)): does the new system do everything the old one did? A plan compares a
+folder of features of an old project with one of its own project. `reconcile.ts` (pure) brings the items up to date with both
+sides and works out each state from its decision; `sync.ts` runs it, under the plan's row lock, before every answer when a
+feature document of a side changed; `service.ts` has the changes, `reads.ts` the answers, and `csv.ts` the export.
+
+| Route | Who | |
+| --- | --- | --- |
+| `GET …/spec-projects/:projectId/parity`, `GET …/parity/:planId` | `specs.document.read` | The plans with their numbers |
+| `POST …/parity`, `PATCH …/parity/:planId` | `specs.document.edit`, and `document.read` on the old project | Start one; other name or folders |
+| `DELETE …/parity/:planId` | `specs.project.manage` | With its decisions and history |
+| `GET …/parity/:planId/items`, `…/items/:itemId` | `specs.document.read` | A page of features or rules; one with its history |
+| `PUT …/items/:itemId/pairs`, `PUT …/items/:itemId/proof`, `POST …/parity/:planId/decisions` | `specs.document.edit`, and `document.read` on the old project | Pair, name a proof, decide on up to 100 items |
+| `POST …/parity/:planId/second` | The project's owners and admins, or the person named; never who asked | Agree to a drop or refuse it |
+| `GET …/parity/:planId/export.csv` | `specs.document.read` | 10 a minute a person |
+
+Someone who may not read the old project gets names and states, and `text: null` for the words of its rules
+(`reads.ts`), on every route, in the export and in the tool `list_parity`. A change names the `version` of the item it is
+about, which rises with every change of the words, so nobody decides on words they have not seen (409
+`parity_item_changed`). At most 20 plans a project (422 `limit_reached`, `parity_plans_per_project`) and 20,000 items a plan.
+Kill switch `specs.parity`.
+
 ### New repositories from a template
 
 `src/specs/repository-templates.ts` (SCP-9, #1060; migration `0194_repository_templates.sql`; guide
@@ -3225,6 +3249,14 @@ anyone else gets 404, signed out 401.
   (`refused.page`); personal data is judged once, after the last page. `knowledge.recognise_due` (every 10 minutes) queues files
   whose pages wait without a job. The kill switch is `specs.knowledge_scans`; at most `KNOWLEDGE_OCR_MAX_PAGES` pages of a file
   are read.
+  **Corrections** (DRD-5.3, `page-routes.ts`, `page-corrections.ts`, migration `0198_knowledge_page_corrections.sql`), session
+  only: `GET /knowledge/:fileId/pages` (`specs.knowledge.pages.list`: the scanned pages of the current version, without text),
+  `GET .../pages/:page` (`specs.knowledge.pages.get`: the text in use and the text that was read) and `PUT .../pages/:page`
+  (`specs.knowledge.pages.correct` `{ version, revision, text }`, `text: null` takes the correction back; the right to change the
+  file, 60 a minute). 409 `conflict` with `details.reason` `page_corrected` (somebody else was first: `revision` differs) or
+  `file_changed` (not the current version, or not `ready`); 422 `secret_in_page` and `personal_data_refused`; kinds an
+  organisation masks are hidden before the text is stored. The job `knowledge.page_texts` puts the file's text together again
+  (`page-text.ts`, shared with `knowledge.recognise`). `page-store.ts` keeps corrections when the version is converted again.
 - **Word files** (`convert/docx.ts`, DRD-2) are read by mammoth (at least 1.12.3, a file's own style map is not used) and
   `convert/html-markdown.ts`, after `docx.ts` wrote what mammoth leaves out into the document's XML: struck-through text
   as `~~text~~ (removed)`, counted in the note `struck_text`; open tracked changes with both texts
@@ -3431,11 +3463,12 @@ anyone else gets 404, signed out 401.
     `sourceUrl` and `sourceState`; the prompts of jobs and chats say the same in one line inside the file's data tag
     (`knowledgeOriginLine` in `packages/spec-model/src/agent-jobs.ts`). An address the secret redaction changes is left
     out of all of them. The guide's two scripts are run as printed by `__tests__/knowledge-sources-guide.integration.ts`.
-- **Connections to document systems** (SRC-2, `connections/`, migrations `0181_knowledge_connections.sql` and
+- **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
-  a registration of the customer's own, the organisation reads chosen sites of SharePoint Online or spaces of Confluence.
+  a registration of the customer's own, the organisation reads chosen sites of SharePoint Online or spaces of Confluence,
+  and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `confluence_cloud`,
-    `confluence_datacenter`), a name (one in any case), `config` (tenant or address, app id, chosen places) and the
+    `confluence_datacenter`, `jira_cloud`, `jira_datacenter`), a name (one in any case), `config` (tenant or address, app id, chosen places) and the
     credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
     only `credentialOf` reads the column. `state` is `ok`, `failing` (`last_error_code` says why) or `paused`; `expired`
     follows from the end date. A connection's tenant and address never change.
@@ -3444,7 +3477,10 @@ anyone else gets 404, signed out 401.
     the customer, and goes through `safeFetch` with the hosts of the kind (`mayCall` in `kinds.ts`); private addresses
     are refused. What fails is a `ConnectionProblem` with a word of `KNOWLEDGE_CONNECTION_PROBLEMS` and our own sentence.
   - *A connector* gets a session with `openConnection(deps, orgId, connectionId, signal)` and tells what a run came to
-    with `noteConnection` (both in `service.ts`). `knowledge_sources.connection_id` says which connection a source uses.
+    with `noteConnection` (both in `service.ts`). `knowledge_sources.connection_id` says which connection a source uses,
+    and `knowledge_sources.settings` what of it (each connector checks its own form). `openSourceConnection` in
+    `connectors/connection-reader.ts` does both for a connector, and turns a `ConnectionProblem` into the
+    `ConnectorError` the sync knows. A request with `stream: true` gives a file's bytes as they come.
   - *Rules* (`service.ts`): a connection and a new credential are tried before they are stored (`check.ts`: sign in, then
     one item of each place); a refusal answers 400 `validation_failed` with `details[0].path`, `message` and `reason`. A
     new credential must read what the old one read.
@@ -3456,8 +3492,8 @@ anyone else gets 404, signed out 401.
     `details: { reason: 'excess_rights', rights, places }`. The answer keeps saying it: `missingRights`, `excessRights` and
     `places[].writable`. A Confluence token without a scope is refused with `details[0].rights`: its scopes never change.
   - *The page and the guides*: **Settings, Connections** in `apps/web` (`settings/pages/ConnectionsPage.tsx`, its rules in
-    `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`
-    or `connect-confluence.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
+    `connection-model.ts`). The form links the guide for the customer's administrator, `docs/specs/connect-sharepoint.md`,
+    `connect-confluence.md` or `connect-jira.md`, which the app shows without an account at `/guides/<name>` (`src/guides`, read by
     `build/guides.ts`). **A call that needs another right adds it to the list, to the guide's table and to `RIGHT_KEYS`**;
     `apps/web/src/guides/__tests__/guides.test.ts` fails until all three have it.
   - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).
@@ -3476,11 +3512,14 @@ anyone else gets 404, signed out 401.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql` and `0193_knowledge_sync_waits_index.sql`). The
   engine that keeps the files of a source of a connector's kind up to date.
-  - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:
-    `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more follow), and
+  - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `connectors/registry.ts` under
+    its `kind`: `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more
+    follow; a last page without a marker makes the next run a full one), and
     `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
     `unsupported_type` and `empty_file` for one original; `unauthorized`, `unavailable`, `throttled` (429 or 503, with the
-    answer's `Retry-After` as it came) and `marker_expired` (410) for the source. Its signal ends when the job does. `__tests__/memory-connector.ts` is the smallest one.
+    answer's `Retry-After` as it came) and `marker_expired` (410) for the source. Its signal ends when the job does.
+    An original may say which other one it is attached to (`attachedTo`); the end of the run links their files
+    (`knowledge_files.attached_to`). `__tests__/memory-connector.ts` is the smallest one.
   - *A run* (`knowledge_sync_runs`) is `full` (no marker yet, or asked for) or `changes`. `knowledge.sync_list` lists one
     page a job and stores its originals (`knowledge_sync_items`), the next marker and the next job in one transaction.
     `knowledge.sync_copy` then copies for 10 s a job, 4 originals of a source at a time and 20 in an instance; each file's
@@ -3539,6 +3578,23 @@ anyone else gets 404, signed out 401.
     worker is killed three times. 22 December 2026, 4 vCPU with everything on one machine: 200,000 small files in 20.5
     minutes (2 of them a wait the source asked for), the last tenth as quick as the others, 10 files read twice and none
     stored twice; the worker at most 252 MiB, the database 22 to 576 MiB. After a 410: 2 minutes, no file read.
+- **Confluence as a source** (SRC-4, `connectors/confluence.ts`, migration `0199_knowledge_source_nodes.sql`). One connector
+  for `confluence_cloud` (API versions 2 and 1 at Atlassian's gateway) and `confluence_datacenter` (version 1, 7.18 or
+  later). `settings` is `{ space: { id, key } }` with either a `page` (it and everything below) or a `label`, or neither.
+  - *Each run lists everything*: Confluence does not say what was moved, labelled or deleted. A page's text is still read
+    only when its version is new. The list goes into `knowledge_source_nodes` (`connectors/source-nodes.ts`) under the
+    run's id, one answer a job; then `chooseNodes` builds the tree in memory, and says which pages belong to the source
+    and in which folders. A page with pages below it is a folder that also holds the page itself. The rows go with the
+    source, and when its connection is removed.
+  - *Not listed*: drafts, archived and trashed pages, blog posts, comments, whiteboards and databases. A page below a
+    whiteboard, a database or a folder that cannot be read stands at the top. A space that was closed to the account
+    ends the run as `unauthorized` before anything counts as gone.
+  - *A page* becomes an HTML file with its body in storage format (`convert/confluence-pages.ts`), which the converter
+    reads (DRD-4). An "include" macro, like every link to a page, gets the page's address and not its text. *Attached
+    files* of the types we read are files of their own, named `<page> - <file>` and attached to the page's file; a draw.io
+    drawing is one of them, and the picture draw.io keeps beside it is not.
+  - *Waiting*: a 429 or 503 is `throttled` with the answer's `Retry-After`; the next job goes on at the same step. Tests:
+    `__tests__/knowledge-confluence.integration.ts`, `connectors/source-nodes.test.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and
@@ -3619,6 +3675,50 @@ type, the timeout, the memory cap, the child's environment), `extract-service.te
 co-editing through the live room, rights of each role, the organisation's knowledge project, old notes opened, the
 secret check, the kill switches); the MCP tools in `test/mcp.integration.ts`, the agent snippets in
 `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and the isolation fixtures in `test/isolation-fixtures.ts`.
+
+## Tickets from Jira
+
+JSY-1.1 (#1087): `src/trackers`, migration `0200_trackers.sql`. A project of the organisation's Jira is copied into a spec
+project and kept up to date. Nothing is written to Jira. For people: [docs/specs/jira.md](../../docs/specs/jira.md).
+
+- **One interface, two clients** (`client.ts`, `jira/client.ts`): `TrackerClient` answers projects, a project's shape (types,
+  statuses with their category, fields, links), how many tickets there are, a page of tickets after an id, a page of ids, and
+  tickets by id. Jira Cloud is asked with REST v3 (`/search/jql`, page tokens, descriptions as ADF), Jira Data Center with
+  REST v2 (`/search`, the HTML that Jira renders). Both page by `id`, never by an offset, so a ticket that changes meanwhile
+  moves nothing. `jira/adf.ts` and `jira/fields.ts` make Markdown and plain values of what they answer. A tracker of another
+  kind is another client.
+- **The connection** is one of [Connections to document systems](#knowledge-files) (kinds `jira_cloud`, `jira_datacenter`):
+  the same store, encryption, check, address rules and page. Its `places` are the only Jira projects that may be read; none
+  means every project the account sees (`places.ts`).
+- **A run** (`read.ts`, `store.ts`; job `trackers.read`) has three phases: `preparing` (names and the number of tickets),
+  `reading` (pages of 100, halved when an answer is too long), `checking` (compares ids: reads what is missing, marks what is
+  gone). Each page is one transaction with its bookmark (`after_id`, `page_token`), so a killed worker loses at most one page.
+  One open run a project (a unique index), and `holder` names the job that may write for it. No transaction is open while
+  Jira is asked.
+- **What changed**: a run after a good one asks for tickets updated since the last run began, less an hour (Jira's times in
+  JQL have minutes and the account's zone). Full looks: the first run, other own fields, once a day, after **Read now**, and
+  when the number of tickets differs.
+- **Waiting**: `too_many_requests` waits as long as Jira says; `unreachable` 2 seconds doubled up to 5 minutes, 100 times. The
+  other runs of the connection wait too (`connection_waits`). What only a person can mend ends the run and marks the
+  connection. A project that is not there marks no ticket as gone.
+- **A ticket** (`items.ts`) is known by Jira's id, so a new key is a change and no second ticket. Its text goes through the
+  secret check and the organisation's policy on personal data before it is stored: such a text is left out (`left_out`) and
+  the ticket stays. A digest keeps an unchanged ticket from being written.
+- **Routes** (`routes.ts`, `service.ts`): `specs.trackers.{choices,list,add,get,update,read,remove}`. Reading them needs
+  `specs.project.view` on the project; everything else `knowledge.connect` (Owners and Admins of the organisation) with a
+  session. 409 `conflict` names the reason (`already_there`, `paused`, `connection_paused`, `disconnected`, or a word of the
+  connection's problems), 422 `limit_reached` at 20 Jira projects, 429 when **Read now** comes within 5 minutes.
+- **Removing** (`removal.ts`, `of-connection.ts`): `copy=keep` leaves the tickets as they are; `copy=delete` hides them at once
+  and the job `trackers.remove` deletes them 2,000 at a time. Pausing or removing the connection does the same to all its
+  projects.
+- **Kill switch** `specs.trackers` (default on). Audit: `specs.tracker.{added,updated,read_asked,removed}` with ids, kinds and
+  counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
+  address or word of a ticket is in a log line, an audit row or a label.
+- **In the web app**: **Project settings, Jira tickets** (`apps/web/src/specs/trackers`).
+- **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
+  checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
+  `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),
+  `apps/web/e2e/specs/specs-jira-tickets.e2e.ts`.
 
 ## Search
 

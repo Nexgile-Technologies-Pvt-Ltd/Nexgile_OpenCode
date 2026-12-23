@@ -217,6 +217,13 @@ describe('the registry', () => {
       'specs.repositoryCreations.check': 'specs.repository_templates',
       'specs.repositoryCreations.create': 'specs.repository_templates',
       'specs.repositoryCreations.connect': 'specs.repository_templates',
+      'specs.parity.create': 'specs.parity',
+      'specs.parity.update': 'specs.parity',
+      'specs.parity.delete': 'specs.parity',
+      'specs.parity.pair': 'specs.parity',
+      'specs.parity.prove': 'specs.parity',
+      'specs.parity.decide': 'specs.parity',
+      'specs.parity.second': 'specs.parity',
       'specs.orgTerms.create': 'specs.terms',
       'specs.orgTerms.update': 'specs.terms',
       'specs.orgTerms.delete': 'specs.terms',
@@ -241,6 +248,8 @@ describe('the registry', () => {
       'specs.knowledge.pictures.describe': 'specs.knowledge_drawings',
       'specs.knowledge.pictures.confirm': 'specs.knowledge_drawings',
       'specs.knowledge.pictures.forget': 'specs.knowledge_drawings',
+      // DRD-5: correcting the text of a scanned page (reading it is not behind it)
+      'specs.knowledge.pages.correct': 'specs.knowledge_scans',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

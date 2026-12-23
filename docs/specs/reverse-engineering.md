@@ -148,6 +148,11 @@ document or approves anything.
   repository of each file: `#[[file:acme/api//src/orders.ts]]`, the full name, two slashes, then the path. The answer
   to a design proposal names a repository that is not connected, with the connected ones.
 
+  Pages hold rules that no service has (CIX-3, #955, skill version 9): the agent reads the pages and templates of a
+  feature together with its services, and writes a condition of a page ("only managers see **Approve**", "from 5,000 on
+  a second name is asked for") into the feature document's rules. Where the service does not check the same, the design
+  says so and the run asks about it: whoever sends the request without the page is not stopped.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
@@ -242,8 +247,9 @@ times more.
 
 ## How it is tested
 
-- **The skill and its rubric**, with a scripted model in `bun test` on two fixture projects: `brownfield-demo` (the
-  `specs-demo` repository) and `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec")
+- **The skill and its rubric**, with a scripted model in `bun test` on three fixture projects: `brownfield-demo` (the
+  `specs-demo` repository), `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec") and
+  `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page)
   ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).
 - **In the browser** (`apps/web/e2e/specs/specs-reverse-engineering.e2e.ts`), with runner containers and a scripted
   model on the local stack: a project with no repository and one not indexed yet stop at once and save nothing; the

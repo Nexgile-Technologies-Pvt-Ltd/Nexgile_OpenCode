@@ -18,6 +18,7 @@
  */
 import { FILE_TYPES } from './file-types.ts'
 import { fileExtension } from './symbols.ts'
+import { TEMPLATE_LANGUAGES } from './template-symbols.ts'
 
 export { FILE_TYPES, fileTypeOf, graphEndings, type FileGroup, type FileType } from './file-types.ts'
 
@@ -97,6 +98,9 @@ const TOOL_FILENAMES = new Set([
 /** Environment files (`.env`, `.env.local`) and keys: they hold secrets, so nothing reads them. */
 const SECRET_NAME_RE = /^\.env(?:\.|$)|\.(?:pem|key|crt|cer|der|csr|p8|p12|pfx|jks|keystore|kdbx|gpg|asc)$/
 
+/** The endings of templates: `.env.erb` and `server.key.j2` make a file of secrets, and are left out as it is (CIX-3). */
+const TEMPLATE_EXTENSIONS = new Set(FILE_TYPES.filter(t => TEMPLATE_LANGUAGES.includes(t.language)).flatMap(t => t.extensions))
+
 /** What is known not to be text, by extension. */
 const BINARY_EXTENSIONS = new Set([
   // pictures and drawings
@@ -133,7 +137,7 @@ export function classifyName(relPath: string, generated: GeneratedNames = 'minif
   if (generated === 'all' ? GENERATED_NAME_RE.test(base) : generated === 'minified' && MINIFIED_RE.test(base)) return 'generated'
   if (INDEXED_FILENAMES.has(base)) return 'indexed'
   const ext = fileExtension(base)
-  if (INDEXED_EXTENSIONS.has(ext)) return 'indexed'
+  if (INDEXED_EXTENSIONS.has(ext)) return TEMPLATE_EXTENSIONS.has(ext) && SECRET_NAME_RE.test(base.slice(0, -ext.length - 1)) ? 'ignored' : 'indexed'
   if (TOOL_FILENAMES.has(base) || SECRET_NAME_RE.test(base)) return 'ignored'
   return BINARY_EXTENSIONS.has(ext) ? 'binary' : 'unknown_type'
 }
