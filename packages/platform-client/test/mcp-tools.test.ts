@@ -84,7 +84,9 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_wireframe: { document: DOC, quote: { exact: 'at its top' }, label: 'Wireframe: sign-in 🔐', html: '<!doctype html><main><button disabled>Sign in</button></main>', note: 'The three states of Requirement 1' },
   propose_contract: { spec: 'sign-in', name: 'sign-in.yaml', text: 'openapi: 3.1.0\ninfo: { title: Sign in 🔐, version: 1.0.0 }\npaths: {}\n', summary: 'The routes of sign-in' },
   read_demand_section: { list: DOC, section: DOC },
+  list_demands: { list: DOC, requirement: 'none', state: 'open', query: 'orders', cursor: 'x' },
   propose_demands: { list: DOC, section: DOC, demands: [{ place: 1, kind: 'must' }, { quote: 'The system must list orders.', number: '1.1', kind: 'must' }] },
+  propose_demand_links: { list: DOC, links: [{ demand: DOC, document: DOC, place: '1.2', reason: 'It lists the orders.' }] },
   suggest_quality_targets: {
     document: DOC,
     system: 'web_shop',
@@ -120,7 +122,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("sixty-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's two, SCP-9's one and RPL-1's one), snake_case, each read or write, with a title and a description", () => {
+  test("seventy tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one and RPL-1's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -143,6 +145,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_parity',
       'list_repository_templates',
       'read_demand_section',
+      'list_demands',
       'read_shared_chats',
       'search_web',
       'read_web_page',
@@ -174,6 +177,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_test_cases',
       'suggest_quality_targets',
       'propose_demands',
+      'propose_demand_links',
       'propose_terms',
       'ask_questions',
       'report_security_finding',
@@ -191,7 +195,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(68)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(70)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -598,8 +602,8 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_demand_section', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_terms', 'ask_questions'])
-    for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section'].includes(name) ? 'read' : 'write')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_terms', 'ask_questions'])
+    for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
     const doc = SPECS_MCP_TOOLS.propose_document.input
@@ -735,6 +739,15 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(takes(Array.from({ length: SPECS_MCP_LIMITS.proposedDemands + 1 }, () => ({ place: 1, kind: 'must' })))).toBe(false)
     // what a demand is met by is a person's to say
     expect(takes([{ place: 1, kind: 'must', state: 'met' }])).toBe(false)
+  })
+
+  test('SCP-1: propose_demand_links names a document, a place and a reason for each demand, and never a state', () => {
+    const LINK = { demand: DOC, document: DOC, place: 'Payment rules', reason: 'It pays the refund.' }
+    const takes = (links: unknown) => SPECS_MCP_TOOLS.propose_demand_links.input.safeParse({ list: DOC, links }).success
+    expect(takes([LINK])).toBe(true)
+    expect(takes([])).toBe(false)
+    for (const bad of [{ place: '' }, { place: 'two\nlines' }, { reason: '' }, { reason: 'x'.repeat(DEMAND_LIMITS.linkReasonChars + 1) }, { document: 'orders' }, { state: 'met' }]) expect(takes([{ ...LINK, ...bad }])).toBe(false)
+    expect(takes(Array.from({ length: SPECS_MCP_LIMITS.proposedDemandLinks + 1 }, () => LINK))).toBe(false)
   })
 
   test('SCP-5: suggest_quality_targets takes answers or reasons, each for a question; list_quality_questions reads for every client', () => {

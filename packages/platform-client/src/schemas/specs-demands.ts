@@ -15,12 +15,26 @@
  * GET    list/demands                  specs.demands.list            specs.document.read
  * POST   list/demands                  specs.demands.create          specs.document.edit (201)
  * PATCH  list/demands/:demandId        specs.demands.update          specs.document.edit
+ * POST   list/changes                  specs.demands.changeMany      specs.document.edit
  * POST   list/decisions                specs.demands.decide          specs.document.edit
+ * POST   list/demands/:demandId/requirements          specs.demandLinks.create  specs.document.edit (201)
+ * DELETE list/demands/:demandId/requirements/:linkId  specs.demandLinks.delete  specs.document.edit
+ * POST   list/requirements/decisions   specs.demandLinks.decide      specs.document.edit
+ * GET    list/export.csv               specs.demandLists.exportCsv   specs.document.read
+ * GET    list/workbook                 specs.demandLists.workbook    specs.document.read
+ * POST   list/workbook                 specs.demandLists.fillWorkbook  specs.document.read
+ * GET    …/spec-projects/:projectId/demand-requirements   specs.demandRequirements.search  specs.document.read
+ * GET    /api/v1/orgs/:orgId/documents/:documentId/demands  specs.documentDemands.list     specs.document.read
+ *
+ * A demand is linked to the requirements that answer it: a place of a spec, a bug report or a feature document, named as
+ * the sources of a requirement are (`anchor`). The agent proposes links, and a person accepts them. A requirement that is
+ * deleted sets the demands it answers to `open`, with a note.
  *
  * What the agent or a person finds in a section waits (`found`) until somebody accepts it. An answer names the
  * `revision` it was made from: 409 `stale_revision` when somebody changed it meanwhile. A source that cannot be read, or
- * is too long for one list, is 422 `demands_refused` with `details.problem`. Past 50 lists a project answers 422
- * `limit_reached` (`demand_lists_per_project`), past 2,000 demands a list (`demands_per_list`).
+ * is too long for one list, is 422 `demands_refused` with `details.problem`, and so is a file that cannot be filled in.
+ * Past 50 lists a project answers 422 `limit_reached` (`demand_lists_per_project`), past 2,000 demands a list
+ * (`demands_per_list`), past 20 requirements a demand (`requirements_per_demand`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -53,6 +67,10 @@ export const DEMAND_SOURCE_PROBLEMS = [
   'nothing_new',
   'quote_not_found',
   'number_not_found',
+  /** Only an Excel file (.xlsx) can be filled in, and one with a password or a damaged one cannot. */
+  'not_excel',
+  /** The Excel file is too large to be filled in. */
+  'too_large',
 ] as const
 export type DemandSourceProblem = (typeof DEMAND_SOURCE_PROBLEMS)[number]
 
@@ -72,9 +90,29 @@ export const DEMAND_LIMITS = {
   /** Demands of one page, and of one decision. */
   page: 100,
   decide: 200,
+  /** Demands changed in one call, and proposed links decided in one. */
+  changeMany: 200,
+  decideLinks: 200,
   /** Sections a person reads in one call. */
   readSections: 200,
+  linksPerDemand: 20,
+  linkReasonChars: 500,
+  /** Requirements a search answers. */
+  foundRequirements: 50,
+  /** A demand's words where a requirement shows it. */
+  shortTextChars: 300,
+  /** What a state is called in the customer's file. */
+  stateWordChars: 100,
+  exportsPerMinute: 10,
+  /** The largest Excel file that is filled in. */
+  workbookBytes: 20 * 1024 * 1024,
 } as const
+
+/** Documents whose places can answer a demand. */
+export const DEMAND_REQUIREMENT_KINDS = ['requirements', 'bugfix', 'feature'] as const
+/** The last column of an Excel sheet (XFD). */
+export const EXCEL_COLUMNS_MAX = 16_384
+export const DEMAND_WORKBOOK_MEDIA_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 const L = DEMAND_LIMITS
 const NO_CONTROLS = /^[^\p{Cc}\u2028\u2029]*$/u
@@ -110,6 +148,8 @@ const DemandFile = z.strictObject({
   version: z.number().int().min(1),
   /** The file has a newer version than the one that was read. */
   isNewer: z.boolean(),
+  /** An Excel file: it can be filled in with the answers. */
+  isWorkbook: z.boolean(),
 })
 
 export const DemandList = z.strictObject({
@@ -136,6 +176,9 @@ export const DemandList = z.strictObject({
     partly_met: Count,
     refused: Count,
     not_a_demand: Count,
+    /** Demands a requirement answers, and requirements proposed that wait for a person. */
+    linked: Count,
+    proposed: Count,
   }),
   /** What the last comparison of two versions said; null for a first version. `ready`: every section was read, and it was compared. */
   comparison: z
@@ -196,6 +239,33 @@ export const ReadDemandSectionsBody = z.strictObject({
 })
 export const ReadDemandSectionsResult = z.strictObject({ sections: Count, found: Count, left: Count })
 
+/** A place of a document of the project, as the sources of a requirement name it: `1.2`, `REQ-CHK-003`, `#payment-rules`. */
+const PlaceFields = {
+  documentId: Id,
+  documentKind: z.enum(DEMAND_REQUIREMENT_KINDS),
+  /** The spec's title, or the feature document's. */
+  title: z.string().max(200),
+  /** The spec the document is of; null for a feature document. */
+  specSlug: z.string().max(80).nullable(),
+  /** A feature document's name; null for a spec's document. */
+  documentName: z.string().max(80).nullable(),
+  anchor: z.string().max(200),
+  /** The words of that place: the criterion's sentence, the requirement's or the heading's title. */
+  text: z.string().max(2_000),
+}
+
+/** A requirement that answers a demand, or that somebody proposed for it. */
+export const DemandRequirement = z.strictObject({
+  id: Id,
+  ...PlaceFields,
+  status: z.enum(['proposed', 'accepted']),
+  /** Why the agent thinks so. */
+  reason: z.string().max(L.linkReasonChars),
+  source: z.enum(['agent', 'person']),
+  /** The document has no such place at the moment, or is deleted. */
+  isGone: z.boolean(),
+})
+
 export const Demand = z.strictObject({
   id: Id,
   listId: Id,
@@ -230,6 +300,8 @@ export const Demand = z.strictObject({
   /** Why it is open again. */
   note: z.enum(['demand_changed', 'requirement_gone']).nullable(),
   noteDetail: z.string().max(500).nullable(),
+  /** The requirements that answer it, then the proposed ones. */
+  requirements: z.array(DemandRequirement).max(L.linksPerDemand),
   /** Counts the changes of the answer; 0 while there is none. */
   revision: z.number().int().min(0),
   updatedAt: Timestamp,
@@ -246,7 +318,11 @@ export const DemandQuery = z.strictObject({
   /** What the last comparison changed. */
   change: z.enum(['new', 'changed', 'renumbered']).optional(),
   sectionId: Id.optional(),
+  /** This one alone, when it is in the view. */
+  demandId: Id.optional(),
   ownerUserId: Id.optional(),
+  /** `none`: no requirement answers it, and none waits for a person. `proposed`: one waits. `linked`: one answers it. */
+  requirement: z.enum(['none', 'proposed', 'linked']).optional(),
   /** Words of the demand, its number or its answer. */
   q: z.string().trim().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(L.page),
@@ -271,10 +347,129 @@ export const UpdateDemandBody = z.strictObject({
   dueOn: Day.nullable().optional(),
 })
 
-export const DecideDemandsBody = z.strictObject({ decision: z.enum(['accept', 'decline']), demandIds: z.array(Id).min(1).max(L.decide) })
+/**
+ * Changes of many demands in one step. `isUndo`: it takes back an earlier one, so a demand that is open again shows why it
+ * was, as before. What cannot be changed is skipped and named, and the rest is changed.
+ */
+export const ChangeDemandsBody = z.strictObject({
+  changes: z
+    .array(UpdateDemandBody.omit({ answer: true }).extend({ demandId: Id }))
+    .min(1)
+    .max(L.changeMany),
+  isUndo: z.boolean().default(false),
+})
+/** `stale`: somebody changed it meanwhile. `needs_reason`: the state needs a reason (or, for met, a requirement). `not_listed`: it is gone, or waits for a decision. */
+export const DEMAND_SKIPS = ['stale', 'needs_reason', 'not_listed'] as const
+export const ChangeDemandsResult = z.strictObject({
+  /** The demands that changed, each with what takes the change back: its new revision and the fields as they were. */
+  changed: z.array(UpdateDemandBody.omit({ answer: true }).extend({ demandId: Id })).max(L.changeMany),
+  skipped: z.array(z.strictObject({ demandId: Id, why: z.enum(DEMAND_SKIPS) })).max(L.changeMany),
+})
+
+export const DEMAND_DECISIONS = ['accept', 'decline', 'restore'] as const
+/** `accept` and `decline` are for what waits; `restore` takes back a declined demand, which counts then. */
+export const DecideDemandsBody = z.strictObject({ decision: z.enum(DEMAND_DECISIONS), demandIds: z.array(Id).min(1).max(L.decide) })
 /** `skipped`: somebody else decided them meanwhile. */
 export const DecideDemandsResult = z.strictObject({ decided: Count, skipped: Count })
 
+export const CreateDemandLinkBody = z.strictObject({ documentId: Id, anchor: z.string().trim().min(1).max(200) })
+export const DecideDemandLinksBody = z.strictObject({ decision: z.enum(['accept', 'decline']), linkIds: z.array(Id).min(1).max(L.decideLinks) })
+
+/** A requirement that can be linked. */
+export const FoundRequirement = z.strictObject(PlaceFields)
+export const FoundRequirementList = z.strictObject({ items: z.array(FoundRequirement).max(L.foundRequirements), isMore: z.boolean() })
+export const DemandRequirementQuery = z.strictObject({
+  /** Words of the requirement, its ID, or the title of its spec. */
+  q: z.string().trim().max(200).optional(),
+})
+
+/** The demands the places of a document answer. */
+export const DocumentDemand = z.strictObject({
+  anchor: z.string().max(200),
+  anchorText: z.string().max(2_000),
+  status: z.enum(['proposed', 'accepted']),
+  demandId: Id,
+  listId: Id,
+  listName: z.string().max(L.nameChars),
+  number: z.string().max(L.numberChars).nullable(),
+  /** How it begins. */
+  text: z.string().max(2 * L.shortTextChars + 1),
+  state: z.enum(DEMAND_STATES),
+})
+export const DocumentDemandList = z.strictObject({ items: z.array(DocumentDemand).max(1_000) })
+
+// ── the customer's own file ─────────────────────────────────────────────────
+
+/** 1 is column A. */
+const Column = z.number().int().min(1).max(EXCEL_COLUMNS_MAX)
+/** What is written into the customer's file, each in a column of its own; null: not at all. */
+export const DEMAND_FILL_FIELDS = ['state', 'answer', 'requirement', 'reason'] as const
+const FillColumns = z.strictObject({ state: Column.nullable(), answer: Column.nullable(), requirement: Column.nullable(), reason: Column.nullable() })
+const isDistinct = (values: ReadonlyArray<string | number | null>) => {
+  const given = values.filter((v) => v !== null)
+  return new Set(given).size === given.length
+}
+const StateWord = line(L.stateWordChars)
+const StateWords = z.strictObject({ open: StateWord, met: StateWord, partly_met: StateWord, refused: StateWord, not_a_demand: StateWord })
+
+/** The sheets of an Excel file that hold demands of the list, with the columns an answer can go in. */
+export const DemandWorkbook = z.strictObject({
+  fileId: Id,
+  sheets: z
+    .array(
+      z.strictObject({
+        name: z.string().max(100),
+        isHidden: z.boolean(),
+        /** Demands of the list in it. */
+        demands: Count,
+        columns: z
+          .array(
+            z.strictObject({
+              column: Column,
+              /** What stands over the column in the table's heading; empty for a free one. */
+              heading: z.string().max(200),
+              /** Rows of demands with something in this column already. */
+              filled: Count,
+              /** Rows of demands with a formula in it: they are never written over. */
+              formulas: Count,
+              isHidden: z.boolean(),
+              /** What the file lets a person choose there. */
+              choices: z.array(z.string().max(200)).max(50),
+            }),
+          )
+          .max(200),
+        /** Where the answers would go, by the headings. */
+        suggested: FillColumns,
+      }),
+    )
+    .max(200),
+  /** What the states would be called, by the choices of the file. */
+  words: StateWords,
+  /** Demands of the file without a row of their own in it: they are not filled in. */
+  withoutRow: Count,
+})
+export const FillDemandWorkbookBody = z.strictObject({
+  fileId: Id,
+  sheets: z
+    .array(z.strictObject({ name: z.string().max(100), columns: FillColumns.refine((c) => isDistinct(Object.values(c)), { message: 'must name a column once' }) }))
+    .min(1)
+    .max(200)
+    .refine((sheets) => isDistinct(sheets.map((s) => s.name)), { message: 'must name a sheet once' }),
+  words: StateWords,
+})
+
+export type DemandRequirement = z.infer<typeof DemandRequirement>
+export type FoundRequirement = z.infer<typeof FoundRequirement>
+export type FoundRequirementList = z.infer<typeof FoundRequirementList>
+export type DocumentDemand = z.infer<typeof DocumentDemand>
+export type DocumentDemandList = z.infer<typeof DocumentDemandList>
+export type ChangeDemandsBody = z.infer<typeof ChangeDemandsBody>
+export type ChangeDemandsResult = z.infer<typeof ChangeDemandsResult>
+export type CreateDemandLinkBody = z.infer<typeof CreateDemandLinkBody>
+export type DemandWorkbook = z.infer<typeof DemandWorkbook>
+export type DemandWorkbookSheet = DemandWorkbook['sheets'][number]
+export type FillDemandWorkbookBody = z.infer<typeof FillDemandWorkbookBody>
+export type DemandFillField = (typeof DEMAND_FILL_FIELDS)[number]
 export type DemandList = z.infer<typeof DemandList>
 export type DemandLists = z.infer<typeof DemandLists>
 export type CreateDemandListBody = z.infer<typeof CreateDemandListBody>
@@ -289,9 +484,11 @@ export type DemandQuery = z.infer<typeof DemandQuery>
 export type CreateDemandBody = z.infer<typeof CreateDemandBody>
 export type UpdateDemandBody = z.infer<typeof UpdateDemandBody>
 export type DecideDemandsBody = z.infer<typeof DecideDemandsBody>
+export type DemandDecision = DecideDemandsBody['decision']
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const ListParams = z.strictObject({ orgId: Id, projectId: Id, listId: Id })
+const DemandParams = z.strictObject({ ...ListParams.shape, demandId: Id })
 const LISTS = '/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists' as const
 const LIST = `${LISTS}/:listId` as const
 
@@ -378,7 +575,7 @@ export const SPECS_DEMAND_ROUTES = {
     id: 'specs.demands.update',
     method: 'PATCH',
     path: `${LIST}/demands/:demandId`,
-    params: z.strictObject({ ...ListParams.shape, demandId: Id }),
+    params: DemandParams,
     body: UpdateDemandBody,
     response: Demand,
     auth: 'session',
@@ -391,6 +588,94 @@ export const SPECS_DEMAND_ROUTES = {
     params: ListParams,
     body: DecideDemandsBody,
     response: DecideDemandsResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.demands.changeMany': defineRoute({
+    id: 'specs.demands.changeMany',
+    method: 'POST',
+    path: `${LIST}/changes`,
+    params: ListParams,
+    body: ChangeDemandsBody,
+    response: ChangeDemandsResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.demandLinks.create': defineRoute({
+    id: 'specs.demandLinks.create',
+    method: 'POST',
+    path: `${LIST}/demands/:demandId/requirements`,
+    params: DemandParams,
+    body: CreateDemandLinkBody,
+    response: Demand,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.demandLinks.delete': defineRoute({
+    id: 'specs.demandLinks.delete',
+    method: 'DELETE',
+    path: `${LIST}/demands/:demandId/requirements/:linkId`,
+    params: z.strictObject({ ...DemandParams.shape, linkId: Id }),
+    response: Demand,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.demandLinks.decide': defineRoute({
+    id: 'specs.demandLinks.decide',
+    method: 'POST',
+    path: `${LIST}/requirements/decisions`,
+    params: ListParams,
+    body: DecideDemandLinksBody,
+    response: DecideDemandsResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.demandLists.exportCsv': defineRoute({
+    id: 'specs.demandLists.exportCsv',
+    method: 'GET',
+    path: `${LIST}/export.csv`,
+    params: ListParams,
+    response: { kind: 'stream', contentTypes: ['text/csv'] },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.demandLists.workbook': defineRoute({
+    id: 'specs.demandLists.workbook',
+    method: 'GET',
+    path: `${LIST}/workbook`,
+    params: ListParams,
+    query: z.strictObject({ fileId: Id }),
+    response: DemandWorkbook,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** A copy of the customer's file with the answers in the named columns; nothing is stored. */
+  'specs.demandLists.fillWorkbook': defineRoute({
+    id: 'specs.demandLists.fillWorkbook',
+    method: 'POST',
+    path: `${LIST}/workbook`,
+    params: ListParams,
+    body: FillDemandWorkbookBody,
+    response: { kind: 'stream', contentTypes: [DEMAND_WORKBOOK_MEDIA_TYPE] },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.demandRequirements.search': defineRoute({
+    id: 'specs.demandRequirements.search',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/demand-requirements',
+    params: ProjectParams,
+    query: DemandRequirementQuery,
+    response: FoundRequirementList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.documentDemands.list': defineRoute({
+    id: 'specs.documentDemands.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/demands',
+    params: z.strictObject({ orgId: Id, documentId: Id }),
+    response: DocumentDemandList,
     auth: 'session',
     scope: 'org',
   }),

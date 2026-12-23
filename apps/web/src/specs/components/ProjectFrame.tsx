@@ -1,20 +1,20 @@
 /**
  * The frame of a project's pages (SPC-16): a way back to the Specs home (and to the project, on a spec), the project's
  * name (or the spec's title), key and the person's role as the page heading (focused when the page shows), and the
- * project's tabs (Specs, Work items, Tests, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, Security findings, Releases, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
+ * project's tabs (Specs, Work items, Tests, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, Security findings, Demands, Releases, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
  *
  * AGT-1: the header's **Agent** button opens the agent drawer (`agent/chat/AgentDrawer.tsx`, also Alt+J), and the frame
  * tells the drawer which project it is in and which list page shows (the chip, unless the page names something of its
  * own with `useAgentContext`). Not on the Agent page itself.
  *
  * Tests (TST-1) shows while the organisation's `specs.tests` is on (OPS-16's flags as the person's tab reads them; on
- * until the platform says off), and Releases (SCP-4) while `specs.releases` is. Security findings (IMP-10) shows only when the project's answer says `securityFindings`:
+ * until the platform says off), Demands (SCP-1) while `specs.demands` is, and Releases (SCP-4) while `specs.releases` is. Security findings (IMP-10) shows only when the project's answer says `securityFindings`:
  * to a security contact, and to a person on a finding's list.
  */
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, FileText, FlaskConical, FolderOpen, History, Layers3, ListTodo, MessageSquareText, Package, Palette, Settings2, ShieldAlert, Sparkles, Zap } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, ClipboardList, FileText, FlaskConical, FolderOpen, History, Layers3, ListTodo, MessageSquareText, Package, Palette, Settings2, ShieldAlert, Sparkles, Zap } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -23,18 +23,18 @@ import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { askPath, automationsPath, designPath, featuresPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, releasesPath, securityFindingsPath, skillsPath, specsHomePath, testsPath, workItemsPath } from '../paths'
+import { askPath, automationsPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, productPath, projectHistoryPath, projectPath, projectSettingsPath, releasesPath, securityFindingsPath, skillsPath, specsHomePath, testsPath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
 import { SPECS_PAGE } from './SpecsScreen'
 
-export type ProjectTab = 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'releases' | 'history' | 'settings'
+export type ProjectTab = 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'demands' | 'releases' | 'history' | 'settings'
 
 const TAB_ICONS = {
   specs: FileText, items: ListTodo, tests: FlaskConical, feedback: MessageSquareText, product: Boxes,
   features: Layers3, design: Palette, skills: Sparkles, knowledge: BookOpen, ask: Bot,
-  automations: Zap, security: ShieldAlert, releases: Package, history: History, settings: Settings2,
+  automations: Zap, security: ShieldAlert, demands: ClipboardList, releases: Package, history: History, settings: Settings2,
 } satisfies Record<ProjectTab, typeof FileText>
 
 export function ProjectFrame({ orgSlug, project, current, title, children }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode }) {
@@ -43,6 +43,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
   const firstTab = visibleSettingsTabs(project)[0] ?? 'members'
   const org = useOptionalCurrentOrg()
   const testsOn = useFlag('specs.tests', org?.orgId ?? null)
+  const demandsOn = useFlag('specs.demands', org?.orgId ?? null)
   const releasesOn = useFlag('specs.releases', org?.orgId ?? null)
   const tabNav = useRef<HTMLElement>(null)
   const tabs: Array<{ id: ProjectTab; label: string; href: string }> = [
@@ -65,6 +66,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
     { id: 'automations', label: t('specs.project.tabs.automations'), href: automationsPath(orgSlug, project.key) },
     // IMP-10: for the people who may see one, or whom new ones go to
     ...(project.securityFindings ? [{ id: 'security' as const, label: t('specs.project.tabs.security'), href: securityFindingsPath(orgSlug, project.key) }] : []),
+    // SCP-1: what tenders, contracts and regulations ask for, while `specs.demands` is on
+    ...(demandsOn ? [{ id: 'demands' as const, label: t('specs.project.tabs.demands'), href: demandsPath(orgSlug, project.key) }] : []),
     // SCP-4: the project frozen as releases and baselines, while `specs.releases` is on
     ...(releasesOn ? [{ id: 'releases' as const, label: t('specs.project.tabs.releases'), href: releasesPath(orgSlug, project.key) }] : []),
     { id: 'history', label: t('specs.project.tabs.history'), href: projectHistoryPath(orgSlug, project.key) },
@@ -93,7 +96,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
     const tab = active.getBoundingClientRect()
     if (tab.left < frame.left) nav.scrollBy({ left: tab.left - frame.left - 4 })
     else if (tab.right > frame.right) nav.scrollBy({ left: tab.right - frame.right + 4 })
-  }, [current, testsOn, releasesOn, project.securityFindings])
+  }, [current, testsOn, demandsOn, releasesOn, project.securityFindings])
   return (
     <div className={SPECS_PAGE} data-project-page={project.key}>
       <header className="flex min-w-0 flex-col gap-3 sm:gap-4">

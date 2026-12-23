@@ -9,6 +9,7 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
 import { DecorationSet } from '@tiptap/pm/view'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { useFlag } from '../../shell/flags'
@@ -16,7 +17,7 @@ import { platform } from '../../shell/platform'
 import { serializedDoc } from '../checks/serialized'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
-import { groupSources, placeName, SOURCED_KINDS, type SourceGroup } from './model'
+import { groupSources, placeName, SOURCED_KINDS } from './model'
 import { anchorAt, placeAnchors, setSourceMarks, sourceMarksKey, type PlacedAnchor, type SourceMark } from './source-marks'
 import { sourcesStoreFor, type SourcesClient, type SourcesStore } from './store'
 
@@ -35,6 +36,15 @@ export function placesIn(editor: Pick<SourcesEditor, 'state'>, kind: string): Pl
   return placeAnchors(sourceAnchorsOf(serialized.markdown, kind), { doc, ...serialized })
 }
 
+/** Puts the caret at a place of the text and brings it into view; nothing when the text has no such place. */
+export function goToPlace(editor: Pick<Editor, 'state' | 'view' | 'isDestroyed'> | null, kind: string, anchor: string): void {
+  if (!editor || editor.isDestroyed) return
+  const place = placesIn(editor, kind).find((p) => p.anchor.id === anchor)
+  if (!place) return
+  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(Math.min(place.from, editor.state.doc.content.size)))).scrollIntoView())
+  editor.view.focus()
+}
+
 /** Opens the Sources tab with the form for a new source, at the place of the caret (or of the start of the selection). */
 export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: SourcesStore, kind: string): void {
   const placed = placesIn(editor, kind)
@@ -45,14 +55,14 @@ export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: S
   showSpecSidePanel(SOURCES_PANEL_ID)
 }
 
-/** The marks of `groups`: at the end of each place's line. */
-export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
+/** The marks of `groups`: at the end of each place's line. `key`: what a screen reader hears, with the number and the place. */
+export function marksOf(groups: ReadonlyArray<{ anchor: string; sources: readonly unknown[] }>, placed: readonly PlacedAnchor[], t: Translate, key = 'specs.sources.mark'): SourceMark[] {
   const at = new Map(placed.map((p) => [p.anchor.id, p]))
   return groups.flatMap((group) => {
     const place = at.get(group.anchor)
     if (!place) return []
     const count = group.sources.length
-    return [{ anchor: group.anchor, pos: place.to, count, label: t('specs.sources.mark', { count, place: placeName(place.anchor, t) }) }]
+    return [{ anchor: group.anchor, pos: place.to, count, label: t(key, { count, place: placeName(place.anchor, t) }) }]
   })
 }
 

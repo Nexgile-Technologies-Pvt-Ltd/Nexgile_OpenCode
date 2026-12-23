@@ -24,6 +24,7 @@ import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { copyApprovalDefault } from './approval-templates.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { followDeletedDocuments } from './demands/link-rows.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { addBuiltinSkills } from './builtin-skills.ts'
@@ -71,6 +72,7 @@ export type SpecsLimitName =
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
   | 'demand_lists_per_project'
   | 'demands_per_list'
+  | 'requirements_per_demand'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
   // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)
@@ -533,6 +535,8 @@ export async function deleteSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const spec = await requireLiveSpec(tx, specId)
   const at = new Date(ctx.now())
   await tx.named('specs.spec.delete')`update specs set deleted_at = ${at}, updated_at = ${at} where id = ${specId}`
+  // SCP-1: the demands its requirements answer are open again
+  await followDeletedDocuments(tx, ctx, eventActor(actor), { specId }, true)
   await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.deleted',
@@ -572,6 +576,7 @@ export async function restoreSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const at = new Date(nowMs)
   const rows = await tx.named('specs.spec.restore')<SpecRow>`
     update specs set deleted_at = null, updated_at = ${at} where id = ${specId} returning ${SPEC_COLUMNS(tx)}`
+  await followDeletedDocuments(tx, ctx, eventActor(actor), { specId }, false)
   await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.restored',

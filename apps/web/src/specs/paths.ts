@@ -57,6 +57,7 @@
  *   '<KEY>/files/<id>'                   a Word file or a PDF the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
+ *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
@@ -153,6 +154,8 @@ export type SpecsRoute =
   | { page: 'documentFile'; key: string; fileId: string }
   | { page: 'securityFindings'; key: string }
   | { page: 'securityFinding'; key: string; findingId: string }
+  /** SCP-1: the project's lists of demands. */
+  | { page: 'demands'; key: string }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
   | { page: 'releases'; key: string }
   | { page: 'release'; key: string; releaseId: string; documentId: string | null }
@@ -306,6 +309,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'securityFindings', key }
     return fourth === undefined && UUID.test(third) ? { page: 'securityFinding', key, findingId: third.toLowerCase() } : NOT_FOUND
   }
+  if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
     if (!UUID.test(third)) return NOT_FOUND
@@ -534,6 +538,11 @@ export function securityFindingsPath(orgSlug: string, key: string): string {
 /** IMP-10: a security finding, by its id. */
 export function securityFindingPath(orgSlug: string, key: string, findingId: string): string {
   return `${securityFindingsPath(orgSlug, key)}/${enc(findingId)}`
+}
+
+/** The project's lists of demands (SCP-1); `search` says which list, view and filters (`demands/model.ts`). */
+export function demandsPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/demands${search}`
 }
 
 /** The project's releases and baselines (SCP-4). */
