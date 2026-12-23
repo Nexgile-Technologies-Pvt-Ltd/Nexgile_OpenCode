@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { join } from 'node:path'
-import { DEV_CONFLUENCE, DEV_FIGMA, DEV_JIRA, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -69,6 +69,24 @@ describe('what it starts with', () => {
     // reading only
     const write = await docs.server.ask(`https://api.atlassian.com/ex/confluence/${docs.cloud.cloudId}/wiki/api/v2/pages`, { method: 'POST', headers: { authorization: `Bearer ${DEV_CONFLUENCE.cloudToken}` }, body: '{}' })
     expect(write.status).toBe(401)
+  })
+
+  it('an account that writes in one space, one that writes in all, and an app that writes on one site (SRC-17)', async () => {
+    const { body } = await own('/_dev')
+    expect(body.confluenceCloud.publisher).toMatchObject({ token: DEV_CONFLUENCE_PUBLISHER.cloudToken, space: 'SPECS' })
+    expect(body.sharepoint.publishTo).toBe('https://fabrikam.sharepoint.com/sites/specs/Documents/Approved')
+    const root = `https://api.atlassian.com/ex/confluence/${docs.cloud.cloudId}/wiki/api/v2`
+    const spaces = Object.fromEntries((await wiki('cloud', '/api/v2/spaces', DEV_CONFLUENCE_PUBLISHER.cloudToken)).body.results.map((s: any) => [s.key, s.id]))
+    expect(Object.keys(spaces).sort()).toEqual(['SHOP', 'SPECS'])
+    const make = async (space: string, token: string) => (await docs.server.ask(`${root}/pages`, {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ spaceId: spaces[space], status: 'current', title: `Made with ${token}`, body: { representation: 'storage', value: '<p>x</p>' } }),
+    })).status
+    expect(await make('SPECS', DEV_CONFLUENCE_PUBLISHER.cloudToken)).toBe(200)
+    expect(await make('SHOP', DEV_CONFLUENCE_PUBLISHER.cloudToken)).not.toBe(200)
+    expect(await make('SHOP', DEV_CONFLUENCE_PUBLISHER.wideCloudToken)).toBe(200)
+    expect((await graph(`/sites/${docs.graph.host}:/sites/specs`, DEV_SHAREPOINT.publisher)).body.displayName).toBe('Specs')
+    expect((await graph(handbook(), DEV_SHAREPOINT.publisher)).status).toBe(403)
   })
 })
 

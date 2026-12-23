@@ -1215,7 +1215,14 @@ The base tables:
   a size stands for and the share of "must" that the board warns at. A frozen release may record a section
   `requirementScope`: the check of `spec_release_records` is replaced by one that allows it (added `not valid`, then
   validated). Expand only.
-- `0285_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
+- `0285_publishing.sql` (SRC-17, [../specs/publishing.md](../specs/publishing.md)) adds four tables on the tenant convention for
+  approved specs that are pages in Confluence or files in SharePoint. `publish_targets`: one space or folder with the credential
+  that may write there, encrypted with the organisation's key; it is no `knowledge_connections` row, because a connection only
+  reads. `publish_projects`: the target of a project, and whether every spec goes there. `spec_publications`: when a spec is
+  published next and what came of the last time. `published_pages`: each page or file that we made there, by its id. Such a row
+  stays when its spec, project or target goes (the references are set to null), because the sync of the same place leaves our own
+  pages out by it. Expand only.
+- `0286_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
   convention for tables of a customer's system that people import as evidence. `config_tables`: the table, and which
   columns tell its rows apart; one name of one system is one table of a project. `config_table_versions`: each import,
   and which rows it changed. `config_table_rows`: the rows of the newest import, found again by a digest of their key.

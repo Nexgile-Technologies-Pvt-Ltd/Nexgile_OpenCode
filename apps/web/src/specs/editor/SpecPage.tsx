@@ -12,7 +12,8 @@
  * it, and the locked banner names who approved the document. SPC-13's repository line (`RepoSyncStatus`) is above it:
  * where the spec stands with each connected repository, Export, Import and Download spec. RPL-2: a spec that moves data
  * has its rehearsals between the bar and the documents (`RehearsalsSection`). IMP-6: above it all, the other open specs
- * that change the same (`SpecOverlaps`).
+ * that change the same (`SpecOverlaps`). SRC-17: under the repository line, where the approved spec is published
+ * (`SpecPublicationLine`).
  *
  * DSI-1: after the documents, a tab for each API contract of the spec (`…/s/:specSlug/contract/:documentId`,
  * `ContractDocument`), and for people who may edit them "Add an API contract".
@@ -53,6 +54,7 @@ import { SpecOverlaps } from '../overlaps/SpecOverlaps'
 import { ImpactTab } from '../impact/ImpactTab'
 import { projectAllows } from '../permissions'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
+import { SpecPublicationLine } from '../publishing/SpecPublicationLine'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath } from '../paths'
@@ -285,6 +287,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
               <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
             </dl>
             <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />
+            <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />
             {session && (
               <SpecApprovalsBar
                 client={client}

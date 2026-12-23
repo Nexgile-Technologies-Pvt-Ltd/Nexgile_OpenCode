@@ -13,7 +13,8 @@ The app belongs to you. You choose its sites, you can see each of its sign-ins, 
 | `Sites.Selected` | Microsoft Entra, as an application permission of Microsoft Graph | It lets the app ask Microsoft for a site. On its own it opens no site at all. |
 | `read` | On each site you choose, as the app's role there | It lets the app read the names and the contents of the files, the lists and the pages on this site. It cannot change, add or delete anything. |
 
-Nexgile asks for nothing else. Please do not add `Sites.Read.All`, `Files.Read.All` or anything with `Write` or
+Nexgile asks for nothing else to read (only a second app may write, when you want to
+[publish approved specs](#publish-approved-specs)). Please do not add `Sites.Read.All`, `Files.Read.All` or anything with `Write` or
 `FullControl` in its name: each of them opens every site or lets the app change files. When the app has more than it
 needs, Nexgile shows a warning that names what is too much.
 
@@ -168,6 +169,32 @@ such a list.
 
 **When a file is deleted, or closed to the app,** the copy stays, and is marked with the day and the reason. For that Nexgile asks for the
 file by its number, with the same right.
+
+## Publish approved specs
+
+Only when your colleague asks for it: Nexgile can put each approved spec as a PDF into **one** folder, for people who read it
+without an account at Nexgile. It needs a **second app** for that, which may write on the one site with this folder. The app that
+reads stays as it is, and gets no more rights.
+
+A site made for it is best: SharePoint gives an app its role on a whole site, not on one folder.
+
+| Right | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `Sites.Selected` | Microsoft Entra, as an application permission of Microsoft Graph | It lets the app ask Microsoft for a site. On its own it opens no site at all. |
+| `write` | On the one site, as the app's role there | It adds a file for each approved document to the folder, and replaces the files it made after the next approval. |
+
+1. Do steps 1 to 3 again for a second app, for example `Nexgile Publisher`.
+2. Do step 4 for the one site, with `-Permissions Write`, or with `"roles": ["write"]` in Microsoft Graph.
+3. Send your colleague the four things of step 5. Instead of the addresses of sites, send the address of the folder, as the browser
+   shows it. They enter them under **Settings, Connections, Places to publish to**.
+
+**What Nexgile does there.** It adds files to this one folder, and later replaces only files that it made itself. It never deletes a
+file. When somebody changes one of these files by hand, the next approval writes over it; the library's version history keeps
+both. Nexgile refuses an app with a right for every site, such as `Sites.ReadWrite.All` or `Files.ReadWrite.All`. An app cannot ask Microsoft
+which sites it was let into. So Nexgile tries the sites that your organisation connected for reading, and refuses the app when it
+could write on one of them. Please check yourself that you gave it no other site.
+
+**How to stop it.** Take the app's role on the site away, or delete its secret or certificate. The files stay.
 
 ## How to stop it
 

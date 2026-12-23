@@ -393,6 +393,15 @@ export async function readableAttachment(tx: OrgTx, userId: string, id: string, 
   }
 }
 
+/**
+ * SRC-17: a file of a document of the project, for a page that is published of it: no person reads it here, and whoever may
+ * publish the document publishes what it shows. Null when it is not ready, or of something else than a document.
+ */
+export async function documentAttachment(tx: OrgTx, projectId: string, id: string): Promise<AttachmentRow | null> {
+  const a = await readAttachment(tx, id)
+  return a && a.status === 'ready' && a.targetType === 'document' && a.projectId === projectId ? a : null
+}
+
 /** PLT-17's `canRead` for a `spec_attachment` object (`objects.get`, `objects.downloadUrl`): the read rule of its attachment. */
 async function canReadObject(ctx: RequestContext, object: ObjectRow, check: SpecsCheck): Promise<boolean> {
   const userId = callerUserId(ctx)

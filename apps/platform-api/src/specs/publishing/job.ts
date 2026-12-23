@@ -1,0 +1,246 @@
+/**
+ * SRC-17 (#920): when a spec is published.
+ *
+ * - **An approval, and the reopening of a phase**, mark the spec as due (`onSpecsActivity`), where its project publishes. A
+ *   reopened phase matters only when a page is there: it says then that a newer version is being worked on.
+ * - **`specs.publish.run`** (every 15 seconds) takes the specs that are due and publishes them (publish.ts), those of one
+ *   target one after the other. Several instances may run it: a spec is held for as long as it is published (`lease_until`).
+ * - **It asks first** when a source of the spec can be read by some people only, and a version would be published that is not
+ *   there yet (`asks`), until an Admin says yes to exactly these sources.
+ * - **What may pass is tried again** by itself, a few times and later each time: no answer, a wait that the system asked for, a
+ *   file that somebody has open. Anything else waits for a person, who sees it on the spec's page.
+ * - **The place is checked again** before the first publication of a day: a credential that was given more rights publishes
+ *   nothing any more.
+ *
+ * The kill switch `specs.publishing` stops all of it; what is due then is published when it is on again.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import type { PublicationProblem, PublishTargetProblem } from '@nexgile/platform-client'
+import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
+import { BusyProblem, ConnectionProblem } from '../../knowledge/connections/kinds.ts'
+import { problemOf } from '../../knowledge/connections/session.ts'
+import { growingWaitMs, retryAfterAt } from '../../knowledge/sync-rules.ts'
+import type { ObjectsService } from '../../modules/storage/objects-service.ts'
+import type { Counter } from '../../observability/metrics.ts'
+import type { RunMakerOptions } from '../../doc-files/run-maker.ts'
+import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
+import { subjectOf, type Subject } from './content.ts'
+import { PublishProblem } from './problem.ts'
+import { publishSpec } from './publish.ts'
+import { approvedPhases, areThere, holdPublication, letPublicationGo, limitedSources, markDue, publicationOf, publishingOf, targetWaits, type HeldPublication, type Outcome } from './store.ts'
+import { credentialOf, findTarget, storeTargetCheck, type TargetRow } from './target-store.ts'
+import { recheck, targetSession, type TargetDeps } from './targets.ts'
+
+export const PUBLISHING_FLAG = 'specs.publishing'
+export const PUBLISH_JOB = 'specs.publish.run'
+export const PUBLISH_EVERY_SECONDS = 15
+
+/** A run begins no further spec after this time. */
+const RUN_MS = 60_000
+/** The longest that one spec may take, and that it is held for. */
+const SPEC_MS = 10 * 60_000
+const LEASE_MS = 12 * 60_000
+const DUE_AT_ONCE = 100
+/** Each makes its files in a process of its own. */
+const TARGETS_AT_ONCE = 2
+const ATTEMPTS = 6
+const CHECK_AGAIN_MS = 24 * 3_600_000
+
+/** What may pass by itself. */
+const PASSES: ReadonlySet<PublicationProblem> = new Set(['locked', 'unreachable', 'too_many_requests', 'failed'])
+const isPassing = (problem: PublishTargetProblem | null): boolean => problem === 'unreachable' || problem === 'too_many_requests'
+
+export type PublishResult = 'published' | 'unchanged' | 'nothing' | 'asks' | 'waiting' | 'failed' | 'skipped'
+
+export interface PublishJobDeps {
+  targets: TargetDeps
+  objects: Pick<ObjectsService, 'read'>
+  enabled(orgId: string): boolean
+  publicUrl: string
+  /** `spec_publications_total{result}` */
+  publications?: Counter
+  /** Tests only. */
+  maker?: RunMakerOptions
+}
+
+type RunContext = Pick<JobContext, 'db' | 'log' | 'signal' | 'now'>
+
+interface Due {
+  orgId: string
+  specId: string
+  targetId: string
+  checkedAt: Date
+}
+
+interface Task {
+  held: HeldPublication
+  subject: Subject
+  target: TargetRow
+  signIn: NonNullable<Awaited<ReturnType<typeof credentialOf>>>
+}
+
+/** Holds the spec and reads what is to be published; an outcome when there is nothing to do, null when another run has it. */
+async function taskOf(tx: OrgTx, deps: PublishJobDeps, { specId, targetId }: Due, now: Date): Promise<{ held: HeldPublication; outcome: Outcome } | Task | null> {
+  const held = await holdPublication(tx, specId, now, LEASE_MS)
+  if (!held) return null
+  const found = await subjectOf(tx, specId)
+  const publishing = found && (await publishingOf(tx, found.project.id))
+  // taken out by hand, or its project publishes nowhere or elsewhere since it was found
+  if (!found || publishing?.targetId !== targetId || !(held.wanted ?? publishing.specs === 'all')) return { held, outcome: { state: 'nothing' } }
+  const target = await findTarget(tx, targetId)
+  const signIn = target && (await credentialOf(tx, deps.targets.decryptForOrg, targetId))
+  if (!target || !signIn) return { held, outcome: { state: 'nothing' } }
+  const subject: Subject = { ...found, phases: await approvedPhases(tx, specId), timeZone: publishing.timeZone }
+  if (subject.phases.length === 0) return { held, outcome: { state: 'nothing' } }
+  const problem = target.credentialExpiresAt && target.credentialExpiresAt <= now ? 'credential_expired' : target.problem
+  if (problem && !isPassing(problem)) return { held, outcome: { state: 'failed', problem: 'target_failing', targetProblem: problem } }
+  const limited = await limitedSources(tx, specId)
+  if (limited.count > 0 && limited.mark !== held.acceptedSources && !(await areThere(tx, targetId, specId, subject.phases))) return { held, outcome: { state: 'asks', limitedSources: limited.count } }
+  return { held, subject, target, signIn }
+}
+
+/** The error as one of the document system; null when it is something else, such as our database. */
+function connectionProblem(err: unknown): ConnectionProblem | null {
+  try {
+    return problemOf(err)
+  } catch {
+    return null
+  }
+}
+
+export async function publishDue(deps: PublishJobDeps, due: Due, ctx: RunContext): Promise<PublishResult> {
+  const { orgId, specId, targetId } = due
+  const inTx = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => ctx.db.withOrg(orgId, work, { name: `specs.publishing.${name}` })
+  const task = await inTx('hold', (tx) => taskOf(tx, deps, due, ctx.now()))
+  if (!task) return 'skipped'
+  const letGo = (outcome: Outcome) => inTx('let_go', (tx) => letPublicationGo(tx, specId, task.held, outcome, ctx.now()))
+  if ('outcome' in task) {
+    await letGo(task.outcome)
+    return task.outcome.state === 'nothing' ? 'nothing' : task.outcome.state === 'asks' ? 'asks' : 'failed'
+  }
+
+  const { held, subject, target, signIn } = task
+  /** Tried again by itself, a few times. */
+  const later = async (problem: PublicationProblem, at: Date | null): Promise<PublishResult> => {
+    const failures = held.failures + 1
+    await letGo({ state: 'failed', problem, ...(at || failures < ATTEMPTS ? { again: at ?? new Date(ctx.now().getTime() + growingWaitMs(failures)) } : {}) })
+    return 'failed'
+  }
+  try {
+    const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(SPEC_MS)])
+    const { place, ...config } = target.config
+    const session = targetSession(deps.targets, target.kind, config, signIn.credential, place.kind === 'folder' ? [place.siteUrl] : [], signal)
+    const env = { db: ctx.db, objects: deps.objects, publicUrl: deps.publicUrl, now: () => ctx.now().getTime(), ...(deps.maker ? { maker: deps.maker } : {}) }
+    const { made, changed } = await publishSpec(env, { orgId, targetId, subject, session, remake: held.remake, signal }, place)
+    await inTx('published', async (tx) => {
+      await letPublicationGo(tx, specId, held, { state: 'published' }, ctx.now())
+      if (isPassing(target.problem)) await storeTargetCheck(tx, targetId, signIn.mark, { problem: null, elsewhere: [], at: ctx.now() })
+      if (made + changed === 0) return
+      const details = { project_id: subject.project.id, kind: target.kind, documents: subject.phases.length, made, changed }
+      await deps.targets.auditSink.record({ action: 'specs.publishing.published', orgId, actor: { type: 'system', id: null }, target: { type: 'spec', id: specId }, outcome: 'success', details }, tx)
+    })
+    ctx.log.info('A spec was published', { event: 'specs.published', org_id: orgId, spec_id: specId, target_id: targetId, kind: target.kind, made, changed })
+    return made + changed > 0 ? 'published' : 'unchanged'
+  } catch (err) {
+    const problem = err instanceof PublishProblem ? null : connectionProblem(err)
+    if (problem instanceof BusyProblem && problem.code === 'too_many_requests') {
+      const until = retryAfterAt(problem.retryAfter, ctx.now()) ?? new Date(ctx.now().getTime() + growingWaitMs(held.failures + 1))
+      await later('too_many_requests', until)
+      await inTx('wait', (tx) => targetWaits(tx, targetId, until))
+      ctx.log.info('The document system asked for time', { event: 'specs.publish_waiting', org_id: orgId, target_id: targetId, until: until.toISOString() })
+      return 'waiting'
+    }
+    if (problem && !isPassing(problem.code)) {
+      // the credential does not work any more: everybody who looks at the target is told, and nothing is tried until it is mended
+      await letGo({ state: 'failed', problem: 'target_failing', targetProblem: problem.code })
+      await inTx('target_failing', (tx) => storeTargetCheck(tx, targetId, signIn.mark, { problem: problem.code, elsewhere: [], at: ctx.now() }))
+      ctx.log.warn('A place to publish to does not work', { event: 'specs.publish_target_failing', org_id: orgId, target_id: targetId, kind: target.kind, code: problem.code })
+      return 'failed'
+    }
+    const code: PublicationProblem = err instanceof PublishProblem ? err.code : problem ? 'unreachable' : 'failed'
+    ctx.log.warn('A spec was not published', { event: 'specs.publish_failed', org_id: orgId, spec_id: specId, target_id: targetId, kind: target.kind, code, attempt: held.failures + 1, error_name: err instanceof Error ? err.name : typeof err })
+    if (PASSES.has(code)) return later(code, null)
+    await letGo({ state: 'failed', problem: code })
+    return 'failed'
+  }
+}
+
+// ── the job ──────────────────────────────────────────────────────────────────
+
+async function dueSpecs(db: Db, now: Date, leaveOut: readonly string[]): Promise<Due[]> {
+  return db.system(
+    'specs.publications_due',
+    (tx) => tx.named('specs.publishing.due')<Due>`
+      select u.org_id as "orgId", u.spec_id as "specId", p.target_id as "targetId", t.last_checked_at as "checkedAt"
+      from spec_publications u join publish_projects p on p.org_id = u.org_id and p.project_id = u.project_id join publish_targets t on t.org_id = p.org_id and t.id = p.target_id
+        join specs s on s.org_id = u.org_id and s.id = u.spec_id join spec_projects j on j.org_id = u.org_id and j.id = u.project_id join organizations o on o.id = u.org_id
+      where u.due_at <= ${now} and (u.lease_until is null or u.lease_until <= ${now}) and s.deleted_at is null and j.archived_at is null and o.deleted_at is null and o.suspended_at is null
+        and u.org_id <> all(${`{${leaveOut.join(',')}}`}::uuid[])
+      order by u.due_at limit ${DUE_AT_ONCE}`,
+    { name: 'specs.publishing.due' },
+  )
+}
+
+/** Publishes the specs that are due, each at most once; answers how many came to what. */
+export async function publishDueSpecs(deps: PublishJobDeps, ctx: RunContext, runMs = RUN_MS): Promise<Partial<Record<PublishResult, number>>> {
+  const until = performance.now() + runMs
+  const results: Partial<Record<PublishResult, number>> = {}
+  let due = await dueSpecs(ctx.db, ctx.now(), [])
+  const off = [...new Set(due.map((d) => d.orgId))].filter((id) => !deps.enabled(id))
+  if (off.length > 0) due = (await dueSpecs(ctx.db, ctx.now(), off)).filter((d) => deps.enabled(d.orgId))
+  const targets = [...Map.groupBy(due, (d) => d.targetId).values()]
+  const work = async () => {
+    for (let specs = targets.shift(); specs; specs = targets.shift()) {
+      const [{ orgId, targetId, checkedAt }] = specs as [Due]
+      if (ctx.signal.aborted || performance.now() > until) return
+      if (ctx.now().getTime() - checkedAt.getTime() > CHECK_AGAIN_MS) {
+        // what it found is stored, and each spec looks there; a place that was removed meanwhile has no specs any more
+        await recheck(deps.targets, orgId, targetId).catch((err: unknown) => ctx.log.warn('A place to publish to could not be checked', { event: 'specs.publish_check_failed', org_id: orgId, target_id: targetId, err }))
+      }
+      for (const spec of specs) {
+        if (ctx.signal.aborted || performance.now() > until) return
+        const result = await publishDue(deps, spec, ctx)
+        results[result] = (results[result] ?? 0) + 1
+        if (result !== 'skipped') deps.publications?.inc({ result })
+        if (result === 'waiting') break
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: TARGETS_AT_ONCE }, work))
+  return results
+}
+
+export function registerPublishJobs(registry: JobRegistry, deps: PublishJobDeps | (() => PublishJobDeps)): void {
+  if (registry.has(PUBLISH_JOB)) return
+  registry.register(PUBLISH_JOB, {
+    samplePayload: {},
+    schedule: { everySeconds: PUBLISH_EVERY_SECONDS },
+    maxAttempts: 1,
+    async handler(_payload, ctx) {
+      const results = await publishDueSpecs(typeof deps === 'function' ? deps() : deps, ctx)
+      if (Object.keys(results).length > 0) ctx.log.info('Specs that were due were published', { event: 'specs.publish_run', ...results })
+    },
+  })
+}
+
+// ── what makes a spec due ────────────────────────────────────────────────────
+
+/** Marks the spec of an approval, or of a reopened phase, as due where its project publishes it. */
+export async function onPhaseChanged(tx: OrgTx, entry: Pick<SpecsActivityEntry, 'verb' | 'projectId' | 'specId'>, now: Date): Promise<boolean> {
+  if (!entry.specId) return false
+  const publishing = await publishingOf(tx, entry.projectId)
+  if (!publishing) return false
+  const spec = await publicationOf(tx, entry.specId)
+  if (!(spec?.wanted ?? publishing.specs === 'all')) return false
+  // a phase that is worked on again changes a page only where one is
+  if (entry.verb === 'specs.phase.reopened' && !spec?.publishedAt) return false
+  await markDue(tx, { id: entry.specId, projectId: entry.projectId }, now)
+  return true
+}
+
+/** Returns a function that stops it (tests). */
+export function startPublishing({ db, now }: { db: Db; now(): number }): () => void {
+  return onSpecsActivity('publishing', ['specs.phase.approved', 'specs.phase.reopened'], async (entry) => {
+    await db.withOrg(entry.orgId, (tx) => onPhaseChanged(tx, entry, new Date(now())), { name: 'specs.publishing.changed' })
+  })
+}

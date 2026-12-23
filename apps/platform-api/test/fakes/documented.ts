@@ -78,6 +78,12 @@ export const GRAPH_ANSWERS = {
     // the example has a name; the page's table says that OneDrive for Business and SharePoint leave it out
     example: { value: [{ id: '2353010204ddgg', file: {}, deleted: {} }], '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/drives/b!abc/root/delta?token=1230919asd190410jlka' },
   },
+  uploaded: {
+    name: 'a file whose content was replaced', source: `${LEARN}/driveitem-put-content?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, ...itemFields('') },
+    example: { id: '0123456789abc', name: 'Rates.xlsx', size: 2048, file: {} },
+  },
+  nameTaken: { name: 'an upload under a name that is there', source: 'https://learn.microsoft.com/en-us/graph/errors', example: { error: { code: 'nameAlreadyExists', message: 'The specified item name already exists.', innerError: { date: '2026-01-09T02:02:12', 'request-id': '0000aaaa', 'client-request-id': '0000aaaa' } } } },
   versions: {
     name: "a file's versions, newest first", source: `${LEARN}/driveitem-list-versions?view=graph-rest-1.0`,
     also: { '@odata.context': ODATA, 'value.lastModifiedBy.user.email': `${LEARN}/drive-list?view=graph-rest-1.0` },
@@ -206,6 +212,12 @@ export const CLOUD_ANSWERS = {
   pagePermissions: { name: "a page's own restrictions", source: `${CLOUD_V2}/api-group-content-permissions/#api-pages-id-permissions-get`, example: { results: [{ operation: 'read', principal: { principalType: 'user', principalId: '712020:0000aaaa' }, createdAt: '2026-01-09T02:02:12.000Z', createdBy: '712020:0000aaaa', createdByAaid: '712020:0000aaaa' }], _links: lastLinks } },
   restrictionState: { name: 'whether a page is restricted', source: `${CLOUD_V2}/api-group-content-permissions/`, example: { state: 'VIEW_RESTRICTED' } },
   spacePermissions: { name: 'who may read a space', source: `${CLOUD_V2}/api-group-space-permissions/#api-spaces-id-permissions-get`, example: { results: [{ id: '1', principal: { type: 'user', id: '712020:0000aaaa' }, operation: { key: 'read', targetType: 'space' } }], _links: lastLinks } },
+  spaceOperations: { name: 'what the account may do in a space', source: `${CLOUD_V2}/api-group-operation/#api-spaces-id-operations-get`, example: { operations: [{ operation: 'create', targetType: 'page' }] } },
+  attached: {
+    name: 'a file that was attached', source: `${CLOUD_V1}/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-put`,
+    also: Object.fromEntries(['version', 'metadata', 'extensions', '_links', '_expandable'].map((k) => [`results.${k}`, `${CLOUD_V1}/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-put`])),
+    example: { results: [{ id: 'att65632', type: 'attachment', status: 'current', title: 'rates.xlsx' }], start: 0, limit: 25, size: 1, _links: { base: 'https://…', context: '/wiki' } },
+  },
   roleAssignments: { name: 'the roles on a space, anonymous access among them', source: `${CLOUD_V2}/api-group-space-roles/#api-spaces-id-role-assignments-get`, example: { results: [{ principal: { principalType: 'ACCESS_CLASS', principalId: 'anonymous-users' }, roleId: '0000aaaa' }], _links: lastLinks } },
   errorV2: { name: 'an error of version 2', source: `${CLOUD_V2}/api-group-content-permissions/#api-pages-id-permissions-get`, example: { errors: [{ status: 404, code: 'NOT_FOUND', title: 'Not Found', detail: null }] } },
   people: { name: 'people by their ids', source: `${CLOUD_V2}/api-group-user/#api-users-bulk-post`, example: { results: [{ displayName: 'Mia', timeZone: 'Europe/Berlin', personalSpaceId: null, isExternalCollaborator: false, accountStatus: 'active', accountId: '712020:0000aaaa', email: '', accountType: 'atlassian', publicName: 'Mia', profilePicture: { path: '/wiki/default.svg', isDefault: true } }], _links: lastLinks } },
@@ -233,6 +245,16 @@ export const DATA_CENTER_ANSWERS = {
     name: 'the spaces, with another page', source: `${DATA_CENTER}/api-group-space/`,
     also: { 'results._links': EXAMPLES, 'results._expandable': EXAMPLES },
     example: { results: [{ id: 65_568, key: 'RULES', name: 'Rules', status: 'current', type: 'global' }], start: 0, limit: 1, size: 1, _links: { ...dcLinks, next: '/rest/api/space?limit=1&start=1' } },
+  },
+  spacesWithHomepage: {
+    name: 'the spaces with their first page', source: `${DATA_CENTER}/api-group-space/`,
+    also: { 'results._links': EXAMPLES, 'results._expandable': EXAMPLES, ...contentDcAlso('results.homepage.') },
+    example: { results: [{ id: 65_568, key: 'RULES', name: 'Rules', status: 'current', type: 'global', homepage: contentDc }], start: 0, limit: 1, size: 1, _links: { ...dcLinks, next: '/rest/api/space?limit=1&start=1' } },
+  },
+  attached: {
+    name: 'a file that was attached', source: EXAMPLES,
+    also: { ...contentDcAlso('results.'), 'results.version': EXAMPLES, 'results.metadata': EXAMPLES },
+    example: { results: [{ id: 'att65632', type: 'attachment', status: 'current', title: 'rates.xlsx' }], start: 0, limit: 25, size: 1, _links: { base: 'https://…', context: '' } },
   },
   pages: { name: "a space's pages", source: `${DATA_CENTER}/api-group-space/`, also: contentDcAlso('results.'), example: { results: [contentDc], start: 0, limit: 25, size: 1, _links: dcLinks } },
   page: {

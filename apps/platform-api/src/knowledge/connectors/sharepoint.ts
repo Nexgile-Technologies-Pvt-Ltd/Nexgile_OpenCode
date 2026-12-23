@@ -42,6 +42,7 @@ import type { ChosenPlace, FolderPlace, FolderPlaces, FolderPlacesConnector, Pla
 import { GRAPH, PAGE_TIMEOUT_MS, part, wentWhere, type GraphCalls } from './graph-calls.ts'
 import { chosenList, countLists, LIST, listReader, listSettingsOf } from './sharepoint-lists.ts'
 import { countPages, pagesReader, pagesSettingsOf } from './sharepoint-pages.ts'
+import { pagesOfOurs, systemOf } from '../../specs/publishing/store.ts'
 import { sharePointVersions } from './versions.ts'
 import { dayOfColumn, type SourceDays } from '../validity/source-days.ts'
 
@@ -370,12 +371,19 @@ export class SharePointConnector implements KnowledgeConnector, FolderPlacesConn
     const library = new Library(this.deps, { orgId: source.orgId, connectionId: connection.connectionId }, connection, connection.validityColumns, connection.ownerColumn)
     // Whoever takes a site from the connection ends the reading of it, whatever the app may still open
     if (!siteId || !library.site(siteId)) throw new ConnectorError('unauthorized')
-    if (place) return this.reader(library, place)
+    if (place) return this.reader(library, place, (lines) => this.withoutOurs(source.orgId, place.driveId, lines))
     // a file here is a whole list, or a page, and neither names who keeps it
     return { ...(list ? listReader(library, list) : pagesReader(library, pages!)), team: teamOf(library, `/sites/${part(siteId)}/drive`) }
   }
 
-  private reader(library: Library, { siteId, driveId, rootId }: SharePointSettings): SourceReader {
+  /** The files that we published in the library (SRC-17) are none of the source's: their text is ours already. */
+  private async withoutOurs(orgId: string, driveId: string, lines: SourceChange[]): Promise<SourceChange[]> {
+    const ids = lines.flatMap((l) => ('gone' in l || 'folder' in l ? [] : [l.externalId]))
+    const ours = await this.deps.db.withOrg(orgId, (tx) => pagesOfOurs(tx, systemOf.library(driveId), ids), { name: 'knowledge.sharepoint.ours' })
+    return ours.size === 0 ? lines : lines.map((l) => (ours.has(l.externalId) ? { externalId: l.externalId, gone: true } : l))
+  }
+
+  private reader(library: Library, { siteId, driveId, rootId }: SharePointSettings, withoutOurs: (lines: SourceChange[]) => Promise<SourceChange[]>): SourceReader {
     const drive = `/drives/${part(driveId)}`
     const itemAt = (id: string) => `${drive}/items/${part(id)}`
     let worked = false
@@ -389,7 +397,7 @@ export class SharePointConnector implements KnowledgeConnector, FolderPlacesConn
         if (!next?.startsWith(`${GRAPH}/`)) throw new ConnectorError('unavailable')
         if (!worked) await library.works(siteId)
         worked = true
-        const items = listOf(page.value).flatMap((item) => linesOf(item, library.columns, library.ownerColumn))
+        const items = await withoutOurs(listOf(page.value).flatMap((item) => linesOf(item, library.columns, library.ownerColumn)))
         // The list has the top folder in it; that it does is not promised
         if (marker === null) items.unshift({ externalId: rootId, folder: true, name: '-', parentId: null })
         return { items, marker: next, more: more !== null }

@@ -39,8 +39,15 @@ export const DEV_SHAREPOINT = {
   reader: { clientId: '7c1d5f0e-0000-4000-a000-000000000001', name: 'Nexgile reader', secret: 'made-up-sharepoint-secret' },
   /** Too many rights, for the check that warns of them. */
   wide: { clientId: '7c1d5f0e-0000-4000-a000-000000000002', name: 'Nexgile with every right', secret: 'made-up-sharepoint-secret-wide' },
+  /** May write on `/sites/specs`, and sees no other site: approved specs are published there (SRC-17). */
+  publisher: { clientId: '7c1d5f0e-0000-4000-a000-000000000003', name: 'Nexgile publisher', secret: 'made-up-sharepoint-secret-publisher' },
 } as const
 export const DEV_CONFLUENCE = { email: 'nexgile-reader@fabrikam.test', cloudToken: 'made-up-confluence-cloud-token', dataCenterToken: 'made-up-confluence-data-center-token' } as const
+/** The account that writes in the space SPECS, and in no other one (SRC-17). `wide...` is one that may write everywhere, which is refused. */
+export const DEV_CONFLUENCE_PUBLISHER = {
+  email: 'nexgile-publisher@fabrikam.test', cloudToken: 'made-up-confluence-cloud-publisher-token', dataCenterToken: 'made-up-confluence-data-center-publisher-token',
+  wideCloudToken: 'made-up-confluence-cloud-wide-token', wideDataCenterToken: 'made-up-confluence-data-center-wide-token',
+} as const
 export const DEV_JIRA = { email: 'nexgile-jira-reader@fabrikam.test', cloudToken: 'made-up-jira-cloud-token', dataCenterToken: 'made-up-jira-data-center-token' } as const
 /** The second account, whose token the page asks for before the first change is sent (JSY-2.2). */
 export const DEV_JIRA_WRITER = { email: 'nexgile-jira-writer@fabrikam.test', cloudToken: 'made-up-jira-cloud-writer-token', dataCenterToken: 'made-up-jira-data-center-writer-token' } as const
@@ -50,6 +57,9 @@ export const DEV_FIGMA = { account: 'nexgile-designs@fabrikam.test', token: 'mad
 export const DEV_GOOGLE = { account: 'nexgile-reader' } as const
 /** What the guide for Confluence Cloud asks for, and nothing that writes. */
 const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
+
+/** What the guide asks for to publish. */
+const PUBLISHING_SCOPES = ['read:space:confluence', 'read:page:confluence', 'write:page:confluence', 'read:content-details:confluence', 'write:attachment:confluence']
 
 export interface FakeDocuments {
   server: SourceServer
@@ -102,6 +112,12 @@ function fillConfluence(wiki: FakeConfluence): void {
   const secret = space.addPage({ title: 'Prices of suppliers', parent: ids.get('Shop handbook'), body: '<p>Only the owner and the reader see this page.</p>', by: olivia })
   wiki.restrict(secret, [{ person: olivia }, { person: reader }])
   wiki.space('TEAM', 'Team notes', { readers: [{ person: eddie }] }).addPage({ title: 'Not for the reader', body: '<p>The connection does not see this space.</p>', by: eddie })
+  const cloud = wiki.product === 'cloud'
+  const publisher = wiki.person('Nexgile publisher', DEV_CONFLUENCE_PUBLISHER.email, { username: 'nexgile-publisher', writes: ['SPECS'] })
+  wiki.token(cloud ? DEV_CONFLUENCE_PUBLISHER.cloudToken : DEV_CONFLUENCE_PUBLISHER.dataCenterToken, { account: publisher, ...(cloud ? { scopes: PUBLISHING_SCOPES } : {}) })
+  const wide = wiki.person('Program with every right', 'every-right@fabrikam.test', { editor: true })
+  wiki.token(cloud ? DEV_CONFLUENCE_PUBLISHER.wideCloudToken : DEV_CONFLUENCE_PUBLISHER.wideDataCenterToken, { account: wide, ...(cloud ? { scopes: PUBLISHING_SCOPES } : {}) })
+  wiki.space('SPECS', 'Approved specs', { readers: [{ person: publisher }, { person: wide }, { person: olivia }, { person: eddie }] }).addPage({ title: 'Approved specs', body: '<p>What was agreed. Nexgile changes these pages after each approval.</p>', by: olivia })
 }
 
 const PRICE_LIST = join(import.meta.dir, '../../apps/platform-api/src/knowledge/__tests__/fixtures/word-draft.docx')
@@ -216,9 +232,10 @@ function fillGoogle(google: FakeGoogle): Pick<FakeDocuments, 'drives' | 'googleA
 }
 
 function fillGraph(graph: FakeGraph): void {
-  const { reader, wide } = DEV_SHAREPOINT
+  const { reader, wide, publisher } = DEV_SHAREPOINT
   graph.app({ clientId: reader.clientId, name: reader.name, secret: reader.secret, permissions: ['Sites.Selected'] })
   graph.app({ clientId: wide.clientId, name: wide.name, secret: wide.secret, permissions: ['Sites.FullControl.All', 'GroupMember.Read.All', 'Files.ReadWrite.All'] })
+  graph.app({ clientId: publisher.clientId, name: publisher.name, secret: publisher.secret, permissions: ['Sites.Selected'] })
   const olivia = graph.person('Olivia Owner', 'owner@acme.test')
   const mia = graph.person('Mia Member', 'member@acme.test')
   const victor = graph.person('Victor Viewer', 'viewer@acme.test')
@@ -245,6 +262,9 @@ function fillGraph(graph: FakeGraph): void {
   })
   countries.fill(COUNTRIES.length, i => ({ Title: COUNTRIES[i]!, Limit: 500 + 250 * (i % 7), Since: '2026-01-01T08:00:00Z', State: i % 5 === 4 ? 'Closed' : 'Open', Decides: i % 2 ? mia : olivia }))
   for (const page of SITE_PAGES) handbook.page(page.title, { by: olivia, ...page })
+  const specs = graph.site('/sites/specs', 'Specs')
+  specs.grant(publisher.clientId, 'write')
+  specs.library('Documents').addFolder('Approved')
   // a site the reader was not given
   graph.site('/sites/people', 'People').library('Documents').addFile('Salaries.md', '# Salaries\n\nThe connection does not see this file.\n')
 }
@@ -525,7 +545,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     token: {
-      takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
+      takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, writes?: [space], admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account, which writes everywhere (editor) or in these spaces only (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
       run(i) {
         if (i.of === 'figma') return docs.figma.token(need(i.token, 'token'), { account: i.revoke ? '' : need(i.person, 'person'), ...(i.scopes ? { scopes: i.scopes } : {}), expired: i.revoke === true })
         if (i.of === 'jira') {
@@ -534,7 +554,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         }
         if (i.revoke) return wikiOf(i).revoke(need(i.token, 'token'))
         const email = need(i.person, 'person') as string
-        wikiOf(i).token(need(i.token, 'token'), { account: wikiOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true }), scopes: i.scopes, expiresAt: i.expiresAt })
+        wikiOf(i).token(need(i.token, 'token'), { account: wikiOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.writes ? { writes: i.writes } : {}) }), scopes: i.scopes, expiresAt: i.expiresAt })
       },
     },
     fail: {
@@ -571,9 +591,9 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
         return json(200, {
-          sharepoint: { tenant: graph.tenantName, tenantId: graph.tenantId, site: `https://${graph.host}/sites/handbook`, apps: DEV_SHAREPOINT },
-          confluenceCloud: { address: cloud.address, cloudId: cloud.cloudId, email: DEV_CONFLUENCE.email, token: DEV_CONFLUENCE.cloudToken, space: 'SHOP' },
-          confluenceDataCenter: { address: dataCenter.address, token: DEV_CONFLUENCE.dataCenterToken, space: 'SHOP' },
+          sharepoint: { tenant: graph.tenantName, tenantId: graph.tenantId, site: `https://${graph.host}/sites/handbook`, apps: DEV_SHAREPOINT, publishTo: `https://${graph.host}/sites/specs/Documents/Approved` },
+          confluenceCloud: { address: cloud.address, cloudId: cloud.cloudId, email: DEV_CONFLUENCE.email, token: DEV_CONFLUENCE.cloudToken, space: 'SHOP', publisher: { email: DEV_CONFLUENCE_PUBLISHER.email, token: DEV_CONFLUENCE_PUBLISHER.cloudToken, space: 'SPECS', tokenWithEveryRight: DEV_CONFLUENCE_PUBLISHER.wideCloudToken } },
+          confluenceDataCenter: { address: dataCenter.address, token: DEV_CONFLUENCE.dataCenterToken, space: 'SHOP', publisher: { token: DEV_CONFLUENCE_PUBLISHER.dataCenterToken, space: 'SPECS', tokenWithEveryRight: DEV_CONFLUENCE_PUBLISHER.wideDataCenterToken } },
           jiraCloud: { address: jira.address, cloudId: jira.cloudId, email: DEV_JIRA.email, token: DEV_JIRA.cloudToken, writerToken: DEV_JIRA_WRITER.cloudToken, project: 'SHOP' },
           jiraDataCenter: { address: jiraDataCenter.address, token: DEV_JIRA.dataCenterToken, writerToken: DEV_JIRA_WRITER.dataCenterToken, project: 'SHOP' },
           figma: { account: DEV_FIGMA.account, token: DEV_FIGMA.token, file: `https://www.figma.com/design/${DEV_FIGMA.file}`, frames: figmaFiles.get(DEV_FIGMA.file)!.frames() },

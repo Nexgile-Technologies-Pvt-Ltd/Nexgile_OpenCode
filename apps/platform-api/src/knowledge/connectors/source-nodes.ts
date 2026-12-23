@@ -13,6 +13,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_FOLDER_PATH_MAX_PARTS } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { pagesOfOurs } from '../../specs/publishing/store.ts'
 import { cleanWords } from '../states/words.ts'
 import { cleanOwner } from '../sync-rules.ts'
 import type { SourceOwner } from './connector.ts'
@@ -128,14 +129,18 @@ export async function knownNodes(tx: OrgTx, sourceId: string, listing: string, i
   return new Set(rows.map((r) => r.id))
 }
 
-/** The pages are all listed: drops older ones and says which are chosen, and where their files go. Answers how many are chosen. */
-export async function chooseNodes(tx: OrgTx, sourceId: string, listing: string, choice: NodeChoice): Promise<number> {
+/**
+ * The pages are all listed: drops older ones and says which are chosen, and where their files go. Answers how many are chosen.
+ * The pages that we published in `system` (SRC-17) are none of them: their text is ours already.
+ */
+export async function chooseNodes(tx: OrgTx, sourceId: string, listing: string, choice: NodeChoice, system: string): Promise<number> {
   await tx.named('knowledge.nodes.drop_pages')`
     delete from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = ${sourceId} and listing < ${listing} and kind in ('page', 'folder')`
   const rows = await tx.named('knowledge.nodes.tree')<TreeNode & { chosen: boolean; folders: string[] }>`
     select node_id as id, kind, parent_id as "parentId", name, labelled_in is not distinct from listing as labelled, chosen, folders
     from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = ${sourceId} and listing = ${listing} and kind in ('page', 'folder')`
   const tree = treeOf(rows, choice)
+  for (const id of await pagesOfOurs(tx, system, [...tree.keys()])) tree.delete(id)
   const changed = rows.flatMap((row) => {
     const folders = tree.get(row.id)
     if (!folders) return row.chosen ? [{ id: row.id, chosen: false, folders: [] }] : []

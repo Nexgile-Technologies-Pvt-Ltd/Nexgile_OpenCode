@@ -58,6 +58,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/sync-withdrawal.ts': 'answers whether deleted originals are deleted here too; the question has a number',
   'knowledge/version-texts.ts': 'keeps the text of a version before it is replaced, for the job of the changes',
   'specs/agent-chat/proposals.ts': 'whether the name of a proposed note is taken',
+  'specs/publishing/store.ts': 'how many sources of a spec not everybody reads, before it is published: the same number for everyone',
   'specs/requirement-sources.ts': 'locks the files of sources, so that none is deleted meanwhile',
   'specs/source-changes/rows.ts': 'which places have a source that changed, and how many: the same for everyone, so nobody approves past one; `sourcesFor` leaves the words and names out',
   'specs/source-changes/validity.ts': 'whether a place is asked about because its file ends, the same for everyone; `sourcesFor` leaves the days out',

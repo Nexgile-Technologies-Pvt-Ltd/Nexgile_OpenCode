@@ -131,6 +131,7 @@ import {
   TRACKER_LIMITS,
   CONFIG_TABLE_LIMITS,
   FIGMA_LIMITS,
+  PUBLISHING_LIMITS,
   TRACKER_SENDING_LIMITS,
   TRACKER_SYNC_LIMITS,
   URGENT_FIX_LIMITS,
@@ -199,6 +200,7 @@ import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/clas
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
 import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/routes.ts'
+import { PUBLISH_TARGET_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/publishing/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
 import { COMPARED_FILE_BYTES } from '../../apps/platform-api/src/specs/code-imports/comparison.ts'
@@ -428,6 +430,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.trackerSync.*', 'JSY-2'],
   ['specs.trackerSending.*', 'JSY-2'],
   ['specs.figma.*', 'DSI-5'],
+  ['specs.publishTargets.*', 'SRC-17'],
+  ['specs.publishing.*', 'SRC-17'],
+  ['specs.publication.*', 'SRC-17'],
   ['specs.orgTerms.*', 'DSI-4'],
   ['specs.quality.*', 'SCP-5'],
   ['specs.parity.*', 'RPL-1'],
@@ -1457,6 +1462,11 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'How often one field of a ticket is put right that something in Jira changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from Jira stays, and the work item says so', owner: 'JSY-2' },
     { what: 'Labels of the rule by which new tickets become work items', key: 'Jira project', limit: num(TRACKER_SYNC_LIMITS.newLabels), window: '—', over: '400 `validation_failed`', owner: 'JSY-2' },
     { what: 'Tickets that are being made of work items', key: 'Jira project', limit: num(MAKING_AT_ONCE), window: duration(24 * 3600), over: '409 `conflict` with `reason: too_many`; made ones do not count', owner: 'JSY-2' },
+    { what: 'Places that an organisation publishes specs to', key: 'organisation', limit: num(PUBLISHING_LIMITS.targetsPerOrg), window: '—', over: reachedAt('publish_targets'), owner: 'SRC-17' },
+    { what: 'Places to publish to that are added or checked, and credentials changed, refused ones included', key: 'organisation', limit: num(PUBLISH_TARGET_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-17' },
+    { what: 'Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there', key: 'place to publish to', limit: num(PUBLISHING_LIMITS.spacesLookedAt), window: '—', over: 'the credential is refused (`too_many_places`)', owner: 'SRC-17' },
+    { what: 'A page that is published in Confluence', key: 'document', limit: bytes(PUBLISHING_LIMITS.pageBytes), window: '—', over: 'it is not published, and the spec says so (`too_large`)', owner: 'SRC-17' },
+    { what: 'A PDF that is published in SharePoint', key: 'document', limit: bytes(PUBLISHING_LIMITS.fileBytes), window: '—', over: 'it is not published, and the spec says so (`too_large`)', owner: 'SRC-17' },
     { what: 'Configuration tables of a project', key: 'project', limit: num(CONFIG_TABLE_LIMITS.perProject), window: '—', over: reachedAt('config_tables_per_project'), owner: 'DBR-2' },
     { what: 'Rows, columns and size of the file of a configuration table', key: 'file', limit: `${num(CONFIG_TABLE_LIMITS.rows)} rows, ${num(CONFIG_TABLE_LIMITS.columns)} columns and ${bytes(CONFIG_TABLE_LIMITS.fileBytes)}`, window: '—', over: '422 `config_table_refused` with the reason and the counts (a larger body is 413)', owner: 'DBR-2' },
     { what: 'Characters of one cell, and of all cells of a configuration table', key: 'file', limit: `${num(CONFIG_TABLE_LIMITS.cellChars)} and ${num(CONFIG_TABLE_LIMITS.tableChars)}`, window: '—', over: '422 `config_table_refused` with the reason', owner: 'DBR-2' },

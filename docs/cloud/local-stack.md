@@ -717,7 +717,7 @@ The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`
 ## Fake document systems
 
 `infra/dev/fake-documents.ts` (port 4140) answers as seven systems that hold made-up documents, tickets and designs, for the
-connections of the stories SRC-2, SRC-12, JSY-1 and DSI-5: a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
+connections of the stories SRC-2, SRC-12, JSY-1 and DSI-5, and for publishing approved specs (SRC-17): a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
 `graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
 (`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`), a Jira Data
 Center (`jira.fabrikam.test`), Figma (`api.figma.com`), and shared drives of Google (`oauth2.googleapis.com`,
@@ -773,6 +773,9 @@ curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"status","status":429,"ret
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"cut"}}' http://127.0.0.1:4140/_dev/fail
 curl http://127.0.0.1:4140/_dev/requests                           # what was asked, without the credentials
 ```
+
+To publish approved specs, `/_dev` lists under `publisher` a token that may write in the space SPECS only, one that may write
+everywhere (which Nexgile refuses), and for SharePoint an app of its own and the folder to publish to.
 
 What is in them is gone when the server stops, and also when a file of the fakes is saved (watch mode). An end-to-end
 test makes a site, a space, an app and a token of its own, so that it does not meet another test.

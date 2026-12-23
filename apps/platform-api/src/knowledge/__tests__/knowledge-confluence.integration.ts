@@ -91,6 +91,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await w.t.admin`update knowledge_files set status = 'deleted', name = 'deleted:' || id, folder_id = null where org_id = ${A} and status <> 'deleted'`
   await w.t.admin`delete from knowledge_sources where org_id = ${A}`
+  await w.t.admin`delete from published_pages where org_id = ${A}`
   await w.t.admin`delete from knowledge_connections where org_id = ${A}`
   await w.t.admin`delete from knowledge_folders where org_id = ${A}`
   server.clearFaults()
@@ -363,6 +364,26 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     // nothing carries it any more
     for (const id of [home, orders]) wiki.label(id, label, false)
     expect(await sync(source.id)).toMatchObject({ state: 'done', listed: 0, withdrawn: 4 })
+  })
+
+  test('a page that we published there (SRC-17) is not copied back, nor its files; one that people made below it is, and one that came before is withdrawn', async () => {
+    const space = newSpace(kind)
+    const guide = space.addPage({ title: 'Guide' })
+    const pay = space.addPage({ title: 'Pay: Requirements', parent: guide })
+    wiki.attach(pay, 'diagram-1.png', new Uint8Array([137, 80, 78, 71]))
+    const notes = space.addPage({ title: 'Notes of the team', parent: pay })
+    const published = (id: string, org = A) => w.t.admin`insert into published_pages (id, org_id, system, external_id, title) values (${Bun.randomUUIDv7()}, ${org}, ${ADDRESS[kind]}, ${id}, 'Pay')`
+    await published(pay)
+    // another organisation published one with the same address, which says nothing about ours
+    await published(guide, c.orgB.id)
+    const source = await sourceOf(kind, space)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', listed: 2, added: 2, left_out: 0 })
+    const got = await files(source.id)
+    expect(got.map((f) => f.external_id).sort()).toEqual([guide, notes].sort())
+    expect(got.find((f) => f.external_id === notes)!.folders).toEqual(['Guide', 'Pay: Requirements'])
+    await published(guide)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', withdrawn: 1 })
+    expect(await names(source.id)).toEqual(['Notes of the team.html'])
   })
 
   test('its status (Cloud) or its labels (Data Center) say what a page is; without the right to see that, nothing is said (REG-3)', async () => {
@@ -702,8 +723,8 @@ describe('the table of a source', () => {
     const page = (pageId: string, name: string) => ({ id: pageId, kind: 'page' as const, parentId: null, name })
     await inOrg((tx) => storeNodes(tx, id, newer, [page('1', 'New title'), page('2', 'Two')]))
     await inOrg((tx) => storeNodes(tx, id, older, [page('1', 'Old title'), page('3', 'Gone')]))
-    expect(await inOrg((tx) => chooseNodes(tx, id, older, { of: 'all' }))).toBe(1)
-    expect(await inOrg((tx) => chooseNodes(tx, id, newer, { of: 'all' }))).toBe(2)
+    expect(await inOrg((tx) => chooseNodes(tx, id, older, { of: 'all' }, 'here'))).toBe(1)
+    expect(await inOrg((tx) => chooseNodes(tx, id, newer, { of: 'all' }, 'here'))).toBe(2)
     expect(await inOrg((tx) => chosenPages(tx, id, '', 10))).toEqual(['1', '2'])
     expect(((await w.t.admin`select name from knowledge_source_nodes where source_id = ${id} order by node_id`) as Array<{ name: string }>).map((r) => r.name)).toEqual(['New title', 'Two'])
     expect(await w.t.db.withOrg(c.orgB.id, (tx) => chosenPages(tx, id, '', 10))).toEqual([])

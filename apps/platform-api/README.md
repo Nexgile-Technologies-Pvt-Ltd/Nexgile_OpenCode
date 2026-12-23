@@ -4954,9 +4954,39 @@ requirement. Nexgile only reads in Figma, but for the webhook that it makes ther
   browser `apps/web/e2e/specs/specs-figma-frames.e2e.ts`. `test/fakes/fake-figma.ts` answers in Figma's published shapes
   (`test/fake-documents-shapes.test.ts`).
 
+## Publishing approved specs
+
+SRC-17 (#920): `src/specs/publishing`, migration `0285_publishing.sql`. The approved version of a spec as pages in one space of Confluence, or as
+PDFs in one folder of SharePoint. It is the only code here that writes documents at a customer's. For people:
+[docs/specs/publishing.md](../../docs/specs/publishing.md).
+
+- **A place to publish to** (`publish_targets`, in the API a target; `target-store.ts`, `targets.ts`) is no connection. Its credential is encrypted with the
+  organisation's key as a connection's is, under a label of its own, and is used through the same session, address rules and made-up hosts
+  (`knowledge/connections/`). `specs.publishTargets.*` need `knowledge.connect`.
+- **It may write there and nowhere else** (`check.ts`): Confluence Cloud answers what an account may do in each space; a Data Center is asked for
+  a page without a title in each space, which it never makes; an app of SharePoint is refused with a permission for every site, and tried on
+  the sites that the organisation's connections know, since nobody can ask which sites an app was let into. A credential that sees more than
+  500 spaces is refused, because nothing could be said about the rest. The check runs before anything is stored, on **Check now**, and before the
+  first publication of a day.
+- **What is due** (`job.ts`, `spec_publications`): `onSpecsActivity` marks a spec after an approval or a reopened phase; `specs.publish.run` (every
+  15 seconds) takes what is due under a lease. What may pass is tried 6 times; a 429 makes the whole target wait.
+- **What is written** (`content.ts`): for each phase the revision of its newest approval, never the text of now, with the pictures of the project's own
+  attachments, through the file maker (`src/doc-files`, operation `pages`: `storage.ts` for Confluence's storage format, or a PDF). A page contains no
+  comment, suggestion or name of a person. Nothing a document says becomes an element or a macro there: each text is escaped.
+- **Pages** (`publish.ts`, `published_pages`): a page is made with its first lines, its id is stored, then the texts are written with their links.
+  Only what changed is written (`content_hash`, `external_version`), and only by an id that was stored. A page that is gone fails with
+  `page_deleted`, until somebody asks for a new one. A title that is taken there gets the project's key, then a number.
+- **Limited sources** (`limitedSources` in `store.ts`): a spec with a source that only some people can read asks an Admin first. The yes is stored as a
+  digest of exactly these sources.
+- **Not copied back**: `knowledge/connectors/source-nodes.ts` leaves out what `published_pages` names, on the same system (`systemOf`).
+- **Kill switch** `specs.publishing` (default on; nothing is published before a place is added). Audit: `specs.publishing.*`. Metric: `spec_publications_total{result}`.
+  No title, name, address or text is in a log line, an audit row or a label.
+- **Tests**: `publishing/__tests__/places.test.ts` (the checks), `publishing.integration.ts` (routes, roles, the job, on the made-up systems of
+  `test/fakes/`), `doc-files/__tests__/storage.test.ts` (the storage format), and in the browser `apps/web/e2e/specs/specs-publishing.e2e.ts`.
+
 ## Configuration tables
 
-DBR-2 (#1009): `src/specs/config-tables`, migration `0285_config_tables.sql`. A cell of a small table that a person exported from
+DBR-2 (#1009): `src/specs/config-tables`, migration `0286_config_tables.sql`. A cell of a small table that a person exported from
 a database can be the source of a requirement. Nexgile never opens a database. For people:
 [docs/specs/config-tables.md](../../docs/specs/config-tables.md).
 

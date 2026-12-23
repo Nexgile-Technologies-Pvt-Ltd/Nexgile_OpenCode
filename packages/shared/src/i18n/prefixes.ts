@@ -319,6 +319,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   trackers: 'specs',
   // Specs product: DSI-5 (frames in Figma as sources of requirements).
   figma: 'specs',
+  // Specs product: SRC-17 (approved specs as pages in Confluence and SharePoint).
+  publishing: 'specs',
   // Specs product: DSI-2 (the company's standards for designs).
   standards: 'specs',
   // Specs product: SCP-5 (the catalogue of quality targets).

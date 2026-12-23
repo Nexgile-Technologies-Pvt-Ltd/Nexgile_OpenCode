@@ -259,7 +259,8 @@ async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: 
   })
 }
 
-async function addTemplate(env: DocumentFilesEnv, orgId: string, folder: string): Promise<void> {
+/** Puts the organisation's template into the folder and its name into `job.json`. SRC-17 publishes PDFs with it too. */
+export async function addTemplate(env: { db: Db; objects: Pick<ObjectsService, 'read'> }, orgId: string, folder: string): Promise<void> {
   const objectId = await env.db.withOrg(orgId, templateObject, { name: 'specs.document_files.template' })
   if (!objectId) return
   await Bun.write(join(folder, 'template.docx'), new Response(await env.objects.read(orgId, objectId)))

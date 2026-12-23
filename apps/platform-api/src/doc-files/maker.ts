@@ -8,6 +8,8 @@
  *   for a PDF with letters no font here has;
  * - `returned`: reads the uploaded `in`, a Word file that came back with comments, and writes what it says to `out`
  *   (`ReturnedFile`, `word-returned.ts`), or prints why the file is refused;
+ * - `pages` (SRC-17): makes a page of Confluence of each document that `job.json` names (`PagesJob`), into files of the
+ *   folder that it prints the names of (`PagesMade`);
  * - `template`: makes a clean `out` from the uploaded `in` (`word-template.ts`), and prints what it found or why the
  *   file is refused.
  *
@@ -16,14 +18,14 @@
  */
 import { join } from 'node:path'
 import { acceptedOffset, acceptedTree, documentTree, inlineByPlace, parseSpecMarkdown, type TreeBlock } from '@nexgile/spec-editor'
-import type { DocFileComment, DocFileDocument, DocFileItem, DocFileJob, DocFileMade } from './content.ts'
+import type { DocFileComment, DocFileDocument, DocFileItem, DocFileJob, DocFileMade, PagesJob, PagesMade } from './content.ts'
 import { DiagramDrawer, type Diagram } from './diagrams.ts'
 import { NoFont } from './fonts.ts'
 import { pictureOf, type Picture } from './pictures.ts'
 import { WordRefused, type WordRefusal } from './word-package.ts'
 import type { TemplateFound } from './word-template.ts'
 
-export type MakerOperation = 'make' | 'template' | 'returned'
+export type MakerOperation = 'make' | 'pages' | 'template' | 'returned'
 
 /** A comment's words where they are once the suggestions' insertions are left out. */
 export function acceptedComments(blocks: readonly TreeBlock[], comments: readonly DocFileComment[]): DocFileComment[] {
@@ -42,7 +44,7 @@ class FolderDocument {
 
   constructor(
     private readonly folder: string,
-    private readonly item: DocFileItem,
+    private readonly item: Pick<DocFileItem, 'kind' | 'file'>,
     private readonly drawer: DiagramDrawer,
   ) {}
 
@@ -103,6 +105,32 @@ async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'n
   }
 }
 
+async function pages(folder: string): Promise<{ ok: PagesMade }> {
+  const { storagePage } = await import('./storage.ts')
+  const job = JSON.parse(await Bun.file(join(folder, 'job.json')).text()) as PagesJob
+  const drawer = new DiagramDrawer()
+  const titles = new Map(Object.entries(job.titles))
+  const made: PagesMade = { pages: [] }
+  try {
+    for (const [i, page] of job.pages.entries()) {
+      const document = new FolderDocument(folder, page, drawer)
+      const blocks = await document.blocks()
+      const { storage, files } = storagePage(blocks, { words: job.words, parts: await document.parts(blocks), pages: titles, banner: page.banner })
+      const name = `page-${i + 1}`
+      await Bun.write(join(folder, name), storage)
+      const attached: PagesMade['pages'][number]['files'] = []
+      for (const [n, file] of files.entries()) {
+        await Bun.write(join(folder, `${name}-file-${n + 1}`), file.bytes)
+        attached.push({ name: file.name, type: file.type, file: `${name}-file-${n + 1}` })
+      }
+      made.pages.push({ storage: name, files: attached })
+    }
+    return { ok: made }
+  } finally {
+    drawer.close()
+  }
+}
+
 /** What a file says may be long, so it is a file too: only `true` is printed. */
 async function returned(folder: string): Promise<{ ok: true } | { refused: WordRefusal }> {
   const { readReturned } = await import('./word-returned.ts')
@@ -127,7 +155,7 @@ async function template(folder: string): Promise<{ ok: TemplateFound } | { refus
   }
 }
 
-const OPERATIONS: Record<MakerOperation, (folder: string) => Promise<{ ok: unknown } | { refused: string }>> = { make, template, returned }
+const OPERATIONS: Record<MakerOperation, (folder: string) => Promise<{ ok: unknown } | { refused: string }>> = { make, pages, template, returned }
 
 if (import.meta.main) {
   const [folder, operation] = process.argv.slice(2)

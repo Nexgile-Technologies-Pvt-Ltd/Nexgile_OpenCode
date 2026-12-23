@@ -1791,6 +1791,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.figma_frames`, then `set specs.figma_frames --enabled true`. Files that were due meanwhile are
   asked for within a minute, and what changed is shown then. Guide: [../specs/figma-frames.md](../specs/figma-frames.md).
 
+### specs.publishing
+
+- **When**: publishing approved specs to customers' Confluence or SharePoint (SRC-17) misbehaves: it writes pages it should not,
+  writes too often, publishes something that was not approved, or loads the service.
+- **What stops**: nothing is written there, no place to publish to is added, checked or given another credential, and no project
+  or spec is set to publish (403 `feature_disabled`).
+- **What people see**: a spec's page still says where it is published and in which version, and that publishing is turned off.
+- **What stays**: the pages that are there; people read them on. An Owner or Admin can still remove a place, an Admin of a project
+  can still stop publishing a spec on its page, and approvals are remembered. The project settings page is hidden meanwhile.
+- **Command and back on**: `kill specs.publishing`, then `set specs.publishing --enabled true`. What was approved meanwhile is
+  published within a minute. Guide: [../specs/publishing.md](../specs/publishing.md).
+
 ### specs.config_tables
 
 - **When**: configuration tables (DBR-2) misbehave: an import marks rules that nothing changed for, a file that is read

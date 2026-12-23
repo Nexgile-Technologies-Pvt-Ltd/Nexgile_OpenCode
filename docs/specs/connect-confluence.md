@@ -38,7 +38,8 @@ reads:
   it. When the owner lets others see their email address in their Atlassian profile, Nexgile compares it with the accounts here, and shows the
   colleague behind it. The address is not kept and not shown. Atlassian hides addresses from the start; then only the name is shown.
 
-Nexgile asks for nothing else. Please do not add scopes that start with `write:` or `delete:`. When the account can do
+Nexgile asks for nothing else to read. Please do not add scopes that start with `write:` or `delete:` (only a second account may
+write, when you want to [publish approved specs](#publish-approved-specs)). When the account can do
 more than read, Nexgile shows a warning that names what is too much.
 
 ## Confluence Cloud
@@ -118,6 +119,39 @@ out of restricted pages that nobody needs here.
 
 **When a page is archived, deleted or closed to the account,** the copy stays, and is marked with the day and the reason. For that Nexgile
 asks for the status of the page by its number, with the same rights.
+
+## Publish approved specs
+
+Only when your colleague asks for it: Nexgile can put each approved spec into **one** space, as pages that people read without an
+account at Nexgile. It needs a **second account** for that, which may write in this one space and in no other. The account that
+reads stays as it is, and gets no more rights. Nexgile refuses an account that could write in another space too, and says in
+which one.
+
+A space made for it is best, so that nobody's own pages are beside the ones that Nexgile makes.
+
+| Right | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `View, Add pages, Add attachments` | In the one space, for the second account | It makes a page for each approved document with the pictures of its drawings, and changes these pages after the next approval. |
+| `read:space:confluence` | Confluence Cloud, as a scope of its token | Finds the space, and looks whether the account could write in another one. |
+| `read:page:confluence` | Confluence Cloud, as a scope of its token | Reads whether somebody changed or deleted a page that Nexgile made. |
+| `write:page:confluence` | Confluence Cloud, as a scope of its token | Makes the pages of a spec, and changes them after the next approval. |
+| `read:content-details:confluence` | Confluence Cloud, as a scope of its token | Reads what the account may do in the space. |
+| `write:attachment:confluence` | Confluence Cloud, as a scope of its token | Adds the pictures of drawings to a page. |
+
+1. Make a second account as above, for example `Nexgile Publisher`, and add it to the one space with the rights of the table.
+2. Look at the rights that everybody has: in many Confluences each person may write in most spaces. Take the account out of the
+   groups that give this (`confluence-users` in Data Center, the default access of a space in Cloud).
+3. Make its token. With Confluence Cloud, choose the five scopes of this table.
+4. Send your colleague the token, the day it ends, and the key of the space. They enter them under **Settings, Connections,
+   Places to publish to**.
+
+**What Nexgile does there.** It makes pages under the home page of the space, and later changes only pages that it made itself. It
+never deletes a page. When somebody changes one of these pages by hand, the next approval writes over it; the page's history in
+Confluence keeps both. The check asks what the account may do in each space that it sees (Confluence Cloud), or asks each of these
+spaces for a page without a title, which Confluence never makes (Data Center). It runs when the account is entered, when somebody
+presses **Check now**, and once a day before the first publication.
+
+**How to stop it.** Take the account out of the space, or revoke its token. The pages stay.
 
 ## How to stop it
 

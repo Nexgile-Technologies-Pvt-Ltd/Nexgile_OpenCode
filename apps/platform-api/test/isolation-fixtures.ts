@@ -60,6 +60,8 @@ import { createUploads, updateFile as updateKnowledgeFile } from '../src/knowled
 import { createFolder as createKnowledgeFolder } from '../src/knowledge/folders.ts'
 import { createLink } from '../src/knowledge/links.ts'
 import { insertConnection as insertDocumentConnection } from '../src/knowledge/connections/store.ts'
+import { markDue, storePublishing } from '../src/specs/publishing/store.ts'
+import { insertTarget as insertPublishTarget } from '../src/specs/publishing/target-store.ts'
 import { insertTracker } from '../src/trackers/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
@@ -2547,6 +2549,35 @@ function figmaFixture(make: (f: { fileId: string; frameId: string; connectionId:
   }
 }
 
+/** SRC-17: a place that A publishes to, with its credential, A's project that publishes there, and a spec whose page is there. */
+function publishingFixture(make: (p: ASpecProject & { targetId: string }) => { params?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [p, k, at] = [await aSpecProject(ctx), ++n, new Date(ctx.world.clock.now)]
+      const [targetId, pageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const owner = ctx.members.A.owner.userId
+      const made = { name: `a-secret-place-${k}`, address: `https://a-secret-wiki-${k}.test`, space: `A secret space ${k}`, token: `a-secret-token-${k}`, title: `A secret page ${k}` }
+      const place = { kind: 'space', id: '1', key: `SECRET${k}`, name: made.space, url: `${made.address}/display/SECRET${k}`, homepage: null } as const
+      await ctx.world.t.db.withOrg(
+        A(ctx),
+        async (tx) => {
+          const config = { address: made.address, credential: 'token', place } as const
+          await insertPublishTarget(tx, (t, c, plain) => ctx.world.deps.keys.encryptForOrg(t, c, plain), { id: targetId, kind: 'confluence_datacenter', name: made.name, config, credential: { token: made.token }, expiresAt: null, checkedAt: at, createdBy: owner })
+          await storePublishing(tx, p.projectId, { targetId, specs: 'all', timeZone: 'UTC', by: owner, at })
+          await markDue(tx, { id: p.specId, projectId: p.projectId }, at)
+          await tx.named('test.publishing.page')`
+            insert into published_pages (id, org_id, system, external_id, target_id, spec_id, document_id, title, url, revision, approved_at, published_at)
+            values (${pageId}, ${tx.orgId}, ${made.address}, ${`${k}`}, ${targetId}, ${p.specId}, ${p.documentIds[0]!}, ${made.title}, ${`${made.address}/pages/${k}`}, 1, ${at}, ${at})`
+        },
+        { userId: owner },
+      )
+      const { params, ...rest } = make({ ...p, targetId })
+      const input = (orgId: string) => ({ params: { orgId, ...params }, ...rest })
+      return { input: input(A(ctx)), ids: [...p.ids, targetId, pageId, ...Object.values(made)], mixed: input(B(ctx)) }
+    },
+  }
+}
+
 /** The export that the fixtures of configuration tables send. */
 const CONFIG_FILE = { name: 'limits.csv', content: Buffer.from('CODE;VALUE\nA;1').toString('base64') }
 
@@ -4328,6 +4359,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.configTables.import': configTableFixture((t) => ({ params: { tableId: t.tableId }, body: { file: CONFIG_FILE, takenOn: '2026-01-02', version: 1 } })),
   'specs.configTables.remove': configTableFixture((t) => ({ params: { tableId: t.tableId } })),
   'specs.configTables.candidates': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repository: p.connectionId as string } }), { repository: true }),
+  'specs.publishTargets.list': { setup: async (ctx) => { const { input, ids } = await publishingFixture().setup!(ctx); return { input, ids } } },
+  'specs.publishTargets.create': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { kind: 'confluence_datacenter', name: 'Intruder', address: 'https://confluence.fabrikam.test', place: 'SPECS', credential: { token: 'intruder-token' } } },
+      ids: [],
+    }),
+  },
+  'specs.publishTargets.check': publishingFixture((p) => ({ params: { targetId: p.targetId } })),
+  'specs.publishTargets.setCredential': publishingFixture((p) => ({ params: { targetId: p.targetId }, body: { credential: { token: 'intruder-token' } } })),
+  'specs.publishTargets.delete': publishingFixture((p) => ({ params: { targetId: p.targetId } })),
+  'specs.publishing.get': publishingFixture((p) => ({ params: { projectId: p.projectId } })),
+  'specs.publishing.set': publishingFixture((p) => ({ params: { projectId: p.projectId }, body: { targetId: p.targetId, specs: 'chosen', timeZone: 'UTC' } })),
+  'specs.publication.get': publishingFixture((p) => ({ params: { specId: p.specId } })),
+  'specs.publication.publish': publishingFixture((p) => ({ params: { specId: p.specId }, body: {} })),
+  'specs.publication.stop': publishingFixture((p) => ({ params: { specId: p.specId } })),
   'specs.figma.get': figmaFixture(),
   'specs.figma.update': figmaFixture(() => ({ body: { readyOnly: true } })),
   'specs.figma.addFile': figmaFixture((f) => ({ body: { connectionId: f.connectionId, link: 'https://www.figma.com/design/another/x' } })),

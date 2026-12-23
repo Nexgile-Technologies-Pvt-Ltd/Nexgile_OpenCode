@@ -53,6 +53,7 @@ export async function openSyncWorld(slug: string): Promise<void> {
 export async function clearSources(): Promise<void> {
   await w.t.admin`update knowledge_files set status = 'deleted', name = 'deleted:' || id, folder_id = null where org_id in (${A}, ${B}) and status <> 'deleted'`
   await w.t.admin`delete from knowledge_sources where org_id in (${A}, ${B})`
+  await w.t.admin`delete from published_pages where org_id in (${A}, ${B})`
 }
 
 export const now = () => new Date(w.clock.now)

@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path'
 import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS } from '@nexgile/platform-client'
 import { inlineText, parseMarkdown, type Block } from '../../legal/markdown'
 import { PLACE_RIGHT_KEYS, RIGHT_KEYS } from '../../settings/pages/connection-model'
+import { rightsOf } from '../../settings/pages/publish-model'
 import { en } from '../../specs/__tests__/fixtures'
 import { CONNECTION_GUIDES, GUIDE_FILES, guidePath, guideProblems, GUIDES, isGuide, readGuide, type GuideId } from '../guides'
 
@@ -38,6 +39,22 @@ describe('the rights in the code, the form and the guides', () => {
     const asksFor = [...list!.matchAll(/'([A-Z_]+)'/g)].map(([, name]) => name!.replaceAll('_', ' ').toLowerCase())
     const tables = guide(CONNECTION_GUIDES.jira_cloud).blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Right' ? [block] : []))
     expect(tables.flatMap((table) => table.rows.map((row) => inlineText(row[0]!).toLowerCase())).sort()).toEqual(asksFor.sort())
+  })
+
+  test('the account that publishes approved specs is given the rights that the code asks for, in the words of the form (SRC-17)', () => {
+    const kinds = { confluence_cloud: 'connect-confluence', sharepoint: 'connect-sharepoint' } as const
+    for (const kind of ['confluence_cloud', 'sharepoint'] as const) {
+      const { blocks } = guide(kinds[kind])
+      const from = blocks.findIndex((block) => block.type === 'heading' && block.id === 'publish-approved-specs')
+      expect(from).toBeGreaterThan(0)
+      const table = blocks.slice(from).find((block) => block.type === 'table')!
+      if (table.type !== 'table') throw new Error('no table')
+      const rows = table.rows.map((row) => inlineText(row[0]!))
+      expect(rows.sort()).toEqual(rightsOf(kind).map(([right]) => right).sort())
+      for (const [, key] of rightsOf(kind)) expect(en(key)).toMatch(/^[A-Z].{20,}\.$/)
+    }
+    // a Data Center has no scopes: the rights in the space are the same
+    expect(rightsOf('confluence_datacenter')).toEqual(rightsOf('confluence_cloud').slice(-1))
   })
 
   test('what Figma needs for a webhook stands apart: it is not asked for, and says what it gives', () => {
