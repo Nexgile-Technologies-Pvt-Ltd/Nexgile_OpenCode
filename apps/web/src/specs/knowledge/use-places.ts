@@ -19,6 +19,8 @@ export interface PlacesAnswer {
   /** `more`: the list goes on, and nothing reads it now. */
   state: 'reading' | 'more' | 'done' | 'failed'
   problem: ChooseProblem | null
+  /** There may be others that no part of the list names: they are found by their name. */
+  unlisted: boolean
   goOn(): void
 }
 
@@ -26,6 +28,7 @@ interface Read {
   key: string
   places: KnowledgePlace[]
   cursor: string | null
+  unlisted: boolean
 }
 
 const NOTHING: readonly KnowledgePlace[] = []
@@ -44,7 +47,7 @@ export function usePlaces(o: { client: Pick<PlatformClient, 'call'>; orgId: stri
     if (!key || !connectionId) return
     const { kind, in: space, q } = question.current!
     const stop = new AbortController()
-    const before = read.current?.key === key ? read.current : { key, places: [], cursor: null }
+    const before = read.current?.key === key ? read.current : { key, places: [], cursor: null, unlisted: false }
     setShown({ ...before, state: 'reading', problem: null })
     const run = async () => {
       let at = before
@@ -53,7 +56,7 @@ export function usePlaces(o: { client: Pick<PlatformClient, 'call'>; orgId: stri
         if (stop.signal.aborted) return
         // The page with exactly the title that was typed comes first, and once more where it stands in the list
         const had = new Set(at.places.map((p) => p.id))
-        at = { key, places: [...at.places, ...answer.places.filter((p) => !had.has(p.id))], cursor: answer.nextCursor }
+        at = { key, places: [...at.places, ...answer.places.filter((p) => !had.has(p.id))], cursor: answer.nextCursor, unlisted: at.unlisted || answer.more === true }
         read.current = at
         if (!at.cursor) return setShown({ ...at, state: 'done', problem: null })
         setShown({ ...at, state: 'reading', problem: null })
@@ -74,6 +77,6 @@ export function usePlaces(o: { client: Pick<PlatformClient, 'call'>; orgId: stri
   const goOn = useCallback(() => setRound((n) => n + 1), [])
   if (!key) return null
   // The first render of another question comes before its effect: nothing of the last one is shown as its answer
-  if (shown?.key !== key) return { places: NOTHING, state: 'reading', problem: null, goOn }
-  return { places: shown.places, state: shown.state, problem: shown.problem, goOn }
+  if (shown?.key !== key) return { places: NOTHING, state: 'reading', problem: null, unlisted: false, goOn }
+  return { places: shown.places, state: shown.state, problem: shown.problem, unlisted: shown.unlisted, goOn }
 }

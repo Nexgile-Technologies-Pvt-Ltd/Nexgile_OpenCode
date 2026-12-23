@@ -18,6 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { randomBytes } from 'node:crypto'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { DocumentCodeFiles, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
+import { CONDITION, idOf, LABELS, MANDATORY, PURCHASING_SOLUTION, REASON_RULE, REQUEST_TABLE, solution, updateSet } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-exports.ts'
 import { DISCOUNT_TABLE } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-rules.ts'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
@@ -35,6 +36,7 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { rebuildDocumentLinks } from '../../design-docs/store.ts'
 import { codeSource, insertSources } from '../../requirement-sources.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { codeFileText } from '../file-text.ts'
 import { codeCheckEnv } from '../env.ts'
 import { rulesInWords } from '../in-words.ts'
 import { EVIDENCE_CHECK_JOB } from '../jobs.ts'
@@ -102,9 +104,10 @@ const headOf = async (host: Host, branch = 'main'): Promise<string> =>
   host === 'azure_devops' ? azure.repository.git.head(branch)!
     : host === 'github' ? (await api<{ commit: { sha: string } }>('GET', `/branches/${branch}`)).commit.sha : Bun.spawnSync(['git', '-C', gitlab.repositoryPath(GITLAB_PROJECT), 'rev-parse', `refs/heads/${branch}`]).stdout.toString().trim()
 
-/** Commits files (null takes one away; none: no commit) on a branch; `onto`: a commit the branch is moved to first (a forced push). */
-async function commit(host: Host, files: Record<string, string | null>, o: { branch?: string; onto?: string } = {}): Promise<string> {
+/** Commits files (null takes one away; none: no commit; bytes on GitHub only) on a branch; `onto`: a commit the branch is moved to first (a forced push). */
+async function commit(host: Host, given: Record<string, string | Uint8Array | null>, o: { branch?: string; onto?: string } = {}): Promise<string> {
   const branch = o.branch ?? 'main'
+  const files = given as Record<string, string | null>
   if (host === 'azure_devops') {
     const { repository } = azure
     if (o.onto) expect(repository.git.setRef(`refs/heads/${branch}`, o.onto, repository.git.head(branch))).toBe(true)
@@ -121,11 +124,20 @@ async function commit(host: Host, files: Record<string, string | null>, o: { bra
   }
   const parent = o.onto ?? (await headOf(host, branch))
   const base = await api<{ tree: { sha: string } }>('GET', `/git/commits/${parent}`)
-  const tree = await api<{ sha: string }>('POST', '/git/trees', { base_tree: base.tree.sha, tree: Object.entries(files).map(([path, content]) => (content === null ? { path, mode: '100644', type: 'blob', sha: null } : { path, mode: '100644', type: 'blob', content })) })
+  const entries: unknown[] = []
+  for (const [path, content] of Object.entries(given)) {
+    // a package goes in as a blob of its own
+    const blob = content instanceof Uint8Array ? (await api<{ sha: string }>('POST', '/git/blobs', { content: Buffer.from(content).toString('base64'), encoding: 'base64' })).sha : null
+    entries.push({ path, mode: '100644', type: 'blob', ...(blob !== null || content === null ? { sha: blob } : { content }) })
+  }
+  const tree = await api<{ sha: string }>('POST', '/git/trees', { base_tree: base.tree.sha, tree: entries })
   const made = await api<{ sha: string }>('POST', '/git/commits', { message: 'a push', tree: tree.sha, parents: [parent] })
   await api('PATCH', `/git/refs/heads/${branch}`, { sha: made.sha, ...(o.onto ? { force: true } : {}) })
   return made.sha
 }
+
+/** The lines of what an export says in words. */
+const exportWords = (path: string, file: string | Uint8Array): string[] => codeFileText(path, typeof file === 'string' ? new TextEncoder().encode(file) : file)!.split('\n')
 
 let deliveries = 0
 /** The host's event of a push, as its webhook brings it to the bus. */
@@ -162,7 +174,7 @@ async function run(): Promise<Array<Error | null>> {
 }
 
 /** A push with its event and its jobs: the new head. */
-async function push(host: Host, files: Record<string, string | null>, o: { onto?: string } = {}): Promise<string> {
+async function push(host: Host, files: Record<string, string | Uint8Array | null>, o: { onto?: string } = {}): Promise<string> {
   const before = await headOf(host)
   const after = await commit(host, files, o)
   await deps.git.bus.publish(pushEvent(host, after, before))
@@ -448,6 +460,42 @@ describe.each(HOSTS)('a push on %s', (host) => {
     const code = (await sources(f.documentId)).get(ids[1]!)!.code!
     expect([code.text!.includes('9.5'), code.now!.text.includes('<text>11</text>')]).toEqual([true, true])
   })
+  test('an export of a platform (DBR-9): a new one under another name takes its evidence along with its day; another condition marks that rule alone', async () => {
+    const f = await aFeature(host)
+    const old = `${f.dir}/sys_remote_update_set_0a.xml`
+    const now = `${f.dir}/sys_remote_update_set_0b.xml`
+    const export1 = updateSet('Purchasing 4.2', [CONDITION, MANDATORY, ...LABELS])
+    const lineIn = (text: string, said: string) => exportWords(old, text).findIndex((l) => l.includes(said)) + 1
+    await commit(host, { [old]: export1, [`${f.dir}/settings.xml`]: '<settings/>\n' })
+    const LIMIT = 'Amount (u_amount) > 10000'
+    const FIELD = 'Then: Cost center (u_cost_center) must be filled in'
+    const ids = [await name(f.documentId, 1, old, lineIn(export1, LIMIT)), await name(f.documentId, 2, old, lineIn(export1, FIELD), undefined, { quote: FIELD })]
+    const objects = async () => {
+      const all = await sources(f.documentId)
+      return ids.map((id) => all.get(id)!.code!.routine)
+    }
+    expect(await objects()).toEqual([expect.stringMatching(/^Business rule "Stop large .*export of 2026-11-03\)$/), expect.stringMatching(/^Mandatory field "Cost center" \(sys_dictionary [0-9a-f]{32}, export of 2026-11-03\)$/)])
+    // exported again a month later, with one rule more before them, and its lines at other places
+    const more = updateSet('Purchasing 4.3', [CONDITION.replace('Stop large requests', 'Stop small requests').replaceAll(idOf('amount limit'), idOf('other limit')).replace('u_amount&gt;10000', 'u_amount&lt;5'), CONDITION, MANDATORY, ...LABELS], '2026-12-01 08:00:00')
+    await push(host, { [old]: null, [now]: more, [`${f.dir}/settings.xml`]: '<settings new="yes"/>\n' })
+    const at = [LIMIT, FIELD].map((said) => lineIn(more, said))
+    expect(at[0]).toBeGreaterThan(lineIn(export1, LIMIT))
+    expect(await states(f.documentId, ids)).toEqual(at.map((line) => `checked sys_remote_update_set_0b.xml:${line}`))
+    expect(await objects()).toEqual([expect.stringMatching(/^Business rule .*export of 2026-12-01\)$/), expect.stringMatching(/^Mandatory field .*export of 2026-12-01\)$/)])
+    // the link goes to the file alone: it has other lines
+    expect((await sources(f.documentId)).get(ids[0]!)!.code!.url).toMatch(/sys_remote_update_set_0b\.xml[^#]*$/)
+    // the limit is another one: that rule alone is marked, and the old day stays with the old lines
+    const raised = more.replace('u_amount&gt;10000', 'u_amount&gt;25000').replace('2026-12-01', '2027-01-15')
+    await push(host, { [now]: raised })
+    expect(await states(f.documentId, ids)).toEqual([`changed sys_remote_update_set_0b.xml:${at[0]} now sys_remote_update_set_0b.xml:${at[0]}`, `checked sys_remote_update_set_0b.xml:${at[1]}`])
+    expect((await sources(f.documentId)).get(ids[0]!)!.code!.now!.text).toContain('Amount (u_amount) > 25000')
+    expect(await objects()).toEqual([expect.stringMatching(/2026-12-01\)$/), expect.stringMatching(/2027-01-15\)$/)])
+    // a damaged export says nothing: the lines are kept, and right again with the next one
+    await push(host, { [now]: more.slice(0, -40) })
+    expect((await states(f.documentId, ids)).every((s) => !s.startsWith('checked'))).toBe(true)
+    await push(host, { [now]: more })
+    expect(await states(f.documentId, ids)).toEqual(at.map((line) => `checked sys_remote_update_set_0b.xml:${line}`))
+  })
   test('lines with a credential, and a file in another encoding', async () => {
     const f = await aFeature(host)
     const key = `ghp_${'a1B2'.repeat(9)}`
@@ -697,6 +745,26 @@ describe('Still right', () => {
     expect(await states(c.documentId, [c.id])).toEqual(['checked refund.ts:4-5'])
     await push('github', { [PATH()]: REFUND })
     expect(await states(c.documentId, [c.id])).toEqual(['changed refund.ts:4-5 now refund.ts:4-5'])
+  })
+
+  test('a solution of Power Platform (DBR-9): each version is a package of its own name; the new lines are taken without the day of the old export', async () => {
+    const f = await aFeature('github')
+    const [old, now] = [`${f.dir}/Purchasing_1_2_0_5.zip`, `${f.dir}/Purchasing_1_2_0_6.zip`]
+    const words = exportWords(old, PURCHASING_SOLUTION())
+    const line = words.findIndex((l) => l.startsWith('When: ') && l.includes('Amount (nwm_amount) > 10000')) + 1
+    await commit('github', { [old]: PURCHASING_SOLUTION() })
+    const id = await name(f.documentId, 1, old, line, undefined, { quote: words[line - 1] })
+    expect((await sources(f.documentId)).get(id)!.code).toMatchObject({ state: 'checked', routine: expect.stringMatching(/^Business rule "Ask for a reason" \(workflow [0-9a-f-]{36}, export of 2026-11-03\)$/) })
+    const next = (amount: string, day: string) => solution({ entities: REQUEST_TABLE, automations: [{ ...REASON_RULE, text: REASON_RULE.text.replace('10000', amount) }], day })
+    await push('github', { [old]: null, [now]: next('10000', '2026-12-02') })
+    expect((await sources(f.documentId)).get(id)!.code).toMatchObject({ state: 'checked', path: now, routine: expect.stringMatching(/export of 2026-12-02\)$/) })
+    w.clock.now += 60_000
+    await push('github', { [now]: next('25000', '2026-12-09') })
+    const code = (await sources(f.documentId)).get(id)!.code!
+    expect(code).toMatchObject({ state: 'changed', now: { path: now, text: expect.stringContaining('Amount (nwm_amount) > 25000') } })
+    const res = await confirm(P.editor, { documentId: f.documentId, id, changedAt: code.changedAt! })
+    expect(res.status).toBe(200)
+    expect(RequirementSource.parse(res.body).code).toMatchObject({ state: 'checked', text: expect.stringContaining('> 25000'), routine: expect.stringMatching(/^Business rule "Ask for a reason" \(workflow [0-9a-f-]{36}\)$/) })
   })
 
   test('who may not: a commenter, a viewer, a person the document is shared with, another organisation, nobody; with the switch off', async () => {

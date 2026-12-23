@@ -373,10 +373,12 @@ describe('RUN-19: a host that opens the merge requests', () => {
     squash = false
     private readonly gh = new ThreadGitHub(github.run)
     private record(n: (typeof this.mrs)[number]): ThreadPr {
-      return { number: n.number, url: MR_URL(n.number), repo: 'acme/shop', title: n.title, state: n.state, checks: 'none', review: 'none', at: new Date().toISOString() }
+      return { number: n.number, url: this.urlOf(n.number), repo: 'acme/shop', title: n.title, state: n.state, checks: 'none', review: 'none', at: new Date().toISOString() }
     }
+    by: 'host' | 'host_pr' = 'host'
+    urlOf = MR_URL
     async requestsBy() {
-      return 'host' as const
+      return this.by
     }
     async prForBranch(_cwd: string, branch: string) {
       this.calls.push(`prForBranch ${branch}`)
@@ -397,7 +399,7 @@ describe('RUN-19: a host that opens the merge requests', () => {
     async prView(_cwd: string, pr: { number: number }) {
       this.calls.push(`prView ${pr.number}`)
       const m = this.mrs[pr.number - 1]!
-      return { number: m.number, state: m.state === 'merged' ? 'MERGED' : 'OPEN', headRefOid: m.sha, url: MR_URL(m.number) } as never
+      return { number: m.number, state: m.state === 'merged' ? 'MERGED' : 'OPEN', headRefOid: m.sha, url: this.urlOf(m.number) } as never
     }
     async prInlineComments() { return [] }
     async viewerLogin() { return 'group_10_bot' }
@@ -496,6 +498,28 @@ describe('RUN-19: a host that opens the merge requests', () => {
     expect(sessions.sent.get('s1')!.length).toBe(sentBefore)
     expect(get(project.slug, th.id).pr?.state).toBe('merged')
     expect(found).toContain(th.id)
+  })
+
+  it('RPO-3.3: pull requests of Azure DevOps the same way, in its words', async () => {
+    host.by = 'host_pr'
+    host.urlOf = n => `https://dev.azure.com/contoso/Order%20shop/_git/web/pullrequest/${n}`
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix returns')
+    await hostRunner.schedule('ws', project.id)
+    const first = sessions.sent.get('s1')![0]!
+    expect(first).toContain('the pull request is opened from it, titled after your task')
+    expect(first).toContain('there is no `gh` or `az` for it here')
+    expect(first).not.toMatch(/merge request|GitLab/)
+    commitAndPush(get(project.slug, th.id))
+    sessions.end('s1', 'Returns work.')
+    await hostRunner.settled()
+    expect(get(project.slug, th.id).pr).toMatchObject({ number: 1, url: host.urlOf(1), state: 'open' })
+    const sha = host.mrs[0]!.sha
+    host.mrs[0]!.sha = ''
+    await expect(hostRunner.prAction('ws', project.id, th.id, 'merge_it')).rejects.toThrow('Pull request !1 could not be read, so it was not merged.')
+    host.mrs[0]!.sha = sha
+    await hostRunner.prAction('ws', project.id, th.id, 'merge_it')
+    expect(host.merged).toEqual([{ number: 1, method: 'merge', head: sha }])
   })
 
   it('a push after the read: the merge is refused with the reason, nothing is merged', async () => {

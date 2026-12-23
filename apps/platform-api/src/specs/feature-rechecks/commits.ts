@@ -27,7 +27,7 @@ export async function rememberFirstCommits(tx: OrgTx, projectId: string, reposit
     select distinct on (r.document_id) x.org_id, x.project_id, r.document_id, x.repository_id, x.commit_sha, r.created_at
     from requirement_source_code x
       join requirement_sources r on r.org_id = x.org_id and r.id = x.source_id and r.removed_at is null
-      join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null
+      join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.code_release_id is null
     where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.repository_id = ${repositoryId} and x.state in ('checked', 'changed', 'gone') and x.commit_sha is not null
     order by r.document_id, (x.state = 'checked'), x.changed_at, r.created_at, r.id
     on conflict (org_id, document_id, repository_id) do nothing`

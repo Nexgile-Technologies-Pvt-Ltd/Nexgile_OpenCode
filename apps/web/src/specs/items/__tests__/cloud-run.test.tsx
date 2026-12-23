@@ -414,6 +414,9 @@ describe('WEB-04 opened from the dialog', () => {
     expect(newWorkspaceRequest('?repository=acme-dev/specs-demo&returnTo=https://evil.example')).toEqual({ repository: 'acme-dev/specs-demo', returnTo: null })
     // RPO-2: a GitLab project in subgroups is named by its whole path
     expect(newWorkspaceRequest(newWorkspacePath('acme-dev', { repository: 'acme/platform/api' }).split('?')[1]!)).toEqual({ repository: 'acme/platform/api', returnTo: null })
+    // RPO-3.3: an Azure DevOps project and repository may have spaces and any letters
+    expect(newWorkspaceRequest(newWorkspacePath('acme-dev', { repository: 'contoso/Rückgaben & Zahlung/Order service' }).split('?')[1]!)).toEqual({ repository: 'contoso/Rückgaben & Zahlung/Order service', returnTo: null })
+    for (const wrong of ['contoso/My shop', 'contoso/../My web', 'contoso/My shop/a\\b', `contoso/My shop/${'x'.repeat(200)}`]) expect(newWorkspaceRequest(newWorkspacePath('acme-dev', { repository: wrong }).split('?')[1]!)).toEqual({ repository: null, returnTo: null })
     expect(newWorkspaceRequest('?returnTo=//evil.example&repository=../../x')).toEqual({ repository: null, returnTo: null })
     expect(newWorkspaceRequest('?repository=acme/../../x')).toEqual({ repository: null, returnTo: null })
     expect(newWorkspaceRequest('?repository=acme')).toEqual({ repository: null, returnTo: null })

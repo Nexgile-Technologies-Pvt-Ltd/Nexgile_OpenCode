@@ -30,6 +30,7 @@ import { specFinished, type FinishItemStatus } from '@nexgile/spec-model/feature
 import { isOrderKey, keyBetween, spreadKeys } from '@nexgile/spec-model/order-key'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
+import { notifyRightsChanged } from './collab/rights.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 /** A key longer than this spreads the siblings' keys again (the column holds 64). */
@@ -322,6 +323,8 @@ export async function moveFeature(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
     meta: actor.meta,
   })
   await touchProject(tx, projectId, new Date(ctx.now()))
+  // SGN-7: another parent, another part of the project, and perhaps other people who see it
+  if (me.parentId !== parentId) await notifyRightsChanged(tx, projectId)
   return { projectId, place: { id: documentId, parentId, position: keys.get(documentId)!, level } }
 }
 

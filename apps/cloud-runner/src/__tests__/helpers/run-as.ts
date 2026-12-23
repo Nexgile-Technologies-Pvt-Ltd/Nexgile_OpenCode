@@ -6,8 +6,8 @@
  */
 import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 
 export const NOBODY = 65534
 
@@ -31,6 +31,15 @@ export function unprivilegedBun(): string {
     spawnSync('mv', ['-f', `${target}.tmp`, target])
   }
   return target
+}
+
+/**
+ * This process's PATH for the child. The runner's user cannot open anything under root's home, such as a git wrapper that a
+ * developer's shell puts first.
+ */
+export function unprivilegedPath(): string {
+  const path = process.env.PATH ?? ''
+  return isRoot() ? path.split(delimiter).filter(p => p !== homedir() && !p.startsWith(`${homedir()}/`)).join(delimiter) : path
 }
 
 /**

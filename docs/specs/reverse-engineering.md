@@ -196,6 +196,11 @@ document or approves anything.
   Each filter, join and computed column is a rule with its lines, and the design names the files in the order in which the figure
   passes them.
 
+  What was set up on the screens of ServiceNow, Power Platform or SAP is in no program (DBR-9, #1020, skill version 22). When its
+  [export](../cloud/platform-exports.md) is in the repository, the agent reads it in words, and each object that decides something is a rule with
+  its id in the platform and the day of the export. Layout and translations are none. The design says of each whether it is standard,
+  configured or the company's own. When a feature runs on such a platform and no export is there, the run says so and asks for it.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
@@ -217,7 +222,7 @@ document or approves anything.
   and the day of the export, and rests on the lines of code and on the row. For a table nobody imported, the rule says
   which table holds the number and leaves the number open. A script in the repository that once filled the table is no
   source for the number of today.
-- **What the tests say** (DBR-7, skill version 22). Before it writes a feature, the agent looks for the tests that call its
+- **What the tests say** (DBR-7, skill version 23). Before it writes a feature, the agent looks for the tests that call its
   routines (the code graph names them; without one, the search does) and reads at most 20 of them. What a test expects is a
   second proof of the rule. A limit that only a test says becomes a rule with the test as its evidence, listed in the answer
   under **Rules that only a test says**. A test that is switched off proves nothing: it is named under **Tests that are
@@ -227,8 +232,8 @@ document or approves anything.
 - **On SAP and Salesforce, the rules of the configuration too** (CIX-7, skill version 16). Most of such a product comes
   with the platform, and what a team added is more often configured than coded. A validation rule, a flow's decision,
   the values of a list and the texts of messages are read as rules, each with its lines as evidence, and each design
-  has a section **Standard, configured, code** that tells the three apart. Settings that a team made inside SAP and did
-  not export are in no file: the run says so and asks for them.
+  has a section **Standard, configured, code** that tells the three apart. Settings that a team made inside SAP are read
+  from an [export of the tables](../cloud/platform-exports.md#sap); without one they are in no file, and the run says so and asks for them.
 - **An overview of the links between the repositories** (RPO-5.2, skill version 15), for a run that reads several: see
   [Many repositories](#many-repositories).
 - **Questions from old specs** (RUL-4, skill version 17). For each feature the agent searches the knowledge files for an earlier spec. Where one
@@ -380,7 +385,9 @@ accepts.
   `brownfield-platforms` (`platforms-demo`), has a rule in a validation rule, one in a flow and one in Apex, and a run
   that reads only the code loses two of them; `brownfield-rules` (`rules-demo`) has a decision table of 12 rows, of which a run
   writes 12 rules with the lines of each row, and a run that sums it up is told; `brownfield-figures` (`figures-demo`) has a
-  monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three; `brownfield-exports`
+  (`exports-demo`) has the rules of a made-up company in exports of ServiceNow, Power Platform and SAP, and a run writes the three of
+  the update set with their ids and its day, takes no rule from a layout or a translation, and names nobody. Another, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
   without the graph does not find it, and the check says so. A made-up shop
   (`apps/platform-api/test/skill-harness/tests-as-evidence.ts`, DBR-7) has a limit that only a test says, a skipped test and a test that

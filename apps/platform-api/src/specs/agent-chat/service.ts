@@ -119,7 +119,7 @@ import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type Queu
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
 import { recoveryAnswerEnded, recoveryDocumentCreated, recoveryTurnOf } from '../recovery/work-store.ts'
-import { finalCodeRead } from './code-read.ts'
+import { citedReleases, finalCodeRead } from './code-read.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -189,6 +189,7 @@ export interface AgentChatEnv {
   flagEnabled: (
     key:
       | 'specs.agent_chat'
+      | 'specs.areas'
       | 'specs.knowledge' | 'specs.knowledge_outline'
       | 'specs.agent_chat_references'
       | 'specs.agent_chat_attachments'
@@ -209,7 +210,8 @@ export interface AgentChatEnv {
       | 'specs.rule_evidence'
       | 'specs.rule_certainty'
       | 'specs.open_repository'
-      | 'specs.search_all_code',
+      | 'specs.search_all_code'
+      | 'specs.code_releases',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -885,8 +887,9 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const proposals = input.status === 'done' || recovery ? [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals.length))] : []
   // a canceled answer has no code, except the kill switch's `feature_disabled`
   const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
-  // RPO-5.1: with the repositories an earlier question opened and this answer read too
-  const codeRead = message.codeRead ? JSON.stringify(await finalCodeRead(tx, message.id, message.codeRead, input.commits)) : null
+  // RPO-5.1: with the repositories an earlier question opened and this answer read too; RPO-10: and such a release it cites
+  const releasesCited = await citedReleases(tx, chat.id, message.codeRead, citations, input.commits)
+  const codeRead = releasesCited ? JSON.stringify(await finalCodeRead(tx, message.id, releasesCited, input.commits)) : null
   // TRC-8: the chapters it read of each long file, and those it did not
   const knowledgeRead = outlinesOn(tx.orgId) ? await tx.readFilesAs({ userId: chat.userId }, () => readsOf(tx, { messageId: message.id })) : []
   await forgetReader(tx, { messageId: message.id })

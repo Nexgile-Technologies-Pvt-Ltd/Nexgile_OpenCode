@@ -81,6 +81,7 @@ import { startDesignDocs } from './specs/design-docs/index.ts'
 import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
 import { codeImportsEnv, comparisonEnv, registerCodeImportJobs, registerComparisonPushes } from './specs/code-imports/routes.ts'
 import { registerCodeImportResolver } from './specs/code-imports/store.ts'
+import { CODE_RELEASES_FLAG } from './specs/releases/code.ts'
 import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
 import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
@@ -224,7 +225,7 @@ import { registerCollabJobs } from './specs/collab/jobs.ts'
 import { registerParityRunJobs } from './specs/parity/runs/keep.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
 import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
-import { gitlabPushLookDeps } from './specs/repo-sync/hosts.ts'
+import { pushLookDeps } from './specs/repo-sync/hosts.ts'
 import { exportEnv } from './specs/repo-sync/routes.ts'
 import { registerDocumentExportedCheck, registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
 import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
@@ -238,8 +239,10 @@ import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
 import { registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
-import { registerGitLabPushLook } from './modules/git/gitlab-push-look.ts'
+import { AZURE_DEVOPS_FLAG } from './modules/git/azure-devops/connection.ts'
+import { registerAzureWebhookJob } from './modules/git/azure-devops/webhooks.ts'
 import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
+import { registerPushLook } from './modules/git/push-look.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -655,8 +658,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
     const gitlabPushes = (orgId: string) => deps.flags.isEnabled('specs.gitlab_pushes', { orgId })
     registerGitLabWebhookJob(registry, () => ({ ...deps.gitTokens, pushesEnabled: gitlabPushes }), () => deps.git.bus)
-    // RPO-2.2: the pushes of GitLab repositories without a webhook, looked for every 15 minutes
-    registerGitLabPushLook(registry, () => gitlabPushLookDeps(deps))
+    registerAzureWebhookJob(registry, () => ({ ...deps.gitTokens, enabled: (orgId) => deps.flags.isEnabled(AZURE_DEVOPS_FLAG, { orgId }) }), () => deps.git.bus)
+    // RPO-2.2: the pushes of repositories of GitLab and Azure DevOps without a webhook, looked for every 15 minutes
+    registerPushLook(registry, () => pushLookDeps(deps))
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
     // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start
@@ -986,7 +990,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerComparisonJobs(registry, deps)
     // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it
     registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
-    const removeLinkRecheckPushes = registerLinkRecheckPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    const removeLinkRecheckPushes = registerLinkRecheckPushes({
+      bus: deps.git.bus,
+      db,
+      logger,
+      now: deps.now,
+      enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }),
+      releases: (orgId) => deps.flags.isEnabled(CODE_RELEASES_FLAG, { orgId }),
+    })
     deps.lifecycle.onShutdown('specs.links.pushes', async () => removeLinkRecheckPushes())
     // RPO-8: the files a push to the default branch added that no document links, and the notices about them
     registerNewCode(registry, deps)

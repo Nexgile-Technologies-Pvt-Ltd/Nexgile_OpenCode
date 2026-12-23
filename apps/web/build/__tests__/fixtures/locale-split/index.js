@@ -8,6 +8,8 @@ globalThis.fixture = {
   settingsTitle: page => `web.titles.settings.${page}`,
   model: id => 'model.' + id,
   page: () => import('./page.js').then(module => module.pageTitle),
+  specs: () => import('./specs.js').then(module => module.area),
+  specsStrings: () => import('virtual:nexgile-locale-en-specs').then(module => module.default),
   app: () => import('./app.js').then(module => module.only),
   appStrings: () => import('virtual:nexgile-locale-en-app').then(module => module.default),
 }

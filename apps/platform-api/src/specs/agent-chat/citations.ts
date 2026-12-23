@@ -12,7 +12,8 @@
  * - code: a repository connected to the chat's project (not removed), as `<owner>/<name>` in any case; the link is the
  *   file on its host at the commit the turn read, else the repository's default branch. BRN-4: never one the answer
  *   did not read for the person (`repositories_not_read`, when the organisation limits the agent to the repositories
- *   the person can open on GitHub);
+ *   the person can open on GitHub). RPO-10: `<owner>/<name>@<release>` is a file of a release that an answer of the
+ *   chat opened, at the commit it read; the citation names the release;
  * - a work item (AGT-1, `[item:NC-12]`): an item of the chat's project, by its key, while the person has a role there;
  * - a web page (AGT-8, `[web:<address>]`): only a result or page this answer's web tools listed or read (`web_reads`,
  *   web-reads.ts), with the title found there (else the address's host); the agent cannot cite an address it made up.
@@ -21,13 +22,15 @@
  * stays behind). Lookups are made once per document, file and project.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { AgentChatCitation, SpecsRepositoryProvider } from '@nexgile/platform-client'
+import type { AgentChatCitation, AgentChatOpenedRelease, SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { citedPassage } from '../../knowledge/passages/cite.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { filePage } from '../repo-sync/host-pages.ts'
+import { chatReleases } from './code-read.ts'
 import { storedNotRead } from './store.ts'
 import { webPagesByKey, webReadsOf } from './web-reads.ts'
 
@@ -76,7 +79,8 @@ interface RepoInfo {
 /** The link to a file of a repository on its host; null when the repository's address is not http(s). */
 export function codeUrl(repo: RepoInfo, path: string, line: number | null, commit: string | null): string | null {
   const sha = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : null
-  return filePage(repo, { path, commit: sha, branch: repo.defaultBranch, from: line }, 2048)
+  // a line of a platform's export is one of its words, which the file itself does not have (DBR-9)
+  return filePage(repo, { path, commit: sha, branch: repo.defaultBranch, from: isExportedPlace(path) ? null : line }, 2048)
 }
 
 /**
@@ -93,6 +97,14 @@ export function citedRepository<T>(repositories: ReadonlyMap<string, T>, cited: 
   return null
 }
 
+/** RPO-10: the same for the code of a release that an answer of the chat read (`releases`, by the name its links use, in lower case). */
+export function citedRelease<T>(repositories: ReadonlyMap<string, T>, releases: ReadonlyMap<string, AgentChatOpenedRelease>, cited: { repository: string; path: string }): { repository: T; path: string; read: AgentChatOpenedRelease } | null {
+  if (!`${cited.repository}/${cited.path}`.includes('@')) return null
+  const found = citedRepository(releases, cited)
+  const repository = found && repositories.get(found.repository.fullName.toLowerCase())
+  return repository ? { repository, path: found.path, read: found.repository } : null
+}
+
 /**
  * The links of `parsed` the person may follow, and the markers to remove. `commits` maps a repository (`owner/name`,
  * lower case) to the commit the turn read, when the runner said.
@@ -107,6 +119,7 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
   let viewsProject: boolean | null = null
   let webPages: Map<string, { url: string; title: string }> | null = null
   let notRead: Set<string> | null = null
+  let releases: Map<string, AgentChatOpenedRelease> | null = null
 
   for (const c of parsed) {
     if ('invalid' in c) {
@@ -169,14 +182,17 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
     } else {
       repos ??= await projectRepositories(tx, who.projectId)
       notRead ??= who.messageId ? await answerNotRead(tx, who.messageId) : new Set()
-      const cited = citedRepository(repos, c)
+      releases ??= who.chatId ? await chatReleases(tx, who.chatId) : new Map()
+      const release = citedRelease(repos, releases, c)
+      const cited = release ?? citedRepository(repos, c)
       const name = cited?.repository.fullName.toLowerCase() ?? ''
-      const url = cited && !notRead.has(name) ? codeUrl(cited.repository, cited.path, c.line, opts.commits?.get(name) ?? null) : null
+      const commit = (release && opts.commits?.get(release.read.name.toLowerCase())) ?? release?.read.commit ?? opts.commits?.get(name) ?? null
+      const url = cited && !notRead.has(name) ? codeUrl(cited.repository, cited.path, c.line, commit) : null
       if (!cited || !url) {
         dropped.add(c.marker)
         continue
       }
-      citations.push({ kind: 'code', marker: c.marker, repository: fitText(cited.repository.fullName, 200), path: cited.path, line: c.line, url })
+      citations.push({ kind: 'code', marker: c.marker, repository: fitText(cited.repository.fullName, 200), path: cited.path, line: c.line, ...(release ? { release: release.read.release } : {}), url })
     }
   }
   return { citations, dropped }

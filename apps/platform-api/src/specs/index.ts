@@ -42,6 +42,7 @@ import type {
   SPECS_PRS_ROUTES,
   SPECS_REPO_ROUTES,
   SPECS_ROUTES,
+  SPECS_AREA_ROUTES,
   SPECS_SHARE_ROUTES,
   SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
@@ -58,6 +59,7 @@ import type {
   SPECS_CUTOVER_ROUTES,
   SPECS_RECOVERY_ROUTES,
   SPECS_PARITY_RUN_ROUTES,
+  SPECS_MEASUREMENT_ROUTES,
   SPECS_CLOSING_ROUTES,
   SPECS_RECHECK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
@@ -111,6 +113,7 @@ import { ruleConfirmationHandlers } from './rule-confirmations.ts'
 import { standardsHandlers } from '../standards/routes.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
+import { areaHandlers } from './areas/routes.ts'
 import { memberHandlers } from './members.ts'
 import { projectDocHandlers } from './project-docs.ts'
 import { projectHomeHandlers } from './project-home.ts'
@@ -144,6 +147,7 @@ import { recoveryHandlers } from './recovery/routes.ts'
 import { closingHandlers } from './parity/closing/routes.ts'
 import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
+import { measurementHandlers } from './measurements/routes.ts'
 import { placeHandlers } from './places/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
@@ -206,6 +210,7 @@ export function specsHandlers(
     typeof SPECS_CUTOVER_ROUTES &
     typeof SPECS_RECOVERY_ROUTES &
     typeof SPECS_PARITY_RUN_ROUTES &
+    typeof SPECS_MEASUREMENT_ROUTES &
     typeof SPECS_CLOSING_ROUTES &
     typeof SPECS_RECHECK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
@@ -218,6 +223,7 @@ export function specsHandlers(
     typeof SPECS_TOPIC_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
     typeof SPECS_SHARE_ROUTES &
+    typeof SPECS_AREA_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
@@ -286,6 +292,7 @@ export function specsHandlers(
     ...cutoverHandlers(deps),
     ...recoveryHandlers(deps),
     ...parityRunHandlers(deps),
+    ...measurementHandlers(deps),
     ...closingHandlers(deps),
     ...recheckHandlers(deps),
     ...productMergeHandlers(deps),
@@ -306,6 +313,7 @@ export function specsHandlers(
     ...projectRequestHandlers(deps),
     ...deputyHandlers(deps),
     ...programmeHandlers(deps),
+    ...areaHandlers(deps),
     ...programmeReleaseHandlers(deps),
     ...guestHandlers(deps),
     ...overlapHandlers(deps),

@@ -25,10 +25,9 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and cloud.azure_devops (RPO-3.1, off until its repositories can be worked with)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
-      ['cloud.azure_devops', false, '2027-06-20'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
     ])
@@ -146,6 +145,8 @@ describe('the registry', () => {
       'specs.deputies.set': 'specs.deputies',
       'specs.deputies.change': 'specs.deputies',
       'specs.deputies.end': 'specs.deputies',
+      // SGN-7: giving a part or changing it (taking it away works without the switch)
+      'specs.areas.put': 'specs.areas',
       'specs.programmes.list': 'specs.programmes',
       'specs.programmes.create': 'specs.programmes',
       'specs.programmes.get': 'specs.programmes',
@@ -350,6 +351,10 @@ describe('the registry', () => {
       'specs.cutover.dropProposal': 'specs.cutover',
       'specs.cutover.startRun': 'specs.cutover',
       'specs.cutover.act': 'specs.cutover',
+      // IMP-8: reading what was measured goes on with it off
+      'specs.measurements.import': 'specs.measurements',
+      'specs.measurements.delete': 'specs.measurements',
+      'specs.measurements.suggest': 'specs.measurements',
       'specs.parityRuns.import': 'specs.parity_runs',
       'specs.parityRuns.delete': 'specs.parity_runs',
       'specs.parityRuns.decide': 'specs.parity_runs',

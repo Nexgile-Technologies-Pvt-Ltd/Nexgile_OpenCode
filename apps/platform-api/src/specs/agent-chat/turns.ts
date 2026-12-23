@@ -34,7 +34,7 @@
  */
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
-import type { OrgTx } from '@nexgile/db'
+import { asReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
 import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -55,6 +55,7 @@ import {
   type AgentChatPromptReference,
   type AgentChatTurnMessage,
   agentChatLanguageLines,
+  agentChatPartLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
@@ -71,9 +72,10 @@ import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
-import { narrowFacts, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
+import { narrowFacts, withoutCode, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import { opensOnDemand, searchesAllCode } from '../agent-jobs/project-repositories.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
+import { areasOf } from '../areas/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { inTreeOrder } from '../feature-tree.ts'
 import { openRuleSpecs, type OpenSpecState } from '../feature-rules-agent.ts'
@@ -93,7 +95,9 @@ import { isProgramme } from '../programmes/store.ts'
 import { hasOpenClosing } from '../parity/closing/store.ts'
 import { hasOpenMerge } from '../product-merges/store.ts'
 import { hasOpenDifferences } from '../parity/runs/store.ts'
+import { countImports } from '../measurements/store.ts'
 import { readPlans } from '../parity/sync.ts'
+import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
@@ -127,7 +131,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.demands' | 'specs.missing_topics' | 'specs.open_points' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.places' | 'specs.programmes', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.open_points' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.places' | 'specs.programmes', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -395,12 +399,15 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const chat = await readChat(tx, turn.chatId)
       const project = await findLiveProject(tx, turn.projectId)
       if (!chat || chat.deletedAt || !project) return { kind: 'gone', detail: 'project_or_chat_gone' }
-      const { allowed } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
+      const { allowed, areas } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
       if (!allowed.includes('project.view')) return { kind: 'gone', detail: 'no_access' }
+      // SGN-7: the parts of somebody who has a role on nothing else of the project
+      const parts = areas ? await areasOf(tx, project.id, turn.userId) : null
       const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
         select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
-      const facts = narrowFacts(await projectRunnerFacts(tx, project.id, opensOnDemand(env.flagEnabled, turn.orgId)), scope)
+      const projectFacts = await projectRunnerFacts(tx, project.id, opensOnDemand(env.flagEnabled, turn.orgId))
+      const facts = parts ? withoutCode(projectFacts, turn.userId) : narrowFacts(projectFacts, scope)
       // AGT-7: the chat's model, checked again now: one no longer offered gives way to the default, and the answer says so
       const modelsOn = env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId })
       const chatModel = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
@@ -416,11 +423,11 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // GRN-7: a Plan first question's turn reads only (its token too: `specs:read`), whatever the skill
       const planOnly = question.planOnly
       const writes = writesOn && !planOnly
-      const testCases = testCasesOn && !planOnly
+      const testCases = testCasesOn && !planOnly && !parts
       const itemChanges = itemChangesOn && !planOnly
-      const wireframes = wireframesOn && !planOnly
-      const contracts = contractsOn && !planOnly
-      const feedbackAvailable = feedbackOn && !planOnly
+      const wireframes = wireframesOn && !planOnly && !parts
+      const contracts = contractsOn && !planOnly && !parts
+      const feedbackAvailable = feedbackOn && !planOnly && !parts
       // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) }
       const asked = question.context === undefined ? chat.context : question.context
@@ -514,6 +521,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         })
       messages.push({ role: 'person', text: question.text })
       const submodules = await checkoutSubmodules(tx, facts.workspaceId, facts.repositoryIds)
+      const codeReleases = env.flagEnabled(CODE_RELEASES_FLAG, { orgId: turn.orgId }) ? await releasesWithCode(tx, project.id, new Set([...facts.repositoryIds, ...facts.readingIds])) : []
       const today = await todayOf(tx, new Date(env.now()))
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
@@ -528,6 +536,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ...(facts.readingNames.length > 0 ? { repositoriesOnDemand: facts.readingNames } : {}),
         ...(facts.readingNames.length > 0 && searchesAllCode(env.flagEnabled, turn.orgId) ? { searchesAllCode: true } : {}),
         ...(facts.unreadNames.length > 0 ? { repositoriesUnread: facts.unreadNames } : {}),
+        // RPO-10: of the repositories read here, for this person
+        ...(codeReleases.length > 0 ? { codeReleases: codeReleases.map((r) => ({ name: r.name, repositories: r.code.map((c) => c.fullName) })) } : {}),
         // RPO-11: what the runner said of the submodules in these checkouts
         ...(submodules.length > 0 ? { submodules } : {}),
         knowledgeAvailable: knowledge,
@@ -540,6 +550,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         writingRules,
         // SCP-9: the tool is named where there is something to propose
         ...(tools && deps.toolFlag('specs.repository_templates', { orgId: turn.orgId, userId: turn.userId }) && (await hasRepositoryTemplates(tx)) ? { repositoryTemplatesAvailable: true } : {}),
+        // IMP-8: the same with what was measured of the system that runs today
+        ...(tools && deps.toolFlag('specs.measurements', { orgId: turn.orgId, userId: turn.userId }) && (await countImports(tx, project.id)) > 0 ? { measurementsAvailable: true } : {}),
         // RPL-1: the same with a parity plan
         ...(tools && deps.toolFlag('specs.parity', { orgId: turn.orgId, userId: turn.userId }) && (await readPlans(tx, project.id)).length > 0 ? { parityAvailable: true } : {}),
         // RPL-6: the same with differences that wait for a decision
@@ -585,9 +597,10 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // LNG-3: the language of the project's documents, and of the one the question is about, when one is not English
       const language = (await projectWritingStandard(tx, project.id)).language
       const about = context?.kind === 'document' && context.document.markdown ? writingLanguageOf({ kind: context.document.kind, markdown: context.document.markdown }, [], language) : null
+      const partLines = parts ? agentChatPartLines(parts.map((a) => a.title)) : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
-        base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings },
+        base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings && !parts },
         writes,
         writeLimits,
         questions,
@@ -595,16 +608,17 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         itemChanges,
         wireframes,
         contracts,
-        terms: termsOn,
-        quality: qualityOn,
-        demands: demandsOn,
-        topics: topicsOn,
-        openPoints: openPointsOn,
-        impact: impactOn,
-        ruleFiles: ruleFilesOn,
+        // SGN-7: the tools of a part (mcp/area-tools.ts) have none of these
+        terms: termsOn && !parts,
+        quality: qualityOn && !parts,
+        demands: demandsOn && !parts,
+        topics: topicsOn && !parts,
+        openPoints: openPointsOn && !parts,
+        impact: impactOn && !parts,
+        ruleFiles: ruleFilesOn && !parts,
         messages,
-        skill: (withTools) => [...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
-        followUpSkill: [...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
+        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
+        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
@@ -757,7 +771,9 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
         track(finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, status: 'failed', errorCode: 'lost', queue: 'later' }).then(() => undefined, () => undefined))
         return
       }
-      track(runTurn(env, deps, turn))
+      // SGN-7: as the person who asks, so that nothing the turn reads is outside the parts they see
+      const areas = env.flagEnabled('specs.areas', { orgId: turn.orgId, userId: turn.userId })
+      track(asReader({ userId: turn.userId, areas }, () => runTurn(env, deps, turn)))
     },
     async stop(env, turn) {
       const here = held.get(turn.messageId)

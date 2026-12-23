@@ -28,6 +28,10 @@ not leak. An archived project answers 404 to everyone. Agents, automations, MCP 
 person they act for (the person who asked the agent, the automation's run-as person, the person signed in to the MCP
 client, the token's owner); their scopes can only take actions away.
 
+Somebody can also have a role on **a part** of a private project only: chosen features with everything under them, as Editor,
+Commenter or Viewer. They see nothing of the rest, and what they may do there is less than the matrix below says for the role:
+[areas.md](areas.md).
+
 Creating a project is an organisation action: organisation owners, admins and editors may; the view-only role may not.
 
 ## The matrix

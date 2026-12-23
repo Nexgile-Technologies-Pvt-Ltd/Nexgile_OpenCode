@@ -11,6 +11,8 @@
  * | `POST …/git/blobs` `{ content, encoding? }` | 201 `{ sha }` |
  * | `POST …/git/trees` `{ base_tree?, tree: [{ path, mode, type, sha \| content }] }` | 201 the new tree (`sha: null` removes a path) |
  * | `GET …/git/commits/:sha` | the commit, with its tree and parents |
+ * | `GET …/git/ref/tags/:tag` | RPO-10: the tag's reference: at a commit, or at the tag object of an annotated one |
+ * | `GET …/git/tags/:sha` | RPO-10: a tag object, with what it points at |
  * | `POST …/git/commits` `{ message, tree, parents }` | 201 the commit, by the App's bot at the fake's clock |
  * | `POST …/git/refs` `{ ref, sha }` | 201; 422 "Reference already exists" |
  * | `PATCH …/git/refs/heads/:branch` `{ sha, force? }` | 200; without `force`, 422 "Update is not a fast forward" as on GitHub |
@@ -298,6 +300,22 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
   if (method === 'GET' && rest[1] === 'commits' && rest.length === 3) {
     if (typeOf(dir, rest[2]!) !== 'commit') return notFound()
     return json(commitJson(dir, rest[2]!, api, web))
+  }
+
+  if (method === 'GET' && rest[1] === 'ref' && rest[2] === 'tags' && rest.length >= 4) {
+    const ref = `refs/tags/${rest.slice(3).join('/')}`
+    const r = gitBytes(dir, ['rev-parse', '--verify', '--quiet', ref])
+    const sha = r.stdout.toString('utf8').trim()
+    const type = r.code === 0 ? typeOf(dir, sha) : null
+    return type ? json({ ...refJson(ref, sha, api), object: { sha, type, url: `${api}/git/${type}s/${sha}` } }) : notFound()
+  }
+
+  if (method === 'GET' && rest[1] === 'tags' && rest.length === 3) {
+    if (typeOf(dir, rest[2]!) !== 'tag') return notFound()
+    const [head, ...message] = ok(dir, ['cat-file', 'tag', rest[2]!]).split('\n\n')
+    const field = (name: string) => head!.split('\n').find((l) => l.startsWith(`${name} `))!.slice(name.length + 1)
+    const object = { sha: field('object'), type: field('type'), url: `${api}/git/${field('type')}s/${field('object')}` }
+    return json({ sha: rest[2], url: `${api}/git/tags/${rest[2]}`, tag: field('tag'), message: message.join('\n\n'), object })
   }
 
   if (method === 'POST' && rest[1] === 'commits' && rest.length === 2) {

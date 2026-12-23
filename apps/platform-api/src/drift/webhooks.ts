@@ -5,10 +5,13 @@
  * (`drift.command`, `command.ts`, which checks the commenter may write). SYNC-6 adds PLT-06's GitLab `Merge Request
  * Hook`: `open`, `reopen`, and `update` with new commits (`oldrev`) or marked ready (`changes.draft` to false). It only
  * enqueues `drift.pull_request` (ids, the head commit and whether the repository is private), so the delivery's job
- * ends at once; everything else is that job's work. A second run of the same delivery enqueues nothing (the job's
+ * ends at once; everything else is that job's work. RPO-3.3 adds Azure DevOps' `git.pullrequest.created` and `updated` of an
+ * open pull request. An update does not say what changed (a vote is one too), so a head that has its check already is left
+ * alone here; the job skips drafts, whose head has no check, so the event that takes the draft mark off starts one. A second run of the same delivery enqueues nothing (the job's
  * `dedupeKey` holds the delivery id).
  */
 import type { Db } from '@nexgile/db'
+import { AZURE_PULL_REQUEST_EVENTS, azurePullRequestOf } from '../modules/git/azure-devops/events.ts'
 import type { GitEvent, GitEventBus } from '../modules/git/event-bus.ts'
 import type { DriftEnv } from './env.ts'
 import { driftCommandOf, enqueueCommandJob } from './command.ts'
@@ -100,6 +103,13 @@ export async function handleDriftDelivery(env: Pick<DriftEnv, 'db' | 'queue' | '
     await enqueuePullRequestJob(env, e.orgId, { repositoryId, prNumber: mr.prNumber, headSha: mr.headSha, deliveryId: e.deliveryId, trigger: 'webhook', repositoryPrivate: mr.private })
     return 1
   }
+  if (e.provider === 'azure_devops') {
+    const pr = azurePullRequestOf(e)
+    if (!pr || pr.state !== 'active' || !pr.headSha || (await isChecked(env.db, e.orgId, repositoryId, pr.number, pr.headSha))) return 0
+    // whether the project is public is not in the event: the stored repository says it
+    await enqueuePullRequestJob(env, e.orgId, { repositoryId, prNumber: pr.number, headSha: pr.headSha, deliveryId: e.deliveryId, trigger: 'webhook', repositoryPrivate: true })
+    return 1
+  }
   if (e.provider !== 'github') return 0
   // SYNC-6: `/nexgile drift` on a pull request (its job checks who wrote it)
   const command = driftCommandOf(e)
@@ -115,6 +125,16 @@ export async function handleDriftDelivery(env: Pick<DriftEnv, 'db' | 'queue' | '
   return heads.length
 }
 
+/** Whether this head of the pull request has a drift check, in whatever state. */
+async function isChecked(db: Db, orgId: string, repositoryId: string, prNumber: number, headSha: string): Promise<boolean> {
+  const rows = await db.withOrg(
+    orgId,
+    (tx) => tx.named('drift.head_checked')`select 1 from drift_checks where org_id = ${tx.orgId} and repository_id = ${repositoryId} and pr_number = ${prNumber} and head_sha = ${headSha} limit 1`,
+    { name: 'drift.head_checked' },
+  )
+  return rows.length > 0
+}
+
 async function rowOf(db: Db, orgId: string, repositoryId: string, id: string): Promise<{ prNumber: number; headSha: string } | null> {
   const rows = await db.withOrg(
     orgId,
@@ -127,8 +147,8 @@ async function rowOf(db: Db, orgId: string, repositoryId: string, id: string): P
 
 /** Subscribes to the bus (worker role). Returns the function that removes the subscription. */
 export function subscribeDriftDeliveries(bus: GitEventBus, env: () => Pick<DriftEnv, 'db' | 'queue' | 'logger'>): () => void {
-  // GitHub's events and GitLab's (`handleDriftDelivery` tells them apart by provider)
-  return bus.subscribe(DRIFT_SUBSCRIBER, { events: [...DRIFT_EVENTS, ...DRIFT_GITLAB_EVENTS] }, async (e) => {
+  // GitHub's events, GitLab's and Azure DevOps' (`handleDriftDelivery` tells them apart by provider)
+  return bus.subscribe(DRIFT_SUBSCRIBER, { events: [...DRIFT_EVENTS, ...DRIFT_GITLAB_EVENTS, ...AZURE_PULL_REQUEST_EVENTS] }, async (e) => {
     await handleDriftDelivery(env(), e)
   })
 }

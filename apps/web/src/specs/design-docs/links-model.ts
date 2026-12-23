@@ -8,7 +8,7 @@
  */
 import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { isSafeHref } from '@nexgile/spec-editor'
-import type { DesignScopeName, DocumentLink, DocumentLinkKind, DocumentLinkList } from '@nexgile/platform-client'
+import type { DesignScopeName, DocumentLink, DocumentLinkKind, DocumentLinkList, DocumentRelease } from '@nexgile/platform-client'
 import type { DesignBlockErrorCode, DesignBlockKind } from '@nexgile/spec-model/design-blocks'
 import { hostNameKey } from '../../shell/git-host-name'
 
@@ -109,19 +109,45 @@ export function shortSha(sha: string | null): string {
 
 /**
  * What a link shows next to it in the editor: `ok` a file mark; `missing` "New file" inside a feature design's
- * "Modules and Files" section (a file the design adds), else "Not on main at <commit>"; "Not connected to this
- * project" for a link into a repository the project does not connect; nothing for the rest.
+ * "Modules and Files" section (a file the design adds), else "Not on main at <commit>" ("Not in <release> at <commit>" in
+ * a document about a release); "Not connected to this project" for a link into a repository the project does not connect;
+ * "Release not found" while the release's code is gone; nothing for the rest.
  */
-export type LinkBadge = { kind: 'ok' } | { kind: 'newFile' } | { kind: 'notConnected' } | { kind: 'notOnMain'; sha: string } | null
+export type LinkBadge = { kind: 'ok' } | { kind: 'newFile' } | { kind: 'notConnected' } | { kind: 'releaseNotFound' } | { kind: 'notOnMain'; sha: string } | null
+
+/** RPO-10: which code a document's links are checked against, and where the release's code is gone. */
+export interface LinkCode {
+  /** The release the document is about; null for one about the project as it is today. */
+  release: DocumentRelease | null
+  /** The repositories (null for the document's own) in which the release's branch, tag or commit is gone, or all of them. */
+  gone: ReadonlySet<string | null> | 'all'
+}
+
+export const CODE_OF_TODAY: LinkCode = Object.freeze({ release: null, gone: new Set<string | null>() })
+
+export function linkCodeOf(list: Pick<DocumentLinkList, 'release' | 'check'>): LinkCode {
+  if (!list.release) return CODE_OF_TODAY
+  if (list.release.deleted) return { release: list.release, gone: 'all' }
+  const gone = new Set<string | null>()
+  if (list.check.error === 'release_not_found') gone.add(null)
+  for (const other of list.check.others ?? []) if (other.error === 'release_not_found') gone.add(other.repositoryId)
+  return { release: list.release, gone }
+}
+
+/** The code this link was checked against is not there any more: what was found last is no answer. */
+export function releaseGone(link: Pick<DocumentLink, 'repository'>, code: LinkCode): boolean {
+  return code.gone === 'all' || code.gone.has(link.repository?.id ?? null)
+}
 
 /** RPO-1: a link that names a repository the project does not connect: nothing checks it, and it says so. */
 export function notConnected(link: Pick<DocumentLink, 'repository' | 'status'>): boolean {
   return link.repository !== undefined && link.repository.id === null && link.status === 'unchecked'
 }
 
-export function linkBadge(link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha' | 'repository'>, inModulesAndFiles: boolean): LinkBadge {
+export function linkBadge(link: Pick<DocumentLink, 'kind' | 'status' | 'checkedCommitSha' | 'repository'>, inModulesAndFiles: boolean, code: LinkCode = CODE_OF_TODAY): LinkBadge {
   if (link.kind !== 'code') return null
   if (notConnected(link)) return { kind: 'notConnected' }
+  if (link.status !== 'outside_repo' && releaseGone(link, code)) return { kind: 'releaseNotFound' }
   if (link.status === 'ok') return { kind: 'ok' }
   if (link.status !== 'missing') return null
   return inModulesAndFiles ? { kind: 'newFile' } : { kind: 'notOnMain', sha: shortSha(link.checkedCommitSha) }
@@ -159,11 +185,12 @@ export type CheckResult = Pick<DocumentLinkList['check'], 'checkedAt' | 'commitS
 
 /**
  * The check's state as one sentence key of `specs.designDocs.check.*` and its values, for the Links tab. `hostKey` is the
- * key of the Git host's name (RPO-2.1), for the sentences that say `{{host}}`.
+ * key of the Git host's name (RPO-2.1), for the sentences that say `{{host}}`. `release`: the one the document is about.
  */
-export function checkSentence(check: CheckResult & { paused?: boolean }): { key: string; values?: Record<string, string>; hostKey?: string } {
+export function checkSentence(check: CheckResult & { paused?: boolean }, release: DocumentRelease | null = null): { key: string; values?: Record<string, string>; hostKey?: string } {
   const hostKey = hostNameKey(check.provider)
   if (check.paused) return { key: 'specs.designDocs.check.paused' }
+  if (release?.deleted) return { key: 'specs.designDocs.check.releaseDeleted', values: { release: release.name } }
   switch (check.error) {
     case 'installation_suspended':
       return { key: 'specs.designDocs.check.suspended' }
@@ -185,8 +212,13 @@ export function checkSentence(check: CheckResult & { paused?: boolean }): { key:
       return { key: 'specs.designDocs.check.readingFiles', hostKey }
     case 'not_supported':
       return { key: 'specs.designDocs.check.notSupported' }
+    case 'release_not_found':
+      return { key: 'specs.designDocs.check.releaseNotFound' }
+    case 'release_without_code':
+      return { key: 'specs.designDocs.check.releaseWithoutCode' }
     default:
       if (!check.checkedAt) return { key: 'specs.designDocs.check.never' }
+      if (release && check.commitSha) return { key: 'specs.designDocs.check.checkedRelease', values: { release: release.name, sha: shortSha(check.commitSha) } }
       // RPO-1: no link points into the document's own repository, so no commit of it was read
       return check.commitSha ? { key: 'specs.designDocs.check.checked', values: { sha: shortSha(check.commitSha) } } : { key: 'specs.designDocs.check.checkedOthers' }
   }

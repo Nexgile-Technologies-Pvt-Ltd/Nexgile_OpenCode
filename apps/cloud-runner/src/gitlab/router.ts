@@ -4,17 +4,24 @@
  *
  * - the runner's GitHub (`GITHUB_WEB_URL`'s host): `ThreadGitHub` (`gh`, as before RUN-19);
  * - a GitLab connection of the workspace (its host, under its sub-path): `ThreadGitLab`;
+ * - RPO-3.3: an Azure DevOps connection of the workspace (its organisation at `dev.azure.com`): `ThreadAzureDevOps`;
  * - any other host (a generic Git server, a host no connection serves): "Merge requests are not available for this Git
  *   host" (Git still works there).
  *
  * `gitLabProjectOf` reads a GitLab project's path from a clone URL (`https://…/group/sub/project.git`, an SSH remote
- * `git@host:group/project.git` or `ssh://git@host/…`) or a merge request's address (`…/project/-/merge_requests/12`).
+ * `git@host:group/project.git` or `ssh://git@host/…`) or a merge request's address (`…/project/-/merge_requests/12`);
+ * `azureRepositoryOf` a repository of Azure DevOps from its clone URL or a pull request's address.
  */
 import type { CommandRunner, PrAddress, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import type { BaseFailures } from '@nexgile/shared/threads/pr-watch'
+import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'
+import type { AzureRepoRef } from '../azure-devops/client.ts'
+import type { ThreadAzureDevOps } from '../azure-devops/thread-azure-devops.ts'
+import { HostRequestError } from '../host-rest.ts'
 import type { GitLabProjectRef } from './client.ts'
 import { pathSegments, type HostToken } from './host-tokens.ts'
-import { GitLabRequestError, type ThreadGitLab } from './thread-gitlab.ts'
+import type { ThreadGitLab } from './thread-gitlab.ts'
 
 export const NOT_AVAILABLE_MESSAGE = 'Merge requests are not available for this Git host.'
 
@@ -79,17 +86,42 @@ export function gitLabProjectOfCoords(coords: { host: string; owner: string; rep
   return null
 }
 
+/** RPO-3.3: the repository of Azure DevOps a clone URL or a pull request's address names, when a connection of the workspace serves it. */
+export function azureRepositoryOf(url: string, entries: readonly HostToken[]): AzureRepoRef | null {
+  const at = hostAndPath(url)
+  if (!at || at.ssh) return null
+  const named = azureAddressOf(at.path)
+  return named && azureRefOf(at.host, named.fullName, entries)
+}
+
+/** RPO-3.3: the same of the chat chip's coordinates (`host` without the port, `owner` is `organisation/project`). */
+export function azureRepositoryOfCoords(coords: { host: string; owner: string; repo: string }, entries: readonly HostToken[]): AzureRepoRef | null {
+  return azureRefOf(coords.host.toLowerCase(), `${coords.owner}/${coords.repo}`, entries, true)
+}
+
+function azureRefOf(host: string, fullName: string, entries: readonly HostToken[], withoutPort = false): AzureRepoRef | null {
+  for (const e of entries) {
+    if (e.provider !== 'azure_devops' || (withoutPort ? e.host.replace(/:\d+$/, '') : e.host) !== host) continue
+    // As the connection lists it, so every address of the repository makes the same calls
+    const listed = e.repositories.find(r => r.toLowerCase() === fullName.toLowerCase())
+    const [, project, repository] = listed?.split('/') ?? []
+    if (listed && project && repository) return { webBase: e.webBase, project, repository, fullName: listed }
+  }
+  return null
+}
+
 export interface RunnerThreadGitHostOptions {
   github: ThreadGitHost
   gitlab: ThreadGitLab
+  azure: ThreadAzureDevOps
   /** The runner's GitHub web host (`github.com`, a GitHub Enterprise host or the fake's), lower-case, with its port. */
   githubHost: () => string
-  /** The workspace's GitLab and generic connections now. */
+  /** The workspace's connections to GitLab, Azure DevOps and generic servers now. */
   entries: () => readonly HostToken[]
   run: CommandRunner
 }
 
-type Kind = 'github' | 'gitlab' | 'other'
+type Kind = 'github' | 'gitlab' | 'azure' | 'other'
 
 export class RunnerThreadGitHost implements ThreadGitHost {
   constructor(private readonly o: RunnerThreadGitHostOptions) {}
@@ -99,6 +131,7 @@ export class RunnerThreadGitHost implements ThreadGitHost {
     const at = hostAndPath(url)
     if (!at) return 'other'
     if (gitLabProjectOf(url, this.o.entries())) return 'gitlab'
+    if (azureRepositoryOf(url, this.o.entries())) return 'azure'
     const gh = this.o.githubHost().toLowerCase()
     if (at.host === gh || at.hostname === gh.replace(/:\d+$/, '')) return 'github'
     return 'other'
@@ -110,15 +143,16 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   }
 
   private async at(cwd: string): Promise<ThreadGitHost> {
-    const kind = await this.kindAt(cwd)
-    if (kind === 'other') throw new GitLabRequestError(NOT_AVAILABLE_MESSAGE)
-    return kind === 'gitlab' ? this.o.gitlab : this.o.github
+    return this.hostOf(await this.kindAt(cwd))
+  }
+
+  private hostOf(kind: Kind): ThreadGitHost {
+    if (kind === 'other') throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return this.o[kind]
   }
 
   private of(pr: PrAddress): ThreadGitHost {
-    const kind = this.kindOf(pr.url)
-    if (kind === 'other') throw new GitLabRequestError(NOT_AVAILABLE_MESSAGE)
-    return kind === 'gitlab' ? this.o.gitlab : this.o.github
+    return this.hostOf(this.kindOf(pr.url))
   }
 
   async prForBranch(cwd: string, branch: string) {
@@ -157,7 +191,8 @@ export class RunnerThreadGitHost implements ThreadGitHost {
     if (!host.baseFailingChecks) return { branch, sha: '', names: [] }
     return host.baseFailingChecks(cwd, pr, branch)
   }
-  async requestsBy(cwd: string): Promise<'agent' | 'host'> {
-    return (await this.kindAt(cwd)) === 'gitlab' ? 'host' : 'agent'
+  async requestsBy(cwd: string): Promise<RequestsBy> {
+    const kind = await this.kindAt(cwd)
+    return kind === 'gitlab' ? 'host' : kind === 'azure' ? 'host_pr' : 'agent'
   }
 }

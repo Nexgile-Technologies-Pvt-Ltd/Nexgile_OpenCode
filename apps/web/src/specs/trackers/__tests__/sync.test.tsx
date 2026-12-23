@@ -265,11 +265,11 @@ describe('the webhook', () => {
 
   test('the address, the secret, the filter and the events stand there once, and never without the secret', () => {
     const html = webhook({ webhook: hook() }, { secret: 'made-up-secret' })
-    expect([...html.matchAll(/data-sync-told="(\w+)"/g)].map((match) => match[1])).toEqual(['url', 'secret', 'jql', 'events'])
+    expect([...html.matchAll(/data-told="(\w+)"/g)].map((match) => match[1])).toEqual(['url', 'secret', 'jql', 'events'])
     expect(textOf(html)).toContain('made-up-secret')
     expect(textOf(html)).toContain('project = "SHOP"')
     expect(actions(html)).toEqual(['nexgile', 'person', 'remove'])
-    expect(webhook({ webhook: hook() })).not.toContain('data-sync-told')
+    expect(webhook({ webhook: hook() })).not.toContain('data-told')
   })
 
   test('how it is doing: heard, silent, and each problem with its own sentence', () => {
@@ -287,6 +287,6 @@ describe('the webhook', () => {
   test('a reader sees how it is doing, and no address, secret or button', () => {
     const html = webhook({ canManage: false, webhook: hook({ url: null, heardAt: '2026-12-23T11:58:00.000Z' }) })
     expect(html).toContain('data-sync-webhook="heard"')
-    expect(html).not.toMatch(/<button|data-sync-told/)
+    expect(html).not.toMatch(/<button|data-told/)
   })
 })

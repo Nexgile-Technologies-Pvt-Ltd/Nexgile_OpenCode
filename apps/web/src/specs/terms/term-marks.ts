@@ -8,6 +8,7 @@
  *   schema holds as something else than text.
  * - Every use answers the pointer; Tab stops at the first use of a term after each heading, so a long section is not a
  *   row of the same stop. The meaning is the underline's accessible description too.
+ * - The word with the focus keeps it when its paragraph is drawn again (a check's underline, a colleague's change).
  * - The card can be pointed at, stays until the pointer or the focus leaves, and Escape closes it (WCAG 1.4.13).
  * - Only the part of the document on screen, and a margin, is searched and drawn (as the checks' underlines are), and
  *   what was found in a paragraph is kept with it, so an edit elsewhere searches nothing again.
@@ -135,6 +136,9 @@ class TermCards {
   private card: HTMLElement | null = null
   private anchor: HTMLElement | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** The word with the focus: its element, its term, and which of the term's Tab stops it is. */
+  private focused: { el: HTMLElement; term: string | undefined; nth: number } | null = null
+  private refocusing = false
 
   constructor(
     private readonly view: EditorView,
@@ -156,10 +160,24 @@ class TermCards {
 
   private enter = (event: Event) => {
     const el = this.termOf(event.target)
-    if (el) this.show(el)
+    if (event.type === 'focusin') this.focused = el ? { el, term: el.dataset.term, nth: this.stopsOf(el.dataset.term).indexOf(el) } : null
+    if (el && !this.refocusing) this.show(el)
+  }
+
+  /** The Tab stops of a term, in the document's order. */
+  private stopsOf(term: string | undefined): HTMLElement[] {
+    return [...this.view.dom.querySelectorAll<HTMLElement>('[data-term][tabindex]')].filter((stop) => stop.dataset.term === term)
   }
 
   private leave = (event: Event) => {
+    // A redraw takes the focus from the word and calls `update` before the microtask; when anything else took it, the
+    // word is left alone from then on
+    if (event.type === 'focusout') {
+      const { focused } = this
+      queueMicrotask(() => {
+        if (this.focused === focused && focused?.el !== this.view.dom.ownerDocument.activeElement) this.focused = null
+      })
+    }
     if (!this.card || this.termOf(event.target) !== this.anchor) return
     // the focus keeps the card of its own term open while the pointer moves about
     if (event.type === 'pointerout' && this.anchor === this.view.dom.ownerDocument.activeElement) return
@@ -213,9 +231,32 @@ class TermCards {
     card.style.top = `${below ? word.bottom - box.top + 4 : word.top - box.top - card.offsetHeight - 4}px`
   }
 
-  /** After a redraw: a card whose word is gone goes with it. */
+  /**
+   * After a redraw: the focus goes back to its word, and a card whose word is gone goes with it. The editor uses its
+   * elements again for other text, so an element that is still there may not be the word's any more.
+   */
   update() {
-    if (this.anchor && !this.anchor.isConnected) this.hide()
+    const { focused } = this
+    if (focused && focused.el === this.view.dom.ownerDocument.activeElement) focused.nth = this.stopsOf(focused.term).indexOf(focused.el)
+    else if (focused) this.refocus(focused)
+    if (this.anchor && (!this.anchor.isConnected || this.termOf(this.anchor) !== this.anchor)) this.hide()
+  }
+
+  private refocus({ el, term, nth }: { el: HTMLElement; term: string | undefined; nth: number }) {
+    this.focused = null
+    const next = this.stopsOf(term)[nth]
+    const { activeElement, body } = this.view.dom.ownerDocument
+    // the focus is somewhere else by now
+    if (!next || (activeElement && activeElement !== body)) return
+    // a card that Escape closed stays closed
+    const open = this.card !== null && this.anchor === el
+    this.refocusing = true
+    next.focus({ preventScroll: true })
+    this.refocusing = false
+    if (!open) return
+    this.keep()
+    this.anchor = next
+    this.place()
   }
 
   hide() {

@@ -52,7 +52,7 @@ import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { RehearsalsSection } from '../migration/RehearsalsSection'
 import { SpecOverlaps } from '../overlaps/SpecOverlaps'
 import { ImpactTab } from '../impact/ImpactTab'
-import { projectAllows } from '../permissions'
+import { onPartsOnly, projectAllows } from '../permissions'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { SpecPublicationLine } from '../publishing/SpecPublicationLine'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
@@ -99,6 +99,8 @@ export default function SpecPage({ projectKey, specSlug, documentKind, contractI
 function SpecView({ org, project, specSlug, documentKind, contractId, impact, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; contractId: string | null; impact: boolean; client: SpecsClient; onRightsChanged?: () => void }) {
   const { t } = useTranslation()
   const { session } = useSession()
+  // SGN-7: with a role on a part of the project, what the page reads from all of it is not there
+  const part = onPartsOnly(project)
   const [spec, setSpec] = useState<Loaded<Spec>>({ status: 'loading' })
   const [doc, setDoc] = useState<Loaded<SpecDocument>>({ status: 'loading' })
   const specRound = useRef(0)
@@ -169,8 +171,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
     void loadContracts()
   }, [loadContracts])
   const contractsOn = useFlag('specs.contracts', org.orgId)
-  const impactOn = useFlag('specs.impact', org.orgId)
-  const scopeOn = useFlag('specs.scope', org.orgId)
+  const impactOn = useFlag('specs.impact', org.orgId) && !part
+  const scopeOn = useFlag('specs.scope', org.orgId) && !part
   const listed = contracts.status === 'ready' ? contracts.value.items : []
   const contract = contractId ? listed.find((c) => c.id === contractId) ?? null : null
   /** Puts a contract a request answered in the list at once; the list itself is read again after it. */
@@ -193,7 +195,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   })
 
   // SPC-07: the bar's answer, shared with the bar and the Approvals tab (who approved this document, for the banner)
-  const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, ready?.id ?? null)
+  const { state: approvals, reload: reloadApprovals } = useSpecApprovals(client, org.orgId, part ? null : ready?.id ?? null)
   const phaseStatus = approvals?.status === 'ready' && kind ? approvals.value.phases.find(p => p.phase === kind) : undefined
   const approvedBy = phaseStatus?.state === 'approved' ? phaseStatus.approvals.map(a => approverName(a, nameWords(t))) : []
   const [acted, setActed] = useState(0)
@@ -222,7 +224,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   if (ready && documentKind && !summary) return <NotFoundPage />
   if (contractGone && !deletedHere) return <NotFoundPage />
 
-  const phase = ready && headerPhaseWords(ready, approvals)
+  const phase = ready && headerPhaseWords(ready, part ? { status: 'error' } : approvals)
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title}>
@@ -233,7 +235,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
         {ready && (
           <div className="flex flex-col gap-4" data-spec-page={ready.slug}>
             {/* IMP-6: other open specs that change the same rule, feature or file */}
-            <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />
+            {!part && <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />}
             <dl className="flex flex-wrap gap-x-6 gap-y-1 text-label-sm">
               <div className="flex gap-1.5">
                 <dt className="text-foreground/70">{t('specs.project.specs.columnType')}</dt>
@@ -255,11 +257,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
               {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
               <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
               {/* SGN-5: what it needs from other projects */}
-              <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
+              {!part && <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />}
             </dl>
-            <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />
-            <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />
-            {session && (
+            {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />}
+            {!part && <SpecPublicationLine client={client} orgId={org.orgId} specId={ready.id} refreshKey={`${eventsSeen}:${acted}`} />}
+            {session && !part && (
               <SpecApprovalsBar
                 client={client}
                 orgId={org.orgId}
@@ -278,7 +280,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
               />
             )}
             {/* RPL-2: the tab too, because a check can be added in requirements.md, and typing sends no project event */}
-            <RehearsalsSection
+            {!part && <RehearsalsSection
               client={client}
               orgId={org.orgId}
               specId={ready.id}
@@ -286,7 +288,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
               expected={approvals?.status === 'ready' && approvals.value.rehearsal !== null}
               refreshKey={`${eventsSeen}:${acted}:${contractId ?? kind ?? ''}`}
               onChanged={() => void reloadApprovals()}
-            />
+            />}
             {specDocumentKinds(ready).length === 0 && !aside
               ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
               : (
@@ -380,6 +382,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                             approvedBy,
                             user: { id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' },
                             onRightsChanged,
+                            part,
                           }}
                           onChanged={keepContract}
                           onDeleted={() => {
@@ -406,6 +409,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                           agentLabel={t('specs.agent.drawer.specDocument', { spec: ready.title, document: doc.value.title })}
                           approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
                           approvedBy={approvedBy}
+                          part={part}
                           user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
                           onRightsChanged={onRightsChanged}
                         />

@@ -270,11 +270,11 @@ describe('specs:agentChatSend', () => {
     // its tools stay declared: the skills and the prompt name them
     expect(readMcpServerSettings(root, slug)).toEqual({ alwaysLoad: true })
     expect(JSON.parse(readFileSync(join(sourceDir(id.chatId), 'permissions.json'), 'utf-8')).allowedMcpPatterns).toEqual([...SPEC_AGENT_CHAT_TOOL_PATTERNS])
-    // the five read patterns (UX-3's read_wireframe is one of read_*), twenty-five write tools by name (GRN-1.1:
+    // the five read patterns (UX-3's read_wireframe is one of read_*), twenty-seven write tools by name (GRN-1.1:
     // set_workflow_state; TST-2: propose_test_cases; TST-5: file_bug; WI-2: propose_work_item_changes; UX-1:
     // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-12: record_topics; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; RPL-6: propose_difference_reasons; RPL-9: propose_closing; RPL-8: propose_merge; RPL-5: propose_cutover; SGN-4: write_programme_week; JSY-3: read_ticket_file; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
-    // IMP-10's report_security_finding and RPO-5.1's open_repository
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(38)
+    // IMP-10's report_security_finding, RPO-5.1's open_repository and RPO-10's open_code_release and compare_code_releases
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(41)
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_work_item_changes$')
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_wireframe$')
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
@@ -742,14 +742,16 @@ describe('specs:agentChatSend', () => {
     git('commit', '-q', '-m', 'first')
     const head = git('rev-parse', 'HEAD')
     mkdirSync(join(checkouts, 'acme', 'platform'), { recursive: true })
-    execFileSync('git', ['clone', '-q', repo, nested], { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } })
+    // RPO-3.3: and one of Azure DevOps at its three names
+    const AZURE = 'contoso/Rückgaben & Zahlung/Web Shop'
+    for (const at of [nested, join(checkouts, ...AZURE.split('/'))]) execFileSync('git', ['clone', '-q', repo, at], { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } })
     expect(await readGitCommit(repo)).toBe(head)
     expect(await readGitCommit(checkouts)).toBeNull()
     const h = harness((t) => { setTimeout(() => t.finish(REPLY), 5) })
-    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: checkouts, repositories: ['acme/app', 'acme/missing', 'acme/platform/api'], idleMs: SHORT_IDLE }))
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: checkouts, repositories: ['acme/app', 'acme/missing', 'acme/platform/api', AZURE], idleMs: SHORT_IDLE }))
     expect(h.created[0]!.options.workingDirectory).toBe(checkouts)
     const done = await h.ended(id.messageId)
-    expect(done.commits).toEqual({ 'acme/app': head, 'acme/platform/api': head })
+    expect(done.commits).toEqual({ 'acme/app': head, 'acme/platform/api': head, [AZURE]: head })
     await Bun.sleep(SHORT_IDLE + 200)
   })
 
@@ -757,6 +759,7 @@ describe('specs:agentChatSend', () => {
     const id = ids()
     const h = harness(() => {})
     const bad = ['bad', 'token with spaces', 'x'].join(' ')
+    for (const repository of ['contoso/Order shop', 'contoso/../web', 'contoso/Order\\shop/web', 'contoso/Order shop/web/more', '/etc/passwd']) await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: checkouts, repositories: [repository] })))).rejects.toThrow('repositories must be owner/name')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { mcp: { url: MCP_URL, token: bad } })))).rejects.toThrow('mcp.token must be a token')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { mcp: { url: 'https://user:pw@example.test/mcp', token: TOKEN_1 } })))).rejects.toThrow('mcp.url must be an http(s) address')
     await expect(Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { extra: 1 })))).rejects.toThrow('unknown field: extra')

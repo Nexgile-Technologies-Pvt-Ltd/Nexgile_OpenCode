@@ -14,8 +14,9 @@ an answer in the document, not only in the note of an old suggestion.
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
   work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), a ticket copied from Jira or a
   comment of it ([jira.md](jira.md#comments-and-attached-files)), a frame in Figma
-  ([figma-frames.md](figma-frames.md)), a row of a configuration table ([config-tables.md](config-tables.md)), or lines of
-  code of a connected repository   ([rule-evidence.md](rule-evidence.md)). A place can also name an
+  ([figma-frames.md](figma-frames.md)), a row of a configuration table ([config-tables.md](config-tables.md)), what was
+  measured of the system that runs today, for a target that was set from it ([measurements.md](measurements.md)), or lines
+  of code of a connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
   **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
   confirmed, its decision stands there instead. An assumption that was wrong stays named until the text is changed. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
@@ -47,7 +48,7 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document;
-- lines of code, a frame in Figma with its pictures, a ticket from Jira with its comments, and an open point: a role on the
+- lines of code, a frame in Figma with its pictures, a ticket from Jira with its comments, what was measured, and an open point: a role on the
   project;
 - the reason of a change: a role on the project, and where the organisation lets agents read only what a person can open at
   the Git host, only who can open the repository.
@@ -78,6 +79,8 @@ Each source shows the file with its version, the headings and the quote, who nam
   ([figma-frames.md](figma-frames.md#when-a-frame-changes));
 - a later export of a configuration table has another value in the cell, or no such row: both values with the days of their
   exports ([config-tables.md](config-tables.md#when-the-values-change));
+- what a target rests on was measured again and got worse, or is beyond the limit: the values of then and those since, with
+  **Still right** ([measurements.md](measurements.md#a-second-file));
 - a ticket, or the comment, does not say the words any more, or is no longer in the copy. The source keeps the words, and its
   link still leads to the comment in Jira;
 - the reader may not open it: "A source you cannot open", with its kind and its date only.

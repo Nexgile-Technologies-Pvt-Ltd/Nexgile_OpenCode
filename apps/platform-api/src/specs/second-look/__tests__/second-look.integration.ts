@@ -529,6 +529,18 @@ test('a project without a repository has no code to look at', async () => {
   expect(await read(s, P.editor)).toMatchObject({ state: 'none', mayStart: true })
 })
 
+test('RPO-10: a feature about the code of a release is not compared with the code of today', async () => {
+  const s = await scene()
+  const release = await app.call(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/releases`, { name: 'Release 5', kind: 'release' })
+  expect([release.status, release.body?.error ?? null]).toEqual([201, null])
+  const about = (releaseId: string | null) => app.call(P.editor, 'PUT', `${org()}/documents/${s.id}/release`, { releaseId })
+  expect((await about(release.body.release.id)).status).toBe(200)
+  expect(answered(await app.call(P.editor, 'POST', s.url))).toEqual([409, 'conflict', 'about_release'])
+  expect(await read(s, P.editor)).toMatchObject({ state: 'none' })
+  expect((await about(null)).status).toBe(200)
+  expect((await look(s)).result).not.toBeNull()
+})
+
 test('a person who cannot open the repository at the Git host gets no look and no result, whoever started it', async () => {
   const s = await scene()
   const l = await look(s)

@@ -9,6 +9,7 @@
  * POST /api/v1/orgs/:orgId/documents/:documentId/links/check            specs.designDocs.check      specs.document.read
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths?q=
  *                                                                        specs.designDocs.paths      specs.project.view
+ * PUT  /api/v1/orgs/:orgId/documents/:documentId/release                specs.designDocs.setRelease      specs.document.edit
  * GET  /api/v1/orgs/:orgId/documents/:documentId/mentions               specs.designDocs.mentions        specs.document.read
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/mentions?kind=&ref= specs.designDocs.mentionedIn     specs.document.read
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/mention-targets?q=&kind=
@@ -98,6 +99,7 @@ import { Id, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
+import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './specs-releases.ts'
 
 /** A design category's name (DOC-3): 1 to 60 characters, no control characters. */
 export const DESIGN_CATEGORY_NAME_CHARS = 60
@@ -161,6 +163,8 @@ export const DocumentLink = z.strictObject({
   /** The default branch commit the status was read at. */
   checkedCommitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
   checkedAt: Timestamp.nullable(),
+  /** SGN-7: it leads to a document outside the part of the project that the caller may open; what it is is not said. */
+  closed: z.literal(true).optional(),
 })
 export type DocumentLink = z.infer<typeof DocumentLink>
 
@@ -171,7 +175,9 @@ const RepositoryHost = z.enum(SPECS_REPOSITORY_PROVIDERS).optional()
  * Why the last check of a document's links failed (its links keep their last status). RPO-2.1 and RPO-3.2: for a repository on
  * GitLab or Azure DevOps, `host_unavailable` (it did not answer), `access_refused` (it refuses the connection's credential),
  * `missing_scope` (GitLab's token lacks `read_api`, or the application may not read in Azure DevOps) and `reading_files` (its list of files is being read; the links are checked after that);
- * `not_supported` for a repository whose host is not read.
+ * `not_supported` for a repository whose host is not read. RPO-10: for a document that describes a release,
+ * `release_not_found` (its branch, tag or commit is not in the repository any more, or the release was deleted) and
+ * `release_without_code` (the release names none in this repository).
  */
 export const LINK_CHECK_ERRORS = [
   'github_unavailable',
@@ -185,6 +191,8 @@ export const LINK_CHECK_ERRORS = [
   'reading_files',
   'not_supported',
   'no_repository',
+  'release_not_found',
+  'release_without_code',
 ] as const
 export const LinkCheckErrorSchema = z.enum(LINK_CHECK_ERRORS)
 export type LinkCheckError = z.infer<typeof LinkCheckErrorSchema>
@@ -202,7 +210,7 @@ export const RepositoryLinkCheck = z.strictObject({
 })
 export type RepositoryLinkCheck = z.infer<typeof RepositoryLinkCheck>
 
-/** The last check of a document's links against its repository's default branch. */
+/** The last check of a document's links against its repository's default branch, or the code of the release it describes. */
 export const LinkCheckState = z.strictObject({
   repositoryId: Id.nullable(),
   provider: RepositoryHost,
@@ -216,14 +224,29 @@ export const LinkCheckState = z.strictObject({
   /** When the next check runs: one queued after a change (the end of its minute), by "Check again", or a retry. */
   nextCheckAt: Timestamp.nullable(),
   error: LinkCheckErrorSchema.nullable(),
-  /** True while checks are switched off (`specs.repo_sync`): "Link checks are paused". */
+  /**
+   * True while checks are switched off (`specs.repo_sync`; for a document that describes a release `specs.code_releases`
+   * too): "Link checks are paused".
+   */
   paused: z.boolean(),
 })
 export type LinkCheckState = z.infer<typeof LinkCheckState>
 
+/** RPO-10: the release a document describes. A deleted one stays until a person chooses another, or none. */
+export const DocumentRelease = z.strictObject({ id: Id, name: z.string().max(RELEASE_LIMITS.nameChars), deleted: z.boolean() })
+export type DocumentRelease = z.infer<typeof DocumentRelease>
+
+export const SetDocumentReleaseBody = z.strictObject({ releaseId: Id.nullable() })
+export type SetDocumentReleaseBody = z.infer<typeof SetDocumentReleaseBody>
+
+export const DocumentReleaseAnswer = z.strictObject({ release: DocumentRelease.nullable() })
+export type DocumentReleaseAnswer = z.infer<typeof DocumentReleaseAnswer>
+
 export const DocumentLinkList = z.strictObject({
   items: z.array(DocumentLink).max(DESIGN_DOC_LIMITS.linksStored),
   check: LinkCheckState,
+  /** RPO-10: the release whose code the links are checked at; null for a document of the project as it is today. Absent for a document that can have none, and while `specs.code_releases` is off for one without. */
+  release: DocumentRelease.nullable().optional(),
   /** The document's own file in its repository, which its relative links start from (the link picker); null without one. */
   filePath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
   /** The connected repository its code links point into (a system design document's own, else the project's first); the path picker searches it. */
@@ -255,6 +278,8 @@ export const DesignDocumentSummary = z.strictObject({
   links: DocumentLinkCounts,
   /** When its links were last checked (null before the first check). */
   checkedAt: Timestamp.nullable(),
+  /** RPO-10: the release it describes; absent for a document of the project as it is today. */
+  release: DocumentRelease.optional(),
   /** A `category` document's category and its name now (DOC-3); null for the other scopes and once it was deleted. */
   categoryId: Id.nullable(),
   categoryName: z.string().max(DESIGN_CATEGORY_NAME_CHARS).nullable(),
@@ -355,6 +380,8 @@ export const CODE_COVERAGE_LIMITS = {
   uncovered: 200,
   /** Files named for one row of what was left out. */
   leftOutFiles: 200,
+  /** RPO-10: calls that read a release's list of files, of a host that gives it in pages (GitLab: 100 files each); past them it is `truncated`. */
+  releasePages: 100,
   /** Requests a minute per person (each may ask GitHub for each repository's default branch head). */
   requestsPerMinute: 30,
 } as const
@@ -383,6 +410,11 @@ export const CODE_COVERAGE_ERRORS = [
 ] as const
 export const CodeCoverageErrorSchema = z.enum(CODE_COVERAGE_ERRORS)
 export type CodeCoverageError = z.infer<typeof CodeCoverageErrorSchema>
+
+/** RPO-10: why a repository has no counts of a release: as above, or as for a link check of a document about it. */
+export const RELEASE_COVERAGE_ERRORS = [...CODE_COVERAGE_ERRORS, 'release_not_found', 'release_without_code'] as const
+export const ReleaseCoverageErrorSchema = z.enum(RELEASE_COVERAGE_ERRORS)
+export type ReleaseCoverageError = z.infer<typeof ReleaseCoverageErrorSchema>
 
 const FileCount = z.number().int().min(0)
 
@@ -415,7 +447,9 @@ export const RepositoryCoverage = z.strictObject({
   fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS),
   provider: RepositoryHost,
   defaultBranch: z.string().max(255).nullable(),
-  /** The default branch commit counted (for GitLab the last one whose files were read); null with an error. */
+  /** RPO-10: what the release asked for names in this repository; absent for the default branch. */
+  release: z.strictObject({ type: z.enum(RELEASE_REF_TYPES), name: z.string().max(RELEASE_LIMITS.refChars) }).optional(),
+  /** The commit counted: the default branch's, or the release's (for GitLab the last one whose files were read); null with an error. */
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
   /** The repository's code files without its tests, and how many are covered; null with an error. */
   files: FileCount.nullable(),
@@ -452,7 +486,7 @@ export const RepositoryCoverage = z.strictObject({
    * connected too; of the others only this is known. Absent when there are none, and while they are switched off.
    */
   submodules: z.array(RepositorySubmodule).max(REPOSITORY_SUBMODULES).optional(),
-  error: CodeCoverageErrorSchema.nullable(),
+  error: ReleaseCoverageErrorSchema.nullable(),
 })
 export type RepositoryCoverage = z.infer<typeof RepositoryCoverage>
 
@@ -461,10 +495,15 @@ export const CodeCoverage = z.strictObject({
   repositories: z.array(RepositoryCoverage).max(CODE_COVERAGE_LIMITS.repositories),
   /** Over the repositories that were counted; `documents` counts each document once. */
   totals: z.strictObject({ files: FileCount, covered: FileCount, documents: FileCount }),
+  /** RPO-10: the release asked for: its own documents against the code it names. Absent for the project as it is today. */
+  release: DocumentRelease.optional(),
   /** True while `specs.repo_sync` is off for the organisation: nothing is counted. */
   paused: z.boolean(),
 })
 export type CodeCoverage = z.infer<typeof CodeCoverage>
+
+/** RPO-10: a release (`specs.releases`) whose documents are counted against the code it names. */
+export const CodeCoverageQuery = z.strictObject({ release: Id.optional() })
 
 /**
  * One row of `leftOut.groups`: without `label`, the reason's files that no other row of it names. `as_text` with a label
@@ -474,15 +513,16 @@ export const CoverageLeftOutQuery = z.strictObject({
   repositoryId: Id,
   reason: z.enum([...COVERAGE_LEFT_OUT_REASONS, 'as_text']),
   label: z.string().max(100).optional(),
+  release: Id.optional(),
 })
-export type CoverageLeftOutRow = Omit<z.infer<typeof CoverageLeftOutQuery>, 'repositoryId'>
+export type CoverageLeftOutRow = Omit<z.infer<typeof CoverageLeftOutQuery>, 'repositoryId' | 'release'>
 
 export const CoverageLeftOutFiles = z.strictObject({
   /** The first files by path. */
   items: z.array(z.strictObject({ path: z.string().min(1).max(4096), size: FileCount.nullable() })).max(CODE_COVERAGE_LIMITS.leftOutFiles),
   /** All files of the row. */
   files: FileCount,
-  /** The default branch commit they were read at. */
+  /** The commit they were read at: the default branch's, or the release's. */
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/),
 })
 export type CoverageLeftOutFiles = z.infer<typeof CoverageLeftOutFiles>
@@ -717,6 +757,8 @@ export const DocumentMention = z.strictObject({
   status: z.string().max(32).nullable(),
   /** False: the item is gone, or the heading is no longer in the document (a broken link). */
   found: z.boolean(),
+  /** SGN-7: what it names is not in the reader's part of the project, or is gone: they cannot open it, and are told nothing of it. */
+  closed: z.literal(true).optional(),
 })
 export type DocumentMention = z.infer<typeof DocumentMention>
 
@@ -962,6 +1004,16 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     scope: 'org',
     idempotency: 'supported',
   }),
+  'specs.designDocs.setRelease': defineRoute({
+    id: 'specs.designDocs.setRelease',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/release',
+    params: DocumentParams,
+    body: SetDocumentReleaseBody,
+    response: DocumentReleaseAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
   'specs.designDocs.paths': defineRoute({
     id: 'specs.designDocs.paths',
     method: 'GET',
@@ -1065,6 +1117,7 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage',
     params: ProjectParams,
+    query: CodeCoverageQuery,
     response: CodeCoverage,
     auth: 'session',
     scope: 'org',

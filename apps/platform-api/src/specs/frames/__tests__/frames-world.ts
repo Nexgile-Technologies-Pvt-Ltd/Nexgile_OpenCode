@@ -106,7 +106,7 @@ export async function clear(): Promise<void> {
   const late = new Date(w.clock.now + 400 * 24 * 3_600_000)
   await w.t.admin`update user_sessions set idle_expires_at = ${late}, absolute_expires_at = ${late}`
   useSourceChangesSwitch(() => true)
-  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: true }))
+  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: true, measurements: true }))
 }
 
 // ── the API ──────────────────────────────────────────────────────────────────

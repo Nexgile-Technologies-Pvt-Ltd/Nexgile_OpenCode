@@ -17,7 +17,9 @@ import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/bu
 import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { imageInfo } from '../../src/knowledge/image-info.ts'
+import { codeFileText } from '../../src/specs/rule-evidence/file-text.ts'
 import { copiedProjectOf, type FixtureTracker } from './fixture-tracker.ts'
+import type { FixtureRelease } from './releases.ts'
 
 /** The folder of the fixture projects (by URL: the nightly suite reads them under Node too). */
 export const SKILL_FIXTURES_DIR = fileURLToPath(new URL('../../../../infra/dev/fixtures/specs-projects/', import.meta.url))
@@ -291,6 +293,8 @@ export interface SkillFixture {
   versions: FixtureVersion[]
   /** RPO-1: the repositories connected after `repository`; none in a fixture as loaded (`withRepositories`). */
   otherRepositories?: FixtureRepository[]
+  /** RPO-10: the project's releases whose code can be read, the newest first; none in a fixture as loaded (releases.ts). */
+  releases?: FixtureRelease[]
   /** SYNC-1.2: files the repository holds for the project beyond the fake GitHub's copy (`repository/`), by path. */
   repositoryOverlay: Record<string, string>
   /** FB-3: the feedback themes and items (`feedback/feedback.json`). */
@@ -662,7 +666,7 @@ export function repositoryFileText(fixture: SkillFixture, fullName: string, path
   if (!files.includes(path)) return null
   const file = join(SKILL_FIXTURES_DIR, '..', fullName.slice(FIXTURE_REPOSITORY_OWNER.length + 1), path)
   const at = [file, `${file}.fixture`].find((f) => existsSync(f))
-  return at ? readFileSync(at, 'utf8') : null
+  return at ? codeFileText(path, readFileSync(at)) : null
 }
 
 /** The files a run's links may point at: the first repository's by their path, and every one's behind its name (RPO-1). */

@@ -14,7 +14,7 @@
  * recorded (`specs.document_file.made`): ids, counts and sizes, never a title or a text.
  */
 import { join } from 'node:path'
-import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
+import { asReader, createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import { DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, PDF_CONTENT_TYPE, type DocumentFileFailure, type DocumentFilePart, type DocumentFileStatus, type SpecDocumentFile } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
@@ -199,7 +199,8 @@ export async function makeFile(env: DocumentFilesEnv, orgId: string, fileId: str
     const started = env.now()
     try {
       if (!env.enabled(orgId)) throw new ApiError('feature_disabled')
-      await make(env, orgId, row, job.signal)
+      // for the person who asked, who may have a role on a part of the project only (SGN-7): the route that took the wish looked at the switch
+      await asReader({ userId: row.requestedBy, areas: true }, () => make(env, orgId, row, job.signal))
       job.log.info('A document file is made', { event: 'specs.document_file.made', file_id: fileId, ms: env.now() - started })
     } catch (err) {
       const failure = failureOf(err)

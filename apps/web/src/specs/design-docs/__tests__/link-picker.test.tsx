@@ -15,7 +15,7 @@ import { LinkPickerDialog, linkPickerKeysPlugin, searchErrorKey } from '../CodeL
 import { DesignLists } from '../DesignPage'
 import { linkRanges, linkStatusKey, linkStatusPlugin } from '../LinkStatusDecorations'
 import { LinkAddress } from '../LinksPanel'
-import { checkSentence, linkBadge, linkMarkdown, opensAsLink, relativeLink } from '../links-model'
+import { checkSentence, CODE_OF_TODAY, linkBadge, linkMarkdown, opensAsLink, relativeLink } from '../links-model'
 
 const t = (key: string, values?: Record<string, unknown>) => String(i18n.t(key, values))
 const docOf = (markdown: string, kind: SpecDocumentKind) => ProseMirrorNode.fromJSON(specSchema(kind), parseSpecMarkdown(markdown, kind).doc)
@@ -94,7 +94,7 @@ describe('link statuses in the editor', () => {
     // each gets its status: the file mark when found, "Not on main" when not
     const link = (href: string, targetPath: string, status: DocumentLink['status']): DocumentLink => ({ id: '0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b', kind: 'code', href, targetPath, targetDocumentId: null, lineFrom: null, lineTo: null, status, checkedCommitSha: 'abc1234def0000000000000000000000000000ab', checkedAt: null })
     let state = EditorState.create({ doc, plugins: [linkStatusPlugin('system_design', (k: string) => k)] })
-    state = state.apply(state.tr.setMeta(linkStatusKey, [link('#[[folder:src/billing]]', 'src/billing', 'ok'), link('#[[file:src/billing/invoice.ts]]', 'src/billing/invoice.ts', 'ok'), link('#[[file:src/billing/charges.ts]]', 'src/billing/charges.ts', 'missing')]))
+    state = state.apply(state.tr.setMeta(linkStatusKey, { links: [link('#[[folder:src/billing]]', 'src/billing', 'ok'), link('#[[file:src/billing/invoice.ts]]', 'src/billing/invoice.ts', 'ok'), link('#[[file:src/billing/charges.ts]]', 'src/billing/charges.ts', 'missing')], code: CODE_OF_TODAY }))
     const statuses = linkStatusKey.getState(state)!.decorations.find().filter(d => (d as unknown as { type: { attrs?: Record<string, string> } }).type.attrs?.['data-link-status']).map(d => [doc.textBetween(d.from, d.to), (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs['data-link-status']])
     expect(statuses).toEqual([
       ['#[[folder:src/billing]]', 'ok'],
@@ -109,7 +109,7 @@ describe('link statuses in the editor', () => {
     const marks = (state: EditorState) => linkStatusKey.getState(state)!.decorations.find().length
     // the list read before the content came (a viewer's page, where no edit reads it again)
     let state = EditorState.create({ doc: docOf('# Billing\n', 'system_design'), plugins: [linkStatusPlugin('system_design', (k: string) => k)] })
-    state = state.apply(state.tr.setMeta(linkStatusKey, [full]))
+    state = state.apply(state.tr.setMeta(linkStatusKey, { links: [full], code: CODE_OF_TODAY }))
     expect(marks(state)).toBe(0)
     state = state.apply(state.tr.replaceWith(0, state.doc.content.size, content.content).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
     expect(marks(state)).toBe(2)

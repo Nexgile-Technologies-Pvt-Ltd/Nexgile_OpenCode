@@ -399,12 +399,13 @@ async function hasUncoveredCriteria(ctx: RequestContext, deps: AppDeps, tx: OrgT
 }
 
 /** The prompt chips that apply now and that `allowed` lets the person act on, in `PROJECT_HOME_PROMPTS` order. */
-export async function promptsFor(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, allowed: ReadonlySet<SpecsAction>): Promise<ProjectHomePrompt[]> {
+export async function promptsFor(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, allowed: ReadonlySet<SpecsAction>, part = false): Promise<ProjectHomePrompt[]> {
   const out: ProjectHomePrompt[] = []
-  if (allowed.has('document.edit') && (await needsProductOverview(tx, projectId))) out.push('write_product_overview')
+  // SGN-7: the product document and the phases are the whole project's, so somebody with a role on a part has neither to do
+  if (!part && allowed.has('document.edit') && (await needsProductOverview(tx, projectId))) out.push('write_product_overview')
   if (allowed.has('spec.create') && !(await hasLiveSpec(tx, projectId))) out.push('first_spec')
   if (allowed.has('repositories.manage') && !(await hasRepository(tx, projectId))) out.push('connect_repository')
-  if (allowed.has('workItem.write') && (await hasItemsWithoutPhase(tx, projectId))) out.push('items_without_phase')
+  if (!part && allowed.has('workItem.write') && (await hasItemsWithoutPhase(tx, projectId))) out.push('items_without_phase')
   if (allowed.has('document.edit') && (await hasRequirementsWithoutDesign(tx, projectId))) out.push('requirements_without_design')
   if (allowed.has('document.edit') && (await hasUncoveredCriteria(ctx, deps, tx, projectId))) out.push('uncovered_criteria')
   return out.slice(0, PROJECT_HOME_LIMITS.prompts)
@@ -510,7 +511,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
         const actor = actorOf(ctx)
         const project = await findLiveProject(tx, params.projectId)
         if (!project) throw new ApiError('not_found')
-        const { role, allowed: actions } = await allowedSpecsActions(tx, actor, project)
+        const { role, allowed: actions, areas } = await allowedSpecsActions(tx, actor, project)
         if (!role) throw new ApiError('not_found')
         const allowed = new Set(actions)
         return {
@@ -525,7 +526,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await ruleChecksFor(tx, project.id, actor.userId) : EMPTY,
             contractClauses: contractScopeOn(deps.flags, tx.orgId, actor.userId) ? await contractClausesFor(tx, project.id, actor.userId, dayOf(deps.now())) : EMPTY,
           },
-          prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
+          prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
           areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await areaStepsFor(tx, project.id) : null,
           rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,

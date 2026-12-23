@@ -158,13 +158,13 @@ export const FLAGS = [
   {
     key: 'cloud.azure_devops',
     description:
-      'Azure DevOps organisations as Git connections (RPO-3): while on for an organisation, its Owners and Admins connect one with a service principal, its repositories are listed and kept up to date, and Specs exports to them, imports from them and checks code links in them. Off by default until workspaces and events work with these repositories (RPO-3.3). Off again: nothing is asked of Azure DevOps (403 feature_disabled for connecting, for a new credential, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
+      'Azure DevOps organisations as Git connections (RPO-3): Owners and Admins connect one with a service principal, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them, a push and a pull request there start what they start on GitHub, and workspaces clone them, push and open pull requests. While off, nothing is asked of Azure DevOps: 403 feature_disabled for connecting, for a new credential, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync, the daily check and the look for pushes skip these connections; the events of its service hooks end ignored; and a workspace gets no credential for its repositories. Connections stay in the list and can be removed.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     created: '2026-12-23',
-    expires: '2027-06-20',
-    enforcedIn: 'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
+    enforcedIn:
+      'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, modules/git/azure-devops/webhooks.ts (the azure_devops.webhook job), modules/git/push-look.ts, modules/git/azure-devops/runner-token.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
   },
   {
     key: 'specs.enabled',
@@ -407,6 +407,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-23',
     enforcedIn: 'specs/agent-jobs/project-repositories.ts (searchesAllCode), mcp/tools/search-code-all.ts, mcp/tools/index.ts (its listing) and specs/agent-chat/turns.ts (what the prompt says)',
+  },
+  {
+    key: 'specs.code_releases',
+    description:
+      "The code of a project's releases (RPO-10): while off, open_code_release and compare_code_releases are not listed and answer feature_disabled, the agent reads the default branches only, and the links and the coverage of a document that describes a release are not checked (what was found stays, and says since when). No agent workspace checks a release out; those on the disks go after 7 days.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'mcp/tools/code-releases.ts, mcp/tools/index.ts (their listing), specs/agent-chat/turns.ts (the prompt of a turn that starts) and specs/design-docs/link-check.ts',
   },
   {
     key: 'specs.agent_chat_queue',
@@ -967,7 +977,7 @@ export const FLAGS = [
   {
     key: 'specs.rule_files',
     description:
-      "Processes, decision tables, loads, reports, programs of SAS and notebooks in words (CIX-8, CIX-10): the agent's tool read_code_file_as_rules, which reads such a file of a connected repository and answers its steps and rows with their lines. While off, the tool is not listed and answers feature_disabled, no prompt names it, and the agent reads such a file as plain text. The search goes on showing these files in words and leaves out what a notebook printed, and evidence that is there stays.",
+      "Processes, decision tables, loads, reports, programs of SAS, notebooks and exports of ServiceNow, Power Platform and SAP in words (CIX-8, CIX-10, DBR-9): the agent's tool read_code_file_as_rules, which reads such a file of a connected repository and answers its steps and rows with their lines. While off, the tool is not listed and answers feature_disabled, no prompt names it, and the agent reads such a file as plain text. The search goes on showing these files in words and leaves out what a notebook printed and what an export says about people, and evidence that is there stays.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -1145,6 +1155,17 @@ export const FLAGS = [
         'specs.programmeWeeks.delete',
       ],
     },
+  },
+  {
+    key: 'specs.areas',
+    description:
+      'Roles on a part of a project (SGN-7): a member of the organisation who sees chosen features with everything under them, and what belongs to those, and nothing else of the project. While off, nobody can be given such a role and the people who have one are answered as if they had none. Who has one can still be read and taken away. A guest who was given a part keeps it: guests have a switch of their own.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.areas.put'] },
+    enforcedIn: 'also http/bind-routes.ts (the routes of authz/area-routes.ts admit nobody because of a part), mcp and the agent chat likewise, per person',
   },
   {
     key: 'specs.guests',
@@ -1375,6 +1396,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.parityRuns.import', 'specs.parityRuns.delete', 'specs.parityRuns.decide', 'specs.parityRuns.addRule', 'specs.parityRuns.changeRule', 'specs.parityRuns.deleteRule', 'specs.parityRuns.setGoal'] },
     enforcedIn: 'the route gates above and specs/parity/runs/routes.ts (the answers say that nothing may be changed)',
+  },
+  {
+    key: 'specs.measurements',
+    description:
+      'What was measured of the system that runs today (IMP-8): the import of a file, the targets set from it, and the marks on targets that later values do not hold. While off, everything there is can be read, nobody imports, deletes or sets a target from it (403 feature_disabled), and no target is marked.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.measurements.import', 'specs.measurements.delete', 'specs.measurements.suggest'] },
+    enforcedIn: 'the route gates above, specs/measurements/routes.ts (the answers say that nothing may be changed), specs/source-changes/switch.ts (the marks) and mcp/tools/index.ts',
   },
   {
     key: 'specs.closing',
@@ -1893,7 +1925,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/gitlab-push-look.ts (the look and what it found)',
+    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/push-look.ts (the look and what it found)',
   },
   {
     key: 'specs.hosted_model',

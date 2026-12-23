@@ -10,6 +10,9 @@ describe('watchRepo', () => {
     expect(watchRepo('Acme-Dev/Hello-World')).toBe('acme-dev/hello-world')
     expect(watchRepo(' acme/x.y_z ')).toBe('acme/x.y_z')
     for (const bad of ['acme', 'acme/', '/x', 'a b/c', 'a/..', './b', 'acme/hello world', 'a/b#7', `${'a'.repeat(101)}/b`, '', 7, null]) expect(watchRepo(bad)).toBeNull()
+    // RPO-3.3: organisation, project and repository of Azure DevOps have spaces and any letters
+    expect(watchRepo('Contoso/Rückgaben & Zahlung/Order service')).toBe('contoso/rückgaben & zahlung/order service')
+    for (const bad of ['contoso/My shop', 'contoso/../My web', 'contoso/My shop/a\\b', 'contoso/My shop/a\nb', 'contoso/My shop/web/x y']) expect(watchRepo(bad)).toBeNull()
   })
 
   it("keeps a GitLab project's group/sub-group/project path (RUN-19), up to 20 segments and 200 characters", () => {

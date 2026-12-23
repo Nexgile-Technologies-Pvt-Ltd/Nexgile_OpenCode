@@ -37,7 +37,7 @@ import {
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getCodeGraphEnabled, invalidateToolLists, setCodeGraphHost } from '@nexgile/shared/code-graph'
-import type { CodeReachAnswer, CodeReachRequest, CodeSettingsAnswer, CodeSettingsRequest, CodeUsesAnswer } from '@nexgile/shared/protocol'
+import { CODE_RELEASE_LIMITS, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 
@@ -51,6 +51,8 @@ export interface RunnerCodeGraphOptions {
   /** The code index's roots, and the commit each worktree is at. */
   roots: () => CodeIndexRoot[]
   commitOf: (repository: string) => string
+  /** RPO-10: the releases whose code is on the disk. A graph of one is made when somebody asks, and goes after a week without a question. */
+  releases?: () => CodeIndexRoot[]
   /** Tests. */
   runtime?: CodeGraphRuntimeResult
   isEnabled?: () => boolean
@@ -121,11 +123,15 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
   const graphOf = (index: CodeIndexRoot, view: string): ReturnType<CodeGraphAccess['locate']> => {
     if (!existsSync(join(index.path, '.git'))) return 'preparing'
     // No commit until the code index's first job of this process ended: a graph of an earlier run answers as it is
-    const commit = opts.commitOf(index.repository)
+    const commit = index.pinned ?? opts.commitOf(index.repository)
     return { root: { path: index.path, label: index.repository, ...(commit ? { commit } : {}) }, view }
   }
+  const releases = opts.releases ?? (() => [])
   const locate: CodeGraphAccess['locate'] = (folder, repository) => {
     const place = graphFolderOf(folder)
+    // A release is only ever meant by its whole name, as in `acme/shop@v5`: its code is not today's
+    const release = releases().find(root => (repository ? root.repository.toLowerCase() === repository.toLowerCase() && isPathInside(real(folder), real(root.path)) : place?.view === real(root.path)))
+    if (release) return graphOf(release, real(release.path))
     const index = place && opts.roots().find(root => real(root.mountPath) === place.root)
     if (index) return graphOf(index, place.view)
     const below = repositoryBelow(opts.roots(), folder, repository)
@@ -149,7 +155,7 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
   return {
     graphs,
     indexed,
-    synced: () => graphs.retain(opts.roots().map(root => root.path)),
+    synced: () => graphs.retain([...opts.roots().map(root => root.path), ...releases().map(root => root.path).filter(path => !graphs.isUnused(path, CODE_RELEASE_LIMITS.unusedMs))]),
     async uses(request, workspaceRootPath) {
       if (!isOn()) return { state: 'failed', code: 'off' }
       return await answerCodeUses({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })

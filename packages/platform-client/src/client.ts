@@ -1,5 +1,5 @@
 /**
- * createPlatformClient: the typed fetch client of apps/platform-api. Browser-safe (fetch, URL, AbortController and
+ * createClient: the typed fetch client of apps/platform-api. Browser-safe (fetch, URL, AbortController and
  * zod only), so apps/web bundles it; the desktop app and scripts use the same client.
  *
  * - Inputs are checked against the route's schemas before anything is sent: a bad body, query or path parameter
@@ -29,11 +29,13 @@
  * - `redirectUrl(id, input)` serves the routes that answer a redirect (`response: { kind: 'redirect' }`, SAG-03's
  *   bundle download): it resolves with the `Location` the route answered, without following it, so the caller fetches
  *   that address itself and no token goes to another origin.
+ * - It knows the routes it is given (`routes`): `createPlatformClient` (`platform-client.ts`) gives it all of them, the
+ *   web app's first page the few it needs, with `moreRoutes` to load the rest at the first call that needs one.
  */
 import type { z } from 'zod'
 import { isNonJsonResponse, pathParamNames, responseKind, UNSAFE_METHODS, type AnyRouteDef, type RouteTable } from './define.ts'
 import { ApiErrorBodySchema, codeForStatus, isErrorCode, PlatformApiError, type ValidationIssue } from './errors.ts'
-import { ROUTES, type Routes } from './routes.ts'
+import type { Routes } from './routes.ts'
 
 /** `Idempotency-Key`: 1 to 255 visible ASCII characters. */
 export const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7e]{1,255}$/
@@ -109,10 +111,20 @@ export interface PlatformClientOptions<T extends RouteTable = Routes> {
   onUnauthorized?: () => void
   /** Sent as `X-Nexgile-Client` (printable ASCII, at most 64 characters), for example `web/1.4.0`. */
   clientName?: string
-  /** The route table (default `ROUTES`); tests pass their own. */
+  /** The route table (`createPlatformClient`: `ROUTES` when absent); tests pass their own. */
   routes?: T
   /** Waits before the retries (default 200 ms and 1000 ms, each with ±25% jitter). */
   retryDelaysMs?: readonly number[]
+}
+
+/** `createClient`'s options: `routes` may hold a part of the table when `moreRoutes` loads all of it. */
+export interface ClientOptions<T extends RouteTable> extends Omit<PlatformClientOptions<T>, 'routes'> {
+  routes: T | Partial<T>
+  /**
+   * Loads the whole table, asked once, at the first call of a route that `routes` does not hold. A load that fails
+   * makes that call fail as `network`, and the next one tries again.
+   */
+  moreRoutes?: () => Promise<T>
 }
 
 export interface CallOptions {
@@ -172,6 +184,7 @@ export interface PlatformClient<T extends RouteTable = Routes> {
   redirectUrl<R extends RedirectRouteId<T>>(id: R, input: RouteInput<T[R]>, opts?: DownloadOptions): Promise<string>
   /** The CSRF token of cookie mode (from `me.get`); null forgets it. */
   setCsrfToken(token: string | null): void
+  /** The routes it knows: what it was given, and the whole table once `moreRoutes` has loaded it. */
   readonly routes: T
 }
 
@@ -263,8 +276,9 @@ function jitter(ms: number): number {
 /** The response of one attempt: either the parsed outcome or a failure that may be retried. */
 type Attempt = { kind: 'response'; res: Response; text: string } | { kind: 'network'; error: unknown } | { kind: 'timeout' }
 
-export function createPlatformClient<T extends RouteTable = Routes>(options: PlatformClientOptions<T>): PlatformClient<T> {
-  const routes = (options.routes ?? ROUTES) as unknown as T
+export function createClient<T extends RouteTable = Routes>(options: ClientOptions<T>): PlatformClient<T> {
+  let routes = options.routes as T
+  let loadingMore: Promise<void> | null = null
   const doFetch: (url: string, init: RequestInit) => Promise<Response> = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const validateResponses = options.validateResponses ?? true
@@ -399,6 +413,25 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
     }
   }
 
+  /** Before a call of a route the table does not hold yet: loads the whole table, one load for all who wait for it. */
+  async function loadMoreRoutes(id: string): Promise<void> {
+    loadingMore ??= (options.moreRoutes as () => Promise<T>)().then(
+      (all) => {
+        routes = all
+      },
+      (error: unknown) => {
+        loadingMore = null
+        throw error
+      },
+    )
+    try {
+      await loadingMore
+    } catch (error) {
+      throw new PlatformApiError({ status: 0, code: 'network', message: `${id}: the route table did not load (${error instanceof Error ? error.message : 'network error'})`, routeId: id })
+    }
+  }
+  const notHere = (id: string) => options.moreRoutes !== undefined && !Object.hasOwn(routes, id)
+
   /** The route of `id` once `wrong(route)` finds nothing wrong with it, and the input checked against its schemas. */
   function checked(id: string, input: Record<string, unknown> | undefined, wrong: (route: AnyRouteDef) => string | null): { route: AnyRouteDef; given: Record<string, unknown> } {
     const route = (routes as RouteTable)[id]
@@ -416,6 +449,7 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
   }
 
   async function call(id: string, input: Record<string, unknown> | undefined, opts: CallOptions = {}): Promise<unknown> {
+    if (notHere(id)) await loadMoreRoutes(id)
     const { route, given } = checked(id, input, (r) => (isNonJsonResponse(r.response) ? 'call() serves JSON routes only' : null))
     if (!route.rawBody !== !opts.rawBody || (opts.rawBody && !route.rawBody?.contentTypes.includes(opts.rawBody.contentType))) throw refuse(id, 'rawBody does not fit the route')
     const key = opts.idempotencyKey
@@ -507,6 +541,7 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
   }
 
   async function download(id: string, input: Record<string, unknown> | undefined, opts: DownloadOptions = {}): Promise<Response> {
+    if (notHere(id)) await loadMoreRoutes(id)
     const { route, given } = checked(id, input, (r) => (responseKind(r) === 'stream' ? null : 'download() serves stream routes only (use call())'))
     const response = route.response as { kind: 'stream'; contentTypes: readonly string[] }
     if (opts.signal?.aborted) throw abortReason(opts.signal)
@@ -563,6 +598,7 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
   }
 
   async function events(id: string, input: Record<string, unknown> | undefined, opts: EventStreamOptions = {}): Promise<Response> {
+    if (notHere(id)) await loadMoreRoutes(id)
     const { route, given } = checked(id, input, (r) => (responseKind(r) === 'sse' && r.method === 'GET' ? null : 'events() serves event-stream routes only'))
     if (opts.signal?.aborted) throw abortReason(opts.signal)
 
@@ -586,6 +622,7 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
   }
 
   async function redirectUrl(id: string, input: Record<string, unknown> | undefined, opts: DownloadOptions = {}): Promise<string> {
+    if (notHere(id)) await loadMoreRoutes(id)
     const { route, given } = checked(id, input, (r) => (responseKind(r) === 'redirect' && r.method === 'GET' ? null : 'redirectUrl() serves GET redirect routes only'))
     if (opts.signal?.aborted) throw abortReason(opts.signal)
     const url = `${base}${buildPath(route, given.params)}${queryString(id, given.query)}`
@@ -636,6 +673,8 @@ export function createPlatformClient<T extends RouteTable = Routes>(options: Pla
       if (token !== null && (typeof token !== 'string' || token.length === 0 || token.length > 512)) throw new TypeError('setCsrfToken: 1 to 512 characters, or null')
       csrfToken = token
     },
-    routes,
+    get routes() {
+      return routes
+    },
   }
 }

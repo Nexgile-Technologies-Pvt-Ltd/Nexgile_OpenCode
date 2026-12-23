@@ -17,6 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import type { CodeSourceState } from '@nexgile/platform-client'
 import { sourceAnchorsOf } from '@nexgile/spec-model'
 import { DECISION_WORKBOOK, DISCOUNT_TABLE, HOSTILE, ORDER_APPROVAL } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-rules.ts'
+import { PURCHASING_SOLUTION, THREE_RULES, TOLERANCES_JSON } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-exports.ts'
 import { onMainframe } from '../../../../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -26,7 +27,8 @@ import { InMemoryGitHostClient } from '../../repo-sync/__tests__/memory-host.ts'
 import { codeSource, insertSources, type InsertedSource } from '../../requirement-sources.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../store.ts'
-import { checkCodeSources, CODE_FILE_MAX_BYTES, codeFileText, codeRefusalText, READS_AT_ONCE, type CodeCheckEnv, type CodeOutcome, type NamedCode } from '../check.ts'
+import { checkCodeSources, CODE_FILE_MAX_BYTES, codeRefusalText, READS_AT_ONCE, type CodeCheckEnv, type CodeOutcome, type NamedCode } from '../check.ts'
+import { codeFileText } from '../file-text.ts'
 import { rulesInWords } from '../in-words.ts'
 import { checkWaitingEvidence, EVIDENCE_CHECK_JOB, registerEvidenceJobs } from '../jobs.ts'
 
@@ -89,7 +91,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   hosts = { [ALPHA]: new InMemoryGitHostClient('main', { 'src/refund.ts': REFUND }), [BETA]: new InMemoryGitHostClient('main', { 'cobol/REFUND.cbl': '       IF WS-AMOUNT > 750\n          PERFORM ASK-MANAGER\n       END-IF.\n' }) }
-  env = { db: w.t.db, host: (_org, repo) => hosts[repo.fullName]!, access: null, now: () => w.clock.now, logger: w.deps.logger }
+  env = { db: w.t.db, host: (_org, repo) => hosts[repo.fullName]!, access: null, releasesOn: () => true, now: () => w.clock.now, logger: w.deps.logger }
 })
 
 const check = (named: NamedCode[], over: Partial<CodeCheckEnv> = {}, project = projectId) => checkCodeSources({ ...env, ...over }, { orgId: A, projectId: project, userId: owner.userId }, named)
@@ -198,6 +200,32 @@ describe('evidence that is wrong is refused, with what is right', () => {
     // a file that is refused as what it is still has its lines, and nothing in words
     expect(short(await one({ path: 'rules/partner.bpmn', lineFrom: 1, lineTo: 1, quote: '<?xml version="1.0"?>' }))).toBe('checked')
     expect(short(await one({ path: 'rules/partner.bpmn', lineFrom: 1, lineTo: 1, quote: '1. Start: anything' }))).toBe('quote_not_found')
+  })
+  test('a line of an export is one of its words: its object is kept with it, and lines of the XML are refused (DBR-9)', async () => {
+    const [set, zip, sap] = ['now/sys_remote_update_set_buying.xml', 'crm/Purchasing_1_2_0_5.zip', 'sap/t169g.tabu.json'] as const
+    hosts[ALPHA] = new InMemoryGitHostClient('main', { [set]: THREE_RULES, [zip]: PURCHASING_SOLUTION(), [sap]: TOLERANCES_JSON })
+    const said = 'Then: the change is not saved; a message is shown'
+    const words = rulesInWords(set, codeFileText(set, new TextEncoder().encode(THREE_RULES))!)!
+    const line = words.lines.find((l) => l.text === said)!
+    const kept = await one({ path: set, lineFrom: line.from, lineTo: line.to, quote: `${line.from}: ${said}`, routine: 'whatever the agent wrote' })
+    expect(kept).toMatchObject({ code: { state: 'checked', lineFrom: line.from, text: said, routine: expect.stringMatching(/^Business rule "Stop large requests without a cost center" \(sys_script [0-9a-f]{32}, export of 2026-11-03\)$/) } })
+    // the whole object, and one of a package and of a table, which does not say its day
+    const whole = words.lines.find((l) => l.rule && l.text.startsWith('## Business rule'))!
+    expect(await one({ path: set, lineFrom: whole.from, lineTo: whole.to, quote: null })).toMatchObject({ code: { state: 'checked', text: expect.stringContaining('Cost center (u_cost_center) is empty\nThen: the change') } })
+    expect(await one({ path: zip, lineFrom: 7, lineTo: 7, quote: 'Then: Cost center (nwm_costcenter) must be filled in' })).toMatchObject({ code: { state: 'checked', routine: 'Mandatory column "Cost center" (attribute nwm_purchaserequest.nwm_costcenter, export of 2026-11-03)' } })
+    expect(await one({ path: sap, lineFrom: 6, lineTo: 6, quote: 'Then: what is more than 50 EUR above or 5 % above is outside the tolerance' })).toMatchObject({ code: { state: 'checked', routine: 'Tolerance "PP: price" (T169G 1000/PP)' } })
+    // the head of the export belongs to no object
+    expect(await one({ path: set, lineFrom: 1, lineTo: 1, quote: null })).toMatchObject({ code: { state: 'checked', routine: null } })
+    // what stands in the XML only: a line that the words do not have, and one of its records
+    const beyond = await one({ path: set, lineFrom: 40, lineTo: 41, quote: null })
+    const record = await one({ path: set, lineFrom: 5, lineTo: 5, quote: '<abort_action>true</abort_action>' })
+    expect([beyond, record].map(short)).toEqual(['lines_outside', 'quote_not_found'])
+    for (const o of [beyond, record]) {
+      if (!('refused' in o)) throw new Error('taken')
+      expect(codeRefusalText(o.refused)).toContain('Read it with read_code_file_as_rules')
+    }
+    // another line of the export is told as in any file
+    expect(await one({ path: set, lineFrom: 1, lineTo: 1, quote: said })).toMatchObject({ refused: { problem: 'lines_wrong', places: [{ from: line.from, to: line.to }] } })
   })
   test("a mainframe file with the project's code page only (CIX-9)", async () => {
     hosts[BETA] = new InMemoryGitHostClient('main', { 'cobol/MUEHLE.cbl': onMainframe('       MOVE 750 TO GROESSE.\n      * Größe der Mühle\n') })
@@ -324,6 +352,24 @@ describe('checked later', () => {
     await run(documentId)
     const kept = (await w.t.admin`select x.state, x.test_state as test from requirement_source_code x join requirement_sources r on r.id = x.source_id where r.document_id = ${documentId} order by r.id`) as Array<{ state: string; test: string }>
     expect(kept.map((r) => ({ ...r }))).toEqual([{ state: 'checked', test: 'on' }, { state: 'checked', test: 'off' }])
+  })
+  test('evidence of an export gets the name and day of its object when it is checked, and its list has the file without a line (DBR-9)', async () => {
+    const set = 'now/sys_remote_update_set_later.xml'
+    const whole = hosts[ALPHA]!
+    const host = (hosts[ALPHA] = new InMemoryGitHostClient('main', { [set]: THREE_RULES }))
+    try {
+      const said = 'Then: the change is not saved; a message is shown'
+      const line = rulesInWords(set, codeFileText(set, new TextEncoder().encode(THREE_RULES))!)!.lines.find((l) => l.text === said)!
+      host.failNext('getBranchHead', down(502))
+      const { documentId } = await stored([piece({ path: set, lineFrom: line.from, lineTo: line.to, quote: said, routine: 'the rule for large requests' })])
+      const objects = async () => ((await w.t.admin`select x.state, x.routine from requirement_source_code x join requirement_sources r on r.id = x.source_id where r.document_id = ${documentId}`) as Array<{ state: string; routine: string }>)
+      expect(await objects()).toEqual([{ state: 'unchecked', routine: 'the rule for large requests' }])
+      await run(documentId)
+      expect(await objects()).toEqual([{ state: 'checked', routine: expect.stringMatching(/^Business rule "Stop large requests without a cost center" \(sys_script [0-9a-f]{32}, export of 2026-11-03\)$/) }])
+      expect((await rows(documentId)).map((r) => r.label)).toEqual([set])
+    } finally {
+      hosts[ALPHA] = whole
+    }
   })
   test('while the host is silent the job comes back: with its backoff, or at the end of a rate limit; not when nothing would change', async () => {
     hosts[ALPHA]!.failNext('getBranchHead', down(500))

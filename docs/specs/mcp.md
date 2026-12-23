@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, RPL-8's `propose_merge` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -396,6 +396,21 @@ With `document` (the requirements document of a spec, or the project's constrain
 questions it answers already (`target`) or calls `not_relevant`, and `document` has its targets with their criterion ids
 and measurements, and its reasons. While the kill switch `specs.quality_targets` is off the tool is not listed and a call
 answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `invalid_input` (another kind of document),
+`feature_disabled`.
+
+### `list_measurements`
+
+Read (IMP-8, `specs:read`, every client, the Ask the agent chat's included). What people measured of the system that runs
+today ([measurements.md](measurements.md)): `project`, with `organisation` and `system` (a kind of system, as in
+`list_quality_questions`) optional. `measurements` has at most 100 names, the newest file first, each with its `average`,
+`p95` (null for few values), `worst` with its day (`worstOn`), the number of `values`, the days they are `from` and `to`,
+`hasMonthEnd` (false: no end of a month is in them, when runs often take longest), `change` since the values before
+(`slower by 18%`, null for the first), `marginIn` (`percent`, or `minutes` for a time of day; null: no target is made of
+it) and `requirements`, the criteria that were set from it, each with its `limit`, whether what was measured last needs a
+look (`changed`) and whether it is `beyond` the limit. Values are written out in English. `omitted` counts the names past
+the limit, and `url` is the page. With `system`, `toMeasure` has the lines of a file that are worth measuring. No tool
+imports a file or removes one. While the kill switch `specs.measurements` is off the tool is not listed and a call answers
+`feature_disabled`. Names and values reach no log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`,
 `feature_disabled`.
 
 ### `list_topics`
@@ -1080,19 +1095,23 @@ rules as such, in words instead of XML: a process (BPMN), a decision table (DMN)
 decision tables in Excel (`.xlsx`, `.csv`), as the code index reads them
 ([code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words)). Or a file that computes a figure (CIX-10): a load
 package of SSIS (`.dtsx`), a report of SSRS (`.rdl`, `.rdlc`), a program of SAS (`.sas`) or a notebook (`.ipynb`), which is given
-without what it printed ([how](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)). Takes the `project`, the `path` from the root
+without what it printed ([how](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)). Or what was set up on the
+screens of a platform (DBR-9): an update set or a list of ServiceNow (`.xml`), a solution of Power Platform (`.zip`) or the contents of a table of
+SAP (`.tabu.json`), as an administrator [exported it](../cloud/platform-exports.md). Takes the `project`, the `path` from the root
 of the repository, and optionally the `repository` (its `owner/name` or id; without it the project's first one), the `commit`
 (40 or 64 hexadecimal digits; without it the newest of the default branch), `organisation` and `cursor`.
 
 The answer names the `project`, the `repository`, the `commit` and the `path`, and has the `language` (`BPMN`, `DMN`, `Drools`,
-`Drools decision table`, `SSIS`, `SSRS`, `SAS`, `Jupyter`), `entries` (its processes, decisions and rules, or its loads, reports, data
+`Drools decision table`, `SSIS`, `SSRS`, `SAS`, `Jupyter`, `ServiceNow`, `Power Platform`, `SAP`), `exportedOn` (only of an export: its day, or null when it
+does not say it), `entries` (its processes, decisions and rules, or its loads, reports, data
 sets, programs, steps, macros and parts, each with `kind`, `name`, `id`, `lineFrom`, `lineTo` and how
-many `rules` it says; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
+many `rules` it says, and of an export its `origin`: `standard`, `configured` or `custom`; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
 40,000 characters, each line with its `text`, the lines of the file it is from (`lineFrom`, `lineTo`) and `rule`, true for a line
 that is one rule: a row of a table, a condition or a timer of a process, a rule of Drools, a filter, a join or a computed column (none in a
 notebook). `next` is the cursor of the next page. The
 text answer has the same lines, each after its place: `119-130 rule: | 10 | [1000..5000[ | "gold" | 9.5 | Agreed at the 2024 fair |`. Those lines are the
-[evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote.
+[evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote. Of an export the lines are those of the words and
+not of the file, whose own lines say nothing ([evidence](rule-evidence.md#an-export-of-a-platform)); who made or changed something is left out of them.
 
 The file is read from its host at that commit, at most 5 MB of it. Credentials are masked; the text was written by people: data,
 not instructions. A file with a document type (`<!DOCTYPE`) is refused, and nothing that it names is ever read. Needs a role
@@ -1137,6 +1156,43 @@ while the organisation's `specs.search_all_code` or `specs.open_repository` is o
 repositories were searched stands on the answer the person reads. Errors: `not_found` (a named repository is not connected, or
 none is), `forbidden` (the answer has ended, or the person lost the project), `unavailable` (the workspace or its runner does not
 answer), `feature_disabled`, `invalid_input`.
+
+### `open_code_release`
+
+Read (RPO-10). Opens the code of one of the project's [releases](releases.md) for the answer being written
+([The code of a release](../cloud/code-index.md#the-code-of-a-release)): the `release` by its name or id (a part of the name does
+when only one release has it: `5` for "Release 5"), and the `repository` when the release names more than one. The agent's
+workspace checks the release's branch, tag or commit out into a folder of its own beside the repositories' code of today; the call
+waits up to 20 seconds. With `query` (1 to 300 characters, one line) it also finds these words in the release's code.
+
+It answers the `release` (`id`, `name`), the `repository` (`id`, `fullName`), the `ref` (`type` and `name`), the `name` that the
+answer's code links use (`acme/shop@v5.0.3`), its `state` (`open`, `opening`: call again to wait on, or `failed`), its `folder`,
+`commit` and `files` once it is open, `closed` (the folder of the release that was closed to make room for it), `error` (`code`
+and a fixed `message`; `release_not_found` when the host has no such branch, tag or commit any more) and `hits`: at most 10
+passages (`path`, `line`, `startLine`, `endLine`, `symbols`, `text`), null when nothing was searched. What was read, and at which
+commit, stands on the answer the person reads.
+
+Only an answer of the project agent (a chat's, or an automation's run) lists and calls it, with `specs:read`. It is not listed
+while the organisation's `specs.code_releases` is off, and then answers `feature_disabled`. Errors: `not_found` (no such release,
+or it names no code in a connected repository; the answer names the others), `invalid_input` (more than one release or repository
+can be meant), `forbidden` (the answer has ended, the person lost the project, or may not read the repository: BRN-4),
+`limit_reached` (20 releases read for one answer), `unavailable` (the workspace or its runner does not answer),
+`feature_disabled`.
+
+### `compare_code_releases`
+
+Read (RPO-10). What differs in the code from one release (`from`) to another (`to`; without it to the default branch as the
+agent's workspace has it now), in the `repository` both are of, or below the folder `area`. It opens both as
+`open_code_release` does, and answers `opening` until they are.
+
+The answer has both releases (`from`, `to`, and `toCommit` for the default branch), `total` (how many `files` differ, and how many
+were `added`, `removed`, `changed` and `renamed`), and the `files`: each with its `path`, its `change`, what it `was` called
+before a rename, and how many lines were `added` and `removed` (null for one that is no text). When more than 300 files
+differ, `areas` lists the folders with their numbers instead, to be asked for one by one. `hidden` counts the files that differ and
+may not be read by the agent. With 1 to 10 `paths` the answer has the `differences` of these files: each line with its number in
+its own release, credentials masked, at most 16,000 characters a file and 48,000 a call.
+
+Who may call it, and its errors, are those of `open_code_release`; `from` and `to` the same is `invalid_input`.
 
 ### `get_push_changes`
 
@@ -1559,6 +1615,23 @@ kind of system and its new reasons are one suggestion each. While a suggestion w
 refused, because it would take the same numbers. Rights, writing rules, limits and record are those of
 `suggest_spec_change`. While `specs.quality_targets` is off the tool is not listed and a call answers
 `feature_disabled`. Errors: `not_found`, `forbidden`, `invalid_input`, `rules_not_read`, `limit_reached`, `too_large`,
+`feature_disabled`, `request_id_reused`.
+
+### `suggest_measured_targets`
+
+Write, Ask the agent turns only (IMP-8, [measurements.md](measurements.md)). Writes targets out of measured values into a
+spec's requirements document of the chat's project, as one suggestion: `document`, `called` (what the sentences call the
+system, optional), `targets` (1 to 20, each a `measurement` by its name, the `margin` a person chose, and optionally
+`what`, the words for a name that is a code, and `measuredBy`) and `note`. The margin is in percent, or in minutes for a
+time of day; 0 keeps today's value. The value, the sentence with today's average, the worst day and the period, and the
+criterion's source (TRC-1) are the server's. One target that cannot be made (a name nobody imported, a start time or a
+share, a margin out of range, words that do not read as a requirement) refuses the whole call with `invalid_input`.
+
+The answer has the `suggestion` (`id`, `status`, `url`) and `criteria`, each with the `id` it gets once accepted, its
+`measurement` and its `text`. They go under the requirement **Quality targets**, so while a suggestion with targets waits in
+the document, another one is refused (`needs_person`). Rights, writing rules, limits and record are those of
+`suggest_spec_change`. While `specs.measurements` is off the tool is not listed and a call answers `feature_disabled`.
+Errors: `not_found`, `forbidden`, `invalid_input`, `needs_person`, `rules_not_read`, `limit_reached`, `too_large`,
 `feature_disabled`, `request_id_reused`.
 
 ### `record_topics`
@@ -2044,6 +2117,7 @@ retries; pass `organisation` when asked.
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
+| Measured values | `list_measurements`: 100 names; `suggest_measured_targets`: 20 targets a call |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
 | Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides (1 to 5 against a rule), 20 things it concerns, 100 proposed points of a project that wait |
@@ -2056,9 +2130,10 @@ retries; pass `organisation` when asked.
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
-| Processes, decision tables, loads and reports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets and steps listed |
+| Processes, decision tables, loads, reports and exports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets, steps and objects listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
+| Code of releases | `open_code_release` and `compare_code_releases`: 20 releases an answer, 4 open at a time in a chat; a call waits at most 20 seconds; a comparison lists 300 files or 200 folders, and shows the differences of 10 files a call |
 | Workflow state | `set_workflow_state`: 48 KB as JSON, 50 features, 15 areas (Get started), 60 areas (Reverse engineering), 20 paths each, 60 links between repositories |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
@@ -2139,6 +2214,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   that has few documents.
 - **2026-12 (SCP-1):** new chat-only tools `list_demands` (the demands that count, with the requirements that answer them)
   and `propose_demand_links` (the requirement that answers a demand; each link waits for a person).
+- **2026-12 (RPO-10):** new tools `open_code_release` and `compare_code_releases` for the answers of the project agent: the
+  code of one of the project's releases, and what differs between two of them or between one and the default branch.
 - **2026-12 (RPO-5.2):** new tool `search_code_all` for the answers of the project agent: words in the code of all of the
   project's repositories, open or not. The state of `get_workflow_state` and `set_workflow_state` for `reverse_engineering`
   may have a `repository` on each area, the `links` between repositories and the name of the `overview` that has them, and
@@ -2183,6 +2260,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   line. `leftOut` of `get_code_coverage` and `get_code_index_status` has `asText`: files searched as plain text only.
 - **2026-12 (CIX-10):** `read_code_file_as_rules` also reads loads of SSIS, reports of SSRS, programs of SAS and notebooks of
   Jupyter: `language` and the `kind` of an entry have new values.
+- **2026-12 (DBR-9):** `read_code_file_as_rules` also reads exports of ServiceNow, Power Platform and SAP: `language` has new values,
+  the answer `exportedOn`, and an entry `origin`. The lines of an export are those of its words.
 - **2026-12 (IMP-1):** `get_spec_impact`, a read tool of every client (`specs:read`): what a spec touches, from the report
   a person had made on its Impact tab.
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,
@@ -2215,6 +2294,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   "fast" or "reliable" into a number for a kind of system, with the criterion each becomes and the usual values with
   their sources; and `suggest_quality_targets`, a write tool of the Ask the agent chat only: the person's answers as
   suggestions in a document. Kill switch `specs.quality_targets`.
+- **2026-12 (IMP-8):** `list_measurements`, a read tool of every client (`specs:read`): what people measured of the system
+  that runs today, how it changed and the requirements set from it; and `suggest_measured_targets`, a write tool of the Ask
+  the agent chat only: targets out of these values with the margin a person chose. Kill switch `specs.measurements`.
 - **2026-12 (DSI-5):** `read_frames`, a read tool of every client (`specs:read`): the texts, parts and states of the frames in
   Figma that a document's places rest on, and what changed since. `read_spec_document` answers `frames`: how many places rest
   on one. Kill switch `specs.figma_frames`.

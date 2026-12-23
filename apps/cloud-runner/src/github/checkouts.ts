@@ -50,6 +50,7 @@ import { credentialHelperValue } from './gitconfig.ts'
 import type { RepositoryAt } from './large-files.ts'
 import { moduleName, MODULES_FOLDER, Submodules, type SubmoduleGitRun } from './submodules.ts'
 import { GitHubAccessError, tokenForRepository, type GitHubAccess } from './token-broker.ts'
+import { azureAddressOf, isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 import { devGitLabCaArgs, type DevGitLabCa } from '../gitlab/dev-ca.ts'
 
@@ -71,7 +72,7 @@ const PARTIAL_SWEEP_DEPTH = 24
 /** A token or a user name in a URL, in a clone's `.git/config` (only the credential helper may hold one). */
 const TOKEN_IN_CONFIG = /x-access-token|ghs_|glpat-|https?:\/\/[^\s/@]+@/
 
-export type RepositoryProvider = 'github' | 'gitlab' | 'generic'
+export type RepositoryProvider = NonNullable<RunnerRepository['provider']>
 
 /** A connected repository's provider (`github` from platforms before RUN-19). */
 export function providerOf(repo: RunnerRepository): RepositoryProvider {
@@ -107,14 +108,14 @@ export interface CheckoutsOptions {
   allowHttp: boolean
   /** RUN-19, development and test only: the fake GitLab's certificate for its address (`gitlab/dev-ca.ts`). */
   devGitLabCa?: DevGitLabCa | null
-  /** RUN-19: the GitLab and generic connections' tokens, asked before each of their repositories' clones and fetches. */
+  /** RUN-19: the tokens of the GitLab, generic and Azure DevOps connections, asked before each of their repositories' clones and fetches. */
   hostTokens?: Pick<GitHostTokens, 'forRepository' | 'invalidate'>
   /**
    * RUN-19: after Git failed with a 403 or 503 from the proxy, the network gateway's reason for refusing the clone
    * URL's host (`egressRefusal`), or null: the status then says the network policy refused it, with the reason.
    */
   egressRefusal?: (cloneUrl: string) => Promise<string | null>
-  /** RUN-19: the commit identity of a GitLab or generic repository's checkout (its connection's bot), or null. */
+  /** RUN-19: the commit identity of the checkout of a repository that is not GitHub's (its connection's bot), or null. */
   identityFor?: (repo: RunnerRepository) => Promise<{ name: string; email: string } | null>
   cloneTimeoutMs?: number
   concurrency?: number
@@ -132,7 +133,7 @@ export interface CheckoutsOptions {
    * second argument is every connected repository's id while one is open on demand (RPO-5.1), else null.
    */
   onConnected?: (names: string[], repositoryIds: string[] | null) => void
-  /** Told the connected GitLab and generic repositories (valid entries only), by the host of their clone URL. */
+  /** Told the connected repositories that are not GitHub's (valid entries only), by the host of their clone URL. */
   onConnectedHosts?: (repos: Array<{ host: string; fullName: string }>, repositoryIds: string[] | null) => void
   /** Runs inside each sync, after the checkouts (projects for new repositories). */
   afterSync?: (status: CloudWorkspaceStatus) => Promise<void> | void
@@ -209,6 +210,8 @@ export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot
     if (!FULL_NAME.test(repo.fullName)) return 'fullName is not owner/name'
     const [owner, name] = repo.fullName.split('/') as [string, string]
     if (owner === '.' || owner === '..' || name === '.' || name === '..') return 'fullName names . or ..'
+  } else if (provider === 'azure_devops') {
+    if (!isAzureFullName(repo.fullName)) return 'fullName is not an Azure DevOps organisation, project and repository'
   } else {
     if (!PATH_NAME.test(repo.fullName) || (provider === 'gitlab' && !repo.fullName.includes('/'))) return provider === 'gitlab' ? 'fullName is not a GitLab project path' : 'fullName is not a repository path'
     if (repo.fullName.split('/').some(part => part === '.' || part === '..')) return 'fullName names . or ..'
@@ -233,6 +236,18 @@ export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot
   }
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && opts.allowHttp)) return 'cloneUrl is not HTTPS'
   if (url.host.toLowerCase() === opts.host.host) return 'cloneUrl is on GITHUB_WEB_URL'
+  if (provider === 'azure_devops') {
+    // RPO-3.3: names may need percent-encoding, but not for a slash; and a segment that is `.` or `..`, also once decoded, is no name
+    if (/%(?:2f|5c)/i.test(url.pathname) || /\/\.\.?(?:[/?#]|$)/.test(repo.cloneUrl)) return 'cloneUrl is not the repository\'s own URL'
+    let path: string
+    try {
+      path = decodeURIComponent(url.pathname)
+    } catch {
+      return 'cloneUrl is not the repository\'s own URL'
+    }
+    const at = azureAddressOf(path)
+    return at && at.pullRequest === null && at.fullName.toLowerCase() === repo.fullName.toLowerCase() ? null : 'cloneUrl is not the repository\'s own URL'
+  }
   const urlPath = url.pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
   // The URL parser drops `.` and `..` segments, Git's credential request keeps them: the text itself must have none
   if (/%|\/\/|\/\.\.?(?:\/|$)/.test(urlPath) || /^[a-z]+:\/\/[^/]*\/(?:.*\/)?\.\.?(?:[/?#]|$)/i.test(repo.cloneUrl)) return 'cloneUrl is not the repository\'s own URL'
@@ -272,11 +287,11 @@ function realPath(path: string): string {
 export function classifyGitError(stderr: string, timedOut: boolean): CloudRepositoryErrorCode {
   if (timedOut) return 'clone_timeout'
   if (stderr.includes(NOT_CONNECTED_MESSAGE)) return 'not_connected'
-  if (/GitHub access is not available|has no GitHub access|Git access to this host is not available/.test(stderr)) return 'platform_unavailable'
+  if (/GitHub access is not available|has no GitHub access|Git access to this host is not available|Microsoft Entra ID did not answer|Azure DevOps is turned off/.test(stderr)) return 'platform_unavailable'
   // PLT-06's text for a connection whose token an owner must replace (RUN-19)
-  if (/Git connection to \S+ (?:is not valid|has expired)|The Git connection of a repository is gone/.test(stderr)) return 'auth_failed'
+  if (/Git connection to \S+ (?:is not valid|has expired)|The Git connection of a repository is gone|Azure DevOps did not take the sign-in/.test(stderr)) return 'auth_failed'
   if (/No space left on device|ENOSPC|Disk quota exceeded/i.test(stderr)) return 'disk_full'
-  if (/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Invalid username or token|Repository not found|Permission to \S+ denied|HTTP Basic: Access denied|You are not allowed to push code|returned error: 40[134]|HTTP 40[134]/i.test(stderr)) return 'auth_failed'
+  if (/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Invalid username or token|Repository not found|Permission to \S+ denied|HTTP Basic: Access denied|You are not allowed to push code|returned error: 40[134]|HTTP 40[134]|TF40(?:0813|1019|1444)\b/i.test(stderr)) return 'auth_failed'
   return 'git_error'
 }
 
@@ -917,7 +932,7 @@ export class Checkouts {
       for (const r of data.repositories ?? []) {
         if (typeof r?.nameWithOwner !== 'string' || typeof r.path !== 'string') continue
         const lastFetchedAt = typeof r.lastFetchedAt === 'string' ? r.lastFetchedAt : null
-        if (typeof r.key === 'string' && /^(?:gitlab|generic):[^\s/]+\//.test(r.key) && PATH_NAME.test(r.nameWithOwner)) {
+        if (typeof r.key === 'string' && ((/^(?:gitlab|generic):[^\s/]+\//.test(r.key) && PATH_NAME.test(r.nameWithOwner)) || (/^azure_devops:[^\s/]+\//.test(r.key) && isAzureFullName(r.nameWithOwner)))) {
           this.remembered.set(r.key.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, key: r.key.toLowerCase(), ...(typeof r.copyOf === 'string' ? { copyOf: r.copyOf } : {}) })
         } else if (r.key === undefined && FULL_NAME.test(r.nameWithOwner)) {
           this.remembered.set(r.nameWithOwner.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt })

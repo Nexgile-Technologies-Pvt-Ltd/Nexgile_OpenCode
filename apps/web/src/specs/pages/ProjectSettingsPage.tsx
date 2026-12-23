@@ -7,6 +7,8 @@
  *   `project.delete` (the project's owners, the organisation's owners and admins), after a confirmation that names the
  *   project and the date it will be deleted; the Specs home then lists it under Archived, with Restore until then.
  * - Members (everyone who can see the project; role controls with `members.manage`): `MembersTable.tsx`.
+ * - Access to parts (`members.manage`, while `specs.areas` is on; not for a programme or in a personal space): SGN-7's
+ *   `areas/AreasSettings.tsx`.
  * - Repositories (`repositories.manage`): `RepositoryPicker.tsx`.
  * - Pull requests (`project.manage` for the switches, `repositories.manage` for Re-scan): SPC-12's
  *   `prs/PullRequestSettings.tsx`.
@@ -45,7 +47,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { BadgeCheck, BookA, BookUp, FileText, FlaskConical, FolderGit2, Forward, Frame, GitPullRequest, ListChecks, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, BookA, BookUp, FileText, FlaskConical, FolderGit2, FolderTree, Forward, Frame, GitPullRequest, ListChecks, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
@@ -58,6 +60,8 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
+import { AreasSettings } from '../areas/AreasSettings'
+import { AREAS_FLAG } from '../areas/model'
 import { ApprovalsSettings } from '../approvals/ApprovalsSettings'
 import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
@@ -95,6 +99,7 @@ export const ARCHIVE_RETENTION_DAYS = 30
 export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   general: 'specs.project.settings.general',
   members: 'specs.project.settings.members',
+  parts: 'specs.areas.title',
   guests: 'specs.guests.title',
   repositories: 'specs.project.settings.repositories',
   'pull-requests': 'specs.project.settings.pullRequests',
@@ -119,6 +124,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
 const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   general: Settings2,
   members: UsersRound,
+  parts: FolderTree,
   guests: Share2,
   repositories: FolderGit2,
   'pull-requests': GitPullRequest,
@@ -161,8 +167,9 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   const programmesOn = useFlag(PROGRAMMES_FLAG, org.orgId)
   const figmaOn = useFlag('specs.figma_frames', org.orgId)
   const publishingOn = useFlag('specs.publishing', org.orgId)
+  const areasOn = useFlag(AREAS_FLAG, org.orgId)
   // SGN-2.2: with the switch off nobody is invited, but who is there can still be seen and ended
-  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'guests' || !org.personal) && (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn) && (item !== 'programmes' || programmesOn) && (item !== 'figma' || figmaOn) && (item !== 'publishing' || publishingOn))
+  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'guests' || !org.personal) && (item !== 'parts' || (areasOn && !org.personal)) && (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn) && (item !== 'programmes' || programmesOn) && (item !== 'figma' || figmaOn) && (item !== 'publishing' || publishingOn))
   const first = tabs[0] ?? null
 
   // `/settings` alone: the first tab the person may see, without a history entry
@@ -179,7 +186,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     const left = Math.min(0, link.left - viewport.left) + Math.max(0, link.right - viewport.right)
     const top = Math.min(0, link.top - viewport.top) + Math.max(0, link.bottom - viewport.bottom)
     list.scrollBy({ left, top })
-  }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn, figmaOn, publishingOn])
+  }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn, figmaOn, publishingOn, areasOn])
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
   if (!tabs.includes(tab)) return <NotFoundPage />
@@ -216,6 +223,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
         <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-6`}>
           {tab === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
           {tab === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
+          {tab === 'parts' && <AreasSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'guests' && <GuestsSettings org={org} project={project} client={client} />}
           {tab === 'repositories' && <RepositoriesSettings org={org} project={project} client={client} />}
           {tab === 'pull-requests' && <PullRequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}

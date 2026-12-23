@@ -37,6 +37,8 @@ settings under **Guests**. The dialog says in one sentence what the person will 
 
 - Choose **the whole spec**, with the documents it gets later, or **documents** (up to 20 at once). Knowledge notes and
   skills cannot be given to a guest.
+- For a **feature**, choose whether **everything under it** goes with it: the features below it and the specs that change one of
+  them, also later ones ([a part of a project](areas.md#guests)). The role is then Viewer or Commenter.
 - Choose the role and the last day: today at the earliest, a year from now at the latest, 90 days when you choose
   nothing. The access ends when that day is over (days are UTC days).
 - A **message** is shown on the page behind the link, to the invited person only. It is not in the email.

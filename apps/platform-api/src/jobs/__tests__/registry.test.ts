@@ -6,7 +6,7 @@ import type { GitServices } from '../../modules/git/index.ts'
 import { registerGitJobs } from '../../modules/git/jobs.ts'
 import { registerTokenJobs } from '../../modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from '../../modules/git/token-validate.ts'
-import { registerGitLabPushLook, type PushLookDeps } from '../../modules/git/gitlab-push-look.ts'
+import { registerPushLook, type PushLookDeps } from '../../modules/git/push-look.ts'
 import { registerGitLabWebhookJob, type GitLabWebhookJobDeps } from '../../modules/git/gitlab-webhooks.ts'
 import type { GitTokenDeps } from '../../modules/git/connections.ts'
 import { registerSsoJobs, type SsoJobDeps } from '../../modules/sso/jobs.ts'
@@ -116,8 +116,8 @@ describe('job registry', () => {
 
   test("the look for pushes to GitLab repositories (RPO-2.2): kinds, every 15 minutes, payloads without a secret", () => {
     const registry = new JobRegistry()
-    registerGitLabPushLook(registry, () => ({}) as PushLookDeps)
-    registerGitLabPushLook(registry, () => ({}) as PushLookDeps) // twice is harmless
+    registerPushLook(registry, () => ({}) as PushLookDeps)
+    registerPushLook(registry, () => ({}) as PushLookDeps) // twice is harmless
     expect(registry.names.sort()).toEqual(['git.pushes.found', 'git.pushes.look', 'git.pushes.sweep'])
     expect(registry.get('git.pushes.sweep')!.schedule).toEqual({ everySeconds: 900 })
     for (const kind of ['git.pushes.look', 'git.pushes.found']) expect(registry.get(kind)!.schedule).toBeUndefined()

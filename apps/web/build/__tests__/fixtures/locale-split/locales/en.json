@@ -5,6 +5,8 @@
   "model.fast": "Fast",
   "model.slow": "Slow",
   "page.title": "A lazy page of the shell",
+  "specs.area": "Only the Specs area shows this",
+  "specs.both": "The Specs area and the app show this",
   "web.chats_one": "{{count}} chat",
   "web.chats_other": "{{count}} chats",
   "web.title": "The shell",

@@ -5,11 +5,13 @@
  * A document's files are those its code links cover (a link to a file, or to a folder above it), as the code coverage
  * counts them (`design-docs/coverage.ts`: the repository's own code at its default branch head, without its tests). A file holds evidence
  * when a source of the document that counts has its lines there; of lines that a push changed, when what stands in
- * their place is there; not when a push took them away. Only file names are answered, never code.
+ * their place is there; not when a push took them away. Only file names are answered, never code. RPO-10: of a document about
+ * a release the files are those of the release, at what it names in each repository.
  */
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type DocumentCodeFiles } from '@nexgile/platform-client'
-import { coverageErrorOf, exclusionsOf, headCode, isCodeFile, readProject, unreadable, type CoverageEnv, type CoverageExclusions, type CoverageTree } from '../design-docs/coverage.ts'
+import { exclusionsOf, headCode, isCodeFile, readProject, releaseCode, releaseCoverageErrorOf, unreadable, type CoverageEnv, type CoverageExclusions, type CoverageTree } from '../design-docs/coverage.ts'
+import { releaseOfDocument } from '../design-docs/document-release.ts'
 import { targetsCovering } from '../design-docs/linking.ts'
 
 /** The code files of a tree that links to these files and folders cover, in order. Pure. */
@@ -32,9 +34,16 @@ async function pathsWithEvidence(tx: OrgTx, documentId: string): Promise<Map<str
   return out
 }
 
-/** The files of a document in each connected repository it links, with how many of them hold evidence. */
-export async function documentCodeFiles(env: CoverageEnv, orgId: string, document: { id: string; projectId: string }): Promise<DocumentCodeFiles> {
-  const { project, evidence } = await env.db.withOrg(orgId, async (tx) => ({ project: await readProject(tx, document.projectId), evidence: await pathsWithEvidence(tx, document.id) }), { name: 'specs.rule_evidence.document_files' })
+/** The files of a document in each connected repository it links, with how many of them hold evidence. `releasesOn`: the kill switch `specs.code_releases`. */
+export async function documentCodeFiles(env: CoverageEnv, orgId: string, document: { id: string; projectId: string }, opts: { releasesOn: boolean }): Promise<DocumentCodeFiles> {
+  const { release, project, evidence } = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const release = await releaseOfDocument(tx, document.id)
+      return { release, project: await readProject(tx, document.projectId, undefined, release?.id ?? null), evidence: await pathsWithEvidence(tx, document.id) }
+    },
+    { name: 'specs.rule_evidence.document_files' },
+  )
   const links = Map.groupBy(
     project.links.filter((l) => l.documentId === document.id && l.repositoryId !== null),
     (l) => l.repositoryId!,
@@ -44,15 +53,16 @@ export async function documentCodeFiles(env: CoverageEnv, orgId: string, documen
       .filter((repo) => links.has(repo.id))
       .map(async (repo): Promise<DocumentCodeFiles['repositories'][number]> => {
         const unread = (error: NonNullable<DocumentCodeFiles['repositories'][number]['error']>) => ({ repositoryId: repo.id, fullName: repo.fullName, files: null, withEvidence: null, without: [], error })
-        const why = unreadable(env, orgId, repo)
+        const at = release?.refs.get(repo.id)
+        const why = unreadable(env, orgId, repo) ?? (release ? (!opts.releasesOn ? 'paused' : at ? null : release.deleted ? 'release_not_found' : 'release_without_code') : null)
         if (why) return unread(why)
         try {
-          const { tree, code } = await headCode(env, orgId, repo, { stale: true })
+          const { tree, code } = at ? await releaseCode(env, orgId, repo, at) : await headCode(env, orgId, repo, { stale: true })
           const files = filesOfLinks(tree, new Set(links.get(repo.id)!.map((l) => l.targetPath)), { ...exclusionsOf(project, repo), tests: true, code: code.of })
           const without = files.filter((path) => !evidence.get(repo.id)?.has(path))
           return { repositoryId: repo.id, fullName: repo.fullName, files: files.length, withEvidence: files.length - without.length, without: without.slice(0, REQUIREMENT_SOURCE_LIMITS.filesNamed), error: null }
         } catch (err) {
-          const f = coverageErrorOf(err, env.now())
+          const f = releaseCoverageErrorOf(err, env.now())
           env.logger.warn('The files of a document could not be read', { event: 'specs.rule_evidence.files_failed', repository_id: repo.id, error: f.error, github_status: f.githubStatus })
           return unread(f.error)
         }

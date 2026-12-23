@@ -30,9 +30,9 @@
  * RPL-4: in its place, once Get started asked about the areas of a product that is partly built, partly new, **Next
  * steps for each area** (`home/AreaSteps.tsx`), for people who may suggest.
  */
-import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useContext, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Spec, SpecActivityEntry, SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
+import type { Spec, SpecActivityEntry, SpecProjectDetail } from '@nexgile/platform-client'
 import { ArrowLeft, Copy, FileText, Plus } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -57,6 +57,8 @@ import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
+import { peopleOf } from '../areas/model'
+import { PART_PAGES, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
 import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
@@ -68,7 +70,7 @@ import { readRecent } from '../home/recent'
 import { specPath, specsHomePath } from '../paths'
 import { UrgentFixButton } from '../urgent/RecordUrgentFix'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
-import { canCreateProject, projectAllows } from '../permissions'
+import { canCreateProject, onPartsOnly, projectAllows } from '../permissions'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
 import { SpecsSearchBar } from '../search/SearchBox'
@@ -227,13 +229,15 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
 function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const { session } = useSession()
+  // SGN-7: with a role on a part of the project: its specs, what waits for the person, the agent and the activity, and not what is about all of it
+  const part = onPartsOnly(project)
   const { snapshot, store } = useProjectSpecs(org.orgId, project.id, client)
   // ACC-3: what waits for the person and the prompt chips, and what they opened last in this browser
   const { snapshot: home, refresh: refreshHome } = useProjectHome(org.orgId, project.id, client)
   // SGN-9: what nobody looks after since somebody left
-  const left = useLeftBehind(client, org.orgId, project.id, !org.personal)
+  const left = useLeftBehind(client, org.orgId, project.id, !org.personal && !part)
   // GRN-1.3: whether Get started is offered to the person (and how far a run got)
-  const { view: getStarted, refresh: refreshGetStarted } = useWorkflowView(client, org.orgId, project.id)
+  const { view: getStarted, refresh: refreshGetStarted } = useWorkflowView(client, org.orgId, project.id, !part)
   const userId = session?.user.id ?? null
   const recents = useMemo(() => (userId ? readRecent({ userId, orgId: org.orgId, projectId: project.id }) : []), [userId, org.orgId, project.id])
   const place = useMemo<HomePlace>(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
@@ -258,14 +262,15 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const [activity, activityList] = usePagedList<SpecActivityEntry>(`activity:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.activity.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 20, ...(cursor ? { cursor } : {}) } }),
   )
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, cursor =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
+  const [members] = usePagedList<ReturnType<typeof peopleOf>[number]>(`people:${org.orgId}:${project.id}`, async (cursor) => {
+    const page = await client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    return { items: peopleOf(page), nextCursor: page.nextCursor }
+  })
   const [creating, setCreating] = useState(false)
   const [copying, setCopying] = useState(false)
   const mayCreate = projectAllows(project, 'spec.create')
   // SPJ-1: the server also checks that the person can view this project, which they do here
-  const mayCopy = canCreateProject(org.role)
+  const mayCopy = canCreateProject(org.role) && !part
 
   const refreshAll = () => {
     void store.refresh()
@@ -345,7 +350,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         snapshot={snapshot}
         now={Date.now()}
         mayCreate={mayCreate}
-        actions={(
+        actions={part ? undefined : (
           <>
             <UrgentFixButton org={org} project={project} client={client} className={SPECS_CONTROL} />
             <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshAll} />
@@ -359,7 +364,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         )}
         onNewSpec={() => setCreating(true)}
         onRetry={() => void store.refresh()}
-        download={(specIds, ready) => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready={ready} />}
+        download={part ? undefined : (specIds, ready) => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready={ready} />}
       />
       <ActivityList
         snapshot={activity}
@@ -412,6 +417,7 @@ export interface ProjectControls {
 /** The project of the address, or its loading, error and not-found states; `render` gets the project once it is in. */
 export function WithProject({ projectKey, client = platform, render }: { projectKey: string; client?: SpecsClient; render(org: CurrentOrg, project: SpecProjectDetail, controls: ProjectControls): ReactElement }) {
   const org = useCurrentOrg()
+  const page = useContext(SpecsPageContext)
   const { state, reload, replace } = useSpecsProject(org.orgId, projectKey, client)
   if (state.status === 'notFound') return <NotFoundPage />
   if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} />
@@ -421,6 +427,8 @@ export function WithProject({ projectKey, client = platform, render }: { project
     if (problem.notAllowed || problem.gone) return <NotFoundPage />
     return <ProjectLoading orgSlug={org.slug} problem={problem} onRetry={() => void reload()} />
   }
+  // SGN-7: a page about the whole project, for somebody with a role on a part of it
+  if (page && onPartsOnly(state.project) && !PART_PAGES.has(page)) return <NotFoundPage />
   return render(org, state.project, { reload, replace })
 }
 

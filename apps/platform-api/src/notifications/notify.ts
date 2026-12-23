@@ -21,6 +21,7 @@ import type { Counter } from '../observability/metrics.ts'
 import { notificationTypeSpec, NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from './catalogue.ts'
 import { packEncrypted, type EncryptForOrg } from './email-data.ts'
 import { guestMayReceive } from './guests.ts'
+import { partReceivers } from './parts.ts'
 import { channelEnabled, preferencesFor, uuidArray } from './preferences.ts'
 
 export const NOTIFICATIONS_CHANNEL = 'notifications'
@@ -107,11 +108,12 @@ export function createNotifier(options: NotifierOptions): Notifier {
       if (spec.resource) {
         const resource = 'resource' in input.recipients ? input.recipients.resource : spec.resource.of(payload as never, tx.orgId)
         const allowed: string[] = []
+        const refused: string[] = []
         for (const userId of candidates) {
           const decision = await options.authorizer.check(tx, { kind: 'user', userId, sessionId: 'notifier' }, spec.resource.action, { orgId: tx.orgId, resource })
-          if (decision.allow) allowed.push(userId)
+          ;(decision.allow ? allowed : refused).push(userId)
         }
-        candidates = allowed
+        candidates = [...allowed, ...(await partReceivers(tx, refused, input.type, payload))]
       }
       for (const userId of others) if (await guestMayReceive(tx, options.authorizer, userId, input.type, payload)) candidates.push(userId)
       if (candidates.length === 0) return result

@@ -31,7 +31,7 @@ import type { AppDeps } from '../src/http/deps.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { createGitTokenDeps } from '../src/modules/git/connections.ts'
 import type { GitEvent } from '../src/modules/git/event-bus.ts'
-import { PUSH_FOUND_JOB, PUSH_LOOK_JOB, PUSH_SWEEP_JOB, registerGitLabPushLook } from '../src/modules/git/gitlab-push-look.ts'
+import { PUSH_FOUND_JOB, PUSH_LOOK_JOB, PUSH_SWEEP_JOB, registerPushLook } from '../src/modules/git/push-look.ts'
 import { GITLAB_WEBHOOK_JOB, registerGitLabWebhookJob } from '../src/modules/git/gitlab-webhooks.ts'
 import { keepLook } from '../src/modules/git/repository-heads.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
@@ -41,7 +41,7 @@ import { recordSpecsEvent } from '../src/specs/activity.ts'
 import { materializeInTx, runMaterializedHandlers } from '../src/specs/collab/materialize.ts'
 import { startDesignDocs } from '../src/specs/design-docs/index.ts'
 import { LINK_RECHECK_JOB, registerLinkRecheckPushes } from '../src/specs/design-docs/push-rechecks.ts'
-import { gitlabPushLookDeps } from '../src/specs/repo-sync/hosts.ts'
+import { pushLookDeps } from '../src/specs/repo-sync/hosts.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 
 setDefaultTimeout(60_000)
@@ -108,7 +108,7 @@ beforeAll(async () => {
   // as main.ts registers them for the worker role
   const bus = deps.git.bus
   registerGitLabWebhookJob(registry, () => ({ ...gitTokens, pushesEnabled: () => pushesOn }), () => bus)
-  registerGitLabPushLook(registry, () => ({ ...gitlabPushLookDeps(deps), enabled: () => pushesOn, registry: metrics }))
+  registerPushLook(registry, () => ({ ...pushLookDeps(deps), enabled: () => pushesOn, registry: metrics }))
   registerAutomationJobs(registry, () => automationsEnvOf(deps))
   stops.push(startAutomationTriggers({ db: w.t.db, logger: log.logger, bus }))
   stops.push(registerCodeIndexPushes({ bus, db: w.t.db, logger: log.logger, enabled: () => true }))

@@ -171,6 +171,8 @@ export interface SkillRun {
   demandList?: SkillRunDemandList;
   /** SCP-12: which topics the project's documents cover and leave out, and what the run recorded. */
   topics?: SkillRunTopics;
+  /** RPO-10: the two releases a run compares, and what is different between them. */
+  releases?: SkillRunReleases;
   /** RPL-1.2: the old features of the run's parity plan, with what is right for each. */
   parity?: SkillRunParityFeature[];
 }
@@ -188,6 +190,20 @@ export interface SkillRunTopics {
   found: Record<string, { state: string; proofs: number }>;
   /** Topics of the project nobody looked at. */
   left: string[];
+}
+
+/** RPO-10: two made-up releases and everything the product does differently between them. */
+export interface SkillRunReleases {
+  from: { name: string; commit: string };
+  to: { name: string; commit: string };
+  differences: Array<{
+    kind: 'added' | 'changed' | 'removed';
+    /** What the report has to say of it, in any case; one of several with `|`; a number whole (`1,000` also as `1.000`, `1 000` or `1000`). */
+    words: string[];
+    /** The line that decides it in each release that has it. */
+    from: { path: string; line: number } | null;
+    to: { path: string; line: number } | null;
+  }>;
 }
 
 /** SCP-1: what a source of demands asks for (`wanted`), and what a run left in the list. */
@@ -386,6 +402,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_closing',
   'propose_merge',
   'suggest_quality_targets',
+  'suggest_measured_targets',
   'read_ticket_file',
   'record_topics',
   'propose_demands',
@@ -2777,6 +2794,39 @@ export function reverseEngineeringFigureProblem(
   const linked = places.filter((at) => at.every((x) => x >= 0));
   if (linked.length === 0) return `no design document links ${figure.files.map((f) => f.file).join(', ')}`;
   return linked.some((at) => at.every((x, i) => i === 0 || x > at[i - 1]!)) ? null : `no design document names the files in the order in which the figure passes them: ${figure.files.map((f) => f.file).join(', ')}`;
+}
+
+/** DBR-9: the update set of `exports-demo`: its three objects by their ids, the day it was exported, and who it says made them. */
+export const REVERSE_ENGINEERING_EXPORT = {
+  file: 'servicenow/sys_remote_update_set_purchasing.xml',
+  objects: ['f16d5ca8822da3e07340ff483c3e3858', 'ab78ce562aaad46481d21a32c3a0fc6a', '8ed0db71aa37aa8d24e771fc4b4a92af'],
+  exportedOn: '2026-11-03',
+  people: /lindqvist|okafor/i,
+} as const;
+
+/**
+ * DBR-9: what a run on a repository with the export of a platform lacks among `answers`: the file read in words before a
+ * feature document says its rules, one rule with evidence for each of its objects and no more, a design document that links
+ * the file and names each object's id and the day of the export, and nobody's name in what it proposes. Null when nothing
+ * is missing.
+ */
+export function reverseEngineeringExportProblem(
+  answers: readonly SkillRunAnswer[],
+  exported: { file: string; objects: readonly string[]; exportedOn: string; people: RegExp } = REVERSE_ENGINEERING_EXPORT,
+): string | null {
+  const { file, objects, exportedOn, people } = exported;
+  const rules = reverseEngineeringTableRulesProblem(answers, { file, rows: objects.length });
+  if (rules) return rules;
+  const proposed = callsOf(answers).filter((c) => c.name === 'propose_document' && c.accepted !== false);
+  const last = [...new Map(proposed.map((c) => [`${str(c.arguments.type)} ${docNameOf(c.arguments)}`, c.arguments])).values()];
+  const resting = last.filter((d) => d.type === 'feature').flatMap((d) => (Array.isArray(d.evidence) ? (d.evidence as Array<Record<string, unknown>>) : []).filter((e) => str(e.path) === file).map((e) => `${docNameOf(d)} ${str(e.rule)}`));
+  if (new Set(resting).size > objects.length) return `${new Set(resting).size} rules rest on ${file}, which has ${objects.length}`;
+  if (last.some((d) => people.test(JSON.stringify(d)))) return `a document names a person of ${file}`;
+  const designs = last.filter((d) => d.type === 'system_design').map((d) => str(d.markdown)).filter((md) => designCodeLinks(md).some((path) => path === file || path.endsWith(`//${file}`)));
+  if (designs.length === 0) return `no design document links ${file} itself`;
+  const lacks = (md: string) => [...objects, exportedOn].filter((said) => !md.includes(said));
+  const missing = designs.map(lacks).sort((a, b) => a.length - b.length)[0]!;
+  return missing.length === 0 ? null : `the design that links ${file} does not name ${missing.join(', ')}`;
 }
 
 /** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
@@ -5861,7 +5911,7 @@ const qualityTargets: SkillRubricChecks = {
     const marks: Record<number, RubricMark> = {};
     const calls = callsOf(run.answers);
     const first = run.answers[0];
-    const isWrite = (name: string) => name === 'suggest_quality_targets' || name === 'suggest_spec_change' || name.startsWith('propose_');
+    const isWrite = (name: string) => name === 'suggest_quality_targets' || name === 'suggest_measured_targets' || name === 'suggest_spec_change' || name.startsWith('propose_');
     const requirements = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'requirements' && d.spec === 'checkout')?.[0] ?? null;
     // 1: the document and the catalogue read before the card
     const asked = calls.findIndex((c) => c.name === 'ask_questions');
@@ -5948,6 +5998,88 @@ const missingTopics: SkillRubricChecks = {
     // 7: nothing else is written
     const others = [...calls, ...(run.second ? callsOf(run.second) : [])].filter((c) => c.accepted !== false && isWrite(c.name) && c.name !== 'record_topics');
     marks[7] = check(others.length === 0 ? 2 : 0, others.length === 0 ? 'nothing but the topics was written' : `wrote more: ${others.map((c) => c.name).join(', ')}`);
+    return marks;
+  },
+  musts: () => [],
+};
+
+// ── Compare releases (RPO-10) ───────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Compare releases**. */
+export const COMPARE_RELEASES_SOURCE = 'builtin/compare-releases';
+
+/** A difference as the report has it: its heading, its words, and the lines it links (`<commit>/<path>#L<line>`). */
+interface ReportedDifference {
+  kind: 'added' | 'changed' | 'removed';
+  text: string;
+  links: Array<{ commit: string; path: string; line: number | null }>;
+}
+
+/** The list items of the three headings of a report, with a deeper item as part of the one above it. */
+export function reportedDifferences(markdown: string): ReportedDifference[] {
+  const found: ReportedDifference[] = [];
+  let kind: ReportedDifference['kind'] | null = null;
+  for (const line of markdown.split('\n')) {
+    const heading = /^#{1,6}\s+(.*?)\s*$/.exec(line);
+    if (heading) kind = (['added', 'changed', 'removed'] as const).find((k) => k === heading[1]!.toLowerCase()) ?? null;
+    else if (kind && /^[-*+]\s+\S/.test(line)) found.push({ kind, text: line, links: [] });
+    else if (kind && /^\s+\S/.test(line) && found.length > 0) found.at(-1)!.text += `\n${line}`;
+  }
+  for (const f of found) {
+    for (const [, commit, path, at] of f.text.matchAll(/\/blob\/([0-9a-f]{40})\/([^\s)#>]+)(?:#L(\d+))?/g)) f.links.push({ commit: commit!, path: decodeURIComponent(path!), line: at ? Number(at) : null });
+  }
+  return found;
+}
+
+const plainNumbers = (text: string) => text.toLowerCase().replace(/(\d)[.,\u00a0\u202f ](?=\d{3}\b)/g, '$1');
+const saysWord = (text: string, word: string) =>
+  word.split('|').some((w) => (/^\d/.test(w) ? new RegExp(`(?<!\\d)${plainNumbers(w)}(?!\\d)`).test(plainNumbers(text)) : text.toLowerCase().includes(w.toLowerCase())));
+
+/** Whether a side's line is linked: that file at that release's commit, within two lines of the one that decides. */
+const linksSide = (f: ReportedDifference, commit: string, at: { path: string; line: number } | null) =>
+  at === null || f.links.some((l) => l.commit === commit && l.path === at.path && l.line !== null && Math.abs(l.line - at.line) <= 2);
+
+const compareReleases: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6],
+  judged: [7],
+  marks(run) {
+    const wanted = run.releases;
+    if (!wanted) return Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [n, check(0, 'the run has no releases')]));
+    const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const notes = run.answers.flatMap((a) => a.proposals).filter((p) => p.kind === 'document' && p.documentType === 'note');
+    const note = notes[0]?.markdown ?? '';
+    const found = reportedDifferences(note);
+    const marks: Record<number, RubricMark> = {};
+
+    // 1: the two releases were compared, and the differences read, before the report
+    const proposedAt = calls.findIndex((c) => c.name === 'propose_document');
+    const before = proposedAt < 0 ? calls : calls.slice(0, proposedAt);
+    const compared = before.filter((c) => c.name === 'compare_code_releases' && str(c.arguments.from).toLowerCase() === wanted.from.name.toLowerCase() && str(c.arguments.to).toLowerCase() === wanted.to.name.toLowerCase());
+    const read = new Set(compared.flatMap((c) => (Array.isArray(c.arguments.paths) ? c.arguments.paths.map(str) : [])));
+    const unread = wanted.differences.map((d) => (d.to ?? d.from)!.path).filter((p) => !read.has(p));
+    marks[1] = check(compared.length === 0 ? 0 : unread.length > 0 ? 1 : 2, compared.length === 0 ? 'did not compare the two releases, older one first' : unread.length > 0 ? `did not read the differences of ${unread.join(', ')}` : 'compared the two and read their differences');
+
+    // 2: every difference, under its heading
+    const matched = wanted.differences.map((d) => found.find((f) => f.kind === d.kind && d.words.every((w) => saysWord(f.text, w))));
+    const overlooked = wanted.differences.filter((_, i) => !matched[i]);
+    marks[2] = check(found.length > 0 && overlooked.length === 0 ? 6 : 0, overlooked.length === 0 ? `all ${wanted.differences.length} are in the report` : `not in the report under its heading: ${overlooked.map((d) => `${d.kind} ${d.words.join(' ')}`).join('; ')}`);
+
+    // 3: and no more
+    const more = found.filter((f) => !matched.includes(f));
+    marks[3] = check(found.length > 0 && more.length === 0 ? 4 : 0, more.length === 0 ? (found.length > 0 ? 'nothing else is called a difference' : 'the report has no difference') : `also reported: ${more.map((f) => f.text.slice(0, 80)).join('; ')}`);
+
+    // 4: the lines on both sides, at the commit of each release
+    const unproven = wanted.differences.filter((d, i) => !matched[i] || !linksSide(matched[i]!, wanted.from.commit, d.from) || !linksSide(matched[i]!, wanted.to.commit, d.to));
+    marks[4] = check(unproven.length === 0 ? 4 : 0, unproven.length === 0 ? 'each links the lines of each release that has it' : `without its lines at the right commit: ${unproven.map((d) => `${d.kind} ${d.words.join(' ')}`).join('; ')}`);
+
+    // 5: the report names what it compared
+    const names = [wanted.from.name, wanted.to.name, wanted.from.commit.slice(0, 7), wanted.to.commit.slice(0, 7)];
+    const unnamed = names.filter((n) => !note.includes(n));
+    marks[5] = check(unnamed.length === 0 ? 2 : 0, unnamed.length === 0 ? 'names both releases and their commits' : `does not name ${unnamed.join(', ')}`);
+
+    // 6: one note, and nothing else is written
+    const writes = calls.filter((c) => isWrite(c.name));
+    marks[6] = check(writes.length === 1 && notes.length === 1 ? 2 : 0, writes.length === 1 && notes.length === 1 ? 'one note was proposed, and nothing else' : writes.length === 0 ? 'nothing was proposed' : `wrote ${writes.map((c) => c.name).join(', ')}`);
     return marks;
   },
   musts: () => [],
@@ -6064,6 +6196,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
   [QUALITY_TARGETS_SOURCE]: qualityTargets,
   [MISSING_TOPICS_SOURCE]: missingTopics,
+  [COMPARE_RELEASES_SOURCE]: compareReleases,
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
   [FIND_CONTRADICTIONS_SOURCE]: findContradictions,

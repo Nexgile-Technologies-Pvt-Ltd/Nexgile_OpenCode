@@ -231,7 +231,7 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentAction({ id: 'agent.refine', labelKey: 'specs.agent.actions.refine', placement: 'toolbar', visible: agentActionsShown, run: refine }),
     registerSpecDocumentAction({ id: 'agent.ask', labelKey: 'specs.agent.actions.ask', placement: 'selection', visible: agentActionsShown, run: ask }),
     // AGT-4.3: for everyone with a role on the project, in every mode (not on a document only shared with the person)
-    registerSpecDocumentAction({ id: 'agent.add-to-chat', labelKey: 'specs.agent.chat.addToChat', placement: 'selection', visible: (ctx) => addToChatShown(ctx.orgId), run: addSelectionToChat }),
+    registerSpecDocumentAction({ id: 'agent.add-to-chat', labelKey: 'specs.agent.chat.addToChat', placement: 'selection', part: true, visible: (ctx) => addToChatShown(ctx.orgId), run: addSelectionToChat }),
     // SAG-08, after Draft and Refine with agent
     registerSpecDocumentAction({ id: 'agent.analyze', labelKey: 'specs.agent.analyze.run', placement: 'toolbar', visible: analyzeActionShown, run: analyze }),
     // GRN-4.3: beside Analyze requirements, on the documents a review skill reviews, for those who may comment
@@ -263,7 +263,7 @@ if (typeof window !== 'undefined') {
       visible: () => true,
     }),
     // AGT-1: Ask the agent in the toolbar opens the drawer, for everyone, in every mode
-    registerSpecDocumentAction({ id: 'agent.chat', labelKey: 'specs.agent.chat.tab', placement: 'toolbar', visible: () => true, run: () => openAgentDrawer() }),
+    registerSpecDocumentAction({ id: 'agent.chat', labelKey: 'specs.agent.chat.tab', placement: 'toolbar', part: true, visible: () => true, run: () => openAgentDrawer() }),
     // GRN-3.2: after Ask the agent, on the documents a Quick Q&A skill asks about, for those who may suggest changes
     registerSpecDocumentAction({ id: 'agent.qa', labelKey: 'specs.agent.qa.action', placement: 'toolbar', visible: (ctx) => askMeQuestionsShown(ctx), run: askMeQuestions }),
     // BRN-3.3: after Ask me questions, on the documents Link design to code links, for those who may suggest changes

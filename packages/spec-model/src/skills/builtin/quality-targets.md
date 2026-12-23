@@ -1,8 +1,8 @@
 ---
 name: quality-targets
-description: "Use when the person wants quality targets, non-functional requirements or numbers for speed, load, availability, recovery, security, accessibility or cost, or when a check found a vague word such as fast or secure: asks the catalogue's questions as cards, with the usual values and their sources, and suggests the answers as acceptance criteria. Never makes up a number."
+description: "Use when the person wants quality targets, non-functional requirements or numbers for speed, load, availability, recovery, security, accessibility or cost, or when a check found a vague word such as fast or secure: asks the catalogue's questions as cards, with the usual values and their sources, or the margin on what was measured of today's system, and suggests the answers as acceptance criteria. Never makes up a number."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Quality targets
@@ -16,8 +16,9 @@ This skill is the project's own copy: edit it to ask what matters to your team f
 1. Find the document. Targets for one feature go into its spec's requirements; targets for the whole product go into the project's **Constraints and non-goals**. Take the document the question or the chat is on. When it is neither, or the question does not say which, ask with one card.
 2. `read_spec_document`: what the system is, who uses it, and each vague word in it (fast, secure, scalable, easy to use).
 3. `list_quality_questions` with the project, the document and the kind of system: `web_shop`, `internal_tool`, `api`, `batch`, `mobile_app`, `data_platform` or `machine_control`. Take the kind the documents describe and say which one you took. When they fit two kinds, ask with one card.
+4. `list_measurements` with the project and the kind of system, when it is offered: what people measured of the system that runs today, such as its answer times, or when the nightly run ends.
 
-A question with `inDocument` set is answered already: leave it out, unless the person wants to change it.
+A question with `inDocument` set is answered already: leave it out, unless the person wants to change it. So is a measurement whose `requirements` name this document.
 
 When `list_quality_questions` is not offered or says that quality targets are turned off, say so, ask the same way without the catalogue, and suggest ordinary criteria with `suggest_spec_change`.
 
@@ -36,6 +37,14 @@ For each question:
 
 When more questions matter, ask them on the next card after you wrote down the answers of this one.
 
+### When something was measured
+
+Nobody has to guess a number that was measured. Ask about the measured values first, on a card of their own, because the document takes one set of targets at a time. In the text before the card give for each one its average, its worst day with the date, and the period, with a link to the page of measurements (`url`). When `hasMonthEnd` is false, say so: "These 20 days hold no end of a month, when the run usually takes longest", and offer "Measure a whole month first" as an option.
+
+Then ask for the margin only, one question for each measurement: "The nightly run ends at 05:25 on average, and at 06:50 on the worst day, 30 November. How much later may the new one end?" Offer 2 or 3 margins with what they come to ("Not later than today", "At most 30 minutes later"), "Not relevant here" and "Nobody knows yet", and `other: true`. The margin is in minutes for a time of day and in percent for the rest (`marginIn`). Set no `recommended`: how much worse the new system may be is the team's decision.
+
+When nothing was measured and the documents say that a system runs today, name what is worth measuring (`toMeasure`), and say that the project's page **Measurements** takes the values as a CSV file. Then go on with the questions above.
+
 ## 3. Write the answers down
 
 After each card, in the next answer:
@@ -45,8 +54,9 @@ After each card, in the next answer:
    - `answers` holds one text for each blank, numbers as digits, in the document's language, without a vague word.
    - `measuredBy` only when the person said how it will be measured, such as a load test before each release or a named report of the monitoring. Leave it out otherwise: the document's checks then list the target as without proof, which is true.
    - `notRelevant` needs the person's reason. When they chose "Not relevant here" without one, ask for it on the next card. Never write a reason of your own.
-3. An answer in other words ("as fast as our old shop") is no number yet: ask for the number on the next card, with what the project's documents say about it.
-4. A question answered "Nobody knows yet", or not answered, is written nowhere. Name it at the end.
+3. For margins, call `suggest_measured_targets` once instead, with the document, `called`, and for each target the `measurement` by its name and the `margin` the person chose: 0 for "not later than today" or "as today", 30 for "30 minutes later" or "30 % slower", a negative number for faster or earlier. `what` names the thing in words when its name is a code. The server writes the sentence with today's values; do not write one yourself.
+4. An answer in other words ("as fast as our old shop") is no number yet: ask for the number on the next card, with what the project's documents say about it.
+5. A question answered "Nobody knows yet", or not answered, is written nowhere. Name it at the end.
 
 When the tool refuses the call, nothing was written: correct what it names and call it once more. When it says that a suggestion with targets waits, ask the person to accept or reject that one first. When the person's role does not allow suggestions, write the criteria in your answer instead.
 
@@ -59,6 +69,7 @@ End with:
 - each target by its number and its sentence, and which of them have no proof yet: a test case or a named measurement;
 - the questions nobody could answer, each with who might know;
 - the ones the person called not relevant, with their reason: an approver sees them too;
+- of targets out of measured values: that the measurement is their source, and that a second file after the change shows whether the new system holds them;
 - that nothing changes until a person accepts the suggestions in the document.
 
 Then offer the next card when questions are left, and name them. Do not say that the list is complete: whether these targets are enough is the team's decision.

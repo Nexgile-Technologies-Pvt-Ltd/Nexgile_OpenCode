@@ -360,6 +360,37 @@ when the project is connected to it.
 Connecting the repository checks these links again, as a push to the repository that has the submodule does: the push may
 pin another commit. When a linked file moves inside the submodule's repository, nothing is suggested here.
 
+### A document about a release
+
+A document can describe the code of one of the project's [releases](releases.md) in the place of today's (RPO-10), such as the
+notes of version 5 while version 6 is being built. Whoever may edit the document chooses it in the **Links** tab, under **Code
+this document is about**: every release of the project that names a branch, tag or commit of a repository is offered
+(`PUT /api/v1/orgs/:orgId/documents/:documentId/release` `{ releaseId }`, null for the code as it is now). It is for a project's
+own product, steering, system design and feature documents. A spec's documents describe what is being
+built and cannot have one (409 `not_project_document`).
+
+- **The links are checked at the release's commit**: the newest one of its branch, or the one its tag or commit names. A file that
+  the default branch moved since is still found, and one that came later is not ("Not in Release 5 at `<commit>`"). A submodule
+  is read at the commit the release has pinned.
+- **A push to the default branch changes nothing for it.** No check is queued, no suggestion or comment says that a file moved, and
+  the lists of documents to update after a change leave it out. A push to the release's branch, or a new place of its tag, checks it again. So does a change of what a
+  planned release names.
+- **The branch or tag is gone, or the release was deleted**: each link says **Release not found** in the place of its last status.
+  The document is read and edited as before, and what was found last stays stored (`release_not_found`). When the branch is there again, the
+  next check finds the links.
+- **A repository the release does not name** is said by name (`release_without_code`); the links into the others are checked all
+  the same.
+- **Coverage** counts it for its release only ([below](#code-coverage)).
+- **The evidence of its rules** ([rule-evidence.md](rule-evidence.md)) stays at the lines it was found in: a push to the default
+  branch changes nothing in it, and [What changed?](feature-rechecks.md) leaves the feature out. Evidence that names no commit is
+  looked for in the release's code. A feature that is about the code of today again is followed from where it stood.
+- **Lists of files.** Of GitHub's repositories with more than 100,000 files and folders the list of a release's commit is cut, so a
+  link that it does not have stays `unchecked`. On GitLab and Azure DevOps only the folders of the links are asked for.
+
+A release that is set, changed or taken away is in the activity and the audit log (`specs.document.release_changed`). Kill switch:
+`specs.code_releases` ([kill switches](../runbooks/kill-switches.md#specscode_releases)); while it is off nothing is asked of the
+Git host for these documents, and what was found stays.
+
 ## Checking against the company's standards
 
 The side panel's **Standards** tab says which of the organisation's rules the document breaks, when the organisation
@@ -433,6 +464,10 @@ reverse engineering run can leave out what is covered and name what is not.
 - **What the project decides** (CIX-5). An Admin counts a folder the rules leave out, or leaves another one out, in
   the project's settings ([Folders that are not counted](repository.md#folders-that-are-not-counted)); the next read of
   the coverage has it.
+- **Of a release** (RPO-10). `?release=<id>`, or **Code to count** in the panel, counts the documents
+  [about that release](#a-document-about-a-release) against the files at the commit it names in each repository. The answer then has `release`, and for
+  each repository what the release names there. Without it, these documents are not counted. On GitLab at most 100 calls read a
+  release's list (10,000 files); a larger one says that only a part was listed. The agent's tool counts today's code only.
 - **When a figure changes.** A repository that was connected before copied libraries and generated files were left out
   has a smaller number of files now. The panel says so once, "3 folders are no longer counted: …", with the address of
   the setting. **Got it** (Admins) or a choice in the setting puts the note away for everyone. The answer has it as

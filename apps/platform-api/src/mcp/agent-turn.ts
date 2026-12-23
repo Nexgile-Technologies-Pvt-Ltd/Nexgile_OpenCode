@@ -69,6 +69,8 @@ export interface AgentTurnRef {
   messageId: string
   automation?: AutomationTurnRef | null
   recovery?: RecoveryTurn | null
+  /** SGN-7: the person of the chat has a role on a part of its project only: the turn lists the tools of area-tools.ts. */
+  areas?: true
 }
 
 /** RPO-7.2: the tools of an answer that works on an area, and of the one that only compares the list of features in its prompt. */

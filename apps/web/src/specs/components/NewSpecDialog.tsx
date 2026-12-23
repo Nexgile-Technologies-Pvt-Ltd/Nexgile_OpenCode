@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { Spec, SpecProjectRepository } from '@nexgile/platform-client'
 import { hostedRepositories } from '../database/model'
 import { FeaturePicker, type PickableFeature } from '../features/FeatureDialogs'
+import { SpecReadersNote } from '../areas/PartReaders'
 import { SpecFlowPicker } from '@/components/specs/SpecFlowPicker'
 import { SpecTypeToggle } from '@/components/specs/SpecTypeToggle'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -254,6 +255,7 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
         descriptionError={descriptionError}
         busy={busy}
       />
+      <SpecReadersNote client={client} orgId={orgId} projectId={projectId} current={null} selected={values.features} />
       <SpecsProblemNotice problem={formProblem} onRetry={formProblem?.retryable ? () => void submit() : undefined} retrying={busy} />
     </SettingsDialog>
   )

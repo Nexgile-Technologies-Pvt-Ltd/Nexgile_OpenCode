@@ -60,12 +60,12 @@ export async function checkWaitingEvidence(env: CodeCheckEnv, orgId: string, doc
   // nobody is asked for: whoever named it could read the repository then. What was kept has its credentials masked
   const job: CodeCheckEnv = { ...env, access: null, budgetMs: JOB_BUDGET_MS, keepsTestsThatAreOff: true }
   const named = found.map((r) => ({ ...r, masked: true }))
-  const outcomes: CodeOutcome[] = await checkCodeSources(job, { orgId, projectId, userId: null }, named)
+  const outcomes: CodeOutcome[] = await checkCodeSources(job, { orgId, projectId, userId: null, documentId }, named)
   const moved = outcomes.flatMap((o, i) => {
     const place = 'refused' in o && o.refused.problem === 'lines_wrong' && o.refused.places?.length === 1 ? o.refused.places[0]! : null
     return place && sizeOf(place) <= REQUIREMENT_SOURCE_LIMITS.codeLines ? [{ i, place }] : []
   })
-  const again = await checkCodeSources(job, { orgId, projectId, userId: null }, moved.map(({ i, place }) => ({ ...named[i]!, lineFrom: place.from, lineTo: place.to })))
+  const again = await checkCodeSources(job, { orgId, projectId, userId: null, documentId }, moved.map(({ i, place }) => ({ ...named[i]!, lineFrom: place.from, lineTo: place.to })))
   moved.forEach(({ i }, n) => (outcomes[i] = again[n]!))
 
   const at = new Date(env.now())
@@ -107,7 +107,7 @@ export async function checkWaitingEvidence(env: CodeCheckEnv, orgId: string, doc
 async function storeChecked(tx: OrgTx, sourceId: string, code: CheckedCode, at: Date): Promise<void> {
   const rows = await tx.named('specs.rule_evidence.store_checked')<{ id: string }>`
     update requirement_source_code set state = 'checked', checked_at = ${at}, updated_at = ${at}, repository_id = ${code.repositoryId}, repository = ${code.repository}, commit_sha = ${code.commit}, seen_commit_sha = ${code.seen ? code.commit : null}, blob_sha = ${code.blob},
-      line_from = ${code.lineFrom}, line_to = ${code.lineTo}, lines = ${code.text}, test_state = ${code.test ?? null}
+      line_from = ${code.lineFrom}, line_to = ${code.lineTo}, routine = ${code.routine}, lines = ${code.text}, test_state = ${code.test ?? null}
     where org_id = ${tx.orgId} and source_id = ${sourceId} and state = 'unchecked' returning source_id as id`
   if (rows.length > 0) await tx.named('specs.rule_evidence.store_label')`update requirement_sources set label = ${codeLabel(code)}, quote_sha256 = ${codeIdentity(code)} where org_id = ${tx.orgId} and id = ${sourceId}`
 }

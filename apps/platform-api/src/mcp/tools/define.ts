@@ -20,7 +20,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
 import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
-import { isDbUnavailable } from '@nexgile/db'
+import { asReader, isDbUnavailable } from '@nexgile/db'
 import type { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -28,6 +28,7 @@ import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
 import { automationHoldsCall, automationRefusalScope, confirmUnavailable, turnCallerKey, turnToolRefusal, type AgentTurnRef } from '../agent-turn.ts'
+import { AREA_TOOLS } from '../area-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
@@ -137,18 +138,23 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
     register(server, deps, ctx) {
       const write = SPECS_MCP_TOOLS[name].access === 'write'
       const beforeHold = opts.beforeHold
+      // SGN-7: as the person, so that nothing the call reads on the way is outside the parts they see
+      const reader = {
+        userId: ctx.principal.userId,
+        areas: AREA_TOOLS.has(name) && deps.app.flags.isEnabled('specs.areas', { ...(ctx.agentTurn ? { orgId: ctx.agentTurn.orgId } : {}), userId: ctx.principal.userId }),
+      }
       registerSpecsTool(
         server,
         name,
         (input, call) => {
-          const run = () => handler(deps, input as SpecsMcpToolInput<N>, call)
+          const run = () => asReader(reader, () => handler(deps, input as SpecsMcpToolInput<N>, call))
           // TST-4: a test agent turn's `requestId`s are its own too
           const turn = call.agentTurn ?? (call.testTurn ? testTurnKeyOf(call.testTurn) : null)
           return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), turn), name, input as Record<string, unknown>, run) : run()
         },
         ctx,
         undefined,
-        beforeHold ? (input, call) => beforeHold(deps, input as SpecsMcpToolInput<N>, call) : undefined,
+        beforeHold ? (input, call) => asReader(reader, () => beforeHold(deps, input as SpecsMcpToolInput<N>, call)) : undefined,
         opts.timeoutMs,
       )
     },
@@ -372,21 +378,48 @@ function closedOnce<T>(value: T, inside = false): T {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (inside && k === 'additionalProperties' && v === false ? [] : [[k, closedOnce(v, true)]]))) as T
 }
 
+/** Arguments that mean the same in every tool, thirty times each: their words stand in the first tool of a turn's list that takes them. */
+const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor'])
+
+/**
+ * The arguments with each description once: one of the same name that has the same words further down goes without them
+ * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`). `inList` has what the tools
+ * before this one said of the arguments of `SAID_ONCE_A_LIST` (900 tokens).
+ */
+function describedOnce<T>(value: T, inList: Set<string>, said = new Set<string>(), name?: string): T {
+  if (Array.isArray(value)) return value.map((v) => describedOnce(v, inList, said)) as T
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([k, v]) => {
+      if (name !== undefined && k === 'description' && typeof v === 'string') {
+        const words = JSON.stringify([name, v])
+        const before = SAID_ONCE_A_LIST.has(name) ? inList : said
+        if (before.has(words)) return []
+        before.add(words)
+      }
+      // under `properties` a key is an argument's own name
+      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, describedOnce(p, inList, said, n)]))]]
+      return [[k, describedOnce(v, inList, said)]]
+    }),
+  ) as T
+}
+
 /**
  * A list as clients get it: short definitions, and arguments without `$schema`. Its address is 50 characters in each of
  * eighty tools and tells a model nothing; the keywords the arguments use mean the same in every draft (tools-snapshot.test.ts).
  * `oneOrganisation`: the caller's token sees one organisation only, as a turn of the agent does, so no tool asks for
  * `organisation` (1,500 tokens in fifty tools). A call that names it is answered as before. The same turn reads once in
- * each tool that no other argument is taken (`closedOnce`); an argument that a tool does not know is refused by name.
+ * each tool that no other argument is taken (`closedOnce`) and what an argument is (`describedOnce`); an argument that a tool does not know is refused by name.
  */
 export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false): ListToolsResult {
+  const saidInList = new Set<string>()
   const short = (tool: ListToolsResult['tools'][number]) => {
     const { $schema: _, ...inputSchema } = shortDefinition(tool.inputSchema)
     if (oneOrganisation && inputSchema.properties && !inputSchema.required?.includes('organisation')) {
       const { organisation: _organisation, ...properties } = inputSchema.properties
       inputSchema.properties = properties
     }
-    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? closedOnce(inputSchema) : inputSchema }
+    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), saidInList) : inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
 }

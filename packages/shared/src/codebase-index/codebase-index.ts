@@ -17,7 +17,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, lstatSync } from 'node:fs'
 import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
@@ -33,8 +33,7 @@ import { metadataPlatform, metadataWords } from './metadata-symbols.ts'
 import { isPlatformFile } from './platform-code.ts'
 import { LFS_POINTER_MAX_BYTES, lfsPointerOf } from './git-pointers.ts'
 import { readableFile } from './readable.ts'
-import { readRules, rulesPieces, rulesSymbols, type RulesLanguage, type RulesPiece, type RulesText } from './readers/index.ts'
-import { workbookText } from './readers/workbook.ts'
+import { exportLanguageOf, readRules, rulesPieces, rulesSymbols, textOfFile, type RulesLanguage, type RulesPiece, type RulesText } from './readers/index.ts'
 import { contentReportOf, isEncodedBy, LFS_LABEL, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
 import { isEncodedFile } from './sql-symbols.ts'
 import { extractSymbols, fileExtension, isDatabaseCode, isReadByLine, type CodeSymbol, type SymbolKind } from './symbols.ts'
@@ -52,7 +51,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
-const INDEX_FORMAT_VERSION = 11
+const INDEX_FORMAT_VERSION = 12
 /** A file over this is read after the others, with a turn for the event loop after each `TURN_CHARS` of it (CIX-9). */
 const LARGE_FILE_BYTES = INDEXED_FILE_MAX_BYTES
 const TURN_CHARS = 200 * 1024
@@ -206,6 +205,13 @@ export interface IndexBudget {
   minFiles: number
 }
 
+/** Another folder whose kept index says what most files of this one say (RPO-10: a release beside the default branch). */
+export interface IndexStart {
+  root: string
+  /** Whether the file has the same content in both folders. */
+  isSame: (rel: string) => boolean
+}
+
 export interface CodebaseIndexOptions {
   limits?: Partial<WalkLimits>
   /** The memory the index may use; without it only `limits.maxFiles` holds. `setBudget` changes it. */
@@ -223,6 +229,8 @@ export interface CodebaseIndexOptions {
   tracked?: boolean
   /** What the project says of the folder's code (`setCodeRules` changes it). */
   codeRules?: CodeRules
+  /** What the index begins with when it has no copy of its own: the files that are the same there are not read again. */
+  startFrom?: IndexStart
 }
 
 interface ChunkData {
@@ -437,6 +445,7 @@ export class CodebaseIndex {
   private readonly ignores: IgnoreRules | null
   private readonly tracked: boolean
   private codeRules: CodeRules
+  private readonly startFrom: IndexStart | null
   /** The rules of the folder as it was listed last; null before the first list. */
   private rules: RepositoryRules | null = null
 
@@ -497,6 +506,7 @@ export class CodebaseIndex {
     this.logger = options.logger ?? NOOP_LOGGER
     this.tracked = options.tracked ?? false
     this.codeRules = options.codeRules ?? NO_CODE_RULES
+    this.startFrom = options.startFrom ?? null
     this.budget = options.budget ?? null
     this.areas = options.areas ?? NO_AREAS
     this.mustStop = options.mustStop ?? (() => false)
@@ -942,14 +952,16 @@ export class CodebaseIndex {
     return (as ?? '') === this.reading || (as !== 'plain' && !other)
   }
 
-  /** The text of a file and its character set; null when it is no text. That of a workbook is the one of its first sheet. */
+  /** The text of a file (`textOfFile`) and its character set; null when it is no text. */
   private textOf(rel: string, bytes: Buffer): { text: string; charset: Charset } | null {
-    if (fileExtension(rel) === 'xlsx') {
-      const text = workbookText(bytes)
-      return text === null ? null : { text, charset: 'utf-8' }
-    }
-    if (this.codeRules.plainFiles) return looksLikeText(bytes) ? { text: bytes.toString('utf8'), charset: 'utf-8' } : null
-    return decodeSource(bytes, this.codeRules.codePage)
+    let charset: Charset = 'utf-8'
+    const text = textOfFile(rel, bytes, () => {
+      if (this.codeRules.plainFiles) return looksLikeText(bytes) ? bytes.toString('utf8') : null
+      const read = decodeSource(bytes, this.codeRules.codePage)
+      if (read) charset = read.charset
+      return read && read.text
+    })
+    return text === null ? null : { text, charset }
   }
 
   /**
@@ -1133,9 +1145,10 @@ export class CodebaseIndex {
     const extension = fileExtension(file.rel)
     const pointer = buffer.length < LFS_POINTER_MAX_BYTES && lfsPointerOf(buffer.toString('utf8')) !== null
     const otherTable = canHoldDecisionTable(file.rel) && !rules
-    // its outputs, which can show people's data, cannot be told from the rest: such a notebook is not even plain text
-    const otherNotebook = extension === 'ipynb' && rules !== undefined && 'problem' in rules
-    const otherType = lines !== null && (otherTable || otherNotebook || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines)))
+    // its outputs, which can show people's data, cannot be told from the rest: such a notebook is not even plain text; nor is
+    // an export, which names who created and changed everything in it
+    const withPeople = rules !== undefined && 'problem' in rules && (extension === 'ipynb' || exportLanguageOf(read!.text) !== undefined)
+    const otherType = lines !== null && (otherTable || withPeople || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines)))
     const content: FoundContent['reason'] | null = pointer ? 'pointer' : lines === null || (otherTable && extension === 'xlsx') ? 'binary' : otherType ? 'unknown_type' : generated ? 'generated' : null
     if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs, ...(as ? { as } : {}) })
     else this.found.delete(file.rel)
@@ -1660,28 +1673,51 @@ export class CodebaseIndex {
   }
 
   private async load(): Promise<void> {
-    const path = this.cachePath()
-    if (!path) return
+    if (!this.cacheDir) return
+    const loaded = (await this.loadCopy(this.root, null)) || (this.startFrom ? await this.loadCopy(this.startFrom.root, this.startFrom.isSame) : 0)
+    if (loaded > 0) this.logger.info(`[codebase-index] loaded ${loaded} files for ${this.root} from cache`)
+  }
+
+  /**
+   * Takes the kept copy of the index of `root` in; returns how many files it had. Of another folder's (`isSame`), only the
+   * files that have not changed there since, and that are the same here: they get the time they have here.
+   */
+  private async loadCopy(root: string, isSame: IndexStart['isSame'] | null): Promise<number> {
+    // Not awaited: for one file it takes microseconds, and there are many
+    const at = (folder: string, rel: string) => lstatSync(join(folder, rel), { throwIfNoEntry: false })
+    const here = (rel: string, size: number, mtimeMs: number): number | null => {
+      if (isSame === null) return mtimeMs
+      const there = isSame(rel) ? at(root, rel) : undefined
+      if (there?.size !== size || there.mtimeMs !== mtimeMs) return null
+      const own = at(this.root, rel)
+      return own?.isFile() && own.size === size ? own.mtimeMs : null
+    }
     let ids: number[] | null = null
     let loaded = 0
     try {
-      for await (const line of linesOf(path)) {
+      for await (const line of linesOf(join(this.cacheDir!, indexCacheFileName(root)))) {
         if (ids === null) {
           const header = JSON.parse(line) as PersistedHeader
-          if (header?.version !== INDEX_FORMAT_VERSION || header.root !== this.root || !Array.isArray(header.terms)) return
+          if (header?.version !== INDEX_FORMAT_VERSION || header.root !== root || !Array.isArray(header.terms)) return 0
           ids = header.terms.map(term => this.termId(term))
-          for (const [rel, reason, size, mtimeMs, as] of Array.isArray(header.g) ? header.g : []) this.found.set(rel, { reason, size, mtimeMs, ...(as ? { as } : {}) })
+          for (const [rel, reason, size, mtimeMs, as] of Array.isArray(header.g) ? header.g : []) {
+            const time = here(rel, size, mtimeMs)
+            if (time !== null) this.found.set(rel, { reason, size, mtimeMs: time, ...(as ? { as } : {}) })
+          }
           this.truncated = !!header.truncated
           continue
         }
         const kept = ids
-        this.addFile(this.restored(JSON.parse(line) as PersistedFile, at => kept[at]))
+        const file = JSON.parse(line) as PersistedFile
+        const time = here(file.p, file.s, file.m)
+        if (time === null) continue
+        this.addFile(this.restored({ ...file, m: time }, at => kept[at]))
         loaded++
       }
     } catch {
       // No copy, or one that cannot be read any further: the files it does not have are read again
     }
-    if (loaded > 0) this.logger.info(`[codebase-index] loaded ${loaded} files for ${this.root} from cache`)
+    return loaded
   }
 
   /** `searchKeptIndex` on an index that was made for it. */

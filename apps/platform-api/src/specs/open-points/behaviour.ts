@@ -20,6 +20,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, OPEN_POINT_LIMITS, openPointKey, TEST_BUG_LIMITS, type DecideOpenPointBody, type OpenPointBug, type OpenPointState, type RequirementSourceCode } from '@nexgile/platform-client'
+import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { rightWords } from '../rule-checks/correction.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
@@ -151,8 +152,9 @@ const asCode = (text: string) => `\`${text.replace(/`/g, "'")}\``
 /** Where a piece of code is, for a person who opens the file: never the lines themselves, for a bug can go to a tracker outside. */
 function whereOf(c: RequirementSourceCode): string {
   const at = c.now ?? { path: c.path, lineFrom: c.lineFrom, lineTo: c.lineTo, commit: c.commit, url: c.url }
-  const lines = at.lineTo > at.lineFrom ? `lines ${at.lineFrom} to ${at.lineTo}` : `line ${at.lineFrom}`
-  const place = `${asCode(at.path)}, ${lines}`
+  // of a platform's export the object: the lines are those of its words (DBR-9)
+  const lines = isExportedPlace(c.path, c.routine) ? plain(c.routine ?? '') : at.lineTo > at.lineFrom ? `lines ${at.lineFrom} to ${at.lineTo}` : `line ${at.lineFrom}`
+  const place = `${asCode(at.path)}${lines && `, ${lines}`}`
   return `- ${c.repository ? `${plain(c.repository)}: ` : ''}${at.url && !/[()\s<>]/.test(at.url) ? `[${place}](${at.url})` : place}${at.commit ? ` (commit ${asCode(at.commit.slice(0, 12))})` : ''}${c.state === 'gone' ? ', which a later change took away' : ''}`
 }
 

@@ -177,6 +177,22 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What keeps working**: connections already signed in, their status, signing out.
 - **Back on**: `bun run admin flags set cloud.signin --enabled true …`
 
+### cloud.azure_devops
+
+- **When**: Azure DevOps connections (RPO-3) go wrong: Azure DevOps or Microsoft slows us down or blocks us
+  (`specs_link_check_azure_devops_calls_total{result}`, the runners' `azure_devops.request` lines), its events start work that
+  nobody expects (`git_webhooks_total{provider="azure_devops"}`), or a credential may have leaked. GitHub and GitLab are not concerned.
+- **Command**: `bun run admin flags kill cloud.azure_devops …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: connecting, a new credential, branches, exports, imports and the path search of these repositories
+  answer 403 `feature_disabled`; the page **Git connections** offers no new one; link checks and the coverage say that they
+  are paused; a push or pull request there starts nothing; a workspace that starts, or whose token ends (within the hour),
+  says "Azure DevOps is turned off for now." on these repositories.
+- **What keeps working**: the list of connections, removing one, the repositories in projects, the files that a workspace
+  already has, and every repository of another host. Events that come are answered and end `ignored`.
+- **Back on**: `bun run admin flags set cloud.azure_devops --enabled true …`. The next look (15 minutes) finds what was
+  pushed to the default branches meanwhile, as one push each; workspaces get their token at their next question. Pushes to
+  other branches and pull requests of that time are not made up for.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.
@@ -481,6 +497,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.search_all_code` (or `set specs.search_all_code --deny-org <slug>` for one
   organisation), then `set specs.search_all_code --enabled true`. The kept indexes stay, so a search is as fast as before.
 
+### specs.code_releases
+
+- **When**: reading the code of releases (RPO-10, [code-index.md](../cloud/code-index.md#the-code-of-a-release)) misbehaves: agent
+  workspaces that run out of disk or are busy with indexing releases, answers that mix up releases, or a Git host that is asked too often for
+  the links of documents about releases.
+- **What people see**: `open_code_release` and `compare_code_releases` are not listed and answer `feature_disabled`; a new question's prompt says
+  that the agent reads the default branches only. **Ask about this release** and **Compare the code** are gone, and so is the choice of a release in the Links tab
+  and in the code coverage. A document that is already about a release says "Link checks are paused" and keeps what was found; nothing is asked of the Git host
+  for it. **Keeps working**: releases themselves, the chat, today's code, and the links and coverage of all other documents.
+- **Command and back on**: `kill specs.code_releases` (or `set specs.code_releases --deny-org <slug>` for one organisation), then
+  `set specs.code_releases --enabled true`. Nothing is lost: which document is about which release stays, and a release's code is checked out again
+  when somebody asks. The links are checked again at the next edit, at the next push to the release's branch, or with **Check again**.
+
 ### specs.agent_chat_queue
 
 - **When**: Ask the agent's Queue and Steer (AGT-9) misbehave: queued messages starting twice or out of order, steers
@@ -548,10 +577,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.rule_files
 
-- **When**: the agent's tool `read_code_file_as_rules` (CIX-8, CIX-10) misbehaves: it answers with wrong rules, uses up a Git host's
+- **When**: the agent's tool `read_code_file_as_rules` (CIX-8, CIX-10, DBR-9) misbehaves: it answers with wrong rules, uses up a Git host's
   rate limit, or a file makes it slow.
 - **What people see**: agents no longer have the tool, and one that calls it still is told `feature_disabled`; an agent then
-  reads the XML of a process, a decision table, a load or a report itself. Of a notebook it is told to leave out the outputs.
+  reads the XML of a process, a decision table, a load or a report itself. Of a notebook it is told to leave out the outputs, and an export of a platform it finds in the code
+  search in words.
   **Keeps working**: the code index searches and shows these files in words, and evidence whose quote is a line in words is
   still checked and followed.
 - **Command and back on**: `kill specs.rule_files`, then `set specs.rule_files --enabled true`; the next turn of a chat has the
@@ -1203,6 +1233,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.programmes`, then `set specs.programmes --enabled true`. Per organisation with a
   rule. Guide: [../specs/programmes.md](../specs/programmes.md).
 
+### specs.areas
+
+- **When**: roles on a part of a project (SGN-7) misbehave: somebody with one sees something of the rest of the project, or lists of
+  Specs are slow for everybody (compare the statements that name `area_open`).
+- **What people see**: people with a part are answered as if they had no role on the project: it is in no list of theirs, its
+  addresses say it does not exist, and the agent and coding tools find nothing of it. A document that one has open closes when its
+  live connection next checks, within about a minute. **Give access to a part** answers 403 `feature_disabled`. **Keeps working**: the list
+  of who has a part, taking one away, "What can this person see?", every role on a whole project, and shared documents.
+  Guests who were given a part keep it: `specs.guests` turns those off.
+- **Command and back on**: `kill specs.areas`, then `set specs.areas --enabled true`. Nobody lost what they were given. The
+  policies of the database stay in force either way. Per organisation with a rule. Guide:
+  [../specs/areas.md](../specs/areas.md).
+
 ### specs.guests
 
 - **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or
@@ -1421,7 +1464,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_connections
 
-- **When**: connections to SharePoint, Google Drive and Confluence (SRC-2, SRC-12) misbehave: our calls trouble a customer's document system, a
+- **When**: connections to SharePoint, Google Drive, Notion and Confluence (SRC-2, SRC-12) misbehave: our calls trouble a customer's document system, a
   vendor asks us to stop, or a fault lets a call go where it should not.
 - **What people see**: making, checking and resuming a connection, choosing its places, changing its credential, and
   finding or counting a space, page, library or folder through it (SRC-4.2, SRC-3), also a site by its address and with
@@ -1438,7 +1481,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3, SRC-14, SRC-12), off by default. While it is on for an organisation,
 its Owners and Admins choose a space or page of a connected Confluence, or a library, folder or list or the pages of a site of a connected SharePoint, or a shared drive
-or a folder of a connected Google Drive, see how many files would be copied, and start the copying; in SharePoint and Google
+or a folder of a connected Google Drive, or a page or a database of a connected Notion, see how many files would be copied, and start the copying; in SharePoint and Google
 Drive they can change later what is left out. The copies are
 for everyone who reads the project, whoever may open the original: do not turn it on for customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
 
@@ -1956,6 +1999,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.scope`, then `set specs.scope --enabled true`. Look first which items were made
   meanwhile for requirements that are "not now": they stay. An open page reads the switch again within 30 seconds of the
   next change. Guide: [../specs/scope.md](../specs/scope.md).
+
+### specs.measurements
+
+- **When**: what was measured of today's systems (IMP-8) misbehaves: imports load the database, a second file marks requirements
+  that show nothing new, or suggested targets have wrong numbers.
+- **What stops**: no file is imported or deleted and no target is suggested (403 `feature_disabled`). The MCP tools
+  `list_measurements` and `suggest_measured_targets` are not listed, and the agent is not told of measurements.
+- **What people see**: the page **Measurements** by its address with everything that was imported, and that it is turned off;
+  **Features** and **Choose quality targets** have no link to it. No requirement is shown as one to check because of new values.
+- **What stays**: the imports, and the measurements that requirements have as their source, with the values of then.
+- **Command and back on**: `kill specs.measurements`, then `set specs.measurements --enabled true`. What was marked before is
+  shown again. Guide: [../specs/measurements.md](../specs/measurements.md).
 
 ### specs.hosted_model
 

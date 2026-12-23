@@ -29,7 +29,7 @@
  * - RUN-19 repository API of a seeded project (SPC-13's export): `/repository/tree` (`ref`, `path`, `recursive`; pages
  *   of `per_page`, or `pagination=keyset` with a `Link: <…page_token=…>; rel="next"` header; 404 for a path that is not
  *   a folder, as GitLab 17.7 answers), `/repository/blobs/:sha/raw`, `/repository/files/:path?ref=` (RUL-1), `/repository/commits/:sha` (a sha or a branch),
- *   `/repository/branches/:branch`, `POST /repository/branches` (`branch`, `ref`), and `POST /repository/commits`
+ *   `/repository/branches/:branch`, `/repository/tags/:tag` (RPO-10), `POST /repository/branches` (`branch`, `ref`), and `POST /repository/commits`
  *   (`branch`, `commit_message`, `actions` of `create`, `update` (`text` or `base64` content) or `delete`, `start_sha` or
  *   `start_branch` for a new branch: 400 when the branch exists without `force`, a `create` of a file that exists or an
  *   `update` or `delete` of one that does not). Writing needs the `api` scope; `writes` lists what was written.
@@ -506,7 +506,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const names = Object.keys(p.branches).sort().filter((n) => (search.startsWith('^') ? n.startsWith(search.slice(1)) : n.includes(search)))
       return page(names.map((n) => ({ name: n, commit: { id: p.branches[n] }, protected: n === p.defaultBranch, default: n === p.defaultBranch })), url)
     }
-    m = /^\/projects\/([^/]+)\/repository\/(branches\/.+|tree|compare|merge_base|files\/.+|commits(?:\/[^/]+)?|blobs\/[^/]+\/raw)$/.exec(api)
+    m = /^\/projects\/([^/]+)\/repository\/(branches\/.+|tags\/.+|tree|compare|merge_base|files\/.+|commits(?:\/[^/]+)?|blobs\/[^/]+\/raw)$/.exec(api)
     if (m) {
       const p = projectOf(m[1]!)
       if (!p || !reached(tok).includes(p)) return notFound()
@@ -686,6 +686,18 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     }
     if (!seeded.has(p.id)) return notFound('Tree')
     const dir = repoDir(p)
+    if (rest.startsWith('tags/')) {
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      let name: string
+      try {
+        name = decodeURIComponent(rest.slice('tags/'.length))
+      } catch {
+        return notFound('Tag')
+      }
+      const sha = revParse(dir, `refs/tags/${name}`)
+      // `target` is the tag's own object, which an annotated tag has
+      return sha ? json({ name, target: git(['rev-parse', `refs/tags/${name}`], { cwd: dir }).stdout.trim(), message: '', commit: commitJson(p, sha), release: null, protected: false }) : notFound('Tag')
+    }
     if (rest === 'tree') {
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       const sha = commitOf(p, url.searchParams.get('ref') ?? p.defaultBranch ?? 'main')

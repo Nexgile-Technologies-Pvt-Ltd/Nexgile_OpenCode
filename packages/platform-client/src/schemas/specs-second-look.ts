@@ -10,7 +10,8 @@
  * Nothing in the document changes by it. A rule that people confirmed takes no suggestion from a second look: where the
  * two contradict each other, it is an open point about the rule (RUL-4). The result is kept with its agent job, 90 days.
  * Nothing is answered to a person who may not have the agent read the repository (BRN-4). Refusals of `start`: 409
- * `conflict` with `details.reason` `no_repository` or `repository_not_read`, and 409 `job_running`; of `take`: `looked_again`
+ * `conflict` with `details.reason` `no_repository`, `repository_not_read` or `about_release` (the feature is about the code of a
+ * release, RPO-10; a look reads the code of today), and 409 `job_running`; of `take`: `looked_again`
  * (another one is there since), `approved` (the document takes no suggestions). While the kill switch `specs.second_look` is
  * off, `start` and `take` answer 403 `feature_disabled`, and what was found can be read.
  */
@@ -31,7 +32,7 @@ export const SECOND_LOOK_LIMITS = {
 } as const
 
 export const SECOND_LOOK_STATES = ['none', 'reading', 'done', 'failed'] as const
-export const SECOND_LOOK_REFUSALS = ['no_repository', 'repository_not_read', 'looked_again', 'approved'] as const
+export const SECOND_LOOK_REFUSALS = ['no_repository', 'repository_not_read', 'about_release', 'looked_again', 'approved'] as const
 export type SecondLookRefusal = (typeof SECOND_LOOK_REFUSALS)[number]
 
 /**

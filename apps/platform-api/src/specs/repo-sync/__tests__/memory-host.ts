@@ -2,6 +2,7 @@
  * A Git host in memory for the repo-sync unit tests (SPC-13 step 12): one repository with blobs, flat trees, commits,
  * branches and pull requests, counters of what was called, and faults to throw once.
  */
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import type { GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, RepoRef } from '../git-host.ts'
 import { gitBlobSha } from '../git-host.ts'
 
@@ -32,6 +33,8 @@ export class InMemoryGitHostClient implements GitHostClient {
   readonly trees = new Map<string, Map<string, GitTreeEntry>>()
   readonly commits = new Map<string, Commit>()
   readonly branches = new Map<string, string>()
+  /** RPO-10: tag → commit. */
+  readonly tags = new Map<string, string>()
   readonly pulls: MemoryPullRequest[] = []
   /** Calls per operation. */
   readonly calls = new Map<Op, number>()
@@ -69,10 +72,11 @@ export class InMemoryGitHostClient implements GitHostClient {
     return this.calls.get(op) ?? 0
   }
 
-  private putTree(base: Map<string, GitTreeEntry>, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string; sha?: string }>): string {
+  private putTree(base: Map<string, GitTreeEntry>, files: Record<string, null | string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string; sha?: string }>): string {
     const tree = new Map(base)
     for (const [path, f] of Object.entries(files)) {
-      if (typeof f === 'string' || f instanceof Uint8Array) {
+      if (f === null) tree.delete(path)
+      else if (typeof f === 'string' || f instanceof Uint8Array) {
         const bytes = typeof f === 'string' ? new TextEncoder().encode(f) : f
         const sha = gitBlobSha(bytes)
         this.blobs.set(sha, bytes)
@@ -95,8 +99,8 @@ export class InMemoryGitHostClient implements GitHostClient {
     return sha
   }
 
-  /** A person's push to `branch` (outside the export): a commit on its head changing `files`. */
-  push(branch: string, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string; sha?: string }>, message = 'a push'): string {
+  /** A person's push to `branch` (outside the export): a commit on its head changing `files` (null deletes one). */
+  push(branch: string, files: Record<string, null | string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string; sha?: string }>, message = 'a push'): string {
     const head = this.branches.get(branch)
     const base = head ? this.trees.get(this.commits.get(head)!.treeSha)! : new Map<string, GitTreeEntry>()
     const sha = this.putCommit(this.putTree(base, files), head ? [head] : [], message)
@@ -137,6 +141,13 @@ export class InMemoryGitHostClient implements GitHostClient {
   async getCommit(_repo: RepoRef, sha: string) {
     this.enter('getCommit')
     const c = this.commits.get(sha)
+    return c ? { commitSha: c.sha, treeSha: c.treeSha } : null
+  }
+
+  async getReleaseCommit(_repo: RepoRef, { type, name }: CodeReleaseRef) {
+    this.enter('getReleaseCommit')
+    const sha = type === 'branch' ? this.branches.get(name) : type === 'tag' ? this.tags.get(name) : [...this.commits.keys()].find((k) => k.startsWith(name))
+    const c = sha ? this.commits.get(sha) : undefined
     return c ? { commitSha: c.sha, treeSha: c.treeSha } : null
   }
 

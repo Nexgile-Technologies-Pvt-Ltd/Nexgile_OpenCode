@@ -28,6 +28,7 @@ import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.
 import { createOAuthVerifier, type OAuthVerifier } from '../modules/oauth/verify.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
+import { useAreasSwitch } from '../specs/areas/reach.ts'
 import { guestVisits } from '../specs/guests/visits.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { unavailableStore } from '../modules/storage/index.ts'
@@ -243,6 +244,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useRemovalsSwitch((orgId) => flags.isEnabled('specs.knowledge_removals', { orgId }))
   useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
+  useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
   useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
   useValiditySwitch((orgId) => flags.isEnabled('specs.knowledge_validity', { orgId }), now)
@@ -254,6 +256,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     code: flags.isEnabled('specs.rule_evidence', { orgId }),
     frames: flags.isEnabled('specs.figma_frames', { orgId }),
     configRows: flags.isEnabled('specs.config_tables', { orgId }),
+    measurements: flags.isEnabled('specs.measurements', { orgId }),
   }))
   const authorizer =
     overrides.authorizer ??

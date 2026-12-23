@@ -140,6 +140,7 @@ describe('what a space of one person cannot have', () => {
     const refused: Array<[string, string, string, unknown?]> = [
       ['member.invite', 'POST', `${base}/invitations`, { email: other.email, role: 'editor' }],
       ['member.invite', 'GET', `${base}/invitations`],
+      ['guest.manage', 'GET', `${base}/guests`],
       ['member.role.update', 'PATCH', `${base}/members/${owner.userId}`, { role: 'admin' }],
       ['member.remove', 'DELETE', `${base}/members/${other.userId}`],
       ['org.transfer', 'POST', `${base}/transfer`, { toUserId: other.userId }],

@@ -91,7 +91,7 @@ test('an Owner turns it on, a webhook brings the next change to the open page, a
     await expect(page.locator('[data-sync-webhook]')).toHaveAttribute('data-sync-webhook', 'none')
     await page.locator('[data-sync-webhook-action="person"]').click()
     await expect(page.locator('[data-sync-webhook-secret]')).toBeFocused()
-    const told = (name: string) => page.locator(`[data-sync-told="${name}"] dd`).first().innerText()
+    const told = (name: string) => page.locator(`[data-told="${name}"] dd`).first().innerText()
     const [url, secret] = [await told('url'), await told('secret')]
     expect(await told('jql')).toBe(`project = "${jira.key}"`)
     await expectNoSeriousViolations(page)
@@ -230,7 +230,7 @@ test('an Editor and a Viewer read it, another organisation finds nothing, and wi
     await expect(part(person.page, 'owners').locator('[data-mapping-row="status"]')).toContainText(s('owner.jira'))
     await expect(person.page.locator('[data-tracker-sync] :is(select, input, button)')).toHaveCount(0)
     await expect(person.page.locator('[data-sync-webhook="silent"]')).toBeVisible()
-    await expect(person.page.locator('[data-sync-told]')).toHaveCount(0)
+    await expect(person.page.locator('[data-told]')).toHaveCount(0)
     await expectNoSeriousViolations(person.page)
     const { sync } = await clientOf(team, person).call('specs.trackerSync.get', { params })
     expect(sync.webhook!.url).toBeNull()

@@ -5,9 +5,12 @@
  * - `login.microsoftonline.com`: `POST /{tenant}/oauth2/v2.0/token` for an app with a client secret or a certificate, for
  *   Azure DevOps' scope only, with Entra's error bodies (`AADSTS90002`, `700016`, `7000215`, `7000222`, `700027`);
  * - `dev.azure.com/{organisation}`: `_apis/connectionData`, `_apis/projects`, `_apis/git/repositories` (all of them, or a
- *   project's; no pages, as at Azure DevOps), `_apis/git/repositories/{id}/refs` (`filter`, `$top`, `continuationToken`;
+ *   project's; no pages, as at Azure DevOps), `_apis/git/repositories/{id}/refs` (`filter`, `$top`, `continuationToken`, `peelTags`;
  *   the header `x-ms-continuationtoken`), `_apis/security/permissionevaluationbatch`, and the inside of a repository
  *   (`fake-azure-git.ts`), which is a real Git repository from the first file that is written into it;
+ * - the repositories themselves at `dev.azure.com/{organisation}/{project}/_git/{repository}` (or `{organisation}/_git/{repository}`
+ *   where both names are the same), over Git's smart HTTP: with `Basic`, any user name and an access token of the sign-in or a
+ *   personal token as the password; a sign-in that is refused gets 401 with a challenge, a push without the permission 403;
  * - `vsaex.dev.azure.com/{organisation}`: the access level of a service principal or a person.
  *
  * Who asks: `Bearer` with a token of the sign-in above, or `Basic` with a personal access token. An unknown or ended one
@@ -24,9 +27,10 @@
 import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { assertionHolds, type AppCertificate } from './certificate.ts'
-import { answerGit, completePullRequest, makePullRequest, type AzurePullRequestSeed, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
+import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
+import { answerGit, completePullRequest, makePullRequest, policyEvaluations, type AzurePullRequestSeed, type FakePolicy, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
 import { basicOf } from './fake-git-http.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
 import { countOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
@@ -68,6 +72,8 @@ export interface FakeAzureRepository {
   disabled: boolean
   /** Name → commit: made-up ones until something is written into the repository, then its own. */
   readonly branches: Record<string, string>
+  /** Its tags (`git.tag` makes one). */
+  readonly tags: ReturnType<FakeGitRepository['tags']>
   locked: Set<string>
   /** Identities (client ids, e-mail addresses) that may not push although their group may. */
   denyPush: Set<string>
@@ -75,6 +81,8 @@ export interface FakeAzureRepository {
   denyPullRequests: Set<string>
   /** Branches that take changes from pull requests only (a branch policy). */
   readonly guarded: Set<string>
+  /** Its branch policies; how each stands is the test's to say. */
+  readonly policies: FakePolicy[]
   readonly git: FakeGitRepository
   /** One commit with these files on a branch, which is made when it is not there (from the default branch); the commit. */
   write(branch: string, files: Record<string, FileContent>, options?: { message?: string; at?: Date; from?: string }): string
@@ -265,7 +273,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     if (at === 1 && !project) return failed(404, `TF200016: The following project does not exist: ${parts[0]}. Verify that the name of the project is correct and that the project exists on the specified Azure DevOps Server.`, 'ProjectDoesNotExistWithNameException')
     const [area, resource, id, sub] = parts.slice(at + 1)
     if (at < 0 || at > 1) return { status: 404, headers: { 'content-type': 'text/html' }, body: '<html><body>The resource cannot be found.</body></html>' }
-    if (area === 'connectionData' && !resource) return { status: 200, body: { authenticatedUser: { id: user.id, descriptor: `Microsoft.VisualStudio.Services.Claims.AadServicePrincipal;${org.tenant}\\${user.id}`, subjectDescriptor: `aadsp.${user.id}`, providerDisplayName: user.identity, isActive: true, properties: {} }, authorizedUser: { id: user.id }, instanceId: guidOf(`instance:${org.name}`), deploymentId: guidOf('deployment'), deploymentType: 'hosted' } }
+    if (area === 'connectionData' && !resource) return { status: 200, body: { authenticatedUser: { id: user.id, descriptor: `Microsoft.VisualStudio.Services.Claims.AadServicePrincipal;${org.tenant}\\${user.id}`, subjectDescriptor: `aadsp.${user.id}`, providerDisplayName: apps.get(user.identity)?.name ?? user.identity, isActive: true, properties: { Account: { $type: 'System.String', $value: user.identity } } }, authorizedUser: { id: user.id }, instanceId: guidOf(`instance:${org.name}`), deploymentId: guidOf('deployment'), deploymentType: 'hosted' } }
     if (area === 'projects' && !resource) return listOf(org.projects.filter((p) => roleIn(user, p) !== null || user.projects.has(p.id)).map((p) => ({ id: p.id, name: p.name, state: 'wellFormed', visibility: p.visibility })))
     if (area === 'security' && resource === 'permissionevaluationbatch' && request.method === 'POST') {
       const body = JSON.parse(Buffer.from(request.body).toString()) as { evaluations: Array<{ securityNamespaceId: string; token: string; permissions: number }> }
@@ -283,6 +291,12 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
         },
       }
     }
+    if (area === 'policy' && resource === 'evaluations' && project) {
+      const [, projectId, number] = /^vstfs:\/\/\/CodeReview\/CodeReviewId\/([^/]+)\/(\d+)$/.exec(query.get('artifactId') ?? '') ?? []
+      const repo = org.repositories.find((r) => r.projectId === projectId && r.context.pulls.some((p) => String(p.id) === number))
+      const pr = repo?.context.pulls.find((p) => String(p.id) === number)
+      return repo && pr && projectId === project.id ? policyEvaluations(repo.context, pr) : listOf([])
+    }
     if (area !== 'git' || resource !== 'repositories') return { status: 404, headers: { 'content-type': 'text/html' }, body: '<html><body>The resource cannot be found.</body></html>' }
     const mine = org.repositories.filter((r) => (!project || r.projectId === project.id) && sees(user, org, r))
     if (!id) return listOf(mine.map((r) => repositoryJson(org, r)))
@@ -292,8 +306,12 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     if (repo.disabled) return failed(403, 'VS403403: The repository is disabled.', 'GitRepositoryDisabledException')
     if (sub === 'refs' && request.method === 'GET') {
       const filter = `refs/${query.get('filter') ?? ''}`
-      const refs = Object.entries(repo.branches)
-        .map(([name, objectId]) => ({ name: `refs/heads/${name}`, objectId, creator: { displayName: 'Olivia Owner', id: guidOf('olivia') }, url: `https://${DEVOPS_HOST}/${org.name}/_apis/git/repositories/${repo.id}/refs?filter=${encodeURIComponent(`heads/${name}`)}`, ...(repo.locked.has(name) ? { isLocked: true, isLockedBy: { displayName: 'Olivia Owner' } } : {}) }))
+      const refJson = (name: string, objectId: string) => ({ name: `refs/${name}`, objectId, creator: { displayName: 'Olivia Owner', id: guidOf('olivia') }, url: `https://${DEVOPS_HOST}/${org.name}/_apis/git/repositories/${repo.id}/refs?filter=${encodeURIComponent(name)}` })
+      // an annotated tag is an object of its own, whose commit is only told with `peelTags`
+      const refs = [
+        ...Object.entries(repo.branches).map(([name, sha]) => ({ ...refJson(`heads/${name}`, sha), ...(repo.locked.has(name) ? { isLocked: true, isLockedBy: { displayName: 'Olivia Owner' } } : {}) })),
+        ...repo.tags.map((t) => ({ ...refJson(`tags/${t.name}`, t.object), ...(t.annotated && query.get('peelTags') === 'true' ? { peeledObjectId: t.commit } : {}) })),
+      ]
         .filter((ref) => ref.name.startsWith(filter))
         .sort((a, b) => (a.name < b.name ? -1 : 1))
       const from = query.get('continuationToken')
@@ -305,6 +323,32 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     const where = org.projects.find((p) => p.id === repo.projectId)!
     const who: GitCaller = { id: user.id, name: user.identity, may: (permission) => may(user, where, repo, permission) }
     return answerGit(repo.context, who, request, parts.slice(at + 4))
+  }
+
+  /** Git's own requests; null when the path is none of them. */
+  async function gitOver(request: SourceRequest, org: Organisation, parts: string[]): Promise<SourceAnswer | null> {
+    const at = parts.findIndex((p) => p.toLowerCase() === '_git')
+    if (at < 0 || at > 1) return null
+    const name = parts[at + 1] ?? ''
+    const rest = parts.slice(at + 2).join('/')
+    if (!/^(?:info\/refs|git-upload-pack|git-receive-pack)$/.test(rest)) return null
+    const challenge: SourceAnswer = { status: 401, headers: { 'www-authenticate': `Basic realm="https://${DEVOPS_HOST}/"`, 'content-type': 'text/plain' }, body: 'TF400813: Resource not available for anonymous access. Client authentication required.' }
+    const password = basicOf(request.headers.authorization ?? null)?.token
+    if (!password) return challenge
+    // the password is an access token of the sign-in, or a person's own token
+    const entra = given.get(password)
+    const user = userOf({ ...request, method: 'GET', headers: { authorization: entra ? `Bearer ${password}` : request.headers.authorization! } }, org)
+    if ('status' in user) return challenge
+    const project = org.projects.find((p) => sameName(p.name, at === 0 ? name : parts[0]!))
+    const repo = org.repositories.find((r) => r.projectId === project?.id && sameName(r.name, name))
+    if (!project || !repo || !sees(user, org, repo)) return { status: 404, headers: { 'content-type': 'text/plain' }, body: `TF401019: The Git repository with name or identifier ${name} does not exist or you do not have permissions for the operation you are attempting.` }
+    if (repo.disabled) return { status: 403, headers: { 'content-type': 'text/plain' }, body: 'VS403403: The repository is disabled.' }
+    const push = isPushRequest(request.url.pathname, request.url.searchParams)
+    if (push && (!may(user, project, repo, 'GenericContribute') || (!entra && !org.tokens.get(password)?.scopes.includes('vso.code_write')))) return { status: 403, headers: { 'content-type': 'text/plain' }, body: `TF401027: You need the Git 'GenericContribute' permission to perform this action. Details: identity '${user.identity}', scope 'repository'.` }
+    if (repo.defaultBranch) repo.git.pointHeadAt(repo.defaultBranch)
+    const { dir } = repo.git
+    const answered = await gitHttpBackend(new Request(request.url.href, { method: request.method, headers: request.headers, ...(request.method === 'GET' ? {} : { body: request.body }) }), { gitRoot: dirname(dir), pathInfo: `/${basename(dir)}/${rest}`, remoteUser: user.identity })
+    return { status: answered.status, headers: Object.fromEntries(answered.headers), body: new Uint8Array(await answered.arrayBuffer()) }
   }
 
   function level(org: Organisation, user: Membership, parts: string[]): SourceAnswer {
@@ -353,7 +397,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
           get git() {
             return (git ??= new FakeGitRepository(folder()))
           },
-          pulls: [], guarded: new Set<string>(), url: `https://${DEVOPS_HOST}/${org.name}/${project.id}/_apis/git/repositories/${id}`, nextId: () => ++ids, now,
+          pulls: [], guarded: new Set<string>(), policies: [], url: `https://${DEVOPS_HOST}/${org.name}/${project.id}/_apis/git/repositories/${id}`, nextId: () => ++ids, now,
         }
         const pullOf = (number: number) => {
           const found = context.pulls.find((p) => p.id === number)
@@ -368,7 +412,10 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
           get branches() {
             return git?.branches() ?? madeUp
           },
-          locked: new Set<string>(), denyPush: new Set<string>(), denyPullRequests: new Set<string>(), guarded: context.guarded as Set<string>,
+          get tags() {
+            return git?.tags() ?? []
+          },
+          locked: new Set<string>(), denyPush: new Set<string>(), denyPullRequests: new Set<string>(), guarded: context.guarded as Set<string>, policies: context.policies,
           get git() {
             return context.git
           },
@@ -457,11 +504,13 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
       if (status === 429) return failed(429, 'TF400733: The request has been canceled: Request was blocked due to exceeding usage of resource <Concurrency> in namespace <User>.', 'RequestBlockedException')
       return failed(status, `The request failed with ${status}.`, 'VssServiceException')
     },
-    handle(request) {
+    async handle(request) {
       if (request.host === LOGIN_HOST) return signIn(request)
       const parts = request.url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
       const org = organisations.get((parts.shift() ?? '').toLowerCase())
       if (!org) return { status: 404, headers: { 'content-type': 'text/html' }, body: '<html><body>The resource cannot be found.</body></html>' }
+      const git = request.host === ENTITLEMENTS_HOST ? null : await gitOver(request, org, parts)
+      if (git) return git
       const user = userOf(request, org)
       if ('status' in user) return user
       const result = request.host === ENTITLEMENTS_HOST ? level(org, user, parts) : answer(request, org, user, parts)

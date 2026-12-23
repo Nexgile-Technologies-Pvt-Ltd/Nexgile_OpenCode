@@ -11,10 +11,10 @@
  * changed or a folder above it (specs/design-docs/linking.ts, documents whose links are resolved against this repository)
  * nor has a rule whose evidence lies in one (RUL-1.2), the run is recorded skipped `no_linked_documents`: no action, no model turn, no cost. The files are read from the host's
  * message when the push arrives, in the transaction that queues the job. A message that may not list every changed file
- * (push.ts says when: on GitHub 20 commits or more, a new branch and a forced push; on GitLab always) settles it only when a
- * file it lists is linked. Else a push to GitHub runs as without the setting; for one to GitLab, whose messages are never
- * whole, the job first asks GitLab to compare the two commits (`compare`, specs/repo-sync/push-files.ts), and the action runs
- * as without the setting only when GitLab cannot tell either (a new branch, a comparison it cut, a repository not read).
+ * (push.ts says when: on GitHub 20 commits or more, a new branch and a forced push; on GitLab and Azure DevOps always) settles it only when a
+ * file it lists is linked. Else a push to GitHub runs as without the setting; for one to GitLab or Azure DevOps, whose
+ * messages are never whole, the job first asks the host to compare the two commits (`compare`, specs/repo-sync/push-files.ts), and the action runs
+ * as without the setting only when the host cannot tell either (a new branch, a comparison it cut, a repository not read).
  *
  * AUTO-3: an automation may have several code-push triggers (other repositories or branches). A push starts one run
  * when any of them matches; the run names the first (`triggerIndex`) and its repository. `linkedFilesOnly` skips the
@@ -86,7 +86,7 @@ export async function pushesFor(db: Db, e: GitEvent): Promise<string[]> {
           if (connection) {
             const found = await anyDocumentLinks(tx, { projectId: automation.projectId, repositoryId: connection, paths: push.files })
             linked = push.complete || found ? found : null
-            compare = linked === null && e.provider === 'gitlab' && before !== null && after !== null
+            compare = linked === null && e.provider !== 'github' && before !== null && after !== null
           }
         }
         await enqueuePush(tx, automation.id, e.deliveryId, { commit: after, before, linked, compare, triggerIndex: first.index, repositoryId })

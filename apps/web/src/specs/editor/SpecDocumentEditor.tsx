@@ -121,6 +121,8 @@ export interface SpecDocumentEditorProps {
   shared?: boolean
   /** SGN-2.2: the person is a guest of the organisation (with `shared`; see the header). */
   guest?: boolean
+  /** SGN-7: the person has a role on a part of the project only (`SpecDocumentContext`). */
+  part?: boolean
   /** KB-3: whom comments may mention on a `shared` document that is a knowledge note (`SpecDocumentContext`). */
   mentionPeople?: MentionPeopleFrom
   /** KB-3: the project's event stream answers although `shared` (a knowledge note; `SpecDocumentContext`). */
@@ -138,7 +140,7 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, guest = false, agentLabel, mentionPeople, projectEvents = false, above, instead } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, above, instead } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'
@@ -243,6 +245,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     lastReason.current = shownReason
   }, [announce, shownReason, t])
 
+  // SGN-7: with a role on a part of the project, what the page adds from all of it is left out, as on a shared document
+  const outside = shared || part
   const ctx: SpecDocumentContext = {
     orgId,
     projectId,
@@ -257,6 +261,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     locked: facts.locked,
     ...(shared ? { shared: true } : {}),
     ...(guest ? { guest: true } : {}),
+    ...(part ? { part: true } : {}),
     ...(mentionPeople ? { mentionPeople } : {}),
     ...(projectEvents ? { projectEvents: true } : {}),
   }
@@ -273,20 +278,20 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     if (editor && contentReady) setCheckedEditor(editor)
   }, [editor, contentReady])
   // a shared document is not checked: the checks read its spec and project (EDT-7)
-  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
+  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind, part })
   // TST-1.3: each acceptance criterion's count of Active test cases (the checks place the criteria); not on a shared one
-  useCriterionTests(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId: specId ?? undefined, orgSlug, projectKey, kind: documentInfo.kind })
+  useCriterionTests(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, specId: specId ?? undefined, orgSlug, projectKey, kind: documentInfo.kind })
   // IMP-3: which rules of a feature an open spec changes; not on a shared one (they name the project's specs)
-  useRuleMarks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind })
+  useRuleMarks(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind })
 
   // DSI-4: the project's terms underlined thinly while reading, with their meaning; a person can turn it off
-  const termMeanings = useTermMeanings(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live' })
+  const termMeanings = useTermMeanings(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live' })
 
   // TRC-1.3: a mark after each place that has sources, followed as the text changes
-  useRequirementSources(checkedEditor === editor ? editor : null, { orgId, projectId: eventsProjectOf(ctx), documentId: documentInfo.id, kind: documentInfo.kind, guest })
+  useRequirementSources(checkedEditor === editor ? editor : null, { orgId, projectId: eventsProjectOf(ctx), documentId: documentInfo.id, kind: documentInfo.kind, guest: guest || part })
 
   // SCP-1: a mark after each requirement that answers a demand of a tender or a contract; not on a shared one
-  useDocumentDemands(checkedEditor === editor ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind, shared, guest })
+  useDocumentDemands(checkedEditor === editor ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind, shared: outside, guest })
 
   // SCP-11: a mark with the importance and the effort of each requirement somebody sorted; not on a shared one
   useDocumentScope(checkedEditor === editor ? editor : null, { orgId, orgSlug, projectId, projectKey, specId, documentId: documentInfo.id, kind: documentInfo.kind, shared, guest })
@@ -392,9 +397,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         )}
         <CheckAtCaret editor={editor} />
         {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
-        {!shared && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
-        {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />}
-        {!shared && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} />}
+        {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
+        {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} />}
+        {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
         </div>
       </section>
       <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64" data-editor-sidebar="">

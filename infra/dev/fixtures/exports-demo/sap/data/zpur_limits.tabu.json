@@ -1,0 +1,18 @@
+[
+  {
+    "MANDT": "100",
+    "WERKS": "1000",
+    "LIMIT_EUR": "10000.00",
+    "RELEASE_CODE": "M1",
+    "AENAM": "LINDQVISTM",
+    "AEDAT": "20261102"
+  },
+  {
+    "MANDT": "100",
+    "WERKS": "2000",
+    "LIMIT_EUR": "2500.00",
+    "RELEASE_CODE": "M2",
+    "AENAM": "LINDQVISTM",
+    "AEDAT": "20261102"
+  }
+]

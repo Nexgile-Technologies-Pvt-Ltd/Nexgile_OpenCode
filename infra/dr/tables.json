@@ -396,6 +396,12 @@
   "library_skills": {
     "optional": true
   },
+  "measurement_imports": {
+    "optional": true
+  },
+  "measurement_series": {
+    "optional": true
+  },
   "memberships": {
     "optional": false
   },
@@ -642,6 +648,9 @@
   "requirement_source_frames": {
     "optional": true
   },
+  "requirement_source_measurements": {
+    "optional": true
+  },
   "requirement_sources": {
     "optional": true
   },
@@ -807,6 +816,12 @@
     "optional": true
   },
   "spec_phase_reopens": {
+    "optional": true
+  },
+  "spec_project_area_features": {
+    "optional": true
+  },
+  "spec_project_area_members": {
     "optional": true
   },
   "spec_project_copies": {

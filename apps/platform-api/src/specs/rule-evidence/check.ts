@@ -6,7 +6,9 @@
  *
  * - Which repository: the one named (`owner/name`), else the project's first connected one. One that is not connected,
  *   and one the agent may not read for the person (BRN-4), are both `repository_not_connected`.
- * - Which commit: the one named, else the head of the default branch, asked once per repository.
+ * - Which commit: the one named, else the head of the default branch, asked once per repository. RPO-10: for a document
+ *   about a release (`documentId`) what the release names in the repository; `commit_not_found` when it names nothing there
+ *   or that is gone. While `specs.code_releases` is off such a piece stays `unchecked`.
  * - Each file is read once per repository and commit, whatever number of pieces name it, `READS_AT_ONCE` at a time.
  * - The host has `budgetMs` in all. What it did not answer by then, or cannot answer (rate limit, 5xx, no access, no
  *   token), is no refusal: the piece is kept as `unchecked` with what was copied, and `later` says when it is worth
@@ -15,14 +17,15 @@
  *   long as it comes from the lines named (in-words.ts). The file's own lines are kept.
  * - Lines of a test are marked as such (DBR-7). A test that its file switches off proves nothing: it is refused, with the line
  *   that switches it off.
+ * - The text of a platform's export is its words (DBR-9, file-text.ts), so the lines named and kept are lines of those. The
+ *   object that they belong to stands as their routine, with its id in the platform and the day of the export.
  * - The file's lines are kept with credentials masked (`redactSecretsInText`), as snippets of code are everywhere.
  *
  * Nothing of a file is logged, and no more of it is kept than the lines named.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type CodePage, type RequirementSourceProblem } from '@nexgile/platform-client'
-import { decodeSource } from '@nexgile/shared/codebase-index/charset'
-import { workbookText, type RulesText } from '@nexgile/shared/codebase-index/readers'
+import { exportedObject, exportLanguageOf, type RulesText } from '@nexgile/shared/codebase-index/readers'
 import { switchedOff } from '@nexgile/shared/codebase-index/test-code'
 import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -31,9 +34,11 @@ import { ApiError } from '../../http/errors.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
+import { releaseOfDocument, type ReleaseOfDocument } from '../design-docs/document-release.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
+import { codeFileText } from './file-text.ts'
 import { overlaps, placesInWords, rulesInWords } from './in-words.ts'
 import type { CheckedCode } from './rows.ts'
 
@@ -61,6 +66,8 @@ export interface NamedCode {
 /** Why a piece is refused; `places`: where its words stand in the file (of a test that is off, what switches it off), `lines`: how many the file has. */
 export interface CodeRefusal {
   problem: RequirementSourceProblem
+  /** The file is an export of a platform: only its words have lines. */
+  export?: true
   places?: CodeRange[]
   lines?: number
 }
@@ -76,6 +83,8 @@ export interface CodeCheckEnv {
   host: (orgId: string, repo: ConnectedRepository) => GitHostClient
   /** BRN-4: whether the agent may read a repository for the person; null where nobody is asked for (the job). */
   access: PersonAccessDeps | null
+  /** RPO-10: the kill switch `specs.code_releases` for an organisation. */
+  releasesOn: (orgId: string) => boolean
   now: () => number
   logger: Logger
   budgetMs?: number
@@ -105,14 +114,6 @@ export function hostFailure(err: unknown, now: number): TryLater {
   return f.kind === 'unavailable' && f.retry ? 'backoff' : 'no'
 }
 
-/**
- * A file's text, read as the code index reads it (CIX-9), EBCDIC with the repository's code page; null for one that is
- * not text. A workbook has a line for each row of its first sheet, where Drools keeps its decision tables (CIX-8).
- */
-export function codeFileText(path: string, bytes: Uint8Array, codePage?: CodePage | null): string | null {
-  return /\.xlsx$/i.test(path) ? workbookText(bytes) : (decodeSource(bytes, codePage)?.text ?? null)
-}
-
 export interface CodeRepository extends ConnectedRepository {
   /** Why it has no lines to give, before anything is asked: taken off the host, or a host without an API. */
   silent: boolean
@@ -132,8 +133,8 @@ export async function codeRepositories(tx: OrgTx, projectId: string): Promise<Co
   })
 }
 
-/** `inWords`: its rules in words, worked out when it is first asked. */
-type FileRead = { lines: string[]; sha: string | null; inWords: () => RulesText | null } | { refused: CodeRefusal } | { silent: TryLater }
+/** `inWords`: its rules in words, worked out when it is first asked. `export`: it is one of a platform. */
+type FileRead = { lines: string[]; sha: string | null; export: boolean; inWords: () => RulesText | null } | { refused: CodeRefusal } | { silent: TryLater }
 
 /** Runs `fn` at most `size` at a time. */
 export function atMost(size: number): <T>(fn: () => Promise<T>) => Promise<T> {
@@ -168,6 +169,7 @@ class CodeFiles {
   constructor(
     private readonly env: CodeCheckEnv,
     private readonly orgId: string,
+    private readonly release: ReleaseOfDocument | null,
   ) {
     let ring: (v: { silent: TryLater }) => void = () => {}
     this.late = new Promise((resolve) => (ring = resolve))
@@ -210,12 +212,15 @@ class CodeFiles {
     return value
   }
 
-  /** The commit at the head of the repository's default branch, or that the host is silent; null when it has none. */
+  /** The commit at the head of the repository's default branch, or at what the release names; or that the host is silent; null when it has none. */
   head(repo: CodeRepository): Promise<string | TryLater | null> {
     return Promise.race([
       this.late.then((l) => l.silent),
       this.kept(this.heads, repo.id, async () => {
-        const got = await this.ask(repo, (host, ref) => host.getBranchHead(ref, repo.defaultBranch ?? 'main'))
+        if (this.release && !this.env.releasesOn(this.orgId)) return 'no'
+        const at = this.release?.refs.get(repo.id)
+        if (this.release && !at) return null
+        const got = await this.ask(repo, (host, ref) => (at ? host.getReleaseCommit(ref, at) : host.getBranchHead(ref, repo.defaultBranch ?? 'main')))
         return 'silent' in got ? got.silent : (got.value?.commitSha ?? null)
       }),
     ])
@@ -239,7 +244,7 @@ class CodeFiles {
     const text = codeFileText(path, got.value.bytes, repo.codePage)
     if (text === null) return { refused: { problem: 'no_text' } }
     let words: RulesText | null | undefined
-    return { lines: codeLinesOf(text), sha: got.value.sha, inWords: () => (words ??= rulesInWords(path, text)) }
+    return { lines: codeLinesOf(text), sha: got.value.sha, export: exportLanguageOf(text) !== undefined, inWords: () => (words ??= rulesInWords(path, text)) }
   }
 }
 
@@ -272,12 +277,16 @@ export function checkQuote(file: { lines: readonly string[]; inWords: () => Rule
 
 /**
  * Checks pieces of evidence for documents of a project (see the file comment), an outcome for each in their order.
- * `userId`: the person they are written for. Reads the database in a transaction of its own; nothing is written.
+ * `userId`: the person they are written for; `documentId`: the document, for the release it may be about. Reads the database in a transaction of its own; nothing is written.
  */
-export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string | null }, named: readonly NamedCode[]): Promise<CodeOutcome[]> {
+export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string | null; documentId?: string }, named: readonly NamedCode[]): Promise<CodeOutcome[]> {
   if (named.length === 0) return []
-  const { orgId, projectId, userId } = input
-  const repositories = await env.db.withOrg(orgId, (tx) => codeRepositories(tx, projectId), { name: 'specs.rule_evidence.repositories' })
+  const { orgId, projectId, userId, documentId } = input
+  const { repositories, release } = await env.db.withOrg(
+    orgId,
+    async (tx) => ({ repositories: await codeRepositories(tx, projectId), release: documentId === undefined ? null : await releaseOfDocument(tx, documentId) }),
+    { name: 'specs.rule_evidence.repositories' },
+  )
   const byName = new Map<string, CodeRepository>()
   // the first connected one wins, should two hosts have a repository of the same name
   for (const r of repositories) if (!byName.has(r.fullName.toLowerCase())) byName.set(r.fullName.toLowerCase(), r)
@@ -288,7 +297,7 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     if (!answer) hidden.set(repo.id, (answer = repositoryNotRead(env.access, { orgId, userId, repositoryId: repo.gitRepositoryId }).then((n) => n !== null)))
     return answer
   }
-  const files = new CodeFiles(env, orgId)
+  const files = new CodeFiles(env, orgId, release)
 
   const one = async (n: NamedCode): Promise<CodeOutcome> => {
     const range = { from: Math.min(n.lineFrom, n.lineTo), to: Math.max(n.lineFrom, n.lineTo) }
@@ -303,18 +312,20 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
       later,
     })
     const head = n.commit ? n.commit : await files.head(repo)
-    if (head === null) return { refused: { problem: 'file_not_found' } }
+    if (head === null) return { refused: { problem: release ? 'commit_not_found' : 'file_not_found' } }
     if (!isHead(head)) return unchecked(null, head)
     const file = await files.read(repo, head, n.path)
     if ('silent' in file) return unchecked(head, file.silent)
     if ('refused' in file) return file
     const found = checkQuote(file, range, quote)
     const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
-    if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines } }
+    if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines, ...(file.export ? { export: true } : {}) } }
     const isTest = isTestPath(n.path) && (env.testsOn?.(orgId) ?? true)
     const off = isTest ? switchedOff(n.path, file.lines, range.from, range.to) : null
     if (off && !env.keepsTestsThatAreOff) return { refused: { problem: 'test_off', places: [{ from: off.line, to: off.line }] } }
-    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', ...(isTest ? { test: off ? ('off' as const) : ('on' as const) } : {}), checkedAt: new Date(env.now()), seen: !n.commit } }
+    const words = file.export ? file.inWords() : null
+    const object = words && exportedObject(words, range.from)
+    return { code: { ...code, ...(object ? { routine: object } : {}), commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', ...(isTest ? { test: off ? ('off' as const) : ('on' as const) } : {}), checkedAt: new Date(env.now()), seen: !n.commit && !release } }
   }
 
   try {
@@ -324,6 +335,9 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
   }
 }
 
+/** What an agent is told that names lines of an export's XML. */
+const EXPORT_LINES = 'This file is an export of a platform, and its evidence is a line of what it says in words, not of the file. Read it with read_code_file_as_rules, copy the line from there, and name the lines given beside it.'
+
 /** A refusal in words an agent can act on: where the words stand, or how many lines the file has. */
 export function codeRefusalText(refusal: CodeRefusal): string {
   const span = (r: CodeRange) => (r.from === r.to ? `${r.from}` : `${r.from}-${r.to}`)
@@ -331,8 +345,10 @@ export function codeRefusalText(refusal: CodeRefusal): string {
     case 'lines_wrong':
       return `These lines hold other code: the words are at line ${(refusal.places ?? []).map(span).join(', or ')}.`
     case 'lines_outside':
+      if (refusal.export) return EXPORT_LINES
       return `The file has ${refusal.lines === 1 ? 'only 1 line' : `only ${refusal.lines ?? 0} lines`}.`
     case 'quote_not_found':
+      if (refusal.export) return EXPORT_LINES
       return 'These words are not in the file. Read the file again and copy its lines as they are.'
     case 'quote_too_short':
       return `The quote is too short to prove anything: copy at least ${CODE_EVIDENCE_MIN_SIGNS} signs, better the whole lines.`

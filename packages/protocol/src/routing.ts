@@ -1115,6 +1115,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,
   RPC_CHANNELS.codeReading.SEARCH,
+  // codeRelease — RPO-10: the code of a project's releases, on the cloud runner, for the same service
+  RPC_CHANNELS.codeRelease.OPEN,
+  RPC_CHANNELS.codeRelease.STATUS,
+  RPC_CHANNELS.codeRelease.SEARCH,
+  RPC_CHANNELS.codeRelease.COMPARE,
   // codeHistory — DBR-3.2: which commits changed some lines, on the cloud runner, for the same service
   RPC_CHANNELS.codeHistory.LINES,
 

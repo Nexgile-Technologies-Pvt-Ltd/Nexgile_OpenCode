@@ -18,6 +18,7 @@ import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KIND
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
+import type { PartThing } from '../specs/areas/reach.ts'
 
 export type NotificationCategory = 'organization' | 'agents' | 'specs' | 'account' | 'billing' | 'security'
 
@@ -44,6 +45,8 @@ export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
   resource?: { action: Action; of(payload: z.infer<P>, orgId: string): ResourceRef }
   /** SGN-2: also sent to a guest of the organisation, while this document is given to them (guests.ts). */
   guests?(payload: z.infer<P>): string
+  /** SGN-7: also sent to somebody who has a role on a part of the project only, while this is in it (parts.ts). */
+  part?(payload: z.infer<P>): PartThing
 }
 
 const Id = z.uuid()
@@ -492,6 +495,7 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     batch: true,
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    part: (p: { documentId: string }) => ({ documentId: p.documentId }),
   },
   // SPC-04: an agent or an automation suggested changes in a document (at most once per document in 10 minutes), or a
   // program source was paused there for making too many (`reason: 'paused'`). To everyone who may decide them.
@@ -506,6 +510,7 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     batch: true,
     resource: { action: 'specs.suggestion.decide', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
+    part: (p: { documentId: string }) => ({ documentId: p.documentId }),
   },
   // SPC-05: comments. Ids and the actor's name only, never the comment's text: the link opens the document with the
   // thread (`?thread=`). One per person per thread per 5 minutes (the producer's dedupe key), to people who may still
@@ -518,6 +523,7 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
     guests: (p: { documentId: string }) => p.documentId,
+    part: (p: { documentId: string }) => ({ documentId: p.documentId }),
   },
   'specs.comment.replied': {
     category: 'specs',
@@ -528,6 +534,7 @@ export const NOTIFICATION_TYPES = {
     batch: true,
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
     guests: (p: { documentId: string }) => p.documentId,
+    part: (p: { documentId: string }) => ({ documentId: p.documentId }),
   },
   'specs.comment.resolved': {
     category: 'specs',
@@ -536,6 +543,7 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.document.read', of: (p: { documentId: string }, orgId: string) => ({ type: 'spec_document', id: p.documentId, orgId }) },
     guests: (p: { documentId: string }) => p.documentId,
+    part: (p: { documentId: string }) => ({ documentId: p.documentId }),
   },
   // SPC-07: approvals of a spec's phases. The payload names the phase's document (`documentKind` is the phase) and the
   // person who acted, never a note or a reason. `review.requested`: someone asked the recipient to review a phase (one
@@ -788,6 +796,7 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsWorkItemPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
   'specs.work_item.unassigned': {
     category: 'specs',
@@ -795,6 +804,7 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsWorkItemPayload,
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
   'specs.work_item.blocked': {
     category: 'specs',
@@ -802,6 +812,7 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsWorkItemPayload.extend({ reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
   // TST-1: test cases. `assigned`: someone else made the recipient a case's default assignee; `mentioned`: someone
   // mentioned the recipient in a case's discussion (never the comment's text). To people who may still read the
@@ -819,6 +830,7 @@ export const NOTIFICATION_TYPES = {
     payload: SpecsTestCasePayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
+    part: (p: { caseId: string }) => ({ caseId: p.caseId }),
   },
   // TST-3: someone else gave the recipient executions of a test run (once per batch and tester; never the run's name).
   // To people who may still read the project's tests.

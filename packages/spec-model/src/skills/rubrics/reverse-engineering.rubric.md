@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 22
+version: 23
 points: 28
 pass: 23
 ---
@@ -99,6 +99,13 @@ imported, a rule says its limit with the table, the row and the day of the expor
 `db/order_check.pkb` that read it, and the value in the table. The rule about `T_SHIPPING_RATES`, which nobody imported,
 says where its value stands and gives none, though a script of the repository has one
 (`reverseEngineeringTableValuesProblem`).
+
+On the fixture `brownfield-exports` (DBR-9; the project `EXP` with the `exports-demo` repository, a company whose purchasing
+was set up on the screens of ServiceNow, Power Platform and SAP), not scored in points: the update set holds a workflow, a
+condition and a field that must be filled in, beside layout and translations. A run on it reads the file in words before it
+writes its feature, writes these three rules of it and no other, each with the lines of its own object as evidence, names each
+object's id and the day of the export in a design document that links the file, and says nobody's name
+(`reverseEngineeringExportProblem`).
 
 On a made-up shop whose tests say more than its code (DBR-7; the project `RUL` with the repository of
 `apps/platform-api/test/skill-harness/tests-as-evidence.ts`), not scored in points: at most three coupons are taken for an

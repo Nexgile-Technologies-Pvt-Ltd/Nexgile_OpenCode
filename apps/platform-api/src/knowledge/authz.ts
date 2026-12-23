@@ -36,7 +36,7 @@ import type { Action } from '../authz/actions.ts'
 import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
-import { combineRoles, effectiveRole, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
+import { combineRoles, effectiveAccess, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
 import { isFolderShown } from './readers/folders.ts'
 
 export const KNOWLEDGE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage', 'knowledge.decide'] as const
@@ -81,12 +81,14 @@ export function knowledgeCallerOf(principal: Principal): KnowledgeCaller | null 
 }
 
 /** Where a file lives, as far as permissions go. */
-export type KnowledgeScope = { kind: 'project'; role: SpecsRole | null } | { kind: 'org'; orgRole: OrgRole | null }
+export type KnowledgeScope = { kind: 'project'; role: SpecsRole | null; areas?: true } | { kind: 'org'; orgRole: OrgRole | null }
 
 /** The knowledge actions of a caller in `scope`; null when they have no access there (404). Pure: the reads are in the resolvers. */
 export function knowledgeActionsIn(scope: KnowledgeScope): Set<KnowledgeAction> | null {
   if (scope.kind === 'project') {
     if (!scope.role) return null
+    // SGN-7: a role for a part of the project reads the files its documents and work items use
+    if (scope.areas) return new Set<KnowledgeAction>(['knowledge.read'])
     if (PROJECT_DECIDERS.includes(scope.role)) return new Set<KnowledgeAction>(KNOWLEDGE_ACTION_NAMES)
     return new Set<KnowledgeAction>(PROJECT_MANAGERS.includes(scope.role) ? ['knowledge.read', 'knowledge.manage'] : ['knowledge.read'])
   }
@@ -108,7 +110,10 @@ async function projectScope(tx: OrgTx, caller: Caller, projectId: string): Promi
   const project = await findLiveProject(tx, projectId)
   if (!project) return null
   const { userId, serviceRole } = callerOf(caller)
-  if (!serviceRole) return { kind: 'project', role: await effectiveRole(tx, { userId }, project) }
+  if (!serviceRole) {
+    const { role, areas } = await effectiveAccess(tx, { userId }, project)
+    return areas ? { kind: 'project', role, areas } : { kind: 'project', role }
+  }
   const role = combineRoles(serviceRole, null, project.visibility)
   // RPL-9: a service token reads the project of a system that was switched off, as everybody does
   return { kind: 'project', role: role && (await isReadOnly(tx, project.id)) ? lowerRole(role, 'viewer') : role }

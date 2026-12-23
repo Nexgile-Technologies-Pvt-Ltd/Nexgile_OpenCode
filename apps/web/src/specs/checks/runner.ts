@@ -71,6 +71,8 @@ export interface ChecksTarget {
   specId: string | null
   documentId: string
   kind: SpecCheckDocumentKind
+  /** SGN-7: a person with a role on a part of the project: its terms, sources and tests, and the server's checks, are not theirs. */
+  part?: boolean
 }
 
 export interface SpecChecksDeps {
@@ -176,7 +178,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
 
   // the run goes on with the list it has; another list starts another run
   const loadTerms = () => {
-    if (!api || !target.projectId || target.kind === 'skill') return
+    if (!api || !target.projectId || target.part || target.kind === 'skill') return
     void projectTerms(api, target.orgId, target.projectId, { now, refreshMs }).then((list) => {
       if (stopped || list === terms.list) return
       const key = JSON.stringify(list)
@@ -204,7 +206,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
 
   // the run goes on with what is known; another answer starts another run
   const loadTested = () => {
-    if (!api || !target.projectId || !target.specId || testedLoading || now() - testedAt < refreshMs) return
+    if (!api || !target.projectId || target.part || !target.specId || testedLoading || now() - testedAt < refreshMs) return
     testedAt = now()
     testedLoading = true
     const asked = testedAt
@@ -228,7 +230,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   }
 
   const loadServer = () => {
-    if (!api || serverLoading || now() - serverAt < refreshMs) return
+    if (!api || target.part || serverLoading || now() - serverAt < refreshMs) return
     serverAt = now()
     serverLoading = true
     checksStore.update(target.documentId, { server: { ...checksStore.get(target.documentId).server, status: checksStore.get(target.documentId).server.status === 'ready' ? 'ready' : 'loading' } })

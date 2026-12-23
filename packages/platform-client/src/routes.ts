@@ -50,6 +50,7 @@ import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
+import { SPECS_MEASUREMENT_ROUTES } from './schemas/specs-measurements.ts'
 import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
@@ -105,6 +106,7 @@ import { SKILLS_LIBRARY_ROUTES } from './skills-library.ts'
 import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
+import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_RULE_ID_ROUTES } from './schemas/specs-rule-ids.ts'
 import { SPECS_RULE_CHECK_ROUTES } from './schemas/specs-rule-checks.ts'
@@ -179,6 +181,7 @@ export const ROUTES = {
   ...SPECS_COMPARISON_ROUTES,
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,
+  ...SPECS_MEASUREMENT_ROUTES,
   ...SPECS_CLOSING_ROUTES,
   ...SPECS_PRODUCT_MERGE_ROUTES,
   ...SPECS_TERM_ROUTES,
@@ -238,6 +241,7 @@ export const ROUTES = {
   ...SKILLS_LIBRARY_ROUTES,
   ...SPECS_SEARCH_ROUTES,
   ...SPECS_SHARE_ROUTES,
+  ...SPECS_AREA_ROUTES,
   ...SPECS_MIGRATION_ROUTES,
   ...SPECS_THEME_CASES_ROUTES,
   ...SPECS_FINDING_ROUTES,

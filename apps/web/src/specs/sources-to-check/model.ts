@@ -23,12 +23,12 @@ export function countWords(counts: SourcesToCheck['counts']): Words[] {
 }
 
 /** Whether the words are the same, and what is asked is about their file (TRC-3) or their last day (TRC-4). */
-const isUnchanged = ({ source }: Pick<SourceToCheck, 'source'>): boolean => askedOf(source) !== 'change'
+const isUnchanged = ({ source }: Pick<SourceToCheck, 'source'>): boolean => ['withdrawn', 'validity'].includes(askedOf(source))
 
 /** What the agent is asked for. */
-export const REQUEST_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.request', withdrawn: 'specs.sourcesToCheck.requestWithdrawn', validity: 'specs.sourcesToCheck.requestEnds' }
+export const REQUEST_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.request', withdrawn: 'specs.sourcesToCheck.requestWithdrawn', validity: 'specs.sourcesToCheck.requestEnds', measured: 'specs.sourcesToCheck.requestMeasured' }
 /** What "Still right" says before it is said. */
-export const CONFIRM_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.confirm.text', withdrawn: 'specs.sourcesToCheck.confirm.textWithdrawn', validity: 'specs.sourcesToCheck.confirm.textEnds' }
+export const CONFIRM_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.confirm.text', withdrawn: 'specs.sourcesToCheck.confirm.textWithdrawn', validity: 'specs.sourcesToCheck.confirm.textEnds', measured: 'specs.sourcesToCheck.confirm.textMeasured' }
 
 /** The page's actions, in the order of its buttons. Taking a source away is offered where nothing stands in its place. */
 export function actionsOf(item: SourceToCheck, agent: boolean): SourceCheckAction[] {
@@ -62,11 +62,13 @@ export function placeOfItem({ source, document }: SourceToCheck, at: ChatPlace, 
   }
 }
 
+const DONE_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.done.confirmed', withdrawn: 'specs.sourcesToCheck.done.stillHolds', validity: 'specs.sourcesToCheck.done.stillHolds', measured: 'specs.sourcesToCheck.done.confirmedMeasured' }
+
 /** What "Still right" came to: said by this person, or by somebody who was first (the answer has who). */
 export function confirmedWords(answer: Pick<RequirementSource, 'confirmed'>, me: string, place: string, asked: Asked = 'change'): Words {
   const first = answer.confirmed
   if (first && first.by !== me) return { key: first.byName ? 'specs.sourcesToCheck.done.confirmedBy' : 'specs.sourcesToCheck.done.confirmedMeanwhile', values: { place, name: first.byName ?? '' } }
-  return { key: asked === 'change' ? 'specs.sourcesToCheck.done.confirmed' : 'specs.sourcesToCheck.done.stillHolds', values: { place } }
+  return { key: DONE_KEYS[asked], values: { place } }
 }
 
 /** An entry left the list: the counts of the whole list without it. */

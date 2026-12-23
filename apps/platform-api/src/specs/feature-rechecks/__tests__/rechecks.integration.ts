@@ -52,6 +52,7 @@ import { registerTreeReadJobs, TREE_READ_JOB } from '../../design-docs/tree-stor
 import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
 import { codeCheckEnv } from '../../rule-evidence/env.ts'
 import { EVIDENCE_PUSH_JOB, registerEvidencePushes, registerEvidencePushJobs } from '../../rule-evidence/pushes.ts'
+import { evidenceTouching } from '../../rule-evidence/touched.ts'
 import { GitLabHostRequestError } from '../../repo-sync/gitlab-host-client.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
@@ -469,6 +470,42 @@ describe.each([...HOSTS])('what changed on %s', (host) => {
     expect(verdicts(await look(s))[4]).toBe('unknown no_code')
     // only the newest look is kept
     expect(((await w.t.admin`select count(*)::int as n from feature_rechecks where project_id = ${s.projectId}`) as Array<{ n: number }>)[0]!.n).toBe(1)
+  })
+
+  test('RPO-10: a feature about a release is not compared with the code of today, and a push leaves its evidence where it is', async () => {
+    const s = await scene(host)
+    const path = `${s.dir}/limits.ts`
+    const five = await commit(host, { [path]: code('limits') })
+    const today = await aFeature(s)
+    const ofFive = await aFeature(s)
+    for (const f of [today, ofFive]) await evidence(f.id, f.ref(1), path, 3)
+    const release = await app.call(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/releases`, { name: 'Release 5', kind: 'release', repositories: [{ repositoryId: s.at[0]!, refType: 'commit', ref: five }] })
+    expect([release.status, release.body?.error ?? null]).toEqual([201, null])
+    const about = (releaseId: string | null) => app.call(P.editor, 'PUT', `${org()}/documents/${ofFive.id}/release`, { releaseId })
+    expect((await about(release.body.release.id)).status).toBe(200)
+
+    const head = await push(host, { [path]: code('limits', 700) })
+    expect([...(await states(today.id)).values(), ...(await states(ofFive.id)).values()]).toEqual(['changed limits.ts:3', 'checked limits.ts:3'])
+    const r = await look(s)
+    expect(r.items.map((i) => [i.feature.id, i.verdict])).toEqual([[today.id, 'changed']])
+    // a change of this file is told to nobody as one of release 5
+    const touched = await w.t.db.withOrg(A, (tx) => evidenceTouching(tx, { projectId: s.projectId, repositoryId: null, paths: [path] }), { userId: P.owner.userId })
+    expect(touched.map((t) => t.documentId)).toEqual([today.id])
+    // evidence that names no commit is looked for in the code of the release; of the other feature in that of today
+    const named = async (f: typeof today) => {
+      w.clock.now += 2_000
+      return app.call(P.editor, 'POST', `${org()}/documents/${f.id}/sources`, { anchor: f.ref(2), target: { kind: 'code', path, lineFrom: 3, lineTo: 3, quote: '  const limit = 500' } })
+    }
+    const [there, here] = [await named(ofFive), await named(today)]
+    expect([there.status, there.body.code?.commit, there.body.code?.state]).toEqual([201, five, 'checked'])
+    expect([here.status, here.body.error?.code]).toEqual([422, 'source_refused'])
+
+    // of today again: it is followed from where it stood
+    expect((await about(null)).status).toBe(200)
+    const last = await push(host, { [`${s.dir}/more.ts`]: code('more') })
+    expect(last).not.toBe(head)
+    expect([...(await states(ofFive.id)).values()]).toEqual(['changed limits.ts:3', 'changed limits.ts:3'])
+    expect((await look(s)).items.map((i) => [i.feature.id, i.verdict])).toEqual([[today.id, 'changed'], [ofFive.id, 'changed']])
   })
 
   test('a feature that only links code is compared from its first look on; a comment that was the evidence is looked at', async () => {

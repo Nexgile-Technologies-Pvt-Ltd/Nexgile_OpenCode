@@ -41,7 +41,7 @@ Evidence is a [source](sources.md) of the kind `code`. It names:
 
 - the **repository** (`owner/name`, connected to the project; the project's first one when none is named), the **path**,
   the **first and last line** (at most 20 lines and 4,000 characters) and the **commit** (the newest of the default
-  branch when none is named);
+  branch when none is named, or of the [release](design-documents.md#a-document-about-a-release) the document is about);
 - the lines, copied from the file;
 - optionally the **routine** they are in, and a **part**: a word for what they show, when a rule rests on several places
   ("the limit", "the exception").
@@ -82,6 +82,22 @@ a decision table in Excel these are the rows of its first sheet, with a tab betw
 load, a report, a program of SAS or a notebook can be quoted in the same way (CIX-10).
 
 A file whose XML stands in one line has no evidence: that line is longer than 4,000 characters (`lines_too_long`).
+
+### An export of a platform
+
+What was set up on the screens of ServiceNow, Power Platform or SAP, and exported to a file of the repository
+([platform-exports.md](../cloud/platform-exports.md), DBR-9), is evidence too. Its file is XML inside XML or an archive, so here the
+lines are those of [its words](../cloud/code-index.md#exports-of-platforms-in-words): they are compared, kept and shown.
+
+- **The object stands beside the lines** where a routine stands otherwise: `Mandatory field "Cost center" (sys_dictionary 8ed0db71…,
+  export of 2026-11-03)`. It has the id under which the platform finds the object, and the day of the export.
+- **No line numbers are shown**, neither beside the object nor in the list of sources, and the link opens the file without one: the host
+  shows the file and not its words.
+- **After a push** the object is looked for under its id. A new export often has a new name (`Purchasing_1_2_0_6.zip`): then the evidence
+  goes to the new file, gets its day and nobody is told, as long as the rule says the same. When the object says something else, the evidence is
+  *changed*; when no export has it any more, it is *gone*. **Still right** takes the new words, but not the day.
+- **Why does this rule exist** does not ask who changed the lines of an export: Git knows who committed the file, and not who
+  set the rule up.
 
 ### A test as evidence
 

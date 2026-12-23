@@ -12,12 +12,16 @@
  *   each other with both links and lists only those on a press; an Editor says **Still right** by keyboard and the mark is
  *   as before, on a Viewer's page too, who has no such button. Lines that a push took away. How many of the feature's files
  *   hold evidence. The tab opens within a second.
+ * - Exports of ServiceNow, Power Platform and SAP (DBR-9): a rule rests on an object with its id and the day of the export; the
+ *   link opens the file without a line, nobody who set it up is named, and the next export takes the evidence along.
  * - axe, and 320 px.
  */
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import { textOfFile } from '@nexgile/shared/codebase-index/readers'
+import { CONDITION, LABELS, MANDATORY, PEOPLE, PURCHASING_SOLUTION, THREE_RULES, TOLERANCES_JSON, updateSet } from '../../../../packages/shared/src/codebase-index/__tests__/made-up-exports.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -290,4 +294,94 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   } finally {
     await setFlag('specs.rule_evidence', '--remove-deny-org', team.orgSlug)
   }
+})
+
+const BUYING = ['# Buying', '', '## Requirements', '', '- REQ-BUY-001: A request above 10,000 needs a cost center.', '- REQ-BUY-002: A large request in the app needs a supplier.', '- REQ-BUY-003: An invoice may be 50 euros or 5 percent above its order.', ''].join('\n')
+
+test('DBR-9: rules that rest on exports of ServiceNow, Power Platform and SAP: the object, its id and the day instead of lines, a link to the file alone, nobody named; the next export under another name takes them along, 320 px', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const { orgId } = team
+  const repo = (await fakeGithub.installApp(team.org, { repositories: ['billing-demo'] })).repositories[0]!
+  const project = await createProject(team, { name: 'Buying', key: 'BUY', visibility: 'private' })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const owner = clientOf(team)
+  await owner.call('specs.repositories.connect', { params: { orgId, projectId: project.id }, body: { gitRepositoryId: repo.id } })
+  const feature = await owner.call('specs.projectDocs.create', { params: { orgId, projectId: project.id }, body: { kind: 'feature', name: 'buying', title: 'Buying' } })
+  await seedDocument(team, feature.id, BUYING)
+  const [set, zip, sap] = ['now/sys_remote_update_set_4_2.xml', 'crm/Purchasing_1_2_0_5.zip', 'sap/data/t169g.tabu.json'] as const
+  const files = { [set]: THREE_RULES, [zip]: PURCHASING_SOLUTION(), [sap]: TOLERANCES_JSON }
+  const push = async (changed: Record<string, string | Uint8Array | null>, message: string) => {
+    const commit = await fakeGithub.pushCommit(repo.fullName, changed, message)
+    expect((await fakeGithub.sendWebhook('push', undefined, { repo: repo.fullName })).status).toBeLessThan(300)
+    return commit
+  }
+  const first = await push(files, 'Exports of November')
+  const editor = team.people[EDITOR]!.page
+  const viewer = team.people[VIEWER]!.page
+
+  /** Names the object that `said` is of, from its head to `said`, as an agent that read the export in words does. */
+  const add = async (anchor: string, path: keyof typeof files, head: string, said: string) => {
+    const file = files[path]!
+    const words = textOfFile(path, typeof file === 'string' ? new TextEncoder().encode(file) : file, (bytes) => new TextDecoder().decode(bytes))!.split('\n')
+    const from = words.findIndex((line) => line.startsWith(head)) + 1
+    const to = words.findIndex((line, i) => i >= from && line.startsWith(said)) + 1
+    expect([from, to].every((n) => n > 0)).toBe(true)
+    return clientOf(team, editor).call('specs.sources.create', { params: { orgId, documentId: feature.id }, body: { anchor, target: { kind: 'code', path, lineFrom: from, lineTo: to, quote: words.slice(from - 1, to).join('\n') } } }, { idempotencyKey: randomUUID() })
+  }
+  const condition = await add('REQ-BUY-001', set, '## Business rule', 'Then: the change is not saved')
+  await add('REQ-BUY-002', zip, '## Business rule', 'Then: Supplier')
+  await add('REQ-BUY-003', sap, '## Tolerance "PP', 'Then: ')
+  // a line of the file itself, as whoever opens the XML would name it
+  await expect(clientOf(team, editor).call('specs.sources.create', { params: { orgId, documentId: feature.id }, body: { anchor: 'REQ-BUY-001', target: { kind: 'code', path: set, lineFrom: 5, lineTo: 5, quote: '<abort_action>true</abort_action>' } } }, { idempotencyKey: randomUUID() })).rejects.toMatchObject({ code: 'source_refused' })
+
+  const url = `${specsPaths.project(team.orgSlug, 'BUY')}/features/buying`
+  await openShown(viewer, team, url, ready(viewer))
+  await sideTab(viewer, 'sources').click()
+  const cards = viewer.locator('[data-source-kind="code"]')
+  await expect(cards).toHaveCount(3, { timeout: 15_000 })
+  const places = cards.locator('[data-source-code-place]')
+  await expect(places).toHaveText([
+    new RegExp(`^${repo.fullName} · Business rule "Stop large requests without a cost center" \\(sys_script [0-9a-f]{32}, export of 2026-11-03\\) · commit ${first.slice(0, 7)}$`),
+    new RegExp(`^${repo.fullName} · Business rule "Ask for a reason" \\(workflow [0-9a-f-]{36}, export of 2026-11-03\\) · commit ${first.slice(0, 7)}$`),
+    `${repo.fullName} · Tolerance "PP: price" (T169G 1000/PP) · commit ${first.slice(0, 7)}`,
+  ])
+  await expect(cards.nth(0).locator('[data-source-code-text]')).toContainText('Amount (u_amount) > 10000 and Cost center (u_cost_center) is empty')
+  for (const [i, path] of [set, zip, sap].entries()) await expect(cards.nth(i).locator('[data-source-open]')).toHaveAttribute('href', new RegExp(`/${repo.fullName}/blob/${first}/${path}$`))
+  // no code uses an object of a platform, and nobody who set it up is named
+  await expect(viewer.locator('[data-code-uses]')).toHaveCount(0)
+  const page = await viewer.locator('[data-sources-panel]').innerHTML()
+  for (const person of PEOPLE) expect(page.toLowerCase()).not.toContain(person.toLowerCase())
+  await expectNoSeriousViolations(viewer, { include: '[data-sources-panel]' })
+  await viewer.setViewportSize({ width: 320, height: 700 })
+  await expect.poll(() => sideways(viewer)).toBeLessThanOrEqual(0)
+  await test.info().attach('evidence-exports-320.png', { body: await cards.nth(0).screenshot(), contentType: 'image/png' })
+  await viewer.setViewportSize({ width: 1280, height: 800 })
+
+  // exported again: a new file name, a day later, and nothing else about these rules
+  const state = async () => {
+    const source = (await owner.call('specs.sources.list', { params: { orgId, documentId: feature.id }, query: {} })).items.find((s) => s.id === condition.id)!
+    return [source.code!.state, source.code!.path, source.code!.routine?.slice(-11)]
+  }
+  const next = 'now/sys_remote_update_set_4_3.xml'
+  await push({ [set]: null, [next]: updateSet('Purchasing 4.3', [MANDATORY, CONDITION, ...LABELS], '2026-12-01 08:00:00') }, 'Export of December')
+  await expect.poll(state, { timeout: 60_000 }).toEqual(['checked', next, '2026-12-01)'])
+  // the limit was raised on the platform: the rule is marked, with what it says now beside it
+  await push({ [next]: updateSet('Purchasing 4.3', [MANDATORY, CONDITION.replace('u_amount&gt;10000', 'u_amount&gt;25000'), ...LABELS], '2027-01-15 08:00:00') }, 'Export of January')
+  await expect.poll(async () => (await state())[0], { timeout: 60_000 }).toBe('changed')
+  await openShown(editor, team, url, ready(editor))
+  await sideTab(editor, 'sources').click()
+  const changed = editor.locator(`[data-source="${condition.id}"]`)
+  await expect(changed.locator('[data-source-code="now"] [data-source-code-place]')).toHaveText(/^As it is now · commit [0-9a-f]{7}$/)
+  await expect(changed.locator('[data-source-code="now"] [data-source-code-differs]')).toContainText(['Amount (u_amount) > 25000'])
+  await editor.setViewportSize({ width: 320, height: 700 })
+  await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
+  await editor.setViewportSize({ width: 1280, height: 800 })
+  await changed.locator('[data-source-still-right]').focus()
+  await editor.keyboard.press('Enter')
+  await expect(changed.locator('[data-source-code="now"]')).toHaveCount(0)
+  await expect(changed.locator('[data-source-code-text]')).toContainText('Amount (u_amount) > 25000')
+  // the day of the old export is not said of the new words
+  await expect(changed.locator('[data-source-code-place]')).toHaveText(/\(sys_script [0-9a-f]{32}\) · commit /)
 })

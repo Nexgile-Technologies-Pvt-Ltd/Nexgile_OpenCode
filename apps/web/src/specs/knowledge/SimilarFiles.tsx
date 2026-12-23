@@ -38,12 +38,13 @@ export interface Copies {
   decide: Decide
 }
 
-export function useCopies(client: Client, orgId: string, projectId: string | null): Copies {
+export function useCopies(client: Client, orgId: string, projectId: string | null, on = true): Copies {
   const [data, setData] = useState<KnowledgeCopies | null>(null)
   /** A read that began before a change must not bring back what was there before it. */
   const reads = useRef(0)
 
   const reload = useCallback(async () => {
+    if (!on) return
     const read = ++reads.current
     // the page works without the groups: a read that fails is made again by the next change
     const answer = await (projectId === null
@@ -51,7 +52,7 @@ export function useCopies(client: Client, orgId: string, projectId: string | nul
       : client.call('specs.knowledge.project.copies.list', { params: { orgId, projectId } })
     ).catch(() => null)
     if (read === reads.current) setData(answer)
-  }, [client, orgId, projectId])
+  }, [client, on, orgId, projectId])
 
   useEffect(() => {
     const counter = reads

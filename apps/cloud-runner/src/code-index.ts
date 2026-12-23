@@ -23,6 +23,8 @@
  *   it is off, the first 20,000 files are indexed, the ones nearest the root. `#codebase` in a session has an index of the
  *   session's own folder beside it: the same folders come first there, and what it has no room for is found in this one
  *   (`serveSessions`).
+ * - **Releases** (RPO-10, github/releases.ts) have indexes of their own beside these, in the same folder
+ *   (`releaseIndexes`): one is made when a chat opens a release, and then searched on the disk.
  * - **How hard.** One repository's job at a time, `git` under `nice`, and a job waits while the runner's cgroup is at
  *   90% of its memory limit (RUN-09), at most 10 minutes.
  * - **Logs and metrics.** `code_index.refresh` (repository, short commit, mode, result, code, files, seconds; never a
@@ -40,6 +42,7 @@ import {
   type CodeIndexGit,
   type CodeIndexRoom,
   type CodeIndexRoot,
+  type RepoCodeIndexesOptions,
 } from '@nexgile/server-core/services/code-index'
 import { provideHostedCode } from '@nexgile/server-core/services/chat-context'
 import { configureCodebaseIndexes, indexCacheFileName, type FolderChoice, type WalkLimits } from '@nexgile/shared/codebase-index'
@@ -141,6 +144,8 @@ export interface RunnerCodeIndexOptions {
 
 export interface RunnerCodeIndex {
   indexes: RepoCodeIndexes
+  /** RPO-10: indexes over the releases that `roots` lists, beside `indexes`. */
+  releaseIndexes(roots: () => CodeIndexRoot[]): RepoCodeIndexes
   roots(): CodeIndexRoot[]
   /** Moves every repository's index to its default branch's head (after each sync). */
   catchUp(): Promise<void>
@@ -155,25 +160,28 @@ export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeI
     return codeIndexRootsOf(opts.workspaceRoot, opts.checkouts(), rulesOff, areasOff, filesOff)
   }
   const room = opts.room ?? (() => runnerIndexRoom(opts.cacheDir))
-  const indexes = new RepoCodeIndexes({
-    roots,
+  const shared: Omit<RepoCodeIndexesOptions, 'roots'> = {
     cacheDir: opts.cacheDir,
     ...(opts.git ? { git: opts.git } : {}),
     ...(opts.gitTransportArgs ? { gitConfigArgs: opts.gitTransportArgs } : {}),
     ...(opts.env ? { env: opts.env } : {}),
-    ...(opts.onIndexed ? { onIndexed: opts.onIndexed } : {}),
-    ...(opts.onContentRead ? { onContentRead: opts.onContentRead } : {}),
     lowPriority: opts.lowPriority ?? true,
-    watch: opts.watch ?? true,
     shouldPause: opts.shouldPause ?? (() => memoryNearLimit()),
     ...(opts.searchWaitMs !== undefined ? { searchWaitMs: opts.searchWaitMs } : {}),
     ...(opts.limits ? { limits: opts.limits } : {}),
     room: () => (isFeatureDisabled(CODE_AREAS_FEATURE) ? null : room()),
     mustStop: opts.mustStop ?? (() => indexMustStop()),
     concurrency: 1,
+    log: (event, fields, level) => logEvent(event as 'code_index.refresh', fields, level ?? 'info'),
+  }
+  const indexes = new RepoCodeIndexes({
+    ...shared,
+    roots,
+    ...(opts.onIndexed ? { onIndexed: opts.onIndexed } : {}),
+    ...(opts.onContentRead ? { onContentRead: opts.onContentRead } : {}),
+    watch: opts.watch ?? true,
     // The status names the worktree by its place in the workspace, never the runner's own folders
     displayRoot: root => `${CODE_INDEX_FOLDER}/${root.repository.replace('/', '__')}`,
-    log: (event, fields, level) => logEvent(event as 'code_index.refresh', fields, level ?? 'info'),
   })
   let known = String(switches())
   onDisabledFeaturesChanged(() => {
@@ -183,6 +191,8 @@ export function createRunnerCodeIndex(opts: RunnerCodeIndexOptions): RunnerCodeI
   })
   return {
     indexes,
+    // Nobody changes the files of a release, so nothing watches them
+    releaseIndexes: releases => new RepoCodeIndexes({ ...shared, roots: releases, watch: false }),
     roots,
     catchUp: () => indexes.catchUp(),
     async removeFiles(repository) {

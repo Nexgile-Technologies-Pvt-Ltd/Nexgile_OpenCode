@@ -6,6 +6,7 @@
 
 import { execFile } from 'node:child_process'
 import type { GitHubRepo, RepoListing } from '@nexgile/shared/protocol'
+import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 
 const LIST_LIMIT = 100
 const CACHE_MS = 60_000
@@ -33,7 +34,7 @@ export function parseGhRepoList(stdout: string): GitHubRepo[] {
 /**
  * `checkoutPaths`: the host's own checkout of a listed repository, keyed by `listedRepoKey`;
  * `createWorktree` adds the worktree to that checkout instead of cloning the repository again.
- * `cloneUrls` (RUN-19): a listed GitLab project's clone address, by the same key, for `git clone` when the host has
+ * `cloneUrls` (RUN-19): the clone address of a listed repository of another host, by the same key, for `git clone` when the host has
  * no checkout of it yet (the host's credential helper answers; never `gh`).
  */
 export type GitHubRepoLister = () => Promise<{
@@ -42,8 +43,8 @@ export type GitHubRepoLister = () => Promise<{
   cloneUrls?: Readonly<Record<string, string>>
 }>
 
-/** How a lister keys a listed repository: GitHub's by its lower-case `owner/name`, a GitLab project by `<host>/<path>`. */
-export function listedRepoKey(repo: { nameWithOwner: string; provider?: 'gitlab'; host?: string }): string {
+/** How a lister keys a listed repository: GitHub's by its lower-case `owner/name`, one of another host by `<host>/<path>`. */
+export function listedRepoKey(repo: { nameWithOwner: string; provider?: GitHubRepo['provider']; host?: string }): string {
   return (repo.provider ? `${repo.host ?? ''}/${repo.nameWithOwner}` : repo.nameWithOwner).toLowerCase()
 }
 
@@ -99,6 +100,11 @@ export function isValidNameWithOwner(value: string): boolean {
 /** RUN-19: a GitLab project's path (`group/sub/project`, two or more plain segments; it ends up in a path). */
 export function isValidProjectPath(value: string): boolean {
   return /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/.test(value) && !value.split('/').some(part => part === '.' || part === '..')
+}
+
+/** RUN-19, RPO-3.3: the path of a repository on another host: GitLab's, or Azure DevOps' three names (with spaces and umlauts). */
+export function isValidListedPath(value: string): boolean {
+  return isValidProjectPath(value) || isAzureFullName(value)
 }
 
 /** RUN-19: a Git host as a lister names it (`gitlab.com`, `git.example.com:8443`, `127.0.0.1:9000`). */

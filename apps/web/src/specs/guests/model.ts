@@ -10,8 +10,8 @@ export const GUESTS_FLAG = 'specs.guests'
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
 
-/** What an invitation gives: one document, chosen ones of a spec, or a spec with every document it has and gets. */
-export type InviteWhat = { kind: 'document'; title: string } | { kind: 'documents'; count: number; specTitle: string } | { kind: 'spec'; title: string }
+/** What an invitation gives: one document, chosen ones of a spec, a spec with every document it has and gets, or a feature with everything under it (SGN-7). */
+export type InviteWhat = { kind: 'document'; title: string } | { kind: 'documents'; count: number; specTitle: string } | { kind: 'spec'; title: string } | { kind: 'feature'; title: string }
 
 export const WILL_SEE_KEYS: Readonly<Record<GuestRole, string>> = {
   approver: 'specs.guests.invite.will.approver',
@@ -24,9 +24,11 @@ export function willSee(t: Translate, role: GuestRole, what: InviteWhat, date: s
   const seen =
     what.kind === 'spec'
       ? t('specs.guests.invite.what.spec', { title: what.title })
-      : what.kind === 'document'
-        ? t('specs.guests.invite.what.document', { title: what.title })
-        : t('specs.guests.invite.what.documents', { count: what.count, title: what.specTitle })
+      : what.kind === 'feature'
+        ? t('specs.guests.invite.what.feature', { title: what.title })
+        : what.kind === 'document'
+          ? t('specs.guests.invite.what.document', { title: what.title })
+          : t('specs.guests.invite.what.documents', { count: what.count, title: what.specTitle })
   return t(WILL_SEE_KEYS[role], { what: seen, date })
 }
 
@@ -118,9 +120,10 @@ export function grantsFor(entry: GuestEntry, document: { documentId: string; spe
 }
 
 /** What an access is to. */
-export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'document'>): string {
+export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'document' | 'withArea'>): string {
   if (grant.spec) return t('specs.guests.grant.spec', { title: grant.spec.title })
   const document = grant.document
   if (!document) return ''
+  if (grant.withArea) return t('specs.guests.grant.feature', { title: document.title })
   return document.specTitle && document.specTitle !== document.title ? `${document.specTitle}: ${document.title}` : document.title
 }

@@ -14,6 +14,7 @@ import { RepoCodeIndexes, type CodeIndexContentRead } from '@nexgile/server-core
 import { LeftOutCounter, type LeftOutReason } from '@nexgile/shared/codebase-index/file-rules'
 import type { CodePage } from '@nexgile/shared/codebase-index/charset'
 import type { FolderChoice } from '@nexgile/shared/codebase-index/repository-rules'
+import { LIMITS_JSON, PURCHASING_SOLUTION, THREE_RULES, TOLERANCES_JSON } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-exports.ts'
 import { AWKWARD_SAS, ENCRYPTED_PACKAGE, OLD_NOTEBOOK, OLD_PACKAGE, OPEN_ORDERS_REPORT } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-loads.ts'
 import { ABAPGIT_FILES, SALESFORCE_FILES } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-platforms.ts'
 import { DAMAGED, DECISION_CSV, DECISION_WORKBOOK, DISCOUNT_TABLE, HOSTILE, ORDER_APPROVAL, RULES_DRL, TWO_PROCESSES, workbook } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-rules.ts'
@@ -317,6 +318,35 @@ const FIXTURES: Fixture[] = [
     leftOut: ['sas/project.egp', 'etl/Shop.conmgr', 'etl/Figures.dtproj', 'notebooks/cut.ipynb', 'notebooks/list.ipynb', 'node_modules/a/b.ipynb', 'vendor/lib/macros.sas'],
   },
   {
+    // DBR-9: exports of platforms; one that is damaged and a package of something else do not count
+    name: 'acme/purchasing',
+    choices: [],
+    files: {
+      'servicenow/sys_remote_update_set_buying.xml': THREE_RULES,
+      'servicenow/buying-list.xml': THREE_RULES,
+      'servicenow/sys_remote_update_set_cut.xml': THREE_RULES.slice(0, -60),
+      'servicenow/cut-list.xml': THREE_RULES.slice(0, -60),
+      'servicenow/other.xml': '<?xml version="1.0"?>\n<settings/>\n',
+      'crm/Purchasing_1_2_0_5.zip': PURCHASING_SOLUTION(),
+      'crm/Purchasing_1_2_0_4_managed.zip': PURCHASING_SOLUTION(),
+      'crm/Cut_1_0_0_0.zip': PURCHASING_SOLUTION().slice(0, -80),
+      'crm/Shop_1_0_0_0.zip': new Uint8Array([80, 75, 5, 6, ...new Uint8Array(18)]),
+      'crm/Text_1_0.zip': 'no package\n',
+      'crm/Purchasing.zip': PURCHASING_SOLUTION(),
+      'sap/data/t169g.tabu.json': TOLERANCES_JSON,
+      'sap/data/zpur_limits.tabu.json': LIMITS_JSON,
+      'sap/data/cut.tabu.json': TOLERANCES_JSON.slice(0, -5),
+      'sap/data/empty.tabu.json': '',
+      'sap/src/zcl_pur_release.clas.abap': 'CLASS zcl_pur_release DEFINITION PUBLIC.\nENDCLASS.\n',
+      'node_modules/a/Purchasing_1_2_0_5.zip': PURCHASING_SOLUTION(),
+      'vendor/modules.txt': 'x\n',
+      'vendor/lib/x.tabu.json': LIMITS_JSON,
+      'README.md': '# Purchasing\n',
+    },
+    counted: ['servicenow/sys_remote_update_set_buying.xml', 'servicenow/buying-list.xml', 'servicenow/other.xml', 'crm/Purchasing_1_2_0_5.zip', 'crm/Purchasing_1_2_0_4_managed.zip', 'sap/data/t169g.tabu.json', 'sap/data/zpur_limits.tabu.json'],
+    leftOut: ['servicenow/sys_remote_update_set_cut.xml', 'servicenow/cut-list.xml', 'crm/Cut_1_0_0_0.zip', 'crm/Shop_1_0_0_0.zip', 'crm/Text_1_0.zip', 'crm/Purchasing.zip', 'sap/data/cut.tabu.json', 'node_modules/a/Purchasing_1_2_0_5.zip', 'vendor/lib/x.tabu.json'],
+  },
+  {
     // CIX-7: endings that several programs use, told apart by the runner, and metadata without rules, told by its name
     name: 'acme/two-platforms',
     choices: [{ folder: 'force-app/main/default/layouts', choice: 'count' }],
@@ -519,6 +549,7 @@ describe('the index and the coverage agree on every path', () => {
         'acme/two-platforms': ['letters/desk.cls', 'other/a.app', 'other/b.object', 'other/bright.profile', 'other/design.page', 'other/list.component', 'src/tabs/Order__c.tab'],
         'acme/figures': ['notebooks/cut.ipynb', 'notebooks/list.ipynb'],
         'acme/large-and-old': ['src/noise.sql'],
+        'acme/purchasing': ['crm/Cut_1_0_0_0.zip', 'crm/Shop_1_0_0_0.zip', 'crm/Text_1_0.zip', 'sap/data/cut.tabu.json', 'sap/data/empty.tabu.json', 'servicenow/cut-list.xml', 'servicenow/sys_remote_update_set_cut.xml'],
       }
       expect(only.sort()).toEqual(known[f.name] ?? [])
       const library = f.leftOut.find((p) => /^(vendor|third_party|External|extern|Vendor)\//.test(p))

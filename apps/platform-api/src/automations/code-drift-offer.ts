@@ -6,8 +6,9 @@
  * What is offered, per repository of the project: one whose code the project's design documents link
  * (`FIRST_RUN_DOCUMENT_KINDS`, as the first run counts them) and whose pushes no check reads. A check is an automation
  * that is on, not paused, runs on pushes to the repository, and was added from the entry or follows its skill. Only
- * repositories on GitHub and GitLab that are still connected count: no other host's push starts an automation
- * (triggers/code-push.ts), so a check there would never run. Nor does one of GitLab while `specs.gitlab_pushes` is off.
+ * repositories on GitHub, GitLab and Azure DevOps that are still connected count: no other host's push starts an automation
+ * (triggers/code-push.ts), so a check there would never run. Nor does one of GitLab while `specs.gitlab_pushes` is off, or
+ * of Azure DevOps while `cloud.azure_devops` is.
  *
  * Nothing is offered while a run could not start: the entry's switch `specs.code_drift`, the offer's own
  * `specs.code_drift_offer`, `specs.automations`, `specs.agent_chat` (a run is an agent's turn) or the organisation's
@@ -97,17 +98,20 @@ async function entryThatRuns(tx: OrgTx, env: OfferEnv, catalogue: RecommendedCat
 interface ConnectedRepository {
   repositoryId: string
   fullName: string
-  /** Its pushes start automations: on GitHub or GitLab, and still connected. */
+  /** Its pushes start automations: on GitHub, GitLab or Azure DevOps, and still connected. */
   pushes: boolean
 }
 
-/** The switch of what GitLab's pushes start (RPO-2.2). */
-export const GITLAB_PUSHES_FLAG = 'specs.gitlab_pushes'
+/** The switches of what the pushes of a host start (RPO-2.2, RPO-3.3); GitHub's have none. */
+export const PUSH_SWITCHES = { gitlab: 'specs.gitlab_pushes', azure_devops: 'cloud.azure_devops' } as const
 
-async function connectedRepositories(tx: OrgTx, projectId: string, gitlabPushes: boolean): Promise<ConnectedRepository[]> {
+/** The hosts whose pushes start automations now. */
+export const hostsWithPushes = (on: (flag: (typeof PUSH_SWITCHES)[keyof typeof PUSH_SWITCHES]) => boolean): string[] => ['github', ...Object.entries(PUSH_SWITCHES).flatMap(([host, flag]) => (on(flag) ? [host] : []))]
+
+async function connectedRepositories(tx: OrgTx, projectId: string, hosts: readonly string[]): Promise<ConnectedRepository[]> {
   return tx.named('automations.code_drift_repositories')<ConnectedRepository>`
     select r.id as "repositoryId", r.full_name as "fullName",
-      ((r.provider = 'github' or (r.provider = 'gitlab' and ${gitlabPushes}::boolean)) and r.removed_at is null) as pushes
+      (r.provider in (select jsonb_array_elements_text((${{ hosts: [...hosts] }}::jsonb) -> 'hosts')) and r.removed_at is null) as pushes
     from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     order by c.created_at, c.id`
@@ -127,7 +131,7 @@ async function withFirstCheck(tx: OrgTx, automationIds: readonly string[]): Prom
 async function uncheckedRepositories(tx: OrgTx, env: OfferEnv, entry: RecommendedAutomationEntry, projectId: string): Promise<{ plan: RecommendedFirstRun; repositories: UncheckedRepository[] } | null> {
   const plan = await firstRunOf(tx, entry, projectId)
   if (!plan || plan.documents === 0) return null
-  const connected = new Map((await connectedRepositories(tx, projectId, env.flagEnabled?.(GITLAB_PUSHES_FLAG, tx.orgId) !== false)).filter((r) => r.pushes).map((r) => [r.repositoryId, r]))
+  const connected = new Map((await connectedRepositories(tx, projectId, hostsWithPushes((flag) => env.flagEnabled?.(flag, tx.orgId) !== false))).filter((r) => r.pushes).map((r) => [r.repositoryId, r]))
   const automations = await listAutomations(tx, projectId, Math.max(env.limits.projectMax, 1000))
   const open = plan.repositories.filter((r) => r.documents > 0 && connected.has(r.repositoryId) && !automations.some((a) => checksCodeDrift(a, r.repositoryId)))
   const existing = new Map(open.map((r) => [r.repositoryId, automations.find((a) => a.recommendedId === entry.id && onPushesTo(a, r.repositoryId)) ?? null]))
@@ -192,9 +196,9 @@ export async function codeDriftOffer(tx: OrgTx, env: OfferEnv, catalogue: Recomm
  * Whether **Detect code drift** is on, for a run's report: the project's connected repositories by name, those whose
  * pushes start no automation apart. Null while the check is switched off (`specs.code_drift`).
  */
-export async function codeDriftState(tx: OrgTx, flags: { check: boolean; gitlabPushes: boolean }, projectId: string): Promise<{ on: string[]; off: string[]; cannot: string[] } | null> {
+export async function codeDriftState(tx: OrgTx, flags: { check: boolean; hosts: readonly string[] }, projectId: string): Promise<{ on: string[]; off: string[]; cannot: string[] } | null> {
   if (!flags.check) return null
-  const repositories = await connectedRepositories(tx, projectId, flags.gitlabPushes)
+  const repositories = await connectedRepositories(tx, projectId, flags.hosts)
   const automations = await listAutomations(tx, projectId, 1000)
   const out = { on: [] as string[], off: [] as string[], cannot: [] as string[] }
   for (const r of repositories) out[!r.pushes ? 'cannot' : automations.some((a) => checksCodeDrift(a, r.repositoryId)) ? 'on' : 'off'].push(r.fullName)

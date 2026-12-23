@@ -44,6 +44,7 @@ import { enforceText } from '../knowledge/personal-data/texts.ts'
 import type { SpecsNotifier } from '../notifications/producers.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../specs/activity.ts'
+import { partRoleOn } from '../specs/areas/reach.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import { findItem } from '../specs/work-items/records.ts'
 import { COMMENT_RATE, labelIds } from '../specs/work-items/service.ts'
@@ -504,10 +505,10 @@ export async function checkTestComment(tx: OrgTx, env: TestsEnv, actor: TestsAct
   return { body: await enforceText(tx, body, TEST_LIMITS.commentChars), mentions }
 }
 
-/** The people a comment mentions must be able to read the project's tests (422 `mention_not_member`). */
-export async function checkTestMentions(tx: OrgTx, projectId: string, mentions: readonly string[]): Promise<void> {
+/** The people a comment mentions must be able to read the project's tests, or this case in their part of it (SGN-7) (422 `mention_not_member`). */
+export async function checkTestMentions(tx: OrgTx, projectId: string, mentions: readonly string[], caseId?: string): Promise<void> {
   const outside: string[] = []
-  for (const userId of mentions) if (!(await mayOnTests(tx, userId, projectId, 'tests.read'))) outside.push(userId)
+  for (const userId of mentions) if (!(await mayOnTests(tx, userId, projectId, 'tests.read')) && !(caseId && (await partRoleOn(tx, userId, { caseId })))) outside.push(userId)
   if (outside.length > 0) throw new ApiError('mention_not_member', 'A person mentioned cannot read the tests of this project.', { details: { userIds: outside } })
 }
 
@@ -515,7 +516,7 @@ export async function addTestCaseComment(tx: OrgTx, env: TestsEnv, actor: TestsA
   const { body, mentions } = await checkTestComment(tx, env, actor, input, { kind: 'case', id: caseId })
   const row = await readCase(tx, caseId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
-  await checkTestMentions(tx, row.projectId, mentions)
+  await checkTestMentions(tx, row.projectId, mentions, row.id)
   const [{ n }] = (await tx.named('tests.comment_count')<{ n: number }>`
     select count(*)::int as n from test_comments where org_id = ${tx.orgId} and target_type = 'test_case' and target_id = ${row.id}`) as [{ n: number }]
   if (n >= TEST_LIMITS.commentsPerCase) throw new ApiError('limit_reached', 'This test case has as many comments as it may.', { details: { limit: 'comments_per_case', max: TEST_LIMITS.commentsPerCase } })

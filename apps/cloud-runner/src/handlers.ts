@@ -15,6 +15,7 @@ import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-
 import { registerCodeHistoryHandlers, type CodeHistorySource } from '@nexgile/server-core/handlers/rpc/code-history'
 import { registerCodebaseIndexHandlers, type CodebaseIndexes } from '@nexgile/server-core/handlers/rpc/codebase-index'
 import { registerCodeReadingHandlers, type CodeReading } from '@nexgile/server-core/handlers/rpc/code-reading'
+import { registerCodeReleaseHandlers, type CodeReleases } from '@nexgile/server-core/handlers/rpc/code-releases'
 import { registerSpecAgentWebHandlers, type SpecAgentWebReader } from '@nexgile/server-core/handlers/rpc/spec-agent-web'
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -79,6 +80,8 @@ export interface RunnerHandlerOptions {
   codeUses?: CodeUsesSource | null
   /** RPO-5.1: the repositories a Specs agent opens on demand; without them every opening is `unknown_repository`. */
   codeReading?: CodeReading | null
+  /** RPO-10: the code of a project's releases; without them (no GitHub access) every opening is `unknown_repository`. */
+  codeReleases?: CodeReleases | null
   /** DBR-3.2: which commits changed some lines, from the same repositories' clones, for the same service. */
   codeHistory?: CodeHistorySource | null
   /**
@@ -151,6 +154,8 @@ export function registerRunnerHandlers(
   registerCodeGraphHandlers(guarded, options.codeUses ?? null)
   // RPO-5.1: codeReading:open and status (platform-api's specs-agent service only)
   registerCodeReadingHandlers(guarded, options.codeReading ?? null)
+  // RPO-10: codeRelease:open, status, search and compare (the same service)
+  registerCodeReleaseHandlers(guarded, options.codeReleases ?? null)
   // DBR-3.2: codeHistory:lines (the same service)
   registerCodeHistoryHandlers(guarded, options.codeHistory ?? null)
   // AGT-8: specs:agentWebOpen (platform-api's specs-agent service only), a page for the Specs agent's web tools

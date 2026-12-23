@@ -19,7 +19,7 @@
  *   who join a room while its rights are read are read again at once (`RIGHTS_READS_PER_CHECK` reads at most, then
  *   the check runs again 1 s later).
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import { asPlatform, type Db, type OrgTx } from '@nexgile/db'
 import { yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type * as Y from 'yjs'
 import { encodeAwarenessUpdate } from 'y-protocols/awareness'
@@ -502,7 +502,7 @@ export class CollabService {
       const room = await again
       if (room && !room.closing) return room
     }
-    const load = this.deps.load ?? ((o: string, d: string) => loadDocument(this.deps.db, o, d))
+    const load = this.deps.load ?? ((o: string, d: string) => asPlatform(() => loadDocument(this.deps.db, o, d)))
     const loading = load(orgId, documentId).then((loaded) => (loaded ? new Room(this.host, orgId, loaded) : null))
     this.rooms.set(documentId, loading)
     loading.then(

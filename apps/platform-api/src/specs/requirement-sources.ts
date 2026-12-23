@@ -65,6 +65,7 @@ import {
   type RequirementSourceOrigin,
   type RequirementSourceProblem,
   type RequirementSourceTarget,
+  type RequirementSourceMeasurement,
   type RequirementSourceTicket,
   type NamedSourceKind,
   type SourceValidity,
@@ -119,11 +120,12 @@ import { chosenCell, CONFIG_TABLES_FLAG, namedCell, type CellByName } from './co
 import { cellIdentity, cellLabel, cellsOfSources, insertSourceCell, takeValueOfNow, type NamedCell } from './config-tables/store.ts'
 import { FIGMA_FRAMES_FLAG } from './frames/read.ts'
 import { checkFrame, frameDeps, type CheckedFrame, type FrameDeps } from './frames/service.ts'
+import { insertSourceMeasurement, measurementsOf, takeMeasurementOfNow, type MeasuredLimit } from './measurements/store.ts'
 import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame } from './frames/store.ts'
 import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
 import { wordingKey } from './rule-certainty.ts'
 import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
-import { configChangesShown, frameChangesShown } from './source-changes/switch.ts'
+import { configChangesShown, frameChangesShown, measurementChangesShown } from './source-changes/switch.ts'
 import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
@@ -239,6 +241,8 @@ export interface CheckedSource {
   cell: NamedCell | null
   /** JSY-3: the day the words are of, where they have one of their own (a comment of a ticket). */
   day?: string | null
+  /** IMP-8: the measurement a target was set with, and its limit. */
+  measured?: MeasuredLimit
   /** TRC-5: who wrote the words of a statement, and when, in the comment `refId`. */
   said?: { by: string | null; at: Date }
 }
@@ -268,6 +272,9 @@ export function saidSource({ commentId, words, by, at }: { commentId: string; wo
 
 /** RUL-2: why an agent concluded a rule, as a source stores it. */
 export const conclusionSource = (reason: string): CheckedSource => ({ ...EMPTY, kind: 'conclusion', quote: cutChars(oneLine(redactSecretsInText(reason)), RULE_REASON_MAX_CHARS) })
+
+/** IMP-8: what was measured of today's system, as the source of the target that was set from it; `quote` says it in words. */
+export const measurementSource = ({ series, limit, share }: { series: MeasuredLimit['seen'] } & Omit<MeasuredLimit, 'seen'>, quote: string): CheckedSource => ({ ...EMPTY, kind: 'measurement', label: cutChars(series.name, L.labelChars), quote, measured: { seen: series, limit, share } })
 
 /** DBR-3.2: the words that say why the code of a rule was changed: where they stand (`name`), and the day of the change. */
 export const changeSource = (c: { connectionId: string | null; name: string; date: string; url: string | null; quote: string }): CheckedSource => ({
@@ -676,6 +683,7 @@ export async function insertSources(
     if (c.code?.state === 'unchecked') unchecked = true
     if (c.kind === 'frame' && c.refId) await insertSourceFrame(tx, id, doc.projectId, c.refId, now)
     if (c.cell) await insertSourceCell(tx, id, doc.projectId, c.cell, now)
+    if (c.measured) await insertSourceMeasurement(tx, id, doc.projectId, c.measured, now)
     if (c.fileId) named.add(c.fileId)
     keys.add(key)
     total++
@@ -744,6 +752,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const frames = role ? await framesOf(tx, rows.flatMap((r) => (r.kind === 'frame' ? [r.id] : [])), !at && frameChangesShown(tx.orgId), new Date()) : new Map<string, ShownFrame>()
   // what somebody imported of the customer's database, as the tables themselves: a role on the project
   const cells = role ? await cellsOfSources(tx, rows.flatMap((r) => (r.kind === 'config_row' ? [r.id] : [])), !at && configChangesShown(tx.orgId)) : new Map<string, RequirementSourceConfigRow>()
+  // so is what was measured: the page of the project shows the same values
+  const measurements = role ? await measurementsOf(tx, rows.flatMap((r) => (r.kind === 'measurement' ? [r.id] : [])), !at && measurementChangesShown(tx.orgId)) : new Map<string, RequirementSourceMeasurement>()
   const points = new Map<string, { title: string; number: number; kind: OpenPointKind; state: OpenPointState }>()
   const pointIds = role ? refs('open_point') : []
   if (pointIds.length > 0) {
@@ -848,6 +858,11 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       case 'config_row':
         if (role) return full({ configRow: cells.get(r.id) ?? null })
         break
+      case 'measurement': {
+        const measurement = measurements.get(r.id)
+        if (role) return full(measurement ? { measurement } : {})
+        break
+      }
       case 'ticket': {
         const ticket = tickets.get(r.id)
         if (ticket) return full({ ticket })
@@ -1119,7 +1134,7 @@ export async function addSource(env: RequirementSourcesEnv, principal: Principal
     // the host is asked outside a transaction: it may take seconds
     const read =
       target.kind === 'code'
-        ? codeOr(await checkCodeSources(env.code, { orgId, projectId, userId: actor.userId }, [target]))
+        ? codeOr(await checkCodeSources(env.code, { orgId, projectId, userId: actor.userId, documentId }, [target]))
         : target.kind === 'frame'
           ? await frameOr(env, orgId, projectId, target.link)
           : null
@@ -1235,6 +1250,7 @@ const CONFIRM_WORDS = {
   file: { again: 'The file changed again. Look at the passage once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   withdrawn: { again: 'The file came back and was withdrawn again. Look at it once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
   validity: { again: 'Another last day counts now, or it has passed meanwhile. Look at it once more.', gone: 'There are no new words to take over: the passage is no longer in the file.', reason: 'no_passage' },
+  measurement: { again: 'Newer values were imported meanwhile. Look at them once more.', gone: 'There are no new values to take over.', reason: 'no_measurement' },
   frame: { again: 'The frame changed again. Look at it once more.', gone: 'There is nothing new to take over: the frame is no longer in the file.', reason: 'no_frame' },
   config_row: { again: 'The table was imported again. Look at the value once more.', gone: 'There is nothing new to take over: the table no longer has this row or column.', reason: 'no_row' },
 } as const
@@ -1244,8 +1260,8 @@ const askedOf = (s: Pick<RequirementSource, 'change' | 'withdrawn' | 'validity'>
   s.change ? 'file' : s.withdrawn?.toCheck ? 'withdrawn' : s.validity?.asks ? 'validity' : s.withdrawn ? 'withdrawn' : 'file'
 
 /**
- * RUL-1.2, TRC-2, DSI-5, DBR-2: a person looked at lines that a push changed, at the passage of a new version of the file, at
- * what the frame shows now or at the value that a table has now, and the place rests on them still; or the file was withdrawn, and what the place takes from it
+ * RUL-1.2, TRC-2, DSI-5, DBR-2, IMP-8: a person looked at lines that a push changed, at the passage of a new version of the file, at
+ * what the frame shows now, at the value that a table has now or at what was measured since, and the place rests on them still; or the file was withdrawn, and what the place takes from it
  * still holds (TRC-3), or although its last day is near or over (TRC-4). Saying it twice is fine: the second answer has who said it first (`confirmed`).
  */
 export async function confirmSource(env: RequirementSourcesEnv, principal: Principal, actor: SpecsChangeActor, orgId: string, documentId: string, sourceId: string, body: { changedAt: string; note?: string | undefined }): Promise<{ projectId: string; source: RequirementSource }> {
@@ -1268,11 +1284,12 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       if (!before!.readable || (before!.change?.state === 'changed' && !before!.change.now)) throw new ApiError('forbidden', 'You cannot open the file of this source.')
       const at = new Date(env.now())
       const changedAt = new Date(body.changedAt)
-      const about = isCode ? 'code' : row.kind === 'frame' || row.kind === 'config_row' ? row.kind : row.kind === 'knowledge' ? askedOf(before!) : 'file'
+      const about = isCode ? 'code' : row.kind === 'frame' || row.kind === 'config_row' || row.kind === 'measurement' ? row.kind : row.kind === 'knowledge' ? askedOf(before!) : 'file'
       const words = CONFIRM_WORDS[about]
       const said = isCode ? await takeLinesOfNow(tx, sourceId, changedAt, at)
         : row.kind === 'frame' ? await takeFrameOfNow(tx, sourceId, changedAt)
         : row.kind === 'config_row' ? (configChangesShown(tx.orgId) ? await takeValueOfNow(tx, sourceId, changedAt) : 'as_it_was')
+        : row.kind === 'measurement' ? await takeMeasurementOfNow(tx, sourceId, changedAt)
         : row.kind !== 'knowledge' ? 'gone'
         : about === 'withdrawn' ? await stillHolds(tx, sourceId, changedAt)
         : about === 'validity' ? await holdsOn(tx, sourceId, changedAt) : await takePassageOfNow(tx, sourceId, changedAt)
@@ -1415,7 +1432,7 @@ export function requirementSourceHandlers(deps: AppDeps): Handlers<R> {
         const doc = await deps.db.withOrg(params.orgId, (tx) => readSourceDocument(tx, params.documentId), { name: 'specs.sources.code_files' })
         if (!doc) throw new ApiError('not_found')
         traceProject(ctx, doc.projectId)
-        return documentCodeFiles(coverageEnv(deps), params.orgId, doc)
+        return documentCodeFiles(coverageEnv(deps), params.orgId, doc, { releasesOn: deps.flags.isEnabled('specs.code_releases', { orgId: params.orgId }) })
       },
     },
 

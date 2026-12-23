@@ -165,7 +165,7 @@ describe('a recovery run that ends', () => {
       expect(reporting.structuredContent.codeDrift).toEqual(off)
       const read = await call(c, GET, RE)
       expect(read.structuredContent.codeDrift).toEqual(off)
-      expect(textOf(read)).toContain(`off for acme-${tag}/api, acme-${tag}/lab; not possible for acme-${tag}/bare (it reads pushes to GitHub and GitLab repositories that are connected). Say so in the report. Only a person turns it on`)
+      expect(textOf(read)).toContain(`off for acme-${tag}/api, acme-${tag}/lab; not possible for acme-${tag}/bare (it reads pushes to repositories of GitHub, GitLab and Azure DevOps that are connected). Say so in the report. Only a person turns it on`)
       expect(await ended()).toBeNull()
 
       // a person turns it on

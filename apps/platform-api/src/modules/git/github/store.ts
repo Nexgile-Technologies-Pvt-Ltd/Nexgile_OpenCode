@@ -5,6 +5,7 @@
  * (`git.installation.attach`, `webhook.route`, `git.sync`, `retention.sweep`).
  */
 import { sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
+import type { GitEvent } from '../event-bus.ts'
 
 export type GitProviderName = 'github'
 
@@ -454,8 +455,8 @@ export async function cleanupAttempts(db: Db, before: Date): Promise<number> {
 export type DeliveryStatus = 'queued' | 'running' | 'done' | 'ignored' | 'failed' | 'dead'
 
 export interface DeliveryInput {
-  /** PLT-06 stores GitLab's deliveries in the same table. */
-  provider: 'github' | 'gitlab'
+  /** PLT-06 stores GitLab's deliveries in the same table, RPO-3.3 Azure DevOps'. */
+  provider: GitEvent['provider']
   deliveryId: string
   event: string
   action: string | null

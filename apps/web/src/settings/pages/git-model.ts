@@ -117,7 +117,7 @@ export function gitProblem(error: unknown): SettingsProblem {
   return found
 }
 
-// ── what a GitLab connection can do (RPO-2.1) ───────────────────────────────
+// ── what a connection can do (GitLab: RPO-2.1, Azure DevOps: RPO-3.3) ───────
 
 /** What a connection's row says of one thing Nexgile does: it works, or what it needs. */
 export interface ConnectionFunction {
@@ -125,7 +125,7 @@ export interface ConnectionFunction {
   key: string
   /** `later`: it works without the webhook, but not at once (RPO-2.2). */
   state: 'works' | 'later' | 'scope' | 'webhook' | 'both' | 'token'
-  /** The scope a new token must have, for `scope` and `both`. */
+  /** GitLab: the scope a new token must have, for `scope` and `both`. In Azure DevOps these two mean the right to push. */
   scope?: string
 }
 
@@ -146,6 +146,27 @@ export function gitlabFunctions(connection: Pick<GitConnection, 'scopes' | 'webh
     const scope = scopes.some(s => connection.scopes.includes(s)) ? null : scopes[0]!
     const hook = webhook === 'needed' && !connection.webhook
     if (scope) return { key, state: hook ? 'both' : 'scope', scope }
+    if (hook) return { key, state: 'webhook' }
+    return { key, state: webhook === 'faster' && !connection.webhook ? 'later' : 'works' }
+  })
+}
+
+/** RPO-3.3: the same of an Azure DevOps connection, which has rights instead of scopes: whether it may push, and the service hooks. */
+const AZURE_FUNCTIONS: ReadonlyArray<{ key: string; push?: true; webhook?: 'needed' | 'faster' }> = [
+  { key: 'web.settings.git.functions.clone' },
+  { key: 'web.settings.git.azure.functions.push', push: true },
+  { key: 'web.settings.git.functions.code' },
+  { key: 'web.settings.git.functions.pushes', webhook: 'faster' },
+  { key: 'web.settings.git.azure.functions.export', push: true },
+  { key: 'web.settings.git.azure.functions.drift', push: true, webhook: 'needed' },
+]
+
+export function azureFunctions(connection: Pick<GitConnection, 'canPush' | 'webhook' | 'credentialState'>): ConnectionFunction[] {
+  return AZURE_FUNCTIONS.map(({ key, push, webhook }) => {
+    if (connection.credentialState !== 'valid') return { key, state: 'token' }
+    const right = push === true && !connection.canPush
+    const hook = webhook === 'needed' && !connection.webhook
+    if (right) return { key, state: hook ? 'both' : 'scope' }
     if (hook) return { key, state: 'webhook' }
     return { key, state: webhook === 'faster' && !connection.webhook ? 'later' : 'works' }
   })

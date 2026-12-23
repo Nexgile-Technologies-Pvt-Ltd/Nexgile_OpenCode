@@ -834,6 +834,31 @@
  * the comparison of their rules with its evidence, the limits and the words of the job), add 5,669 bytes minified and
  * 1,399 gzip (822,247 and 192,383 on Linux before them, with DBR-2; 827,916 and 193,782 with them). The budget is now
  * 811 KB minified and 190 KB gzip (804 and 188 before).
+ *
+ * RPO-3.3 (2026-12-23): the route of Azure DevOps' service hooks, the user name in the answer of `git.connections.webhook`, and
+ * how a runner sends an Azure DevOps token, add 577 bytes minified and 101 gzip (827,916 and 193,782 on Linux before them, with
+ * RPO-16; 828,493 and 193,883 with them), within the 811 KB minified and 190 KB gzip.
+ *
+ * SRC-12 (2026-12-23): Notion as a kind of connection, a page and a database among the places that can be chosen and
+ * searched for, and which document systems tell nobody who may read, add 283 bytes minified and 91 gzip (828,493 and
+ * 193,883 on Linux before them, with RPO-3.3; 828,776 and 193,974 with them), within the 811 KB minified and 190 KB
+ * gzip.
+ *
+ *
+ * SGN-7 (2026-12-23): the schemas and routes of a role on a part of a project (`specs-areas.ts`), its switch and two
+ * error codes adds 3,681 bytes minified and 855 gzip (828,776 and 193,974 on Linux before it; 832,457 and 194,829 with
+ * it). The budget is now 814 KB minified and 191 KB gzip (811 and 190 before).
+ *
+ * RPO-10 (2026-12-23): the release a project document is about (one route, the answers of its links and of the coverage), and
+ * the code of releases that an answer of the agent opened, which the Links tab, the Design page and the chat read, add 1,475
+ * bytes minified and 468 gzip (832,457 and 194,829 on Linux before them, with SGN-7; 833,932 and 195,297 with them). The budget is
+ * now 816 KB minified and 191 KB gzip.
+ *
+ * IMP-8 (2026-12-23): what was measured of the system that runs today (schemas/specs-measurements.ts: four routes, what
+ * each name of a file came to, how it changed, the targets), and that measurement as the source of a requirement, which
+ * the Sources tab and the page Measurements read, add 4,850 bytes minified and 1,200 gzip (834,537 and 195,328 on Linux
+ * before them, with RPO-10; 839,387 and 196,528 with them), past 816 KB by 3,803 bytes and past 191 KB gzip by 944. The
+ * budget is now 820 KB minified and 192 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -849,7 +874,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 811 * 1024, gzipBytes: 190 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 820 * 1024, gzipBytes: 192 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -1005,6 +1030,8 @@ describe('browser build', () => {
       './connect-snippets': './src/connect-snippets.ts',
       './internal': './src/internal/index.ts',
       './mcp-tools': './src/mcp-tools.ts',
+      // the whole route table, which the web app loads after its first page (`createClient`'s `moreRoutes`)
+      './routes': './src/routes.ts',
       './schemas/*': './src/schemas/*.ts',
     })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])

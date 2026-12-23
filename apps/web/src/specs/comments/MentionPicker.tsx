@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { MentionPeopleFrom } from '../editor/registries'
+import { peopleOf } from '../areas/model'
 import { loadOrgPeople } from '../org-people'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { charactersLeft, insertMention, mentionCandidates, mentionQuery, type DraftStore, type MentionCandidate } from './model'
@@ -79,7 +80,7 @@ export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: st
         let cursor: string | undefined
         do {
           const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-          for (const m of page.items) if (m.displayName) out.push({ userId: m.userId, name: m.displayName })
+          for (const m of peopleOf(page)) if (m.displayName) out.push({ userId: m.userId, name: m.displayName })
           cursor = page.nextCursor ?? undefined
         } while (cursor && out.length < 2000)
         return out

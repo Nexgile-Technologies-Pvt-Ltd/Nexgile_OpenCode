@@ -150,7 +150,7 @@ test('"Analyze requirements" gets the frames as they are now; nothing of them wh
   expect(prompt.match(/<untrusted_frame [^>]*>/g)).toEqual(['<untrusted_frame name="Checkout / Pay" places="1, 1.2">'])
   expect(prompt).toContain('- component Button (State: Enabled)\n  - "Buy now"')
   expect(context).toMatchObject({ frames: true })
-  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: false, configRows: true }))
+  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: false, configRows: true, measurements: true }))
   const off = await build()
   expect(off.prompt).not.toMatch(/untrusted_frame|`frames`/)
   expect(off.context).not.toHaveProperty('frames')

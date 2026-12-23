@@ -207,6 +207,13 @@ describe('activityWords', () => {
     expect(['none', 'named', 'ready'].map(readiness => about('named', 'programme', { readiness }))).toEqual(['A project took back its release for a release of this programme', 'A project named its release for a release of this programme', 'A project is ready for a release of this programme'])
   })
 
+  test('a role on a part of the project (SGN-7), without the names of its features', () => {
+    const about = (verb: string, data: Record<string, unknown>) => say(entry({ verb: `specs.area_member.${verb}`, objectType: 'user', objectId: BOB, data: { project_id: 'p', ...data } }))
+    expect(about('changed', { role: 'editor', areas: 2, added: true })).toBe('Alice gave Bob a part of the project as Editor')
+    expect(about('changed', { role: 'editor', areas: 1, added: false })).toBe('Alice changed the part of the project Bob works on')
+    expect(about('removed', {})).toBe('Alice took away the part of the project Bob worked on')
+  })
+
   test('guests (SGN-2), without an address', () => {
     const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.guest.${verb}`, objectType: 'guest', objectId: 'g', data: { project_id: 'p', role: 'commenter' }, ...over }))
     expect(['invited', 'invitation_resent', 'invitation_revoked', 'access_changed', 'access_ended'].map(v => about(v))).toEqual([

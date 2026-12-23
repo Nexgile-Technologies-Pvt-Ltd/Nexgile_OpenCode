@@ -15,7 +15,8 @@ import { setLogWriters } from '../../log.ts'
 import { GitLabClient, type GitLabProjectRef } from '../client.ts'
 import type { HostToken } from '../host-tokens.ts'
 import { gitLabProjectOf } from '../router.ts'
-import { GitLabRequestError, NOTES_FRESH_MS, PROJECT_FRESH_MS, ThreadGitLab } from '../thread-gitlab.ts'
+import { HostRequestError } from '../../host-rest.ts'
+import { NOTES_FRESH_MS, PROJECT_FRESH_MS, ThreadGitLab } from '../thread-gitlab.ts'
 
 const PROJECT = 'acme/platform/api'
 const token = (tag: string) => ['gl', 'tgl', tag, randomUUID().replace(/-/g, '')].join('-')
@@ -41,7 +42,7 @@ beforeAll(() => {
   const url = new URL(gl.baseUrl)
   entries = [{
     provider: 'gitlab', host: url.host, protocol: 'http', pathPrefix: 'gitlab', webBase: gl.baseUrl, apiBase: `${gl.baseUrl}/api/v4`,
-    username: 'nexgile', token: apiToken, expiresAt: null, repositories: [PROJECT, 'acme/squashed'], scopes: ['api'],
+    username: 'nexgile', token: apiToken, authScheme: 'basic', expiresAt: null, repositories: [PROJECT, 'acme/squashed'], scopes: ['api'],
   }]
 })
 
@@ -124,7 +125,7 @@ describe('ThreadGitLab: finding and opening', () => {
     branchWith('feature/scope', 'scope.txt', 'scope\n')
     const h = host({ tokenOf: readToken })
     const error = await h.prCreate(cwd, { head: 'feature/scope', title: 't', body: 'b' }).catch(e => e)
-    expect(error).toBeInstanceOf(GitLabRequestError)
+    expect(error).toBeInstanceOf(HostRequestError)
     expect(error.status).toBe(403)
     expect(error.message).toBe('Could not open a merge request from feature/scope: This GitLab token cannot open merge requests (needs the api scope).')
     expect(String(error.message)).not.toContain(readToken)
@@ -232,7 +233,7 @@ describe('ThreadGitLab: merging', () => {
     gl.commitOnBranch(1, 'feature/stale', 'someone else pushed')
     const mainBefore = git('rev-parse', 'main')
     const error = await h.prMerge(cwd, prOf(mr.iid), { method: 'merge', head: read }).catch(e => e)
-    expect(error).toBeInstanceOf(GitLabRequestError)
+    expect(error).toBeInstanceOf(HostRequestError)
     expect(error.status).toBe(409)
     expect(error.message).toStartWith(`Merge request !${mr.iid} was not merged: its branch changed after it was read`)
     expect(gl.mergeRequest(1, mr.iid).state).toBe('opened')

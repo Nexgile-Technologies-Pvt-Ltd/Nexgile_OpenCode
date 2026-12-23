@@ -12,8 +12,11 @@
  * request's `iid` as the number and `source_branch` as the branch). The commit the target branch holds it as is
  * `merge_commit_sha`, else `squash_commit_sha`, else (a fast-forward merge) `last_commit.id`. Without a webhook, the
  * daily `specs.repo_sync.follow` job reads the merge requests of open GitLab exports (`followMergeRequests`).
+ *
+ * RPO-3.3: the same for a pull request that Azure DevOps says is completed or abandoned (`git.pullrequest.updated`).
  */
 import type { Db } from '@nexgile/db'
+import { AZURE_PULL_REQUEST_EVENTS, azurePullRequestOf } from '../../modules/git/azure-devops/events.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { mergedAs } from './gitlab-host-client.ts'
@@ -45,8 +48,16 @@ export function closedMergeRequest(e: Pick<GitEvent, 'event' | 'action' | 'paylo
   return { number: iid, branch, merged, mergeCommitSha: merged ? mergedAs({ merge_commit_sha: attributes?.merge_commit_sha, squash_commit_sha: attributes?.squash_commit_sha, last_commit: attributes?.last_commit }) : null }
 }
 
-/** The closed pull request of a `pull_request` delivery (or a GitLab merge request's), or null for any other action or shape. */
+/** The completed or abandoned pull request of an event of Azure DevOps, or null for any other. */
+function closedAzurePullRequest(e: Pick<GitEvent, 'provider' | 'event' | 'payload'>): PullRequestClosed | null {
+  const pr = azurePullRequestOf(e)
+  if (!pr || pr.state === 'active') return null
+  return { number: pr.number, branch: pr.branch, merged: pr.state === 'completed', mergeCommitSha: pr.mergeCommitSha }
+}
+
+/** The closed pull request of a `pull_request` delivery (or a GitLab merge request's, or an Azure DevOps one), or null for any other action or shape. */
 export function closedPullRequest(e: Pick<GitEvent, 'event' | 'action' | 'payload'> & { provider?: GitEvent['provider'] }): PullRequestClosed | null {
+  if (e.provider === 'azure_devops') return closedAzurePullRequest({ ...e, provider: e.provider })
   if (e.provider === 'gitlab' || e.event === 'Merge Request Hook') return closedMergeRequest(e)
   if (e.event !== 'pull_request' || e.action !== 'closed') return null
   const p = e.payload as { number?: unknown; pull_request?: { number?: unknown; merged?: unknown; merge_commit_sha?: unknown; head?: { ref?: unknown } } } | null
@@ -118,8 +129,8 @@ const registered = new WeakMap<GitEventBus, () => void>()
  */
 export function registerRepoSyncPullRequests(o: RepoSyncWebhookOptions): () => void {
   registered.get(o.bus)?.()
-  // GitHub's pull_request and GitLab's Merge Request Hook (RUN-19)
-  const off = o.bus.subscribe(REPO_SYNC_SUBSCRIBER, { events: ['pull_request', 'Merge Request Hook'] }, async (e) => {
+  // GitHub's pull_request, GitLab's Merge Request Hook (RUN-19) and Azure DevOps' two (RPO-3.3)
+  const off = o.bus.subscribe(REPO_SYNC_SUBSCRIBER, { events: ['pull_request', 'Merge Request Hook', ...AZURE_PULL_REQUEST_EVENTS] }, async (e) => {
     await followPullRequest(o, e)
   })
   let removed = false

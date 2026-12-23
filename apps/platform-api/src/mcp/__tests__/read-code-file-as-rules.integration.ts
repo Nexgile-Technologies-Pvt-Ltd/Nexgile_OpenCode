@@ -1,13 +1,15 @@
 /**
  * CIX-8 on PostgreSQL and the fake GitHub: `read_code_file_as_rules` (docs/specs/mcp.md) through the Specs MCP endpoint
  * with real tokens. Project RUL of organisation A has `octo-org/alpha` (the `rules-demo` fixture) connected first, then
- * `octo-org/beta`.
+ * `octo-org/beta` (the `exports-demo` fixture).
  *
  * - a decision table of 12 rows is 12 rules, each with the lines of its own row; a process with two gateways and a timer
  *   gives its steps in order with both conditions; two processes of one file are two entries; Drools and its workbook;
  * - by the repository's name in any case, its id and its connection's id, at a commit and at the newest one; pages;
  * - CIX-10: a load, a report, a program of SAS and a notebook of `figures-demo`, pushed beside it: sources, filter, computed
  *   column and target; no password and nothing that the notebook printed; a damaged notebook;
+ * - DBR-9: exports of ServiceNow, Power Platform and SAP: each rule with its object's id, whose it is and the day of the
+ *   export, and no person's name; a damaged one;
  * - who may: every role of the project, nobody without one, no other organisation, nobody signed out; a repository the
  *   person cannot open on GitHub (BRN-4);
  * - what is refused: a document type (nothing is fetched), a damaged file, one that nests too deep, code, a picture, a
@@ -20,6 +22,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { PEOPLE, THREE_RULES } from '../../../../../packages/shared/src/codebase-index/__tests__/made-up-exports.ts'
 import { signAppJwt } from '../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
@@ -107,7 +110,7 @@ type Line = { text: string; lineFrom: number; lineTo: number; rule: boolean }
 
 beforeAll(async () => {
   const fixtures = testFixtures()
-  fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === ALPHA ? { ...r, source: 'infra/dev/fixtures/rules-demo' } : r))
+  fixtures.repositories = fixtures.repositories.map((r) => (r.fullName === ALPHA || r.fullName === BETA ? { ...r, source: `infra/dev/fixtures/${r.fullName === ALPHA ? 'rules' : 'exports'}-demo` } : r))
   gh = await startFakeGitHub({ port: 0, fixtures, lazyRepos: true })
   w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
   c = await twoOrgs(w, 'rules')
@@ -325,6 +328,45 @@ describe('what computes a figure (CIX-10)', () => {
     expect(refused(r)).toEqual(['invalid_input', 'damaged'])
     expect(textOf(r)).toContain('never those of its outputs')
     expect(JSON.stringify(r)).not.toMatch(HIDDEN)
+  })
+})
+
+describe('what people set up on the screens of a platform (DBR-9)', () => {
+  const SET = 'servicenow/sys_remote_update_set_purchasing.xml'
+  const SOLUTION = 'power-platform/Purchasing_1_2_0_5.zip'
+  const noPeople = (r: unknown) => {
+    for (const name of PEOPLE) expect(JSON.stringify(r)).not.toContain(name)
+  }
+
+  test('an update set: the workflow, the condition and the field that must be filled in, and no other rule', async () => {
+    const { out, text } = await ok(P.viewer, { repository: BETA, path: SET })
+    expect(out).toMatchObject({ language: 'ServiceNow', exportedOn: '2026-11-03', rules: 3, entriesTotal: 3, next: null, repository: { fullName: BETA } })
+    expect(out.entries.map((e: { name: string; origin: string }) => [e.name, e.origin])).toEqual([['Purchase approval', 'custom'], ['Stop large requests without a cost center', 'custom'], ['Cost center', 'custom']])
+    for (const e of out.entries as Array<{ id: string }>) expect(e.id).toMatch(/^(?:wf_workflow|sys_script|sys_dictionary) [0-9a-f]{32}$/)
+    expect((out.lines as Line[]).filter((l) => l.rule).map((l) => [l.lineFrom, l.lineTo])).toEqual([[5, 12], [14, 17], [19, 21]])
+    expect(text).toContain('The export is of 2026-11-03: say so')
+    noPeople([out, text])
+  })
+
+  test('a solution, which is a package, and the contents of two tables', async () => {
+    const solution = await ok(P.editor, { repository: BETA, path: SOLUTION })
+    expect(solution.out).toMatchObject({ language: 'Power Platform', exportedOn: '2026-11-03', rules: 3 })
+    expect(solution.text).toMatch(/^\d+ rule: {4}- If Amount \(nwm_amount\) > 10000 and State \(nwm_state\) = 2 \("Waits for approval"\): step 1\.1\.1$/m)
+    const tolerances = await ok(P.editor, { repository: BETA, path: 'sap/data/t169g.tabu.json' })
+    expect(tolerances.out).toMatchObject({ language: 'SAP', exportedOn: null, rules: 2, entries: [{ id: 'T169G 1000/PP', origin: 'configured' }, { id: 'T169G 1000/ST', origin: 'configured' }] })
+    const limits = await ok(P.editor, { repository: BETA, path: 'sap/data/zpur_limits.tabu.json' })
+    expect(limits.out).toMatchObject({ language: 'SAP', rules: 0, entries: [{ name: 'ZPUR_LIMITS', origin: 'custom' }] })
+    expect(limits.text).toContain('What these fields mean is said by the programs that read ZPUR_LIMITS')
+    noPeople([solution, tolerances, limits])
+  })
+
+  test('a damaged export is refused, and names nobody; a package of something else is no file of rules', async () => {
+    await push({ 'now/sys_remote_update_set_cut.xml': THREE_RULES.slice(0, -60), 'crm/Shop_1_0_0_0.zip': 'no package\n' })
+    const cut = await read(P.editor, { path: 'now/sys_remote_update_set_cut.xml' })
+    expect(refused(cut)).toEqual(['invalid_input', 'damaged'])
+    expect(textOf(cut)).toContain('Do not read it with your file tools')
+    noPeople(cut)
+    expect(refused(await read(P.editor, { path: 'crm/Shop_1_0_0_0.zip' }))).toEqual(['invalid_input', 'no_rules'])
   })
 })
 

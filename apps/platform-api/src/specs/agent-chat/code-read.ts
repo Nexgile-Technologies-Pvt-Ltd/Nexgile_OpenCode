@@ -4,10 +4,10 @@
  * opened. Written when the turn starts (turns.ts), by `open_repository` while a repository is opened (each change moves
  * the answer's `seq` and wakes its streams, so the person sees the progress), and once more when the answer ends, with
  * the repositories an earlier question of the chat had opened and this one read too (service.ts). RPO-5.2: also how many
- * of the project's repositories `search_code_all` searched.
+ * of the project's repositories `search_code_all` searched. RPO-10: and the releases whose code it read.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CODE_REPOSITORIES_OPENED_MAX, type AgentChatCodeRead, type AgentChatCodeSearch, type AgentChatOpenedRepository } from '@nexgile/platform-client'
+import { CODE_RELEASES_OPENED_MAX, CODE_REPOSITORIES_OPENED_MAX, type AgentChatCitation, type AgentChatCodeRead, type AgentChatCodeSearch, type AgentChatOpenedRelease, type AgentChatOpenedRepository } from '@nexgile/platform-client'
 import { openingStep, type KeptReading } from '../../code-index/reading.ts'
 import { codeReadOf, notifyAnswer } from './store.ts'
 
@@ -56,6 +56,36 @@ export const noteSearched = (tx: OrgTx, turn: { chatId: string; messageId: strin
     const { search: started, ...rest } = read
     return started?.state === 'running' ? rest : read
   })
+
+/** `read` with the code of a release as it is now, in the place it had (`CODE_RELEASES_OPENED_MAX` at most). */
+export function withRelease(read: AgentChatCodeRead, release: AgentChatOpenedRelease): AgentChatCodeRead {
+  const releases = read.releases ?? []
+  const same = (r: AgentChatOpenedRelease) => r.releaseId === release.releaseId && r.repositoryId === release.repositoryId
+  if (releases.some(same)) return { ...read, releases: releases.map((r) => (same(r) ? release : r)) }
+  return releases.length >= CODE_RELEASES_OPENED_MAX ? read : { ...read, releases: [...releases, release] }
+}
+
+/** RPO-10: the same for the code of a release. */
+export const noteRelease = (tx: OrgTx, turn: { chatId: string; messageId: string }, release: AgentChatOpenedRelease): Promise<boolean> => noteCodeRead(tx, turn, (read) => withRelease(read, release))
+
+/**
+ * RPO-10: `read` with the releases that an earlier answer of the chat opened and this one links to (its marker names
+ * them), at the commit the runner's session held now; `read` itself when there is none.
+ */
+export async function citedReleases(tx: OrgTx, chatId: string, read: AgentChatCodeRead | null, citations: readonly AgentChatCitation[], commits: ReadonlyMap<string, string> | undefined): Promise<AgentChatCodeRead | null> {
+  const markers = citations.flatMap((c) => (c.kind === 'code' && c.release !== undefined ? [c.marker.toLowerCase()] : []))
+  if (markers.length === 0) return read
+  const cited = [...(await chatReleases(tx, chatId))].filter(([name, r]) => markers.some((m) => m.includes(`${name}/`)) && !read?.releases?.some((o) => o.releaseId === r.releaseId && o.repositoryId === r.repositoryId && o.state === 'open'))
+  return cited.reduce<AgentChatCodeRead | null>((out, [name, r]) => withRelease(out ?? { main: 0, onDemand: 0, opened: [] }, { ...r, commit: commits?.get(name) ?? r.commit }), read)
+}
+
+/** The releases whose code the chat's answers had open, by the name their code links use (lower case); a later opening counts. */
+export async function chatReleases(tx: OrgTx, chatId: string): Promise<Map<string, AgentChatOpenedRelease>> {
+  const rows = await tx.named('specs.agent_chat.code_releases')<{ codeRead: unknown }>`
+    select code_read as "codeRead" from spec_agent_chat_messages
+    where chat_id = ${chatId} and org_id = ${tx.orgId} and code_read ? 'releases' order by created_at, id`
+  return new Map(rows.flatMap((r) => (codeReadOf(r.codeRead)?.releases ?? []).filter((x) => x.state === 'open').map((x) => [x.name.toLowerCase(), x] as const)))
+}
 
 async function noteCodeRead(tx: OrgTx, turn: { chatId: string; messageId: string }, change: (read: AgentChatCodeRead) => AgentChatCodeRead): Promise<boolean> {
   const held = await lockCodeRead(tx, turn.messageId)

@@ -1245,6 +1245,26 @@ The base tables:
   `feature_comparison_features`: features that are the same capability. `feature_comparison_rows` with
   `feature_comparison_cells`: the table that the agent made of their rules; a cell names the rule, never its words. Everything
   goes with its project, document or rule. Expand only.
+- `0293_project_areas.sql` and `0294_project_area_policies.sql` (SGN-7, [../specs/areas.md](../specs/areas.md),
+  [ADR 0027](../adr/0027-project-areas.md)) let somebody have a role on a part of a project only. `spec_project_area_members` and
+  `spec_project_area_features` are on the tenant convention and say who, with which role, and which features with everything under
+  them; `org_guest_grants.with_area` gives a guest the same. What belongs to a part is worked out by `area_documents_of` and the
+  functions beside it, never stored. The restrictive policy `area_limit`, on every table that holds something of a project, shows the
+  person of the transaction (`app.user_id`, or `app.reader_id` for a job that reads for somebody) no more than that. A transaction
+  without a person is a job of the platform and sees every row. For somebody without a part it costs one look at an index a
+  statement. A new table of a project gets the policy too: `src/specs/areas/__tests__/tables.integration.ts` fails until then.
+  `hidden_knowledge_files()` and `spec_search_languages` leave out what the person does not see. Expand only.
+- `0295_spec_documents_code_release.sql` (RPO-10, [../specs/design-documents.md](../specs/design-documents.md#a-document-about-a-release)) adds
+  `spec_documents.code_release_id`: the release whose code a project document describes, null for the code as it is today. A check keeps it off a
+  spec's documents. A release is marked deleted, not removed, so the reference is only emptied when the project goes. Expand only.
+- `0296_spec_documents_code_release_idx.sql` builds the partial index of that column, concurrently: the documents of a release are looked up when
+  its branch is pushed to and when it changes. Expand only.
+- `0297_measurements.sql` (IMP-8, [../specs/measurements.md](../specs/measurements.md)) adds three tables on the tenant convention
+  for what was measured of a system that runs today. `measurement_imports`: a file, with its number of rows, its days and the
+  digest of what was read; the rows are not kept. `measurement_series`: what one name of a file came to (average, places of 100,
+  worst value and its day). `requirement_source_measurements`: the values a target was set with, its limit, and what was measured
+  since. Rows go with their project, import or source; the person who imported is set to null. The check of
+  `requirement_sources.kind` is replaced by one that allows `measurement` (added `not valid`, then validated). Expand only.
 - `0298_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects

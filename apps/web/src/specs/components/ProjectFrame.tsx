@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, CircleHelp, ClipboardList, FileCheck2, FileText, FlaskConical, FolderOpen, GitPullRequestArrow, History, Layers3, ListChecks, ListTodo, MessageSquareText, Network, Package, Palette, Scale, Settings2, ShieldAlert, Sparkles, Zap } from 'lucide-react'
 import { isMac } from '@/lib/platform'
+import { formatList } from '../../format'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
@@ -24,7 +25,8 @@ import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, us
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, productPath, projectHistoryPath, projectPath, projectSettingsPath, programmePath, releasesPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, specsHomePath, testsPath, topicsPath, workItemsPath } from '../paths'
-import { visibleSettingsTabs } from '../permissions'
+import { PART_TABS } from '../areas/places'
+import { onPartsOnly, visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
@@ -58,7 +60,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
   const programmesOn = useFlag(PROGRAMMES_FLAG, org?.orgId ?? null)
   const programme = project.kind === 'programme'
   const tabNav = useRef<HTMLElement>(null)
-  const tabs: Array<{ id: ProjectTab; label: string; href: string }> = [
+  const all: Array<{ id: ProjectTab; label: string; href: string }> = [
     // SGN-4: the projects of a programme, before what is its own
     ...(programme && programmesOn ? [{ id: 'programme' as const, label: t('specs.programmes.page.projects'), href: programmePath(orgSlug, project.key) }] : []),
     { id: 'specs', label: t('specs.project.tabs.specs'), href: projectPath(orgSlug, project.key) },
@@ -97,20 +99,23 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
     { id: 'history', label: t('specs.project.tabs.history'), href: projectHistoryPath(orgSlug, project.key) },
     { id: 'settings', label: t('specs.project.tabs.settings'), href: projectSettingsPath(orgSlug, project.key, firstTab) },
   ]
+  // SGN-7: with a role on a part of the project only: the tabs whose lists are of that part
+  const part = onPartsOnly(project)
+  const tabs = part ? all.filter(tab => PART_TABS.has(tab.id)) : all
   // AGT-1: the drawer's project and the list page its chip names
   const page = framePageOf(current)
   const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
   const drawer = useAgentDrawer()
   const withDrawer = org !== null && current !== 'ask'
   // AGT-6: a role that may comment may share a chat on a work item
-  const canShare = project.allowed.includes('document.comment')
+  const canShare = project.allowed.includes('document.comment') && !part
   useEffect(() => {
     if (!withDrawer) {
       setAgentProject(null, null)
       return
     }
-    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
-  }, [withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, page, pageLabel])
+    setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare, part }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
+  }, [withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, part, page, pageLabel])
   useEffect(() => () => setAgentProject(null, null), [])
   useEffect(() => {
     const nav = tabNav.current
@@ -154,6 +159,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
               <span className="sr-only">{t('specs.project.yourRole')}</span>
               <RoleBadge role={project.myRole} />
             </div>
+            {project.areas && title === undefined && <PartNote areas={project.areas} />}
             {project.description && title === undefined && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
           </div>
           {org && (
@@ -203,5 +209,15 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
       {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
       {children}
     </div>
+  )
+}
+
+/** SGN-7: which part of the project the person works on, under its name. */
+function PartNote({ areas }: { areas: NonNullable<SpecProjectDetail['areas']> }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground" data-project-parts={areas.length}>
+      {areas.length === 0 ? t('specs.areas.mine.none') : t('specs.areas.mine.some', { features: formatList(areas.map(a => a.title), { locale: i18n.language || 'en' }) })}
+    </p>
   )
 }

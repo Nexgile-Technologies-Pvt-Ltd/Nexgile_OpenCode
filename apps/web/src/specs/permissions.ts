@@ -33,11 +33,23 @@ export function projectAllows(project: Pick<SpecProjectDetail, 'allowed'>, actio
   return project.allowed.includes(action)
 }
 
+/** SGN-7: the person has a role on parts of the project only (`areas` names them), so pages about all of it are not for them. */
+export function onPartsOnly(project: Pick<SpecProjectDetail, 'areas'>): boolean {
+  return project.areas !== undefined
+}
+
+/** Whether the person may rename, move and connect features: what a part is made of is for people with a role on all of the project. */
+export function mayChangeFeatures(project: Pick<SpecProjectDetail, 'allowed' | 'areas'>): boolean {
+  return projectAllows(project, 'document.edit') && !onPartsOnly(project)
+}
+
 /** The settings tabs the person may open, in order. */
 export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> & Partial<Pick<SpecProjectDetail, 'myRole' | 'kind'>>): SettingsTab[] {
   const tabs: SettingsTab[] = []
   if (projectAllows(project, 'project.manage')) tabs.push('general')
   if (projectAllows(project, 'project.view')) tabs.push('members')
+  // SGN-7: who works on a part of the project only (not on a programme, which has no features, nor in a personal space)
+  if (projectAllows(project, 'members.manage') && project.kind !== 'programme') tabs.push('parts')
   // SGN-2.2: who from outside can open documents, for the people who may invite them (not in a personal space)
   if (projectAllows(project, 'members.manage')) tabs.push('guests')
   if (projectAllows(project, 'repositories.manage')) tabs.push('repositories')

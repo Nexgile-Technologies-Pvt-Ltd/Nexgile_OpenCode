@@ -18,6 +18,7 @@ if (typeof window !== 'undefined') {
     // after SPC-04's Suggestions and SAG-01's Agent
     order: 120,
     component: ({ ctx }) => createElement(HistoryPanel, { ctx, deps }),
+    part: true,
     visible: () => true,
     shared: true,
   })

@@ -20,6 +20,7 @@ import { DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { createListener } from './listen.ts'
 import { PoolGate } from './pool-gate.ts'
+import { currentReader } from './reader.ts'
 import { createFragmentTag, createSqlTag, QUERY_NAME } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
@@ -98,7 +99,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     fragment: createFragmentTag(raw),
   })
 
-  const orgTx = (raw: SQL, name: string, orgId: string, reader?: FileReader): OrgTx => {
+  const orgTx = (raw: SQL, name: string, orgId: string, reader?: FileReader, areasOf?: string): OrgTx => {
     let current = reader ?? 'nobody'
     // `nobody` that was named stays: a service token's transaction opens no file for the person who made the token
     let held = reader === 'nobody'
@@ -109,6 +110,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     return {
       ...makeTx(raw, name),
       orgId,
+      ...(areasOf === undefined ? {} : { areasOf }),
       get fileReader() {
         return current
       },
@@ -135,11 +137,13 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     orgId?: string
     userId?: string
     reader?: FileReader
+    /** SGN-7: whose parts of a project the transaction keeps to, where `userId` does not say it (`app.reader_id`). */
+    partsOf?: string
     guest?: { orgId: string; userId: string }
     isServiceToken?: boolean
   }
 
-  async function run<T>(pool: SQL, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', guest, isServiceToken }: RunAs, fn: (raw: SQL) => Promise<T>): Promise<T> {
+  async function run<T>(pool: SQL, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', guest, isServiceToken }: RunAs, fn: (raw: SQL) => Promise<T>): Promise<T> {
     if (closed) throw new DbUnavailableError('connection', 'The database client is closed', name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
@@ -147,7 +151,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       // Boxed: Bun's begin() treats an array returned by the callback as queries to await and rebuilds it, which
       // would drop a result's `count`.
       const box = (await pool.begin(async (raw) => {
-        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`
+        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`
         if (guest) await raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`
         if (isServiceToken) await raw`select set_config('app.service_token', 'on', true)`
         return { value: await fn(raw) }
@@ -165,8 +169,17 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       assertUuid('orgId', orgId)
       if (opts.userId !== undefined) assertUuid('userId', opts.userId)
       const name = opts.name ?? 'tx'
-      const reader = opts.files ?? (opts.userId ? { userId: opts.userId } : undefined)
-      return run(appSql, appGate, name, { orgId, userId: opts.userId, reader, isServiceToken: opts.isServiceToken }, (raw) => fn(orgTx(raw, name, orgId, reader)))
+      const files = opts.files ?? (opts.userId ? { userId: opts.userId } : undefined)
+      const reader = currentReader()
+      const person = opts.userId ?? reader?.userId
+      const areas = person !== undefined && opts.isServiceToken !== true && (opts.areas ?? (reader?.areas === true && reader.userId === person))
+      return run(
+        appSql,
+        appGate,
+        name,
+        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, isServiceToken: opts.isServiceToken },
+        (raw) => fn(orgTx(raw, name, orgId, files, areas ? person : undefined)),
+      )
     },
     withGuest(orgId, userId, fn, opts: TxOptions = {}) {
       assertUuid('orgId', orgId)

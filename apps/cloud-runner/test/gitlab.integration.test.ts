@@ -25,7 +25,7 @@ import { startFakeGitLab, type FakeGitLab } from '../../platform-api/test/fakes/
 import { NOT_CONNECTED_MESSAGE } from '../src/github/credential-socket.ts'
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
 import { fakeInvalidConnectionMessage, startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
-import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
+import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun, unprivilegedPath } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, spawnRunner, type RunnerProcess, runnerEvents } from '../src/__tests__/helpers/runner-process.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
 
@@ -124,7 +124,7 @@ describe.skipIf(!!skipReason)('RUN-19 on a running runner against the fake GitLa
       dirs,
       unprivileged: true,
       env: {
-        PATH: `${bunDir}${delimiter}${process.env.PATH ?? ''}`,
+        PATH: `${bunDir}${delimiter}${unprivilegedPath()}`,
         NEXGILE_WORKSPACE_ID: platform.workspaceId,
         NEXGILE_RUNNER_ID: platform.runnerId,
         NEXGILE_PLATFORM_URL: platform.url,
@@ -151,7 +151,7 @@ describe.skipIf(!!skipReason)('RUN-19 on a running runner against the fake GitLa
   }
 
   const agentEnv = (): Record<string, string> => ({
-    PATH: `${HELPERS}${delimiter}${bunDir}${delimiter}${process.env.PATH ?? ''}`,
+    PATH: `${HELPERS}${delimiter}${bunDir}${delimiter}${unprivilegedPath()}`,
     HOME: dirs.home,
     NEXGILE_ENV: 'test',
     NEXGILE_GIT_CREDENTIAL_SOCKET: socket,

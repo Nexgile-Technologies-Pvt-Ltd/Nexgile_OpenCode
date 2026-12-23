@@ -123,5 +123,6 @@ describe('a comparison', () => {
     const started = performance.now();
     expect(compare(text, text.replaceAll('state: {type: string, enum: [open, paid]}', '')).breaking).toHaveLength(500);
     expect(performance.now() - started).toBeLessThan(15_000);
-  });
+    // (its own limit above decides, not the runner's 5 s)
+  }, 20_000);
 });

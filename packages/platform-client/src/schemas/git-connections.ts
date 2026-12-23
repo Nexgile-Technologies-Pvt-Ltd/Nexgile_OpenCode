@@ -9,6 +9,7 @@
  * DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId   git.connections.repositories.remove
  * POST   /api/v1/orgs/:orgId/git/connections/:installationId/webhook                      git.connections.webhook
  * POST   /api/v1/webhooks/gitlab/:installationId                                          webhooks.gitlab (GitLab calls it)
+ * POST   /api/v1/webhooks/azure-devops/:installationId                                    webhooks.azure_devops (Azure DevOps calls it)
  *
  * A connection is validated before anything is stored: a refused token, a missing scope or a host that may not be
  * called answers 400 `validation_failed` with the path (`baseUrl`, `token`, `username`, `cloneUrls`) and a message. The
@@ -108,19 +109,26 @@ export const ConnectionRepositoryParams = z.strictObject({ orgId: Id, installati
  * A GitLab webhook (step 9): the signing token GitLab shows (`whsec_` and base64; preferred), or nothing, and
  * Nexgile makes a secret token for GitLab's "Secret token" field, answered once. Calling it again replaces the stored
  * key or secret: the previous one stops working at once.
+ *
+ * RPO-3.3: the service hooks of an Azure DevOps connection take no signing token. The secret is the password of their Basic
+ * authentication.
  */
 export const WebhookSetupBody = z.strictObject({
   signingToken: z.string().min(10).max(200).regex(/^whsec_[A-Za-z0-9+/=]+$/, 'whsec_ followed by base64').optional(),
 })
 export const WebhookSetupAnswer = z.strictObject({
-  /** What to paste as the webhook's URL in GitLab. */
+  /** What to paste as the webhook's URL in GitLab or Azure DevOps. */
   url: z.string().max(2048),
-  /** Only when no signing token was given: paste it as the webhook's secret token. Never shown again. */
+  /** Only when no signing token was given: paste it as the webhook's secret token (GitLab) or password (Azure DevOps). Never shown again. */
   secretToken: z.string().max(100).optional(),
+  /** Azure DevOps only: the user name that goes with the password. */
+  username: z.string().max(100).optional(),
 })
 
 /** GitLab webhook bodies are at most this many bytes (413 past it, before any of it is stored). */
 export const GITLAB_WEBHOOK_MAX_BYTES = 1_048_576
+/** The same for Azure DevOps' service hooks, whose body has the whole pull request or the push with its newest commits. */
+export const AZURE_DEVOPS_WEBHOOK_MAX_BYTES = 5_242_880
 
 export const ConnectionAnswer = z.strictObject({
   installation: GitInstallation,
@@ -184,6 +192,19 @@ export const GIT_CONNECTION_ROUTES = {
     // GitLab sends Idempotency-Key with every delivery: the handler deduplicates by webhook-id (or that key)
     idempotency: { byHandler: 'deduplicated by webhook-id (or Idempotency-Key) in webhook_deliveries' },
     maxBodyBytes: GITLAB_WEBHOOK_MAX_BYTES,
+    rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'webhooks.azure_devops': defineRoute({
+    id: 'webhooks.azure_devops',
+    method: 'POST',
+    path: '/api/v1/webhooks/azure-devops/:installationId',
+    params: z.strictObject({ installationId: Id }),
+    response: z.strictObject({}),
+    status: 202,
+    idempotency: { byHandler: "deduplicated by the event's id in webhook_deliveries" },
+    maxBodyBytes: AZURE_DEVOPS_WEBHOOK_MAX_BYTES,
     rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
     auth: 'webhook',
     scope: 'none',

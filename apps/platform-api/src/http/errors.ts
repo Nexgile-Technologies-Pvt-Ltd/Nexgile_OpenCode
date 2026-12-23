@@ -46,6 +46,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   invalid_key: 'A project key is 2 to 6 capital letters and digits, starting with a letter.',
   invalid_name: 'This name has no letters or digits to make a spec name from.',
   not_org_member: 'This person is not a member of the organisation.',
+  project_member: 'This person has a role on the whole project, so a part of it would not limit them.',
+  project_open: 'The whole organisation can read this project, so a role on a part of it would not limit anybody.',
   limit_reached: 'A limit has been reached.',
   invalid_feedback: 'A field of the feedback is not accepted: see details.field and details.rule.',
   invalid_test_case: 'A field of the test case is not accepted: see details.field and details.rule.',

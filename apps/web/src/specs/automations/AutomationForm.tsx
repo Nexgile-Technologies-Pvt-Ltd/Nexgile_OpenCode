@@ -34,6 +34,7 @@ import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import {
   ACTION_TYPE_KEYS,
   AUTOMATABLE_JOB_KINDS,
+  branchesHintKey,
   charCount,
   DOCUMENT_KIND_KEYS,
   FIELD_LABEL_KEYS,
@@ -283,7 +284,7 @@ function TriggerFields({
               <option key={r.id} value={r.id}>{r.fullName}</option>
             ))}
           </Select>
-          <Area id={`${uid}-branches`} field={key('branches')} rows={3} label={t('specs.automations.editor.branches')} hint={t(repositories.find((r) => r.id === d.repositoryId)?.provider === 'gitlab' ? 'specs.automations.editor.branchesHintGitLab' : 'specs.automations.editor.branchesHint')} value={d.branches} disabled={off} error={problem(key('branches'))} onChange={(v) => set({ branches: v })} />
+          <Area id={`${uid}-branches`} field={key('branches')} rows={3} label={t('specs.automations.editor.branches')} hint={t(branchesHintKey(repositories.find((r) => r.id === d.repositoryId)?.provider))} value={d.branches} disabled={off} error={problem(key('branches'))} onChange={(v) => set({ branches: v })} />
           <Check id={`${uid}-linked`} field={key('linkedFilesOnly')} label={t('specs.automations.editor.linkedFilesOnly')} hint={t('specs.automations.editor.linkedFilesOnlyHint')} checked={d.linkedFilesOnly} disabled={off} onChange={(v) => set({ linkedFilesOnly: v })} />
         </>
       )}

@@ -363,18 +363,27 @@ export async function linkCheckOf(tx: OrgTx, documentId: string): Promise<Omit<L
   }
 }
 
-/** A document's stored links, in order; one that names a repository (RPO-1) with it. */
+/**
+ * A document's stored links, in order; one that names a repository (RPO-1) with it. A link to a document outside the part of the
+ * project that the transaction's person sees (SGN-7) is `closed`: which document it is stays unsaid.
+ */
 export async function documentLinks(tx: OrgTx, documentId: string): Promise<DocumentLink[]> {
-  const rows = await tx.named('specs.design_docs.links.list')<Omit<DocumentLink, 'checkedAt' | 'repository'> & { checkedAt: Date | null; repository: string | null; repositoryId: string | null }>`
+  const rows = await tx.named('specs.design_docs.links.list')<Omit<DocumentLink, 'checkedAt' | 'repository' | 'closed'> & { checkedAt: Date | null; repository: string | null; repositoryId: string | null; closed: boolean }>`
     select id, kind, href, link_repository as repository, link_repository_id as "repositoryId", target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
-           status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt"
-    from spec_document_links where org_id = ${tx.orgId} and document_id = ${documentId}
+           status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt",
+           target_document_id is not null and not exists (select 1 from spec_documents d where d.org_id = l.org_id and d.id = l.target_document_id) as closed
+    from spec_document_links l where org_id = ${tx.orgId} and document_id = ${documentId}
     order by position limit ${DESIGN_DOC_LIMITS.linksStored}`
-  return rows.map(({ repository, repositoryId, ...r }) => ({ ...r, checkedAt: iso(r.checkedAt), ...(repository === null ? {} : { repository: { name: repository, id: repositoryId } }) }))
+  return rows.map(({ repository, repositoryId, closed, ...r }) => ({
+    ...r,
+    checkedAt: iso(r.checkedAt),
+    ...(repository === null ? {} : { repository: { name: repository, id: repositoryId } }),
+    ...(closed ? { targetDocumentId: null, targetPath: null, closed: true as const } : {}),
+  }))
 }
 
-type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt' | 'decision'> &
-  DocumentLinkCounts & { checkedAt: Date | null; createdAt: Date; updatedAt: Date }
+type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt' | 'decision' | 'release'> &
+  DocumentLinkCounts & { checkedAt: Date | null; createdAt: Date; updatedAt: Date; releaseId: string | null; releaseName: string | null; releaseDeleted: boolean }
 
 /** The project's live system design documents (of one scope), overview first and decisions last in date order, with their link counts. */
 export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: DesignScope): Promise<DesignDocumentSummary[]> {
@@ -384,12 +393,14 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
            case when d.design_scope = 'decision' then d.markdown end as markdown,
            coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md') as "exportPath",
            d.repository_id as "repositoryId", d.revision::float8 as revision, c.checked_at as "checkedAt", d.created_at as "createdAt", d.updated_at as "updatedAt",
+           rel.id as "releaseId", rel.name as "releaseName", rel.deleted_at is not null as "releaseDeleted",
            coalesce(l.code, 0)::int as code, coalesce(l.document, 0)::int as document, coalesce(l.external, 0)::int as external,
            coalesce(l.ok, 0)::int as ok, coalesce(l.missing, 0)::int as missing, coalesce(l.outside, 0)::int as "outsideRepo", coalesce(l.unchecked, 0)::int as unchecked
     from spec_documents d
     left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
     left join spec_design_categories g on g.org_id = d.org_id and g.id = d.design_category_id
     left join spec_document_link_checks c on c.org_id = d.org_id and c.document_id = d.id
+    left join spec_releases rel on rel.org_id = d.org_id and rel.id = d.code_release_id
     left join lateral (
       select count(*) filter (where kind = 'code') as code, count(*) filter (where kind = 'document') as document, count(*) filter (where kind = 'external') as external,
              count(*) filter (where kind <> 'external' and status = 'ok') as ok, count(*) filter (where kind <> 'external' and status = 'missing') as missing,
@@ -401,8 +412,10 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
     order by case coalesce(d.design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 else 4 end,
              lower(g.name), d.name, d.id
     limit 1000`
-  const out = rows.map(({ code, document, external, ok, missing, outsideRepo, unchecked, checkedAt, createdAt, updatedAt, markdown, ...d }) => ({
+  const out = rows.map(({ code, document, external, ok, missing, outsideRepo, unchecked, checkedAt, createdAt, updatedAt, markdown, releaseId, releaseName, releaseDeleted, ...d }) => ({
     ...d,
+    // RPO-10
+    ...(releaseId ? { release: { id: releaseId, name: releaseName ?? '', deleted: releaseDeleted } } : {}),
     // DOC-3's decision log: the status and date its text says now
     decision: d.scope === 'decision' ? decisionFieldsOf(markdown ?? '') : null,
     links: { code, document, external, ok, missing, outsideRepo, unchecked },

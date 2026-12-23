@@ -154,14 +154,15 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
-| Quality targets | SCP-5 (#1054) | Yes, version 1 |
+| Quality targets | SCP-5 (#1054) | Yes, version 2 (IMP-8, #1031: starts from what was measured of the system that runs today) |
 | Demand list | SCP-1 (#1046) | Yes, version 3 (SCP-2, #1049: what a clause of a contract delivers) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), and version 22 (DBR-7, #1018: what the tests of a feature say) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
+| Compare releases | RPO-10 (#984) | Yes, version 1 |
 | Compare old specs | BRN-7 (#718) | Yes, version 2 (RUL-4, #1000: a feature's rule that an old spec contradicts becomes an open point) |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
@@ -1080,10 +1081,13 @@ agent:
 
 1. reads the document, takes the kind of system it describes (a card asks when two fit) and reads the questions for it
    (`list_quality_questions`), leaving out those the document answers;
-2. asks 4 to 6 questions on a card, the ones behind the document's vague words first, with the usual values and their
+2. where something was measured of the system that runs today ([measurements.md](measurements.md)), reads it
+   (`list_measurements`), asks for the margin on each value that needs a target, and passes the margins to
+   `suggest_measured_targets`, which writes both numbers;
+3. asks 4 to 6 questions on a card, the ones behind the document's vague words first, with the usual values and their
    sources in the text before it. An answer to pick says where its number comes from, or "my suggestion"; each question
    has "Not relevant here" and "Nobody knows yet", and only a number with a source is ever marked as recommended;
-3. passes the answers to `suggest_quality_targets`, which writes the sentences as suggestions, and says what stays open
+4. passes the answers to `suggest_quality_targets`, which writes the sentences as suggestions, and says what stays open
    and which targets have no proof yet.
 
 - Its rubric is [`quality-targets.rubric.md`](../../packages/spec-model/src/skills/rubrics/quality-targets.rubric.md); the
@@ -1307,8 +1311,10 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    (CIX-10, version 20); the tables that hold
    limits and switches it names in the scope and asks for their export, and a rule whose number stands in such a table names
    the row as a second source, `cell` in `sources` ([config-tables.md](config-tables.md), DBR-2, version 21);
+   what was set up in ServiceNow, Power Platform or SAP it takes from their exports, each object with its
+   id and the day of the export (DBR-9, version 22);
    it reads up to 20 tests of a feature, names a rule that only a test says and the tests that are switched off, and proposes an
-   open point where a test contradicts the code (DBR-7, version 22);
+   open point where a test contradicts the code (DBR-7, version 23);
 5. in autonomous mode shows no card and makes each question a comment on its document; where a knowledge file that
    reads like an old spec says the opposite of a feature's rule, it proposes an open point about the rule with the file's words
    ([open-points.md](open-points.md#a-rule-that-looks-wrong), RUL-4, version 17); on a product with 500 files or more that
@@ -1330,7 +1336,7 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers; criterion 13,
   RUL-1.3 and RUL-2, wants evidence for at least 95 % of the rules that were not concluded and for 75 % of all, and the
   others concluded with a reason or named, `proposedRules`, and takes a comment alone for none); on the fixture `brownfield-desk` (CIX-3)
-  `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds, and on `brownfield-platforms` (CIX-7) one of a validation rule, one of a flow and one of Apex; on `brownfield-rules` (CIX-8) `reverseEngineeringTableRulesProblem` wants 12 rules from a decision table of 12 rows, each with the lines of its own row; on a shop made for it (DBR-7) `reverseEngineeringTestsProblem` wants the rule that only a test says, the skipped test by its name and the open point; on `brownfield-figures` (CIX-10) `reverseEngineeringFigureProblem` wants the load and the report read in words, a rule in the load, the view and the report, and a design that names the three in the order in which the figure passes them. On `limitsFixture()` (DBR-2, 30 tables made in code, of which two hold settings) `reverseEngineeringTableValuesProblem` wants the rule with the number of the imported export, its table, its row and its day, and not the one that a script of the repository says. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
+  `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds, and on `brownfield-platforms` (CIX-7) one of a validation rule, one of a flow and one of Apex; on `brownfield-rules` (CIX-8) `reverseEngineeringTableRulesProblem` wants 12 rules from a decision table of 12 rows, each with the lines of its own row; on a shop made for it (DBR-7) `reverseEngineeringTestsProblem` wants the rule that only a test says, the skipped test by its name and the open point; on `brownfield-figures` (CIX-10) `reverseEngineeringFigureProblem` wants the load and the report read in words, a rule in the load, the view and the report, and a design that names the three in the order in which the figure passes them. On `limitsFixture()` (DBR-2, 30 tables made in code, of which two hold settings) `reverseEngineeringTableValuesProblem` wants the rule with the number of the imported export, its table, its row and its day, and not the one that a script of the repository says. On `brownfield-exports` (DBR-9) `reverseEngineeringExportProblem` wants the update set read in words, a rule for each of its three objects with the lines of its paragraph, the id and the day of the export in the design, and nobody's name. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
   which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
 
 ### Link design to code
@@ -1481,6 +1487,32 @@ one may matter, and nothing is done that a comment asks for.
   `apps/web/e2e/specs/specs-agent-import-jira.e2e.ts` for a file and `specs-jira-mapping.e2e.ts` for the connection; the
   nightly run with a real model is not written yet.
 
+### Compare releases
+
+`compare-releases` (category Knowledge, RPO-10, issue #984) says what the product does differently between two of the
+project's releases, from their code ([releases](releases.md#ask-about-the-code-of-a-release)). **Compare the code** on the
+page Releases chooses it; it is also in the "/" menu. The agent:
+
+1. settles the two releases, the older one first; one release alone is compared with the default branch as it is now;
+2. lists the files that differ (`compare_code_releases`), with more than 300 folder by folder, and reads the differences of
+   those that can hold behaviour;
+3. decides what a person who uses, runs or connects to the product can notice: added, changed or removed. A file that
+   moved, other names, comments, formatting and tests are none; what it cannot tell stands under "Not sure";
+4. proposes a knowledge note with the three lists. Each difference links the line that decides it in each release that has
+   it, with the address of that release's commit, so the link still leads there when the file moves;
+5. says how many there are, which ones matter to customers, and what it did not look at.
+
+It changes no document. An answer that runs it has the higher limits of a guided workflow.
+
+- Its rubric is [`compare-releases.rubric.md`](../../packages/spec-model/src/skills/rubrics/compare-releases.rubric.md); the
+  checks are `compareReleases` in `rubric-checks.ts`. The scripted runs are in
+  `apps/platform-api/test/skill-harness/compare-releases.test.ts`, on a made-up shop with two releases
+  (`releases.ts`): an added rule, a changed limit and a removed page, and six files that differ and decide nothing. A
+  report with a moved file, a number of today's code, one difference left out, or links to the default branch fails its
+  Musts. It was run four times with a real model (`claude-haiku-5-5`, 23 December 2026, 19 calls). All four found the
+  three differences with their lines. The second also reported the read me; the skill now leaves out what is written for
+  developers, and the last two runs had every checked point.
+
 ### Compare old specs
 
 `compare-old-specs` (category Knowledge, BRN-7, issue #718) puts the old specs a team keeps beside today's documents,
@@ -1579,7 +1611,8 @@ and nightly with a real model scored by a rubric.
   documents) and `brownfield-rules` (**Shop rules**, `RUL`: the `rules-demo` repository, whose rules are in a process and
   decision tables, and the starter steering documents) and `brownfield-figures` (**Monthly
   figures**, `FIG`: the `figures-demo` repository, whose monthly figure passes a load, a view and a report, and the starter
-  steering documents), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
+  steering documents) and `brownfield-exports` (**Purchasing**, `EXP`: the `exports-demo` repository, whose rules were set up in
+  ServiceNow, Power Platform and SAP, and the starter steering documents), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
   `hello-world` repository with the code files of `repository/`, a product document, the feature `visitor-greetings`,
   the specs `greeting-api` and `request-log` whose documents link the code, and the pushes of `pushes.json`), used by
   Detect code drift, `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six

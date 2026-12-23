@@ -1,13 +1,13 @@
 /**
- * TRC-2: who is told that a knowledge file (or, DSI-5, frames of a file in Figma, or, DBR-2, a configuration table)
- * changed under requirements, in the transaction that stored what became of them:
+ * TRC-2: who is told that a knowledge file (or, DSI-5, frames of a file in Figma, or, DBR-2, a configuration table, or,
+ * IMP-8, what was measured) changed under requirements, in the transaction that stored what became of them:
  *
  * - `specs.source.changed`, one entry of the project's activity for each document, so that open pages read it again;
  * - the notification of that name to who looks after each spec and the people who may approve the document, one for a file
  *   and day, with a count. Never the passage or the file's name: an email has no rights check.
  *
- * Each change is told once (`told_at` of `requirement_source_files`, `requirement_source_frames` and
- * `requirement_source_config_rows`). A text that was only read better is told to nobody. What withdrawn.ts tells of (TRC-3) and ending.ts (TRC-4) goes the same way.
+ * Each change is told once (`told_at` of `requirement_source_files`, `requirement_source_frames`,
+ * `requirement_source_config_rows` and `requirement_source_measurements`). A text that was only read better is told to nobody. What withdrawn.ts tells of (TRC-3) and ending.ts (TRC-4) goes the same way.
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPEC_PHASES, type SourceValidityStep } from '@nexgile/platform-client'
@@ -40,11 +40,13 @@ export interface Told {
   news: number
 }
 
-/** What changed: a knowledge file, a file in Figma, by its row here, or a configuration table. */
-export type ChangedFile = { fileId: string } | { figmaFileId: string } | { configTableId: string }
+/** What changed: a knowledge file, a file in Figma, by its row here, a configuration table, or what was measured in a project. */
+export type ChangedFile = { fileId: string } | { figmaFileId: string } | { configTableId: string } | { measuredIn: string }
 
 /** Its id, for one notification a day. */
-const idOf = (of: ChangedFile) => ('fileId' in of ? of.fileId : 'figmaFileId' in of ? of.figmaFileId : of.configTableId)
+const idOf = (of: ChangedFile) => ('fileId' in of ? of.fileId : 'figmaFileId' in of ? of.figmaFileId : 'configTableId' in of ? of.configTableId : `measured:${of.measuredIn}`)
+/** The system part that the activity names for it (`recordTold`; undefined: the check of knowledge files). */
+const partOf = (of: ChangedFile) => ('fileId' in of ? undefined : 'figmaFileId' in of ? 'specs.figma.read' : 'configTableId' in of ? 'specs.config_tables' : 'specs.measurements')
 
 const toldOf = (tx: OrgTx, of: ChangedFile) =>
   'fileId' in of
@@ -59,7 +61,13 @@ const toldOf = (tx: OrgTx, of: ChangedFile) =>
       where s.org_id = ${tx.orgId} and s.table_id = ${of.configTableId} and s.state <> 'same' and s.told_at is null
         and r.id = s.source_id and r.org_id = s.org_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
       returning r.id, r.document_id, false as read_better`
-      : tx.fragment`
+      : 'measuredIn' in of
+        ? tx.fragment`
+      update requirement_source_measurements s set told_at = now() from requirement_sources r
+      where s.org_id = ${tx.orgId} and s.project_id = ${of.measuredIn} and s.state <> 'same' and s.told_at is null
+        and r.id = s.source_id and r.org_id = s.org_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
+      returning r.id, r.document_id, false as read_better`
+        : tx.fragment`
       update requirement_source_frames s set told_at = now() from requirement_sources r, figma_frames f
       where s.org_id = ${tx.orgId} and f.id = s.frame_id and f.org_id = s.org_id and f.file_id = ${of.figmaFileId} and s.state <> 'same' and s.told_at is null
         and r.id = s.source_id and r.org_id = s.org_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
@@ -71,7 +79,7 @@ export async function tellOfChanges(tx: OrgTx, env: TellEnv, of: ChangedFile): P
     with sources as (${toldOf(tx, of)}
     )
     ${toldDocuments(tx)}`
-  await recordTold(tx, env, 'specs.source.changed', documents, 'fileId' in of ? undefined : 'figmaFileId' in of ? 'specs.figma.read' : 'specs.config_tables')
+  await recordTold(tx, env, 'specs.source.changed', documents, partOf(of))
   await notifyPeople(tx, env, documents.filter((d) => d.news > 0), { key: `source-changed:${idOf(of)}` })
   return documents.reduce((n, d) => n + d.count, 0)
 }

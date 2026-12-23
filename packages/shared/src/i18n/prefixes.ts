@@ -275,6 +275,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   productMerge: 'specs',
   parity: 'specs',
   parityRuns: 'specs',
+  // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
+  measurements: 'specs',
   cutover: 'specs',
   places: 'specs',
   transition: 'specs',
@@ -287,6 +289,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   guests: 'specs',
   handover: 'specs',
   deputies: 'specs',
+  // SGN-7: access to a part of a project
+  areas: 'specs',
   programmes: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
   // specs that change the same, IMP-6).

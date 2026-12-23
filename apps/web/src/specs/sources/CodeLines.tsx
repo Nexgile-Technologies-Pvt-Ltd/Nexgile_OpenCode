@@ -6,6 +6,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import type { RequirementSourceCode } from '@nexgile/platform-client'
+import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { formatDate } from '../../format'
 import { changedLines, CODE_STATE_KEYS, codeHost, codePlace } from './model'
 import { StillRight } from './PassageChange'
@@ -16,16 +17,18 @@ interface CodeBlockProps {
   place: Place
   /** What stands before the place: the repository and the routine; for lines beside others, which they are. */
   about: readonly (string | null)[]
+  /** It is an object of a platform's export (DBR-9): its lines are those of the words, which nobody sees numbered. */
+  exported: boolean
   /** Of two blocks: which of its lines the other does not have, and the sign for them. */
   differs?: { lines: readonly boolean[]; sign: '−' | '+' }
   name: 'named' | 'now'
 }
 
-function CodeBlock({ place, about, differs, name }: CodeBlockProps) {
+function CodeBlock({ place, about, exported, differs, name }: CodeBlockProps) {
   const { t } = useTranslation()
-  const lines = place.lineTo > place.lineFrom ? t('specs.sources.code.lines', { from: place.lineFrom, to: place.lineTo }) : t('specs.sources.code.line', { line: place.lineFrom })
+  const lines = exported ? null : place.lineTo > place.lineFrom ? t('specs.sources.code.lines', { from: place.lineFrom, to: place.lineTo }) : t('specs.sources.code.line', { line: place.lineFrom })
   const where = [...about, lines, place.commit ? t('specs.sources.code.commit', { commit: place.commit.slice(0, 7) }) : null].filter(Boolean).join(' · ')
-  const label = t(differs ? (name === 'now' ? 'specs.sources.code.labelNow' : 'specs.sources.code.labelNamed') : 'specs.sources.code.label', { place: codePlace(place) })
+  const label = t(differs ? (name === 'now' ? 'specs.sources.code.labelNow' : 'specs.sources.code.labelNamed') : 'specs.sources.code.label', { place: codePlace(place, exported) })
   return (
     <div className="flex min-w-0 flex-col gap-1" data-source-code={name}>
       <p className="min-w-0 break-words text-foreground/70" data-source-code-place="">
@@ -47,7 +50,7 @@ function CodeBlock({ place, about, differs, name }: CodeBlockProps) {
           {t('specs.sources.code.openOn', { host: codeHost(place.url) })}
           <span className="sr-only">
             {' '}
-            {codePlace(place)} {t('specs.sources.newTab')}
+            {codePlace(place, exported)} {t('specs.sources.newTab')}
           </span>
         </a>
       )}
@@ -66,6 +69,7 @@ export function CodeLines({ code, onStillRight, busy }: CodeLinesProps) {
   const { t } = useTranslation()
   const { now } = code
   const state = CODE_STATE_KEYS[code.state]
+  const exported = isExportedPlace(code.path, code.routine)
   const differ = now && code.text !== null ? changedLines(code.text, now.text) : null
   return (
     <>
@@ -87,12 +91,12 @@ export function CodeLines({ code, onStillRight, busy }: CodeLinesProps) {
       {now ? (
         <div className="@container min-w-0">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 @lg:grid-cols-[repeat(2,minmax(0,1fr))]">
-            <CodeBlock name="named" place={code} about={[t('specs.sources.code.named'), code.repository, code.routine]} {...(differ ? { differs: { lines: differ.before, sign: '−' as const } } : {})} />
-            <CodeBlock name="now" place={now} about={[t('specs.sources.code.now'), now.path === code.path ? null : now.path]} {...(differ ? { differs: { lines: differ.after, sign: '+' as const } } : {})} />
+            <CodeBlock name="named" place={code} exported={exported} about={[t('specs.sources.code.named'), code.repository, code.routine]} {...(differ ? { differs: { lines: differ.before, sign: '−' as const } } : {})} />
+            <CodeBlock name="now" place={now} exported={exported} about={[t('specs.sources.code.now'), now.path === code.path ? null : now.path]} {...(differ ? { differs: { lines: differ.after, sign: '+' as const } } : {})} />
           </div>
         </div>
       ) : (
-        <CodeBlock name="named" place={code} about={[code.repository, code.routine]} />
+        <CodeBlock name="named" place={code} exported={exported} about={[code.repository, code.routine]} />
       )}
       {code.commitGone && code.commit && (
         <p className="text-foreground/70" data-source-commit-gone="">
@@ -100,7 +104,7 @@ export function CodeLines({ code, onStillRight, busy }: CodeLinesProps) {
         </p>
       )}
       {now && onStillRight && (
-        <StillRight name={codePlace(code)} busy={busy} onStillRight={onStillRight} hintKey="specs.sources.code.stillRightHint" />
+        <StillRight name={codePlace(code, exported)} busy={busy} onStillRight={onStillRight} hintKey="specs.sources.code.stillRightHint" />
       )}
     </>
   )

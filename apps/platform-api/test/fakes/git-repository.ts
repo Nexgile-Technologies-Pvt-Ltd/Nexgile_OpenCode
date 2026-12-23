@@ -54,6 +54,11 @@ export class FakeGitRepository {
     return Object.fromEntries(listBranches(this.dir).map((b) => [b.name, b.sha]))
   }
 
+  /** The branch a clone checks out. */
+  pointHeadAt(branch: string): void {
+    this.git(['symbolic-ref', 'HEAD', `refs/heads/${branch}`])
+  }
+
   head(branch: string): string | null {
     return revParse(this.dir, `refs/heads/${branch}`)
   }
@@ -65,6 +70,24 @@ export class FakeGitRepository {
 
   commit(sha: string): CommitInfo | null {
     return commits(this.dir, sha, 1)[0] ?? null
+  }
+
+  /** Puts a tag at a commit: a plain one, or with `message` an annotated one, which is an object of its own. Answers that object, or the commit. */
+  tag(name: string, sha: string, message?: string): string {
+    if (message === undefined) this.git(['update-ref', `refs/tags/${name}`, sha])
+    else this.git(['-c', `user.name=${PERSON.name}`, '-c', `user.email=${PERSON.email}`, 'tag', '-a', '-f', '-F', '-', name, sha], message)
+    return this.git(['rev-parse', '--verify', `refs/tags/${name}`]).trim()
+  }
+
+  /** Every tag: its own object or the commit, and the commit it stands for. */
+  tags(): Array<{ name: string; object: string; commit: string; annotated: boolean }> {
+    return this.git(['for-each-ref', '--sort=refname', '--format=%(refname:lstrip=2)%09%(objectname)%09%(objecttype)', 'refs/tags'])
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [name, object, type] = line.split('\t') as [string, string, string]
+        return { name, object, commit: this.commitOf(`refs/tags/${name}`)!, annotated: type === 'tag' }
+      })
   }
 
   /** `true` when the ref was as `old` says (null: not there) and is `sha` now (null: gone). */
@@ -195,6 +218,6 @@ export class FakeGitRepository {
   }
 
   conflicts(a: string, b: string): boolean {
-    return git(['merge-tree', '--write-tree', '--quiet', a, b], { cwd: this.dir }).code === 1
+    return git(['merge-tree', '--write-tree', a, b], { cwd: this.dir }).code === 1
   }
 }

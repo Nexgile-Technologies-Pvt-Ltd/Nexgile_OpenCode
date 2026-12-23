@@ -18,6 +18,7 @@ if (typeof window !== 'undefined') {
     id: COMMENTS_PANEL_ID,
     titleKey: 'specs.comments.panel.title',
     component: ({ ctx }) => createElement(CommentsPanel, { ctx, deps }),
+    part: true,
     visible: () => true,
     shared: true,
     guest: true,
@@ -28,6 +29,7 @@ if (typeof window !== 'undefined') {
     placement: 'selection',
     shared: true,
     guest: true,
+    part: true,
     visible: (ctx) => ctx.allowed.includes('document.comment'),
     run: (ctx) => commentOnSelection(ctx.editor, commentStoreFor(platform, ctx.orgId, ctx.documentId), ctx.kind),
   })

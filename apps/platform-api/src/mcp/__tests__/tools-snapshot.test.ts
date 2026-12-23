@@ -109,6 +109,27 @@ describe('the tools clients see', () => {
     const { additionalProperties: _, ...open } = inner
     expect(shortList({ tools: [tool] }, true).tools[0]!.inputSchema).toEqual({ ...tool.inputSchema, properties: { one: open, many: { type: 'array', items: { anyOf: [open] } }, open: { type: 'object', additionalProperties: { type: 'string' } } } })
     expect(shortList({ tools: [tool] }).tools[0]!.inputSchema).toEqual(tool.inputSchema)
+
+    // what `requestId` is (as `project` and `cursor`): in the first tool that takes one; a coding agent reads it in each
+    const id = { type: 'string', minLength: 8, description: 'New for each change' }
+    const writes = ['read', 'first', 'second', 'third'].map((name) => ({ name, inputSchema: { type: 'object' as const, properties: (name === 'read' ? { note: id } : { note: id, requestId: id }) as Record<string, object>, additionalProperties: false } }))
+    const said = (oneOrganisation: boolean) => shortList({ tools: writes }, oneOrganisation).tools.map((t) => (t.inputSchema.properties as Record<string, { description?: string }>).requestId?.description ?? null)
+    expect(said(true)).toEqual([null, 'New for each change', null, null])
+    expect(said(false)).toEqual([null, 'New for each change', 'New for each change', 'New for each change'])
+    expect(shortList({ tools: writes }, true).tools[2]!.inputSchema.properties).toEqual({ note: id, requestId: { type: 'string', minLength: 8 } })
+  })
+
+  test('a turn reads what an argument is once in each tool; another argument with the same words keeps them', () => {
+    const paths = { type: 'array', items: { type: 'string' }, description: 'Its files' }
+    const area = { type: 'object', properties: { paths, description: { type: 'string', description: 'Its files' } } }
+    const tool = { name: 't', inputSchema: { type: 'object' as const, properties: { paths, one: area, two: { anyOf: [area, { type: 'object', properties: { paths: { ...paths, description: 'Other files' } } }] } } } }
+    const { description: _, ...bare } = paths
+    const first = { type: 'object', properties: { paths: bare, description: { type: 'string', description: 'Its files' } } }
+    const again = { type: 'object', properties: { paths: bare, description: { type: 'string' } } }
+    const [short] = shortList({ tools: [tool, tool] }, true).tools
+    expect(short!.inputSchema.properties).toEqual({ paths, one: first, two: { anyOf: [again, { type: 'object', properties: { paths: { ...paths, description: 'Other files' } } }] } })
+    expect(shortList({ tools: [tool, tool] }, true).tools[1]).toEqual(short!)
+    expect(shortList({ tools: [tool] }).tools[0]!.inputSchema).toEqual(tool.inputSchema)
   })
 
   test("the chat's tools fit the room its runner keeps for them, also in a context of 128,000 tokens", async () => {
@@ -121,19 +142,19 @@ describe('the tools clients see', () => {
   })
 
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })
 
-  test("AGT-4.2, AGT-3.1, RPO-5, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, open_repository, search_code_all, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+  test("AGT-4.2, AGT-3.1, RPO-5, RPO-10, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, open_repository, search_code_all, the tools for the code of releases, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !SPECS_MCP_TEST_ONLY_TOOLS.includes(n))) {
       expect((await listedTools(true)).map((t) => t.name)).not.toContain(name)
       expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
-      // RPO-5: a repository is opened, and all are searched, for the answer being written, so without a turn there is neither tool
+      // RPO-5: a repository is opened, and all are searched, for the answer being written, so without a turn there is neither tool; RPO-10: nor is a release
       const withoutTurn = (await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)
-      if (name === 'open_repository' || name === 'search_code_all') expect(withoutTurn).not.toContain(name)
+      if (['open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases'].includes(name)) expect(withoutTurn).not.toContain(name)
       else expect(withoutTurn).toContain(name)
     }
   })

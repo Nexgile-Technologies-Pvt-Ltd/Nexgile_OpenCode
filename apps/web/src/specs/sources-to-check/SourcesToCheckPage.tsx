@@ -48,6 +48,7 @@ import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
 import { CodeLines } from '../sources/CodeLines'
 import { ConfigCellView } from '../sources/ConfigCellView'
 import { FrameView, useFrameWaits } from '../sources/FrameView'
+import { MeasurementLines } from '../sources/MeasurementLines'
 import { ADD_KINDS } from '../sources/add-source'
 import { AddSourceDialog } from '../sources/AddSourceDialog'
 import { ValidityBadge } from '../knowledge/FileValidity'
@@ -98,9 +99,10 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk }: SourceRowP
   const { source, document } = item
   const where = placeOfItem(item, at, t)
   const title = `${where.document}, ${where.place}`
-  const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt ?? source.configRow?.changedAt
+  const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt ?? source.configRow?.changedAt ?? source.measurement?.changedAt
   const { withdrawn, validity } = source
-  const passage = passageHref(source, useShellPath())
+  const pathname = useShellPath()
+  const passage = passageHref(source, pathname)
   const asks = onAsk !== undefined && source.readable && source.kind === 'knowledge' && source.fileState === 'here'
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-check-source={source.id} data-check-approved={document.approved} data-check-readable={source.readable}>
@@ -142,6 +144,7 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk }: SourceRowP
           )}
           {source.frame && <FrameView orgId={at.orgId} projectId={at.projectId} source={source} name={source.name ?? ''} frame={source.frame} />}
           {source.configRow && <ConfigCellView name={source.name ?? ''} cell={source.configRow} href={configTablesPath(at.orgSlug, at.projectKey, source.configRow.tableId)} />}
+          {source.measurement && <MeasurementLines measurement={source.measurement} name={source.name ?? ''} pathname={pathname} />}
         </div>
       ) : (
         <p data-check-hidden="">

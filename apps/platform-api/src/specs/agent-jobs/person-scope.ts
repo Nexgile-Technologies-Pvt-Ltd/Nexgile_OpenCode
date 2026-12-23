@@ -103,3 +103,24 @@ export function narrowFacts<F extends RunnerFactsLike>(facts: F, scope: PersonSc
     notRead,
   }
 }
+
+/**
+ * SGN-7: `facts` for somebody with a role on a part of the project: no code, because a repository belongs to no part. Their
+ * questions run in an agent workspace of their own without a repository, so that nothing another chat left on the disk of the
+ * project's workspace is within reach. It is made for the person: two people of one project see different parts of it.
+ */
+export function withoutCode<F extends RunnerFactsLike & { unreadNames?: string[] }>(facts: F, userId: string): F & Narrowed {
+  return {
+    ...facts,
+    repositoryIds: [],
+    repositoryNames: [],
+    readingIds: [],
+    readingNames: [],
+    ...(facts.unreadNames ? { unreadNames: [] } : {}),
+    workspaceId: null,
+    workspaceRepositoryIds: [],
+    workspaceReadingIds: [],
+    accessKey: accessKeyOf([`part:${userId}`]),
+    notRead: [],
+  }
+}

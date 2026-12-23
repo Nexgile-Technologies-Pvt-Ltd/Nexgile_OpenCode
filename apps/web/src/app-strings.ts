@@ -1,51 +1,61 @@
 /**
- * The strings the web build keeps out of the shell's locale chunk (WEB-12, `build/locale-split.ts`): the shared app's.
+ * The strings the web build keeps out of the shell's locale chunk (WEB-12, `build/locale-split.ts`): the shared app's and
+ * the Specs area's.
  *
- * - `loadAppStrings` adds them to i18next, once. The workspace page waits for it before it mounts the shared app.
- * - `appStringsOptions` makes a key the shell asks for and does not have load them too, and shows it once they are
+ * - `loadAppStrings` adds the app's to i18next, once. The workspace page waits for it before it mounts the shared app.
+ * - `loadSpecsStrings` adds the Specs area's. The route table waits for it with the area's page.
+ * - `appStringsOptions` makes a key the shell asks for and does not have load both, and shows it once they are
  *   in (`bindI18nStore: 'added'` renders the page again). Such a key is a gap in the split, so it is logged as an
  *   error: the end-to-end tests' console guard fails on it.
  *
- * In the development server the shell has every string, and the app's are an empty set.
+ * In the development server the shell has every string, and the others are empty sets.
  */
 import type { i18n as I18n, InitOptions } from 'i18next'
 
 /** The strings' own module, replaced in tests. */
 export type AppStringsSource = () => Promise<{ default: Record<string, string> }>
 
-const fromBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-app')
+const appBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-app')
+const specsBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-specs')
 
-let loading: Promise<void> | undefined
+const loading = new Map<'app' | 'specs', Promise<void>>()
 
-/** Adds the app's strings to `i18n` (English, the one locale), once; a failed load is tried again on the next call. */
-export function loadAppStrings(i18n: I18n, source: AppStringsSource = fromBuild): Promise<void> {
-  loading ??= source().then(({ default: messages }) => {
+/** Adds a set of strings to `i18n` (English, the one locale), once; a failed load is tried again on the next call. */
+function load(which: 'app' | 'specs', i18n: I18n, source: AppStringsSource): Promise<void> {
+  const under = loading.get(which)
+  if (under) return under
+  const started = source().then(({ default: messages }) => {
     if (Object.keys(messages).length > 0) i18n.addResourceBundle('en', 'translation', messages, true, false)
   }).catch((error: unknown) => {
-    loading = undefined
+    loading.delete(which)
     throw error
   })
-  return loading
+  loading.set(which, started)
+  return started
 }
 
-/** Forgets a load (tests). */
+export const loadAppStrings = (i18n: I18n, source: AppStringsSource = appBuild): Promise<void> => load('app', i18n, source)
+export const loadSpecsStrings = (i18n: I18n, source: AppStringsSource = specsBuild): Promise<void> => load('specs', i18n, source)
+
+/** Forgets the loads (tests). */
 export function resetAppStrings(): void {
-  loading = undefined
+  loading.clear()
 }
 
 /**
- * The i18next options of the web app: a key missing from the shell's strings loads the app's, and the page is drawn
+ * The i18next options of the web app: a key missing from the shell's strings loads the others, and the page is drawn
  * again when they arrive.
  */
-export function appStringsOptions(getI18n: () => I18n, report: (message: string) => void, source: AppStringsSource = fromBuild): InitOptions {
+export function appStringsOptions(getI18n: () => I18n, report: (message: string) => void, app: AppStringsSource = appBuild, specs: AppStringsSource = specsBuild): InitOptions {
   const reported = new Set<string>()
   return {
     saveMissing: true,
     missingKeyHandler: (_languages, _namespace, key) => {
       if (reported.has(key)) return
       reported.add(key)
-      report(`[i18n] "${key}" is not in the shell's strings: loading the app's (build/locale-split.ts)`)
-      loadAppStrings(getI18n(), source).catch(() => undefined)
+      report(`[i18n] "${key}" is not in the shell's strings: loading the others (build/locale-split.ts)`)
+      loadAppStrings(getI18n(), app).catch(() => undefined)
+      loadSpecsStrings(getI18n(), specs).catch(() => undefined)
     },
     react: { bindI18nStore: 'added' },
   }

@@ -27,6 +27,7 @@ import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestion
 import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createContract } from '../src/specs/contracts/store.ts'
 import { moveFeature } from '../src/specs/feature-tree.ts'
+import { writeAreaMember } from '../src/specs/areas/store.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
 import { addStep as addCutoverStep, createPlan as createCutoverPlan, propose as proposeCutover } from '../src/specs/cutover/plans.ts'
 import { act as actInCutover, startRun as startCutoverRun } from '../src/specs/cutover/runs.ts'
@@ -42,6 +43,8 @@ import { closingJson } from '../src/specs/parity/closing/reads.ts'
 import { proposeForRows } from '../src/specs/product-merges/agent.ts'
 import { loadMerge } from '../src/specs/product-merges/load.ts'
 import { chooseRows, createMerge } from '../src/specs/product-merges/service.ts'
+import { importMeasurements } from '../src/specs/measurements/service.ts'
+import { readMeasurementFile } from '../src/specs/measurements/read-file.ts'
 import { importRun as importParityRun, addRule as addParityRunRule, runsOf as parityRunsOf } from '../src/specs/parity/runs/service.ts'
 import { addPlaces, placesOf, setStates } from '../src/specs/places/service.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
@@ -683,6 +686,22 @@ async function aFeature(ctx: TwoOrgContext): Promise<{ id: string; specId: strin
   return { id: doc.id, specId: p.specId, projectId: p.projectId, ids: [...p.ids, doc.id, doc.name as string, doc.markdownSha256] }
 }
 
+/** SGN-7: A's `viewer` sees one feature of A's project, and what belongs to it, as a Viewer. */
+function areaFixture(make: (a: { projectId: string; featureId: string; userId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aFeature(ctx)
+      const { userId } = ctx.members.A.viewer
+      await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => {
+        await tx.named('test.area')`update spec_projects set visibility = 'private' where id = ${f.projectId}`
+        await writeAreaMember(tx, { projectId: f.projectId, userId, role: 'viewer', documentIds: [f.id], by: ctx.members.A.owner.userId, at: new Date(ctx.world.clock.now) })
+      })
+      const input = make({ projectId: f.projectId, featureId: f.id, userId }, ctx)
+      return { input, ids: f.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
+
 function featureFixture(make: (feature: { id: string; specId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
@@ -1123,7 +1142,7 @@ async function aControl(ctx: TwoOrgContext, projectId: string, isOrganisations: 
     ctx.orgA.id,
     async (tx) => {
       const owner = isOrganisations ? (await ensureOrgKnowledgeProject(tx)).id : projectId
-      await tx.named('test.control_list')`insert into demand_lists (id, org_id, project_id, name, kind) values (${listId}, ${tx.orgId}, ${owner}, 'A secret policy', 'regulation')`
+      await tx.named('test.control_list')`insert into demand_lists (id, org_id, project_id, name, kind) values (${listId}, ${tx.orgId}, ${owner}, ${isOrganisations ? ORG_LIST : 'A secret policy'}, 'regulation')`
       if (isOrganisations) await tx.named('test.control_use')`insert into demand_list_projects (org_id, list_id, project_id) values (${tx.orgId}, ${listId}, ${projectId})`
       await tx.named('test.control')`
         insert into demands (id, org_id, list_id, edition, position, title, body, text_key, kind, status, source)
@@ -1135,7 +1154,9 @@ async function aControl(ctx: TwoOrgContext, projectId: string, isOrganisations: 
   )
   return { listId, demandId, proofId }
 }
-const CONTROL_WORDS = ['A secret policy', 'A secret title', 'A secret control', 'A secret proof']
+const CONTROL_WORDS = ['A secret title', 'A secret control', 'A secret proof']
+/** Not the name of a project's list: every member may read the organisation's, somebody with a role on a part of a project too. */
+const ORG_LIST = 'A house rule of A'
 
 function controlFixture(isOrganisations: boolean, make: (at: ControlIds, p: Awaited<ReturnType<typeof aSpecProject>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -1143,7 +1164,7 @@ function controlFixture(isOrganisations: boolean, make: (at: ControlIds, p: Awai
       const p = await aSpecProject(ctx)
       const at = await aControl(ctx, p.projectId, isOrganisations)
       const input = make(at, p, ctx)
-      return { input, ids: [...p.ids, ...Object.values(at), ...CONTROL_WORDS], ...(Object.keys(input.params).length > 1 ? { mixed: underB(ctx, input) } : {}) }
+      return { input, ids: [...p.ids, ...Object.values(at), ...CONTROL_WORDS, isOrganisations ? ORG_LIST : 'A secret policy'], ...(Object.keys(input.params).length > 1 ? { mixed: underB(ctx, input) } : {}) }
     },
   }
 }
@@ -1422,7 +1443,7 @@ function productMergeFixture(
             if (parentId) await moveFeature(tx, sctx, actor, d.id, { parentId })
             return d.id
           }
-          const [left, right, target] = [await feature('left'), await feature('right'), await feature('target')]
+          const [left, right, target] = [await feature('left'), await feature('right'), await feature('joined')]
           await feature('till-1', left)
           await feature('till-2', right)
           const mergeId = await createMerge(tx, sctx, actor, p.projectId, {
@@ -1472,6 +1493,28 @@ function parityRunFixture(make: (p: { projectId: string; planId: string; runId: 
       )
       const input = make({ projectId, planId, ...made }, ctx)
       return { input, ids: [...plan.ids, ...Object.values(made), 'A secret field', 'A secret reason to expect it', 'SECRET-1', 'SECRET-2', '77.77', 'A secret country'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** IMP-8: what was measured of A's system, and a requirements document of the same project. */
+function measurementFixture(make: (p: { projectId: string; documentId: string; importId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const importId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const file = await readMeasurementFile(new TextEncoder().encode('name,value,unit,period,source\nA secret run: end,05:25,time,2026-11-30,A secret scheduler\n'), { decimal: 'point', today: '2026-12-01' })
+          return (await importMeasurements(tx, sctx, undefined, actor, p.projectId, file, false)).importId!
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, documentId: p.documentIds[0]!, importId }, ctx)
+      return { input, ids: [...p.ids, importId, 'A secret run', 'A secret scheduler'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3044,6 +3087,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
     signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
   },
+  'webhooks.azure_devops': {
+    exempt: "Azure DevOps' service hook: signed in with the connection's password and takes no organisation id; an unknown connection, a wrong password and none all answer 401 and store nothing (azure-webhooks.integration.ts)",
+  },
   'webhooks.gitlab': {
     exempt: "GitLab's webhook: checked with the connection's signing token or secret token and takes no organisation id; an unknown connection, a wrong signature and no signature all answer 401 (gitlab-webhooks.integration.ts)",
   },
@@ -3451,6 +3497,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.parityRuns.changeRule': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, ruleId: p.ruleId }, body: { version: 1, when: { kind: 'any' }, groups: ['B'], reason: 'B was here', itemId: null, until: null } })),
   'specs.parityRuns.deleteRule': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, ruleId: p.ruleId } })),
   'specs.parityRuns.setGoal': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { goal: 3 } })),
+  'specs.measurements.list': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  // the file is text/csv, which the caller here does not send; the 404 comes before the file is read
+  'specs.measurements.import': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.measurements.delete': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, importId: p.importId } })),
+  'specs.measurements.suggest': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { documentId: p.documentId, targets: [{ measurement: 'A secret run: end', margin: 5 }] } })),
   'specs.places.get': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.places.add': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { names: ['B was here'] } })),
   'specs.places.change': placesFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { word: 'B was here' } })),
@@ -3506,6 +3557,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.shares.remove': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string, userId: ctx.members.A.viewer.userId } })),
   'specs.shares.mine': sharedFixture((_p, ctx) => ({ params: { orgId: A(ctx) }, query: { limit: '100' } }), { mixed: false }),
   'specs.shares.mineGet': sharedFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  // SGN-7: a member of A with a role on a part of the project only
+  'specs.areas.list': areaFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
+  'specs.areas.put': areaFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, userId: a.userId }, body: { role: 'commenter', documentIds: [a.featureId] } })),
+  'specs.areas.remove': areaFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, userId: a.userId } })),
+  'specs.areas.readers': areaFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId }, query: { documentIds: a.featureId } })),
+  'specs.areas.sees': areaFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, userId: a.userId } })),
   // IMP-10: a security finding of A's project, and who its contacts are
   'specs.securityContacts.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.securityContacts.set': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { userIds: [] } })),
@@ -3992,6 +4049,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.designDocs.links': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.backlinks': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
   'specs.designDocs.check': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d } })),
+  // RPO-10: the release A's document is about
+  'specs.designDocs.setRelease': projectDocFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d }, body: { releaseId: null } })),
   'specs.designDocs.paths': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, query: { q: 'todo' } }), { repository: true }),
   // RPO-1: A's missing links looked up in A's other repositories
   'specs.designDocs.elsewhere': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),

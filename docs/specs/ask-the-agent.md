@@ -193,6 +193,19 @@ large one. Repositories can be up to 200 in a project.
 A project admin chooses the five under **Settings**, **Repositories** (**Keep open**, **Open when needed**).
 [Repositories opened on demand](../cloud/code-index.md#repositories-opened-on-demand) has the rules and the limits.
 
+### The code of a release
+
+RPO-10. The agent reads the default branch of each repository. Name one of the project's [releases](releases.md) in your question, or press **Ask
+about this release** on the page Releases, and it reads the code of that release: "How long is a session valid in release 5?".
+
+- While it answers, the answer says "Opening the code of release Release 5 in acme/shop: indexing its files."; under it, which commit was read.
+  A chip of such a file names the release and leads to that commit.
+- When a release names no code, or its branch or tag is gone from the Git host, the agent says so. It does not answer from today's code instead.
+- To compare two releases, choose the skill [Compare releases](skills.md#compare-releases), or press **Compare the code** on the comparison
+  of two releases.
+
+[The code of a release](../cloud/code-index.md#the-code-of-a-release) has the rules and the limits.
+
 ### Whose access the agent reads with
 
 BRN-4. By default the agent reads the code of every repository connected to the project, for anyone with a role on
@@ -269,6 +282,7 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 | A document and its heading (`Sign-in › Requirements › requirement-1`) | the document at that heading; in the editor, a chip of the document open moves to the heading |
 | A knowledge file and its section | the text of the file with the sentence marked; a PDF opens at its page ([knowledge.md](knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)). When the agent named no sentence, or one that the file does not have, the section is marked |
 | A repository file and its line (`acme/app/src/lock.ts:12`) | the file on GitHub at the commit the answer read, in a new tab |
+| A file of a release (`acme/app/src/lock.ts:12 · Release 5`) | the file at the release's commit, in a new tab (RPO-10) |
 | A work item, by its key and title (`NC-12 Ask for the code`) | the work item; only an item of the chat's project, while you have a role there |
 | A web page, by its title and site (`Art. 5 GDPR · gdpr-info.eu`) | the page, in a new tab, with nothing of this page passed on; only a page the same answer's web search listed or read (AGT-8) |
 

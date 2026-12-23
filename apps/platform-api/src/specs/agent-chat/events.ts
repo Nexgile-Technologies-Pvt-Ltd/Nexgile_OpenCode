@@ -50,6 +50,8 @@ interface Stream {
   orgId: string
   chatId: string
   userId: string
+  /** SGN-7: whether it was opened as one that a role on a part of the project is enough for. */
+  areas: boolean
   at: Position | null
   send(text: string): void
   end(): void
@@ -122,6 +124,7 @@ export class AgentChatStreams {
       orgId: tx.orgId,
       chatId: chat.id,
       userId: input.userId,
+      areas: tx.areasOf === input.userId,
       at,
       closed: false,
       reading: null,
@@ -244,7 +247,7 @@ export class AgentChatStreams {
         const changes = ending.length > 0 ? await turnChanges(tx, chat.id, ending.map((a) => a.id)) : new Map<string, AgentChatTurnChange[]>()
         return { answers, changes }
       },
-      { name: 'specs.agent_chat.stream_read' },
+      { userId: stream.userId, areas: stream.areas, name: 'specs.agent_chat.stream_read' },
     )
     if (stream.closed) return
     if (!out) {

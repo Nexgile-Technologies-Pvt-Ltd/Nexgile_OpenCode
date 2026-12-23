@@ -21,6 +21,7 @@ if (typeof window !== 'undefined') {
     labelKey: 'specs.docFiles.action',
     placement: 'toolbar',
     shared: true,
+    part: true,
     visible: documentFileShown,
     run: (ctx) => openFileDialog(ctx.orgId, { of: 'document', documentId: ctx.documentId, projectId: ctx.projectId, kind: ctx.kind, shared: ctx.shared === true }),
   })

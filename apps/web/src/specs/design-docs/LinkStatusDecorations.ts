@@ -16,13 +16,20 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { isSafeHref, N, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { CODE_REFERENCE_PATTERN } from '@nexgile/spec-model/code-reference'
 import type { DocumentLink } from '@nexgile/platform-client'
-import { linkBadge, MODULES_AND_FILES, type LinkBadge } from './links-model'
+import { CODE_OF_TODAY, linkBadge, MODULES_AND_FILES, type LinkBadge, type LinkCode } from './links-model'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
 export interface LinkStatusState {
   links: ReadonlyMap<string, DocumentLink>
+  code: LinkCode
   decorations: DecorationSet
+}
+
+/** What the page gives the plugin: the list, and the code it was checked against. */
+export interface LinkStatusMeta {
+  links: readonly DocumentLink[]
+  code: LinkCode
 }
 
 export const linkStatusKey = new PluginKey<LinkStatusState>('specLinkStatus')
@@ -73,7 +80,7 @@ export function linkRanges(doc: ProseMirrorNode, kind: SpecDocumentKind): LinkRa
   return out
 }
 
-function badgeElement(badge: Exclude<LinkBadge, null>, t: Translate): HTMLElement {
+function badgeElement(badge: Exclude<LinkBadge, null>, code: LinkCode, t: Translate): HTMLElement {
   const el = document.createElement('span')
   el.contentEditable = 'false'
   el.className = `spec-link-badge spec-link-badge-${badge.kind}`
@@ -81,27 +88,32 @@ function badgeElement(badge: Exclude<LinkBadge, null>, t: Translate): HTMLElemen
   if (badge.kind === 'ok') {
     // a file mark drawn by CSS, named for screen readers
     el.setAttribute('role', 'img')
-    el.setAttribute('aria-label', t('specs.designDocs.status.ok'))
-    el.title = t('specs.designDocs.status.ok')
+    const found = code.release ? t('specs.designDocs.status.okRelease', { release: code.release.name }) : t('specs.designDocs.status.ok')
+    el.setAttribute('aria-label', found)
+    el.title = found
   } else {
-    el.textContent =
-      badge.kind === 'newFile' ? t('specs.designDocs.status.newFile') : badge.kind === 'notConnected' ? t('specs.designDocs.status.notConnected') : t('specs.designDocs.status.notOnMain', { sha: badge.sha })
+    const sha = badge.kind === 'notOnMain' ? badge.sha : ''
+    if (badge.kind === 'newFile') el.textContent = t('specs.designDocs.status.newFile')
+    else if (badge.kind === 'notConnected') el.textContent = t('specs.designDocs.status.notConnected')
+    else if (badge.kind === 'releaseNotFound') el.textContent = t('specs.designDocs.status.releaseNotFound')
+    else el.textContent = code.release ? t('specs.designDocs.status.notInRelease', { release: code.release.name, sha }) : t('specs.designDocs.status.notOnMain', { sha })
   }
   return el
 }
 
 /** The marks for `links` on `doc`. */
-export function linkDecorations(doc: ProseMirrorNode, kind: SpecDocumentKind, links: ReadonlyMap<string, DocumentLink>, t: Translate): DecorationSet {
+export function linkDecorations(doc: ProseMirrorNode, kind: SpecDocumentKind, links: ReadonlyMap<string, DocumentLink>, code: LinkCode, t: Translate): DecorationSet {
   if (links.size === 0) return DecorationSet.empty
   const decos: Decoration[] = []
   for (const range of linkRanges(doc, kind)) {
     const link = links.get(range.href)
     if (!link) continue
-    const badge = linkBadge(link, range.inModulesAndFiles)
+    const badge = linkBadge(link, range.inModulesAndFiles, code)
     if (!badge) continue
     decos.push(Decoration.inline(range.from, range.to, { class: `spec-link spec-link-${badge.kind}`, 'data-link-status': link.status }))
-    const key = badge.kind === 'notOnMain' ? `link-${badge.kind}-${badge.sha}` : `link-${badge.kind}`
-    decos.push(Decoration.widget(range.to, () => badgeElement(badge, t), { side: 1, key, ignoreSelection: true }))
+    // the words are drawn once for a key: they name the commit and the release
+    const key = ['link', badge.kind, badge.kind === 'notOnMain' ? badge.sha : '', code.release?.name ?? ''].join('-')
+    decos.push(Decoration.widget(range.to, () => badgeElement(badge, code, t), { side: 1, key, ignoreSelection: true }))
   }
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty
 }
@@ -110,17 +122,17 @@ export function linkStatusPlugin(kind: SpecDocumentKind, t: Translate): Plugin<L
   return new Plugin<LinkStatusState>({
     key: linkStatusKey,
     state: {
-      init: () => ({ links: new Map(), decorations: DecorationSet.empty }),
+      init: () => ({ links: new Map(), code: CODE_OF_TODAY, decorations: DecorationSet.empty }),
       apply(tr, value, _old, state) {
-        const next = tr.getMeta(linkStatusKey) as readonly DocumentLink[] | undefined
+        const next = tr.getMeta(linkStatusKey) as LinkStatusMeta | undefined
         if (next) {
-          const links = new Map(next.filter(l => l.kind === 'code').map(l => [l.href, l] as const))
-          return { links, decorations: linkDecorations(state.doc, kind, links, t) }
+          const links = new Map(next.links.filter(l => l.kind === 'code').map(l => [l.href, l] as const))
+          return { links, code: next.code, decorations: linkDecorations(state.doc, kind, links, next.code, t) }
         }
         if (!tr.docChanged || value.links.size === 0) return value
         const mapped = value.decorations.map(tr.mapping, tr.doc)
-        if (findAgain(tr, value.decorations, mapped)) return { links: value.links, decorations: linkDecorations(state.doc, kind, value.links, t) }
-        return { links: value.links, decorations: mapped }
+        if (findAgain(tr, value.decorations, mapped)) return { ...value, decorations: linkDecorations(state.doc, kind, value.links, value.code, t) }
+        return { ...value, decorations: mapped }
       },
     },
     props: {

@@ -36,6 +36,11 @@
  * RPO-6: all code files are counted here, also those of a repository that the code index holds in part; `partlyIndexed`
  * says how much it holds and which folders come first.
  *
+ * RPO-10: a document that describes a release (document-release.ts) covers nothing here. Asked for a release, the same
+ * answer counts that release's documents against the files at the branch, tag or commit it names in each repository
+ * (`releaseCode`). Such a list of files is read when it is asked for and kept for some minutes only (tree-cache.ts); of a
+ * host that gives it in pages (GitLab) at most `CODE_COVERAGE_LIMITS.releasePages` are read, and the answer says that it is a part.
+ *
  * The route `specs.designDocs.coverage` (the Design page's Code coverage panel) and MCP's `get_code_coverage` answer
  * the same `projectCoverage`; `specs.designDocs.coverageLeftOut` (the panel's Show files) answers `projectLeftOut`.
  * RPL-4: `projectLastChanges` says when folders were last changed (`get_code_coverage` with `lastChanged`: one read of
@@ -47,6 +52,7 @@ import {
   CODE_COVERAGE_LIMITS,
   type CodeCoverage,
   type CodeCoverageError,
+  type ReleaseCoverageError,
   type CoverageCounts,
   type CoverageFolder,
   type CoverageLeftOutFiles,
@@ -57,16 +63,19 @@ import {
 import { asTextLabel, classifyPath, LeftOutCounter, leftOutLabel, manyUnknownTypes, type LeftOut } from '@nexgile/shared/codebase-index/file-rules'
 import type { RuleVerdict } from '@nexgile/shared/codebase-index/repository-rules'
 import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
+import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
-import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
+import type { GitHostClient, GitTreeEntry, RepoRef } from '../repo-sync/git-host.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
 import { areaIndexes, partlyIndexed } from './code-areas.ts'
 import { noLongerCounted, repositoryCode, type CodeRulesEnv, type ProjectRepository, type RepositoryCode } from './code-rules.ts'
-import { defaultBranchTree, failureOf, type LinkCheckMetrics } from './link-check.ts'
+import { releaseRefs } from './document-release.ts'
+import { defaultBranchTree, failureOf, ReleaseGoneError, type LinkCheckMetrics } from './link-check.ts'
 import { linkFilePathSql, linkFileRepositorySql } from './link-repository.ts'
 import { projectRepositories } from './project-repositories.ts'
 import { submodulesOf } from './submodules.ts'
-import type { RepositoryTree, TreeCache, TreeFile } from './tree-cache.ts'
+import { treeOf, type RepositoryTree, type TreeCache, type TreeFile } from './tree-cache.ts'
 
 export { projectRepositories }
 
@@ -313,7 +322,14 @@ export const hostIn = (repo: Pick<ConnectedRepository, 'provider'>): { provider?
 /** The code of a failure for an answer about a whole repository. */
 export function coverageErrorOf(err: unknown, now: number): { error: CodeCoverageError; githubStatus: number | null } {
   const f = failureOf(err, now)
-  return { error: f.error === 'no_repository' ? 'repository_removed' : f.error, githubStatus: f.githubStatus }
+  // a release is asked for by its own coverage only, which looks for these itself
+  const error = f.error === 'no_repository' || f.error === 'release_not_found' || f.error === 'release_without_code' ? 'repository_removed' : f.error
+  return { error, githubStatus: f.githubStatus }
+}
+
+/** The same of a repository that may have been read at what a release names. */
+export function releaseCoverageErrorOf(err: unknown, now: number): { error: ReleaseCoverageError; githubStatus: number | null } {
+  return err instanceof ReleaseGoneError ? { error: 'release_not_found', githubStatus: null } : coverageErrorOf(err, now)
 }
 
 export interface ProjectLinks {
@@ -324,9 +340,10 @@ export interface ProjectLinks {
 
 /**
  * The project's connected repositories, the code links of its live documents with the connection each points into,
- * and its system design documents' export paths (also SYNC-6's drift checks: `drift/uncovered.ts`).
+ * and its system design documents' export paths (also SYNC-6's drift checks: `drift/uncovered.ts`): of the documents that
+ * describe the project as it is today, or with `releaseId` of those that describe that release (RPO-10).
  */
-export async function readProject(tx: OrgTx, projectId: string, limit?: number): Promise<ProjectLinks> {
+export async function readProject(tx: OrgTx, projectId: string, limit?: number, releaseId: string | null = null): Promise<ProjectLinks> {
   // one query at a time on the transaction (Bun's SQL could hang on queries sent together)
   const repositories = await projectRepositories(tx, projectId, limit)
   if (repositories.length === 0) return { repositories, links: [], exportPaths: [] }
@@ -337,6 +354,7 @@ export async function readProject(tx: OrgTx, projectId: string, limit?: number):
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where l.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+      and d.code_release_id is not distinct from ${releaseId}::uuid
       and l.kind = 'code' and l.target_path is not null`
   const exportPaths = await tx.named('specs.design_docs.coverage.export_paths')<{ path: string; repositoryId: string | null }>`
     select d.export_path as path, coalesce(d.repository_id, ${first}::uuid) as "repositoryId"
@@ -365,11 +383,39 @@ export async function headCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigu
   return { tree, code: await repositoryCode(env, orgId, host, repo, tree) }
 }
 
-const unread = (repo: ConnectedRepository, links: number, index: RepositoryCoverage['partlyIndexed'], error: CodeCoverageError | null): RepositoryCoverage => ({
+/** The same as `headCode` at what a release names in the repository (see the file comment). */
+export async function releaseCode(env: Omit<CoverageEnv, 'enabled' | 'githubConfigured' | 'hostOn'>, orgId: string, repo: ProjectRepository, at: CodeReleaseRef): Promise<{ tree: RepositoryTree; code: RepositoryCode }> {
+  const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
+  const host = env.host(orgId, repo)
+  const commit = await host.getReleaseCommit(ref, at)
+  if (!commit) throw new ReleaseGoneError()
+  let tree = env.trees.tree(repo.id, commit.commitSha)
+  if (!tree) {
+    tree = treeOf(repo.id, commit.commitSha, host.readTreePage ? await firstPages(host, ref, commit.commitSha) : await host.readTreeListing(ref, commit.treeSha))
+    env.trees.putTree(tree)
+  }
+  return { tree, code: await repositoryCode(env, orgId, host, repo, tree) }
+}
+
+async function firstPages(host: GitHostClient, ref: RepoRef, commitSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+  const entries: GitTreeEntry[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < CODE_COVERAGE_LIMITS.releasePages; page++) {
+    const got = await host.readTreePage!(ref, commitSha, cursor)
+    if (!got) throw new ReleaseGoneError()
+    entries.push(...got.entries)
+    cursor = got.next
+    if (!cursor) return { entries, truncated: got.truncated ?? false }
+  }
+  return { entries, truncated: true }
+}
+
+const unread = (repo: ConnectedRepository, links: number, index: RepositoryCoverage['partlyIndexed'], error: ReleaseCoverageError | null, at?: CodeReleaseRef): RepositoryCoverage => ({
   repositoryId: repo.id,
   fullName: repo.fullName,
   ...hostIn(repo),
   defaultBranch: repo.defaultBranch,
+  ...(at ? { release: at } : {}),
   commitSha: null,
   files: null,
   covered: null,
@@ -405,17 +451,29 @@ async function submodulesIn(
   }
 }
 
+/** The release whose code is counted; 404 for one that is not the project's or is deleted. */
+async function releaseToCount(tx: OrgTx, projectId: string, releaseId: string): Promise<{ id: string; name: string }> {
+  const [release] = await tx.named('specs.design_docs.coverage.release')<{ id: string; name: string }>`
+    select id, name from spec_releases where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${releaseId} and deleted_at is null`
+  if (!release) throw new ApiError('not_found', 'The project has no such release.')
+  return release
+}
+
 /**
  * The code coverage of the project's connected repositories (see the file comment). BRN-4: `opts.skip` leaves out
  * repositories (by their Git repository id, `repositories.id`, not the connection's) that the agent may not read for
- * the person who asks (the MCP tool's caller).
+ * the person who asks (the MCP tool's caller). `opts.releaseId`: that release's documents and code (RPO-10); 404 for one
+ * that is not the project's or is deleted.
  */
-export async function projectCoverage(env: CoverageEnv, orgId: string, projectId: string, opts: { skip?: ReadonlySet<string> } = {}): Promise<CodeCoverage> {
-  const { project, indexes } = await env.db.withOrg(
+export async function projectCoverage(env: CoverageEnv, orgId: string, projectId: string, opts: { skip?: ReadonlySet<string>; releaseId?: string } = {}): Promise<CodeCoverage> {
+  const { project, indexes, release, refs } = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const project = await readProject(tx, projectId)
-      return { project, indexes: await areaIndexes(tx, projectId, project.repositories.map((r) => r.gitRepositoryId)) }
+      const release = opts.releaseId === undefined ? null : await releaseToCount(tx, projectId, opts.releaseId)
+      const project = await readProject(tx, projectId, undefined, release?.id ?? null)
+      // how much of a repository the code search holds is said of its default branch
+      const indexes = release ? new Map() : await areaIndexes(tx, projectId, project.repositories.map((r) => r.gitRepositoryId))
+      return { project, indexes, release, refs: release ? await releaseRefs(tx, release.id) : new Map<string, CodeReleaseRef>() }
     },
     { name: 'specs.design_docs.coverage.read' },
   )
@@ -424,22 +482,24 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
   const repositories = await Promise.all(
     project.repositories.filter((repo) => !opts.skip?.has(repo.gitRepositoryId.toLowerCase())).map(async (repo): Promise<RepositoryCoverage> => {
       const links = project.links.filter((l) => l.repositoryId === repo.id)
-      const index = partlyIndexed(indexes.get(repo.gitRepositoryId))
-      const why = unreadable(env, orgId, repo)
-      if (why) return unread(repo, links.length, index, why)
+      // what the code search holds is the default branch
+      const index = release ? null : partlyIndexed(indexes.get(repo.gitRepositoryId))
+      const at = refs.get(repo.id)
+      const why = unreadable(env, orgId, repo) ?? (release && !at ? 'release_without_code' : null)
+      if (why) return unread(repo, links.length, index, why, at)
       let tree: RepositoryTree
       let code: RepositoryCode
       try {
-        ;({ tree, code } = await headCode(env, orgId, repo, { stale: true }))
+        ;({ tree, code } = at ? await releaseCode(env, orgId, repo, at) : await headCode(env, orgId, repo, { stale: true }))
       } catch (err) {
-        const f = coverageErrorOf(err, env.now())
+        const f = releaseCoverageErrorOf(err, env.now())
         env.logger.warn('The code coverage of a repository could not be read', {
           event: 'specs.coverage.repository_failed',
           repository_id: repo.id,
           error: f.error,
           github_status: f.githubStatus,
         })
-        return unread(repo, links.length, index, f.error)
+        return unread(repo, links.length, index, f.error, at)
       }
       const n = coverageOf(tree, links, { ...exclusionsOf(project, repo), tests: true, code: code.of })
       const readable = (r: Pick<ProjectRepository, 'provider' | 'removed' | 'gitRepositoryId'>) => unreadable(env, orgId, r) === null && !opts.skip?.has(r.gitRepositoryId.toLowerCase())
@@ -450,12 +510,13 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
         fullName: repo.fullName,
         ...hostIn(repo),
         defaultBranch: repo.defaultBranch,
+        ...(at ? { release: at } : {}),
         commitSha: tree.commitSha,
         files: n.files,
         covered: n.covered,
         rootFiles: n.rootFiles,
         leftOut: { ...n.leftOut, asText: n.leftOut.asText ?? [], manyUnknown: manyUnknownTypes(n.files, n.leftOut) },
-        newlyLeftOut: repo.codeRulesNote ? noLongerCounted(tree, code) : null,
+        newlyLeftOut: repo.codeRulesNote && !at ? noLongerCounted(tree, code) : null,
         documents: n.documents.size,
         links: links.length,
         folders: n.folders,
@@ -473,6 +534,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
   return {
     repositories,
     totals: { files: counted.reduce((s, r) => s + r.files!, 0), covered: counted.reduce((s, r) => s + r.covered!, 0), documents: covering.size },
+    ...(release ? { release: { ...release, deleted: false } } : {}),
     paused: !enabled,
   }
 }
@@ -486,11 +548,21 @@ export async function projectLeftOut(
   orgId: string,
   projectId: string,
   row: CoverageLeftOutRow & { repositoryId: string },
+  releaseId?: string,
 ): Promise<CoverageLeftOutFiles | null> {
-  const project = await env.db.withOrg(orgId, (tx) => readProject(tx, projectId), { name: 'specs.design_docs.coverage.left_out' })
+  const { project, refs } = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const release = releaseId === undefined ? null : await releaseToCount(tx, projectId, releaseId)
+      return { project: await readProject(tx, projectId, undefined, release?.id ?? null), refs: release ? await releaseRefs(tx, release.id) : null }
+    },
+    { name: 'specs.design_docs.coverage.left_out' },
+  )
   const repo = project.repositories.find((r) => r.id === row.repositoryId.toLowerCase())
   if (!repo || unreadable(env, orgId, repo)) return null
-  const { tree, code } = await headCode(env, orgId, repo, { stale: true })
+  const at = refs?.get(repo.id)
+  if (refs && !at) return null
+  const { tree, code } = at ? await releaseCode(env, orgId, repo, at) : await headCode(env, orgId, repo, { stale: true })
   return { ...leftOutFiles(tree, row, { ...exclusionsOf(project, repo), tests: true, code: code.of }), commitSha: tree.commitSha }
 }
 

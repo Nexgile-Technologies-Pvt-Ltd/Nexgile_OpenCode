@@ -11,6 +11,7 @@ import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import './notification-links'
+import { SpecsPageContext } from './areas/places'
 import { matchSpecsRoute, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
@@ -92,6 +93,7 @@ const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const CompareSystemsPage = lazy(() => import('./compare-systems/CompareSystemsPage'))
 const ComparisonPage = lazy(() => import('./compare-systems/ComparisonPage'))
+const MeasurementsPage = lazy(() => import('./measurements/MeasurementsPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
 const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
@@ -117,7 +119,7 @@ export function SpecsArea({ params }: ShellPageProps) {
       <div className="flex min-h-full min-w-0" data-specs-area="">
         <div className="min-w-0 flex-1">
           {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
-          <Suspense fallback={null}><SpecsPage route={route} /></Suspense>
+          <SpecsPageContext.Provider value={route.page}><Suspense fallback={null}><SpecsPage route={route} /></Suspense></SpecsPageContext.Provider>
         </div>
         <AgentDrawerHost />
         <DocumentFileDialogHost place={params['*'] ?? ''} />
@@ -268,6 +270,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} />
     case 'recovery':
       return <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
+    case 'measurements':
+      return <MeasurementsPage key={`${route.key}/measurements`} projectKey={route.key} />
     case 'places':
       return <PlacesPage key={`${route.key}/places`} projectKey={route.key} />
     case 'topics':

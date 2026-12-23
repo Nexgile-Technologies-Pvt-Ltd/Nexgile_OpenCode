@@ -6,6 +6,7 @@
 import { useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CodeUsesQuery, RequirementSourceCode } from '@nexgile/platform-client'
+import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { useFlag } from '../../shell/flags'
@@ -41,9 +42,9 @@ export interface UsesPanelProps {
   heading: 'h3' | 'h4'
 }
 
-/** What to ask about for lines of code: their routine, by its name alone, or else their file. */
+/** What to ask about for lines of code: their routine, by its name alone, or else their file. Null for what no code uses: an object of a platform's export (DBR-9). */
 export function usesOfCode(code: Pick<RequirementSourceCode, 'repositoryId' | 'path' | 'routine'>): Pick<UsesPanelProps, 'repository' | 'name' | 'file'> | null {
-  if (!code.repositoryId) return null
+  if (!code.repositoryId || isExportedPlace(code.path, code.routine)) return null
   const routine = code.routine?.replace(/\s*\(.*$/s, '').trim()
   return { repository: code.repositoryId, name: routine || code.path, file: code.path }
 }

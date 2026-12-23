@@ -98,7 +98,7 @@ export interface Branch { name: string; sha: string }
 
 export function listBranches(gitDir: string): Branch[] {
   if (!existsSync(gitDir)) return []
-  const out = git(['for-each-ref', '--format=%(refname:short) %(objectname)', '--sort=refname', 'refs/heads'], { cwd: gitDir })
+  const out = git(['for-each-ref', '--format=%(refname:lstrip=2) %(objectname)', '--sort=refname', 'refs/heads'], { cwd: gitDir })
   if (out.code !== 0) return []
   return out.stdout.split('\n').filter(Boolean).map((line) => {
     const [name, sha] = line.split(' ')

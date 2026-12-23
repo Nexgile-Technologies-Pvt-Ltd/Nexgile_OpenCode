@@ -155,7 +155,7 @@ export async function checkedNamedSources(tx: OrgTx, ctx: McpToolContext, projec
  * The lines of a call's evidence, compared with their files; refuses the call when one holds other code. Outside a
  * transaction: the hosts are asked. `unchecked`: how many could not be compared now.
  */
-export async function checkedEvidence(deps: McpToolDeps, ctx: McpToolContext, where: { orgId: string; projectId: string }, evidence: readonly NamedEvidence[]): Promise<{ checked: CheckedSource[]; unchecked: number }> {
+export async function checkedEvidence(deps: McpToolDeps, ctx: McpToolContext, where: { orgId: string; projectId: string; documentId?: string }, evidence: readonly NamedEvidence[]): Promise<{ checked: CheckedSource[]; unchecked: number }> {
   if (evidence.length === 0) return { checked: [], unchecked: 0 }
   requireScope(ctx, 'document.read')
   const outcomes = await checkCodeSources(codeCheckEnv(deps.app), { ...where, userId: ctx.principal.userId }, evidence.map((e) => ({ ...e, lineTo: e.lineTo ?? e.lineFrom })))

@@ -37,7 +37,7 @@
  * - Unload 60 s after the last connection closes, after a last flush. A server change or a live read holds the room
  *   (`hold`, `release`), so a room without connections never unloads under one.
  */
-import type { Db } from '@nexgile/db'
+import { asPlatform, type Db } from '@nexgile/db'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
 import { documentMaxBytes, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
@@ -191,18 +191,20 @@ export interface RoomStorage {
  * `onVersionWritten` counts the versions rooms write (`specs_versions_written_total{kind}`).
  */
 export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentBytes: number, instanceId?: string, onVersionWritten?: (kind: DocumentVersionKind) => void): RoomStorage {
+  // SGN-7: what a room keeps is everybody's, so it never reads as the person whose request happened to open it
+  const all: Pick<Db, 'withOrg'> = { withOrg: (orgId, fn, opts) => asPlatform(() => db.withOrg(orgId, fn, opts)) }
   return {
     store: (orgId, documentId, batch, newClients, afterId, receivedAt) =>
-      storeUpdates(db, orgId, documentId, batch, newClients, {
+      storeUpdates(all, orgId, documentId, batch, newClients, {
         afterId,
         ...(instanceId ? { inTx: (tx, lastId) => notifyUpdatesInTx(tx, documentId, lastId, instanceId, receivedAt) } : {}),
       }),
-    readAfter: (orgId, documentId, afterId) => readStoredAfter(db, orgId, documentId, afterId),
-    compact: (orgId, documentId) => compactDocument(db, orgId, documentId),
+    readAfter: (orgId, documentId, afterId) => readStoredAfter(all, orgId, documentId, afterId),
+    compact: (orgId, documentId) => compactDocument(all, orgId, documentId),
     materialize: (orgId, documentId, input) =>
-      db.withOrg(orgId, (tx) => materializeInTx(tx, events, { documentId, ...input, maxBytes: maxDocumentBytes }), { name: 'specs.collab.materialize' }),
+      all.withOrg(orgId, (tx) => materializeInTx(tx, events, { documentId, ...input, maxBytes: maxDocumentBytes }), { name: 'specs.collab.materialize' }),
     version: (orgId, documentId, v) =>
-      db.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, v, { ...events, maxDocumentBytes, ...(onVersionWritten ? { onVersionWritten } : {}) }), { name: 'specs.collab.version' }),
+      all.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, v, { ...events, maxDocumentBytes, ...(onVersionWritten ? { onVersionWritten } : {}) }), { name: 'specs.collab.version' }),
   }
 }
 

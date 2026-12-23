@@ -35,9 +35,12 @@ export type CodePage = z.infer<typeof CodePageSchema>
 
 /**
  * What the files are written in that hold a company's rules as such, or compute its figures (CIX-10), and that are read
- * in words (CIX-8, `@nexgile/shared/codebase-index/readers` `RULES_LANGUAGES`; a test keeps them the same).
+ * in words (CIX-8, `@nexgile/shared/codebase-index/readers` `RULES_LANGUAGES`; a test keeps them the same). The last three
+ * are the platforms whose exports are read (DBR-9).
  */
-export const RULE_FILE_LANGUAGES = ['BPMN', 'DMN', 'Drools', 'Drools decision table', 'SSIS', 'SSRS', 'SAS', 'Jupyter'] as const
+export const RULE_FILE_LANGUAGES = ['BPMN', 'DMN', 'Drools', 'Drools decision table', 'SSIS', 'SSRS', 'SAS', 'Jupyter', 'ServiceNow', 'Power Platform', 'SAP'] as const
+/** Whether a platform delivers an object of its configuration, the company changed it, or made it (DBR-9, `OBJECT_ORIGINS`; the same test). */
+export const RULE_FILE_ORIGINS = ['standard', 'configured', 'custom'] as const
 export const RULE_FILE_ENTRY_KINDS = ['process', 'decision', 'rule', 'load', 'report', 'dataset', 'program', 'macro', 'step', 'notebook'] as const
 
 /**

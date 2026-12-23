@@ -22,6 +22,7 @@ import type { PersonScope } from '../agent-jobs/person-scope.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import { allowedSpecsActions, documentActionsOf, findLiveProject } from '../authz.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
+import { documentReleaseOf } from '../design-docs/document-release.ts'
 import { knownRules, writeFindings, type Finding } from '../feature-rechecks/findings.ts'
 import { suggestionsOf } from '../feature-rechecks/store.ts'
 import { featureWithRules } from '../feature-rules.ts'
@@ -204,6 +205,7 @@ export async function startLook(env: SecondLookEnv, asked: LookAsked): Promise<S
     orgId,
     async (tx) => {
       const { projectId } = await featureWithRules(tx, documentId, new Date(env.now()))
+      if (await documentReleaseOf(tx, documentId)) throw conflict('about_release', 'This feature is about the code of a release, and a second look reads the code as it is now.')
       const code = await codeOfFeature(tx, projectId, documentId, opensOnDemand(jobs.flagEnabled, orgId))
       if (code.repositories.length === 0) throw conflict('no_repository', 'The project has no connected repository, so there is no code to look at.')
       const read = repositoryToRead(code, (r) => mayRead(scope, r.gitRepositoryId))

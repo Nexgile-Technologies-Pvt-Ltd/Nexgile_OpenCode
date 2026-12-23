@@ -54,6 +54,14 @@ describe('the Code coverage panel', () => {
     expect(html).not.toContain('data-coverage-totals')
   })
 
+  test('RPO-10: of a release, the branch, tag or commit it names in the place of the default branch, and why one was not counted', () => {
+    const five = { ...REPO, release: { type: 'tag' as const, name: 'v5.0.3' } }
+    expect(view({ repositories: [five] })).toContain('Counted on v5.0.3 at abcdef0.')
+    const none: RepositoryCoverage = { ...REPO, commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, documents: null, links: 0, folders: [], uncovered: [], error: 'release_without_code' }
+    expect(view({ repositories: [none] })).toContain('Not counted: the release names no branch, tag or commit of this repository.')
+    expect(view({ repositories: [{ ...none, release: { type: 'branch', name: 'release/5' }, error: 'release_not_found' }] })).toContain('is not in this repository any more')
+  })
+
   test('two repositories: each, and the totals; one that could not be read says why', () => {
     const other: RepositoryCoverage = { ...REPO, repositoryId: '01900000-0000-7000-8000-000000000002', fullName: 'acme/api', commitSha: null, files: null, covered: null, rootFiles: null, leftOut: null, newlyLeftOut: null, documents: null, folders: [], uncovered: [], error: 'rate_limited' }
     const html = view({ repositories: [REPO, other] })

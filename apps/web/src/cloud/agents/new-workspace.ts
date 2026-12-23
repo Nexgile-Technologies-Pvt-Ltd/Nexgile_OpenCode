@@ -19,6 +19,7 @@
  */
 import { browserTimeZone, currentZoneName } from '../../format'
 import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type Repository, type Workspace } from '@nexgile/platform-client'
+import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import { codeOf, invalidFields, isHandledBySession, reasonOf, retryAfterOf } from '../../shell/errors'
 import { safeReturnTo } from '../../shell/return-to'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
@@ -391,8 +392,10 @@ export function newWorkspaceRequest(search: string): { repository: string | null
   const params = new URLSearchParams(search)
   const repository = params.get('repository')?.trim() ?? ''
   const back = safeReturnTo(params.get('returnTo'))
-  // `owner/name`, or a GitLab project's path through its groups; at most what a workspace's repository name may have
-  const named = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/.test(repository) && repository.length <= 200 && !repository.split('/').some(part => part === '.' || part === '..')
+  // `owner/name`, a GitLab project's path through its groups, or an Azure DevOps organisation, project and repository, which
+  // may have spaces (RPO-3.3); at most what a workspace's repository name may have
+  const path = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/.test(repository) && !repository.split('/').some(part => part === '.' || part === '..')
+  const named = repository.length <= 200 && (path || isAzureFullName(repository))
   return { repository: named ? repository : null, returnTo: back === '/' ? null : back }
 }
 

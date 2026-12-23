@@ -8,7 +8,8 @@
  *   the slug of the heading above it (`agentChatHeadingSlug`), or left out (`[doc:<documentId>]`);
  * - `[kb:<fileId>#<section> :: <words>]`: a sentence of a knowledge file by its first words (TRC-6), under the heading
  *   `<section>`; the words may be left out, and the section too;
- * - `[code:<owner>/<repo>/<path>:<line>]`: a line of a file in a connected repository (`:<line>` may be left out);
+ * - `[code:<owner>/<repo>/<path>:<line>]`: a line of a file in a connected repository (`:<line>` may be left out), and
+ *   `[code:<owner>/<repo>@<release>/…]` of the code of one of the project's releases (RPO-10);
  * - `[file:<attachmentId>]` (AGT-4.2): a file the person attached to a question of the chat;
  * - `[web:<address>]` (AGT-8): a web page its `search_web` listed or its `read_web_page` read in the same answer.
  *
@@ -54,7 +55,10 @@ const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A heading's slug as `agentChatHeadingSlug` makes it: letters and digits of any script and hyphens, at most 100 (AGT-1). */
 const SLUG = /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u;
-const REPO_PART = /^[A-Za-z0-9_.-]{1,100}$/;
+/** One name of a repository; those of Azure DevOps hold spaces and letters of any script (RPO-3.3). */
+const REPO_PART = /^[^\\\u0000-\u001f\u007f]{1,100}$/;
+/** RPO-10: what follows a repository's name when the code of a release is meant (`codeReleaseSuffix`): `acme/shop@v5.0.3`. */
+const RELEASE_PART = /^(.+)@[A-Za-z0-9_][A-Za-z0-9._-]{0,59}$/;
 
 /** Limits of what an answer may carry (the API's `AGENT_CHAT_LIMITS` holds the same numbers). */
 export const AGENT_CHAT_PARSE_LIMITS = {
@@ -209,14 +213,14 @@ function parseMarker(kind: AgentChatCitationKind, body: string, marker: string):
     const url = webCitationKey(body.trim());
     return url ? { marker, kind, url } : invalid;
   }
-  // code: <owner>/<repo>/<path>[:<line>[-<line>]]
-  const m = /^(.+?)(?::([1-9][0-9]{0,7})(?:-[1-9][0-9]{0,7})?)?$/.exec(body.trim());
+  // code: <owner>/<repo>[@<release>]/<path>[:<line>[-<line>]]; a release's folder is named `.releases/<owner>/<repo>@<release>`
+  const m = /^(.+?)(?::([1-9][0-9]{0,7})(?:-[1-9][0-9]{0,7})?)?$/.exec(body.trim().replace(/^\.releases\//, ''));
   if (!m) return invalid;
   const parts = m[1]!.split('/');
   if (parts.length < 3) return invalid;
   const [owner, repo, ...rest] = parts;
   const path = rest.join('/');
-  if (!REPO_PART.test(owner!) || !REPO_PART.test(repo!) || owner === '..' || repo === '..' || owner === '.' || repo === '.' || !safeRepositoryPath(path)) return invalid;
+  if (!REPO_PART.test(owner!) || !REPO_PART.test(RELEASE_PART.exec(repo!)?.[1] ?? repo!) || owner === '..' || repo === '..' || owner === '.' || repo === '.' || !safeRepositoryPath(path)) return invalid;
   return { marker, kind, repository: `${owner}/${repo}`, path, line: m[2] ? Number(m[2]) : null };
 }
 
@@ -666,6 +670,11 @@ export interface AgentChatPromptInput {
    */
   repositoriesUnread?: string[];
   /**
+   * RPO-10: the project's releases whose code the turn can open (`open_code_release`), planned ones first, each with
+   * `<owner>/<repo>` of its repositories. Absent or empty: none, or their code is not read here.
+   */
+  codeReleases?: Array<{ name: string; repositories: string[] }>;
+  /**
    * RPO-11: the submodules of the repositories in the working folder, as the runner checked them out: those that are not
    * read are empty folders there. Absent or empty: none, or not known yet.
    */
@@ -724,6 +733,11 @@ export interface AgentChatPromptInput {
    * `list_quality_questions`, and with `writesAvailable` suggests the answers (`suggest_quality_targets`).
    */
   qualityAvailable?: boolean;
+  /**
+   * IMP-8: the project has measured values of the system that runs today, and `specs.measurements` is on: the agent reads
+   * them with `list_measurements`, and with `writesAvailable` suggests targets from them (`suggest_measured_targets`).
+   */
+  measurementsAvailable?: boolean;
   /**
    * SCP-9: the organisation has templates for new repositories (and `specs.repository_templates` is on): the agent may
    * propose one, with a name, and never creates a repository.
@@ -963,6 +977,11 @@ export const AGENT_CHAT_QUALITY_READ_LINE =
   '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
 export const AGENT_CHAT_QUALITY_TOOL_LINE =
   "- suggest_quality_targets: the person's answers to those questions, as acceptance criteria of a spec's requirements document or of the project's constraints document, with what is not relevant and why. The numbers are the person's: never fill one in yourself, and never pass a usual value off as an answer.";
+/** IMP-8: the lines of the instructions on what was measured of the system that runs today, where the project has such values. */
+export const AGENT_CHAT_MEASUREMENTS_READ_LINE =
+  "- list_measurements: what people measured of the system that runs today: average, worst day with its date, period, and how it changed since the values before. Read it before you say anything about how fast, how large or how busy today's system is, and before a target for one of these; name the period, and say when no end of a month is in it.";
+export const AGENT_CHAT_MEASUREMENTS_TOOL_LINE =
+  '- suggest_measured_targets: acceptance criteria out of those values: the server writes the measured value with the margin, the worst day and the period. The margin is the person\'s: ask how much slower or faster the new system may be than today before you call it, and never choose it yourself.';
 /** SCP-9: the line of the instructions on `list_repository_templates`, where the organisation has templates. */
 export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
   "- list_repository_templates: what the organisation starts new repositories from, and the rule for their names. When a product needs a new repository, propose one template and a name that follows the rule, say why, and give the address of the form the tool answers with your proposal filled in. You never create a repository: a person does it on the Git host.";
@@ -983,7 +1002,7 @@ export const AGENT_CHAT_IMPACT_LINE =
 
 /** CIX-8: the line of the instructions on processes and decision tables, while `specs.rule_files` is on and the project has a repository. */
 export const AGENT_CHAT_RULE_FILES_LINE =
-  '- read_code_file_as_rules: a process (BPMN), a decision table (DMN), rules of Drools, a load (SSIS), a report (SSRS), a SAS program or a notebook in a repository, in words, with the lines of the file that each step and each row is from. Use it for a .bpmn, .dmn, .drl, .dtsx, .rdl, .sas or .ipynb file, for an .xml file with such definitions and for a decision table in Excel, instead of reading the XML with your file tools: the order of the elements in the file is not the order of the steps, and a file can hold passwords and what a notebook printed.';
+  '- read_code_file_as_rules: a process (BPMN), a decision table (DMN), rules of Drools, a load (SSIS), a report (SSRS), a SAS program or a notebook in a repository, in words, with the lines of the file that each step and each row is from. And what was set up in ServiceNow (an update set, .xml), in Power Platform (a solution, .zip) or in SAP (the contents of a table, .tabu.json). Use it for a .bpmn, .dmn, .drl, .dtsx, .rdl, .sas or .ipynb file, for an .xml file with such definitions, for a decision table in Excel and for such an export, instead of reading the XML with your file tools: the order of the elements in the file is not the order of the steps, and a file can hold passwords, what a notebook printed, and who changed what.';
 
 /** REG-1: the lines of the instructions on open points, while `specs.open_points` is on: what is not settled, and what to do with two sources that contradict each other. */
 export const AGENT_CHAT_OPEN_POINTS_READ_LINE =
@@ -1017,6 +1036,25 @@ export function agentChatLanguageLines(input: { project: SpecLanguage; document?
     lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language));
   }
   return [...lines, ''];
+}
+
+/**
+ * SGN-7: the lines before a question of somebody with a role on parts of the project only (`titles`, the features that are
+ * their parts). Every tool answers them as the person, so what is outside cannot be found; the lines keep the agent from taking
+ * that for "does not exist", and from guessing.
+ */
+export function agentChatPartLines(titles: readonly string[]): string[] {
+  const named = titles.map((t) => `"${oneLine(t)}"`).join(', ');
+  return [
+    '## The part of the project this person works on',
+    '',
+    titles.length > 0
+      ? `The person who asks has a role on a part of this project only: ${named}, with everything under it and the specs that change it. The documents above and all your tools show that part and nothing else.`
+      : 'The person who asks had a role on a part of this project, and that part is deleted. Your tools show them nothing of the project.',
+    '- When something is not found, say that it is not in the part of the project they can open, and that an Owner or Admin of the project can say more. Do not say that it does not exist, and do not guess what it may be.',
+    "- You cannot read the project's code here, and you cannot make, rename, move or delete a document. You can comment, suggest changes and work on work items where the person may.",
+    '',
+  ];
 }
 
 /** FB-3: what the feedback writes propose, while `specs.feedback_agent` is on. */
@@ -1204,6 +1242,9 @@ export const AGENT_CHAT_EMPTY_FOLDER_LINE =
 /** RPO-5.1: the most repositories a list in the prompt names; the rest are counted (get_code_index_status names them all). */
 export const AGENT_CHAT_PROMPT_REPOSITORIES = 100;
 
+/** RPO-10: the most releases the prompt names; the tool answers all of their names when it does not know one. */
+export const AGENT_CHAT_RELEASES_NAMED = 30;
+
 /** Repository names for the prompt, one line each, with how many more there are. */
 export function agentChatRepositoryNames(names: readonly string[]): string {
   const rest = names.length - AGENT_CHAT_PROMPT_REPOSITORIES;
@@ -1236,6 +1277,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
+    if (input.measurementsAvailable === true) lines.push(AGENT_CHAT_MEASUREMENTS_READ_LINE);
     if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
@@ -1267,6 +1309,16 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   if (unread.length > 0) {
     lines.push(`- Not read: the code of ${agentChatRepositoryNames(unread)}. These repositories are connected to the project, but you read only its first ones here. Never guess or describe their code; when the question needs one of them, say that you could not read it, and name it.`);
   }
+  const releases = input.codeReleases ?? [];
+  if (releases.length > 0) {
+    const named = releases.slice(0, AGENT_CHAT_RELEASES_NAMED).map((r) => `"${oneLine(r.name).replaceAll('"', ' ')}" (${agentChatRepositoryNames(r.repositories)})`).join(', ');
+    const more = releases.length - AGENT_CHAT_RELEASES_NAMED;
+    lines.push(
+      input.toolsAvailable
+        ? `- The code of the project's releases: ${named}${more > 0 ? ` and ${more} more` : ''}. The folders above hold today's code, which may differ from what a release does. When the question is about one of these releases, open its code first with open_code_release (its name as written here) and read it in the folder that the tool names; for what changed between two of them, or since one, use compare_code_releases. Name the release and its commit in your answer, and cite its files as [code:<owner>/<repo>@<name>/<path>:<line>] with the name the tool gives. Never answer about a release from today's code: when you cannot open it, say so.`
+        : `- Not for this answer: the code of the project's releases (${named}${more > 0 ? ` and ${more} more` : ''}). It is opened with a tool that is not reachable now. When the question is about one of them, say that you could not read it; never answer from today's code.`,
+    );
+  }
   // RPO-1: with several repositories, a path alone does not say whose file it is
   const example = oneLine(input.repositories[0] ?? onDemand[0] ?? '');
   if (example && input.repositories.length + onDemand.length + unread.length + (input.repositoriesNotRead?.length ?? 0) > 1) {
@@ -1288,6 +1340,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       'You suggest; you never decide. Everything you change waits for a person of the team to accept or answer it:',
       '- suggest_spec_change proposes an insert, delete or replace in a document, anchored by quoting its text exactly. The document does not change until a person accepts the suggestion. Make one suggestion per change, in as many documents as the request needs.',
       ...(input.qualityAvailable === true ? [AGENT_CHAT_QUALITY_TOOL_LINE] : []),
+      ...(input.measurementsAvailable === true ? [AGENT_CHAT_MEASUREMENTS_TOOL_LINE] : []),
       '- comment_on_document starts a comment thread on a passage of a document (or the whole document): a question, a concern, a review note.',
       '- Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it, so that a person confirms or corrects it.',
       '- add_comment writes in a work item\'s discussion.',

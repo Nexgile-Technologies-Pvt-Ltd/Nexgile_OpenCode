@@ -99,7 +99,7 @@ async function openersOf(tx: OrgTx, fileIds: readonly string[]): Promise<Map<str
 /** What is left of a document's actions for one source: the words of today can be taken over only where the reader sees them. */
 function allowedFor(source: SourceToCheck['source'], actions: ReadonlySet<SourceCheckAction>): SourceCheckAction[] {
   if (!source.readable) return []
-  const hasNow = source.code ? source.code.state === 'changed' && source.code.now !== null : source.frame ? source.frame.now !== null : source.configRow ? source.configRow.now !== null : source.change?.now != null
+  const hasNow = source.code ? source.code.state === 'changed' && source.code.now !== null : source.frame ? source.frame.now !== null : source.configRow ? source.configRow.now !== null : source.measurement ? source.measurement.now !== null : source.change?.now != null
   // TRC-3: the same words, in a file that does not count any more
   const isWithdrawn = !source.change && source.withdrawn !== null
   // TRC-4: the same words, that hold no more soon, or already

@@ -48,6 +48,7 @@ export const DIFFERENCE_WORDS: Readonly<Record<SecondLookDifference, string>> = 
 const REFUSED: Readonly<Record<SecondLookRefusal, string>> = {
   no_repository: 'specs.secondLook.refused.noRepository',
   repository_not_read: 'specs.secondLook.refused.repositoryNotRead',
+  about_release: 'specs.secondLook.refused.aboutRelease',
   looked_again: 'specs.secondLook.refused.lookedAgain',
   approved: 'specs.secondLook.approved',
 }

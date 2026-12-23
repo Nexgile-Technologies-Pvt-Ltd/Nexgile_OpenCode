@@ -6,24 +6,17 @@
  *
  * Only the newer format (`.xlsx`): a `.xls` is no zip package and answers null. Browser-safe and free of Node imports.
  */
-import { strFromU8, unzipSync } from 'fflate'
 import { parseCellKey, parseRangeKey } from '../../artifact-types/sheet/refs.ts'
 import { serialToDate } from '../../artifact-types/sheet/formula.ts'
 import { cellFormats, sharedStrings, sheetFormatOf, storedCells, xmlAttribute } from '../../artifact-types/sheet/xlsx-parts.ts'
 import type { TableRow } from './drools.ts'
+import { partsOf } from './packed.ts'
 
-/** The largest part of a workbook that is unpacked, and the rows and columns that are read. */
-const PART_BYTES = 32 * 1024 * 1024
+/** The rows and columns of a workbook that are read. */
 const ROWS_MAX = 20_000
 const COLUMNS_MAX = 200
 /** Cells that merged ranges fill, all together. */
 const FILLED_MAX = 50_000
-
-/** The parts of the package that are asked for, but for those that say they are larger than `PART_BYTES`. */
-function partsOf(bytes: Uint8Array, wanted: (name: string) => boolean): Map<string, string> {
-  const files = unzipSync(bytes, { filter: file => wanted(file.name) && file.originalSize <= PART_BYTES })
-  return new Map(Object.entries(files).map(([name, content]) => [name, strFromU8(content)] as const))
-}
 
 /** The part that holds the first sheet. */
 function firstSheet(bytes: Uint8Array): string | null {

@@ -183,7 +183,7 @@ async function pinsIn(env: SubmodulesEnv, orgId: string, at: NonNullable<PlacedS
   const host = env.host(orgId, at.repository)
   const paths = [...parseGitmodules(gitmodules).keys()].filter(isSubmodulePath).slice(0, SUBMODULE_LIMITS.perRepository)
   if (!host.readFolder) {
-    const tree = await pinnedTree(env, orgId, at, [])
+    const tree = await treeAt(env.trees, host, refOf(orgId, at.repository), at, [])
     return [...tree.files].flatMap(([path, f]) => (f.type === 'commit' && isSubmodulePath(path) ? [{ path, commitSha: f.sha }] : []))
   }
   const entries = await foldersOf(host, refOf(orgId, at.repository), at.commitSha, paths)
@@ -201,18 +201,25 @@ async function foldersOf(host: GitHostClient, ref: RepoRef, commitSha: string, p
 }
 
 /**
- * The files of a submodule at its pinned commit: the whole list where the host gives it in one call (kept like the
- * others), else those of the folders that `paths` are in.
+ * The files of a repository at a commit that is not its default branch's (a submodule's pinned one, a release's: RPO-10):
+ * the whole list where the host gives it in one call (kept like the others), else those of the folders that `paths` are
+ * in, which is no list of the repository and is not kept.
  */
-async function pinnedTree(env: SubmodulesEnv, orgId: string, at: NonNullable<PlacedSubmodule['at']>, paths: readonly string[]): Promise<RepositoryTree> {
-  const known = env.trees.tree(at.repository.id, at.commitSha)
-  if (known) return known
-  const host = env.host(orgId, at.repository)
-  const ref = refOf(orgId, at.repository)
-  if (host.readFolder) return treeOf(at.repository.id, at.commitSha, { entries: await foldersOf(host, ref, at.commitSha, paths), truncated: new Set(paths.map(parentOf)).size > FOLDERS_LISTED })
-  const tree = treeOf(at.repository.id, at.commitSha, await host.readTreeListing(ref, at.treeSha))
-  env.trees.putTree(tree)
+export async function treeAt(trees: TreeCache, host: GitHostClient, ref: RepoRef, at: { commitSha: string; treeSha: string }, paths: readonly string[]): Promise<RepositoryTree> {
+  const known = trees.tree(ref.repositoryId, at.commitSha)
+  // a list that was cut says less than the folders that are asked for
+  if (known && !(known.truncated && host.readFolder)) return known
+  if (host.readFolder) return treeOf(ref.repositoryId, at.commitSha, { entries: await foldersOf(host, ref, at.commitSha, paths), truncated: new Set(paths.map(parentOf)).size > FOLDERS_LISTED })
+  const tree = treeOf(ref.repositoryId, at.commitSha, await host.readTreeListing(ref, at.treeSha))
+  trees.putTree(tree)
   return tree
+}
+
+/** `paths` and the folders above each, the paths first: what `treeAt` needs to know whether a folder on the way is a submodule. */
+export function withFoldersAbove(paths: readonly string[]): string[] {
+  const out = new Set(paths)
+  for (const path of paths) for (let i = path.lastIndexOf('/'); i > 0; i = path.lastIndexOf('/', i - 1)) out.add(path.slice(0, i))
+  return [...out]
 }
 
 // ── links ───────────────────────────────────────────────────────────────────
@@ -253,7 +260,7 @@ export async function linksIntoSubmodules<L extends SubmoduleLink & { lineFrom: 
   }
   for (const [submodule, own] of inside) {
     const { repository } = submodule.at!
-    const tree = await pinnedTree(env, orgId, submodule.at!, own.map((l) => l.targetPath))
+    const tree = await treeAt(env.trees, env.host(orgId, repository), refOf(orgId, repository), submodule.at!, own.map((l) => l.targetPath))
     const statuses = await check(repository, tree, own)
     for (const l of own) {
       const status = statuses.get(l.href) ?? 'unchecked'

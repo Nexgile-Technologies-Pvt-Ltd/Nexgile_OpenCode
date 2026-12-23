@@ -71,6 +71,19 @@ describe('a source in the list', () => {
     // code is shown as text, whatever is in it
     expect(view([code({ text: '<img src=x onerror=alert(1)>' })])).toContain('&lt;img src=x onerror=alert(1)&gt;')
   })
+  test('an object of a platform\'s export stands with its id and day in place of lines, for the file has others (DBR-9)', () => {
+    const object = 'Business rule "Large requests" (sys_script 8a0b, export of 2026-11-03)'
+    const exported = { path: 'now/sys_remote_update_set_1.xml', routine: object, text: 'Then: the change is not saved' }
+    const markup = view([code(exported)])
+    expect(textOf(markup)).toContain('octo-org/shop · Business rule "Large requests" (sys_script 8a0b, export of 2026-11-03) · commit c0ffee1')
+    expect(markup).toContain('aria-label="The code at now/sys_remote_update_set_1.xml"')
+    expect(textOf(markup)).not.toMatch(/lines? 41/)
+    // changed: both sides without lines, and the new file by its name
+    const changed = textOf(view([code({ ...CHANGED, ...exported, now: { ...CHANGED.now!, path: 'now/sys_remote_update_set_2.xml', text: 'Then: a message is shown' } })]))
+    for (const part of [`As it was named · octo-org/shop · ${object} · commit c0ffee1`, 'As it is now · now/sys_remote_update_set_2.xml · commit beef001']) expect(changed).toContain(part)
+    // an .xml file that is no export has lines
+    expect(textOf(view([code({ path: 'pom.xml', routine: null })]))).toContain('lines 41 to 43')
+  })
   test('lines of code that are not checked yet, wrong, changed or gone say so; without a commit, a link or a text nothing is made up', () => {
     for (const state of ['unchecked', 'wrong', 'changed', 'gone'] as const) expect(textOf(view([code({ state })]))).toContain(en(`specs.sources.code.${state}`, { date: '' }))
     const bare = view([code({ state: 'unchecked', commit: null, url: null, text: null, routine: null, part: null, lineTo: 41 })])

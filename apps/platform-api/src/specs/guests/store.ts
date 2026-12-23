@@ -91,6 +91,8 @@ interface GrantRow {
   documentId: string | null
   documentTitle: string | null
   documentKind: SpecDocumentKind | null
+  /** SGN-7: the feature with everything of its area. */
+  withArea: boolean
   role: GuestRole
   endsAt: Date
 }
@@ -98,7 +100,7 @@ interface GrantRow {
 const GRANTS = (tx: OrgTx) => tx.fragment`
   select gr.id, gr.guest_id as "guestId", gr.invitation_id as "invitationId", gr.project_id as "projectId", p.name as "projectName",
     coalesce(gr.spec_id, d.spec_id) as "specId", s.title as "specTitle", gr.document_id as "documentId", d.title as "documentTitle", d.kind as "documentKind",
-    gr.role, gr.ends_at as "endsAt"
+    gr.with_area as "withArea", gr.role, gr.ends_at as "endsAt"
   from org_guest_grants gr
   join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id
   left join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id
@@ -113,6 +115,7 @@ export function grantJson(g: GrantRow, now: number): GuestGrant {
     projectName: cut(g.projectName, 200),
     spec: g.documentId ? null : { id: g.specId!, title: cut(g.specTitle, 800) },
     document: g.documentId ? { id: g.documentId, title: cut(g.documentTitle, 800), kind: g.documentKind!, specTitle: g.specTitle === null ? null : cut(g.specTitle, 800) } : null,
+    ...(g.withArea ? { withArea: true as const } : {}),
     role: g.role,
     endsOn: lastDayOf(g.endsAt),
     over: new Date(g.endsAt).getTime() <= now,

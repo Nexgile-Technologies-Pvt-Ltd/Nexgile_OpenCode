@@ -16,7 +16,7 @@
 
 import { cutText } from './wake.ts'
 import { RESUME_TEXT_STARTS } from './lifecycle.ts'
-import { GITHUB_MESSAGE_PREFIX } from './pr-watch.ts'
+import { GITHUB_MESSAGE_PREFIX, isOtherHostMessage } from './pr-watch.ts'
 import {
   THREAD_INSIGHTS_MAX_POINTS,
   THREAD_VERIFY_ROUNDS,
@@ -53,7 +53,7 @@ export const THREAD_STEP_FULL_MAX_CHARS = 200_000
  * what the app sent it (a check that sent it back, a second opinion, a changed "Done when"), its
  * own answer, a tool it ran, an error, a note.
  */
-export type ThreadStepKind = 'task' | 'user' | 'project' | 'github' | 'assistant' | 'tool' | 'error' | 'notice'
+export type ThreadStepKind = 'task' | 'user' | 'project' | 'github' | 'git_host' | 'assistant' | 'tool' | 'error' | 'notice'
 
 export interface ThreadStep {
   id: string
@@ -108,6 +108,8 @@ function stepKind(message: StepMessage, first: boolean): ThreadStepKind | undefi
       if (first) return 'task'
       // THR-16: what the PR watcher tells a thread is GitHub's data, never the person's words
       // (marked `sender: 'github'`; messages kept from before the mark start with the prefix).
+      // RPO-3.3: another host's (GitLab, Azure DevOps) starts with its name.
+      if (message.sender === 'github' && isOtherHostMessage(message.content)) return 'git_host'
       if (message.sender === 'github' || message.content.startsWith(GITHUB_MESSAGE_PREFIX)) return 'github'
       // The coordinator's, another thread's or the app's words to it: the project's, not the person's.
       if (message.sender === 'coordinator' || message.sender === 'thread' || message.sender === 'app') return 'project'
@@ -179,13 +181,14 @@ const STEP_SUMMARY_CHARS: Record<ThreadStepKind, number> = {
   user: 800,
   project: 800,
   github: 800,
+  git_host: 800,
   error: 600,
   notice: 400,
   assistant: 300,
   tool: 160,
 }
 /** Kept first when the summary is cut: what went wrong shows in these. */
-const TELLING: ReadonlySet<ThreadStepKind> = new Set(['user', 'project', 'github', 'error', 'notice'])
+const TELLING: ReadonlySet<ThreadStepKind> = new Set(['user', 'project', 'github', 'git_host', 'error', 'notice'])
 const POINT_MAX = 400
 const MEMORY_MAX = 500
 const INSTRUCTIONS_TEXT_MAX = 4_000

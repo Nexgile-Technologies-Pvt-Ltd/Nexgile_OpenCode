@@ -33,12 +33,12 @@ export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 
   const { t } = useTranslation()
   const translate = useRef(t)
   translate.current = t
-  const { orgId, projectId, specId, documentId, kind } = target
+  const { orgId, projectId, specId, documentId, kind, part } = target
   useEffect(() => {
     if (!editor || editor.isDestroyed || !checked(kind)) return
     return startSpecChecks(
       editor,
-      { orgId, projectId, specId, documentId, kind },
+      { orgId, projectId, specId, documentId, kind, ...(part ? { part } : {}) },
       {
         client: checksClient(),
         api,
@@ -46,5 +46,5 @@ export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 
         report: (error) => reportEditorProblem(error, 'checks', documentId),
       },
     )
-  }, [api, documentId, editor, kind, orgId, projectId, specId])
+  }, [api, documentId, editor, kind, orgId, part, projectId, specId])
 }

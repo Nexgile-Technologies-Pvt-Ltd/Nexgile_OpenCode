@@ -15,6 +15,7 @@ if (typeof window !== 'undefined') {
     titleKey: 'specs.features.changes.title',
     order: 10,
     component: ({ ctx }) => createElement(ChangesPanel, { ctx }),
+    part: true,
     visible: (ctx) => ctx.kind === 'feature',
   })
   const removeConnected = registerSpecSidePanel({

@@ -541,6 +541,11 @@ describe('who may ask, and who sees', () => {
     const bare = (await rulesOf(r.documentId)).find((x) => x.ref === 'REQ-BIL-002')!.id
     expect(await read({ ...r, ruleId: bare })).toMatchObject({ state: 'none', canAsk: false })
     expect((await w.call(P.editor, 'POST', path({ ...r, ruleId: bare }))).body.error).toMatchObject({ code: 'conflict', details: { reason: 'no_code_evidence' } })
+    // lines of a platform's export are lines of its words, which no commit changed (DBR-9)
+    const exported = await aRule()
+    await w.t.admin`update requirement_source_code set path = 'now/set.xml', routine = 'Business rule "Large requests" (sys_script 8a1b, export of 2026-11-03)' where source_id in (select id from requirement_sources where document_id = ${exported.documentId})`
+    expect(await read(exported)).toMatchObject({ state: 'none', canAsk: false })
+    expect((await w.call(P.editor, 'POST', path(exported))).body.error).toMatchObject({ code: 'conflict', details: { reason: 'no_code_evidence' } })
     const other = await aRule()
     for (const ruleId of [other.ruleId, crypto.randomUUID()]) expect((await w.call(P.editor, 'GET', path({ ...r, ruleId }))).body.error).toMatchObject({ code: 'conflict', details: { reason: 'not_in_text' } })
     expect((await w.call(P.editor, 'GET', path({ ...r, ruleId: 'x' }))).status).toBe(400)

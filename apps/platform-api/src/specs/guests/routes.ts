@@ -22,6 +22,7 @@ import { commentsEnv } from '../comments.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specsContext, WRITES } from '../http.ts'
 import { IMPACT_FLAG } from '../impact/job.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
+import { areasOn } from '../areas/reach.ts'
 import { getGuestDocument, listGuestDocuments, readGuestOrgs } from './documents.ts'
 import { guestAcceptUrl, sendInvitation } from './notices.ts'
 import { acceptInvitation, endGrant, endGuests, findOpenInvitation, inviteGuest, lookupInvitation, resendInvitation, revokeInvitation, updateGrant, updateGuestSettings, type GuestsEnv, type Invited } from './service.ts'
@@ -123,6 +124,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
       ...invites,
       async handle(ctx, { params, body }) {
         await invitationQuota(params.orgId)
+        if (body.withArea && !areasOn(params.orgId, actorOf(ctx).userId)) throw new ApiError('feature_disabled')
         return answer(ctx, params.projectId, await inviteGuest(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, body))
       },
     },

@@ -5,6 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type CodeSourceState, type RequirementSourceCode } from '@nexgile/platform-client'
+import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
 import { codeSigns } from '@nexgile/spec-model/code-evidence'
 import type { TestCodeState } from '@nexgile/shared/codebase-index/test-code'
 import { repositoryUrlSql } from '../code-imports/address.ts'
@@ -42,9 +43,10 @@ const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('
 /** Lines as `requirement_source_code` holds them. */
 export const storedLines = (text: string): string => cut(text, CODE_LINES_MAX_CHARS)
 
-/** `src/billing/refund.ts:84-97`: what a list shows of it; a long path loses its start. */
-export function codeLabel(code: Pick<CheckedCode, 'path' | 'lineFrom' | 'lineTo'>): string {
-  const label = `${code.path}:${code.lineFrom}${code.lineTo > code.lineFrom ? `-${code.lineTo}` : ''}`
+/** `src/billing/refund.ts:84-97`: what a list shows of it; a long path loses its start. Of a platform's export the file alone (DBR-9). */
+export function codeLabel(code: Pick<CheckedCode, 'path' | 'lineFrom' | 'lineTo' | 'routine'>): string {
+  const lines = isExportedPlace(code.path, code.routine) ? '' : `:${code.lineFrom}${code.lineTo > code.lineFrom ? `-${code.lineTo}` : ''}`
+  const label = `${code.path}${lines}`
   const chars = Array.from(label)
   return chars.length > L.labelChars ? `…${chars.slice(chars.length - L.labelChars + 1).join('')}` : label
 }
@@ -97,9 +99,13 @@ export interface CodeRepositoryAddress {
   htmlUrl: string | null
 }
 
-/** The lines on the repository's host (of an imported database in the web app) at a commit; null without a commit, or for a host whose addresses are not known. */
-export function codeLinesUrl(repo: CodeRepositoryAddress, code: { path: string; lineFrom: number; lineTo: number; commit: string | null }): string | null {
-  return code.commit ? filePage(repo, { path: code.path, commit: code.commit, from: code.lineFrom, to: code.lineTo }) : null
+/**
+ * The lines on the repository's host (of an imported database in the web app) at a commit; null without a commit, or for a
+ * host whose addresses are not known. Of a platform's export the file alone: its evidence is a line of its words (DBR-9).
+ */
+export function codeLinesUrl(repo: CodeRepositoryAddress, code: { path: string; lineFrom: number; lineTo: number; commit: string | null; routine?: string | null }): string | null {
+  const lines = isExportedPlace(code.path, code.routine) ? {} : { from: code.lineFrom, to: code.lineTo }
+  return code.commit ? filePage(repo, { path: code.path, commit: code.commit, ...lines }) : null
 }
 
 /** The lines of a checked piece on its host, for what is no source of a document (DBR-7: a side of an open point). */
@@ -149,7 +155,7 @@ export async function codeOf(tx: OrgTx, sourceIds: readonly string[]): Promise<M
 function nowOf(r: CodeRow): RequirementSourceCode['now'] {
   if (r.nowPath === null || r.nowFrom === null || r.nowTo === null || r.nowCommit === null || r.nowText === null) return null
   const place = { path: r.nowPath, lineFrom: r.nowFrom, lineTo: r.nowTo, commit: r.nowCommit }
-  return { ...place, text: r.nowText, url: codeLinesUrl(r, place) }
+  return { ...place, text: r.nowText, url: codeLinesUrl(r, { ...place, routine: r.routine }) }
 }
 
 /**
@@ -157,16 +163,18 @@ function nowOf(r: CodeRow): RequirementSourceCode['now'] {
  * `again`: a push changed them once more since; `as_it_was`: nothing is changed (any more).
  */
 export async function takeLinesOfNow(tx: OrgTx, sourceId: string, changedAt: Date, at: Date): Promise<'taken' | 'again' | 'as_it_was' | 'gone'> {
-  const rows = await tx.named('specs.rule_evidence.now_lock')<{ state: CodeSourceState; changedAt: Date | null; repository: string; path: string | null; lineFrom: number | null; lineTo: number | null; text: string | null }>`
-    select state, changed_at as "changedAt", repository, now_path as path, now_line_from as "lineFrom", now_line_to as "lineTo", now_lines as text
+  const rows = await tx.named('specs.rule_evidence.now_lock')<{ state: CodeSourceState; changedAt: Date | null; repository: string; path: string | null; lineFrom: number | null; lineTo: number | null; routine: string | null; text: string | null }>`
+    select state, changed_at as "changedAt", repository, routine, now_path as path, now_line_from as "lineFrom", now_line_to as "lineTo", now_lines as text
     from requirement_source_code where org_id = ${tx.orgId} and source_id = ${sourceId} for update`
   const row = rows[0]
   if (!row || row.state === 'gone') return 'gone'
   if (row.state !== 'changed') return 'as_it_was'
   if (row.changedAt?.getTime() !== changedAt.getTime()) return 'again'
-  const code = { repository: row.repository, path: row.path!, lineFrom: row.lineFrom!, lineTo: row.lineTo!, text: row.text }
+  // which day the export is of that the lines of now stand in is not kept (DBR-9): the next push says it
+  const code = { repository: row.repository, path: row.path!, lineFrom: row.lineFrom!, lineTo: row.lineTo!, routine: row.routine, text: row.text }
   await tx.named('specs.rule_evidence.take_now')`
     update requirement_source_code set state = 'checked', path = now_path, line_from = now_line_from, line_to = now_line_to, commit_sha = now_commit_sha, lines = now_lines, blob_sha = null, commit_gone = false,
+      routine = regexp_replace(routine, ', export of [0-9]{4}-[0-9]{2}-[0-9]{2}\\)$', ')'),
       now_path = null, now_commit_sha = null, now_line_from = null, now_line_to = null, now_lines = null, changed_at = null, checked_at = ${at}, updated_at = ${at}
     where org_id = ${tx.orgId} and source_id = ${sourceId}`
   await tx.named('specs.rule_evidence.take_now_label')`update requirement_sources set label = ${codeLabel(code)}, quote_sha256 = ${codeIdentity(code)} where org_id = ${tx.orgId} and id = ${sourceId}`

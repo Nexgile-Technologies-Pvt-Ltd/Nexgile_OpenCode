@@ -4,7 +4,7 @@
  * engine's place (its own tests are in packages/code-graph and packages/server-core).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { answerCodeGraph, CODE_GRAPH_FAILURES, getCodeGraphAccess, resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
@@ -32,6 +32,7 @@ it('offers nothing where the image has no engine', () => {
 describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
   let workspace: string
   let roots: CodeIndexRoot[]
+  let releases: CodeIndexRoot[]
   let commits: Record<string, string>
   let enabled: boolean
   let runner: RunnerCodeGraphs
@@ -68,6 +69,7 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
     // As graphFolderOf does: on Windows only `native` turns a short name (RUNNER~1) into the long one
     workspace = realpathSync.native(mkdtempSync(join(tmpdir(), 'runner-code-graph-')))
     roots = []
+    releases = []
     commits = {}
     enabled = true
     events = []
@@ -79,6 +81,7 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
       workspaceRoot: workspace,
       roots: () => roots,
       commitOf: repository => commits[repository] ?? '',
+      releases: () => releases,
       isEnabled: () => enabled,
       runtime: { ok: true, runtime: { ...(found as Extract<typeof found, { ok: true }>).runtime, host: HELPER } },
       overrides: { minFreeBytes: 0, limits: () => ({ maxRssMb: 1000, heapMb: 700, maxFiles: 1500, timeoutMs: 60_000, env: {} }), shouldPause: () => false, mustStop: () => false },
@@ -135,6 +138,35 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
     expect(locate('acme-dev/billing')).toBe('preparing')
     // Inside a repository the folder says which one it is
     expect(getCodeGraphAccess()!.locate(shop.mountPath, 'acme-dev/billing')).toMatchObject({ view: shop.mountPath })
+  })
+
+  it('answers about a release by its whole name, from a graph made at the first question and gone after a week without one (RPO-10)', async () => {
+    const shop = connect('acme-dev/shop')
+    indexed(shop, 'c1')
+    const release: CodeIndexRoot = { ...shop, repository: 'acme-dev/shop@v5', path: join(workspace, '.releases', 'acme-dev/shop@v5'), pinned: 'c5' }
+    mkdirSync(release.path, { recursive: true })
+    writeFileSync(join(release.path, '.git'), `gitdir: ${join(shop.mountPath, '.git', 'worktrees', 'v5')}\n`)
+    releases.push(release)
+    runner.synced()
+    const locate = (folder: string, repository?: string) => getCodeGraphAccess()!.locate(folder, repository)
+    const at = { root: { path: release.path, label: 'acme-dev/shop@v5', commit: 'c5' }, view: release.path }
+    expect(locate(workspace, 'Acme-dev/Shop@v5')).toEqual(at)
+    expect(locate(join(workspace, 'elsewhere'), 'acme-dev/shop@v5')).toBeNull()
+    // Without its name today's code is meant, also when it is the only other one there
+    expect(locate(workspace)).toMatchObject({ root: { label: 'acme-dev/shop' } })
+    expect(locate(workspace, 'shop')).toMatchObject({ root: { label: 'acme-dev/shop' } })
+    expect(locate(workspace, 'acme-dev/shop@v4')).toEqual({ choose: ['acme-dev/shop'] })
+    expect(builds(release)).toEqual([])
+
+    await answerCodeGraph(getCodeGraphAccess()!, { folder: workspace, tool: 'nxgraph_explore', args: { query: 'x', repository: 'acme-dev/shop@v5' }, workspaceRootPath: workspace })
+    expect(builds(release)).toEqual([expect.objectContaining({ commit: 'c5' })])
+    runner.synced()
+    expect(graphFolders()).toHaveLength(2)
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60_000)
+    for (const folder of graphFolders()) if (existsSync(join(workspace, CODE_GRAPH_FOLDER, folder, 'used'))) utimesSync(join(workspace, CODE_GRAPH_FOLDER, folder, 'used'), old, old)
+    runner.synced()
+    await until(() => graphFolders().length === 1)
+    expect(builds(shop)).toHaveLength(1)
   })
 
   it('has no graph for a folder that is not a connected repository, and says so while one is being prepared', async () => {

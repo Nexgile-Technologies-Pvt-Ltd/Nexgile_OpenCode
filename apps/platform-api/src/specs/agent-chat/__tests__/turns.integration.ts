@@ -645,8 +645,9 @@ describe('the Specs tools', () => {
       const tools = (await client.listTools()).tools.map((t) => t.name).sort()
       expect(tools.length).toBeGreaterThan(0)
       // (GRN-2's ask_questions is a read tool too: it changes nothing of the project, it ends the turn with a card; so is
-      // IMP-10's report_security_finding: only the people named for it see the finding, findings.integration.ts)
-      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_|ask_questions$|report_security_finding$|open_repository$)/)
+      // IMP-10's report_security_finding: only the people named for it see the finding, findings.integration.ts; RPO-5.1's and
+      // RPO-10's put code into the agent's own workspace)
+      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_|ask_questions$|report_security_finding$|open_repository$|open_code_release$|compare_code_releases$)/)
       expect(tools).not.toContain('add_comment')
       // the agent may read the poisoned document (it is data to it) ...
       const read = await client.callTool({ name: 'read_spec_document', arguments: { document: poisonDocId } })
@@ -3085,6 +3086,7 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
   test.each([
     ['SCP-1: Demand list', 'builtin/demand-list', 'Find the demands of the tender', 'demand_list'],
     ['SCP-12: Missing topics', 'builtin/missing-topics', 'Which topics are missing altogether?', 'missing_topics'],
+    ['RPO-10: Compare releases', 'builtin/compare-releases', 'What changed between release 4 and release 5?', 'compare_releases'],
   ])('%s has the same caps, as long as its chat runs it, and is no guided workflow', async (_name, source, question, caps) => {
     const [copy] = (await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = ${source} and deleted_at is null`) as Array<{ id: string }>
     const chatId = await newChat(P.editor)

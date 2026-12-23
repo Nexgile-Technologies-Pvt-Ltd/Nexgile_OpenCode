@@ -54,6 +54,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_open_points: { organisation: 'acme', project: 'NEX', state: 'all', spec: 'export', point: 'OP-12' },
   list_terms: { organisation: 'acme', project: 'NEX', query: 'client', meanings: true },
   list_quality_questions: { organisation: 'acme', project: 'NEX', system: 'web_shop', language: 'de', document: DOC },
+  list_measurements: { organisation: 'acme', project: 'NEX', system: 'batch' },
   list_parity: { project: 'NEX', plan: 'The old shop', show: 'open', query: 'refund' },
   list_live_features: { project: 'NEX', place: 'Côte d’Ivoire', query: 'pay an invoice', cursor: '10' },
   list_tracker_items: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', groupBy: 'component', group: 'Kasse & Zahlung', show: 'open', cursor: '10042' },
@@ -114,6 +115,12 @@ const VALID: Record<string, Record<string, unknown>> = {
     notRelevant: [{ question: 'languages', reason: 'Everyone who uses it reads German.' }],
     note: 'Your answers to the questions about speed',
   },
+  suggest_measured_targets: {
+    document: DOC,
+    called: 'the new system',
+    targets: [{ measurement: 'PAYRUN01: end', margin: 30, what: 'the pay run', measuredBy: 'the scheduler’s report' }],
+    note: 'Your answer about the pay run',
+  },
   propose_open_point: {
     title: 'Which refund limit holds?',
     sides: [{ fileId: DOC, section: 'Refunds', quote: 'Refunds over €50 need an approval.' }, { documentId: '01900000-0000-7000-8000-000000000002', quote: 'Refunds over €100 need an approval.', date: '2026-03-01' }],
@@ -132,6 +139,8 @@ const VALID: Record<string, Record<string, unknown>> = {
   read_code_file_as_rules: { organisation: 'acme', project: 'NEX', repository: 'acme/shop', path: 'src/main/resources/割引.dmn', commit: '6113728f27ae82c7b1a177c8d03f9e96e0adf246', cursor: '240' },
   open_repository: { repository: 'acme/billing' },
   search_code_all: { query: 'applyVat' },
+  open_code_release: { release: 'Release 5', query: 'session timeout' },
+  compare_code_releases: { from: 'Release 4', to: 'Release 5', repository: 'acme/shop', area: 'src/billing', paths: ['src/billing/tax.ts'] },
   report_security_finding: { project: 'NEX', title: 'Anyone can change a price', description: 'The handler does not check the role.\n\nAdd the check of the delete route.', kind: 'access_check', severity: 'high', evidence: [{ repository: 'acme/shop', path: 'src/prices.ts', startLine: 40, endLine: 52, place: 'updatePrice' }, { path: 'src/routes.ts' }] },
   get_workflow_state: { organisation: 'acme', project: 'NEX', workflow: 'get_started' },
   set_workflow_state: { project: 'NEX', workflow: 'get_started', state: { step: 'requirements', product: 'new', scope: 'one', features: [{ name: 'Checkout 🛒', step: 'requirements', spec: 'checkout' }], note: 'Ask about refunds next.' } },
@@ -151,7 +160,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("ninety-three tools (DBR-2's one, RPL-8's one, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("ninety-seven tools (DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -174,6 +183,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_skill',
       'list_terms',
       'list_quality_questions',
+      'list_measurements',
       'list_topics',
       'read_parity_folder',
       'list_parity',
@@ -201,6 +211,8 @@ describe('SPECS_MCP_TOOLS', () => {
       'read_code_file_as_rules',
       'open_repository',
       'search_code_all',
+      'open_code_release',
+      'compare_code_releases',
       'get_push_changes',
       'list_linked_documents',
       'get_document_changes',
@@ -220,6 +232,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_contract',
       'propose_test_cases',
       'suggest_quality_targets',
+      'suggest_measured_targets',
       'record_topics',
       'propose_demands',
       'propose_demand_links',
@@ -247,7 +260,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(93)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(97)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -550,7 +563,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -683,7 +696,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -879,6 +892,17 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(takes({ targets: [{ ...target, text: 'THE shop SHALL be fast' }] })).toBe(false)
   })
 
+  test('IMP-8: suggest_measured_targets takes names and margins, never a value; list_measurements reads for every client', () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toContain('suggest_measured_targets')
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('list_measurements')
+    const target = { measurement: 'Nightly run: end', margin: 30 }
+    const takes = (targets: unknown[], over: Record<string, unknown> = {}) => SPECS_MCP_TOOLS.suggest_measured_targets.input.safeParse({ document: DOC, note: 'Your margins', targets, ...over }).success
+    expect(takes([target])).toBe(true)
+    expect(takes([{ ...target, margin: 0 }, { ...target, measurement: 'Search', margin: -12.5 }])).toBe(true)
+    for (const wrong of [[], [{ measurement: 'Nightly run: end' }], [{ ...target, margin: '30' }], [{ ...target, margin: 1001 }], [{ ...target, value: '05:25' }], [{ ...target, text: 'WHEN the run' }], [{ ...target, what: 'a\nb' }], Array(21).fill(target)]) expect(takes(wrong)).toBe(false)
+    expect(takes([target], { note: '' })).toBe(false)
+  })
+
   test('DSI-4: propose_terms takes 1 to 30 terms, each with a word and a meaning; list_terms reads for every client', () => {
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).toContain('propose_terms')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('list_terms')
@@ -963,6 +987,27 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(def.output.safeParse({ ...answer, hits: Array(31).fill(hit) }).success).toBe(false)
     expect(def.output.safeParse({ ...answer, hits: [{ ...hit, line: 0 }] }).success).toBe(false)
     expect(def.output.safeParse({ ...answer, hits: [{ ...hit, folder: '/data/workspace' }] }).success).toBe(false)
+  })
+
+  test('RPO-10: open_code_release takes a release by its name and words to look for; what it answers names the commit, and never where the runner keeps it', () => {
+    const def = SPECS_MCP_TOOLS.open_code_release
+    expect(def.access).toBe('read')
+    const takes = (input: unknown) => def.input.safeParse(input).success
+    for (const ok of [{ release: '5' }, { release: 'Veröffentlichung 5 🎉', repository: 'acme/shop' }, { release: DOC, query: 'x'.repeat(300) }]) expect({ ok, takes: takes(ok) }).toEqual({ ok, takes: true })
+    for (const bad of [{}, { release: '' }, { release: 'x'.repeat(101) }, { release: 'a\nb' }, { release: '5', query: '' }, { release: '5', query: 'x'.repeat(301) }, { release: '5', ref: 'v5' }]) expect({ bad, takes: takes(bad) }).toEqual({ bad, takes: false })
+    const open = { release: { id: DOC, name: 'Release 5' }, repository: { id: DOC, fullName: 'acme/shop' }, ref: { type: 'tag', name: 'v5' }, name: 'acme/shop@v5', state: 'open', folder: '.releases/acme/shop@v5', commit: 'c'.repeat(40), error: null, files: 3, closed: null, hits: null }
+    expect(def.output.safeParse(open).success).toBe(true)
+    expect(def.output.safeParse({ ...open, state: 'failed', folder: null, commit: null, error: { code: 'release_not_found', message: 'x' } }).success).toBe(true)
+    expect(def.output.safeParse({ ...open, state: 'failed', error: { code: 'at /data', message: 'x' } }).success).toBe(false)
+    expect(def.output.safeParse({ ...open, path: '/data/workspace' }).success).toBe(false)
+  })
+
+  test('RPO-10: compare_code_releases takes two releases, or one and the default branch, a folder and at most ten files', () => {
+    const def = SPECS_MCP_TOOLS.compare_code_releases
+    expect(def.access).toBe('read')
+    const takes = (input: unknown) => def.input.safeParse(input).success
+    for (const ok of [{ from: '4' }, { from: '4', to: '5', area: 'src', paths: Array(10).fill('a.ts') }]) expect({ ok, takes: takes(ok) }).toEqual({ ok, takes: true })
+    for (const bad of [{}, { to: '5' }, { from: '4', to: '' }, { from: '4', area: '' }, { from: '4', paths: [] }, { from: '4', paths: Array(11).fill('a.ts') }, { from: '4', paths: ['a\nb'] }]) expect({ bad, takes: takes(bad) }).toEqual({ bad, takes: false })
   })
 
   test('SCP-9: list_repository_templates reads for every client, takes a template by id or path and any one-line name, and no tool creates a repository', () => {

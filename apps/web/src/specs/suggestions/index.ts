@@ -22,6 +22,7 @@ if (typeof window !== 'undefined') {
     id: 'suggestions',
     titleKey: 'specs.suggestions.panel.title',
     component: ({ ctx }) => createElement(SuggestionsPanel, { ctx, deps }),
+    part: true,
     visible: () => true,
     shared: true,
     // a drift check's "Review the suggested spec changes" link (SAG-06), a document's link in an agent chat (EDT-1)
@@ -30,6 +31,7 @@ if (typeof window !== 'undefined') {
   const removeBar = registerSpecDocumentBar({
     id: 'suggestions.review',
     component: ({ ctx }) => createElement(ReviewBar, { ctx, deps }),
+    part: true,
     visible: () => true,
     shared: true,
   })

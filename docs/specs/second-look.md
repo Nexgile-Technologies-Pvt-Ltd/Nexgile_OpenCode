@@ -77,8 +77,9 @@ A person's browser session only, below `/api/v1/orgs/:orgId/documents/:documentI
 | `POST` | `document.suggest` | the agent reads the code again (202) |
 | `POST /take` | `document.suggest` | `{ jobId, as: "suggestion" or "point", rules: [n] }` answers `{ taken, left, look }` |
 
-409 `conflict` with `details.reason`: `no_repository`, `repository_not_read`, `looked_again` (somebody had the code read
-again since), `approved`. 409 `agent_not_ready` without an AI connection.
+409 `conflict` with `details.reason`: `no_repository`, `repository_not_read`, `about_release` (the feature is
+[about the code of a release](design-documents.md#a-document-about-a-release), and a second look reads the code as it is now),
+`looked_again` (somebody had the code read again since), `approved`. 409 `agent_not_ready` without an AI connection.
 
 ## For developers
 

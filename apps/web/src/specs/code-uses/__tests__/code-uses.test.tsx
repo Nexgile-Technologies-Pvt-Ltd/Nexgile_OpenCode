@@ -272,5 +272,9 @@ describe('beside a rule', () => {
     expect(usesOfCode({ ...CODE, routine: '(anonymous)' })!.name).toBe('src/billing/refund.ts')
     // the repository was taken away from the project
     expect(usesOfCode({ ...CODE, repositoryId: null })).toBeNull()
+    // an object of a platform's export is no routine that code uses (DBR-9); one in other XML is asked about as before
+    expect(usesOfCode({ ...CODE, path: 'crm/Purchasing_1_2_0_5.zip', routine: null })).toBeNull()
+    expect(usesOfCode({ ...CODE, path: 'now/set.xml', routine: 'Business rule "Large requests" (sys_script 8a1b, export of 2026-11-03)' })).toBeNull()
+    expect(usesOfCode({ ...CODE, path: 'now/set.xml', routine: null })!.name).toBe('now/set.xml')
   })
 })
