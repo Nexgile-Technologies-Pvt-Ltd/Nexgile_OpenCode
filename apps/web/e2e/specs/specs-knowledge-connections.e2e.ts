@@ -100,8 +100,8 @@ test('an Admin connects a space: the numbers first, then the copies, which the p
   const numbers = admin.locator('[data-counted-files="15"]')
   await expect(numbers.locator('[data-counted="pages"]')).toContainText('14')
   await expect(numbers.locator('[data-counted="CSV"]')).toContainText('1')
-  await expect(numbers.locator('[data-left-out="unsupported_type"]')).toContainText(words('sources.reasons.unsupportedType'))
-  await expect(numbers.locator('[data-counted-readers]')).toHaveText(words('choose.readersProject'))
+  await expect(numbers.locator('[data-left-out="unsupported_type"]')).toContainText("1 file of a type that can't be read")
+  await expect(numbers.locator('[data-counted-readers]')).toHaveText(words('choose.readersProject', { system: 'Confluence' }))
   await expectNoSeriousViolations(admin)
   expect(await files(team, project.id)).toEqual([])
 
@@ -190,7 +190,7 @@ test('a page with what is below it, a label, the same space again, and places th
   await countFiles(page)
   await counted(page)
   await expect(page.locator('[data-counted="pages"]')).toContainText('2')
-  await expect(page.locator('[data-counted-readers]')).toHaveText(words('choose.readersOrg'))
+  await expect(page.locator('[data-counted-readers]')).toHaveText(words('choose.readersOrg', { system: 'Confluence' }))
 
   // Something else: the count goes, the fields are as they were
   await page.locator('[data-choose-back]').click()

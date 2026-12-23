@@ -5,8 +5,9 @@
  *
  * People who may change files get **Sync now**, how often it is synced and **Try the failed ones again**; Owners and
  * Admins answer the question, and marking the files as gone is asked once more in the row. They also get **Remove**
- * (SRC-4.2), whose dialog asks what happens to the copies. Everyone else reads the same
- * words without the buttons. Names come from the source: they are shown as text, never as HTML.
+ * (SRC-4.2), whose dialog asks what happens to the copies. Who may choose places changes what is left out of a library or
+ * a folder of SharePoint (SRC-3.2): while its files are counted, or the numbers wait for an answer, the row says so and
+ * nothing is synced. Everyone else reads the same words without the buttons. Names come from the source: they are shown as text, never as HTML.
  *
  * Presentation only: `KnowledgeSources.tsx` reads and changes. A connection's own page can show the row too.
  */
@@ -19,7 +20,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { OriginalLink } from './FileSource'
 import { TONES } from './model'
-import { connectionKey, copiedOf, didWords, everyChoices, everyWords, isLetGo, notCopiedKey, openRun, phaseOf, phaseWords, runErrorKey, waitingUntil, whenWords, type ConnectedSource } from './sources-model'
+import { connectionKey, copiedOf, didWords, everyChoices, everyWords, isCounting, isLetGo, notCopiedKey, openRun, phaseOf, phaseWords, runErrorKey, waitingUntil, whenWords, type ConnectedSource } from './sources-model'
 
 export type NotCopiedState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; items: KnowledgeNotCopied[]; nextCursor: string | null; loadingMore: boolean }
 
@@ -29,6 +30,8 @@ export interface KnowledgeSourceRowProps {
   locale: string
   canManage: boolean
   canDecide: boolean
+  /** May choose what a connection copies here. */
+  canConnect: boolean
   /** A change of this source is on its way. */
   busy: boolean
   /** Why the last change of this source failed. */
@@ -48,6 +51,10 @@ export interface KnowledgeSourceRowProps {
   onReadNotCopied(): void
   onRetry(): void
   onRemove(): void
+  /** Opens what is left out of it, to change that. */
+  onChange(): void
+  /** Opens the numbers of the count. */
+  onReview(): void
 }
 
 export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
@@ -66,6 +73,8 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
   // SRC-2: without its connection it is never synced again, so there is nothing to set, start or try
   const canSync = p.canManage && !isLetGo(source)
   const canRemove = p.canDecide && source.state !== 'removing'
+  const counts = isCounting(source)
+  const listed = sync.run?.counts.listed ?? 0
 
   return (
     <li className="flex min-w-0 flex-col gap-3 p-3 sm:p-4" data-knowledge-connected={source.id} data-knowledge-connected-phase={phase}>
@@ -84,7 +93,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
               t('specs.knowledge.sources.files', { count: source.fileCount, number: number(source.fileCount) }),
               ...(source.withdrawnCount > 0 ? [t('specs.knowledge.sources.gone', { count: source.withdrawnCount, number: number(source.withdrawnCount) })] : []),
               sync.syncedAt ? t('specs.knowledge.sources.syncedAt', { when: when(sync.syncedAt) }) : t('specs.knowledge.sources.neverSynced'),
-              ...(open || source.state !== 'active' || !sync.nextAt ? [] : [Date.parse(sync.nextAt) > now ? t('specs.knowledge.sources.nextAt', { when: when(sync.nextAt) }) : t('specs.knowledge.sources.nextSoon')]),
+              ...(open || counts || source.state !== 'active' || !sync.nextAt ? [] : [Date.parse(sync.nextAt) > now ? t('specs.knowledge.sources.nextAt', { when: when(sync.nextAt) }) : t('specs.knowledge.sources.nextSoon')]),
               ...(p.canManage || isLetGo(source) ? [] : [t(every.key, { count: every.count })]),
             ].join(' · ')}
           </p>
@@ -117,10 +126,10 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
                 {/* Not `disabled` while it syncs: the button would lose the focus of the person who just pressed it */}
                 <SecondaryButton
                   className="min-h-9 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                  aria-disabled={p.busy || open !== null || source.state !== 'active' || undefined}
+                  aria-disabled={p.busy || open !== null || counts || source.state !== 'active' || undefined}
                   aria-label={t('specs.knowledge.sources.syncNowOf', { source: source.name })}
                   onClick={() => {
-                    if (!p.busy && !open && source.state === 'active') p.onSync()
+                    if (!p.busy && !open && !counts && source.state === 'active') p.onSync()
                   }}
                   data-knowledge-sync-now=""
                 >
@@ -142,7 +151,14 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           {t(connection)}
         </p>
       )}
-      {open && !wait && (
+      {counts && !wait && (
+        <p className="break-words text-label-sm" data-knowledge-connected-count={phase}>
+          {phase === 'changeCounted'
+            ? t(p.canConnect ? 'specs.knowledge.sources.counted' : 'specs.knowledge.sources.countedOther', { count: listed, number: number(listed) })
+            : `${t('specs.knowledge.choose.foundSoFar', { count: listed, number: number(listed) })}. ${t('specs.knowledge.sources.countingStays')}`}
+        </p>
+      )}
+      {open && !counts && !wait && (
         <div className="flex flex-col gap-1" data-knowledge-connected-progress="">
           <span className="text-label-sm">
             {open.state === 'listing'
@@ -204,6 +220,29 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           <div id={`${id}-not-copied`} className={p.notCopied ? 'flex min-w-0 flex-col gap-2' : 'hidden'}>
             {p.notCopied && <NotCopiedList list={p.notCopied} onMore={p.onMoreNotCopied} onRead={p.onReadNotCopied} />}
           </div>
+        </div>
+      )}
+      {p.canConnect && source.kind === 'sharepoint' && !isLetGo(source) && (
+        <div>
+          {/* Two buttons, not one with other words: the focus of one does not stay on the other */}
+          {counts ? (
+            <SecondaryButton key="review" className="min-h-8 !px-3 text-label-sm" aria-label={t('specs.knowledge.choose.reviewOf', { source: source.name })} onClick={p.onReview} data-knowledge-review="">
+              {t('specs.knowledge.choose.review')}
+            </SecondaryButton>
+          ) : (
+            <SecondaryButton
+              key="change"
+              className="min-h-8 !px-3 text-label-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              aria-disabled={p.busy || open !== null || source.state !== 'active' || undefined}
+              aria-label={t('specs.knowledge.sources.changeOf', { source: source.name })}
+              onClick={() => {
+                if (!p.busy && !open && source.state === 'active') p.onChange()
+              }}
+              data-knowledge-change=""
+            >
+              {t('specs.knowledge.sources.change')}
+            </SecondaryButton>
+          )}
         </div>
       )}
       <SpecsProblemNotice problem={p.problem} />

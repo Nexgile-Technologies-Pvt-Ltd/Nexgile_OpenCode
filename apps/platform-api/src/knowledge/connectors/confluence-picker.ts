@@ -11,9 +11,9 @@
  *
  * A cursor holds only the value of Confluence's own, never a path: what a client sends back cannot lead a call elsewhere.
  */
-import type { ConfluenceChoice, KnowledgePlace, KnowledgePlaceReason, KnowledgePlaces, KnowledgePlacesQuery } from '@nexgile/platform-client'
+import type { KnowledgePlace, KnowledgePlaceReason, KnowledgePlaces, KnowledgePlacesQuery } from '@nexgile/platform-client'
 import { spaceKeyOf } from '../connections/kinds.ts'
-import { PlaceRefused, type Chosen, type PickerCalls, type SourcePicker } from '../connections/picker.ts'
+import { otherKind, PlaceRefused, type Choice, type Chosen, type PickerCalls, type SourcePicker } from '../connections/picker.ts'
 import { addressOf, nextV1, nextV2, type ConfluenceKind, type ConfluenceSettings } from './confluence.ts'
 import { listOf, recordOf, textOf, type Json } from './connection-reader.ts'
 
@@ -95,7 +95,7 @@ interface Calls {
   page(space: Space, id: string): Promise<Page | null>
 }
 
-function cloudCalls({ config, get }: PickerCalls): Calls {
+function cloudCalls({ config, get }: Pick<PickerCalls, 'config' | 'get'>): Calls {
   const base = config.address!
   const spaceOf = (s: Json): Space => ({ id: textOf(s.id)!, key: textOf(s.key)!, name: textOf(s.name) ?? textOf(s.key)!, url: addressOf(base, recordOf(s._links).webui), reason: reasonOf(s) })
   const pageOf = (p: Json): Page => ({ id: textOf(p.id)!, title: textOf(p.title) ?? textOf(p.id)!, url: addressOf(base, recordOf(p._links).webui), reason: p.status === 'archived' ? 'archived' : p.status === 'current' ? null : 'no_access' })
@@ -125,7 +125,7 @@ function cloudCalls({ config, get }: PickerCalls): Calls {
   }
 }
 
-function dataCenterCalls({ config, get }: PickerCalls): Calls {
+function dataCenterCalls({ config, get }: Pick<PickerCalls, 'config' | 'get'>): Calls {
   const base = config.address!
   const spaceOf = (s: Json): Space => ({ id: textOf(s.id)!, key: textOf(s.key)!, name: textOf(s.name) ?? textOf(s.key)!, url: addressOf(base, recordOf(s._links).webui), reason: reasonOf(s) })
   const pageOf = (p: Json): Page => ({ id: textOf(p.id)!, title: textOf(p.title) ?? textOf(p.id)!, url: addressOf(base, recordOf(p._links).webui), reason: p.status === 'current' ? null : p.status === 'archived' ? 'archived' : 'no_access' })
@@ -160,7 +160,7 @@ const cut = (text: string) => ([...text].length > NAME_MAX ? [...text].slice(0, 
 const spacePlace = (s: Space): KnowledgePlace => ({ kind: 'space', id: s.key, name: s.name, url: s.url, reason: s.reason })
 const pagePlace = (p: Page): KnowledgePlace => ({ kind: 'page', id: p.id, name: p.title, url: p.url, reason: p.reason })
 
-export function confluencePicker(kind: ConfluenceKind, calls: PickerCalls): SourcePicker {
+export function confluencePicker(kind: ConfluenceKind, calls: Pick<PickerCalls, 'config' | 'get' | 'until'>): SourcePicker {
   const there = kind === 'confluence_cloud' ? cloudCalls(calls) : dataCenterCalls(calls)
   const base = calls.config.address!
 
@@ -227,9 +227,11 @@ export function confluencePicker(kind: ConfluenceKind, calls: PickerCalls): Sour
   return {
     async places(query) {
       const cursor = query.cursor ?? null
+      if (query.kind === 'place') throw otherKind('query.kind')
       return query.kind === 'space' ? findSpaces(query.q || undefined, cursor) : findPages(await requireSpace(query.in!), query.q || undefined, cursor)
     },
-    async choose(choice: ConfluenceChoice): Promise<Chosen> {
+    async choose(choice: Choice): Promise<Chosen> {
+      if ('place' in choice) throw otherKind('choice')
       const space = await requireSpace(choice.space)
       const settings: ConfluenceSettings = { space: { id: space.id, key: space.key, name: cut(space.name) } }
       if (choice.page !== undefined) {

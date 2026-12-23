@@ -480,14 +480,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.unlock` (POST /api/v1/orgs/:orgId/knowledge/:fileId/password) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DRD-13 |
 | `specs.knowledge.update` (PATCH /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledgeConnections.check` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/check) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.choice` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-3.2 |
 | `specs.knowledgeConnections.create` (POST /api/v1/orgs/:orgId/knowledge-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.createSource` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.delete` (DELETE /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.discard` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-3.2 |
+| `specs.knowledgeConnections.findPlace` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-3.2 |
 | `specs.knowledgeConnections.get` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.list` (GET /api/v1/orgs/:orgId/knowledge-connections) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.pause` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.places` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.preview` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
+| `specs.knowledgeConnections.recount` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-3.2 |
 | `specs.knowledgeConnections.resume` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/resume) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.setCredential` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/credential) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.start` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/start) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
@@ -1308,8 +1312,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A knowledge folder's name | folder | 100 characters | — | 400 `validation_failed` | KB-2 |
 | Knowledge files a script sends with an API token (SRC-1; files whose bytes are here already do not count) | source | 600 | 1 hour from the first | 429 `rate_limited` with `Retry-After`; nothing of the request is changed | SRC-1 |
 | Sources of knowledge files | project (and the organisation's own files) | 50 | — | 422 `limit_reached` (`details.limit`: `knowledge_sources`) | SRC-1 |
-| Files copied from one connected source (not counted in the files of the project) | source | 50,000 (`KNOWLEDGE_SOURCE_MAX_FILES`) | — | a further original is told as failed, `source_max_files`; files that are here still change | SRC-5 |
-| Bytes copied from one connected source, every version (not counted in the bytes of the organisation) | source | 20 GiB (`KNOWLEDGE_SOURCE_MAX_BYTES`) | — | a further original is told as failed, `source_max_bytes` | SRC-5 |
+| Files copied from one connected source (not counted in the files of the project) | source | 50,000 (`KNOWLEDGE_SOURCE_MAX_FILES`) | — | a choice that finds more cannot be started (422 `limit_reached`, `details.limit`: `knowledge_source_files`); a later sync that finds more ends as failed, `source_max_files`, before it copies | SRC-5 |
+| Bytes copied from one connected source, every version (not counted in the bytes of the organisation) | source | 20 GiB (`KNOWLEDGE_SOURCE_MAX_BYTES`) | — | the same with `knowledge_source_bytes` and `source_max_bytes` | SRC-5 |
 | How often a connected source is synced | source | every 15 min to 1 day, 1 hour at first | — | 400 `validation_failed` | SRC-5 |
 | Syncs started by hand (**Sync now**) | source | 1 | 5 min | 429 `rate_limited` with `Retry-After`; while a sync runs, the answer is that one | SRC-5 |
 | Originals of a connected source read at a time | source | 4 | at once | the next waits | SRC-5 |
@@ -1319,7 +1323,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |
 | Sites, spaces or Jira projects of one connection | connection | 50 | — | 400 `validation_failed` | SRC-2 |
 | Connections made and credentials changed, refused ones included | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |
-| Checks of connections (**Check**, resuming, choosing other places) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |
+| Checks of connections (**Check**, resuming, choosing other places, looking up a site by its address) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |
 | Jira projects that are copied | project | 20 | — | 422 `limit_reached` (`details.limit`: `trackers_per_project`) | JSY-1 |
 | Tickets of one Jira project | Jira project | 100,000 | — | the reading ends as failed, `too_many_tickets` | JSY-1 |
 | A ticket's text, and one of its own fields | ticket | 100,000 and 20,000 characters | — | the rest is cut | JSY-1 |
@@ -1327,9 +1331,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Mappings of tickets kept as a set | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `tracker_mapping_sets_per_org`) | JSY-1 |
 | How often a Jira project is read | Jira project | 1 | 1 hour | the next is due an hour later | JSY-1 |
 | Readings started by hand (**Read now**) | Jira project | 1 | 5 min | 429 `rate_limited` with `Retry-After`; not after one that failed; while one runs, the answer is that one | JSY-1 |
-| Finding spaces and pages to connect (each answer is a part of the list) | organisation | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-4.2 |
-| Counts of what a new source would copy | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-4.2 |
+| Finding spaces, pages, sites, libraries and folders to connect (each answer is a part of the list) | organisation | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-4.2 |
+| Counts of what a source would copy, a new one or one with other filters | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-4.2 |
 | A count that nobody started | source | 1 | 1 day | it is deleted with what it listed | SRC-4.2 |
+| Folders left out of one source | source | 100 | — | 400 `validation_failed` | SRC-3.2 |
+| Passages ranked for one search of Knowledge, for each language it is read in | search | 10,000 | — | only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files | SRC-3.2 |
 | Ids of one source's full run (`seen`) | request | 10,000 | — | 400 `validation_failed` | SRC-1 |
 | A source's name, an original's id, its address and its version | source or file | 100, 500, 2,048 and 200 characters | — | 400 `validation_failed` | SRC-1 |
 | A feedback item's title and text | item | 200 and 10,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
