@@ -578,6 +578,12 @@
  * of its history, the code `set_in_tracker` and the kill switch) add 3,765 bytes minified and 1,003 gzip (625,969 and
  * 145,628 on Linux before them, with RUL-2; 629,734 and 146,631 with them), past 613 KB by 2,022 bytes and past 143 KB
  * gzip by 199. The budget is now 616 KB minified and 144 KB gzip.
+ *
+ * RPO-5.1 (2026-12-23): the repositories the agent can read (`specs.codeRepositories.get` and
+ * `specs.repositories.update` with their answers, the steps and errors of an opening, `AGENT_WORKSPACE_REPOSITORIES`,
+ * the notes under an answer, an audit action and the kill switch's key), which the chat and a project's settings read,
+ * add 2,470 bytes minified and 617 gzip (629,734 and 146,631 on Linux before them, with JSY-2.1; 632,204 and 147,248
+ * with them). The budget is now 620 KB minified and 144 KB gzip (616 and 144 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -593,7 +599,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 616 * 1024, gzipBytes: 144 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 620 * 1024, gzipBytes: 144 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

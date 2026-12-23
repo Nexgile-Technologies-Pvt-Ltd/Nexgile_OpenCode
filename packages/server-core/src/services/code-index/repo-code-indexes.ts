@@ -4,6 +4,8 @@
  *
  * - **Worktree.** Each root's `path` is a worktree of the clone at `mountPath` (`git worktree add --detach`), made
  *   when missing. Hooks are off for every command (`core.hooksPath=/dev/null`, `core.fsmonitor=false`).
+ *   A repository that is opened on demand (RPO-5.1, `ownClone`) is indexed in its clone itself: nobody works in those
+ *   files, and a second copy would only take the disk.
  * - **Jobs.** A job moves the worktree to a commit and brings the index in line. The commit is the default branch's
  *   head (`catchUp`, at start and after a sync: pushes made while the runner slept are applied at wake) or a pushed
  *   commit (`refresh`), which must be on the default branch once fetched (`git fetch origin <default>` only when it
@@ -64,6 +66,8 @@ export interface CodeIndexRoot {
   codeRules?: CodeRules
   /** The folders that are indexed before the others: the project's choice, and those a run works on now. */
   areas?: IndexAreas
+  /** `path` is the clone itself (`mountPath`): nobody works in its files, so a job may move them. */
+  ownClone?: boolean
 }
 
 /** What the content of a commit's files said, for whoever counts them without reading them (CIX-5). */
@@ -334,6 +338,24 @@ export class RepoCodeIndexes {
     const repo = this.repos.get(repository)
     if (!repo || this.rootOf(repository)) return
     await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    repo.index?.dispose()
+    this.repos.delete(repository)
+  }
+
+  /**
+   * RPO-5.1: moves one repository's index to its default branch's head as it was fetched, building or loading it first;
+   * resolves when that job ended.
+   */
+  open(repository: string): Promise<CodeIndexRepoStatus> {
+    return new Promise(resolve => this.enqueue(this.repo(repository), { commit: null, full: false, waiters: [resolve] }))
+  }
+
+  /** RPO-5.1: lets go of one repository's index once its running job ended. Its file in `cacheDir` stays. */
+  async close(repository: string): Promise<void> {
+    const repo = this.repos.get(repository)
+    if (!repo) return
+    await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    if (this.repos.get(repository) !== repo || repo.running || repo.queued) return
     repo.index?.dispose()
     this.repos.delete(repository)
   }
@@ -629,7 +651,7 @@ export class RepoCodeIndexes {
         changed = job.paths ?? await this.changedPaths(root, old, target)
       }
       // The first job of a process also puts back files a runner stopped during a checkout left half written
-      if (!built) this.removeStaleLock(root.path)
+      if (!built) this.removeStaleLock(root)
       if (head !== target || !built) await this.checkout(root, target, head)
 
       if (!built) {
@@ -721,6 +743,7 @@ export class RepoCodeIndexes {
   private async ensureWorktree(root: CodeIndexRoot, commit: string): Promise<boolean> {
     const path = resolve(root.path)
     const clone = resolve(root.mountPath)
+    if (root.ownClone && path === clone) return false
     if (path === clone || isInside(path, clone) || isInside(clone, path)) throw new JobFailure('worktree_failed', 'overlaps_clone')
     if (this.isWorktreeOf(path, clone)) return false
     if (existsSync(path)) {
@@ -766,8 +789,8 @@ export class RepoCodeIndexes {
    * The worktree's `index.lock` left by a runner stopped during a checkout. Only this process runs Git in the index
    * worktree, one job at a time, so a lock found before its first job is stale.
    */
-  private removeStaleLock(path: string): void {
-    const gitdir = this.worktreeGitDir(path)
+  private removeStaleLock(root: CodeIndexRoot): void {
+    const gitdir = root.ownClone ? join(root.path, '.git') : this.worktreeGitDir(root.path)
     if (gitdir) rmSync(join(gitdir, 'index.lock'), { force: true })
   }
 

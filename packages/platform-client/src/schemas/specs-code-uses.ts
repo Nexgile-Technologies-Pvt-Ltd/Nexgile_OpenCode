@@ -145,8 +145,8 @@ export const CodeUsesAnswer = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('building'), current: count, total: count }),
   z.strictObject({ state: z.literal('no_graph'), reason: z.enum(CODE_USES_NO_GRAPH) }),
   /**
-   * `too_many_repositories`: the agent fetches a project's first five; `old_version`: the machine runs a version without
-   * this answer until its next start.
+   * `too_many_repositories`: it is not one of the five the project's agent keeps open (RPO-5: a project admin chooses
+   * them); `old_version`: the machine runs a version without this answer until its next start.
    */
   z.strictObject({ state: z.literal('unavailable'), reason: z.enum(['start_failed', 'too_many_repositories', 'old_version', 'timeout', 'no_answer']) }),
 ])

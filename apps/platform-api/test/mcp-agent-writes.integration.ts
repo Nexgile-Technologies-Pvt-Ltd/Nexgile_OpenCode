@@ -267,8 +267,8 @@ describe('the tools of a turn', () => {
     const before = await written()
     const c = await connect(grant.accessToken)
     try {
-      // the read tools but the turn's own Questions card (GRN-2)
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t)).sort())
+      // the read tools but the turn's own: the Questions card (GRN-2) and opening a repository (RPO-5.1)
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && t !== 'open_repository').sort())
       expect(codeOf(await call(c, 'suggest_spec_change', suggestArgs(requirementsId)))).toBe('forbidden')
       expect(codeOf(await call(c, 'comment_on_document', { document: requirementsId, body: 'From no turn' }))).toBe('forbidden')
       expect(codeOf(await call(c, 'add_comment', { item: items.keys[0]!, body: 'From no turn' }))).toBe('forbidden')

@@ -2563,6 +2563,26 @@ Each workspace's runner indexes the default branch of its repositories; platform
   repository connected to a project, `not_indexed` for one the agent workspace does not check out yet, `ready` when
   at least one is connected and all are ready, `paused` while `specs.code_index` is off (no runner call).
 
+**Repositories opened on demand** (RPO-5.1, [docs/cloud/code-index.md](../../docs/cloud/code-index.md#repositories-opened-on-demand)). A
+project may have 200 repositories; its agent workspace checks five out and opens the others when a question needs them.
+
+- `specs/agent-jobs/project-repositories.ts`: `readingSplit` decides which are the five main ones (chosen `kept_open` first, then the ones
+  nobody chose for, in the order they were connected; `spec_project_repositories.agent_reads`). `specs/reads.ts` has the same rule
+  in SQL for the settings page's list; a test keeps the two equal.
+- `modules/runners/agent-workspace.ts` (`setAgentWorkspaceRepositories`): the main ones and the reading ones
+  (`workspace_repositories.reading`) of an agent workspace; the runner gets the second kind as `readingRepositories`.
+- `code-index/reading.ts`: the runner's `codeReading:open` and `codeReading:status`, and what is kept of them
+  (`reading_state`, cleaned by `keptReading`: codes, numbers and the commit). A stopped workspace's `open` and `opening` read as `kept`.
+- `mcp/tools/open-repository.ts`: the tool of the project agent's answers. It waits 20 seconds a call; each step is written on the answer
+  (`specs/agent-chat/code-read.ts`, `spec_agent_chat_messages.code_read`), and the answer's stream sends it.
+- `specs/code-repositories.ts`: `GET /spec-projects/:projectId/code-repositories` (`specs.codeRepositories.get`), what the chat
+  panel says before a question; every project role, 60 a minute, never starts a workspace.
+- `PATCH /spec-projects/:projectId/repositories/:repositoryId` `{ agentReads }` (`specs.repositories.update`): project
+  admins; 409 `five_kept_open` for a sixth; audited as `specs.repository.reading_changed`.
+
+Kill switch `specs.open_repository`. Tests: `specs/__tests__/open-repository.integration.ts` (12 repositories, a fake
+runner and agent, every role), `test/workspaces.integration.ts` ("RPO-5.1").
+
 Kill switch `specs.code_index`; metrics `code_index_refresh_jobs_total{result}`, `code_index_search_total{result}`,
 `code_index_search_seconds`; alert `CodeIndexSearchesFailing` ([runbook](../../docs/runbooks/code-index.md)).
 

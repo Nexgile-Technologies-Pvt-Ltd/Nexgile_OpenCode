@@ -8,7 +8,8 @@
  *   `{ "username": "x-access-token", "password": "<token>" }` only when the protocol and host (with its port, as Git
  *   sends it) are those of `GITHUB_WEB_URL` and the repository is connected to the workspace; otherwise
  *   `{ "error": "not_connected", "message": ... }`. Host and path are compared lower-cased, so
- *   `github.com.evil.example` or `evil.example/github.com` never get a token.
+ *   `github.com.evil.example` or `evil.example/github.com` never get a token. The token is the one of the repository's
+ *   own App installation: a workspace's repositories can be of several GitHub accounts (RPO-5.1).
  * - The same request for a GitLab or generic host (RUN-19) answers `{ "username": <the connection's, `nexgile` for
  *   GitLab>, "password": "<token>" }` only from the entry whose host and sub-path match and whose repositories name
  *   the repository (`GitHostTokens.forGit`); `http` only in development and test.
@@ -28,7 +29,7 @@ import { dirname } from 'node:path'
 import { z } from 'zod'
 import { logEvent } from '../log.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
-import { GitHubAccessError, UNAVAILABLE_MESSAGE, type GitHubAccess } from './token-broker.ts'
+import { GitHubAccessError, tokenForRepository, UNAVAILABLE_MESSAGE, type GitHubAccess } from './token-broker.ts'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 
 export const NOT_CONNECTED_MESSAGE = 'This repository is not connected to this cloud workspace.'
@@ -150,7 +151,7 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
     try {
       const access = await opts.broker.get()
       log({ op: 'git', host, repository, result: 'ok' })
-      return { username: 'x-access-token', password: access.token }
+      return { username: 'x-access-token', password: tokenForRepository(access, repository) }
     } catch (error) {
       log({ op: 'git', host, repository, result: 'unavailable' })
       return { error: 'unavailable', message: error instanceof GitHubAccessError ? error.message : UNAVAILABLE_MESSAGE }

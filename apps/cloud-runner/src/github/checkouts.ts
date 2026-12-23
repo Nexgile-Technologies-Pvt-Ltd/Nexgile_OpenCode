@@ -23,6 +23,10 @@
  * - A repository removed from the connected list keeps its checkout and shows as `disconnected` (the list of every
  *   repository seen is kept in `<config>/cloud-repositories.json`); nothing is deleted (OPS-07 decides retention).
  * - One sync at a time: a call while one runs waits for it and gets its result.
+ * - RPO-5.1: in a Specs agent's workspace (`followDefault`), where nobody changes a file, each fetch moves the checkout to
+ *   the default branch's head, so the agent reads today's code. The repositories it opens on demand (`reading.ts`) are
+ *   cloned and fetched here too (`checkoutReading`), outside the syncs; while they are open (`setReading`) they count as
+ *   connected.
  *
  * Each clone or fetch is one `github.checkout` line (repository, action, result, code, seconds).
  */
@@ -42,6 +46,8 @@ import { devGitLabCaArgs, type DevGitLabCa } from '../gitlab/dev-ca.ts'
 
 export const DEFAULT_CLONE_TIMEOUT_MS = 10 * 60 * 1000
 export const CLONE_CONCURRENCY = 2
+/** How often a clone opened on demand asks if it has to stop. */
+const STOP_CHECK_MS = 1_000
 const FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 /** A GitLab project path (`group/sub/project`) or a generic server's repository path (RUN-19). */
 const PATH_NAME = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+){0,21}$/
@@ -106,10 +112,15 @@ export interface CheckoutsOptions {
   now?: () => number
   /** After each change of a repository's state, and after each sync. */
   onChange?: (status: CloudWorkspaceStatus) => void
-  /** Told the connected GitHub repositories (valid entries only) whenever the list changes: the broker's `allows`. */
-  onConnected?: (names: string[]) => void
+  /** RPO-5.1: move each checkout to the default branch's head after its fetch (a workspace in which nobody works). */
+  followDefault?: boolean
+  /**
+   * Told the connected GitHub repositories (valid entries only) whenever the list changes: the broker's `allows`. The
+   * second argument is every connected repository's id while one is open on demand (RPO-5.1), else null.
+   */
+  onConnected?: (names: string[], repositoryIds: string[] | null) => void
   /** Told the connected GitLab and generic repositories (valid entries only), by the host of their clone URL. */
-  onConnectedHosts?: (repos: Array<{ host: string; fullName: string }>) => void
+  onConnectedHosts?: (repos: Array<{ host: string; fullName: string }>, repositoryIds: string[] | null) => void
   /** Runs inside each sync, after the checkouts (projects for new repositories). */
   afterSync?: (status: CloudWorkspaceStatus) => Promise<void> | void
 }
@@ -119,6 +130,42 @@ interface Entry {
   status: CloudRepositoryStatus
   /** Why the entry is refused, when it is. */
   invalid: string | null
+  /** RPO-5.1: opened on demand, not one of the synced list. */
+  reading?: boolean
+  /** Its clone was stopped (`ReadingCheckoutHooks.stopWhen`). */
+  stopped?: boolean
+}
+
+/** A connected checkout, as the rest of the runner uses it. */
+export interface ConnectedCheckout {
+  id: string
+  nameWithOwner: string
+  path: string
+  defaultBranch: string
+  provider: RepositoryProvider
+  host: string
+  cloneUrl: string
+  codeFolders: NonNullable<RunnerRepository['codeFolders']>
+  /** RPO-6: the folders the index starts with, and those a run works on now. */
+  codeAreas: string[]
+  openAreas: string[]
+  /** RPO-5.1: opened on demand: nobody works in its files, and they go again when the space is needed. */
+  reading?: true
+}
+
+/** What `checkoutReading` tells while it runs, and when it has to stop. */
+export interface ReadingCheckoutHooks {
+  /** Git's progress in all (0 to 100), never going back. */
+  onPercent?: (percent: number) => void
+  /** Asked every second: true stops the clone (the disk is running full). */
+  stopWhen?: () => boolean
+}
+
+export interface ReadingCheckout {
+  path: string
+  /** Null: the files are there. With `fetched` false they are those of an earlier opening. */
+  error: { code: CloudRepositoryErrorCode | 'stopped'; message: string } | null
+  fetched: boolean
 }
 
 interface Remembered {
@@ -235,10 +282,36 @@ interface GitRun {
   code: number | null
   stderr: string
   timedOut: boolean
+  stopped?: boolean
+}
+
+/**
+ * The progress of `git clone --progress` as one number that never goes back: a clone without file contents receives the
+ * history first (to 20), then the files (to 90), then writes them (to 100).
+ */
+export function cloneProgress(): (stderr: string) => number | null {
+  let passes = 0
+  let last = 100
+  let best = 0
+  return (chunk) => {
+    for (const m of chunk.matchAll(/(Receiving objects|Updating files):\s+(\d{1,3})%/g)) {
+      const share = Math.min(100, Number(m[2]))
+      if (m[1] === 'Updating files') {
+        best = Math.max(best, 90 + share / 10)
+        continue
+      }
+      if (share < last) passes++
+      last = share
+      best = Math.max(best, passes <= 1 ? share * 0.2 : 20 + share * 0.7)
+    }
+    return best > 0 ? Math.min(100, Math.round(best)) : null
+  }
 }
 
 export class Checkouts {
   private entries: Entry[] = []
+  /** RPO-5.1: the repositories open on demand now. */
+  private reading: Entry[] = []
   private version: string | null = null
   private remembered = new Map<string, Remembered>()
   private running: Promise<CloudWorkspaceStatus> | null = null
@@ -314,10 +387,28 @@ export class Checkouts {
       this.remember(e, e.status.lastFetchedAt)
     }
     this.saveRemembered()
-    const valid = this.entries.filter(e => !e.invalid)
-    this.opts.onConnected?.(valid.filter(e => providerOf(e.repo) === 'github').map(e => e.repo.fullName))
-    this.opts.onConnectedHosts?.(valid.filter(e => providerOf(e.repo) !== 'github').map(e => ({ host: cloneHostOf(e.repo), fullName: e.repo.fullName })))
+    this.announce()
     this.changed()
+  }
+
+  /** RPO-5.1: the repositories open on demand now; they are connected (credentials, index, trust) while they are listed. */
+  setReading(repos: readonly RunnerRepository[]): void {
+    this.reading = repos.map(repo => this.readingEntry(repo)).filter(e => !e.invalid)
+    this.announce()
+  }
+
+  private readingEntry(repo: RunnerRepository): Entry {
+    const invalid = validateRepository(repo, this.opts)
+    const path = invalid ? repo.mountPath : resolve(repo.mountPath)
+    return { repo, invalid, reading: true, status: { nameWithOwner: repo.fullName, path, state: 'cloning', lastFetchedAt: null } }
+  }
+
+  /** Tells the tokens which repositories are connected. */
+  private announce(): void {
+    const valid = [...this.entries, ...this.reading].filter(e => !e.invalid)
+    const ids = this.reading.length > 0 ? valid.map(e => e.repo.id) : null
+    this.opts.onConnected?.(valid.filter(e => providerOf(e.repo) === 'github').map(e => e.repo.fullName), ids)
+    this.opts.onConnectedHosts?.(valid.filter(e => providerOf(e.repo) !== 'github').map(e => ({ host: cloneHostOf(e.repo), fullName: e.repo.fullName })), ids)
   }
 
   repositoriesVersion(): string | null {
@@ -327,9 +418,36 @@ export class Checkouts {
   /**
    * The valid connected repositories, their checkout paths and default branches (and, RUN-19, provider, host and clone
    * URL; CIX-5, the platform's id and the folders a project counts or leaves out; RPO-6, those the index starts with).
+   * RPO-5.1: then those open on demand (`reading`), unless `synced` asks for the list's own.
    */
-  connected(): Array<{ id: string; nameWithOwner: string; path: string; defaultBranch: string; provider: RepositoryProvider; host: string; cloneUrl: string; codeFolders: NonNullable<RunnerRepository['codeFolders']>; codeAreas: string[]; openAreas: string[] }> {
-    return this.entries.filter(e => !e.invalid).map(e => ({ id: e.repo.id, codeFolders: e.repo.codeFolders ?? [], codeAreas: e.repo.codeAreas ?? [], openAreas: e.repo.openAreas ?? [], nameWithOwner: e.repo.fullName, path: e.status.path, defaultBranch: e.repo.defaultBranch, provider: providerOf(e.repo), host: cloneHostOf(e.repo), cloneUrl: e.repo.cloneUrl }))
+  connected(which: 'all' | 'synced' = 'all'): ConnectedCheckout[] {
+    return [...this.entries, ...(which === 'all' ? this.reading : [])].filter(e => !e.invalid).map(e => ({
+      id: e.repo.id,
+      codeFolders: e.repo.codeFolders ?? [],
+      codeAreas: e.repo.codeAreas ?? [],
+      openAreas: e.repo.openAreas ?? [],
+      nameWithOwner: e.repo.fullName,
+      path: e.status.path,
+      defaultBranch: e.repo.defaultBranch,
+      provider: providerOf(e.repo),
+      host: cloneHostOf(e.repo),
+      cloneUrl: e.repo.cloneUrl,
+      ...(e.reading ? { reading: true } : {}),
+    }))
+  }
+
+  /**
+   * RPO-5.1: clones a repository opened on demand, or fetches it when its clone is still there, and moves its files to
+   * the default branch's head. The caller lists it in `setReading` first, so that its token is handed out. A fetch that
+   * fails keeps the files that are there (`fetched` false).
+   */
+  async checkoutReading(repo: RunnerRepository, hooks: ReadingCheckoutHooks = {}): Promise<ReadingCheckout> {
+    const entry = this.readingEntry(repo)
+    const had = !entry.invalid && existsSync(join(entry.status.path, '.git'))
+    await this.syncOne(entry, hooks)
+    const error = entry.status.error ? { ...entry.status.error, ...(entry.stopped ? { code: 'stopped' as const } : {}) } : null
+    if (error && !(had && entry.status.state === 'ready')) return { path: entry.status.path, error, fetched: false }
+    return { path: entry.status.path, error: null, fetched: error === null }
   }
 
   status(): CloudWorkspaceStatus {
@@ -411,8 +529,8 @@ export class Checkouts {
     return run
   }
 
-  private async syncOne(entry: Entry): Promise<void> {
-    if (!this.entries.includes(entry)) return
+  private async syncOne(entry: Entry, hooks: ReadingCheckoutHooks = {}): Promise<void> {
+    if (!entry.reading && !this.entries.includes(entry)) return
     const path = entry.status.path
     const name = entry.repo.fullName
     const started = this.now()
@@ -476,13 +594,14 @@ export class Checkouts {
       if (run.code !== 0 && await retryWithNewToken(run)) run = await fetchOrigin()
       if (run.code === 0) {
         await this.applyIdentity(entry, path)
+        await this.moveToDefault(entry, path)
         this.finish(entry, action, started, null, true)
       } else {
         this.finish(entry, action, started, await failure(run, 'git fetch failed'), true)
       }
       return
     }
-    const partial = `${path}.partial-${this.opts.runnerId}`
+    const partial = `${path}.partial-${entry.reading ? 'reading-' : ''}${this.opts.runnerId}`
     rmSync(partial, { recursive: true, force: true })
     try {
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
@@ -491,7 +610,7 @@ export class Checkouts {
       this.finish(entry, action, started, { code: /ENOSPC/.test(message) ? 'disk_full' : 'git_error', message: lastLine(message) }, false)
       return
     }
-    const clone = () => this.git(['clone', '--filter=blob:none', '--quiet', '--', entry.repo.cloneUrl, partial])
+    const clone = () => this.git(['clone', '--filter=blob:none', entry.reading ? '--progress' : '--quiet', '--', entry.repo.cloneUrl, partial], hooks)
     let run = await clone()
     if (run.code !== 0) {
       rmSync(partial, { recursive: true, force: true })
@@ -499,7 +618,8 @@ export class Checkouts {
     }
     if (run.code !== 0) {
       rmSync(partial, { recursive: true, force: true })
-      this.finish(entry, action, started, await failure(run, 'git clone failed'), false)
+      entry.stopped = run.stopped === true
+      this.finish(entry, action, started, run.stopped ? { code: 'disk_full', message: 'The clone was stopped: the disk was running full.' } : await failure(run, 'git clone failed'), false)
       return
     }
     let config = ''
@@ -548,6 +668,17 @@ export class Checkouts {
     await set('user.email', identity.email)
   }
 
+  /**
+   * RPO-5.1: where nobody works in the files (`followDefault`, a repository opened on demand), they follow the fetched
+   * default branch. Best effort: a branch that is gone or a tree Git cannot move leaves the files as they are.
+   */
+  private async moveToDefault(entry: Entry, path: string): Promise<void> {
+    // a repository opened on demand is moved by its index's job, which reads the same files
+    if (!this.opts.followDefault || entry.reading) return
+    const run = await this.git(['-C', path, 'checkout', '--detach', '--force', '--quiet', `refs/remotes/origin/${entry.repo.defaultBranch}`])
+    if (run.code !== 0) logEvent('github.checkout', { repository: entry.repo.fullName, action: 'follow_default', result: 'error', code: classifyGitError(run.stderr, run.timedOut) }, 'warn')
+  }
+
   private finish(entry: Entry, action: 'clone' | 'fetch', started: number, error: CloudRepositoryStatus['error'] | null, hasCheckout: boolean): void {
     const seconds = Math.round((this.now() - started) / 100) / 10
     logEvent('github.checkout', {
@@ -561,6 +692,7 @@ export class Checkouts {
     else {
       const at = new Date(this.now()).toISOString()
       this.setStatus(entry, { state: 'ready', lastFetchedAt: at, error: undefined })
+      if (entry.reading) return
       this.remember(entry, at)
       this.saveRemembered()
     }
@@ -575,7 +707,7 @@ export class Checkouts {
     const next: CloudRepositoryStatus = { ...entry.status, ...patch }
     if (next.error === undefined) delete next.error
     entry.status = next
-    this.changed()
+    if (!entry.reading) this.changed()
   }
 
   private changed(): void {
@@ -585,28 +717,42 @@ export class Checkouts {
   }
 
   /** Runs Git with the runner's own credential and transport settings, killed with its children on timeout. */
-  private git(args: string[]): Promise<GitRun> {
+  private git(args: string[], hooks: ReadingCheckoutHooks = {}): Promise<GitRun> {
     const config = runnerGitTransportArgs(this.opts)
     const env = { ...(this.opts.env?.() ?? process.env), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: '', SSH_ASKPASS: '' }
     return new Promise(done => {
       let stderr = ''
       let timedOut = false
+      let stopped = false
+      const progress = hooks.onPercent ? cloneProgress() : null
       const child = spawn('git', [...config, ...args], { env, stdio: ['ignore', 'ignore', 'pipe'], detached: true })
+      const kill = () => {
+        try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
+      }
       const timer = setTimeout(() => {
         timedOut = true
-        try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
+        kill()
       }, this.cloneTimeoutMs)
+      const watch = hooks.stopWhen
+        ? setInterval(() => {
+          if (stopped || !hooks.stopWhen!()) return
+          stopped = true
+          kill()
+        }, STOP_CHECK_MS)
+        : null
+      const end = (run: GitRun) => {
+        clearTimeout(timer)
+        if (watch) clearInterval(watch)
+        done(stopped ? { ...run, stopped } : run)
+      }
       child.stderr!.on('data', (chunk: Buffer) => {
-        stderr = (stderr + chunk.toString('utf8')).slice(-16_384)
+        const text = chunk.toString('utf8')
+        stderr = (stderr + text).slice(-16_384)
+        const percent = progress?.(text)
+        if (percent !== null && percent !== undefined) hooks.onPercent!(percent)
       })
-      child.on('error', error => {
-        clearTimeout(timer)
-        done({ code: null, stderr: error.message, timedOut })
-      })
-      child.on('close', code => {
-        clearTimeout(timer)
-        done({ code, stderr, timedOut })
-      })
+      child.on('error', error => end({ code: null, stderr: error.message, timedOut }))
+      child.on('close', code => end({ code, stderr, timedOut }))
     })
   }
 

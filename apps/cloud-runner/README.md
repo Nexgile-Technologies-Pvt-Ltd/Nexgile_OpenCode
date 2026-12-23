@@ -190,6 +190,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_GIT_HELPERS_DIR` | `/opt/nexgile/bin` in the image, else `infra/runner/bin` of this checkout | Folder of `git-credential-nexgile` and the `gh` wrapper, put first on agent commands' `PATH` |
 | `NEXGILE_REAL_GH` | the next `gh` on `PATH`, else `/usr/bin/gh` | The GitHub CLI the wrapper runs (`/usr/bin/gh` in the image) |
 | `NEXGILE_GIT_CLONE_TIMEOUT_MS` | `600000` | Clone and fetch timeout (1,000 to 3,600,000) |
+| `NEXGILE_READING_CACHE_BYTES` | 30% of the volume, at most 10 GB | The most that the repositories opened on demand may use together (RPO-5.1; 1,048,576 to 1,099,511,627,776). See [Repositories opened on demand](#repositories-opened-on-demand) |
 | `NEXGILE_RPC_HOST`, `NEXGILE_RPC_PORT` | `127.0.0.1`, `9100` | WebSocket listener; RUN-02's image sets `NEXGILE_RPC_HOST=0.0.0.0` |
 | `NEXGILE_RPC_TLS_CERT`, `NEXGILE_RPC_TLS_KEY`, `NEXGILE_RPC_TLS_CA` | none | Required in `platform` mode unless `NEXGILE_ENV` is `development` or `test`; cert and key go together |
 | `NEXGILE_HEALTH_HOST` | `127.0.0.1` | Address of the health listener; RUN-02's image sets `0.0.0.0` for the provider's probes |
@@ -515,7 +516,10 @@ installation token (PLT-05 mints it) and keeps it in memory only: refreshed when
 at a time, and on a failure the cached token is used while it is valid and the next try waits a jittered 1 to 60 s.
 With no valid token, Git and `gh` print "GitHub access is not available right now (the platform could not be reached).
 Try again in a minute." An installation token covers the repositories it was minted for, so a connected list that names
-a repository the token does not cover makes the next request ask for a new one. Every token is registered with the log
+a repository the token does not cover makes the next request ask for a new one. A workspace's repositories can be of
+several GitHub accounts (RPO-5.1): the platform answers one token for each installation of the App, the broker keeps all of
+them, and Git gets the one of the repository it asks for; `gh` and the pull request watcher, which name no repository, get
+the first. Every token is registered with the log
 redaction as it arrives, and the log rules also mask the stateless `ghs_<app id>_<JWT>` shape; no length is assumed.
 
 **The credential socket** (`src/github/credential-socket.ts`): a Unix socket, mode 0600, at
@@ -777,6 +781,32 @@ with it.
   is never stored or returned. `code_index.refresh` in the log has the repository, short commit, mode (`build`,
   `incremental`, `full`, `rebuild`, `none`), result, code, a short `detail` (`timeout`, `auth_failed`, `permission`, ...),
   files and seconds.
+
+## Repositories opened on demand
+
+RPO-5.1, `src/github/reading.ts`. A Specs agent's workspace checks out at most five repositories; the project's others
+come with the connected list as `readingRepositories` and are neither cloned nor indexed until a chat or a job asks. What
+platform-api does with it is in [docs/cloud/code-index.md](../../docs/cloud/code-index.md#repositories-opened-on-demand).
+
+- **Channels.** `codeReading:open` (`{ repositoryId, session }`, `session` = `chat:<id>` or `job:<id>`) starts an opening or
+  joins the one that runs, and answers at once. `codeReading:status` lists every reading repository with its state, and
+  the disk. Both take platform callers only and are not on the desktop. `open` on a failed one tries again, so whoever
+  waits asks `status`.
+- **Opening.** `git clone --filter=blob:none` at the repository's `mountPath`, under the same credential helper and
+  transport rules as the main checkouts, then the code index. Git's own progress gives the per cent. Two clones run at once.
+- **Holding.** A repository is held by the sessions that opened it, at most five each; the next one closes the one that
+  session used longest ago. A chat lets go when its session ends, a job when it ends. Without a holder the index leaves the
+  memory and the clone stays, `kept`.
+- **Room.** The clones take at most `NEXGILE_READING_CACHE_BYTES` (30% of the volume, at most 10 GB). Past it the kept
+  ones go, the one used longest ago first; one that is held never does (`cache_full`). Below 2 GB of free disk nothing is opened
+  once the kept ones are gone (`low_disk`), and a clone that takes the disk below 1 GB is stopped.
+- **After a restart** `<config>/cloud-reading.json` says what is on disk, its size and how long it took; nobody holds one. A
+  repository that left the list is closed and its clone removed, unless it became a main one.
+- **Logs.** `github.reading` once an opening (repository, result, code, seconds, megabytes) and once a removal. Errors are
+  codes with a fixed sentence, never Git's text.
+
+A Specs agent's main checkouts also follow their default branch at each sync, as the index does. Before RPO-5.1 they stayed
+at the commit of their first clone.
 
 ## Code graph
 

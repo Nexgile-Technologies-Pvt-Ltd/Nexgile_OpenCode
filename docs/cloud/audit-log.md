@@ -324,7 +324,7 @@ audit rows until retention or OPS-07 removes them.
 | `workspace.access_revoked` | `workspace` | `user_id`, `role`, `reason` |  | A member's workspace access was removed, by the owner or because they left the organisation. |
 | `workspace.transferred` | `workspace` | `from_user_id`, `to_user_id` |  | An admin gave a workspace whose owner left the organisation to a new owner. |
 | `workspace.owner_changed` | `workspace` | `from_user_id`, `to_user_id`, `spec_project_id` |  | A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first. |
-| `workspace.repositories_changed` | `workspace` | `spec_project_id`, `added`, `removed`, `repositories` |  | A project agent's workspace took its spec project's connected repositories (SAG-01): the ones added and removed, and how many it has now. |
+| `workspace.repositories_changed` | `workspace` | `spec_project_id`, `added`, `removed`, `repositories`, `on_demand` |  | A project agent's workspace took its spec project's connected repositories (SAG-01): the ones added and removed, how many it has now, and how many of them it opens on demand (RPO-5.1). |
 | `workspace.connected` | `workspace` | `connection_id`, `runner_instance_id`, `role` |  | A person's browser connected to the workspace's runner through the gateway, with their workspace role. |
 | `gateway.token_connected` | `workspace` | `workspace_id`, `grant_id`, `client_id` |  | A person's desktop app opened the workspace through the gateway with an OAuth token: the workspace, the OAuth grant and its client (HND-05). |
 | `workspace.file_uploaded` | `workspace` | `transfer_id`, `size_bytes`, `sha256` |  | A file a person uploaded through object storage was written into the workspace by its runner (the transfer, the size and the SHA-256). |
@@ -366,6 +366,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.member.role_changed` | `user` | `project_id`, `from`, `to` |  | A spec project member's role changed. |
 | `specs.member.removed` | `user` | `project_id`, `role` |  | A person was removed from a spec project (their role when removed). |
 | `specs.repository.connected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository of the organisation (PLT-05) was connected to a spec project. |
+| `specs.repository.reading_changed` | `spec_project_repository` | `project_id`, `git_repository_id`, `agent_reads` |  | A project admin chose whether the agent keeps a connected repository checked out (`kept_open`) or opens it when it needs it (`when_needed`; RPO-5.1). |
 | `specs.repository.disconnected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository was disconnected from a spec project. |
 | `specs.repository.creation_started` | `repository_creation` | `project_id`, `template_id`, `provider` |  | A person was sent to the Git host's page to create a repository for a spec project from one of the organisation's templates. The entry does not name the repository. |
 | `specs.repository.created_from_template` | `spec_project_repository` | `project_id`, `git_repository_id`, `template_id`, `provider`, `from_template` |  | A repository that a person created on the Git host from a template was connected to the spec project it was made for. `from_template` is what the host says about where it came from (null: the host does not say). |

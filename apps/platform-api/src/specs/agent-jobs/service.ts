@@ -82,7 +82,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -233,6 +233,8 @@ export interface AgentJobRequestPlan {
 export interface AgentJobBuildContext {
   /** Whether the project's agent workspace has a checkout of a connected repository. */
   repositoryAvailable: boolean
+  /** RPO-5.1: a job's own checkout may be of a repository the workspace opens on demand (absent: only of a main one). */
+  openOnDemand?: boolean
   /**
    * KB-1.2: the Specs read tools a kind may give its turn (the organisation's slug and the project's key its prompt
    * names); null while `specs.agent_job_tools` or `specs.mcp` is off, or without an MCP address. Draft and refine use

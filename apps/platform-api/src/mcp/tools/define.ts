@@ -115,11 +115,13 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
  * API token) and `requestId` (idempotency.ts): a retry gets the first answer. AGT-2: an Ask the agent turn's
  * `requestId`s are its own (`turnCallerKey`): the chat's grant is the person's for every turn, and a model that numbers
  * its requests from 1 again in the next turn must not get the last turn's answer back.
+ *
+ * `timeoutMs`: a tool that waits for something (RPO-5.1's `open_repository`), below the 30 s of the endpoint's requests.
  */
 export function defineSpecsTool<N extends SpecsMcpToolName>(
   name: N,
   handler: ToolHandler<N>,
-  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void> } = {},
+  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void>; timeoutMs?: number } = {},
 ): SpecsMcpToolModule {
   return {
     name,
@@ -138,6 +140,7 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
         ctx,
         undefined,
         beforeHold ? (input, call) => beforeHold(deps, input as SpecsMcpToolInput<N>, call) : undefined,
+        opts.timeoutMs,
       )
     },
   }
@@ -167,8 +170,9 @@ export function registerSpecsTool(
   ctx: McpToolContext,
   def: ToolDefinitionLike = SPECS_MCP_TOOLS[name as SpecsMcpToolName],
   beforeHold?: ToolBeforeHold,
+  timeoutMs: number = TOOL_TIMEOUT_MS,
 ): void {
-  const call: ToolCall = (args) => runTool(name, def, run, args, ctx, TOOL_TIMEOUT_MS, beforeHold)
+  const call: ToolCall = (args) => runTool(name, def, run, args, ctx, timeoutMs, beforeHold)
   server.registerTool(
     name,
     {

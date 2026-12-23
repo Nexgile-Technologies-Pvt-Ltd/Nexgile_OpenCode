@@ -118,6 +118,8 @@ export function repositoryJson(r: RepositoryView) {
     removed: r.removed,
     specsRoot: r.specsRoot,
     steeringRoot: r.steeringRoot,
+    agentReads: r.agentReads,
+    agentReadsChosen: r.agentReadsChosen,
     workspaceId: r.workspaceId,
     connectedBy: r.connectedBy,
     connectedAt: iso(r.connectedAt),

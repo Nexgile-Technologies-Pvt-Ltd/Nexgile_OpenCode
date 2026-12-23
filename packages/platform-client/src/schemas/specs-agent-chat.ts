@@ -109,6 +109,7 @@ import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NO
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RepositoryNotRead } from './git-identities.ts'
+import { AgentChatCodeRead } from './specs-code-repositories.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
@@ -968,7 +969,12 @@ export const AgentChatMessage = z.strictObject({
    * BRN-4: the project's repositories this answer did not read, because the organisation lets the agent read only the
    * repositories the person can open on GitHub (with why). Absent when it read every one (and on questions).
    */
-  repositoriesNotRead: z.array(RepositoryNotRead).max(20).optional(),
+  repositoriesNotRead: z.array(RepositoryNotRead).max(1000).optional(),
+  /**
+   * RPO-5.1: an answer of a project with repositories that are opened on demand: how many were in the agent's folder,
+   * how many it could open, and the ones it opened. Absent for a project without any (and on questions).
+   */
+  codeRead: AgentChatCodeRead.optional(),
   /**
    * GRN-7: a question sent with **Plan first**, and the answer to it: that turn read only. Absent on any other message
    * (the answers to a plan's card are not: their turn may write).
@@ -1191,6 +1197,8 @@ export const AgentChatDeltaEvent = z.strictObject({
   /** Where `text` starts in the answer (0 after a reconnect: the whole text so far). */
   offset: z.number().int().min(0),
   text: z.string().max(AGENT_CHAT_LIMITS.textChars),
+  /** RPO-5.1: what the answer read of the code so far, when that changed (the text may then be ''). */
+  codeRead: AgentChatCodeRead.optional(),
 })
 export type AgentChatDeltaEvent = z.infer<typeof AgentChatDeltaEvent>
 export const AgentChatDoneEvent = z.strictObject({ message: AgentChatMessage })

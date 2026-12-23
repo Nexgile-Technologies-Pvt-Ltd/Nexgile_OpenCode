@@ -446,6 +446,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.agent_web_search --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#web-search).
 
+### specs.open_repository
+
+- **When**: opening repositories on demand (RPO-5, [code-index.md](../cloud/code-index.md#repositories-opened-on-demand))
+  misbehaves: agent workspaces that run out of disk, a flood of clones that the Git host slows down, or an agent that
+  opens repository after repository without need.
+- **What people see**: a project's agent reads the five repositories it keeps open only (the first five connected, or the
+  ones a project admin chose). The chat's list says of the others that opening more is turned off, a new question's prompt names
+  them as not read, so the agent says it could not read one, and `open_repository` is not listed and answers
+  `feature_disabled`. The workspaces give up the clones of the others at their next question or job. **Keeps working**:
+  the chat, the main repositories, the links into the others that people opened before, and the setting per repository.
+- **Command and back on**: `kill specs.open_repository` (or `set specs.open_repository --deny-org <slug>` for one
+  organisation), then `set specs.open_repository --enabled true`. Nothing is lost: a repository is cloned again when it
+  is needed.
+
 ### specs.agent_chat_queue
 
 - **When**: Ask the agent's Queue and Steer (AGT-9) misbehave: queued messages starting twice or out of order, steers

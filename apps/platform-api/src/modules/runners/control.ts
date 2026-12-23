@@ -193,8 +193,8 @@ interface WorkspaceRecord {
 }
 
 /** `repositoriesVersion`: a hash of the repository list, so it changes whenever the list or an entry changes. */
-export function repositoriesVersion(repositories: WorkspaceInfo['repositories']): string {
-  return `rv_${createHash('sha256').update(JSON.stringify(repositories)).digest('base64url').slice(0, 22)}`
+export function repositoriesVersion(repositories: WorkspaceInfo['repositories'], reading: WorkspaceInfo['repositories'] = []): string {
+  return `rv_${createHash('sha256').update(JSON.stringify(reading.length > 0 ? { repositories, reading } : repositories)).digest('base64url').slice(0, 22)}`
 }
 
 /** The workspace as its runner sees it, or null when there is none. */
@@ -203,8 +203,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
     select id, org_id, name, kind, idle_stop_minutes from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const w = rows[0]
   if (!w) return null
-  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string; copy?: boolean }>`
-    select r.id, r.provider, r.full_name, r.default_branch, r.clone_url
+  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string; copy?: boolean; reading: boolean }>`
+    select r.id, r.provider, r.full_name, r.default_branch, r.clone_url, wr.reading
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
     order by wr.position, r.id`
@@ -214,9 +214,12 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
   // DBR-1.2: an imported database is read from this service, at the address where runners reach it; to a runner it is a
   // generic server's repository
   for (const r of repos) if (r.provider === 'import') Object.assign(r, { provider: 'generic', clone_url: importCloneUrl(config, r.full_name), copy: true })
-  const kept = repos.filter((r) => runnerRepositoryName(r.provider, r.full_name)).slice(0, 100)
+  const named = repos.filter((r) => runnerRepositoryName(r.provider, r.full_name))
+  // RPO-5.1: the checked out ones first, so that a repository opened on demand never takes one's folder
+  const main = named.filter((r) => !r.reading).slice(0, 100)
+  const kept = [...main, ...named.filter((r) => r.reading).slice(0, 200)]
   const mountPaths = repositoryMountPaths(kept.map((r) => ({ provider: r.provider, fullName: r.full_name, cloneUrl: r.clone_url })))
-  const repositories = kept
+  const all = kept
     .map((r, i) => ({
       id: r.id,
       // RUN-19: absent means github for runners before it, so GitHub entries stay as they were
@@ -233,8 +236,19 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       ...(codeAreas.get(r.id)?.first.length ? { codeAreas: codeAreas.get(r.id)!.first } : {}),
       ...(codeAreas.get(r.id)?.open.length ? { openAreas: codeAreas.get(r.id)!.open } : {}),
     }))
+  const repositories = all.slice(0, main.length)
+  const readingRepositories = all.slice(main.length)
   return {
-    info: { id: w.id, orgId: w.org_id, name: w.name, kind: w.kind, repositories, repositoriesVersion: repositoriesVersion(repositories) },
+    info: {
+      id: w.id,
+      orgId: w.org_id,
+      name: w.name,
+      kind: w.kind,
+      repositories,
+      // absent without one, so that the version of every other workspace stays as it was
+      ...(readingRepositories.length > 0 ? { readingRepositories } : {}),
+      repositoriesVersion: repositoriesVersion(repositories, readingRepositories),
+    },
     idleStopMinutes: Number(w.idle_stop_minutes),
   }
 }

@@ -249,6 +249,16 @@ export const PutSpecProjectMemberBody = z.strictObject({ role: SpecsRoleSchema }
 
 // ---- connected repositories ----
 
+/** The most repositories connected to one project. The agent checks five of them out; it opens the others on demand (RPO-5.1). */
+export const PROJECT_REPOSITORIES_MAX = 200
+
+export const AGENT_READS = ['kept_open', 'when_needed'] as const
+export const AgentReads = z.enum(AGENT_READS)
+export type AgentReads = z.infer<typeof AgentReads>
+
+/** Repositories a project's agent keeps checked out: what its workspace holds (`WORKSPACE_REPOSITORIES_MAX`). */
+export const AGENT_WORKSPACE_REPOSITORIES = 5
+
 export const SpecProjectRepository = z.strictObject({
   /** The connection's id (what a spec's `repositoryId` names). */
   id: Id,
@@ -262,6 +272,13 @@ export const SpecProjectRepository = z.strictObject({
   removed: z.boolean(),
   specsRoot: z.string().max(200),
   steeringRoot: z.string().max(200),
+  /**
+   * RPO-5.1: how the project's agent reads it: `kept_open`, always checked out in the agent's workspace, for five of the
+   * project's repositories, or `when_needed`, opened when a question needs it. The first five connected are kept open
+   * unless a project admin chose (`agentReadsChosen`): a repository chosen to be kept open comes before the others.
+   */
+  agentReads: AgentReads,
+  agentReadsChosen: z.boolean(),
   workspaceId: Id.nullable(),
   connectedBy: Id.nullable(),
   connectedAt: Timestamp,
@@ -276,6 +293,9 @@ export const ConnectSpecRepositoryBody = z.strictObject({
   /** `.nexgile/steering` when left out. */
   steeringRoot: SpecRepositoryRoot.optional(),
 })
+
+/** RPO-5.1: what a project admin may change of a connected repository. */
+export const UpdateSpecRepositoryBody = z.strictObject({ agentReads: AgentReads })
 
 // ---- specs ----
 
@@ -570,6 +590,16 @@ export const SPECS_ROUTES = {
     response: SpecProjectRepository,
     status: 201,
     idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.repositories.update': defineRoute({
+    id: 'specs.repositories.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId',
+    params: z.strictObject({ orgId: Id, projectId: Id, repositoryId: Id }),
+    body: UpdateSpecRepositoryBody,
+    response: SpecProjectRepository,
     auth: 'session',
     scope: 'org',
   }),

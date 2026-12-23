@@ -7,7 +7,7 @@ import type { GitCredential, GitHubCredential } from '@nexgile/platform-client/i
 import { clearSecretValues, setLogWriters } from '../../log.ts'
 import { createPlatformApi, type PlatformApi } from '../../platform-api.ts'
 import { readGitHubHost } from '../host.ts'
-import { GitHubAccessError, GitHubTokenBroker, MAX_BACKOFF_MS, NO_CREDENTIALS_MESSAGE, UNAVAILABLE_MESSAGE } from '../token-broker.ts'
+import { GitHubAccessError, GitHubTokenBroker, MAX_BACKOFF_MS, NO_CREDENTIALS_MESSAGE, tokenForRepository, UNAVAILABLE_MESSAGE } from '../token-broker.ts'
 
 const host = readGitHubHost(name => ({ GITHUB_API_URL: 'http://127.0.0.1:4110', GITHUB_WEB_URL: 'http://127.0.0.1:4110' } as Record<string, string>)[name], 'test', []).github
 
@@ -23,13 +23,14 @@ afterEach(() => {
 })
 
 /** A fake platform API: `git-credentials` answers from `answer()`; counts calls. */
-function fakeApi(answer: (n: number) => Promise<unknown> | unknown) {
+function fakeApi(answer: (n: number) => Promise<unknown> | unknown, asked?: (body: unknown) => void) {
   let calls = 0
   const api: PlatformApi = {
     baseUrl: 'http://platform.test',
     async call(req) {
       calls++
       if (req.route === 'workspace') return { id: '0190a000-0000-7000-8000-0000000000a1', orgId: '0190a000-0000-7000-8000-0000000000a2', name: 'W', kind: 'standard', repositories: [{ id: 'r1', fullName: 'Acme-Dev/Hello-World', cloneUrl: 'http://127.0.0.1:4110/acme-dev/hello-world.git', defaultBranch: 'main', mountPath: '/data/workspace/acme-dev/hello-world' }], repositoriesVersion: '2' } as never
+      asked?.(req.body)
       const value = await answer(calls)
       return (req.schema ? req.schema.parse(value) : value) as never
     },
@@ -180,6 +181,22 @@ describe('GitHubTokenBroker', () => {
     expect(broker.allows('acme-dev/specs-demo')).toBe(false)
   })
 
+  test('RPO-5.1: while one is open on demand the token is asked for by id, and a new list does not close it', async () => {
+    const bodies: unknown[] = []
+    const { api } = fakeApi(n => credential(`ghs_open${n}_hhhhhhhhhhhhhhhhhhhhhhhhhh`, Date.now() + 60 * MIN, { repositories: ['acme-dev/hello-world', 'acme-dev/ninth'] }), body => bodies.push(body))
+    const broker = new GitHubTokenBroker({ api, sessionToken: () => 'nrs_x', host })
+    broker.setConnected(['acme-dev/hello-world'])
+    broker.setConnected(['acme-dev/hello-world', 'acme-dev/ninth'], ['id-1', 'id-9'])
+    await broker.get()
+    await broker.refreshRepositories()
+    expect(broker.allows('acme-dev/ninth')).toBe(true)
+    broker.setConnected(['acme-dev/hello-world'])
+    expect(broker.allows('acme-dev/ninth')).toBe(false)
+    broker.setConnected(['acme-dev/hello-world', 'acme-dev/other'])
+    await broker.get()
+    expect(bodies).toEqual([{ repositoryIds: ['id-1', 'id-9'] }, {}])
+  })
+
   test('a repository connected later gets a new token at the next get; while the platform fails the old one is kept', async () => {
     let now = 10_000_000
     let up = true
@@ -213,6 +230,39 @@ describe('GitHubTokenBroker', () => {
     broker.setConnected(['acme-dev/specs-demo'])
     await broker.get()
     expect(calls()).toBe(3)
+  })
+
+  test('repositories of two GitHub accounts: each gets the token of its own installation, all are refreshed together (RPO-5.1)', async () => {
+    let now = 9_000_000
+    const { api, calls } = fakeApi(n => ({
+      credentials: [
+        ...credential(`ghs_first${n}_iiiiiiiiiiiiiiiiiiiiiiiiii`, now + 60 * MIN).credentials,
+        ...credential(`ghs_other${n}_jjjjjjjjjjjjjjjjjjjjjjjjjj`, now + 20 * MIN, { repositories: ['Acme-Labs/Api'] }).credentials,
+        // another GitHub host's token is never used for this one
+        ...credential(`ghs_else${n}_kkkkkkkkkkkkkkkkkkkkkkkkkkk`, now + 60 * MIN, { host: 'github.example', repositories: ['acme-labs/other'] }).credentials,
+      ],
+    }))
+    const broker = new GitHubTokenBroker({ api, sessionToken: () => 'nrs_x', host, now: () => now })
+    broker.setConnected(['acme-dev/hello-world', 'acme-labs/api'])
+    const access = await broker.get()
+    expect(tokenForRepository(access, 'ACME-dev/hello-world')).toStartWith('ghs_first1_')
+    expect(tokenForRepository(access, 'acme-labs/api')).toStartWith('ghs_other1_')
+    // what no installation names, and `gh`, which names none: the first
+    expect(tokenForRepository(access, 'acme-labs/other')).toStartWith('ghs_first1_')
+    expect(access.token).toStartWith('ghs_first1_')
+    expect(access.repositories).toEqual(['acme-dev/hello-world', 'Acme-Labs/Api'])
+    // both are covered: the same list again asks for nothing
+    broker.setConnected(['acme-labs/api'])
+    broker.setConnected(['acme-dev/hello-world', 'acme-labs/api'])
+    await broker.get()
+    expect(calls()).toBe(1)
+    // the first one to end decides when they are refreshed
+    expect(access.expiresAt).toBe(now + 20 * MIN)
+    now += 16 * MIN
+    const next = await broker.get()
+    expect(calls()).toBe(2)
+    expect(tokenForRepository(next, 'acme-labs/api')).toStartWith('ghs_other2_')
+    expect(lines.join('\n')).not.toMatch(/ghs_(first|other|else)/)
   })
 
   test("a real platform API that is down fails within its retries, through the broker's message", async () => {

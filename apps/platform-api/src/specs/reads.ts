@@ -4,7 +4,7 @@
  * as well as relying on row-level security, so an id of another organisation finds nothing.
  */
 import type { OrgTx, SpecDocumentRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import type { OrgRole, SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, type AgentReads, type OrgRole, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
@@ -149,15 +149,26 @@ export interface RepositoryView {
   specsRoot: string
   steeringRoot: string
   provider: SpecsRepositoryProvider
+  /** RPO-5.1: whether the agent keeps it checked out or opens it when it needs it, and whether a person chose so. */
+  agentReads: AgentReads
+  agentReadsChosen: boolean
   workspaceId: string | null
   connectedBy: string | null
   connectedAt: Date
 }
 
+/** The rule of `readingSplit` (agent-jobs/project-repositories.ts) in SQL, for one page of the list: a test keeps the two equal. */
+const agentReadsNow = (tx: OrgTx) => tx.fragment`
+  case when c.agent_reads is distinct from 'when_needed' and (r.removed_at is not null or ${AGENT_WORKSPACE_REPOSITORIES} > (
+    select count(*) from spec_project_repositories k join repositories kr on kr.id = k.git_repository_id and kr.org_id = k.org_id
+    where k.org_id = c.org_id and k.project_id = c.project_id and kr.removed_at is null and k.agent_reads is distinct from 'when_needed'
+      and (k.agent_reads is null, kr.provider = 'import', k.created_at, k.id) < (c.agent_reads is null, r.provider = 'import', c.created_at, c.id)
+  )) then 'kept_open' else 'when_needed' end`
+
 const REPOSITORY_VIEW = (tx: OrgTx) => tx.fragment`
   c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", r.provider, r.default_branch as "defaultBranch",
   (r.removed_at is not null) as removed, c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-  c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt"`
+  ${agentReadsNow(tx)} as "agentReads", c.agent_reads is not null as "agentReadsChosen", c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt"`
 
 /** The project's connected repositories, in the order they were connected. */
 export async function listRepositories(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<RepositoryView>> {

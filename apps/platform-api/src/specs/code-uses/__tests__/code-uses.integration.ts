@@ -368,7 +368,7 @@ describe('no answer yet', () => {
     }
   })
 
-  test('the sixth repository of a project is one the agent never fetches', async () => {
+  test('the sixth repository of a project is not one the agent keeps open, until an admin chooses it', async () => {
     const p = await running()
     let sixth = ''
     for (let i = 0; i < 4; i++) {
@@ -376,6 +376,12 @@ describe('no answer yet', () => {
       sixth = (await w.t.db.withOrg(A, (tx) => connectRepository(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, { gitRepositoryId: id }))).id
     }
     expect((await uses(p, { repository: sixth })).body).toEqual({ state: 'unavailable', reason: 'too_many_repositories' })
+    // RPO-5.1: the start gives the machine it too, to be opened by the agent, which makes no graph for people
+    expect((await start(p)).status).toBe(202)
+    const kinds = async () => ((await w.t.admin`select reading from workspace_repositories where workspace_id = ${p.workspaceId} order by position`) as Array<{ reading: boolean }>).map((r) => r.reading)
+    expect(await kinds()).toEqual([false, false, false, false, false, true])
+    await w.t.admin`update spec_project_repositories set agent_reads = 'kept_open' where id = ${sixth}`
+    expect((await uses(p, { repository: sixth })).body).toEqual({ state: 'not_fetched' })
   })
 })
 

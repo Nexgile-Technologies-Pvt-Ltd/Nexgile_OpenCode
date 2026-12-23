@@ -62,6 +62,7 @@ import { SPECS_TESTS_ROUTES } from './schemas/specs-tests.ts'
 import { SPECS_AUTOMATIONS_ROUTES } from './schemas/specs-automations.ts'
 import { HANDOFF_ROUTES } from './schemas/handoff.ts'
 import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
+import { CODE_REPOSITORIES_ROUTES } from './schemas/specs-code-repositories.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
@@ -117,6 +118,7 @@ export const ROUTES = {
   ...REPOSITORY_ROUTES,
   ...WORKSPACE_ROUTES,
   ...CODE_INDEX_ROUTES,
+  ...CODE_REPOSITORIES_ROUTES,
   ...SPECS_ROUTES,
   ...SPECS_HOME_ROUTES,
   ...SPECS_WORKFLOW_ROUTES,

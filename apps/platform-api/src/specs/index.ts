@@ -4,6 +4,7 @@
  * (`registerSpecsResolvers`).
  */
 import type {
+  CODE_REPOSITORIES_ROUTES,
   SPECS_AGENT_CHAT_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
@@ -87,6 +88,7 @@ import { projectDocHandlers } from './project-docs.ts'
 import { projectHomeHandlers } from './project-home.ts'
 import { workflowRunHandlers } from './workflow-runs.ts'
 import { projectHandlers } from './projects.ts'
+import { codeRepositoriesHandlers } from './code-repositories.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
@@ -113,6 +115,7 @@ export function specsHandlers(
   deps: AppDeps,
 ): Handlers<
   typeof SPECS_ROUTES &
+    typeof CODE_REPOSITORIES_ROUTES &
     typeof SPECS_HOME_ROUTES &
     typeof SPECS_WORKFLOW_ROUTES &
     typeof SPECS_COLLAB_ROUTES &
@@ -166,6 +169,7 @@ export function specsHandlers(
     ...workflowRunHandlers(deps),
     ...memberHandlers(deps),
     ...repositoryHandlers(deps),
+    ...codeRepositoriesHandlers(deps),
     ...specHandlers(deps),
     ...documentHandlers(deps),
     ...activityHandlers(),

@@ -908,6 +908,16 @@ export const RPC_CHANNELS = {
     // (workspaceId, CodeUsesRequest) → CodeUsesAnswer
     USES: 'codeGraph:uses',
   },
+  /**
+   * The repositories a project's agent opens on demand (RPO-5.1: protocol/code-reading.ts), answered only by a cloud
+   * runner and called only by platform-api's specs-agent service.
+   */
+  codeReading: {
+    // (workspaceId, CodeReadingOpenRequest) → CodeReadingOpened
+    OPEN: 'codeReading:open',
+    // (workspaceId, { session? }) → CodeReadingStatus
+    STATUS: 'codeReading:status',
+  },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {
     READ_TEXT_FILE: 'workbench:readTextFile',

@@ -24,7 +24,8 @@ const TOKEN = 'ghs_socketTest0123456789abcdefghijklmnop' // gitleaks:allow: a te
 const hostOf = (url: string, environment = 'test'): GitHubHost =>
   readGitHubHost(name => ({ GITHUB_API_URL: url, GITHUB_WEB_URL: url } as Record<string, string>)[name], environment, []).github
 
-const access: GitHubAccess = { token: TOKEN, expiresAt: Date.now() + 3_600_000, repositories: ['acme-dev/hello-world'], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
+const OTHER_TOKEN = `${TOKEN}_of_another_account`
+const access: GitHubAccess = { token: TOKEN, expiresAt: Date.now() + 3_600_000, repositories: ['acme-dev/hello-world', 'acme-labs/api'], installations: [{ token: TOKEN, repositories: ['acme-dev/hello-world'] }, { token: OTHER_TOKEN, repositories: ['Acme-Labs/api'] }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
 
 let up = true
 const broker: CredentialSource = {
@@ -32,7 +33,7 @@ const broker: CredentialSource = {
     if (!up) throw new GitHubAccessError(UNAVAILABLE_MESSAGE, 'platform_unavailable')
     return access
   },
-  allows: name => name.toLowerCase() === 'acme-dev/hello-world',
+  allows: name => ['acme-dev/hello-world', 'acme-labs/api'].includes(name.toLowerCase()),
 }
 
 // The Git credential socket is a Unix socket that the runner's helper scripts reach by its path. The runner runs in
@@ -103,6 +104,11 @@ describe.skipIf(!UNIX_SOCKETS)('credential socket (plain-HTTP fake GitHub, NEXGI
     expect(lines[0]).toContain('"result":"ok"')
     expect(lines[0]).toContain('"repository":"acme-dev/hello-world"')
     expect(lines.join('\n')).not.toContain(TOKEN)
+  })
+
+  test("a repository of another GitHub account gets that account's token, never the first one's (RPO-5.1)", async () => {
+    expect(await ask(path, git({ protocol: 'http', host: '127.0.0.1:4110', path: 'acme-labs/api.git' }))).toEqual({ username: 'x-access-token', password: OTHER_TOKEN })
+    expect(await ask(path, `${JSON.stringify({ op: 'gh' })}\n`)).toMatchObject({ token: TOKEN })
   })
 
   test('refuses another host, repository, port, protocol or path, each with one log line and no token', async () => {
