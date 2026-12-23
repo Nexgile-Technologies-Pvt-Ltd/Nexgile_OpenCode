@@ -290,6 +290,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.personalData.*', 'DSI-6'],
   ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.refuseSecretFiles.*', 'DRD-9'],
+  ['orgs.keepRecordings.*', 'DRD-14'],
   ['orgs.apiTokens.*', 'PLT-14'],
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],

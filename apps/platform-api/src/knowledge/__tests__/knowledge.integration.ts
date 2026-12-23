@@ -72,7 +72,7 @@ beforeAll(async () => {
     store,
     env: 'test',
     queue: createJobQueue(t.db),
-    classes: withKnowledgeLimits(OBJECT_CLASSES, DEFAULT_KNOWLEDGE_CONFIG.fileMaxBytes),
+    classes: withKnowledgeLimits(OBJECT_CLASSES, DEFAULT_KNOWLEDGE_CONFIG),
     auditSink: createAuditSink({ db: t.db, env: 'test' }),
   })
 })

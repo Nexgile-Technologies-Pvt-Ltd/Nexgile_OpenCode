@@ -1,0 +1,169 @@
+/** Transcripts of meetings, `.vtt` and `.srt` (DRD-14). */
+import { describe, expect, test } from 'bun:test'
+import { chunkMarkdown } from '../chunker.ts'
+import { convertTranscript } from '../convert/transcript.ts'
+import { BLOCK_CHARS, clock, speakerName, speakersIn, transcriptMarkdown, withSpeakerNames, type SpokenLine } from '../convert/transcript-text.ts'
+
+const vtt = (...lines: string[]) => convertTranscript(['WEBVTT', '', ...lines, ''].join('\n'), 'text/vtt')
+const srt = (...lines: string[]) => convertTranscript([...lines, ''].join('\n'), 'application/x-subrip')
+const headings = (markdown: string) => markdown.split('\n').filter((l) => l.startsWith('## '))
+const line = (start: number, speaker: string | null, text: string): SpokenLine => ({ start, end: start + 1, speaker, text })
+
+describe('a transcript of Teams', () => {
+  const teams = vtt(
+    '1f3c2a77-0d1a-4f7e-9a51-2f6d2a1f4b10/8-0',
+    '00:12:30.120 --> 00:12:33.480',
+    '<v Anna Schmidt>How long may a customer keep a parcel</v>',
+    '',
+    '1f3c2a77-0d1a-4f7e-9a51-2f6d2a1f4b10/8-1',
+    '00:12:33.480 --> 00:12:35.000',
+    '<v Anna Schmidt>before it has to come back?</v>',
+    '',
+    '1f3c2a77-0d1a-4f7e-9a51-2f6d2a1f4b10/11-0',
+    '00:12:36.000 --> 00:12:39.200 align:start position:0%',
+    '<v Ben O&#39;Neil>14 days, &amp; 30 for',
+    'members.</v>',
+  )
+
+  test('the lines of one speaker are one, under the time and the names', () => {
+    expect(teams).toBe("## 00:12:30 Anna Schmidt, Ben O'Neil\n\n**Anna Schmidt** (00:12:30): How long may a customer keep a parcel before it has to come back?\n\n**Ben O'Neil** (00:12:36): 14 days, & 30 for members.\n")
+  })
+
+  test('a place found in it names the time', () => {
+    expect(chunkMarkdown(teams)).toEqual([expect.objectContaining({ headingText: "00:12:30 Anna Schmidt, Ben O'Neil", text: expect.stringContaining("**Ben O'Neil** (00:12:36): 14 days") })])
+  })
+
+  test('two voices in one line, and words nobody is named for', () => {
+    expect(vtt('00:01.000 --> 00:04.000', '<v Anna>Yes.</v> <v.loud Ben>No.</v> Laughter', '', '00:05.000 --> 00:06.000', 'And now?')).toBe(
+      '## 00:00:01 Anna, Ben\n\n**Anna** (00:00:01): Yes.\n\n**Ben** (00:00:01): No.\n\n**Unknown speaker** (00:00:01): Laughter And now?\n',
+    )
+    expect(vtt('00:01.000 --> 00:04.000', '<v>Who is this?</v>')).toBe('## 00:00:01\n\nWho is this?\n')
+  })
+
+  test('notes, styles, chapters without words and the tags of WebVTT are no text', () => {
+    expect(
+      vtt('NOTE', 'made by a program', '', 'STYLE', '::cue { color: red }', '', 'REGION', 'id:fred', '', 'intro', '00:00:01.000 --> 00:00:02.000', '<c.yellow>Good</c> <i>morning</i><00:00:01.500> <b>all</b>, 3 &lt; 5&nbsp;&gt; 2', '', '00:00:03.000 --> 00:00:04.000', '', 'NOTE the end'),
+    ).toBe('## 00:00:01\n\nGood morning all, 3 < 5 > 2\n')
+  })
+})
+
+describe('other programs', () => {
+  test('Zoom writes the name before a colon, also in other scripts', () => {
+    expect(vtt('1', '00:00:01.000 --> 00:00:03.000', 'Anna Schmidt: Good morning: shall we?', '', '2', '00:00:03.500 --> 00:00:05.000', 'yes, we shall', '', '3', '00:00:06.000 --> 00:00:07.000', '田中 さくら：はい。')).toBe(
+      '## 00:00:01 Anna Schmidt, 田中 さくら\n\n**Anna Schmidt** (00:00:01): Good morning: shall we? yes, we shall\n\n**田中 さくら** (00:00:06): はい。\n',
+    )
+  })
+
+  test('Webex names the speaker beside the number of the line', () => {
+    expect(vtt('1 "Anna Schmidt" (3482190)', '00:00:01.000 --> 00:00:03.000', 'Good morning.', '', '2 "Ben" (77)', '00:00:03.000 --> 00:00:04.000', 'Morning.')).toBe('## 00:00:01 Anna Schmidt, Ben\n\n**Anna Schmidt** (00:00:01): Good morning.\n\n**Ben** (00:00:03): Morning.\n')
+  })
+
+  test('a word and a colon now and then are no names', () => {
+    const lines = Array.from({ length: 10 }, (_, i) => [String(i + 1), `00:00:0${i},000 --> 00:00:0${i},900`, i === 3 ? 'Note: the fee is 5 euros.' : `Sentence ${i}.`, '']).flat()
+    const markdown = srt(...lines)
+    expect(headings(markdown)).toEqual(['## 00:00:00'])
+    expect(markdown).toContain('Sentence 2. Note: the fee is 5 euros. Sentence 4.')
+  })
+
+  test('.srt with its numbers, tags, positions and empty lines between all lines', () => {
+    const text = ['1', '00:00:01,000 --> 00:00:02,500', '{\\an8}<font color="#ffffff">ANNA: We begin</font>', '', '2', '00:00:02,600 --> 00:00:04,000', '- BEN: In 2026', '3', '00:00:05,000 --> 00:00:06,000', 'ANNA: a < b, and b > c']
+    const expected = '## 00:00:01 ANNA, BEN\n\n**ANNA** (00:00:01): We begin\n\n**BEN** (00:00:02): In 2026\n\n**ANNA** (00:00:05): a < b, and b > c\n'
+    expect(srt(...text)).toBe(expected)
+    expect(srt(...text.flatMap((l) => [l, '']))).toBe(expected)
+    expect(srt(...text).replaceAll('\n', '\r\n')).toBe(expected.replaceAll('\n', '\r\n'))
+    expect(convertTranscript(text.join('\r\n'), 'application/x-subrip')).toBe(expected)
+  })
+})
+
+describe('times', () => {
+  test('lines that overlap stand in the order they begin, and one that ends before it begins counts', () => {
+    expect(vtt('00:00:10.000 --> 00:00:20.000', '<v Anna>First.</v>', '', '00:00:22.000 --> 00:00:21.000', '<v Anna>Third.</v>', '', '00:00:12.000 --> 00:00:13.000', '<v Ben>Second.</v>')).toBe(
+      '## 00:00:10 Anna, Ben\n\n**Anna** (00:00:10): First.\n\n**Ben** (00:00:12): Second.\n\n**Anna** (00:00:22): Third.\n',
+    )
+  })
+
+  test('hours over 10 and over 99, minutes without an hour, and no fractions', () => {
+    expect(headings(vtt('59:59.999 --> 01:00:00.000', 'a', '', '10:05:00.000 --> 10:05:01.000', 'b', '', '100:00:07 --> 100:00:08', 'c'))).toEqual(['## 00:59:59', '## 10:05:00', '## 100:00:07'])
+    expect([clock(0), clock(3599.9), clock(36_000), clock(360_007), clock(-1)]).toEqual(['00:00:00', '00:59:59', '10:00:00', '100:00:07', '00:00:00'])
+  })
+
+  test('what a rolling caption shows again is there once', () => {
+    expect(vtt('00:00:00.000 --> 00:00:02.000', 'so the first', '', '00:00:02.000 --> 00:00:02.010', 'so the first', '', '00:00:02.010 --> 00:00:04.000', 'so the first', 'question<00:00:02.500><c> is</c>', '', '00:00:04.000 --> 00:00:06.000', 'question is', 'the fee', '', '00:00:30.000 --> 00:00:31.000', 'the fee')).toBe(
+      '## 00:00:00\n\nso the first question is the fee the fee\n',
+    )
+  })
+})
+
+describe('files that are not what they say', () => {
+  test('a file without a time stays the text it is; one without a word is empty', () => {
+    expect(convertTranscript('WEBVTT - made by hand\n\nAnna: we agreed.\n', 'text/vtt')).toBe('Anna: we agreed.')
+    expect(convertTranscript('just a text', 'application/x-subrip')).toBe('just a text')
+    for (const empty of ['', 'WEBVTT', 'WEBVTT\n\n', 'WEBVTT\n\n00:01.000 --> 00:02.000\n\n']) expect(convertTranscript(empty, 'text/vtt')).toBe('')
+  })
+
+  test('100,000 lines take less than two seconds, and one long line does not hang', () => {
+    const cues = Array.from({ length: 100_000 }, (_, i) => `${i + 1}\n${clock(i)},000 --> ${clock(i)},900\n${i % 3 === 0 ? 'Anna' : 'Ben'}: sentence ${i} of the meeting.\n`).join('\n')
+    const started = performance.now()
+    expect(headings(convertTranscript(cues, 'application/x-subrip')).length).toBeGreaterThan(800)
+    convertTranscript(`1\n00:00:01,000 --> 00:00:02,000\n${'a b '.repeat(200_000)}`, 'application/x-subrip')
+    convertTranscript(`1\n00:00:01,000 --> 00:00:02,000\n${'<v '.repeat(100_000)}`, 'text/vtt')
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+})
+
+describe('the Markdown of a transcript', () => {
+  test('a block ends after two minutes or 900 characters, and a long turn is cut with a time of its own', () => {
+    const lines = Array.from({ length: 100 }, (_, i) => line(i * 5, i < 60 ? 'Anna' : i % 2 ? 'Ben' : 'Anna', `Sentence number ${i} says a little.`))
+    const markdown = transcriptMarkdown(lines)
+    const times = headings(markdown).map((h) => h.slice(3, 11))
+    expect(times[0]).toBe('00:00:00')
+    expect(times.length).toBeGreaterThan(4)
+    for (const chunk of chunkMarkdown(markdown)) expect(chunk.text.length).toBeLessThan(2 * BLOCK_CHARS)
+    // every sentence is there once, in its order
+    expect([...markdown.matchAll(/number (\d+) says/g)].map((m) => Number(m[1]))).toEqual(lines.map((_, i) => i))
+    expect(headings(markdown).slice(0, 2)).toEqual(['## 00:00:00 Anna', '## 00:02:00 Anna'])
+  })
+
+  test('text and names that would be Markdown are not', () => {
+    expect(transcriptMarkdown([line(0, null, '# no heading')])).toBe('## 00:00:00\n\n\\# no heading\n')
+    expect(transcriptMarkdown([line(0, 'A', '- no list')])).toBe('## 00:00:00 A\n\n\\- no list\n')
+    expect(transcriptMarkdown([line(0, 'A', '1. first')])).toBe('## 00:00:00 A\n\n1\\. first\n')
+    expect(transcriptMarkdown([line(0, 'A', '```')])).toBe('## 00:00:00 A\n\n\\```\n')
+    expect(transcriptMarkdown([line(0, 'A', '#1 is ours')])).toBe('## 00:00:00 A\n\n#1 is ours\n')
+    expect([speakerName(' **Anna**\n # x '), speakerName('***'), speakerName('é'.repeat(100)).length]).toEqual(['Anna x', '', 80])
+    expect(chunkMarkdown(transcriptMarkdown([line(0, 'A', '# one'), line(1, 'B', '## two')]))).toHaveLength(1)
+  })
+
+  test('a heading names as many as it has room for', () => {
+    const [heading] = headings(transcriptMarkdown(Array.from({ length: 8 }, (_, i) => line(i, `Person with a rather long name ${i}`, 'Hello.'))))
+    expect(heading).toBe('## 00:00:00 Person with a rather long name 0, Person with a rather long name 1, Person with a rather long name 2, Person with a rather long name 3, …')
+  })
+})
+
+describe('naming the speakers', () => {
+  const markdown = transcriptMarkdown([line(0, 'Speaker 1', 'Good morning.'), line(5, 'Speaker 2', 'Speaker 1 is early.'), line(9, 'Speaker 1', 'As always: **bold** (00:00:09): x'), line(200, 'Speaker 2', 'A long time later.'), line(400, null, 'Nobody.')])
+
+  test('who speaks, how often, from when, and a sentence to know them by', () => {
+    expect(speakersIn(markdown)).toEqual([
+      { label: 'Speaker 1', turns: 2, at: '00:00:00', example: 'As always: **bold** (00:00:09): x' },
+      { label: 'Speaker 2', turns: 2, at: '00:00:05', example: 'Speaker 1 is early.' },
+    ])
+    expect(speakersIn('# A document\n\n## Rules\n\nText.')).toEqual([])
+  })
+
+  test('the names stand in headings and turns, and what was said stays', () => {
+    const named = withSpeakerNames(markdown, new Map([['Speaker 1', 'Anna Schmidt'], ['Speaker 2', 'Ben']]))
+    expect(named).toBe(
+      '## 00:00:00 Anna Schmidt, Ben\n\n**Anna Schmidt** (00:00:00): Good morning.\n\n**Ben** (00:00:05): Speaker 1 is early.\n\n**Anna Schmidt** (00:00:09): As always: **bold** (00:00:09): x\n\n## 00:03:20 Ben\n\nA long time later.\n\n## 00:06:40\n\nNobody.\n',
+    )
+    // and back again
+    expect(withSpeakerNames(named, new Map([['Anna Schmidt', 'Speaker 1'], ['Ben', 'Speaker 2']]))).toBe(markdown)
+  })
+
+  test('names can change places, and two voices can be one person', () => {
+    expect(speakersIn(withSpeakerNames(markdown, new Map([['Speaker 1', 'Speaker 2'], ['Speaker 2', 'Speaker 1']]))).map((s) => [s.label, s.at])).toEqual([['Speaker 2', '00:00:00'], ['Speaker 1', '00:00:05']])
+    const one = withSpeakerNames(markdown, new Map([['Speaker 2', 'Speaker 1']]))
+    expect(speakersIn(one)).toEqual([expect.objectContaining({ label: 'Speaker 1', turns: 4 })])
+    expect(headings(one)[0]).toBe('## 00:00:00 Speaker 1')
+  })
+})

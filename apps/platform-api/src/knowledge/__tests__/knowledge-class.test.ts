@@ -94,7 +94,7 @@ describe('the class', () => {
   })
 
   test('withKnowledgeLimits sets the size limit from KNOWLEDGE_FILE_MAX_BYTES and leaves every other class alone', () => {
-    const limited = withKnowledgeLimits(OBJECT_CLASSES, 1024)
+    const limited = withKnowledgeLimits(OBJECT_CLASSES, { fileMaxBytes: 1024, recordingMaxBytes: 2048 })
     expect(limited.knowledge.maxBytes).toBe(1024)
     expect(OBJECT_CLASSES.knowledge.maxBytes).toBe(DEFAULT_KNOWLEDGE_CONFIG.fileMaxBytes)
     for (const name of Object.keys(OBJECT_CLASSES).filter((n) => n !== 'knowledge')) expect(limited[name as keyof typeof limited]).toBe(OBJECT_CLASSES[name as keyof typeof OBJECT_CLASSES])

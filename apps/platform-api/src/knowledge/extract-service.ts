@@ -27,11 +27,14 @@
  * - `POST /v1/embed` (LNG-1.2, `embed/service.ts`), with the same token: vectors of passages and questions, from the model
  *   in KNOWLEDGE_EMBED_MODEL_DIR; 503 without one. Its processes and their queue are its own, so a file being converted
  *   and passages being computed do not wait for each other.
+ * - `POST /v1/transcribe` (DRD-14, `recordings/service.ts`), with the same token: a recording after what was written down of
+ *   it before (`recordings/protocol.ts`); 200 with one JSON object a line, each stretch as soon as it is heard, and an empty
+ *   line now and then. 503 without the models in KNOWLEDGE_SPEECH_MODEL_DIR.
  * - `POST /v1/picture` with the key of a picture in `x-nexgile-picture` (DRD-8): 200 with the picture, 204 when the file
  *   has none with it.
  * - `POST /v1/attachments` with a saved email (DRD-11): 200 with the files attached to it (`attached-files.ts`).
- * - `GET /healthz`: 200 `{ ok, oldOffice }`; `oldOffice` says whether LibreOffice is there for old Office files. Without it
- *   one of those is answered 415.
+ * - `GET /healthz`: 200 `{ ok, oldOffice, recordings }`; `oldOffice` says whether LibreOffice is there for old Office files
+ *   (without it one of those is answered 415), `recordings` whether the models of speech are.
  * Each file is converted by `ingest-worker.ts` in a child process with the same caps as `process` mode (timeout,
  * characters, memory), so one file cannot take the service down.
  *
@@ -52,6 +55,9 @@ import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { PASSWORD_FRAME_BYTES, splitPassword } from './password-frame.ts'
 import type { FileReading } from './parts-run.ts'
 import { isPageNumber, parsePageNumbers, type PageResult } from './recognise/pages.ts'
+import { REQUEST_MAX_BYTES } from './recordings/protocol.ts'
+import { answerTranscribe } from './recordings/service.ts'
+import { processTranscriber, type KnowledgeTranscriber } from './recordings/transcriber.ts'
 
 export const DEFAULT_EXTRACT_PORT = 4190
 
@@ -71,6 +77,8 @@ export interface ExtractServiceOptions {
   extractor: KnowledgeExtractor
   /** Null: this service has no model, and `/v1/embed` answers 503. */
   embedder?: KnowledgeEmbedder | null
+  /** Null: this service writes no recordings down, and `/v1/transcribe` answers 503. */
+  transcriber?: KnowledgeTranscriber | null
 }
 
 const json = (status: number, body: unknown) => Response.json(body, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
@@ -86,7 +94,7 @@ export function hasToken(header: string | null, token: string): boolean {
   return timingSafeEqual(digest(m[1]!), digest(token))
 }
 
-const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/extract-locked', '/v1/extract-parts', '/v1/extract-parts-locked', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/picture', '/v1/attachments', '/v1/recognise', '/v1/embed'])
+const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/extract-locked', '/v1/extract-parts', '/v1/extract-parts-locked', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/picture', '/v1/attachments', '/v1/recognise', '/v1/embed', '/v1/transcribe'])
 
 /** The request to hide as its header has it, or null. */
 function hideRequestOf(header: string | null): HideRequest | null {
@@ -129,7 +137,9 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
   if (options.token.length < 32) throw new Error('KNOWLEDGE_EXTRACT_TOKEN must be at least 32 characters')
   return async (req) => {
     const url = new URL(req.url)
-    if (url.pathname === '/healthz' && req.method === 'GET') return json(200, { ok: true, oldOffice: await options.extractor.reads('application/msword') })
+    if (url.pathname === '/healthz' && req.method === 'GET') {
+      return json(200, { ok: true, oldOffice: await options.extractor.reads('application/msword'), recordings: (await options.transcriber?.isReady()) ?? false })
+    }
     if (!PATHS.has(url.pathname)) return json(404, { error: 'not_found' })
     if (req.method !== 'POST') return json(405, { error: 'method_not_allowed' })
     if (!hasToken(req.headers.get('authorization'), options.token)) {
@@ -144,6 +154,7 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
       const answer = await answerEmbed(await req.json().catch(() => null), options.embedder ?? null, req.signal)
       return json(answer.status, answer.body)
     }
+    if (url.pathname === '/v1/transcribe') return answerTranscribe(req, options.transcriber ?? null)
     const contentType = (req.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
     if (!isKnowledgeContentType(contentType) || !(await options.extractor.reads(contentType))) {
       await req.body?.cancel().catch(() => undefined)
@@ -217,6 +228,12 @@ const ServiceEnv = z.object({
   KNOWLEDGE_EMBED_MODEL_DIR: KNOWLEDGE_ENV.KNOWLEDGE_EMBED_MODEL_DIR,
   KNOWLEDGE_EMBED_THREADS: KNOWLEDGE_ENV.KNOWLEDGE_EMBED_THREADS,
   KNOWLEDGE_EMBED_MAX_RSS_MB: KNOWLEDGE_ENV.KNOWLEDGE_EMBED_MAX_RSS_MB,
+  KNOWLEDGE_RECORDING_MAX_BYTES: KNOWLEDGE_ENV.KNOWLEDGE_RECORDING_MAX_BYTES,
+  KNOWLEDGE_RECORDING_MAX_MINUTES: KNOWLEDGE_ENV.KNOWLEDGE_RECORDING_MAX_MINUTES,
+  KNOWLEDGE_SPEECH_MODEL_DIR: KNOWLEDGE_ENV.KNOWLEDGE_SPEECH_MODEL_DIR,
+  KNOWLEDGE_SPEECH_THREADS: KNOWLEDGE_ENV.KNOWLEDGE_SPEECH_THREADS,
+  KNOWLEDGE_SPEECH_MAX_RSS_MB: KNOWLEDGE_ENV.KNOWLEDGE_SPEECH_MAX_RSS_MB,
+  KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS: KNOWLEDGE_ENV.KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS,
 })
 
 /** Bun closes a connection on which nothing was sent for this many seconds; a slow page says nothing for longer than its default of 10. */
@@ -243,13 +260,22 @@ async function main(): Promise<void> {
   const maxBytes = Math.max(e.KNOWLEDGE_FILE_MAX_BYTES, e.KNOWLEDGE_LARGE_FILE_MAX_BYTES)
   const modelDir = e.KNOWLEDGE_EMBED_MODEL_DIR?.trim()
   const embedder = modelDir ? processEmbedder({ modelDir, threads: e.KNOWLEDGE_EMBED_THREADS, maxRssMb: e.KNOWLEDGE_EMBED_MAX_RSS_MB }) : null
+  const transcriber = processTranscriber({
+    modelDir: e.KNOWLEDGE_SPEECH_MODEL_DIR?.trim() || null,
+    threads: e.KNOWLEDGE_SPEECH_THREADS,
+    maxRssMb: e.KNOWLEDGE_SPEECH_MAX_RSS_MB,
+    maxBytes: e.KNOWLEDGE_RECORDING_MAX_BYTES,
+    maxSeconds: e.KNOWLEDGE_RECORDING_MAX_MINUTES * 60,
+    stretchTimeoutMs: e.KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS,
+  })
   const handler = createExtractService({
     embedder,
+    transcriber,
     token: e.KNOWLEDGE_EXTRACT_TOKEN,
     maxBytes,
     extractor: processExtractor({ timeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS, maxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS, maxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB, recognise: { languages: e.KNOWLEDGE_OCR_LANGUAGES, languageDir, pageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS } }),
   })
-  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(maxBytes + PASSWORD_FRAME_BYTES, EMBED_MAX_BODY_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
+  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(maxBytes + PASSWORD_FRAME_BYTES, EMBED_MAX_BODY_BYTES, e.KNOWLEDGE_RECORDING_MAX_BYTES + REQUEST_MAX_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
   process.stdout.write(`${JSON.stringify({ level: 'info', event: 'knowledge.extract_service_started', port: server.port })}\n`)
   const stop = () => {
     void server.stop()

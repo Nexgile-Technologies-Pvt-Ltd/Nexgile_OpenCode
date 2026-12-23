@@ -46,6 +46,7 @@ import { parseFindings } from './personal-data/policy.ts'
 import { parseConverterVersion, parsePictures, parseReadingReport } from './reading-report.ts'
 import { linesOf, PAGES_PER_REQUEST, parsePageResult, type PageResult } from './recognise/pages.ts'
 import { CannotOpen, CannotRecognise, recogniseInProcess, type RecogniseSettings } from './recognise/run.ts'
+import { serviceSays } from './service-health.ts'
 
 export { EXTRACT_FAILURES, type ExtractFailure }
 
@@ -287,10 +288,6 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
   }
 }
 
-/** How long an answer of the extract service about what it can read holds, and how long one is waited for. */
-const READS_FRESH_MS = 60_000
-const READS_TIMEOUT_MS = 3_000
-
 /** What to hide, as JSON (`HideRequest`: codes of kinds and numbers of columns). */
 export const HIDE_HEADER = 'x-nexgile-hide'
 /** The number of the part that is read first. */
@@ -329,25 +326,8 @@ export interface ExtractAnswer {
 export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExtractor {
   const doFetch = options.fetch ?? fetch
 
-  // Whether the service has LibreOffice: asked once a minute at most; only the first upload of an old file waits for the answer
-  let oldOffice: boolean | null = null
-  let askedAt = -Infinity
-  let asking: Promise<void> | null = null
-  async function readsOldOffice(): Promise<boolean> {
-    if (performance.now() - askedAt >= READS_FRESH_MS) asking ??= askOldOffice().finally(() => (asking = null))
-    if (oldOffice === null) await asking
-    return oldOffice ?? true
-  }
-  async function askOldOffice(): Promise<void> {
-    askedAt = performance.now()
-    try {
-      const res = await doFetch(new URL('/healthz', options.url).toString(), { signal: AbortSignal.timeout(READS_TIMEOUT_MS) })
-      // a service older than this API does not say, and cannot
-      if (res.ok) oldOffice = ((await res.json()) as { oldOffice?: unknown }).oldOffice === true
-    } catch {
-      // it is starting or gone: a file sent now waits for it like any other
-    }
-  }
+  // a service that never answered is not one that cannot: a file sent now waits for it like any other
+  const hasOffice = serviceSays({ url: options.url, fetch: doFetch }, 'oldOffice')
 
   /** One request, counted: `ok`, `refused` (the file cannot be read) or `error`. */
   async function counted<T>(work: () => Promise<T>): Promise<T> {
@@ -411,7 +391,7 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
         if (!files) throw new ExtractUnavailable('the extract service answered without the attached files')
         return files
       }),
-    reads: (contentType) => (isOldOfficeType(contentType) ? readsOldOffice() : Promise.resolve(true)),
+    reads: (contentType) => (isOldOfficeType(contentType) ? hasOffice().then((says) => says ?? true) : Promise.resolve(true)),
     examples: (bytes, contentType, opts = {}) =>
       counted(async () => parseExamples(await (await call('/v1/personal-data/examples', bytes, contentType, opts.signal)).json().catch(() => undefined))),
   }

@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { devModelDir, EMBEDDING_MODEL, modelFileUrl, type EmbeddingModel } from '../src/knowledge/embed/model.ts'
+import { devModelDir, EMBEDDING_MODEL, modelFileUrl, type ModelFiles } from '../src/knowledge/embed/model.ts'
 
 async function checksum(path: string): Promise<string> {
   const hash = createHash('sha256')
@@ -22,7 +22,7 @@ const WAITS = [5, 15, 30, 60, 90, 120]
 class Refused extends Error {}
 
 export interface FetchModelOptions {
-  model?: EmbeddingModel
+  model?: ModelFiles
   fetch?: typeof fetch
   say?: (line: string) => void
   sleep?: (seconds: number) => Promise<void>
