@@ -372,8 +372,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   lists them, numbered, each opening to its purpose, acceptance and out of scope. **Create work items** makes them as
   you, each with the document in its Context and, for a spec's design, in that spec with a line in its `tasks.md`. An
   item whose title an item linked to the document has by then (made from another chat or tab) is left out, and the
-  chat names it by key ("Created SHOP-7. SHOP-1 has the same title and is linked to the same document already, so that
-  item was left out."). A document deleted since answers "What this proposal changes is no longer there, or you can
+  chat names it by key ("Created SHOP-7. SHOP-1 is there for the same work already, so that item was left out."). So is
+  one for a copied Jira ticket that got its work item meanwhile. A document deleted since answers "What this proposal changes is no longer there, or you can
   no longer open it." and nothing is made.
   **What is left to build** (BRN-5, the built-in skill [What is left to build](skills.md#what-is-left-to-build)) in
   the toolbar of a spec's design or a feature document makes the same kind of proposal without the card: it checks
@@ -382,7 +382,9 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   **Import from Jira or old documents** (BRN-6, [the skill](skills.md#import-from-jira-or-old-documents), with a Jira
   export attached) proposes feature documents first, asks on a card, then proposes items for the open tickets only:
   each item shows the ticket it links to (its key and the site's host), and **Create work items** links it to the
-  item as a web address.
+  item as a web address. Without a file it goes through the tickets copied from the organisation's Jira, group by group
+  (JSY-1, [the import](jira.md#the-import)); an item for work that is under way says the status it starts in, and a
+  blocked one why.
 - **Work item changes** (WI-2, the built-in skills [Phase planning](skills.md#phase-planning) and
   [Duplicate check](skills.md#duplicate-check)): up to 100 items, one row each with its key (a link to the item), its
   title, what happens to it ("goes in Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email

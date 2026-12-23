@@ -663,6 +663,9 @@
   "tracker_items": {
     "optional": true
   },
+  "tracker_mappings": {
+    "optional": true
+  },
   "tracker_projects": {
     "optional": true
   },

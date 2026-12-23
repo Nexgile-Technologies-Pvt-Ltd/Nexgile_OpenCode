@@ -155,9 +155,11 @@ case, a design file. The address must start with `https://` and may not hold a u
 and opens in a new tab; Nexgile never opens or reads the address itself. The same address is linked once (typed
 another way, such as `HTTPS://Example.com:443/x`, it is the same address). **Unlink** removes it.
 
-Items the agent imports from a Jira export (BRN-6, [Import from Jira or old documents](skills.md#import-from-jira-or-old-documents))
-get their ticket linked this way when you press **Create work items**, added by you: the proposal shows each item's
-ticket (its key and the site's host) before anything is made.
+Items the agent imports from Jira (BRN-6 from an export, JSY-1 from the [tickets that are copied](jira.md#the-import),
+[Import from Jira or old documents](skills.md#import-from-jira-or-old-documents)) get their ticket linked this way when you
+press **Create work items**, added by you: the proposal shows each item's ticket (its key and the site's host) before
+anything is made. For copied tickets this link is how Nexgile knows that a ticket has its work item: **Unlink** it, or cancel
+the item, and the next import proposes the ticket again.
 
 ## Context
 

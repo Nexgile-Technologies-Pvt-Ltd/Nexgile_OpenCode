@@ -1220,6 +1220,7 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Tickets of one Jira project', key: 'Jira project', limit: num(TRACKER_LIMITS.tickets), window: '—', over: 'the reading ends as failed, `too_many_tickets`', owner: 'JSY-1' },
     { what: "A ticket's text, and one of its own fields", key: 'ticket', limit: `${num(TRACKER_LIMITS.bodyChars)} and ${num(TRACKER_LIMITS.fieldChars)} characters`, window: '—', over: 'the rest is cut', owner: 'JSY-1' },
     { what: 'Own fields of Jira that are copied', key: 'Jira project', limit: num(TRACKER_LIMITS.fields), window: '—', over: '400 `validation_failed`', owner: 'JSY-1' },
+    { what: 'Mappings of tickets kept as a set', key: 'organisation', limit: num(TRACKER_LIMITS.mappingSets), window: '—', over: reachedAt('tracker_mapping_sets_per_org'), owner: 'JSY-1' },
     { what: 'How often a Jira project is read', key: 'Jira project', limit: '1', window: duration(TRACKER_LIMITS.everyMinutes * 60), over: 'the next is due an hour later', owner: 'JSY-1' },
     { what: 'Readings started by hand (**Read now**)', key: 'Jira project', limit: '1', window: duration(TRACKER_LIMITS.askMinutes * 60), over: '429 `rate_limited` with `Retry-After`; not after one that failed; while one runs, the answer is that one', owner: 'JSY-1' },
     { what: "Ids of one source's full run (`seen`)", key: 'request', limit: num(KNOWLEDGE_SEEN_MAX_IDS), window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },

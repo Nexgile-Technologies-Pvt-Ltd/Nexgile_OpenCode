@@ -69,6 +69,7 @@ import {
   ORG_ROLES,
   RELEASE_KINDS,
   PAST_VERSION_ORIGINS,
+  TRACKER_GROUPINGS,
   RELEASE_STATES,
   PERSONAL_DATA_KINDS,
   PERSONAL_DATA_REASON_MAX_CHARS,
@@ -3037,6 +3038,24 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, copy: z.enum(['keep', 'delete']), tickets: Count }),
     description: 'JSY-1: a project of the tracker is not read any more. `keep`: its copied `tickets` stay as they are; `delete`: they are deleted.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', copy: 'delete', tickets: 38412 },
+  },
+  'specs.tracker.mapped': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, types: Count, statuses: Count, changed: Count, by_age: z.boolean(), group_by: z.enum(TRACKER_GROUPINGS) }),
+    description: "JSY-1: a person kept what the tickets of a project of the tracker become: how many `types` and `statuses` it names, how many of them are `changed` from Nexgile's proposal, whether old tickets are left out (`by_age`), and how an import groups them.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', types: 6, statuses: 14, changed: 2, by_age: true, group_by: 'epic' },
+  },
+  'specs.tracker.mapping_set_saved': {
+    targetType: 'tracker_mapping_set',
+    details: z.strictObject({ again: z.boolean() }),
+    description: 'JSY-1: a mapping was kept as a set that every project of the organisation can start from; `again`: it replaced the one of the same name.',
+    sample: { again: false },
+  },
+  'specs.tracker.mapping_set_removed': {
+    targetType: 'tracker_mapping_set',
+    details: z.strictObject({}),
+    description: 'JSY-1: such a set was removed. The projects that started from it keep their mapping.',
+    sample: {},
   },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {

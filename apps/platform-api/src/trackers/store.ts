@@ -7,7 +7,7 @@
  * also how pausing, disconnecting and removing stop a run at once: they end it, and its job cannot store anything more.
  */
 import type { OrgTx } from '@nexgile/db'
-import { TRACKER_LIMITS, type Tracker, type TrackerConnectionKind, type TrackerDetail, type TrackerRun } from '@nexgile/platform-client'
+import { TRACKER_LIMITS, type Tracker, type TrackerConnectionKind, type TrackerDetail, type TrackerFieldRef, type TrackerRun } from '@nexgile/platform-client'
 import { nextSyncAt } from '../knowledge/sync-rules.ts'
 import type { TrackerProjectRef, TrackerShape } from './client.ts'
 import { enqueueRead } from './queue.ts'
@@ -23,6 +23,12 @@ export type RunEnd = 'done' | 'failed' | 'stopped'
 export interface TrackerConfig {
   /** Ids of own fields that are copied. */
   fields?: string[]
+}
+
+/** The own fields that are copied, with their names. */
+export function copiedFieldsOf(row: Pick<TrackerRow, 'config' | 'shape'>): TrackerFieldRef[] {
+  const byId = new Map((row.shape.fields ?? []).map((f) => [f.id, f]))
+  return (row.config.fields ?? []).map((id) => byId.get(id) ?? { id, name: id, kind: 'other' })
 }
 
 export interface TrackerRow {
@@ -172,14 +178,12 @@ export async function trackerDetail(tx: OrgTx, row: TrackerRow): Promise<Tracker
     select type_id as "typeId", status_id as "statusId", count(*)::int as tickets from tracker_items
     where org_id = ${tx.orgId} and tracker_id = ${row.id} and state = 'here' group by grouping sets ((type_id), (status_id))`
   const count = (of: 'typeId' | 'statusId', id: string) => used.find((u) => u[of] === id)?.tickets ?? 0
-  const ownFields = row.shape.fields ?? []
-  const byId = new Map(ownFields.map((f) => [f.id, f]))
   return {
     ...summaryJson(row, (await countsOf(tx, [row.id])).get(row.id) ?? { here: 0, gone: 0 }, runs[0]),
-    fields: (row.config.fields ?? []).map((id) => byId.get(id) ?? { id, name: id, kind: 'other' }),
+    fields: copiedFieldsOf(row),
     types: (row.shape.types ?? []).map((t) => ({ ...t, tickets: count('typeId', t.id) })),
     statuses: (row.shape.statuses ?? []).map((s) => ({ ...s, tickets: count('statusId', s.id) })),
-    ownFields,
+    ownFields: row.shape.fields ?? [],
     runs: runs.map(runJson),
   }
 }

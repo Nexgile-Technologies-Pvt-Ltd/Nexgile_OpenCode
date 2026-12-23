@@ -1953,6 +1953,17 @@ async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: st
   return { id, projectId: f.projectId, connectionId, ids: [id, f.projectId, connectionId, ticketId, ...Object.values(made)] }
 }
 
+const trackerMapping = (type: string) => ({ types: [{ id: '1', name: type, to: 'story' }], statuses: [], resolutions: [], fields: { acceptance: null, estimate: null, requirement: null }, notChangedSince: null, groupBy: 'epic' })
+
+/** JSY-1.2: a mapping that A keeps as a set. */
+async function aMappingSet(ctx: TwoOrgContext): Promise<{ id: string; ids: string[] }> {
+  const [id, name, type] = [Bun.randomUUIDv7(), `A secret set ${++n}`, `A secret type ${n}`]
+  await ctx.world.t.db.withOrg(A(ctx), (tx) => tx.named('test.trackers.mapping_set')`
+    insert into tracker_mappings (id, org_id, name, mapping, saved_by, saved_at)
+    values (${id}, ${tx.orgId}, ${name}, ${JSON.stringify(trackerMapping(type))}::text::jsonb, ${ctx.members.A.owner.userId}, ${new Date(ctx.world.clock.now)})`)
+  return { id, ids: [id, name, type] }
+}
+
 /** A fixture of a route that names A's Jira project. */
 function trackerFixture(more: { query?: Record<string, string>; body?: unknown } = {}, make: (t: { id: string; projectId: string; connectionId: string }) => Record<string, string> = (t) => ({ trackerId: t.id })): IsolationFixture {
   return {
@@ -3420,6 +3431,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.trackers.update': trackerFixture({ body: { paused: true } }),
   'specs.trackers.read': trackerFixture(),
   'specs.trackers.remove': trackerFixture({ query: { copy: 'delete' } }),
+  'specs.trackers.mapping': trackerFixture(),
+  'specs.trackers.saveMapping': trackerFixture({ body: { mapping: trackerMapping('Story'), saveAs: 'Another set' } }),
+  'specs.trackers.removeMappingSet': {
+    setup: async (ctx) => {
+      const set = await aMappingSet(ctx)
+      return { input: { params: { orgId: A(ctx), setId: set.id } }, ids: set.ids, mixed: { params: { orgId: B(ctx), setId: set.id } } }
+    },
+  },
   'specs.pastVersions.list': pastVersionFixture((v, orgId) => ({ params: { orgId, documentId: v.documentId } })),
   'specs.pastVersions.add': pastVersionFixture((v, orgId) => ({
     params: { orgId, documentId: v.documentId },

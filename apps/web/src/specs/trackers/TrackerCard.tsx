@@ -12,7 +12,7 @@ import { ExternalLink } from 'lucide-react'
 import type { Tracker, TrackerDetail, TrackerRun } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { TONES } from '../knowledge/model'
 import { whenWords } from '../knowledge/sources-model'
 import type { SpecsProblem } from '../specs-errors'
@@ -30,6 +30,10 @@ export interface TrackerCardProps {
   problem: SpecsProblem | null
   /** What is under **Details**: null while it is closed, `loading` until it was read. */
   detail: TrackerDetail | 'loading' | SpecsProblem | null
+  /** JSY-1.2: the page **What the tickets become**. */
+  mappingHref: string
+  /** JSY-1.2: **Import with the agent**, for whom it is. */
+  importButton?: ReactNode
   onAction(action: TrackerAction): void
   onToggleDetail(): void
 }
@@ -119,6 +123,10 @@ export function TrackerCard(p: TrackerCardProps) {
             {button('remove', t(tracker.state === 'disconnected' ? 'specs.trackers.deleteCopy' : 'specs.trackers.remove'), false, true)}
           </>
         )}
+        {p.importButton}
+        <ShellLink href={p.mappingHref} className="inline-flex min-h-9 items-center text-label-sm font-medium underline underline-offset-2" aria-label={t('specs.trackers.mapping.linkOf', { project: tracker.name })} data-tracker-mapping-link="">
+          {t('specs.trackers.mapping.link')}
+        </ShellLink>
         <button
           type="button"
           className="inline-flex min-h-9 items-center rounded text-label-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"

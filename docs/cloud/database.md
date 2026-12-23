@@ -917,6 +917,10 @@ The base tables:
   (`seen_commit_sha`), what stands in their place when a push changed them (`now_path`, `now_commit_sha`,
   `now_line_from`, `now_line_to`, `now_lines`), when (`changed_at`), and whether a forced push took their commit away
   (`commit_gone`). Its check is added `not valid` and then validated. Expand only.
+- `0213_tracker_mappings.sql` (JSY-1) adds `tracker_mappings` on the tenant convention: what the tickets of a copied project
+  become (their types, statuses and resolutions, by id and name), or, with a `name` in place of `tracker_id`, a set that
+  every project of the organisation can start from. The row goes with the copied project, a set with the organisation; who
+  saved it is set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
