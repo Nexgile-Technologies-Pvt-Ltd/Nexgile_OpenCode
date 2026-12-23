@@ -10,6 +10,8 @@
  * answers a comment thread (SYNC-4: a drift comment it fixes) says that accepting it resolves the comment (that it
  * stays open, while `specs.suggestion_answers` is off), with **Open the comment**.
  *
+ * SRC-16: a pending one says how much the files count that it rests on (`SuggestionBasis.tsx`).
+ *
  * The pending list is the page's records store (`records.ts`, shared with the marks' descriptions). It is read again
  * when a suggestion's marks leave the document (someone decided it, or its text was deleted and the server will call
  * it outdated), after this person's decisions, and when the tab opens. A failed decision shows its sentence
@@ -28,7 +30,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
-import type { DecideSuggestionsResult, PlatformClient, Suggestion, SuggestionSource } from '@nexgile/platform-client'
+import type { DecideSuggestionsResult, PlatformClient, RequirementSource, Suggestion, SuggestionSource } from '@nexgile/platform-client'
 import { mayAddSuggestions, suggestionsIn } from '@nexgile/spec-editor'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -64,6 +66,9 @@ import {
 } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
 import { useReviewStore, type ReviewStore } from './review-state'
+import { basisOf, SuggestionBasis } from './SuggestionBasis'
+import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
+import { useShellPath } from '../../shell/router'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
@@ -113,6 +118,9 @@ export interface SuggestionsPanelViewProps {
   /** AGT-2.4: where a suggestion's chat is (`chatLinkOf`), or null when it has none the person may open. */
   chatHref?(record: Suggestion): string | null
   onClearChat?(): void
+  /** SRC-16: the sources that wait with the document's suggestions, and the page's path for the links to their passages. */
+  proposed?: readonly RequirementSource[]
+  pathname?: string
   onShow(id: string): void
   /** SYNC-4: opens the comment thread a suggestion answers in the Comments tab. */
   onOpenThread?(threadId: string): void
@@ -201,6 +209,7 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
           {shortText(record.note)}
         </p>
       )}
+      <SuggestionBasis basis={basisOf(record.id, props.proposed ?? [])} pathname={props.pathname ?? ''} />
       {record.answersThreadId && (
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80" data-suggestion-answers={record.answersThreadId}>
           <span className="min-w-0 break-words">{t(props.answersOn === false ? 'specs.suggestions.panel.answersCommentOff' : 'specs.suggestions.panel.answersComment')}</span>
@@ -506,6 +515,8 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const { project } = useAgentDrawer()
   const askPage = project && project.projectId === ctx.projectId && !ctx.shared ? askPath(project.orgSlug, project.projectKey) : null
   const answersOn = useFlag('specs.suggestion_answers', ctx.orgId)
+  const { proposed } = useSourcesSnapshot(sourcesStoreFor(client, ctx.orgId, ctx.documentId))
+  const pathname = useShellPath()
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
   // a bulk decision waiting for its confirmation, under the filters it counted: a change of them (here, in the review
@@ -662,6 +673,8 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       onShow={(id) => void showSuggestion(ctx.editor, id)}
       onOpenThread={(threadId) => openThread(commentStoreFor(client, ctx.orgId, ctx.documentId), threadId)}
       answersOn={answersOn}
+      proposed={proposed}
+      pathname={pathname}
       onDecide={decideOne}
       onBulk={decideAll}
       onConfirm={setConfirming}

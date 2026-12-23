@@ -4,7 +4,9 @@
  */
 import { cellFormats, columnIndex, type CellFormat } from '@nexgile/shared/artifact-types/sheet'
 import { openPackage, partText, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { themeColours } from './unseen.ts'
 import { attribute, child, children, descendants, parseXml, type XmlElement } from './xml.ts'
+import { SheetLooks } from './xlsx-unseen.ts'
 
 /** Cells beside and below each other, by row number and column, both ends included. */
 export interface Area {
@@ -66,8 +68,11 @@ export interface WorkbookFacts {
 export interface WorkbookParts extends WorkbookFacts {
   /** The part that names the sheets. */
   path: string
-  sheets: Array<{ name: string; path: string; hidden: boolean; remarks: Remark[] }>
+  /** `tables`: the cells of its tables, whose style colours them. */
+  sheets: Array<{ name: string; path: string; hidden: boolean; remarks: Remark[]; tables: Area[] }>
   formats: CellFormat[]
+  /** Which words of a cell nobody sees. */
+  looks: SheetLooks
   stringsPath: string | null
 }
 
@@ -86,17 +91,22 @@ export function openWorkbook(bytes: Uint8Array): WorkbookParts {
     const target = related.find((r) => r.id === relationshipId(el))
     if (target?.kind !== 'worksheet') return []
     const name = attribute(el, 'name')
-    tables.push(...tablesOf(parts, target.target, name))
-    return [{ name, path: target.target, hidden: /hidden$/i.test(attribute(el, 'state')), remarks: remarksOf(parts, target.target) }]
+    const own = tablesOf(parts, target.target, name)
+    tables.push(...own.map(({ table }) => table))
+    return [{ name, path: target.target, hidden: /hidden$/i.test(attribute(el, 'state')), remarks: remarksOf(parts, target.target), tables: own.map(({ area }) => area) }]
   })
-  const styles = related.find((r) => r.kind === 'styles')
+  const [styles, theme] = ['styles', 'theme'].map((kind) => {
+    const part = related.find((r) => r.kind === kind)
+    return part ? partText(parts, part.target) : null
+  })
   return {
     path: main,
     sheets,
     names: [...namesOf(workbook), ...tables],
     otherFiles: otherFilesOf(parts, workbook, related),
     since1904: isOn(attribute(child(workbook, 'workbookPr'), 'date1904')),
-    formats: cellFormats((styles && partText(parts, styles.target)) ?? ''),
+    formats: cellFormats(styles ?? ''),
+    looks: new SheetLooks(styles ?? null, themeColours(theme ? parseXml(theme).documentElement : null)),
     stringsPath: related.find((r) => r.kind === 'sharedStrings')?.target ?? null,
   }
 }
@@ -118,14 +128,15 @@ function namesOf(workbook: XmlElement): NamedRange[] {
 const quoted = (sheet: string) => (/^[\p{L}_][\p{L}\p{N}_.]*$/u.test(sheet) && columnIndex(sheet.replace(/\d+$/, '')) < 0 ? sheet : `'${sheet.replaceAll("'", "''")}'`)
 
 /** The tables of a sheet: formulas name them, and their columns, `Orders[Fee]`. */
-function tablesOf(parts: Parts, path: string, sheet: string): NamedRange[] {
+function tablesOf(parts: Parts, path: string, sheet: string): Array<{ table: NamedRange; area: Area }> {
   return relationships(parts, path)
     .filter((r) => r.kind === 'table' && !r.external)
     .flatMap((r) => {
       const text = partText(parts, r.target)
       const table = text === null ? null : parseXml(text).documentElement
       const name = attribute(table, 'displayName') || attribute(table, 'name')
-      return name && areaOf(attribute(table, 'ref')) ? [{ name, formula: `${quoted(sheet)}!${attribute(table, 'ref')}`, sheet: null, isTable: true, comment: '' }] : []
+      const area = areaOf(attribute(table, 'ref'))
+      return name && area ? [{ table: { name, formula: `${quoted(sheet)}!${attribute(table, 'ref')}`, sheet: null, isTable: true, comment: '' }, area }] : []
     })
 }
 
@@ -187,6 +198,9 @@ function placeOf(ref: string): { row: number; column: number } | null {
   const m = /^([A-Z]{1,3})(\d+)$/i.exec(ref)
   return m && { row: Number(m[2]), column: columnIndex(m[1]!) }
 }
+
+/** The cells that a rule is for: `B2:D4 F7`. */
+export const areasOf = (cells: string): Area[] => cells.split(/\s+/).flatMap((part) => areaOf(part.includes(':') ? part : `${part}:${part}`) ?? [])
 
 /** `B2:D4` as rows and columns; null for anything else. */
 export function areaOf(ref: string): Area | null {

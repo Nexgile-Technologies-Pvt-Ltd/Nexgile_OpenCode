@@ -5,11 +5,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client'
-import { withChunkPages } from './chunk-pages.ts'
-import { chunkMarkdown } from './chunker.ts'
 import { hiddenOfPages, reportOfPages, textOfPages, textsOfPages, type KnowledgePage } from './file-pages.ts'
 import type { HiddenLines } from './hidden-lines.ts'
-import { imageText, replaceChunks, type CheckedImage } from './ingest.ts'
+import { imageText, storeText, type CheckedImage } from './ingest.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { droppedCorrections, pagesOf, type VersionRef } from './page-store.ts'
 import { confirmedDescriptions, parseStoredPictures } from './pictures/store.ts'
@@ -71,6 +69,6 @@ export async function pagesNow(tx: OrgTx, at: VersionRef, file: FileNow, image: 
 
 /** Makes it what the file says: its chunks and its reading notes. */
 export async function storePages(tx: OrgTx, at: VersionRef, file: FileNow, { text, texts, report }: PagesNow): Promise<void> {
-  if (text !== null) await replaceChunks(tx, { ...at, projectId: file.projectId, chunks: withChunkPages(chunkMarkdown(text), texts) })
-  await replaceReadingReport(tx, { ...at, report })
+  const left = text === null ? null : await storeText(tx, { ...at, projectId: file.projectId }, text, texts)
+  await replaceReadingReport(tx, { ...at, report: left ? [...report.filter((note) => note.code !== 'addresses_ai'), ...left.notes] : report })
 }

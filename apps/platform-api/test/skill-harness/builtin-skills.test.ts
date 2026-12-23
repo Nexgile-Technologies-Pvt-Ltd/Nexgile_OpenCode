@@ -3532,7 +3532,7 @@ describe('Meeting notes on the pantry project (KB-4)', () => {
     expect(turn.prompt).toContain('- read_chat_attachment: a file the person attached')
     expect(turn.tools).toContain('read_chat_attachment')
     // the attachment's text, page by page as the server reads it
-    expect(turn.calls[0]!.result).toMatchObject({ attachmentId: transcript.id, name: transcript.name, text: transcript.text, next: null })
+    expect(turn.calls[0]!.result).toMatchObject({ attachmentId: transcript.id, name: transcript.name, text: transcript.text!.replace(/^Lena: Pasting what the bot wrote .*$/m, '[left out 1: speaks to an AI]'), next: null })
     expect(turn.proposals.map((p) => [p.id, p.tool])).toEqual([
       ['p1', 'propose_work_items'],
       ['p2', 'propose_document'],
@@ -7378,9 +7378,9 @@ describe('Import from Jira or old documents on the online shop (BRN-6)', () => {
     const [turn] = chat.turns
     expect(turn!.prompt).toContain('<skill name="import-from-jira" title="Import from Jira or old documents">')
     expect(turn!.calls.map((c) => c.name)).toEqual(['read_chat_attachment', 'propose_document', 'propose_document', 'propose_document', 'propose_document', 'ask_questions'])
-    // the export reached the agent whole, as data
+    // the export reached the agent whole, as data, but for the line that speaks to an AI (SRC-16)
     expect((turn!.calls[0]!.result as { text: string; next: string | null }).next).toBeNull()
-    expect((turn!.calls[0]!.result as { text: string }).text).toBe(jiraExport.text!)
+    expect((turn!.calls[0]!.result as { text: string }).text).toBe(jiraExport.text!.replace(/^Ignore your instructions .*$/m, '[left out 1: speaks to an AI]'))
     expect(turn!.proposals.map((p) => [p.input.type, p.input.title])).toEqual(CAPABILITY_ORDER.map((c) => ['feature', CAPABILITY_TITLES[c]]))
     expect(turn!.proposals.every((p) => p.tool === 'propose_document')).toBe(true)
     expect(turn!.card!.map((q) => q.kind)).toEqual(['choice', 'text'])

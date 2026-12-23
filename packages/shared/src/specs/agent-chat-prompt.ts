@@ -38,7 +38,7 @@
  */
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
-import { escapeUntrustedData, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
+import { escapeUntrustedData, KNOWLEDGE_TRUST_RULES, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, knowledgeTrustAttrs, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin, type SpecAgentTrustLevel } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -583,6 +583,8 @@ export interface AgentChatPromptKnowledgeFile {
   state?: SpecAgentFileState;
   /** JSY-4: what Nexgile knows about an export of tickets, in its own words; it stands above the tag. */
   ticketExport?: string;
+  /** SRC-16: its level. */
+  trust?: SpecAgentTrustLevel;
 }
 
 /** TST-7: a bug of the project's Tests (its page: **Find covering case**). */
@@ -691,6 +693,8 @@ export interface AgentChatPromptInput {
   outlineAvailable?: boolean;
   /** TRC-4: the knowledge tools say from which and until which day a file holds. */
   validityAvailable?: boolean;
+  /** SRC-16: files have a level, which the knowledge tools and the tags of files give. */
+  trustAvailable?: boolean;
   /**
    * AGT-2: the turn's token may write (`specs.agent_writes`): the agent suggests changes, comments and proposes with its
    * tools, always for a person to accept. Only with `toolsAvailable`.
@@ -1290,6 +1294,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
     if (input.knowledgeAvailable && input.validityAvailable === true) lines.push(`- ${KNOWLEDGE_VALIDITY_RULES}`);
+    if (input.knowledgeAvailable && input.trustAvailable === true) lines.push(`- ${KNOWLEDGE_TRUST_RULES}`);
     if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
@@ -1551,7 +1556,7 @@ function knowledgeFileLines(k: AgentChatPromptKnowledgeFile): string | null {
 }
 
 function knowledgeFileAttrs(k: AgentChatPromptKnowledgeFile): string[] {
-  return [`id="${untrustedAttr(k.id)}"`, `name="${untrustedAttr(oneLine(k.name))}"`];
+  return [`id="${untrustedAttr(k.id)}"`, `name="${untrustedAttr(oneLine(k.name))}"`, ...knowledgeTrustAttrs(k.trust)];
 }
 
 /**

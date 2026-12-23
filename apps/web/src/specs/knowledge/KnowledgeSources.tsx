@@ -1,6 +1,7 @@
 /**
  * **Connected sources** (SRC-5 step 8): the places a connection copies files from, on a project's Knowledge page and on
- * the organisation's. A place without one shows nothing here, and neither does one whose sources only scripts push to.
+ * the organisation's. A place without one shows nothing here. Sources that only programs fill are listed below them, by
+ * name, with how much their files count (SRC-16, `ScriptSources`), and not at all while levels are switched off.
  *
  * The section reads the sources again every 5 seconds while one is syncing, every 30 seconds otherwise, and when the
  * person comes back to the tab. How a sync ended is read out in a polite live region, and so is what a button did. The
@@ -16,7 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderSync, Plus } from 'lucide-react'
-import type { KnowledgeSource, PlatformClient } from '@nexgile/platform-client'
+import type { KnowledgeSource, KnowledgeTrustLevel, PlatformClient } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
@@ -29,7 +30,9 @@ import type { KnowledgeScope } from './model'
 import { ReadersDialog } from './ReadersDialog'
 import { deleteAfterKey } from './removal-model'
 import { RemoveSourceDialog } from './RemoveSourceDialog'
+import { ScriptSources } from './ScriptSources'
 import { connectedSources, everyWords, isPreview, newsOf, NOT_COPIED_PAGE, openRun, phaseOf, phaseWords, SOURCES_ANCHOR, SOURCES_REFRESH_MS, SOURCES_WORKING_MS, sourceProblem, waitingUntil, type ConnectedSource } from './sources-model'
+import { LEVELS } from './trust-model'
 
 export interface KnowledgeSourcesProps {
   scope: KnowledgeScope
@@ -39,12 +42,14 @@ export interface KnowledgeSourcesProps {
   canDecide: boolean
   /** May choose what a connection copies here (`useCanConnectPlaces`). */
   canConnect?: boolean
+  /** SRC-16: may say how much the files of a source count: an Owner or Admin of the organisation. */
+  canApprove?: boolean
   /** Of the organisation, for the way to its connections. */
   orgSlug?: string
   client: Pick<PlatformClient, 'call'>
   /** Shows only these sources (a connection's own page); all of the place without it. */
   only?(source: KnowledgeSource): boolean
-  /** SRC-6: other people read the files of a source now, so a list of files next to this one is not what it was. */
+  /** SRC-6: other people read the files of a source now, or they count more or less (SRC-16): a list of files next to this one is not what it was. */
   onReadersChanged?(): void
 }
 
@@ -58,12 +63,13 @@ interface RowState {
 
 type OpenDialog = { kind: 'choose'; review?: string; change?: ConnectedSource } | { kind: 'remove' | 'readers'; source: ConnectedSource }
 
-export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, orgSlug = '', client, only, onReadersChanged }: KnowledgeSourcesProps) {
+export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, canApprove = false, orgSlug = '', client, only, onReadersChanged }: KnowledgeSourcesProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { orgId, projectId } = scope
   const canDelete = useFlag('specs.knowledge_removals', orgId)
   const [sources, setSources] = useState<ConnectedSource[] | null>(null)
+  const [scripts, setScripts] = useState<readonly KnowledgeSource[]>([])
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [rows, setRows] = useState<Readonly<Record<string, RowState>>>({})
   const [announcement, setAnnouncement] = useState('')
@@ -102,7 +108,9 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
       const answer = projectId === null ? await client.call('specs.knowledge.org.sources.list', { params: { orgId } }) : await client.call('specs.knowledge.project.sources.list', { params: { orgId, projectId } })
       if (mine !== turn.current) return
       setLoadProblem(null)
-      show(connectedSources(answer.sources).filter((s) => filter.current?.(s) ?? true))
+      const mineOnly = answer.sources.filter((s) => filter.current?.(s) ?? true)
+      show(connectedSources(mineOnly))
+      setScripts(mineOnly.filter((s) => s.sync === null && s.trust !== undefined))
     } catch (error) {
       if (mine === turn.current) setLoadProblem(sourceProblem(error))
     }
@@ -141,10 +149,10 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
     focusNext.current = null
   }, [sources, focusName])
 
-  const params = (source: ConnectedSource) => ({ orgId, sourceId: source.id })
+  const params = (source: KnowledgeSource) => ({ orgId, sourceId: source.id })
 
   /** One change of a source at a time: its answer is the source as it is now. */
-  async function change(source: ConnectedSource, call: () => Promise<{ source: KnowledgeSource }>, done: (after: ConnectedSource) => string): Promise<boolean> {
+  async function change(source: KnowledgeSource, call: () => Promise<{ source: KnowledgeSource }>, done: (after: ConnectedSource) => string): Promise<boolean> {
     if (rows[source.id]?.busy) return false
     setRow(source.id, { busy: true, problem: null })
     try {
@@ -152,6 +160,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
       turn.current += 1
       seen.current = seen.current.map((s) => (s.id === after.id ? after : s))
       setSources((all) => (all ?? []).map((s) => (s.id === after.id ? after : s)))
+      setScripts((all) => all.map((s) => (s.id === after.id ? after : s)))
       setNow(Date.now())
       setRow(source.id, { busy: false })
       setAnnouncement(done(after))
@@ -183,6 +192,16 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
       () => client.call('specs.knowledge.sources.update', { params: params(source), body: { deleteAfterDays: days } }),
       (after) => t(deleteAfterKey(after.deleteAfterDays, 'announce'), { source: source.name, count: after.deleteAfterDays ?? 0 }),
     )
+
+  async function setTrust(source: KnowledgeSource, level: KnowledgeTrustLevel): Promise<boolean> {
+    const isSaved = await change(
+      source,
+      () => client.call('specs.knowledge.sources.update', { params: params(source), body: { trust: level } }),
+      () => t('specs.knowledge.trust.done.source', { source: source.name, level: t(LEVELS[level].name) }),
+    )
+    if (isSaved) onReadersChanged?.()
+    return isSaved
+  }
 
   async function answer(source: ConnectedSource, value: 'withdraw' | 'keep') {
     const question = source.sync.withdrawal
@@ -275,7 +294,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
   }, [lists, loadNotCopied])
 
   // Most places have no source: nothing is said until one is known, except to a person who came for them or can choose one
-  if (!ready && !(canConnect && (sources !== null || loadProblem))) return loadProblem && cameHere.current ? <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} /> : null
+  if (!ready && scripts.length === 0 && !(canConnect && (sources !== null || loadProblem))) return loadProblem && cameHere.current ? <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} /> : null
   return (
     <section
       aria-labelledby={SOURCES_ANCHOR}
@@ -289,7 +308,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
             <h2 id={SOURCES_ANCHOR} ref={heading} tabIndex={-1} className="scroll-mt-4 rounded text-label-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">
               {t('specs.knowledge.sources.title')}
             </h2>
-            <p className="text-label-sm text-foreground/70">{t(ready || !canConnect ? 'specs.knowledge.sources.intro' : 'specs.knowledge.sources.introNone')}</p>
+            {(ready || canConnect) && <p className="text-label-sm text-foreground/70">{t(ready ? 'specs.knowledge.sources.intro' : 'specs.knowledge.sources.introNone')}</p>}
           </div>
         </div>
         {canConnect && (
@@ -326,6 +345,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
                 onSync={() => void sync(source)}
                 onEvery={(minutes) => void setEvery(source, minutes)}
                 onDeleteAfter={(days) => void setDeleteAfter(source, days)}
+                {...(canApprove ? { onTrust: (level: KnowledgeTrustLevel) => setTrust(source, level) } : {})}
                 onAskWithdraw={() => setRow(source.id, { confirming: true })}
                 onCancelWithdraw={() => setRow(source.id, { confirming: false })}
                 onAnswer={(value) => void answer(source, value)}
@@ -344,6 +364,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
           })}
         </ul>
       )}
+      <ScriptSources sources={scripts} locale={locale} stateOf={(source) => rows[source.id] ?? {}} {...(canApprove ? { onTrust: setTrust } : {})} />
       {loadProblem && <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} />}
       {dialog?.kind === 'choose' && (
         <ChoosePlaceDialog

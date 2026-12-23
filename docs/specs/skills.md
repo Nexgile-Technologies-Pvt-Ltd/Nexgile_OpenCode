@@ -1740,7 +1740,9 @@ and nightly with a real model scored by a rubric.
   does, and a new chat can be given an earlier chat's comments as open threads (`openThreads`, GRN-4.1). The person
   answers a card by option, in words, by keeping its defaults, or with a skip.
   `builtin-skills.test.ts` there runs each skill as its text says, with every call accepted, and scores it with the
-  rubric.
+  rubric. A note of a fixture goes through the same filter as a file ([knowledge.md](knowledge.md#words-the-agent-does-not-get)) and may
+  have a level. `hidden-instructions.test.ts` (SRC-16) is the fixed set of made-up attacks: a scripted model that obeys every
+  order it reads gets 30 of them, one after the other, and makes no call that the person did not ask for.
 - **The rubric**, `packages/spec-model/src/skills/rubrics/<name>.rubric.md` (its README gives the format): the
   scenario, the criteria with points (a **Must** fails the run on its own) and the pass mark. The criteria a program
   can decide are checked by `RUBRIC_CHECKS` in `packages/spec-model/src/skills/rubric-checks.ts`, from a record of the

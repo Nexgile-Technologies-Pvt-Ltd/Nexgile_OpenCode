@@ -21,6 +21,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
 import { standardsPath } from '../paths'
+import { canConnectPlaces } from './choose-model'
 import { canManageKnowledge } from './model'
 import { KnowledgePanel } from './KnowledgePanel'
 import { KnowledgeSources } from './KnowledgeSources'
@@ -43,6 +44,8 @@ export default function OrgKnowledgePage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const canConnect = useCanConnectPlaces(org)
+  // SRC-16: whoever says what a connection copies says how much it counts
+  const canApprove = canConnectPlaces(org.role)
   const canErase = canEraseKnowledge(org.role)
   const [removedRound, setRemovedRound] = useState(0)
   useEffect(() => {
@@ -55,8 +58,8 @@ export default function OrgKnowledgePage() {
       <p className="text-label-sm">
         {t('specs.standards.fromKnowledge')} <ShellLink href={standardsPath(org.slug)} className="underline underline-offset-2" data-standards-link="">{t('specs.standards.title')}</ShellLink>
       </p>
-      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} orgSlug={org.slug} client={platform} onReadersChanged={() => setReread((n) => n + 1)} />
-      <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} canErase={canErase} onErased={() => setRemovedRound((round) => round + 1)} onShowRemoved={showRemoved} reread={reread} />
+      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={platform} onReadersChanged={() => setReread((n) => n + 1)} />
+      <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} canErase={canErase} canApprove={canApprove} onErased={() => setRemovedRound((round) => round + 1)} onShowRemoved={showRemoved} reread={reread} />
       {canErase && (
         <SettingsCard icon={FileX2} id={REMOVED_ANCHOR} title={t('specs.knowledge.removal.report.title')} subtitle={t('specs.knowledge.removal.report.intro')}>
           <RemovedFiles key={`${org.orgId}:${removedRound}`} orgId={org.orgId} client={platform} />

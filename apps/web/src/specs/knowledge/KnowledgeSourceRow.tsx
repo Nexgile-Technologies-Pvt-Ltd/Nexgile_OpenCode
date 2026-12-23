@@ -13,17 +13,20 @@
  * SRC-6: the row says who can read the files of the source, and to somebody who can read none of them why. People who
  * manage connections change it, and see how many files nobody can read and which.
  *
+ * SRC-16: how much its files count beside others, which an Owner or Admin of the organisation changes (`FileTrust.tsx`).
+ *
  * Presentation only: `KnowledgeSources.tsx` reads and changes. A connection's own page can show the row too.
  */
 import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { KnowledgeNotCopied, KnowledgeSyncRun, PlatformClient } from '@nexgile/platform-client'
+import type { KnowledgeNotCopied, KnowledgeSyncRun, KnowledgeTrustLevel, PlatformClient } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { ClosedFiles } from './ClosedFiles'
 import { OriginalLink } from './FileSource'
+import { SourceTrust } from './FileTrust'
 import { TONES } from './model'
 import { rowReaders, standKey, systemOf } from './readers-model'
 import { deleteAfterKey } from './removal-model'
@@ -56,6 +59,8 @@ export interface KnowledgeSourceRowProps {
   onEvery(minutes: number): void
   /** SRC-19: after how many days the copy of a file that is gone there is deleted; null: never. */
   onDeleteAfter?(days: number | null): void
+  /** SRC-16: how much its files count; absent for people who may not say so. */
+  onTrust?(level: KnowledgeTrustLevel): Promise<boolean>
   onAskWithdraw(): void
   onCancelWithdraw(): void
   onAnswer(answer: 'withdraw' | 'keep'): void
@@ -283,6 +288,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
         </div>
       )}
       {!isLetGo(source) && <SourceDeletion source={source} locale={locale} canDecide={p.canDecide} on={p.canDelete ?? false} busy={p.busy} onSet={(days) => p.onDeleteAfter?.(days)} />}
+      <SourceTrust source={source} busy={p.busy} {...(p.onTrust ? { onSet: p.onTrust } : {})} />
       {p.canConnect && source.filterable && !isLetGo(source) && (
         <div>
           {/* Two buttons, not one with other words: the focus of one does not stay on the other */}

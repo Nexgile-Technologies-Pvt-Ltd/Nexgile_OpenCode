@@ -4423,6 +4423,22 @@ anyone else gets 404, signed out 401.
   `specs.sourceQuestions.takeReply` makes a reply a `statement` (`said_by`, `said_at` of `requirement_sources`). Whether a question waits is
   read from its thread (`store.ts`) and stored nowhere; the hourly job `specs.source_questions.remind` reminds twice. Kill switch:
   `specs.knowledge_owners`.
+- **How much a file counts** (`trust/`, SRC-16, migrations `0310_knowledge_trust.sql` and `0311_knowledge_trust_indexes.sql`).
+  `read.ts` is the one place that says which level counts: a person's word while it holds, else the source's, else `working`. `approved`
+  given to one file holds for one text: `trust_set_version` is the version somebody looked at, and `textChanged` empties it when the
+  text of that version changes (a note, a corrected page, the words for a picture); a file that is read anew and says the
+  same keeps it (`approvedText`). `store.ts` has the rules: `PUT …/knowledge/:fileId/trust` needs `knowledge.manage`, and what is
+  `approved`, or above the source's level, needs `knowledge.connect`, as the field `trust` of a source does; both answer 403 with
+  `details.reason` `level_needs_admin`. The level travels as an attribute of the data tag (`knowledgeTrustAttrs` of `@nexgile/spec-model`)
+  or in front of a tool's text, never inside what the file says, with one rule in the prompt (`KNOWLEDGE_TRUST_RULES`). Kill switch:
+  `specs.knowledge_trust`.
+- **Words that agents do not get** (`left-out/`, SRC-16). The converters put two marks around words that nobody who opens the file sees
+  (`convert/unseen.ts` and `*-unseen.ts`: the colour of what is behind them, under two points, hidden in Word), and only where both colours are
+  known. `leaveOutFor` (`leave-out.ts`), after the checks for secrets and personal data, takes these out, and each line or cell that
+  speaks to an AI (`patterns.ts`), and leaves `[left out N: …]`. `knowledge_chunks.left_out` keeps the words for the page with the file's text
+  (`specs.knowledge.text`), nothing else reads them; the note is `addresses_ai`. Attachments of a chat go through it too. The fixed set of
+  attacks is `test/skill-harness/hidden-instructions.test.ts`. A new way to hide words needs a new `KNOWLEDGE_CONVERTER_VERSION`, a new
+  pattern does too. Kill switch: `specs.knowledge_left_out`.
 - **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
   `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
   first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and
@@ -5457,7 +5473,7 @@ text (`criteria`, document order, at most 2,000) besides the counts, for the cas
 tab is `apps/web/src/specs/tests/` ([docs/specs/tests.md](../../docs/specs/tests.md#in-the-web-app)).
 
 **Cases from another tool** (DBR-7, [docs/specs/tests.md](../../docs/specs/tests.md#cases-from-another-tool)): `imports/`, migration
-`0311_test_case_imports.sql`. The file is the body of `specs.testCases.import`, and what its columns mean is in the query.
+`0313_test_case_imports.sql`. The file is the body of `specs.testCases.import`, and what its columns mean is in the query.
 
 - `table.ts` (bytes to cells), `columns.ts` (the presets of qTest, ALM and Zephyr; which columns to propose), `cell-text.ts` (HTML of
   the tools to Markdown, the steps of one cell) and `cases.ts` (rows to cases; the rows that cannot be read) are pure. The file is read before a
@@ -5468,7 +5484,7 @@ tab is `apps/web/src/specs/tests/` ([docs/specs/tests.md](../../docs/specs/tests
   twice, limits, both sides changed, roles), and in the browser `apps/web/e2e/specs/specs-test-imports.e2e.ts`.
 
 **Rules of cases** (DBR-7, [docs/specs/tests.md](../../docs/specs/tests.md#cases-and-rules)): `rules.ts` and `rule-routes.ts`
-(`specs.testCaseRules.{list,decide,find,ofCase,link,unlink}`), migration `0312_test_case_rules.sql`.
+(`specs.testCaseRules.{list,decide,find,ofCase,link,unlink}`), migration `0314_test_case_rules.sql`.
 
 - A link names a row of `feature_rules`, so it follows the rule when its words change. `proposed` waits, `accepted` counts, `declined` is
   kept and never proposed again. The agent proposes with `propose_test_links` (`src/mcp/tools/propose-test-links.ts`).

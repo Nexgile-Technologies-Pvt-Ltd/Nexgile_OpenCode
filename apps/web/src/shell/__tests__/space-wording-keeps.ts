@@ -245,6 +245,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.knowledge.sources.countedOther_one': 'team',
   'specs.knowledge.sources.countedOther_other': 'team',
   'specs.knowledge.sources.question.whoDecides': 'team',
+  'specs.knowledge.trust.locked': 'team',
+  'specs.knowledge.trust.refused': 'team',
   'specs.members.descriptionReadOnly': 'team',
   'specs.members.help.owner': 'team',
   'specs.skillsLibrary.errors.selfReviewNotAllowed': 'team',

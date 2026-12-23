@@ -596,6 +596,27 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_trust',
+    description:
+      'How much a source and its files count when two of them differ (SRC-16): while off, no list, search, prompt, tool or source of a requirement names a level, suggestions do not say what they are based on, and setting a level answers 403 feature_disabled. The levels that people gave stay and show again with the switch.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.trust.set'] },
+    enforcedIn: 'the route gate, and knowledge/trust/switch.ts (trustOn: the lists, the search, the prompts and the change of a source ask it), per organisation',
+  },
+  {
+    key: 'specs.knowledge_left_out',
+    description:
+      'Taking out of a knowledge file what speaks to an AI and what nobody who opens the file sees (SRC-16): while off, a file that is read keeps these words in the text the agent gets, without a note. What was taken out before stays out until the file is read again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'knowledge/left-out/leave-out.ts (leaveOutFor: whatever stores the text of a file or hands an attachment of a chat to the agent asks it), per organisation',
+  },
+  {
     key: 'specs.knowledge_outline',
     description:
       'The map of a long knowledge file for agents (TRC-8): while off, the tool read_knowledge_outline is not offered (403 feature_disabled), a search says nothing of further passages of a file, and neither an answer of the agent nor a suggestion says which chapters were not read. Searching and reading go on as before, also by a section that was named already.',

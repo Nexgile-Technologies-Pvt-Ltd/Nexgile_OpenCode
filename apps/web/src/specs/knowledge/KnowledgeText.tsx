@@ -2,12 +2,14 @@
  * TRC-6: the text of a knowledge file as agents read it, with its headings as a table of contents, and the passage that the
  * address names marked in it: by a line under the words and a colour, and in words for a screen reader. The parts of a long
  * file come as the reader asks for them.
+ *
+ * SRC-16: words that were left out for the agent stand in their place, marked and with the reason, for the person.
  */
 import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { KnowledgeText as Text, KnowledgeTextPart, KnowledgeTextPassage } from '@nexgile/platform-client/schemas/knowledge-text'
+import { KNOWLEDGE_LEFT_OUT_CHARS, type KnowledgeLeftOutWhy, type KnowledgeText as Text, type KnowledgeTextPart, type KnowledgeTextPassage } from '@nexgile/platform-client/schemas/knowledge-text'
 import { SecondaryButton } from '../../pages/page-parts'
-import { markIn, piecesOf, textBlocks, type Span } from './text-blocks'
+import { leftOutPieces, markIn, piecesOf, textBlocks, type Span } from './text-blocks'
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const MARK = 'rounded-sm bg-info/25 text-foreground underline decoration-info decoration-2 underline-offset-4 outline-none'
@@ -85,6 +87,24 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
 /** The size of a heading by its depth; the page's own headings are above it. */
 const HEADING = ['text-lg font-semibold', 'text-base font-semibold', 'text-sm font-semibold']
 
+const LEFT_OUT: Record<KnowledgeLeftOutWhy, string> = { speaks_to_ai: 'specs.knowledge.file.leftOut.speaksToAi', unseen: 'specs.knowledge.file.leftOut.unseen' }
+
+/** Text of a part, with what was left out for the agent put back and marked. */
+function Words({ text, leftOut }: { text: string; leftOut: KnowledgeTextPart['leftOut'] }) {
+  const { t } = useTranslation()
+  if (!leftOut) return text
+  return leftOutPieces(text, leftOut).map((piece, i) =>
+    typeof piece === 'string' ? (
+      <Fragment key={i}>{piece}</Fragment>
+    ) : (
+      <span key={i} className="rounded-sm border border-dashed border-destructive/50 bg-destructive/5 px-1 font-normal [box-decoration-break:clone]" data-left-out={piece.why}>
+        <strong className="text-label-sm font-medium">{t(LEFT_OUT[piece.why])}</strong> {piece.words}
+        {piece.words.length === KNOWLEDGE_LEFT_OUT_CHARS && '…'}
+      </span>
+    ),
+  )
+}
+
 function TextPart({ part, passage, newPage }: { part: KnowledgeTextPart; passage: Passage; newPage: number | null }) {
   const { t } = useTranslation()
   const { text } = part
@@ -96,11 +116,11 @@ function TextPart({ part, passage, newPage }: { part: KnowledgeTextPart; passage
       piece.marked ? (
         <mark key={piece.from} className={MARK} tabIndex={mark!.starts && piece.from === mark!.from ? -1 : undefined} data-passage-mark="">
           {mark!.starts && piece.from === mark!.from && <span className="sr-only">{t('specs.knowledge.file.markStart')} </span>}
-          {text.slice(piece.from, piece.to)}
+          <Words text={text.slice(piece.from, piece.to)} leftOut={part.leftOut} />
           {mark!.ends && piece.to === mark!.to && <span className="sr-only"> {t('specs.knowledge.file.markEnd')}</span>}
         </mark>
       ) : (
-        <Fragment key={piece.from}>{text.slice(piece.from, piece.to)}</Fragment>
+        <Words key={piece.from} text={text.slice(piece.from, piece.to)} leftOut={part.leftOut} />
       ),
     )
   return (
@@ -111,10 +131,10 @@ function TextPart({ part, passage, newPage }: { part: KnowledgeTextPart; passage
           {isHeading && i === part.headings.length - 1 ? (
             <mark className={MARK} tabIndex={-1} data-passage-mark="">
               <span className="sr-only">{t('specs.knowledge.file.markSection')} </span>
-              {h.text}
+              <Words text={h.text} leftOut={part.leftOut} />
             </mark>
           ) : (
-            h.text
+            <Words text={h.text} leftOut={part.leftOut} />
           )}
         </p>
       ))}

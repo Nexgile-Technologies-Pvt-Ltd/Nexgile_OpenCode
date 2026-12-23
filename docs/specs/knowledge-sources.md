@@ -425,6 +425,9 @@ them** first.
 - **On the Knowledge page**, a file with a source says "From Company handbook, changed there on 1 Dec 2026, 08:30", with
   **Open the original**, which opens the address in a new tab without telling that site where the person came from.
   Only an `https` address is a link. A search result says it too.
+- **How much its files count** when another one says something else: **Working material** at first. An Owner or Admin of the
+  organisation changes that on the Knowledge page under **Filled by a program**, never the script
+  ([knowledge.md](knowledge.md#how-much-a-source-counts)).
 - **Agents** get the source's name and the original's address with each passage and file
   ([knowledge.md](knowledge.md#what-agents-can-see)), so an answer can point to the original. An address that holds
   something shaped like a secret, such as a signed link, is left out there and in search results. The file's row on

@@ -70,6 +70,8 @@ Each source shows the file with its version, the headings and the quote, who nam
 - somebody looked at it after a change: who, when, and their note;
 - the file is a draft or was replaced, or looks like it ([knowledge.md](knowledge.md#draft-valid-or-replaced)). The mark in the text has
   a dashed line then and says it to a screen reader, and the Approve dialog counts these places;
+- how much the file counts, **Approved**, **Working material** or **Conversation**, as it is now
+  ([knowledge.md](knowledge.md#how-much-a-source-counts));
 - the text of the place was changed after a suggestion's source was named;
 - the source was found in the note of an old suggestion, or came with an import;
 - lines of code are not checked yet, or are not what the file says, or a push changed them or took them away: the old and

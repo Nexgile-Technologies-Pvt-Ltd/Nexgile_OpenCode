@@ -1534,6 +1534,8 @@ describe('the permission matrix over HTTP', () => {
             !id.includes('.copies.') &&
             // REG-3: what state a file is in, with its own (src/knowledge/states/__tests__/states.integration.ts)
             id !== 'specs.knowledge.state.set' &&
+            // SRC-16: how much a file counts, with its own (src/knowledge/trust/__tests__/trust.integration.ts)
+            id !== 'specs.knowledge.trust.set' &&
             // TRC-3: a file is withdrawn by hand, with its own (src/knowledge/withdrawals/__tests__/withdrawals.integration.ts)
             id !== 'specs.knowledge.withdrawal.set' &&
             // TRC-5: who keeps a file, with its own (src/knowledge/owners/__tests__/owners.integration.ts)

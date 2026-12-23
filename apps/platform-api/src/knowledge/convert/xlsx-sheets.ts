@@ -2,12 +2,13 @@
  * Reads the sheets of an Excel workbook as rows of cells (DRD-3), piece by piece: a sheet of a million rows is read as
  * far as `MAX_FILLED_CELLS` allows and only counted after that. A cell knows its column from its address, so a blank
  * one never moves the values beside it. Hidden sheets are read after all others, and hidden rows and columns are marked.
+ * Words that nobody sees, such as white on white, stand between the marks of `unseen.ts` (`xlsx-unseen.ts`, SRC-16).
  */
 import { columnIndex, richText, storedCells, unescapeXml, xmlAttribute, type StoredCell } from '@nexgile/shared/artifact-types/sheet'
 import { readInPieces } from './office-package.ts'
 import { MAX_FORMULA_LINES, SheetFormulas } from './xlsx-formulas.ts'
 import { shownNumber } from './xlsx-values.ts'
-import { allLines, areaOf, isOn, oneLine, openWorkbook, type Area, type Remark, type WorkbookFacts, type WorkbookParts } from './xlsx-workbook.ts'
+import { allLines, areaOf, areasOf, isOn, oneLine, openWorkbook, type Area, type Remark, type WorkbookFacts, type WorkbookParts } from './xlsx-workbook.ts'
 
 /** Filled cells of a workbook that are read at most. */
 export const MAX_FILLED_CELLS = 100_000
@@ -121,20 +122,25 @@ function valueOf({ type, style, value, formula }: StoredCell, { formats, since19
   return { text: shown.text, kind: shown.isDate ? 'date' : 'number' }
 }
 
-/** `lines`: a cell of several lines keeps them, instead of having them as one. */
-export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { lines = false }: { lines?: boolean } = {}): Workbook {
+/**
+ * `lines`: a cell of several lines keeps them, instead of having them as one. `unseen`: words that nobody sees stand
+ * between their marks, for a caller that hands the text to `leaveOut`; for all others they are words as any other.
+ */
+export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { lines = false, unseen = false }: { lines?: boolean; unseen?: boolean } = {}): Workbook {
   const workbook = openWorkbook(bytes)
   const words = lines ? allLines : oneLine
   /** The cells that wait for a shared string, by the string's place. */
   const waiting = new Map<number, Cell[]>()
+  /** The cells of text, by the style that says how they look and the sheet's areas that something else may colour. */
+  const looks = new Map<Cell, { style: number; row: number; coloured: Area[] }>()
   let filled = 0
   const room = { lines: MAX_FORMULA_LINES }
   const inOrder = [...workbook.sheets.filter((s) => !s.hidden), ...workbook.sheets.filter((s) => s.hidden)]
-  const sheets = inOrder.map(({ name, path, hidden, remarks }): Sheet => {
+  const sheets = inOrder.map(({ name, path, hidden, remarks, tables: coloured }): Sheet => {
     const hiddenColumns: Array<[from: number, to: number]> = []
     const sheet: Sheet = { name, path, hidden, isHiddenColumn: (column) => hiddenColumns.some(([from, to]) => from <= column && column <= to), rows: [], merged: [], remarks, formulas: new SheetFormulas(room), entryRules: [], stopped: null }
     let number = 0
-    const there = eachElement(bytes, path, ['col', 'row', 'mergeCell', 'dataValidation'], (element, xml) => {
+    const there = eachElement(bytes, path, ['col', 'row', 'mergeCell', 'dataValidation', 'conditionalFormatting'], (element, xml) => {
       if (element === 'col') {
         const isHidden = isOn(xmlAttribute(xml, 'hidden') ?? '') || Number(xmlAttribute(xml, 'width') ?? 1) === 0
         if (isHidden) hiddenColumns.push([Number(xmlAttribute(xml, 'min')) - 1, Number(xmlAttribute(xml, 'max')) - 1])
@@ -146,6 +152,10 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { l
         return
       }
       const tag = xml.slice(0, xml.indexOf('>') + 1)
+      if (element === 'conditionalFormatting') {
+        coloured.push(...areasOf(xmlAttribute(tag, 'sqref') || insideOf(xml, 'sqref')))
+        return
+      }
       if (element === 'dataValidation') {
         const rule = entryRuleOf(tag, xml)
         if (rule && room.lines-- > 0) sheet.entryRules.push(rule)
@@ -164,6 +174,7 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { l
         if (column < 0 || ('text' in value && value.text === '')) continue
         const cell: Cell = 'text' in value ? { column, ...value } : { column, text: '', kind: 'text' }
         cells.push(cell)
+        if (unseen && cell.kind === 'text') looks.set(cell, { style: stored.style, row: number, coloured })
         if ('string' in value) places.push([value.string, cell])
       }
       if (cells.length === 0 && formulas.length === 0) return
@@ -185,15 +196,22 @@ export function readWorkbook(bytes: Uint8Array, maxCells = MAX_FILLED_CELLS, { l
     if (!there) throw new Error('a sheet is missing')
     return sheet
   })
+  const isColoured = ({ column }: Cell, { row, coloured }: { row: number; coloured: Area[] }) => coloured.some((area) => area.fromRow <= row && row <= area.toRow && area.fromColumn <= column && column <= area.toColumn)
   if (waiting.size > 0 && workbook.stringsPath) {
     let place = 0
     eachElement(bytes, workbook.stringsPath, ['si'], (_, xml) => {
       const cells = waiting.get(place++)
       if (!cells) return
       const text = words(richText(xml))
-      for (const cell of cells) cell.text = text
+      for (const cell of cells) {
+        const look = looks.get(cell)
+        const passages = look && workbook.looks.passages(xml, look.style, isColoured(cell, look))
+        cell.text = passages ? words(passages) : text
+        if (passages) looks.delete(cell)
+      }
     })
   }
+  for (const [cell, look] of looks) cell.text = workbook.looks.shown(cell.text, look.style, isColoured(cell, look))
   // text of spaces alone is a blank cell; the file may name them in any order
   for (const sheet of sheets) {
     sheet.rows = sheet.rows.flatMap((row) => {

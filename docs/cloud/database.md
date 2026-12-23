@@ -1310,16 +1310,21 @@ The base tables:
   for one to the whole project (`guest_projects_of`, `guests_of_project`, `guest_open` of `0301_guest_projects.sql`) leave it
   out, and the two checks of the table are written again (`not valid`, then validated). `0309_question_sets_index.sql` builds
   the index of that column and the unique one of accesses to a whole project concurrently. Expand only.
-- `0310_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
+- `0310_knowledge_trust.sql` (SRC-16, [../specs/knowledge.md](../specs/knowledge.md#how-much-a-source-counts)) adds how much a source and a
+  file count when two of them differ: `knowledge_sources.trust` (`approved`, `working`, `conversation`; `working` for the sources
+  that are there), and on `knowledge_files` what a person said, of which version, who and when. `knowledge_chunks.left_out` has the
+  words of a passage that agents do not get. The checks on new columns read no row, and the foreign key is added `not valid` and
+  then validated. `0311_knowledge_trust_indexes.sql` builds one index concurrently. Expand only.
+- `0312_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects
   something else than a rule. Expand only.
-- `0311_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
+- `0313_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
   tenant convention for test cases that came from a file of another tool. `test_case_origins`: the tool of a case, its key,
   folder and address there, and a digest of each part as it was imported, by which the next import tells a change here from a
   change there. A tool's key is there once per project. `test_case_import_tools`: the columns of each tool's last file. The
   file is not kept; the person who imported is set to null. Expand only.
-- `0312_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
+- `0314_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
   tenant convention: the rule of a feature document (`feature_rules`) that a test case checks. `proposed` waits for a person,
   `accepted` counts, `declined` is kept so that the agent does not propose it again. The people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their

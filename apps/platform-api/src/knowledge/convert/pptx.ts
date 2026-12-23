@@ -14,6 +14,8 @@
  *
  * - The arrows between the boxes follow as `Arrows on this slide:`, one step a line (`flow.ts`, DRD-8).
  *
+ * - Words that nobody sees, such as white on white, are marked for the step that leaves them out (`pptx-unseen.ts`, SRC-16).
+ *
  * - A picture that is not a mere icon is marked and counted (`pictures.ts`).
  *
  * Runs in the converter's child process only. Charts are not read.
@@ -28,8 +30,10 @@ import { openPackage, partText, readPart, relationshipId, relationships, statusL
 import { EMU_PER_PIXEL, pictureBytes, Pictures, type Converted } from './pictures.ts'
 import { commentsOf } from './pptx-comments.ts'
 import { inReadingOrder, type Box } from './pptx-order.ts'
-import { bodyHtml, bodyLine, escapeHtml, shownChildren, tableHtml, type TextContext } from './pptx-text.ts'
+import { bodyHtml, bodyLine, escapeHtml, shownChildren, tableHtml, type TextContext, type TextLook } from './pptx-text.ts'
+import { SlideLooks, type Drawn } from './pptx-unseen.ts'
 import { smartArtHtml } from './smart-art.ts'
+import { themeColours, type Colour } from './unseen.ts'
 import { attribute, child, children, descendants, parseXml, type XmlElement } from './xml.ts'
 
 /** What a placeholder is for, and its number in the layout. */
@@ -93,7 +97,7 @@ class Deck {
     private readonly bytes: Uint8Array,
     readonly pictures: Pictures,
   ) {
-    this.#parts = openPackage(bytes, (path) => !/^ppt\/(charts|embeddings|theme)\//.test(path))
+    this.#parts = openPackage(bytes, (path) => !/^ppt\/(charts|embeddings)\//.test(path))
     this.main = relationships(this.#parts, '').find((r) => r.kind === 'officeDocument' && !r.external)?.target ?? 'ppt/presentation.xml'
   }
 
@@ -107,6 +111,17 @@ class Deck {
 
   picture = (path: string) => pictureBytes((max) => readPart(this.bytes, path, max))
 
+  readonly #themes = new Map<string, Map<string, Colour>>()
+  /** The colours of a master's theme. */
+  colours(master: string): Map<string, Colour> {
+    let colours = this.#themes.get(master)
+    if (!colours) {
+      const [theme] = this.pathsOf(master, 'theme')
+      this.#themes.set(master, (colours = themeColours(theme === undefined ? null : this.page(theme))))
+    }
+    return colours
+  }
+
   related = (path: string): Relationship[] => relationships(this.#parts, path)
   /** The parts of a kind that a part refers to. */
   pathsOf = (path: string, kind: string): string[] => this.related(path).filter((r) => r.kind === kind && !r.external).map((r) => r.target)
@@ -117,6 +132,8 @@ class PageReader {
   readonly #links: Relationship[]
   readonly #layout: XmlElement | null
   readonly #master: XmlElement | null
+  /** Null for a page of notes: PowerPoint shows its words beside the slide without their colours and sizes. */
+  readonly looks: SlideLooks | null
 
   constructor(
     readonly deck: Deck,
@@ -129,25 +146,45 @@ class PageReader {
     this.#layout = layout === undefined ? null : deck.page(layout)
     const [master] = layout === undefined ? [] : deck.pathsOf(layout, 'slideMaster')
     this.#master = master === undefined ? null : deck.page(master)
+    const slide = deck.page(path)
+    let drawn: Drawn[] | undefined
+    const all = () => (drawn ??= [...shapesOf(slide).map((shape) => this.#drawn(shape)), ...[this.#layout, this.#master].flatMap(shapesOf).filter((shape) => !placeholderOf(shape)).map((shape) => this.#drawn(shape))])
+    this.looks = place === null ? null : new SlideLooks(master === undefined ? new Map() : deck.colours(master), [slide, this.#layout, this.#master].filter((page) => page !== null), all)
   }
 
-  #context(ph: Placeholder | null): TextContext {
-    const [inLayout, inMaster] = ph ? [madeFrom(this.#layout, ph, false), madeFrom(this.#master, ph, true)] : []
+  #madeFrom = (ph: Placeholder | null): [XmlElement | null, XmlElement | null] => (ph ? [madeFrom(this.#layout, ph, false), madeFrom(this.#master, ph, true)] : [null, null])
+
+  /** A shape with the ones it is made from, and its place. */
+  #drawn(shape: XmlElement): Drawn {
+    const from = this.#madeFrom(placeholderOf(shape))
+    return { shape, madeFrom: from, box: boxOf(shape) ?? boxOf(from[0]) ?? boxOf(from[1]) }
+  }
+
+  /** Which words of a shape nobody sees; in a group, whose shapes have places of their own kind, only its own fill is known. */
+  lookOf(shape: XmlElement): TextLook | undefined {
+    const drawn = this.#drawn(shape)
+    const inGroup = shape.parentNode?.localName === 'grpSp'
+    return this.looks?.on(this.looks.behind(inGroup ? { ...drawn, box: null } : drawn))
+  }
+
+  #context(ph: Placeholder | null, shape: XmlElement): TextContext {
+    const [inLayout, inMaster] = this.#madeFrom(ph)
     const isBody = ph !== null && !TITLES.has(ph.type) && !AT_THE_EDGE.has(ph.type)
     return {
+      look: this.lookOf(shape),
       address: (link) => this.#links.find((r) => r.id === relationshipId(link) && r.external)?.target ?? null,
       onStruck: () => (this.deck.found.struck += 1),
-      styles: [child(child(inLayout ?? null, 'txBody'), 'lstStyle'), child(child(inMaster ?? null, 'txBody'), 'lstStyle'), isBody ? child(child(this.#master, 'txStyles'), 'bodyStyle') : null],
+      styles: [child(child(inLayout, 'txBody'), 'lstStyle'), child(child(inMaster, 'txBody'), 'lstStyle'), isBody ? child(child(this.#master, 'txStyles'), 'bodyStyle') : null],
     }
   }
 
   /** The words of a shape as HTML, '' without any. */
   #html(shape: XmlElement): string {
     if (shape.localName === 'grpSp') return this.shapes(shownChildren(shape))
-    if (shape.localName === 'sp') return bodyHtml(child(shape, 'txBody'), this.#context(placeholderOf(shape)))
+    if (shape.localName === 'sp') return bodyHtml(child(shape, 'txBody'), this.#context(placeholderOf(shape), shape))
     if (shape.localName === 'graphicFrame') {
       const [table, smartArt] = ['tbl', 'relIds'].map((name) => descendants(shape).find((el) => el.localName === name))
-      if (table) return tableHtml(table, this.#context(null))
+      if (table) return tableHtml(table, this.#context(null, shape))
       const data = smartArt && this.#links.find((r) => r.id === relationshipId(smartArt, 'dm'))
       if (data) return smartArtHtml(this.deck.page(data.target))
     }
@@ -184,7 +221,7 @@ class PageReader {
   }
 
   title(shape: XmlElement): string {
-    return bodyHtml(child(shape, 'txBody'), { ...this.#context(null), styles: [] })
+    return bodyHtml(child(shape, 'txBody'), { ...this.#context(null, shape), styles: [] })
       .replaceAll(/<\/p><p>|<br>/g, ' ')
       .replaceAll(/<\/?p>/g, '')
       .trim()
@@ -192,7 +229,7 @@ class PageReader {
 }
 
 /** The footer of a slide, and the words its layout and its master put behind it. */
-function edgeLines(deck: Deck, slide: XmlElement, layout: string | undefined): string[] {
+function edgeLines(deck: Deck, slide: XmlElement, layout: string | undefined, reader: PageReader): string[] {
   const footers = shapesOf(slide).filter((shape) => ['ftr', 'dt'].includes(placeholderOf(shape)?.type ?? ''))
   const behind: Array<XmlElement | null> = []
   const isShown = (page: XmlElement | null) => page !== null && !['0', 'false'].includes(attribute(page, 'showMasterSp'))
@@ -201,7 +238,7 @@ function edgeLines(deck: Deck, slide: XmlElement, layout: string | undefined): s
     const [master] = deck.pathsOf(layout, 'slideMaster')
     if (master !== undefined && isShown(deck.page(layout))) behind.push(deck.page(master))
   }
-  const words = (shapes: XmlElement[]): string[] => shapes.flatMap((shape) => (shape.localName === 'grpSp' ? words(shownChildren(shape)) : [bodyLine(child(shape, 'txBody'))])).filter((line) => line !== '')
+  const words = (shapes: XmlElement[]): string[] => shapes.flatMap((shape) => (shape.localName === 'grpSp' ? words(shownChildren(shape)) : [bodyLine(child(shape, 'txBody'), reader.lookOf(shape))])).filter((line) => line !== '')
   return [...words(footers).map((line) => `Slide footer: ${line}`), ...words(behind.flatMap(shapesOf).filter((shape) => !placeholderOf(shape))).map((line) => `Behind the slides: ${line}`)]
 }
 
@@ -226,7 +263,7 @@ export function convertPptx(bytes: Uint8Array): Converted {
     const number = first + i
     const [layout] = deck.pathsOf(path, 'slideLayout')
     const reader = new PageReader(deck, path, layout, `on slide ${number}`)
-    for (const line of edgeLines(deck, slide, layout)) top.add(line)
+    for (const line of edgeLines(deck, slide, layout, reader)) top.add(line)
 
     const shapes = shapesOf(slide).filter((shape) => !AT_THE_EDGE.has(placeholderOf(shape)?.type ?? ''))
     const titled = shapes.find((shape) => TITLES.has(placeholderOf(shape)?.type ?? '') && bodyLine(child(shape, 'txBody')) !== '')

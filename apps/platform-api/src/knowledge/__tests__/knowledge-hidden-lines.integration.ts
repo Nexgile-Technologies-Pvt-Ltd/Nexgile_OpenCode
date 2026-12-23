@@ -246,7 +246,7 @@ describe('a file with a line that looks like a secret', () => {
     const tool = await mcp(P.viewer)
     const read = await tool('read_knowledge_file', { fileId: u.fileId })
     expect(read.isError ?? false).toBe(false)
-    expect(read.content[0]!.text).toStartWith('_Found while this file was read: Lines of this file that look like a password or a key are hidden')
+    expect(read.content[0]!.text).toStartWith('[trust: working]\n\n_Found while this file was read: Lines of this file that look like a password or a key are hidden')
     expect(read.content[0]!.text).toContain(HIDDEN_SECRET_LINE)
     const found = await tool('search_knowledge', { project: 'HID', query: 'umber' })
     expect(JSON.stringify(found.structuredContent)).toContain(u.fileId)

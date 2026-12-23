@@ -15,7 +15,7 @@
  * JSY-4: a list of tickets that ServiceNow or Rally exported says which column holds what (`ticketExport`), on its first page's text too.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { knowledgeOriginLine, knowledgeStateLine } from '@nexgile/spec-model'
+import { knowledgeOriginLine, knowledgeStateLine, knowledgeTrustLabel } from '@nexgile/spec-model'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { replacementsOf } from '../../knowledge/copies/store.ts'
 import { folderPathOf } from '../../knowledge/folders.ts'
@@ -66,7 +66,7 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   const next = page.truncated ? String(end) : null
   await noteWhatWasRead(deps, ctx, found.org, file, page.offset, end)
   const ticketExport = section === undefined && page.offset === 0 ? ticketExportOf(file.markdown) : null
-  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.replacedBy ? { replacedBy: file.replacedBy } : {}), ...(file.state ? { documentState: file.state } : {}), ...originFields(file.origin), ...(ticketExport ? { ticketExport } : {}) }
+  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.replacedBy ? { replacedBy: file.replacedBy } : {}), ...(file.state ? { documentState: file.state } : {}), ...(file.trust ? { trust: file.trust } : {}), ...originFields(file.origin), ...(ticketExport ? { ticketExport } : {}) }
   let text = page.markdown
   if (!text) {
     text = input.section
@@ -95,5 +95,7 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   if (page.offset === 0 && file.replacedBy) text = `_This is an older copy: a person said that ${flat(file.replacedBy.name)} (file ${file.replacedBy.id}) counts instead._\n\n${text}`
   // KB-4: a note written in the editor is a document: what reads it as it is now and what changes it
   if (page.offset === 0 && file.documentId) text = `_This note is the document ${file.documentId}: read_spec_document reads its text as it is now, and suggest_spec_change and comment_on_document change it._\n\n${text}`
+  // SRC-16: on each page, before anything the file says
+  if (page.markdown && file.trust) text = `${knowledgeTrustLabel(file.trust)}\n\n${text}`
   return { result, text }
 })

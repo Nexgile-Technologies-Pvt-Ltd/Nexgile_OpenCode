@@ -30,6 +30,7 @@
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/changes   specs.knowledge.versions.compare    knowledge.read (where a later version's text differs; TRC-2)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/copies                      specs.knowledge.copies.decide       knowledge.read, and knowledge.manage on each file that changes (which of them counts, or both; 204)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/state                       specs.knowledge.state.set           knowledge.manage (draft, valid or replaced, or takes that back; REG-3)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/trust                       specs.knowledge.trust.set           knowledge.manage (its level, or takes that back; approved and more than its source only with knowledge.connect; SRC-16)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/withdrawal                  specs.knowledge.withdrawal.set      knowledge.manage (marks a file without a source as withdrawn, or takes that back; TRC-3)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/validity                    specs.knowledge.validity.set        knowledge.manage (from which and until which day it holds, or takes that back; TRC-4)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/owner                       specs.knowledge.owner.set           knowledge.manage (who keeps it, or takes that back; TRC-5)
@@ -101,6 +102,7 @@ import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeFileTrust, KnowledgeTrustBody, KnowledgeTrustLevel } from './knowledge-trust.ts'
 import { KnowledgeFileOwner, KnowledgeOwnerBody } from './knowledge-owners.ts'
 import { KnowledgeFileValidity, KnowledgeValidityBody, KnowledgeValidityMark } from './knowledge-validity.ts'
 import { KnowledgeText, KnowledgeTextQuery } from './knowledge-text.ts'
@@ -356,9 +358,10 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * - `corrections_dropped`: pages whose text was corrected in the version before; this one was read anew, without that;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays;
  * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
- *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
+ *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept;
+ * - `addresses_ai`: words that speak to an AI, or that nobody who opens the file sees (SRC-16). The agent gets a placeholder instead; the places are the lines.
  */
-export const KNOWLEDGE_READING_NOTES = ['hidden_lines', 'no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
+export const KNOWLEDGE_READING_NOTES = ['hidden_lines', 'no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden', 'addresses_ai'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
@@ -619,6 +622,8 @@ export const KnowledgeFile = z.strictObject({
   validity: KnowledgeFileValidity.optional(),
   /** TRC-5: who keeps it. Absent while the capability is switched off. */
   owner: KnowledgeFileOwner.optional(),
+  /** SRC-16: how much it counts when another file says something else. Absent while the capability is switched off. */
+  trust: KnowledgeFileTrust.optional(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -762,6 +767,8 @@ export const KnowledgeSource = z.strictObject({
   filterable: z.boolean(),
   /** SRC-6: who may read its files; null for a script's source, whose files everyone of the place reads. */
   readers: KnowledgeSourceReaders.nullable(),
+  /** SRC-16: the level its files have, unless a person gave one of them another. Absent while the capability is switched off. */
+  trust: KnowledgeTrustLevel.optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -776,15 +783,16 @@ export type KnowledgeSourceBody = z.infer<typeof KnowledgeSourceBody>
 /**
  * A script's source is renamed; a connected one is not, but how often it is synced is set, and (SRC-19, for the Owners and
  * Admins of its place with a session) after how many days a file goes that is gone there (409 `conflict` for the other way
- * round).
+ * round). SRC-16: the level of any source, for the organisation's Owners and Admins with a session.
  */
 export const KnowledgeSourceUpdateBody = z
   .strictObject({
     name: KnowledgeSourceName.optional(),
     syncEveryMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max).optional(),
     deleteAfterDays: z.number().int().min(0).max(KNOWLEDGE_DELETE_AFTER_DAYS_MAX).nullable().optional(),
+    trust: KnowledgeTrustLevel.optional(),
   })
-  .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined || b.deleteAfterDays !== undefined, { message: 'must change something' })
+  .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined || b.deleteAfterDays !== undefined || b.trust !== undefined, { message: 'must change something' })
 export type KnowledgeSourceUpdateBody = z.infer<typeof KnowledgeSourceUpdateBody>
 export const KnowledgeSourceResult = z.strictObject({ source: KnowledgeSource })
 /** Without `copies`: `keep`. `delete` is only for a source a connection keeps. */
@@ -1022,6 +1030,8 @@ export const KnowledgeHit = z.strictObject({
   withdrawn: KnowledgeWithdrawnMark.optional(),
   /** TRC-4: the days its file holds from and until; absent for a file without any. */
   validity: KnowledgeValidityMark.optional(),
+  /** SRC-16: how much its file counts when another one says something else. Absent while the capability is switched off. */
+  trust: KnowledgeTrustLevel.optional(),
   ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
@@ -1617,6 +1627,16 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/state',
     params: FileParams,
     body: KnowledgeStateBody,
+    response: KnowledgeFileResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.trust.set': defineRoute({
+    id: 'specs.knowledge.trust.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/trust',
+    params: FileParams,
+    body: KnowledgeTrustBody,
     response: KnowledgeFileResult,
     auth: 'session',
     scope: 'org',

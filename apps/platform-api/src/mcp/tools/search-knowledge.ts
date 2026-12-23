@@ -21,7 +21,7 @@
 import { KNOWLEDGE_SEARCH_MAX_HITS, type KnowledgeHit } from '@nexgile/platform-client'
 import type { MoreHits } from '../../knowledge/outline/more-hits.ts'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { knowledgeOriginLine, knowledgeStateLine } from '@nexgile/spec-model'
+import { knowledgeOriginLine, knowledgeStateLine, knowledgeTrustLabel } from '@nexgile/spec-model'
 import { originOfHit } from '../../knowledge/origins.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { knowledgeRetrieverOf, type KnowledgeRetriever } from '../../knowledge/retrieve.ts'
@@ -87,7 +87,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     kept.length === 0
       ? 'No knowledge file matches. Try other words, or fewer of them.'
       : kept
-          .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
+          .map((h) => `- ${h.trust ? `${knowledgeTrustLabel(h.trust)} ` : ''}**${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
   const { replaced, withdrawn } = leftOut
   const notChecked = [...late].slice(0, KNOWLEDGE_SEARCH_MAX_HITS)

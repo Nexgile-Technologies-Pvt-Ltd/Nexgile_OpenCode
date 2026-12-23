@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_KEY_PATTERN, type KnowledgeValidityBody, type RequirementSource, type RequirementSourceCode, type RequirementSourceTicket } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
+import { TrustBadge } from '../knowledge/FileTrust'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { configTablesPath, knowledgeFileHref, openPointPath, projectOfPath, workItemPath } from '../paths'
@@ -153,6 +154,11 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       {source.documentState && (
         <p>
           <StateBadge mark={source.documentState} />
+        </p>
+      )}
+      {source.trust && (
+        <p>
+          <TrustBadge level={source.trust} />
         </p>
       )}
       {source.kind === 'knowledge' && <SourceValidity name={name} validity={source.validity} busy={dating !== null} {...(onDays && source.fileState === 'here' ? { onSet: (body: KnowledgeValidityBody) => onDays(source, body) } : {})} />}

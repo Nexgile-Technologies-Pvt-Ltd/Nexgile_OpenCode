@@ -38,6 +38,7 @@ import {
   type KnowledgeSeenResult,
   type KnowledgeSource,
   type KnowledgeSyncRun,
+  type KnowledgeTrustLevel,
   type KnowledgeUploadBody,
   type KnowledgeUploadedFile,
   type PersonalDataPolicy,
@@ -77,6 +78,7 @@ import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } 
 import { ruleOf } from './readers/store.ts'
 import { neverCopied } from './removal/never-copied.ts'
 import { API_SOURCE } from './source-kind.ts'
+import { trustOn } from './trust/switch.ts'
 
 export { API_SOURCE }
 /** Step 9: files a source is given an upload address for, an hour. */
@@ -109,6 +111,8 @@ interface SourceRow {
   run: SyncRunRow | null
   /** SRC-19: the rule for files that are gone there. */
   deleteAfterDays: number | null
+  /** SRC-16: its level; null while the kill switch is off. */
+  trust: KnowledgeTrustLevel | null
   filterable: boolean
   readersRule: KnowledgeReadersRule | null
   /** SRC-6: how the reader stands to the source: a principal of it has their address, or an Admin chose them. */
@@ -200,6 +204,7 @@ const sourceJson = (r: SourceRow, totals: SourceTotals, may: SourceRights): Know
         },
   deleteAfterDays: r.deleteAfterDays === null ? null : Number(r.deleteAfterDays),
   filterable: r.filterable,
+  ...(r.trust ? { trust: r.trust } : {}),
   createdBy: r.createdBy,
   createdAt: iso(r.createdAt),
   updatedAt: iso(r.updatedAt),
@@ -220,7 +225,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
       s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName", case when ${careOn(tx.orgId)} then ${endedAt(tx)} end as "endedAt",
-      s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
+      s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", case when ${trustOn(tx.orgId)} then s.trust end as trust, s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
       s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind in ('sharepoint', 'google_drive') and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", s.readers_rule as "readersRule",
       coalesce(u.email_verified, false) as verified,
       exists (select 1 from knowledge_principals p where p.org_id = s.org_id and p.source_id = s.id and p.address = u.primary_email and u.email_verified)
@@ -325,6 +330,7 @@ type SourceVerb =
   | 'specs.knowledge.source_sync_asked'
   | 'specs.knowledge.source_sync_set'
   | 'specs.knowledge.source_deletion_set'
+  | 'specs.knowledge.source_trust_set'
   | 'specs.knowledge.source_synced'
   | 'specs.knowledge.source_withdrawal_asked'
   | 'specs.knowledge.source_withdrawal_answered'

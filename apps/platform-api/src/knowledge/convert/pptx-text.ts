@@ -1,9 +1,10 @@
 /**
  * The text of a PowerPoint shape as HTML (DRD-7), for `html-markdown.ts`: paragraphs, lists with their levels, links,
- * raised numbers, and struck-through text between the marks of `marks.ts`.
+ * raised numbers, and struck-through text and words that nobody sees (`pptx-unseen.ts`) between the marks of `marks.ts`.
  */
 import { STRUCK_END, STRUCK_START } from './marks.ts'
 import { formulaText } from './office-math.ts'
+import { asUnseen } from './unseen.ts'
 import { attribute, child, children, descendants, type XmlElement } from './xml.ts'
 
 export const escapeHtml = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
@@ -12,7 +13,16 @@ export const escapeHtml = (text: string): string => text.replaceAll('&', '&amp;'
 export const shownChildren = (node: XmlElement | null): XmlElement[] =>
   children(node).flatMap((el) => (el.localName === 'AlternateContent' ? children(child(el, 'Choice') ?? child(el, 'Fallback')) : [el]))
 
+/** Which words of a shape nobody sees. */
+export interface TextLook {
+  /** `styles`: what is set for the letters of the run's paragraph (`a:defRPr`), the nearest first. */
+  isUnseen: (run: XmlElement, styles: Array<XmlElement | null>) => boolean
+  inCell: (table: XmlElement, cell: XmlElement) => TextLook
+}
+
 export interface TextContext {
+  /** Without one, all words are seen, as those of a comment. */
+  look?: TextLook
   /** The address of a link's relationship outside the file, or null. */
   address: (link: XmlElement) => string | null
   /** Called for each struck-through passage. */
@@ -34,17 +44,22 @@ const formulas = (el: XmlElement): string =>
 
 const plainText = (text: string) => escapeHtml(text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' '))
 
-function runHtml(run: XmlElement, { address }: TextContext): string {
+function runHtml(run: XmlElement, { address, look }: TextContext, styles: Array<XmlElement | null>): string {
   const properties = child(run, 'rPr')
-  const text = plainText(child(run, 't')?.textContent ?? '')
-  if (text === '') return ''
+  const said = plainText(child(run, 't')?.textContent ?? '')
+  if (said === '') return ''
+  const text = said.trim() !== '' && look?.isUnseen(run, styles) ? asUnseen(said) : said
   const raised = Number(attribute(properties, 'baseline')) > 0 ? `<sup>${text}</sup>` : text
   const link = child(properties, 'hlinkClick')
   const href = link && address(link)
   return href ? `<a href="${escapeHtml(href)}">${raised}</a>` : raised
 }
 
-function paragraphHtml(paragraph: XmlElement, context: TextContext): string {
+/** What styles set for the letters of a paragraph's level. */
+const lettersOf = (paragraph: XmlElement, styles: Array<XmlElement | null>) => styles.map((style) => child(child(style, `lvl${levelOf(paragraph) + 1}pPr`), 'defRPr'))
+
+function paragraphHtml(paragraph: XmlElement, context: TextContext, styles: Array<XmlElement | null>): string {
+  const letters = lettersOf(paragraph, styles)
   let html = ''
   let struck = false
   const strike = (now: boolean) => {
@@ -56,7 +71,7 @@ function paragraphHtml(paragraph: XmlElement, context: TextContext): string {
     if (part.localName === 'br') html += '<br>'
     else if (part.localName === 'm') html += plainText(formulas(part))
     else if ((part.localName === 'r' || part.localName === 'fld') && !isFilledIn(part)) {
-      const text = runHtml(part, context)
+      const text = runHtml(part, context, letters)
       if (text.trim() !== '') strike(isStruck(part))
       html += text
     }
@@ -115,7 +130,7 @@ export function bodyHtml(body: XmlElement | null, context: TextContext): string 
     items = []
   }
   for (const paragraph of children(body).filter((el) => el.localName === 'p')) {
-    const text = paragraphHtml(paragraph, context)
+    const text = paragraphHtml(paragraph, context, styles)
     if (text === '') continue
     const item = itemOf(paragraph, styles)
     if (item) items.push({ level: levelOf(paragraph), number: item.number, html: text })
@@ -129,12 +144,16 @@ export function bodyHtml(body: XmlElement | null, context: TextContext): string 
 }
 
 /** All text of a body as one line of plain text, without what PowerPoint fills in. */
-export const bodyLine = (body: XmlElement | null): string =>
+export const bodyLine = (body: XmlElement | null, look?: TextLook): string =>
   children(body)
     .filter((el) => el.localName === 'p')
     .map((paragraph) =>
       shownChildren(paragraph)
-        .map((part) => (part.localName === 'br' ? ' ' : isFilledIn(part) ? '' : (child(part, 't')?.textContent ?? '')))
+        .map((part) => {
+          if (part.localName === 'br') return ' '
+          const text = isFilledIn(part) ? '' : (child(part, 't')?.textContent ?? '')
+          return text.trim() !== '' && look?.isUnseen(part, lettersOf(paragraph, [child(body, 'lstStyle')])) ? asUnseen(text) : text
+        })
         .join('')
         .replace(/[\s\u0000-\u001f]+/g, ' ')
         .trim(),
@@ -152,7 +171,7 @@ export function tableHtml(table: XmlElement, context: TextContext): string {
   const cellHtml = (cell: XmlElement, r: number) => {
     // a row whose cells are all covered is no row
     const down = rows.slice(r, r + span(cell, 'rowSpan')).filter((row) => row.length > 0).length
-    return `<td colspan="${span(cell, 'gridSpan')}" rowspan="${down}">${bodyHtml(child(cell, 'txBody'), context)}</td>`
+    return `<td colspan="${span(cell, 'gridSpan')}" rowspan="${down}">${bodyHtml(child(cell, 'txBody'), { ...context, look: context.look?.inCell(table, cell) })}</td>`
   }
   return `<table>${rows.map((row, r) => (row.length > 0 ? `<tr>${row.map((cell) => cellHtml(cell, r)).join('')}</tr>` : '')).join('')}</table>`
 }
