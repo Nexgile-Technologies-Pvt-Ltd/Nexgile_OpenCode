@@ -137,6 +137,16 @@ describe('activityWords', () => {
     ])
   })
 
+  test('programmes (SGN-4): each side reads its own sentence, and never the other\'s name', () => {
+    const about = (verb: string, side: 'programme' | 'project', data = {}, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.programme.${verb}`, objectType: 'project', objectId: 'g', data: { project_id: 'p', other_project_id: 'q', side, ...data }, ...over }))
+    const other = { actorUserId: null, source: 'system' as const }
+    expect([about('project_added', 'programme'), about('project_added', 'project', {}, other)]).toEqual(['Alice added a project to this programme', 'This project was added to a programme'])
+    expect([about('project_removed', 'programme'), about('project_removed', 'project', {}, other)]).toEqual(['Alice took a project out of this programme', 'This project was taken out of a programme'])
+    expect([about('project_removed', 'project'), about('project_removed', 'programme', {}, other)]).toEqual(['Alice took this project out of a programme', 'A project left this programme'])
+    expect([about('publishing_changed', 'project', { publishes: true }), about('publishing_changed', 'programme', { publishes: true }, other)]).toEqual(['Alice let a programme read the numbers of this project', 'A project now publishes its numbers here'])
+    expect([about('publishing_changed', 'project', { publishes: false }), about('publishing_changed', 'programme', { publishes: false }, other)]).toEqual(['Alice no longer lets a programme read the numbers of this project', 'A project no longer publishes its numbers here'])
+  })
+
   test('guests (SGN-2), without an address', () => {
     const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.guest.${verb}`, objectType: 'guest', objectId: 'g', data: { project_id: 'p', role: 'commenter' }, ...over }))
     expect(['invited', 'invitation_resent', 'invitation_revoked', 'access_changed', 'access_ended'].map(v => about(v))).toEqual([

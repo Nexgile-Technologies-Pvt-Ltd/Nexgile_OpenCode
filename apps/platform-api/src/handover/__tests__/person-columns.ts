@@ -106,6 +106,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'parity_steps.created_by',
     'parity_targets.created_by',
     'person_deputies.set_by',
+    'programme_projects.added_by',
+    'programme_projects.published_by',
     'project_requests.answered_by',
     'project_requests.created_by',
     'quality_entries.created_by',

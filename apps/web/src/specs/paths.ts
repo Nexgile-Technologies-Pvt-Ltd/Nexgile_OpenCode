@@ -5,6 +5,7 @@
  *
  *   ''                                   Specs home: the organisation's projects
  *   'new'                                a new project
+ *   'new-programme'                      a new programme of several projects (SGN-4)
  *   'connect-agent'                      how to connect a coding agent to the Specs MCP endpoint (HND-04); a project
  *                                        key matches ^[A-Z][A-Z0-9]{1,5}$, so it can never be one
  *   'search?q=<words>'                   search the documents, comments and work items of every project the person
@@ -76,6 +77,7 @@
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
+ *   '<KEY>/programme'                    the projects of a programme (SGN-4)
  *   '<KEY>/requests'                     what the project needs from others, and others from it (SGN-5), `?side=…&show=…`
  *   '<KEY>/requests/<id>'                a request between two projects, as this one sees it (SGN-5)
  *
@@ -88,7 +90,7 @@ import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTE
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'guests', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets'] as const
+export const SETTINGS_TABS = ['general', 'members', 'guests', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'programmes', 'tickets'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -100,6 +102,9 @@ export const ITEM_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
 export type SpecsRoute =
   | { page: 'home' }
   | { page: 'newProject' }
+  /** SGN-4: a new programme, and the projects of one. */
+  | { page: 'newProgramme' }
+  | { page: 'programme'; key: string }
   /** The person's items across the organisation's projects (SPC-11). */
   | { page: 'myWork' }
   /** Connect a coding agent (HND-04). */
@@ -262,6 +267,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const contractId = second === 's' && fourth === CONTRACT_SEGMENT && more.length === 1 ? more[0]! : undefined
   if (more.length > 0 && contractId === undefined) return NOT_FOUND
   if (first === 'new' && parts.length === 1) return { page: 'newProject' }
+  if (first === 'new-programme' && parts.length === 1) return { page: 'newProgramme' }
   if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
   if (first === 'connect-agent' && parts.length === 1) return { page: 'connectAgent' }
   if (first === 'search' && parts.length === 1) return { page: 'search' }
@@ -373,6 +379,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:CR-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number ? { page: 'change', key, number: Number(number) } : NOT_FOUND
   }
+  if (second === 'programme') return third === undefined ? { page: 'programme', key } : NOT_FOUND
   if (second === 'requests') {
     if (third === undefined) return { page: 'projectRequests', key }
     return fourth === undefined && UUID.test(third) ? { page: 'projectRequest', key, requestId: third.toLowerCase() } : NOT_FOUND
@@ -459,6 +466,15 @@ export function myWorkPath(orgSlug: string): string {
 
 export function newProjectPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/new`
+}
+
+export function newProgrammePath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/new-programme`
+}
+
+/** SGN-4: the projects of a programme, by the programme's key. */
+export function programmePath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/programme`
 }
 
 export function projectPath(orgSlug: string, key: string): string {

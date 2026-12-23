@@ -30,6 +30,8 @@
  *   IMP-5's `urgent/UrgentFixSettings.tsx`.
  * - Requests (everyone who can see the project; editing with `project.manage`; while `specs.project_requests` is on):
  *   SGN-5's `requests/RequestSettings.tsx`.
+ * - Programmes (`project.manage`, for a project that is not a programme; while `specs.programmes` is on): SGN-4's
+ *   `programmes/ProgrammesSettings.tsx`.
  * - Jira tickets (everyone who can see the project; changing them for the organisation's Owners and Admins; while
  *   `specs.trackers` is on): JSY-1.1's `trackers/TrackersSettings.tsx`.
  *
@@ -39,7 +41,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { BadgeCheck, BookA, FileText, FlaskConical, FolderGit2, Forward, GitPullRequest, ListChecks, MessageSquareText, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, BookA, FileText, FlaskConical, FolderGit2, Forward, GitPullRequest, ListChecks, MessageSquareText, Network, Palette, Scale, ScanLine, Settings2, Share2, ShieldAlert, Siren, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
@@ -65,6 +67,8 @@ import { TermsSettings } from '../terms/TermsSettings'
 import { TestAccountsSettings } from '../tests/TestAccountsSettings'
 import { SecurityContactsSettings } from '../security/SecurityContactsSettings'
 import { ProjectStandardsSettings } from '../standards/ProjectStandardsSettings'
+import { PROGRAMMES_FLAG } from '../programmes/model'
+import { ProgrammesSettings } from '../programmes/ProgrammesSettings'
 import { RequestSettings } from '../requests/RequestSettings'
 import { TrackersSettings } from '../trackers/TrackersSettings'
 import { UrgentFixSettings } from '../urgent/UrgentFixSettings'
@@ -100,6 +104,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   standards: 'specs.standards.title',
   'urgent-fixes': 'specs.project.settings.urgentFixes',
   requests: 'specs.project.settings.requests',
+  programmes: 'specs.programmes.title',
   tickets: 'specs.project.settings.tickets',
 }
 
@@ -121,6 +126,7 @@ const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   standards: Scale,
   'urgent-fixes': Siren,
   requests: Forward,
+  programmes: Network,
   tickets: Ticket,
 }
 
@@ -142,8 +148,9 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   const urgentOn = useFlag('specs.urgent_fixes', org.orgId)
   const requestsOn = useFlag('specs.project_requests', org.orgId)
   const ticketsOn = useFlag('specs.trackers', org.orgId)
+  const programmesOn = useFlag(PROGRAMMES_FLAG, org.orgId)
   // SGN-2.2: with the switch off nobody is invited, but who is there can still be seen and ended
-  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'guests' || !org.personal) && (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn))
+  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'guests' || !org.personal) && (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn) && (item !== 'programmes' || programmesOn))
   const first = tabs[0] ?? null
 
   // `/settings` alone: the first tab the person may see, without a history entry
@@ -160,7 +167,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     const left = Math.min(0, link.left - viewport.left) + Math.max(0, link.right - viewport.right)
     const top = Math.min(0, link.top - viewport.top) + Math.max(0, link.bottom - viewport.bottom)
     list.scrollBy({ left, top })
-  }, [tab, testsOn, urgentOn, requestsOn, ticketsOn])
+  }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn])
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
   if (!tabs.includes(tab)) return <NotFoundPage />
@@ -211,6 +218,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'standards' && <ProjectStandardsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'security-contacts' && <SecurityContactsSettings org={org} project={project} client={client} onChanged={() => void controls.reload()} />}
           {tab === 'requests' && <RequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
+          {tab === 'programmes' && <ProgrammesSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'tickets' && <TrackersSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'urgent-fixes' && <UrgentFixSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
         </div>

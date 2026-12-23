@@ -1042,6 +1042,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.deputies`, then `set specs.deputies --enabled true`. What was set is there again, and
   its days went on meanwhile. Per organisation with a rule. Guide: [../specs/deputies.md](../specs/deputies.md).
 
+### specs.programmes
+
+- **When**: programmes (SGN-4) misbehave: somebody reads more of a project than its name and what its people publish, or
+  projects show up in programmes they are not in.
+- **What people see**: the programmes on the Specs home, **Projects** in a programme and **Programmes** in a project's
+  settings are gone, and their routes (`.../programmes`) answer 403 `feature_disabled`. **Keeps working**: a programme's
+  own documents, members and settings, which its people open by a link and find by search like those of a project. Which
+  projects are in it and what they publish stays as it is.
+- **Command and back on**: `kill specs.programmes`, then `set specs.programmes --enabled true`. Per organisation with a
+  rule. Guide: [../specs/programmes.md](../specs/programmes.md).
+
 ### specs.guests
 
 - **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or

@@ -176,6 +176,7 @@ describe('bun run db:migrate', () => {
       'person_deputies',
       'plans',
       'platform_settings',
+      'programme_projects',
       'project_requests',
       'quality_entries',
       'quota_notices',

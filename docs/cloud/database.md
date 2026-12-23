@@ -1048,6 +1048,11 @@ The base tables:
   `change_request_decisions.for_user_id` (set to null with the account) and `as_deputy`: whom a deputy decided a request
   for. The trigger that keeps decisions lets the first be set to null. `0244_change_request_deputies_index.sql` builds its
   index concurrently. Expand only.
+- `0245_programmes.sql` (SGN-4, [../specs/programmes.md](../specs/programmes.md)) lets `spec_projects.kind` be `programme`: a
+  space of its own for several projects, with the same members, documents and rights as a project. `programme_projects` on the
+  tenant convention says which projects are in it, who added each, and whether the project's own people publish its numbers
+  to it (`publishes`, `published_by`). It gives no right on a project: no policy and no role check reads it. Rows go with
+  either of the two. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

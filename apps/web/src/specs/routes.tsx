@@ -68,6 +68,7 @@ import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
 import DocumentFilePage from './doc-files/DocumentFilePage'
 import SecurityFindingPage from './security/SecurityFindingPage'
 import SecurityFindingsPage from './security/SecurityFindingsPage'
+import ProgrammePage from './programmes/ProgrammePage'
 import RequestPage from './requests/RequestPage'
 import RequestsPage from './requests/RequestsPage'
 import UrgentFixesPage from './urgent/UrgentFixesPage'
@@ -89,7 +90,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
  */
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
-  const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'myWork'
+  const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
     || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
@@ -112,7 +113,11 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'search':
       return <SearchPage />
     case 'newProject':
-      return <NewProjectPage />
+      return <NewProjectPage key="project" />
+    case 'newProgramme':
+      return <NewProjectPage key="programme" kind="programme" />
+    case 'programme':
+      return <ProgrammePage key={`${route.key}/programme`} projectKey={route.key} />
     case 'myWork':
       return <MyWorkPage />
     case 'connectAgent':

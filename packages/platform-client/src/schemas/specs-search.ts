@@ -270,6 +270,8 @@ export const SpecsSearchResult = z.strictObject({
   objectId: Id,
   projectId: Id,
   projectKey: z.string().max(6),
+  /** The name of the programme it belongs to (SGN-4); absent for what is a project's. */
+  programme: z.string().max(120).optional(),
   /** Documents and comments: the document (and its spec, unless it is a product, steering or system design document). */
   documentId: Id.optional(),
   documentKind: SpecDocumentKindSchema.optional(),

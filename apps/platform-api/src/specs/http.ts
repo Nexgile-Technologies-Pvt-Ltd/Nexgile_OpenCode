@@ -90,6 +90,7 @@ export function projectJson(p: SpecProjectRow) {
     name: p.name,
     description: p.description,
     visibility: p.visibility,
+    ...(p.kind === 'programme' ? { kind: p.kind } : {}),
     createdBy: p.createdBy,
     createdAt: iso(p.createdAt),
     updatedAt: iso(p.updatedAt),

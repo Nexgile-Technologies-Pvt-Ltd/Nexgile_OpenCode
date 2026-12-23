@@ -207,6 +207,13 @@ export const SpecsProjectRequestPayload = z.strictObject({
   otherProject: z.string().min(1).max(120),
   neededBy: z.iso.date(),
 })
+/** SGN-4: the recipient's own project, and the programme it is in by its id and name. */
+export const SpecsProgrammePayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  programmeId: Id,
+  programme: z.string().min(1).max(120),
+})
 /** IMP-10: which finding, by its id; never a word of it (an email leaves the product). */
 export const SpecsSecurityFindingPayload = z.strictObject({
   projectId: Id,
@@ -958,6 +965,15 @@ export const NOTIFICATION_TYPES = {
     owner: 'SGN-8',
     payload: DeputyPayload,
     defaults: { inApp: true, email: true },
+  },
+  // SGN-4: somebody took the recipient's project into a programme: to its Owners and Admins, who decide whether the
+  // programme may read its numbers.
+  'specs.programme.joined': {
+    category: 'specs',
+    owner: 'SGN-4',
+    payload: SpecsProgrammePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // SGN-9: somebody left the organisation and nobody looks after what was theirs: to the Owners and Admins of each
   // project it is of, and to the organisation's of what belongs to no project (`projectId` null). The one task of a

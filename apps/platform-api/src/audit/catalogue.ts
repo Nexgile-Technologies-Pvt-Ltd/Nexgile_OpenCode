@@ -228,6 +228,8 @@ const TestCaseDetails = z.strictObject({
 })
 /** TST-5: a bug's ids and key, the field names a change touched, a status change, where it was found, the work item a link is about. */
 /** SGN-5: a request between projects, in the log of the project `project_id`; `side` says whether that one asked or was asked. */
+/** SGN-4: the programme and the project, seen from one of them (`side`). */
+const ProgrammeDetails = z.strictObject({ project_id: Uuid, other_project_id: Uuid, side: z.enum(['programme', 'project']) })
 const ProjectRequestDetails = z.strictObject({ project_id: Uuid, request: z.string().max(17).regex(PROJECT_REQUEST_KEY_PATTERN), side: z.enum(['asked', 'received']) })
 /** SGN-2: ids, roles and days; never an address, a name or a title. */
 const GuestRoleName = z.enum(GUEST_ROLES)
@@ -1748,6 +1750,24 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['allowed', 'person'])).min(1).max(2), allowed: z.boolean() }),
     description: "A project's settings for requests from other projects were changed (SGN-5): which, and whether it takes them. Never who hears of them.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['allowed'], allowed: true },
+  },
+  'specs.programme.project_added': {
+    targetType: 'spec_project',
+    details: ProgrammeDetails,
+    description: 'A project was taken into a programme (SGN-4), which gives nobody a right on it. Like every `specs.programme` action it is written in both (`side`): with the person in their own, without a person in the other.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', other_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', side: 'programme' },
+  },
+  'specs.programme.project_removed': {
+    targetType: 'spec_project',
+    details: ProgrammeDetails,
+    description: 'A project left a programme (SGN-4): by the people of the programme, or of the project.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', other_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', side: 'project' },
+  },
+  'specs.programme.publishing_changed': {
+    targetType: 'spec_project',
+    details: ProgrammeDetails.extend({ publishes: z.boolean() }),
+    description: 'The people of a project let a programme read its numbers, or no longer (SGN-4).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', other_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', side: 'project', publishes: true },
   },
   'specs.handover.passed_on': {
     targetType: 'spec_project',

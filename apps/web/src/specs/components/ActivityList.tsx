@@ -222,6 +222,27 @@ function isRole(value: unknown): value is SpecsRole {
   return typeof value === 'string' && Object.hasOwn(ROLE_KEYS, value)
 }
 
+/**
+ * SGN-4: what happened between a programme and a project, seen from one of them. Who did it is named in their own; the
+ * other reads only what happened.
+ */
+function programmeKey(entry: SpecActivityEntry): string | undefined {
+  const inProgramme = entry.data.side === 'programme'
+  const own = entry.source !== 'system'
+  switch (entry.verb) {
+    case 'specs.programme.project_added':
+      return inProgramme ? 'specs.project.activity.programmeAdded' : 'specs.project.activity.programmeJoined'
+    case 'specs.programme.project_removed':
+      if (inProgramme) return own ? 'specs.project.activity.programmeRemoved' : 'specs.project.activity.programmeOneLeft'
+      return own ? 'specs.project.activity.programmeLeft' : 'specs.project.activity.programmeTakenOut'
+    case 'specs.programme.publishing_changed':
+      if (inProgramme) return entry.data.publishes === true ? 'specs.project.activity.programmeOnePublishes' : 'specs.project.activity.programmeOneStopped'
+      return entry.data.publishes === true ? 'specs.project.activity.programmePublished' : 'specs.project.activity.programmeStopped'
+    default:
+      return undefined
+  }
+}
+
 /** The sentence of one entry: an i18n key and its values (names already cut to 80 characters). */
 export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string) => string): ActivityWords {
   const someone = t('specs.project.activity.someone')
@@ -248,7 +269,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   // SCP-3: a change request by its key, never its title; an accepted one that is done may have nobody who did it
   const request = entry.verb.startsWith('specs.change_request.') && entry.objectType === 'change_request'
   if (request && typeof entry.data.request === 'string' && CHANGE_REQUEST_KEY_PATTERN.test(entry.data.request)) values.request = entry.data.request
-  const key = VERB_KEYS[entry.verb]
+  const key = programmeKey(entry) ?? VERB_KEYS[entry.verb]
   if (!key || (request && !values.request) || (aboutPoint && !values.point) || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }

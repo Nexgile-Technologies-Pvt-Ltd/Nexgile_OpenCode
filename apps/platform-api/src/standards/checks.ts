@@ -54,7 +54,7 @@ export async function findDesign(tx: OrgTx, documentId: string): Promise<DesignR
   const [row] = await tx.named('standards.design')<DesignRow>`
     select d.id, d.project_id as "projectId", d.spec_id as "specId", sp.title as "specName", d.title, d.markdown, d.markdown_sha256 as sha256
     from spec_documents d
-    join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null and p.kind = 'project'
+    join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null and p.kind <> 'org_knowledge'
     left join specs sp on sp.org_id = d.org_id and sp.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.kind in ('design', 'system_design') and d.deleted_at is null and (d.spec_id is null or sp.deleted_at is null)`
   return row ?? null

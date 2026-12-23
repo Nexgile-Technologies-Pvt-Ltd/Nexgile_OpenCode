@@ -368,6 +368,9 @@
   "platform_settings": {
     "optional": true
   },
+  "programme_projects": {
+    "optional": true
+  },
   "project_requests": {
     "optional": true
   },

@@ -443,6 +443,9 @@ audit rows until retention or OPS-07 removes them.
 | `specs.project_request.done` | `project_request` | `project_id`, `request`, `side` |  | The work item that answers a request was finished, so the request is done (SGN-5), in the asking project. |
 | `specs.project_request.reopened` | `project_request` | `project_id`, `request`, `side` |  | The finished work item that answers a request was opened again or canceled, so the request waits again (SGN-5), in the asking project. |
 | `specs.project_request.settings_changed` | `spec_project` | `project_id`, `fields`, `allowed` |  | A project's settings for requests from other projects were changed (SGN-5): which, and whether it takes them. Never who hears of them. |
+| `specs.programme.project_added` | `spec_project` | `project_id`, `other_project_id`, `side` |  | A project was taken into a programme (SGN-4), which gives nobody a right on it. Like every `specs.programme` action it is written in both (`side`): with the person in their own, without a person in the other. |
+| `specs.programme.project_removed` | `spec_project` | `project_id`, `other_project_id`, `side` |  | A project left a programme (SGN-4): by the people of the programme, or of the project. |
+| `specs.programme.publishing_changed` | `spec_project` | `project_id`, `other_project_id`, `side`, `publishes` |  | The people of a project let a programme read its numbers, or no longer (SGN-4). |
 | `specs.handover.passed_on` | `spec_project` | `project_id`, `from_user_id`, `groups` |  | What a person looks after in a project, or looked after before they left, was passed on in one action (SGN-9): how many things of each kind and to whom. Never what they are. |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |

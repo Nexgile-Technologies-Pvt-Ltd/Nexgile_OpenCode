@@ -904,6 +904,27 @@ export const FLAGS = [
     enforcedIn: 'also specs/deputies/store.ts (whom somebody stands in for, and who stands in for them), per organisation',
   },
   {
+    key: 'specs.programmes',
+    description:
+      'Programmes (SGN-4): several projects that build one thing, with documents of their own. While off, every route of programmes answers 403 feature_disabled and the pages have none. The programmes, which projects are in them and what these publish stay as they are, and so do the documents of a programme, which its people still open and find by search like those of a project.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.programmes.list',
+        'specs.programmes.create',
+        'specs.programmes.get',
+        'specs.programmes.addProject',
+        'specs.programmes.removeProject',
+        'specs.programmes.ofProject',
+        'specs.programmes.publish',
+        'specs.programmes.leave',
+      ],
+    },
+  },
+  {
     key: 'specs.guests',
     description:
       'Guests (SGN-2): people outside the organisation who read, comment on or approve chosen documents. While off, nobody can be invited, an invitation link opens nothing, and guests are answered like strangers (404); their open documents close at the next reconnect. The lists of guests, ending their access, withdrawing invitations and the organisation\'s settings go on working, and nobody loses what they were given.',

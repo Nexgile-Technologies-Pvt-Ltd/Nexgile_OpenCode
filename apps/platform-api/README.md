@@ -1159,6 +1159,34 @@ to the default branch and that no document links, by folder. People read about i
 
 Tests: `src/specs/new-code/__tests__/` (the folders and moves; pushes of both hosts, a forced push, the first push of a
 branch, the routes and the notices), `apps/web/e2e/specs/specs-new-code.e2e.ts`.
+**Programmes (SGN-4, `src/specs/programmes/`, migration `0245_programmes.sql`).** Several projects that build one thing,
+with documents of their own. People read about it in [docs/specs/programmes.md](../../docs/specs/programmes.md).
+
+| Method and path | Route id | Action |
+| --- | --- | --- |
+| `GET /orgs/:orgId/programmes` | `specs.programmes.list` | `org.read`; those the caller may open |
+| `POST /orgs/:orgId/programmes` `{ name, key, description?, visibility? }` (201) | `specs.programmes.create` | `specs.project.create` |
+| `GET /orgs/:orgId/programmes/:programmeId` | `specs.programmes.get` | `specs.project.view` on the programme |
+| `POST /orgs/:orgId/programmes/:programmeId/projects` `{ projectId }` | `specs.programmes.addProject` | `specs.project.manage` on the programme, and any role on the project |
+| `DELETE /orgs/:orgId/programmes/:programmeId/projects/:projectId` (204) | `specs.programmes.removeProject` | `specs.project.manage` on the programme |
+| `GET /orgs/:orgId/spec-projects/:projectId/programmes` | `specs.programmes.ofProject` | `specs.project.manage` on the project |
+| `PATCH /orgs/:orgId/spec-projects/:projectId/programmes/:programmeId` `{ publishes }` | `specs.programmes.publish` | the same |
+| `DELETE /orgs/:orgId/spec-projects/:projectId/programmes/:programmeId` (204) | `specs.programmes.leave` | the same |
+
+- **A programme is a `spec_projects` row** with `kind` `programme`, made by the same `createProject`: documents, members,
+  search and the rest have no code of their own. What asks for a project takes one too, except `org_knowledge`, which has
+  no members. The web's list of projects leaves programmes out (`listViewableProjects`), MCP's `list_projects` says
+  `kind`.
+- **No right from it.** Nothing outside this folder reads `programme_projects`. A project the caller has no role on is
+  answered with its name, whether it is archived and whether it publishes, without its key.
+- **Adding** a project the caller may not see, an archived one, a programme or one that does not exist is the same 400
+  `validation_failed` (`body.projectId`). Adding twice changes nothing. 422 `limit_reached`: `programmes_per_org`,
+  `projects_per_programme`.
+- **Audit**: `specs.programme.project_added`, `.project_removed`, `.publishing_changed`, one entry on each side (`side`): with
+  the person on their own, without on the other. Notification `specs.programme.joined` to the project's Owners and Admins.
+
+Tests: `src/specs/programmes/__tests__/`, `test/isolation-fixtures.ts`, the web app's `src/specs/programmes/__tests__/` and
+`e2e/specs/specs-programme.e2e.ts`.
 
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in

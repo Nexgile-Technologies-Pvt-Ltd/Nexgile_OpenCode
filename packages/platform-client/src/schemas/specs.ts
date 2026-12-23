@@ -122,6 +122,8 @@ export const SpecProject = z.strictObject({
   name: z.string().max(120),
   description: z.string().max(2000).nullable(),
   visibility: SpecProjectVisibilitySchema,
+  /** SGN-4: it is a programme (schemas/specs-programmes.ts). Absent for every other project. */
+  kind: z.literal('programme').optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,

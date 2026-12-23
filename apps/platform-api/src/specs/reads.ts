@@ -38,19 +38,19 @@ export interface ProjectListItem {
   lastActivityAt: Date
 }
 
-/** The live projects the caller can view (effective role not null), newest first. */
-export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest): Promise<PageOf<ProjectListItem>> {
+/** The live projects the caller can view (effective role not null), newest first; with `programmes` those too (SGN-4). */
+export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest, opts: { programmes?: boolean } = {}): Promise<PageOf<ProjectListItem>> {
   const after: Cursor | null = decodeCursor(page.cursor)
   // The two sub-selects use specs (org_id, project_id) and spec_activity_org_id_project_id_idx (newest id first)
   const rows = await tx.named('specs.project.list')<SpecProjectRow & { us: string; projectRole: SpecsRole | null; specsCount: number; lastActivityAt: Date }>`
-    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.next_item_number as "nextItemNumber",
+    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.kind, p.next_item_number as "nextItemNumber",
            p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
            (extract(epoch from p.created_at) * 1000000)::bigint::text as us, pm.role as "projectRole",
            (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount",
            coalesce((select a.at from spec_activity a where a.org_id = p.org_id and a.project_id = p.id order by a.id desc limit 1), p.updated_at) as "lastActivityAt"
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
-    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)}
+    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)} and (${opts.programmes === true} or p.kind = 'project')
       and (${after?.us ?? null}::bigint is null
            or (p.created_at, p.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
     order by p.created_at desc, p.id desc
@@ -78,7 +78,7 @@ export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: O
   const all = orgRole === 'owner' || orgRole === 'admin'
   const cutoff = new Date(nowMs - retentionMs)
   const rows = await tx.named('specs.project.list_archived')<SpecProjectRow & { us: string; specsCount: number }>`
-    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.next_item_number as "nextItemNumber",
+    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.kind, p.next_item_number as "nextItemNumber",
            p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
            (extract(epoch from p.archived_at) * 1000000)::bigint::text as us,
            (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount"

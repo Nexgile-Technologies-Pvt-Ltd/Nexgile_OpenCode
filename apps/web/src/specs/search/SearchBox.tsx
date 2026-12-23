@@ -49,6 +49,7 @@ function BoxResult({ result }: { result: SpecsSearchResult }) {
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <span className="text-label-sm text-foreground/70">{t(KIND_KEYS[result.objectType])}</span>
         <KeyBadge projectKey={result.projectKey} />
+        {result.programme && <span className="min-w-0 truncate text-caption text-muted-foreground" data-search-programme="">{result.programme}</span>}
         <span className="min-w-0 break-words font-medium [overflow-wrap:anywhere]" data-search-title="">
           {result.title}
         </span>

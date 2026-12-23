@@ -33,6 +33,7 @@
  * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design#new-code`;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
  *   organisation's settings for a source of the organisation's own files;
+ * - a project taken into a programme (SGN-4, `specs.programme.joined`): the Programmes tab of its settings;
  * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
  *   or without a usable id the project's requests;
  * - a deputy who was set, changed or ended (SGN-8, `specs.deputy.changed`): Deputies in the account;
@@ -127,6 +128,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // DSI-2: the rule's owner decides on the organisation's page
   if (item.type === 'specs.standards.exception_requested') return standardsPath(org.slug)
   if (item.type.startsWith('specs.standards.')) return projectSettingsPath(org.slug, key, 'standards')
+  // SGN-4: where the project's people decide what the programme may read
+  if (item.type === 'specs.programme.joined') return projectSettingsPath(org.slug, key, 'programmes')
   // SGN-5: the request, as the recipient's own project sees it
   if (item.type.startsWith('specs.project_request.')) {
     const requestId = payloadString(item, 'requestId')

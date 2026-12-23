@@ -62,6 +62,7 @@ function ResultItem({ result, onOpen }: { result: SpecsSearchResult; onOpen(resu
           {result.objectType === 'comment' ? t('specs.search.result.commentOn', { title: result.title }) : result.title}
         </a>
         <KeyBadge projectKey={result.projectKey} />
+        {result.programme && <span className="inline-flex max-w-full items-center rounded-full bg-accent-tint px-2 py-0.5 text-caption wrap-anywhere text-accent" data-search-programme="">{result.programme}</span>}
         {result.objectType === 'comment' && result.anchor.resolved && (
           <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-caption wrap-anywhere text-muted-foreground" data-search-resolved="">
             <Check aria-hidden="true" className="size-3 shrink-0" />

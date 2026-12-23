@@ -2185,7 +2185,7 @@ const WhoamiOutput = z.strictObject({
 
 const ListProjectsOutput = z.strictObject({
   projects: z
-    .array(z.strictObject({ organisation: z.string().max(40), id: Id, key: z.string().max(6), name: Name, myRole: SpecsRoleSchema }))
+    .array(z.strictObject({ organisation: z.string().max(40), id: Id, key: z.string().max(6), name: Name, myRole: SpecsRoleSchema, /** SGN-4: a programme of several projects. */ kind: z.literal('programme').optional() }))
     .max(SPECS_MCP_LIMITS.projects),
 })
 
@@ -3709,7 +3709,7 @@ export const SPECS_MCP_TOOLS = {
   list_projects: tool({
     access: 'read',
     title: 'List spec projects',
-    description: 'The spec projects you can open, with their keys (NEX) and your role, at most 200.',
+    description: 'The spec projects you can open, with their keys (NEX) and your role, at most 200. A programme (kind programme) is listed too: a project of its own for the documents that several projects share.',
     input: ListProjectsInput,
     output: ListProjectsOutput,
   }),

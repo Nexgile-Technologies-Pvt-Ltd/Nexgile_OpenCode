@@ -10,6 +10,9 @@ describe('matchSpecsRoute', () => {
   test.each([
     ['', { page: 'home' }],
     ['new', { page: 'newProject' }],
+    ['new-programme', { page: 'newProgramme' }],
+    ['TAX/programme', { page: 'programme', key: 'TAX' }],
+    ['TAX/programme/x', { page: 'notFound' }],
     ['NEX', { page: 'project', key: 'NEX' }],
     ['NC', { page: 'project', key: 'NC' }],
     ['NEX/settings', { page: 'settings', key: 'NEX', tab: null }],

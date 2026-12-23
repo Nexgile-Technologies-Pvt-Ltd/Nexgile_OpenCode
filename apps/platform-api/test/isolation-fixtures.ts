@@ -772,6 +772,30 @@ function projectRequestFixture(side: 'asked' | 'received', body?: (toProjectId: 
   }
 }
 
+/** SGN-4: a programme of A with one project of A in it, that publishes its numbers; `add`: with one that is not in it yet. */
+function programmeFixture(make: (f: { programmeId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }, opts: { add?: boolean; mixed?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const [programmeId, key] = [Bun.randomUUIDv7(), nextKey()]
+      const name = `A secret programme ${key}`
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx.named('tests.programme')`
+            insert into spec_projects (id, org_id, key, name, description, visibility, created_by, kind) values (${programmeId}, ${tx.orgId}, ${key}, ${name}, 'Only for A', 'organisation', ${owner}, 'programme')`
+          await tx.named('tests.programme_owner')`insert into spec_project_members (org_id, project_id, user_id, role) values (${tx.orgId}, ${programmeId}, ${owner}, 'owner')`
+          if (!opts.add) await tx.named('tests.programme_project')`insert into programme_projects (org_id, programme_id, project_id, publishes, added_by) values (${tx.orgId}, ${programmeId}, ${p.projectId}, true, ${owner})`
+        },
+        { userId: owner },
+      )
+      const input = make({ programmeId, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, programmeId, name], ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+
 /**
  * SGN-9: a work item of A nobody looks after since somebody left, and a connection the caller of A was asked to look
  * after. No mixed ids for the two lists that name nothing of A, nor for passing on in the organisation: for a person B
@@ -3235,6 +3259,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'handover.project.passOn': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, from: f.from }, body: { groups: [{ kind: 'work_item', to: null }], left: true } })),
   'handover.requests.list': handoverFixture((_f, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
   'handover.requests.answer': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), requestId: f.requestId }, body: { accept: true } })),
+  'specs.programmes.list': programmeFixture((_, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'specs.programmes.create': {
+    setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Made by B', key: nextKey(), visibility: 'organisation' } }, ids: [] }),
+  },
+  'specs.programmes.get': programmeFixture((f, ctx) => ({ params: { orgId: A(ctx), programmeId: f.programmeId } })),
+  'specs.programmes.addProject': programmeFixture((f, ctx) => ({ params: { orgId: A(ctx), programmeId: f.programmeId }, body: { projectId: f.projectId } }), { add: true }),
+  'specs.programmes.removeProject': programmeFixture((f, ctx) => ({ params: { orgId: A(ctx), programmeId: f.programmeId, projectId: f.projectId } })),
+  'specs.programmes.ofProject': programmeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.programmes.publish': programmeFixture((f, ctx) => ({ params: { orgId: A(ctx), programmeId: f.programmeId, projectId: f.projectId }, body: { publishes: false } })),
+  'specs.programmes.leave': programmeFixture((f, ctx) => ({ params: { orgId: A(ctx), programmeId: f.programmeId, projectId: f.projectId } })),
   'specs.projectRequests.list': projectRequestFixture('asked', undefined, { side: 'asked' }, false),
   'specs.projectRequests.create': projectRequestFixture('asked', (toProjectId) => ({ toProjectId, title: 'Sent by B', need: 'All of it', neededBy: '2099-01-01', item: 'BB-1' }), undefined, false),
   'specs.projectRequests.targets': projectRequestFixture('asked', undefined, { q: 'secret' }, false),

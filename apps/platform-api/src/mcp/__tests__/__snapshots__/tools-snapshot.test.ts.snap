@@ -120,7 +120,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "List spec projects",
     },
-    "description": "The spec projects you can open, with their keys (NEX) and your role, at most 200.",
+    "description": "The spec projects you can open, with their keys (NEX) and your role, at most 200. A programme (kind programme) is listed too: a project of its own for the documents that several projects share.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -151,6 +151,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "key": {
                 "maxLength": 6,
+                "type": "string",
+              },
+              "kind": {
+                "const": "programme",
                 "type": "string",
               },
               "myRole": {
@@ -2126,6 +2130,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               },
               "organisation": {
                 "maxLength": 40,
+                "type": "string",
+              },
+              "programme": {
+                "maxLength": 120,
                 "type": "string",
               },
               "projectId": {

@@ -159,7 +159,7 @@ export function dueDesigns(tx: OrgTx, settings: StandardsSettingsRow, now: numbe
   return tx.named('standards.due_designs')<DueDesign>`
     select d.id as "documentId", bool_and(x.rule_id is null or x.text_sha256 = d.markdown_sha256) and bool_or(b.checked) as "sameText"
     from spec_documents d
-    join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null and p.kind = 'project'
+    join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null and p.kind <> 'org_knowledge'
     left join specs sp on sp.org_id = d.org_id and sp.id = d.spec_id
     cross join lateral (select exists (select 1 from design_standard_results b where b.org_id = d.org_id and b.document_id = d.id) as checked) b
     join ${FROM_RULES(tx)} on r.org_id = d.org_id

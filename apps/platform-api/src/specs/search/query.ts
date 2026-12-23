@@ -14,12 +14,13 @@
  *   punctuation, emoji, or only excluded words) answers an empty page without searching.
  * - The filters of the box (`parseSpecsSearchQuery`) narrow the object types, projects, specs, document kinds, item
  *   statuses and assignee, and thread state; ones that cannot all hold answer an empty page.
+ * - SGN-4: a result of a programme says its name, and the name of a programme typed alone puts its documents first.
  * - The search runs in the `spec_search_languages` function (migration 0160, after 0076's `spec_search`) with `statement_timeout` 3 s; a slower one throws
  *   `DbStatementTimeoutError`, which the route answers 503.
  *
  * Every value is a bound parameter; the query text is never part of the SQL.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SpecProjectKind } from '@nexgile/db'
 import {
   encodeSpecsSearchCursor,
   openPointKey,
@@ -107,6 +108,8 @@ export function searchTypes(type: SpecsSearchObjectType | undefined, f: SpecsSea
 interface ProjectRow {
   id: string
   key: string
+  name: string
+  kind: SpecProjectKind
 }
 
 interface HitRow {
@@ -157,7 +160,7 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
 
   // The projects the viewer can view: the only ones searched. A project asked for by id must be one of them.
   const projects = await tx.named('specs.search.projects')<ProjectRow>`
-    select p.id, p.key
+    select p.id, p.key, p.name, p.kind
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}::uuid
     where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, viewer.orgRole)}`
@@ -175,7 +178,14 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   // Words an index can find: not only stop words or punctuation, and not only excluded words.
   const question = readQuestion(text)
   const questions = await questionQueries(tx, question, { asWritten: true })
-  if (!questions) return { items: [], nextCursor: null, skipped: 'no_words' }
+  const known = new Map(projects.map((p) => [p.id, p]))
+  // SGN-4: a programme's name typed alone puts its own documents first
+  const named = page === 1 && offset === 0 && types.includes('document') && !filters.kinds && !filters.specSlugs ? programmesNamed(scope, text) : []
+  const lead = named.length > 0 ? await programmeDocuments(tx, named, Math.min(PROGRAMME_LEAD, limit - 1)) : []
+  if (!questions) {
+    const items = await resultsOf(tx, lead, known, question.marks)
+    return items.length > 0 ? { items, nextCursor: null } : { items: [], nextCursor: null, skipped: 'no_words' }
+  }
 
   let specIds: string[] | null = null
   if (filters.specSlugs) {
@@ -219,17 +229,41 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
       ${resolved}::boolean,
       ${key}::text,
       ${slugSpecs ? uuids(slugSpecs) : null}::uuid[],
-      ${limit + 1}::integer,
+      ${limit - lead.length + 1}::integer,
       ${offset}::integer
     ) s ${sleep}`
-  const more = rows.length > limit && page < SPECS_SEARCH_LIMITS.pages
-  const hits = rows.slice(0, limit)
-  const items = await resultsOf(tx, hits, new Map(projects.map((p) => [p.id, p.key])), question.marks)
-  return { items, nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + limit }) : null }
+  const room = limit - lead.length
+  const more = rows.length > room && page < SPECS_SEARCH_LIMITS.pages
+  const first = new Set(lead.map((h) => h.id))
+  const hits = [...lead, ...rows.slice(0, room).filter((h) => !first.has(h.id))]
+  const items = await resultsOf(tx, hits, known, question.marks)
+  return { items, nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + room }) : null }
+}
+
+/** How many documents of a programme a search for its name puts first. */
+const PROGRAMME_LEAD = 5
+
+const plainName = (text: string): string => text.normalize('NFC').replace(/^["“”]+|["“”]+$/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+
+/** The programmes among `scope` whose whole name is what was typed. */
+function programmesNamed(scope: readonly ProjectRow[], text: string): string[] {
+  const typed = plainName(text)
+  return scope.filter((p) => p.kind === 'programme' && plainName(p.name) === typed).map((p) => p.id)
+}
+
+/** The first passage of the documents of these programmes that changed last; its skills are for the agent, and are none of what it shares. */
+async function programmeDocuments(tx: OrgTx, projectIds: readonly string[], max: number): Promise<HitRow[]> {
+  if (max < 1) return []
+  return tx.named('specs.search.programme_documents')<HitRow>`
+    select c.id::text as id, c.object_type as "objectType", c.object_id as "objectId", c.project_id as "projectId", c.document_id as "documentId", c.spec_id as "specId",
+      c.heading_path as "headingPath", c.anchor, left(c.text, ${SPECS_SEARCH_LIMITS.snippetChars * 2}) as snippet, false as whole, c.updated_at as "updatedAt"
+    from spec_search_chunks c join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.kind <> 'skill'
+    where c.org_id = ${tx.orgId} and c.project_id = any(${uuids(projectIds)}::uuid[]) and c.object_type = 'document' and c.chunk_index = 0
+    order by c.updated_at desc, c.id desc limit ${max}`
 }
 
 /** The page's rows with what a result shows: titles, slugs, kinds and the web address (a row whose source went is left out). */
-async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>, marks: Question['marks']): Promise<SpecsSearchResult[]> {
+async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string, ProjectRow>, marks: Question['marks']): Promise<SpecsSearchResult[]> {
   if (hits.length === 0) return []
   const docIds = [...new Set(hits.flatMap((h) => (h.documentId ? [h.documentId] : [])))]
   const itemIds = [...new Set(hits.filter((h) => h.objectType === 'work_item').map((h) => h.objectId))]
@@ -266,11 +300,12 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], keys: Map<string, string>, m
   const orgSlug = org?.slug ?? ''
   const out: SpecsSearchResult[] = []
   for (const h of hits) {
-    const projectKey = keys.get(h.projectId)
-    if (!projectKey) continue
+    const project = projects.get(h.projectId)
+    if (!project) continue
+    const projectKey = project.key
     const headline = h.snippet ?? ''
     const snippet = snippetMarks(h.whole ? markedSnippet(headline, marks, MARK_START, MARK_END) : headline, SPECS_SEARCH_LIMITS.snippetChars)
-    const base = { objectType: h.objectType, objectId: h.objectId, projectId: h.projectId, projectKey, snippet, updatedAt: new Date(h.updatedAt).toISOString() }
+    const base = { objectType: h.objectType, objectId: h.objectId, projectId: h.projectId, projectKey, ...(project.kind === 'programme' ? { programme: project.name } : {}), snippet, updatedAt: new Date(h.updatedAt).toISOString() }
     if (h.objectType === 'work_item') {
       const item = itemById.get(h.objectId)
       const itemKey = h.anchor.key
