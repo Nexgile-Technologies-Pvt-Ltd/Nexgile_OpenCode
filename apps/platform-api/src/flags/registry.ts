@@ -137,11 +137,12 @@ export const FLAGS = [
   },
   {
     key: 'cloud.code_graph',
-    description: "The agent's code graph tools in the runner and the graphs behind them: off, no graph is built, the graphs are deleted and the agent works with its other tools.",
+    description: "The agent's code graph tools in the runner, the graphs behind them and the Uses page of a project: off, no graph is built, the graphs are deleted, the agent works with its other tools and nobody looks uses up.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
+    gates: { routes: ['specs.codeUses.get', 'specs.codeUses.start'] },
     enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/code-graph.ts)',
   },
   {

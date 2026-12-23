@@ -284,6 +284,9 @@ describe('the registry', () => {
       'specs.themeCases.remove': 'specs.theme_cases',
       'specs.themeCases.decide': 'specs.theme_cases',
       'specs.themeCases.result': 'specs.theme_cases',
+      // DBR-4: the uses of a table or a routine come from the graphs that the switch deletes
+      'specs.codeUses.get': 'cloud.code_graph',
+      'specs.codeUses.start': 'cloud.code_graph',
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
@@ -303,7 +306,12 @@ describe('the registry', () => {
       // DRD-5: correcting the text of a scanned page (reading it is not behind it)
       'specs.knowledge.pages.correct': 'specs.knowledge_scans',
     }
-    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
+    // in the registry's order: a switch of the cloud comes before the one of Specs
+    const before: string[] = ['cloud.code_graph']
+    for (const id of SPECS_ROUTE_IDS) {
+      const others = own[id] ? [own[id]].flat() : []
+      expect(routes.get(id) as string[] | undefined).toEqual([...others.filter((key) => before.includes(key)), 'specs.enabled', ...others.filter((key) => !before.includes(key))])
+    }
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])

@@ -3,8 +3,9 @@
  * tests make their own with a fake runner (`createFakeRunnerCalls`).
  *
  * Every runner call goes through PLT-15's `callRunner` as the `code-index` service (`PLATFORM_SERVICES`: only
- * `workspaces:get` and the three `codebaseIndex:*` channels), acting for the automation `code-index` (a push or a
- * search has no person behind it; the routes act for the person who asked), and never wakes a stopped workspace.
+ * `workspaces:get`, the three `codebaseIndex:*` channels and DBR-4's `codeGraph:uses`), acting for the automation
+ * `code-index` (a push or a search has no person behind it; the routes act for the person who asked), and never wakes a
+ * stopped workspace.
  */
 import type { Db } from '@nexgile/db'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -54,14 +55,14 @@ export function codeIndexEnvOf(deps: AppDeps): CodeIndexEnv {
 }
 
 /**
- * Calls a `codebaseIndex:*` channel of the workspace's runner with the runner's own workspace id first (SAG-01's
+ * Calls a channel of the service on the workspace's runner with the runner's own workspace id first (SAG-01's
  * `runnerWorkspaceId`, read through `workspaces:get` and kept 10 minutes). Never wakes the workspace: a stopped one is
  * `RunnerCallError` `workspace_unavailable`. A runner that no longer knows the kept id is asked again once.
  */
 export async function callCodeIndex<T>(
   env: Pick<CodeIndexEnv, 'runnerCalls'>,
   target: RunnerCallTarget,
-  channel: 'codebaseIndex:status' | 'codebaseIndex:refresh' | 'codebaseIndex:search',
+  channel: 'codebaseIndex:status' | 'codebaseIndex:refresh' | 'codebaseIndex:search' | 'codeGraph:uses',
   args: readonly unknown[],
   opts: { timeoutMs: number; actingFor?: PlatformCallActingFor },
 ): Promise<T> {
