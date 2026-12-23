@@ -19,6 +19,8 @@
  *   check calls anything. Resuming checks first and lets the sources go on where they were.
  * - **Removed**: the credential is gone with the row, in the same transaction. The sources either stay with their files,
  *   without a connection (`disconnected`), or are taken away with them by a job (removal.ts).
+ * - **Jira** (JSY-1): what is read through such a connection are projects and their tickets (../../trackers), which are
+ *   paused, resumed, kept and deleted with it in the same way, and counted as its sources and files.
  *
  * The kill switch `specs.knowledge_connections` stops everything here that calls a document system; the routes that call
  * nothing (the list, pausing, removing) go on, so that an Admin can still take a credential away.
@@ -39,12 +41,13 @@ import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { letTrackersGo, pauseTrackersOf, resumeTrackersOf } from '../../trackers/of-connection.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { recordSource } from '../sources.ts'
 import { dropWithdrawals } from '../sync-withdrawal.ts'
 import { stopOpenRuns } from '../sync.ts'
 import { checkConnection, type CheckResult } from './check.ts'
-import { confluenceAddressOf, ConnectionProblem, credentialKindOf, placesOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
+import { baseAddressOf, ConnectionProblem, credentialKindOf, isCloud, placesOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
 import { enqueueSourceRemoval } from './removal.ts'
 import { openSession, problemOf, readCertificate, type ConnectionSession, type FetchRules } from './session.ts'
 import {
@@ -139,6 +142,7 @@ function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): str
     case 'address_private':
     case 'address_unknown':
     case 'not_confluence':
+    case 'not_jira':
       return kind === 'sharepoint' ? 'places' : 'address'
     case 'unreachable':
     case 'too_many_requests':
@@ -209,7 +213,7 @@ function endOf(credential: ConnectionCredential, given: string | null | undefine
 
 /** `credential` has the shape of the connection's kind (a union in the contract, so checked here). */
 function requireCredentialOf(kind: KnowledgeConnectionKind, credential: ConnectionCredential): void {
-  const wanted = kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : 'token' in credential && (kind === 'confluence_cloud' || credential.email === undefined)
+  const wanted = kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : 'token' in credential && (isCloud(kind) || credential.email === undefined)
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
 
@@ -238,7 +242,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   const { credential } = body
   const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create' }, async () => {
     const config: ConnectionConfig = {
-      ...(body.kind === 'sharepoint' ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : { address: confluenceAddressOf(body.kind, body.address) }),
+      ...(body.kind === 'sharepoint' ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : { address: baseAddressOf(body.kind, body.address) }),
       credential: credentialKindOf(credential),
       places: placesOf(body.kind, body.places),
     }
@@ -388,8 +392,9 @@ export async function pauseConnection(tx: OrgTx, deps: ConnectionDeps, caller: C
   await tx.named('knowledge.connections.pause_sources')`
     update knowledge_sources set state = ${SOURCE_PAUSED_BY_CONNECTION}, updated_at = now() where org_id = ${tx.orgId} and connection_id = ${id} and state = 'active'`
   await stopOpenRuns(tx, sources.map((s) => s.id), new Date(deps.now()))
+  const trackers = await pauseTrackersOf(tx, id, new Date(deps.now()))
   await storeState(tx, id, 'paused')
-  await record(deps, caller, 'specs.knowledge.connection_paused', id, { kind: row.kind, sources: sources.length }, tx)
+  await record(deps, caller, 'specs.knowledge.connection_paused', id, { kind: row.kind, sources: sources.length + trackers }, tx)
   return connectionJson(await requireConnection(tx, id), deps.now())
 }
 
@@ -408,7 +413,8 @@ export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionC
       await tx.named('knowledge.connections.resume_sources')`
         update knowledge_sources set state = 'active', next_sync_at = ${new Date(deps.now())}, sync_began_at = ${new Date(deps.now())}, updated_at = now()
         where org_id = ${tx.orgId} and connection_id = ${id} and state = ${SOURCE_PAUSED_BY_CONNECTION}`
-      await record(deps, caller, 'specs.knowledge.connection_resumed', id, { kind: now.kind, sources: sources.length }, tx)
+      const trackers = await resumeTrackersOf(tx, id, new Date(deps.now()))
+      await record(deps, caller, 'specs.knowledge.connection_resumed', id, { kind: now.kind, sources: sources.length + trackers }, tx)
       return keepCheck(deps, caller, tx, id, mark, found)
     },
     { name: 'knowledge.connections.resume' },
@@ -434,8 +440,9 @@ export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: Kno
     await recordSource(tx, ctx, caller, copies === 'keep' ? 'specs.knowledge.source_disconnected' : 'specs.knowledge.source_removed', source, { project_id: source.projectId, kind: source.kind, files: source.files })
     if (copies === 'delete') await enqueueSourceRemoval(tx, source.id, 1)
   }
+  const trackers = await letTrackersGo(tx, id, copies, new Date(deps.now()))
   await deleteConnectionRow(tx, id)
-  const counts = { sources: sources.length, files: sources.reduce((n, s) => n + s.files, 0) }
+  const counts = { sources: sources.length + trackers.projects, files: sources.reduce((n, s) => n + s.files, 0) + trackers.tickets }
   await record(deps, caller, 'specs.knowledge.connection_removed', id, { kind: row.kind, copies, ...counts }, tx)
   return { kind: row.kind, ...counts }
 }
@@ -460,15 +467,23 @@ export async function openConnection(deps: ConnectionDeps, orgId: string, connec
 
 /**
  * What a run through the connection came to: `failing` with the reason, or `ok` again. Writes only what changes. A right
- * that a check found missing stays said until a check finds it: a run may not have needed it.
+ * that a check found missing stays said until a check finds it: a run may not have needed it. `mended`: the reasons that a
+ * good run shows to be over (all others too when it is left out); another one stays.
  */
-export async function noteConnection(deps: Pick<ConnectionDeps, 'db' | 'logger'>, orgId: string, connectionId: string, problem: KnowledgeConnectionProblem | null): Promise<void> {
+export async function noteConnection(
+  deps: Pick<ConnectionDeps, 'db' | 'logger'>,
+  orgId: string,
+  connectionId: string,
+  problem: KnowledgeConnectionProblem | null,
+  mended: readonly KnowledgeConnectionProblem[] | null = null,
+): Promise<void> {
   const changed = await deps.db.withOrg(
     orgId,
     (tx) => tx.named('knowledge.connections.note')`
       update knowledge_connections set state = ${problem ? 'failing' : 'ok'}, last_error_code = ${problem}
       where id = ${connectionId} and org_id = ${orgId} and state <> 'paused' and (state, last_error_code) is distinct from (${problem ? 'failing' : 'ok'}, ${problem}::text)
         and (${problem}::text is not null or last_error_code is distinct from 'rights_missing')
+        and (${problem !== null || mended === null} or last_error_code in (select jsonb_array_elements_text(${JSON.stringify(mended ?? [])}::text::jsonb)))
       returning id`,
     { name: 'knowledge.connections.note' },
   )

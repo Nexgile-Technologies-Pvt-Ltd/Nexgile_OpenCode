@@ -147,6 +147,9 @@ import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { fileLimit, longFilesOf } from './knowledge/long-files.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
 import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
+import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
+import { registerTrackerRemovalJob } from './trackers/removal.ts'
+import { registerTrackerResolver } from './trackers/routes.ts'
 import { registerAttachmentsJob } from './knowledge/attachments.ts'
 import { registerPageTextsJob } from './knowledge/page-corrections.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
@@ -359,6 +362,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerFindingResolver()
   // IMP-5: an urgent fix resolves to its project (idempotent)
   registerUrgentFixResolver()
+  // JSY-1.1: a Jira project that is copied resolves to its Specs project (idempotent)
+  registerTrackerResolver()
   // SCP-4: a project's releases and a release resolve to releases.read, releases.write and releases.delete
   registerReleasesResolvers()
   // SPC-13: an export resolves to its project (idempotent)
@@ -703,6 +708,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPicturesJob(registry, knowledgeDeps, knowledgePlaces)
     // SRC-2: the copies of a removed connection, when the person asked for them to go too
     registerSourceRemovalJob(registry)
+    // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
+    registerTrackerJobs(registry, {
+      connections: deps.knowledgeConnections,
+      enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }),
+      metrics: { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns },
+    })
+    registerTrackerRemovalJob(registry)
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service

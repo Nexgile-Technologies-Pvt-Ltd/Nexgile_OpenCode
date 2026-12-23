@@ -30,6 +30,7 @@ import { ssoSamlHandlers } from './modules/sso/saml-handlers.ts'
 import { specsHandlers } from './specs/index.ts'
 import { knowledgeHandlers } from './knowledge/routes.ts'
 import { knowledgeConnectionHandlers } from './knowledge/connections/routes.ts'
+import { trackerHandlers } from './trackers/routes.ts'
 import { searchHandlers } from './specs/search/routes.ts'
 import { feedbackHandlers } from './feedback/routes.ts'
 import { themeCaseHandlers } from './feedback/case-routes.ts'
@@ -71,6 +72,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...specsHandlers(deps),
     ...knowledgeHandlers(deps),
     ...knowledgeConnectionHandlers(deps),
+    ...trackerHandlers(deps),
     ...searchHandlers(deps),
     ...feedbackHandlers(deps),
     ...themeCaseHandlers(deps),

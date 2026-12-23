@@ -522,6 +522,12 @@
  * `PROJECT_REQUEST_LIMITS`, a work item's requests, four notification types, the audit actions and the kill switch's key),
  * which the requests' pages, a work item's page and a spec's header read, add 6,909 bytes minified and 1,518 gzip (564,669
  * and 131,594 on Linux with them, SCP-1.1 included). The budget is now 570 KB minified and 133 KB gzip.
+ *
+ * JSY-1.1 (2026-12-23): tickets read from the organisation's Jira (the seven `specs.trackers` routes with their answers
+ * and bodies, `TRACKER_LIMITS`, the reasons a reading waits or fails, the two kinds of connection to Jira with their
+ * rights, the audit actions and the kill switch's key), which a project's settings and the Connections page read, add
+ * 4,504 bytes minified and 1,143 gzip (564,811 and 131,619 on Linux before them, with SGN-5; 569,315 and 132,762 with
+ * them). The budget of 570 KB minified and 133 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -1,0 +1,152 @@
+/**
+ * JSY-1.1 (#1087): the tickets of the copy (`tracker_items`).
+ *
+ * What a ticket says goes through the same two gates as every text that comes in, before it is stored. Nobody is there to
+ * ask, so of the organisation's policy on personal data (DSI-6) `mask` and `ask` hide the values, and `refuse` leaves the
+ * text out. What looks like a credential leaves the text out as well: people paste them into tickets. Such a ticket stays
+ * in the copy, with its key, type and status, and says why its text is missing (`left_out`), so the counts stay right.
+ *
+ * A digest of everything that is stored tells a ticket that did not change, which is then not written again.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { TRACKER_LIMITS, type PersonalDataPolicy } from '@nexgile/platform-client'
+import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { createHash } from 'node:crypto'
+import { ApiError } from '../http/errors.ts'
+import { judgeText } from '../knowledge/personal-data/texts.ts'
+import type { ReadTicket } from './client.ts'
+import { cut } from './jira/fields.ts'
+
+export type LeftOut = 'secret' | 'personal_data'
+
+const TITLE_CHARS = 500
+
+/** The text as it may be stored, or why it may not. `policy` is null while nothing is looked for. */
+function cleaned(text: string, max: number, policy: PersonalDataPolicy | null): { text: string } | { leftOut: LeftOut } {
+  // PostgreSQL stores no zero character
+  const safe = text.replaceAll('\0', '')
+  if (findSecretsInContent(safe).length > 0) return { leftOut: 'secret' }
+  if (!policy) return { text: safe }
+  try {
+    return { text: cut(judgeText(policy, safe, { person: false, hide: true }).text, max) }
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'personal_data_refused') return { leftOut: 'personal_data' }
+    throw err
+  }
+}
+
+const filled = (facts: Record<string, unknown>) => Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null && !(Array.isArray(v) && v.length === 0)))
+
+/** A ticket's row, without what depends on the copy (its id, when it was read). */
+export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null) {
+  let leftOut: LeftOut | null = null
+  const may = (text: string, max: number, instead: string): string => {
+    const came = cleaned(text, max, policy)
+    if ('text' in came) return came.text
+    leftOut ??= came.leftOut
+    return instead
+  }
+  const row = {
+    key: ticket.key,
+    number: /-(\d{1,18})$/.exec(ticket.key)?.[1] ?? null,
+    title: may(ticket.title, TITLE_CHARS, ticket.key) || ticket.key,
+    type_id: ticket.typeId,
+    status_id: ticket.statusId,
+    type: ticket.type,
+    status: ticket.status,
+    category: ticket.category,
+    parent_key: ticket.parentKey,
+    body: may(ticket.body, TRACKER_LIMITS.bodyChars, ''),
+    fields: Object.fromEntries(
+      Object.entries(ticket.fields).flatMap(([id, value]): Array<[string, string | number]> => {
+        if (typeof value === 'number') return [[id, value]]
+        const text = may(value, TRACKER_LIMITS.fieldChars, '')
+        return text ? [[id, text]] : []
+      }),
+    ),
+    facts: filled({
+      resolution: ticket.resolution,
+      priority: ticket.priority,
+      reporter: ticket.reporter,
+      assignee: ticket.assignee,
+      labels: ticket.labels,
+      components: ticket.components,
+      fixVersions: ticket.fixVersions,
+      affectsVersions: ticket.affectsVersions,
+      links: ticket.links,
+    }),
+    history: ticket.history,
+    due_on: ticket.dueOn,
+    created_on: ticket.createdAt.toISOString(),
+    changed_on: ticket.changedAt.toISOString(),
+    resolved_on: ticket.resolvedAt?.toISOString() ?? null,
+  }
+  const all = { ...row, left_out: leftOut as LeftOut | null }
+  return { external_id: ticket.externalId, ...all, digest: createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 32) }
+}
+export type TicketRow = ReturnType<typeof rowOf>
+
+export interface StoredCounts {
+  read: number
+  added: number
+  changed: number
+  unchanged: number
+  refused: number
+}
+
+/** Stores tickets of one page: one that is there already is written over, and only when something of it changed. */
+export async function storeTickets(tx: OrgTx, trackerId: string, rows: readonly TicketRow[], now: Date): Promise<StoredCounts> {
+  // a page may name a ticket twice when it changed while the page was made: the last one counts
+  const given = [...new Map(rows.map((r) => [r.external_id, r])).values()]
+  if (given.length === 0) return { read: 0, added: 0, changed: 0, unchanged: 0, refused: 0 }
+  const [stored] = await tx.named('trackers.store')<{ added: number; changed: number }>`
+    with given as materialized (
+      select * from jsonb_to_recordset((${{ rows: given.map((r) => ({ ...r, id: Bun.randomUUIDv7() })) }}::jsonb) -> 'rows') as g (
+        id uuid, external_id bigint, key text, number bigint, title text, type_id text, status_id text, type text, status text, category text, parent_key text, body text, left_out text,
+        facts jsonb, fields jsonb, history jsonb, due_on date, created_on timestamptz, changed_on timestamptz, resolved_on timestamptz, digest text)
+    ),
+    before as materialized (
+      select i.external_id from tracker_items i join given g on g.external_id = i.external_id where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId}
+    ),
+    stored as (
+      insert into tracker_items as i (org_id, tracker_id, id, external_id, key, number, title, type_id, status_id, type, status, category, parent_key, body, left_out,
+        facts, fields, history, due_on, created_on, changed_on, resolved_on, digest, read_at)
+      select ${tx.orgId}, ${trackerId}, id, external_id, key, number, title, type_id, status_id, type, status, category, parent_key, body, left_out,
+        facts, fields, history, due_on, created_on, changed_on, resolved_on, decode(digest, 'hex'), ${now} from given order by external_id
+      on conflict (org_id, tracker_id, external_id) do update set key = excluded.key, number = excluded.number, title = excluded.title, type_id = excluded.type_id,
+        status_id = excluded.status_id, type = excluded.type, status = excluded.status, category = excluded.category, parent_key = excluded.parent_key, body = excluded.body,
+        left_out = excluded.left_out, facts = excluded.facts, fields = excluded.fields, history = excluded.history, due_on = excluded.due_on, created_on = excluded.created_on,
+        changed_on = excluded.changed_on, resolved_on = excluded.resolved_on, digest = excluded.digest, state = 'here', read_at = excluded.read_at
+      where i.digest <> excluded.digest or i.state <> 'here'
+      returning i.external_id
+    )
+    select count(*) filter (where b.external_id is null)::int as added, count(*) filter (where b.external_id is not null)::int as changed from stored s left join before b on b.external_id = s.external_id`
+  const { added, changed } = stored!
+  return { read: given.length, added, changed, unchanged: given.length - added - changed, refused: given.filter((r) => r.left_out !== null).length }
+}
+
+const bigints = (ids: readonly string[]) => `{${ids.join(',')}}`
+
+/** Of these ids, the ones the copy does not hold as tickets that are there. */
+export async function missingOf(tx: OrgTx, trackerId: string, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return []
+  const rows = await tx.named('trackers.missing')<{ id: string }>`
+    select g.id::text as id from unnest(${bigints(ids)}::bigint[]) as g (id)
+    where not exists (select 1 from tracker_items i where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.external_id = g.id and i.state = 'here') order by g.id`
+  return rows.map((r) => r.id)
+}
+
+/** Marks the tickets between `after` and `until` that are not in `ids`: the tracker does not show them in this project any more. */
+export async function markGone(tx: OrgTx, trackerId: string, range: { after: string | null; until: string | null; ids: readonly string[] }, now: Date): Promise<number> {
+  const rows = await tx.named('trackers.gone')`
+    update tracker_items set state = 'gone', read_at = ${now}
+    where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here' and (${range.after}::bigint is null or external_id > ${range.after}::bigint)
+      and (${range.until}::bigint is null or external_id <= ${range.until}::bigint)
+      and not exists (select 1 from unnest(${bigints(range.ids)}::bigint[]) as g (id) where g.id = external_id)`
+  return rows.count ?? 0
+}
+
+export async function countHere(tx: OrgTx, trackerId: string): Promise<number> {
+  const [row] = await tx.named('trackers.here')<{ n: number }>`select count(*)::int as n from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here'`
+  return row?.n ?? 0
+}

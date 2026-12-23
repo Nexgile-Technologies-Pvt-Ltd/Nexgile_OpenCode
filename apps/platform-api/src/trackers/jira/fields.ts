@@ -1,0 +1,169 @@
+/**
+ * JSY-1.1 (#1087): what Jira answers, read into our own shape. Cloud and Data Center name the same things alike; where they
+ * differ (the text's format, the level of a type, how a story names its epic) the caller says which one it is.
+ *
+ * Nothing here trusts an answer: a value of another kind than expected is as if it were not there, names are one line and
+ * cut, and people are their names only: no address, no account id.
+ */
+import { TRACKER_LIMITS, type TrackerCategory, type TrackerChange, type TrackerFieldKind, type TrackerLevel, type TrackerLink } from '@nexgile/platform-client'
+import type { ReadTicket, TrackerShape } from '../client.ts'
+import { adfToMarkdown, renderedToMarkdown } from './adf.ts'
+
+export type Json = Record<string, unknown>
+export type Product = 'cloud' | 'datacenter'
+
+const NAME_CHARS = 255
+export const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const listOf = (value: unknown): Json[] => (Array.isArray(value) ? value.filter(isObject) : [])
+
+/** Cut to `max` characters, never in the middle of one. */
+export function cut(text: string, max: number): string {
+  if (text.length <= max) return text
+  const end = text.charCodeAt(max - 1)
+  return text.slice(0, end >= 0xd800 && end <= 0xdbff ? max - 1 : max)
+}
+/** One line without control characters and lone surrogates; null when nothing is left. */
+export function lineOf(value: unknown, max = NAME_CHARS): string | null {
+  if (typeof value !== 'string') return null
+  const line = cut(value.slice(0, max * 4).toWellFormed().replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]+/gu, ' ').replace(/\s+/g, ' ').trim(), max)
+  return line || null
+}
+/** An id as Jira gives it, a number or a text with one. */
+export const idOf = (value: unknown): string | null => {
+  const id = typeof value === 'number' ? String(value) : value
+  return typeof id === 'string' && /^[\w.:-]{1,100}$/.test(id) ? id : null
+}
+/** A ticket's or a project's own id: a whole number, so that lists are in its order. */
+export const numberIdOf = (value: unknown): string | null => {
+  const id = idOf(value)
+  return id !== null && /^\d{1,18}$/.test(id) ? id : null
+}
+/** A person of Data Center has a `name` too, which is the sign-in name. */
+const nameOf = (value: unknown): string | null => (isObject(value) ? (lineOf(value.displayName) ?? lineOf(value.name) ?? lineOf(value.value)) : null)
+const namesOf = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.flatMap((v) => (typeof v === 'string' ? lineOf(v) : nameOf(v)) ?? []))].slice(0, 100) : [])
+
+/** `2026-01-09T02:02:12.000+0000`. */
+export function momentOf(value: unknown): Date | null {
+  if (typeof value !== 'string') return null
+  const at = new Date(value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'))
+  return Number.isNaN(at.getTime()) || at.getUTCFullYear() < 1 || at.getUTCFullYear() > 9999 ? null : at
+}
+const dayOf = (value: unknown): string | null => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && momentOf(`${value}T00:00:00Z`) ? value : null)
+
+/** Jira's four categories; `undefined` is one of them, for a status nobody sorted. */
+const CATEGORIES: Readonly<Record<string, TrackerCategory>> = { new: 'todo', indeterminate: 'doing', done: 'done' }
+const categoryOf = (status: unknown): TrackerCategory | null => {
+  const key = isObject(status) && isObject(status.statusCategory) ? status.statusCategory.key : null
+  return typeof key === 'string' && Object.hasOwn(CATEGORIES, key) ? CATEGORIES[key]! : null
+}
+
+/** Cloud says the level; Data Center only whether it is a sub-task, and its epics are the type Jira Software calls so. */
+function levelOf(type: Json): TrackerLevel {
+  if (typeof type.hierarchyLevel === 'number') return type.hierarchyLevel < 0 ? 'part' : type.hierarchyLevel > 0 ? 'epic' : 'item'
+  return type.subtask === true ? 'part' : /^epic$/i.test(lineOf(type.name) ?? '') ? 'epic' : 'item'
+}
+
+const FIELD_KINDS: Readonly<Record<string, TrackerFieldKind>> = { string: 'text', number: 'number', option: 'choice', 'option-with-child': 'choice', user: 'person', date: 'date', datetime: 'date', version: 'choice', project: 'choice', group: 'choice' }
+/** Fields of Jira's own apps that hold no words of a person. */
+const NO_WORDS = /:(?:gh-lexo-rank|gh-global-rank|gh-epic-(?:link|color|status)|gh-sprint|jpo-custom-field-parent|devsummarycf|viewerscustomfield)$/
+const EPIC_LINK = 'com.pyxis.greenhopper.jira:gh-epic-link'
+
+export function shapeOf(answers: { types: unknown; statuses: unknown; perType: unknown; fields: unknown; linkTypes: unknown }): TrackerShape {
+  const inProject = new Set(listOf(answers.perType).flatMap((t) => listOf(t.statuses).flatMap((s) => idOf(s.id) ?? [])))
+  const schemaOf = (f: Json) => (isObject(f.schema) ? f.schema : {})
+  const customOf = (f: Json) => (typeof schemaOf(f).custom === 'string' ? (schemaOf(f).custom as string) : '')
+  const own = listOf(answers.fields).filter((f) => f.custom === true && idOf(f.id) && lineOf(f.name))
+  return {
+    types: listOf(answers.types).flatMap((t) => (idOf(t.id) && lineOf(t.name) ? [{ id: idOf(t.id)!, name: lineOf(t.name)!, level: levelOf(t) }] : [])).slice(0, 500),
+    statuses: listOf(answers.statuses).flatMap((s) => (idOf(s.id) && inProject.has(idOf(s.id)!) && lineOf(s.name) ? [{ id: idOf(s.id)!, name: lineOf(s.name)!, category: categoryOf(s) }] : [])).slice(0, 1000),
+    fields: own
+      .filter((f) => !NO_WORDS.test(customOf(f)))
+      .map((f) => {
+        const { type, items } = schemaOf(f)
+        return { id: idOf(f.id)!, name: lineOf(f.name)!, kind: FIELD_KINDS[String(type === 'array' ? items : type)] ?? 'other' }
+      })
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .slice(0, 2000),
+    linkTypes: listOf(isObject(answers.linkTypes) ? answers.linkTypes.issueLinkTypes : null).flatMap((l) => (lineOf(l.name) ? [{ name: lineOf(l.name)!, outward: lineOf(l.outward) ?? '', inward: lineOf(l.inward) ?? '' }] : [])).slice(0, 200),
+    epicField: idOf(own.find((f) => customOf(f) === EPIC_LINK)?.id),
+  }
+}
+
+/** The fields every ticket is asked for; the picked own ones come besides. */
+export const TICKET_FIELDS = ['summary', 'description', 'issuetype', 'status', 'resolution', 'priority', 'parent', 'issuelinks', 'labels', 'components', 'versions', 'fixVersions', 'reporter', 'assignee', 'created', 'updated', 'resolutiondate', 'duedate'] as const
+
+const markdownOf = (product: Product, raw: unknown, rendered: unknown): string => (product === 'cloud' || typeof rendered !== 'string' ? adfToMarkdown(raw) : renderedToMarkdown(rendered))
+
+/** An own field's value as words or a number; null when it is empty or holds nothing a person reads. */
+export function fieldValue(product: Product, raw: unknown, rendered: unknown): string | number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
+  if (typeof raw === 'string' || (isObject(raw) && raw.type === 'doc')) {
+    const text = typeof raw === 'string' && typeof rendered !== 'string' ? raw.toWellFormed().replaceAll('\0', '').trim() : markdownOf(product, raw, rendered)
+    return cut(text, TRACKER_LIMITS.fieldChars) || null
+  }
+  if (Array.isArray(raw)) return cut(namesOf(raw).join(', '), TRACKER_LIMITS.fieldChars) || null
+  // a choice with a second one below it
+  if (isObject(raw)) return isObject(raw.child) && nameOf(raw) ? [nameOf(raw), nameOf(raw.child)].filter(Boolean).join(' / ') : nameOf(raw)
+  return null
+}
+
+function linksOf(value: unknown): TrackerLink[] {
+  return listOf(value).flatMap((link): TrackerLink[] => {
+    const other = isObject(link.outwardIssue) ? link.outwardIssue : isObject(link.inwardIssue) ? link.inwardIssue : null
+    const type = isObject(link.type) ? link.type : {}
+    const [key, name] = [lineOf(other?.key), lineOf(type.name)]
+    return key && name ? [{ type: name, words: lineOf(other === link.outwardIssue ? type.outward : type.inward) ?? name, key }] : []
+  }).slice(0, 200)
+}
+
+const KEPT_CHANGES: Readonly<Record<string, TrackerChange['what']>> = { status: 'status', resolution: 'resolution', issuetype: 'type', Key: 'key' }
+
+/** Cloud gives the changes newest first, Data Center oldest first. */
+function historyOf(changelog: unknown): TrackerChange[] {
+  const changes = listOf(isObject(changelog) ? changelog.histories : null).flatMap((h) => {
+    const at = momentOf(h.created)
+    return at ? listOf(h.items).flatMap((i): TrackerChange[] => (typeof i.field === 'string' && Object.hasOwn(KEPT_CHANGES, i.field) ? [{ at: at.toISOString(), what: KEPT_CHANGES[i.field]!, from: lineOf(i.fromString), to: lineOf(i.toString) }] : [])) : []
+  })
+  return changes.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, TRACKER_LIMITS.history)
+}
+
+/** A ticket of a search; null when it is none (no id, no key). `picked`: the own fields that are copied. */
+export function ticketOf(product: Product, issue: Json, picked: readonly string[], epicField: string | null): ReadTicket | null {
+  const externalId = numberIdOf(issue.id)
+  const key = lineOf(issue.key)
+  if (!externalId || !key) return null
+  const f = isObject(issue.fields) ? issue.fields : {}
+  const rendered = isObject(issue.renderedFields) ? issue.renderedFields : {}
+  const [type, status] = [isObject(f.issuetype) ? f.issuetype : {}, isObject(f.status) ? f.status : {}]
+  const changedAt = momentOf(f.updated) ?? momentOf(f.created) ?? new Date(0)
+  return {
+    externalId,
+    key,
+    title: lineOf(f.summary, 500) ?? key,
+    typeId: idOf(type.id) ?? '',
+    type: lineOf(type.name) ?? '',
+    statusId: idOf(status.id) ?? '',
+    status: lineOf(status.name) ?? '',
+    category: categoryOf(status),
+    resolution: nameOf(f.resolution),
+    priority: nameOf(f.priority),
+    body: cut(markdownOf(product, f.description, rendered.description), TRACKER_LIMITS.bodyChars),
+    parentKey: (isObject(f.parent) ? lineOf(f.parent.key) : null) ?? (epicField ? lineOf(f[epicField]) : null),
+    links: linksOf(f.issuelinks),
+    labels: namesOf(f.labels),
+    components: namesOf(f.components),
+    fixVersions: namesOf(f.fixVersions),
+    affectsVersions: namesOf(f.versions),
+    reporter: nameOf(f.reporter),
+    assignee: nameOf(f.assignee),
+    dueOn: dayOf(f.duedate),
+    createdAt: momentOf(f.created) ?? changedAt,
+    changedAt,
+    resolvedAt: momentOf(f.resolutiondate),
+    fields: Object.fromEntries(picked.flatMap((id) => {
+      const value = fieldValue(product, f[id], rendered[id])
+      return value === null ? [] : [[id, value]]
+    })),
+    history: historyOf(issue.changelog),
+  }
+}

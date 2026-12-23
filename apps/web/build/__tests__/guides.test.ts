@@ -1,6 +1,6 @@
 /**
  * SRC-2 (#896): the guides' Vite plugin (../guides.ts) on a copy of the repository's texts: the virtual module holds
- * both, each file is watched, and a guide that is missing or cannot be shown fails the build with every problem listed.
+ * them all, each file is watched, and a guide that is missing or cannot be shown fails the build with every problem listed.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -78,6 +78,6 @@ describe("the guides' plugin", () => {
     const { start, load, warnings } = run('serve')
     start()
     expect(warnings).toHaveLength(1)
-    expect(Object.keys(load())).toEqual(['connect-sharepoint'])
+    expect(Object.keys(load())).toEqual(['connect-sharepoint', 'connect-jira'])
   })
 })

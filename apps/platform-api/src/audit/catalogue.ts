@@ -2891,6 +2891,31 @@ export const AUDIT_ACTIONS = {
     description: "Support removed an outsider's name and email from the organisation's feedback items for a deletion request (`bun run admin feedback-find --erase`; actor the operator, reason the ticket); never the address.",
     sample: { items: 2, reason: 'PRIV-1234' },
   },
+  // JSY-1.1: tickets read from the organisation's tracker (ids, kinds and counts; never a key, a name or an address).
+  'specs.tracker.added': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, connection_id: Uuid, kind: ConnectionKind, again: z.boolean() }),
+    description: 'JSY-1: a project of the tracker was chosen to be copied into a Specs project, through `connection_id`. `again`: its copy was here from before, without a connection.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'jira_cloud', again: false },
+  },
+  'specs.tracker.updated': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, changed: z.array(z.enum(['paused', 'resumed', 'fields'])).max(2), fields: Count }),
+    description: 'JSY-1: the reading of a project of the tracker was paused or resumed, or other own `fields` are copied, by number.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', changed: ['fields'], fields: 2 },
+  },
+  'specs.tracker.read_asked': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'JSY-1: a person had a project of the tracker read now.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.tracker.removed': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, copy: z.enum(['keep', 'delete']), tickets: Count }),
+    description: 'JSY-1: a project of the tracker is not read any more. `keep`: its copied `tickets` stay as they are; `delete`: they are deleted.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', copy: 'delete', tickets: 38412 },
+  },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {
     targetType: 'spec_document',
@@ -3255,7 +3280,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.connection_removed': {
     targetType: 'knowledge_connection',
     details: z.strictObject({ kind: ConnectionKind, copies: z.enum(['keep', 'delete']), sources: Count, files: Count }),
-    description: 'SRC-2: a connection was removed with its credential. `keep`: the `files` of its `sources` stay, without a connection; `delete`: they are deleted with their versions and bytes.',
+    description: 'SRC-2: a connection was removed with its credential. `keep`: the `files` of its `sources` stay, without a connection; `delete`: they are deleted with their versions and bytes. For Jira (JSY-1), the projects and their tickets.',
     sample: { kind: 'sharepoint', copies: 'keep', sources: 2, files: 340 },
   },
   'specs.knowledge.connection_refused': {

@@ -75,7 +75,7 @@ import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTE
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -404,6 +404,11 @@ export function newProjectPath(orgSlug: string): string {
 
 export function projectPath(orgSlug: string, key: string): string {
   return `${specsHomePath(orgSlug)}/${enc(key)}`
+}
+
+/** The organisation's connections to SharePoint, Confluence and Jira (SRC-2), a page of its settings. */
+export function connectionsPath(orgSlug: string): string {
+  return `/o/${enc(orgSlug)}/settings/connections`
 }
 
 export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsTab): string {

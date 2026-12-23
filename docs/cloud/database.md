@@ -872,6 +872,12 @@ The base tables:
   the tenant convention: the pages of a long PDF, or the parts of a long Word file or text, while the file is being read,
   so that a run that stops is followed by one that goes on. The rows go when the file is ready, refused, held or failed,
   and with their version. Expand only.
+- `0204_trackers.sql` (JSY-1, [../specs/jira.md](../specs/jira.md)) adds three tables on the tenant convention:
+  `tracker_projects` (a project of the organisation's Jira that is copied into a spec project, through a connection of
+  `knowledge_connections`), `tracker_runs` (one reading of it with its bookmark; one open run for each project, and `holder`
+  names the job that may write for it) and `tracker_items` (a ticket as it was last read, known by the Jira's own id, with a
+  digest that keeps an unchanged one from being written again). Rows go with the project and the organisation; the
+  connection and the people are set to null. 40,000 tickets take about 40 MB. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

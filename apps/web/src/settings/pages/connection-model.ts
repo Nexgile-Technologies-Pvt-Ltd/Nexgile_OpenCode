@@ -27,7 +27,86 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   sharepoint: 'web.settings.connections.kind.sharepoint',
   confluence_cloud: 'web.settings.connections.kind.confluenceCloud',
   confluence_datacenter: 'web.settings.connections.kind.confluenceDataCenter',
+  jira_cloud: 'web.settings.connections.kind.jiraCloud',
+  jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
 }
+
+/** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
+export type ConnectionFamily = 'sharepoint' | 'confluence' | 'jira'
+export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily => (kind === 'sharepoint' ? 'sharepoint' : kind === 'jira_cloud' || kind === 'jira_datacenter' ? 'jira' : 'confluence')
+
+interface FamilyWords {
+  /** Its places: sites, spaces or projects. */
+  places: string
+  placesHint: string
+  noPlaces: string
+  noAccess: string
+  placeInvalid: string
+  /** What the credential can change, before the places by name. */
+  writes: string
+  /** What is copied, with its number (`count`), and the words about it when the connection is removed. */
+  copied: string
+  editHelp: string
+  removeNone: string
+  removeQuestion: string
+  removeDelete: string
+  removedKept: string
+  removedDeleted: string
+}
+const COPIED_FILES = {
+  copied: 'web.settings.connections.files',
+  editHelp: 'web.settings.connections.editHelp',
+  removeNone: 'web.settings.connections.removeNoFiles',
+  removeQuestion: 'web.settings.connections.removeQuestion',
+  removeDelete: 'web.settings.connections.removeDelete',
+  removedKept: 'web.settings.connections.removedKept',
+  removedDeleted: 'web.settings.connections.removedDeleted',
+} as const
+export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
+  sharepoint: {
+    places: 'web.settings.connections.sites',
+    placesHint: 'web.settings.connections.form.sitesHint',
+    noPlaces: 'web.settings.connections.noPlaces',
+    noAccess: 'web.settings.connections.noAccessSite',
+    placeInvalid: 'web.settings.connections.form.siteInvalid',
+    writes: 'web.settings.connections.excess.appWrites',
+    ...COPIED_FILES,
+  },
+  confluence: {
+    places: 'web.settings.connections.spaces',
+    placesHint: 'web.settings.connections.form.spacesHint',
+    noPlaces: 'web.settings.connections.noPlaces',
+    noAccess: 'web.settings.connections.noAccessSpace',
+    placeInvalid: 'web.settings.connections.form.spaceInvalid',
+    writes: 'web.settings.connections.excess.accountWrites',
+    ...COPIED_FILES,
+  },
+  jira: {
+    places: 'web.settings.connections.jira.projects',
+    placesHint: 'web.settings.connections.jira.projectsHint',
+    noPlaces: 'web.settings.connections.jira.everyProject',
+    noAccess: 'web.settings.connections.jira.noAccess',
+    placeInvalid: 'web.settings.connections.jira.projectInvalid',
+    writes: 'web.settings.connections.jira.writes',
+    copied: 'web.settings.connections.jira.tickets',
+    editHelp: 'web.settings.connections.jira.editHelp',
+    removeNone: 'web.settings.connections.jira.removeNone',
+    removeQuestion: 'web.settings.connections.jira.removeQuestion',
+    removeDelete: 'web.settings.connections.jira.removeDelete',
+    removedKept: 'web.settings.connections.jira.removedKept',
+    removedDeleted: 'web.settings.connections.jira.removedDeleted',
+  },
+}
+
+/** The hint under the address and an example of it. */
+export const ADDRESS_WORDS: Readonly<Record<Exclude<KnowledgeConnectionKind, 'sharepoint'>, { hint: string; example: string }>> = {
+  confluence_cloud: { hint: 'web.settings.connections.form.addressCloudHint', example: 'https://contoso.atlassian.net' },
+  confluence_datacenter: { hint: 'web.settings.connections.form.addressDataCenterHint', example: 'https://wiki.contoso.com' },
+  jira_cloud: { hint: 'web.settings.connections.jira.addressCloudHint', example: 'https://contoso.atlassian.net' },
+  jira_datacenter: { hint: 'web.settings.connections.jira.addressDataCenterHint', example: 'https://jira.contoso.com' },
+}
+/** The token of a cloud is a service account's, the other one a person's own at the server. */
+export const tokenHint = (kind: KnowledgeConnectionKind): string => (kind === 'confluence_cloud' || kind === 'jira_cloud' ? 'web.settings.connections.form.tokenCloudHint' : 'web.settings.connections.form.tokenDataCenterHint')
 
 export const STATE_KEYS: Readonly<Record<KnowledgeConnection['state'], string>> = {
   ok: 'web.settings.connections.state.ok',
@@ -50,11 +129,16 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'read:folder:confluence': 'web.settings.connections.right.folders',
   'read:label:confluence': 'web.settings.connections.right.labels',
   'read:attachment:confluence': 'web.settings.connections.right.attachments',
+  'read:jira-work': 'web.settings.connections.right.jiraWork',
+  'read:jira-user': 'web.settings.connections.right.jiraUser',
 }
-/** The same for the right on each chosen site or space. */
+/** The same for the right on each chosen site, space or project. */
 export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, string>> = {
   read: 'web.settings.connections.right.siteRead',
   View: 'web.settings.connections.right.spaceView',
+  // Jira Cloud and Jira Data Center write the same permission differently
+  'Browse projects': 'web.settings.connections.right.jiraBrowse',
+  'Browse Projects': 'web.settings.connections.right.jiraBrowse',
 }
 
 /** The words for a reason of the server (`KNOWLEDGE_CONNECTION_PROBLEMS`); an unknown one reads in general words. */
@@ -74,12 +158,13 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   address_unknown: 'web.settings.connections.problem.addressUnknown',
   not_confluence: 'web.settings.connections.problem.notConfluence',
   version_too_old: 'web.settings.connections.problem.versionTooOld',
+  not_jira: 'web.settings.connections.problem.notJira',
   unreachable: 'web.settings.connections.problem.unreachable',
   too_many_requests: 'web.settings.connections.problem.tooManyRequests',
 }
 export const problemKey = (reason: string | null | undefined): string => (reason && Object.hasOwn(PROBLEM_KEYS, reason) ? PROBLEM_KEYS[reason]! : 'web.settings.connections.problem.other')
 
-/** The name a person knows a site or space by, else its address or key. */
+/** The name a person knows a site, space or project by, else its address or key. */
 export const placeName = (place: { name: string | null; ref: string }): string => place.name ?? place.ref
 
 /** The same in a sentence: a site whose name nobody could read is called by the end of its address. */
@@ -117,7 +202,7 @@ export interface ConnectionForm {
   token: string
   /** `yyyy-mm-dd`, or empty. */
   ends: string
-  /** One site or space a line. */
+  /** One site, space or project a line. */
   places: string
 }
 export type ConnectionField = Exclude<keyof ConnectionForm, 'kind' | 'proof'>
@@ -174,9 +259,10 @@ function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
   return out
 }
 
-export function placesProblem(text: string): FieldProblem | null {
+/** Jira may have none: then every project the account sees can be chosen from. */
+export function placesProblem(text: string, kind: KnowledgeConnectionKind): FieldProblem | null {
   const places = linesOf(text)
-  if (places.length === 0) return { key: 'web.settings.connections.form.placesMissing' }
+  if (places.length === 0 && familyOf(kind) !== 'jira') return { key: 'web.settings.connections.form.placesMissing' }
   if (places.length > KNOWLEDGE_CONNECTION_LIMITS.places) return { key: 'web.settings.connections.form.placesTooMany', values: { max: KNOWLEDGE_CONNECTION_LIMITS.places } }
   return null
 }
@@ -191,7 +277,7 @@ export function nameProblem(name: string, taken: readonly string[]): FieldProble
 /** What is wrong with a new connection before it is sent. */
 export function connectProblems(form: ConnectionForm, taken: readonly string[], now: Date): FormProblems {
   const name = nameProblem(form.name, taken)
-  const places = placesProblem(form.places)
+  const places = placesProblem(form.places, form.kind)
   return {
     ...(name ? { name } : {}),
     ...(form.kind === 'sharepoint'
@@ -282,7 +368,7 @@ export function connectionProblem(error: unknown, form?: Pick<ConnectionForm, 'k
       const rights = words(issue.rights)
       const place = /places\.(\d+)$/.exec(issue.path as string)
       if (reason === 'place_invalid' && place) {
-        fieldProblems[field] = { key: form.kind === 'sharepoint' ? 'web.settings.connections.form.siteInvalid' : 'web.settings.connections.form.spaceInvalid', values: { place: linesOf(form.places)[Number(place[1])] ?? '' } }
+        fieldProblems[field] = { key: FAMILY_KEYS[familyOf(form.kind)].placeInvalid, values: { place: linesOf(form.places)[Number(place[1])] ?? '' } }
       } else if (reason === 'rights_missing' && rights.length > 0) fieldProblems[field] = { key: 'web.settings.connections.problem.rightsMissingNamed', values: { rights: rights.join(', ') } }
       else fieldProblems[field] = { key: reason ? problemKey(reason) : 'web.settings.connections.form.refused' }
     }

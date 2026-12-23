@@ -114,6 +114,11 @@ describe('the registry', () => {
       'specs.knowledgeConnections.check': 'specs.knowledge_connections',
       'specs.knowledgeConnections.setCredential': 'specs.knowledge_connections',
       'specs.knowledgeConnections.resume': 'specs.knowledge_connections',
+      // JSY-1.1: what calls Jira or starts a reading (the list and removing are not behind it; the jobs check the flag themselves)
+      'specs.trackers.choices': 'specs.trackers',
+      'specs.trackers.add': 'specs.trackers',
+      'specs.trackers.update': 'specs.trackers',
+      'specs.trackers.read': 'specs.trackers',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',

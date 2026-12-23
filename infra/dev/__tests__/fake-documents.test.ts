@@ -1,11 +1,11 @@
 /**
  * The document systems of the local stack (SRC-2.2, #895): what they start with, the commands that change it over HTTP,
  * and that the server runs alone, on 127.0.0.1, without the network. The fakes have their own tests
- * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`).
+ * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`, `fake-jira.test.ts`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { join } from 'node:path'
-import { DEV_CONFLUENCE, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_CONFLUENCE, DEV_JIRA, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -28,13 +28,18 @@ async function wiki(product: 'cloud' | 'datacenter', path: string, token: string
   const answer = await docs.server.ask(`${root}${path}`, { headers: { authorization: `Bearer ${token}` } })
   return { status: answer.status, body: await answer.json() }
 }
+async function jira(product: 'cloud' | 'datacenter', path: string, body?: object, token: string = product === 'cloud' ? DEV_JIRA.cloudToken : DEV_JIRA.dataCenterToken): Promise<{ status: number; body: any }> {
+  const root = product === 'cloud' ? `https://api.atlassian.com/ex/jira/${docs.jira.cloudId}/rest/api/3` : `${docs.jiraDataCenter.address}/rest/api/2`
+  const answer = await docs.server.ask(`${root}${path}`, { headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
+  return { status: answer.status, body: await answer.json() }
+}
 const handbook = () => `/sites/${docs.graph.host}:/sites/handbook`
 
 describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'group', 'space', 'page', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'group', 'space', 'page', 'jira', 'ticket', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`)).status).toBe(403)
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`, DEV_SHAREPOINT.wide)).status).toBe(200)
@@ -44,6 +49,43 @@ describe('what it starts with', () => {
     // reading only
     const write = await docs.server.ask(`https://api.atlassian.com/ex/confluence/${docs.cloud.cloudId}/wiki/api/v2/pages`, { method: 'POST', headers: { authorization: `Bearer ${DEV_CONFLUENCE.cloudToken}` }, body: '{}' })
     expect(write.status).toBe(401)
+  })
+})
+
+describe('Jira', () => {
+  it('starts with a shop, an old project and one the reader does not see, beside Confluence at the same address', async () => {
+    const { body } = await own('/_dev')
+    expect(body.jiraCloud).toMatchObject({ address: 'https://fabrikam.atlassian.net', cloudId: body.confluenceCloud.cloudId, token: DEV_JIRA.cloudToken, project: 'SHOP' })
+    expect(body.jiraDataCenter).toMatchObject({ address: docs.jiraDataCenter.address, project: 'SHOP' })
+    for (const product of ['cloud', 'datacenter'] as const) {
+      expect((await jira(product, '/project')).body.map((p: any) => p.key).sort()).toEqual(['OLD', 'SHOP'])
+      const { body: shop } = await jira(product, product === 'cloud' ? '/search/jql' : '/search', { jql: 'project = SHOP ORDER BY id ASC', maxResults: 50, fields: ['summary', 'issuetype', 'status'] })
+      expect(shop.issues).toHaveLength(9)
+      expect(shop.issues[2].fields).toMatchObject({ summary: 'Zahlung per Karte', issuetype: { name: 'Anforderung' }, status: { name: 'Erledigt', statusCategory: { key: 'done' } } })
+      expect((await wiki(product, product === 'cloud' ? '/api/v2/spaces' : '/rest/api/space')).status).toBe(200)
+      // reading only
+      expect((await jira(product, '/issue', { fields: {} })).status).toBeGreaterThanOrEqual(400)
+    }
+  })
+
+  it('a project of its own: thousands of tickets, one added, changed, moved and removed; a token that is taken back', async () => {
+    for (const product of ['cloud', 'datacenter'] as const) {
+      const search = product === 'cloud' ? '/search/jql' : '/search'
+      const read = async (jql: string) => (await jira(product, search, { jql, maxResults: 5, fields: ['summary', 'status'] }, 'mine')).body
+      await own('/_dev/token', { product, of: 'jira', token: 'mine', person: 'e2e@fabrikam.test', ...(product === 'cloud' ? { scopes: ['read:jira-work', 'read:jira-user'] } : {}) })
+      expect((await own('/_dev/jira', { product, project: 'MINE', name: 'Mine', tickets: 2_000 })).body).toMatchObject({ key: 'MINE', made: 2_000, tickets: 2_000 })
+      const { body: made } = await own('/_dev/ticket', { product, project: 'MINE', title: 'One', text: 'First.\n\nSecond.' })
+      expect(made.key).toBe('MINE-2001')
+      await own('/_dev/ticket', { product, key: made.key, title: 'Two', status: 'Done' })
+      expect((await read(`key = ${made.key}`)).issues[0].fields).toMatchObject({ summary: 'Two', status: { name: 'Done' } })
+      const { body: moved } = await own('/_dev/ticket', { product, key: made.key, moveTo: 'SHOP' })
+      expect(moved.key).toMatch(/^SHOP-/)
+      await own('/_dev/ticket', { product, key: moved.key, remove: true })
+      await own('/_dev/jira', { product, project: 'MINE', readers: ['owner@acme.test'] })
+      expect((await jira(product, '/project/MINE', undefined, 'mine')).status).toBe(404)
+      await own('/_dev/token', { product, of: 'jira', token: 'mine', revoke: true })
+      expect((await jira(product, '/project', undefined, 'mine')).status).toBe(401)
+    }
   })
 })
 

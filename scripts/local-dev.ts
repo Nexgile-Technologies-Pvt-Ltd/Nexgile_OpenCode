@@ -5,7 +5,7 @@
  *   dev-oidc          the development sign-in (a page that lists the seeded people, no password)
  *   platform-api      in watch mode, with objects kept in a folder and mail written to files by default
  *   the web app       Vite's dev server and the frames origin
- *   fake-documents    a made-up Microsoft and two made-up Confluences (`infra/dev/fake-documents.ts`), only with
+ *   fake-documents    a made-up Microsoft, Confluences and Jiras (`infra/dev/fake-documents.ts`), only with
  *                     `--local-db`: what comes from them never gets into staging's database
  *
  * The database is staging's own, over the internet (`infra/dev/staging-db.env`; Aryan's decision of 2026-12-18,
