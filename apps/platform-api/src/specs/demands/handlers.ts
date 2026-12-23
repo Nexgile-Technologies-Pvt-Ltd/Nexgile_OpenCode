@@ -1,4 +1,8 @@
-/** The routes of the demand lists (SCP-1): packages/platform-client/src/schemas/specs-demands.ts. Kill switch `specs.demands`. */
+/**
+ * The routes of the demand lists (SCP-1): packages/platform-client/src/schemas/specs-demands.ts. Kill switch `specs.demands`;
+ * who a list is for, what a clause of a contract says besides its words, and what stands outside the contract (SCP-2) have a
+ * switch of their own, `specs.contract_scope`. A list that is for named people alone stays so while either is off.
+ */
 import { DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type SPECS_DEMAND_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -6,16 +10,20 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
-import { changeDemands, createDemand, decideDemands, updateDemand } from './answers.ts'
+import { changeDemands, createDemand, decideDemands, saysMoreOfClause, updateDemand } from './answers.ts'
 import { exportCsv, fillCustomerFile, readWorkbookOf, type WorkbookEnv } from './export.ts'
 import { missedOf } from './finds.ts'
 import { decideRequirements, documentDemands, linkRequirement, searchRequirements, unlinkRequirement } from './links.ts'
 import { createList, deleteList, newEdition, readSections, updateList } from './lists.ts'
+import { limitedLists, setPeople } from './people.ts'
+import { contractScope, markScope } from './scope.ts'
 import { DemandsRefused, sectionReader } from './source.ts'
 import { demandPage, demandsJson, listJson, requireDemand, requireList, sectionJson, sectionRows } from './store.ts'
 
 export const DEMANDS_FLAG = 'specs.demands'
+export const CONTRACT_SCOPE_FLAG = 'specs.contract_scope'
 
 /** Reading a file again is more work than a list: twice a second for a person who goes from section to section. */
 export const SOURCE_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
@@ -25,10 +33,23 @@ const EXPORTS: RateLimitRule = { key: 'user', limit: DEMAND_LIMITS.exportsPerMin
 /** Whether the lists can be changed for this person; the agent's tools ask the same. */
 export const demandsOn = (flags: AppDeps['flags'], orgId: string | undefined, userId: string) => flags.isEnabled(DEMANDS_FLAG, { ...(orgId ? { orgId } : {}), userId })
 
+export const contractScopeOn = (flags: AppDeps['flags'], orgId: string | undefined, userId: string) =>
+  demandsOn(flags, orgId, userId) && flags.isEnabled(CONTRACT_SCOPE_FLAG, { ...(orgId ? { orgId } : {}), userId })
+
 export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUTES> {
   const isOn = (orgId: string, userId: string) => demandsOn(deps.flags, orgId, userId)
   const requireOn = (orgId: string, userId: string) => {
     if (!isOn(orgId, userId)) throw new ApiError('feature_disabled', 'Lists of demands are turned off at the moment.', { details: { flag: DEMANDS_FLAG } })
+  }
+  const requireScopeOn = (orgId: string, userId: string) => {
+    requireOn(orgId, userId)
+    if (!contractScopeOn(deps.flags, orgId, userId)) throw new ApiError('feature_disabled', 'The contract scope is turned off at the moment.', { details: { flag: CONTRACT_SCOPE_FLAG } })
+  }
+  /** Who manages the project is told of the lists for named people, and can change who these are. */
+  const mayManage = async (ctx: RequestContext, projectId: string) => {
+    const { tx } = orgScope(ctx)
+    const project = await findLiveProject(tx, projectId)
+    return project !== null && (await allowedSpecsActions(tx, actorOf(ctx), project)).allowed.includes('project.manage')
   }
   const oneDemand = async (ctx: RequestContext, listId: string, demandId: string) => {
     const { tx } = orgScope(ctx)
@@ -49,7 +70,8 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
       audit: null,
       async handle(ctx, { params }) {
         const { userId } = actorOf(ctx)
-        return { enabled: isOn(params.orgId, userId), items: await listJson(orgScope(ctx).tx, userId, params.projectId) }
+        const { tx } = orgScope(ctx)
+        return { enabled: isOn(params.orgId, userId), items: await listJson(tx, userId, params.projectId), limited: (await mayManage(ctx, params.projectId)) ? await limitedLists(tx, params.projectId) : [] }
       },
     },
 
@@ -60,7 +82,8 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
-        requireOn(params.orgId, actor.userId)
+        if (body.people) requireScopeOn(params.orgId, actor.userId)
+        else requireOn(params.orgId, actor.userId)
         const id = await createList(tx, specsContext(deps, ctx), actor, params.projectId, body)
         ctx.log.info('Demand list made', { event: 'specs.demand_list.created', project_id: params.projectId, list_id: id })
         return (await listJson(tx, actor.userId, params.projectId, id))[0]!
@@ -101,6 +124,21 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
         await deleteList(orgScope(ctx).tx, specsContext(deps, ctx), actor, params.projectId, params.listId)
         ctx.log.info('Demand list deleted', { event: 'specs.demand_list.deleted', project_id: params.projectId, list_id: params.listId })
         return undefined
+      },
+    },
+
+    'specs.demandLists.setPeople': {
+      // who manages the project does it without being on the list; that is asked in `setPeople`
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const actor = actorOf(ctx)
+        requireScopeOn(params.orgId, actor.userId)
+        await setPeople(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, await mayManage(ctx, params.projectId), body)
+        ctx.log.info('People of a demand list changed', { event: 'specs.demand_list.people_changed', project_id: params.projectId, list_id: params.listId })
+        return { list: (await listJson(tx, actor.userId, params.projectId, params.listId))[0] ?? null }
       },
     },
 
@@ -192,7 +230,8 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
-        requireOn(params.orgId, actor.userId)
+        if (saysMoreOfClause(body)) requireScopeOn(params.orgId, actor.userId)
+        else requireOn(params.orgId, actor.userId)
         await updateDemand(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, params.demandId, body)
         return oneDemand(ctx, params.listId, params.demandId)
       },
@@ -271,6 +310,26 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
       audit: null,
       async handle(ctx, { params }) {
         return documentDemands(orgScope(ctx).tx, params.documentId)
+      },
+    },
+
+    'specs.contractScope.list': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        return { enabled: contractScopeOn(deps.flags, params.orgId, actorOf(ctx).userId), ...(await contractScope(orgScope(ctx).tx, params.projectId, query)) }
+      },
+    },
+
+    'specs.contractScope.mark': {
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        requireScopeOn(params.orgId, actor.userId)
+        return markScope(orgScope(ctx).tx, specsContext(deps, ctx), actor, params.projectId, body)
       },
     },
 

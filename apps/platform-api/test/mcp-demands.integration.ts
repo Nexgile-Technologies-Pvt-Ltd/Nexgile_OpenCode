@@ -101,7 +101,7 @@ async function aFile(markdown: string, projectId: string | null = f.project.id, 
   await f.inA((tx) => replaceChunks(tx, { fileId: of.id, version: of.version, projectId, chunks: chunkMarkdown(markdown) }), owner().userId)
   return of.id
 }
-const aList = (fileId: string, projectId = f.project.id) => f.inA((tx) => createList(tx, f.ctx, owner(), projectId, { name: 'The tender', kind: 'tender', fileIds: [fileId] }), owner().userId)
+const aList = (fileId: string, projectId = f.project.id) => f.inA((tx) => createList(tx, f.ctx, owner(), projectId, { name: 'The tender', kind: 'tender', fileIds: [fileId], people: null }), owner().userId)
 const listOf = async (listId: string) => (await f.inA((tx) => listJson(tx, owner().userId, f.project.id, listId), owner().userId))[0]!
 const waiting = async (listId: string) => {
   const out = []
