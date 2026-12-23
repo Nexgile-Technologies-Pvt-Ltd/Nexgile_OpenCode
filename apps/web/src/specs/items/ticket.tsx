@@ -39,12 +39,13 @@ export function TicketLink({ ticket, children, id, className = '' }: { ticket: P
   )
 }
 
-/** Under a field that the ticket sets, on the item's page. `id` is what the field is described by. */
-export function SetInJira({ item, field, id }: { item: Ticketed; field: WorkItemTicketField; id?: string }) {
+/** Under a field that the ticket sets, or `inline` in a sentence. `id` is what the field is described by. */
+export function SetInJira({ item, field, id, inline = false }: { item: Ticketed; field: WorkItemTicketField; id?: string; inline?: boolean }) {
   const { t } = useTranslation()
   if (!item.ticket || !setInJira(item, field)) return null
   const words = setInJiraWords(item)
-  return <TicketLink ticket={item.ticket} {...(id ? { id } : {})} className="text-caption text-foreground/70"><span data-set-in-jira={field}>{t(words.key, words.values)}</span></TicketLink>
+  const said = <TicketLink ticket={item.ticket} {...(id ? { id } : {})} className={inline ? '' : 'text-caption text-foreground/70'}><span data-set-in-jira={field}>{t(words.key, words.values)}</span></TicketLink>
+  return inline ? said : <span className="block min-w-0 pt-1">{said}</span>
 }
 
 /** At the top of the item's page: the ticket it follows, whether Jira still shows it, and what could not be applied. */

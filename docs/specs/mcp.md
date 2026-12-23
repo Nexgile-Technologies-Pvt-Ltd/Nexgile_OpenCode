@@ -105,6 +105,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `run_active` | Another person's cloud run is working on the item |
 | `blocked_reason_required` | `blocked` needs a `note` |
 | `version_conflict` | The item changed since `expectedVersion`: read it again |
+| `set_in_tracker` | The item's ticket in Jira sets this field (`details.fields`, `details.key`, `details.url`): it is changed there, not here ([jira.md](jira.md#work-items-that-follow-their-tickets)) |
 | `repository_not_connected` | The pull request's repository is not connected to the item's project; for `list_linked_documents`, the repository is not connected to the project; for `get_push_changes`, it was removed from the GitHub App's installation or the GitLab connection |
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |

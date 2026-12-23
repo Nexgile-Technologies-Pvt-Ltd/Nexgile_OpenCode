@@ -62,7 +62,7 @@ export async function wordsOf(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'addre
     from (select facts->>'assigneeId' as account_id, max(facts->>'assignee') as name, count(*)::int as tickets from tracker_items
           where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here' and facts ? 'assigneeId' group by 1) t
     left join tracker_people p on p.org_id = ${tx.orgId} and p.address = ${tracker.address} and p.account_id = t.account_id left join users u on u.id = p.user_id
-    order by t.tickets desc, t.account_id limit ${TRACKER_SYNC_LIMITS.people}`
+    order by t.tickets desc, lower(t.name), t.account_id limit ${TRACKER_SYNC_LIMITS.people}`
   const [means, decided] = [meaningOfPriority(said), new Set(said.map((p) => nameKey(p.name)))]
   return {
     priorities: priorities.map((p) => ({ ...p, to: means(p.name), decided: decided.has(nameKey(p.name)) })),

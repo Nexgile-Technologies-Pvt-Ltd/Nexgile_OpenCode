@@ -719,6 +719,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.themes.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/themes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.themes.update` (PATCH /api/v1/orgs/:orgId/themes/:themeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.traceability.get` (GET /api/v1/orgs/:orgId/specs/:specId/traceability) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.trackerSync.get` (GET /api/v1/orgs/:orgId/trackers/:trackerId/sync) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `specs.trackerSync.makeWebhook` (POST /api/v1/orgs/:orgId/trackers/:trackerId/sync/webhook) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `specs.trackerSync.removeWebhook` (DELETE /api/v1/orgs/:orgId/trackers/:trackerId/sync/webhook) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `specs.trackerSync.update` (PATCH /api/v1/orgs/:orgId/trackers/:trackerId/sync) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.trackers.add` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/trackers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.trackers.choices` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/tracker-projects) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
 | `specs.trackers.get` (GET /api/v1/orgs/:orgId/trackers/:trackerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-1 |
@@ -817,6 +821,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `waitlist.join` (POST /api/v1/waitlist) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `workspaces.access.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.set` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -974,6 +979,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
+| A request body of `webhooks.jira` | request | 5 MiB | — | 413 `payload_too_large` | JSY-2 |
 | A request body of `workspaces.codeIndex.rebuild` | request | 1 KiB | — | 413 `payload_too_large` | SAG-07 |
 | Time to answer a request | request | 30 s (`PLATFORM_REQUEST_TIMEOUT_MS`) | — | 503 `unavailable` | PLT-01 |
 
@@ -1266,6 +1272,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Mappings of tickets kept as a set | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `tracker_mapping_sets_per_org`) | JSY-1 |
 | How often a Jira project is read | Jira project | 1 | 1 hour | the next is due an hour later | JSY-1 |
 | Readings started by hand (**Read now**) | Jira project | 1 | 5 min | 429 `rate_limited` with `Retry-After`; not after one that failed; while one runs, the answer is that one | JSY-1 |
+| How often a Jira project is read whose tickets work items follow | Jira project | 1 | 5 min | the next is due that much later | JSY-2 |
+| Messages of a webhook of Jira | Jira project | 50 | 1 second | they are answered and dropped, and the next reading finds the change | JSY-2 |
+| People and priorities of a Jira that the page lists, the most used first | Jira project | 500 and 100 | — | the others are not listed | JSY-2 |
 | Ids of one source's full run (`seen`) | request | 10,000 | — | 400 `validation_failed` | SRC-1 |
 | A source's name, an original's id, its address and its version | source or file | 100, 500, 2,048 and 200 characters | — | 400 `validation_failed` | SRC-1 |
 | A feedback item's title and text | item | 200 and 10,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |

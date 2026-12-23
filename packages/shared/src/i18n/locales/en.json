@@ -16125,7 +16125,7 @@
   "specs.trackers.sync.webhook.removed": "The webhook is removed.",
   "specs.trackers.sync.webhook.secret": "Secret",
   "specs.trackers.sync.webhook.silent": "No message from Jira yet. Change a ticket to try it.",
-  "specs.trackers.sync.webhook.steps": "Your Jira administrator makes a webhook under Settings, System, Webhooks, with these values:",
+  "specs.trackers.sync.webhook.steps": "Your Jira administrator makes a webhook under Settings, System, WebHooks, with these values:",
   "specs.trackers.sync.webhook.title": "Hear of changes at once",
   "specs.trackers.sync.webhook.url": "URL",
   "specs.trackers.tickets_one": "{{number}} ticket",

@@ -71,6 +71,27 @@ network does not work, and Nexgile refuses it.
 Atlassian describes the tokens in
 [Using personal access tokens](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html).
 
+## A webhook, when your colleague asks for one
+
+Nexgile asks your Jira every few minutes what changed. With a webhook, Jira tells it at once. It is not needed: nothing is lost
+without it. Your colleague sends you an address and a secret, the way your company sends passwords. You need to be a Jira
+administrator.
+
+1. In Jira, open **Settings** (in Data Center: **Administration**), **System**, and under **Advanced** **WebHooks**. Select
+   **Create a WebHook**.
+2. Enter a name such as `Nexgile Specs`, the **URL**, and the **Secret**.
+3. Under the events for issues, enter the **JQL** filter that your colleague sent, such as `project = "SHOP"`, and choose
+   **created**, **updated** and **deleted**. Choose no other events, and leave **Exclude body** off.
+4. Save it. Change a ticket: your colleague's page then says that a message came.
+
+Jira sends the ticket with each message. Nexgile takes only its number from it, and then reads the ticket with the account as
+always. A message whose signature is not made with the secret is refused. When your Jira Data Center has no field for a
+secret, its webhooks cannot be used: Atlassian describes the field from version 11 on. To stop it, delete the webhook in Jira.
+
+**Letting Nexgile make it, in Jira Cloud.** For that the account needs the global permission **Administer Jira**, and its token
+the scope `manage:jira-configuration`. Both are much more than reading needs, and Nexgile warns about them. We suggest to make
+the webhook by hand.
+
 ## Send your colleague three things
 
 1. The address of your Jira, such as `https://contoso.atlassian.net` or `https://jira.contoso.com`.
@@ -126,6 +147,7 @@ stay or are deleted too.
 
 - With Jira Cloud, Nexgile calls your `.atlassian.net` address and `api.atlassian.com`. With Data Center it calls only your
   own address. All calls use HTTPS.
-- It reads a project once completely, 100 tickets or fewer in a call, one call after the other, and later every hour only
-  what changed. When your Jira answers that it is asked too often, Nexgile waits as long as it is told.
+- With a webhook, your Jira calls the address of Nexgile that your colleague sent you, with HTTPS.
+- It reads a project once completely, 100 tickets or fewer in a call, one call after the other, and later only what changed:
+  every hour, or every 5 minutes while your colleagues let their work items follow the tickets. When your Jira answers that it is asked too often, Nexgile waits as long as it is told.
 - Its requests carry a `User-Agent` that starts with `ISV|Nexgile|Specs/`.

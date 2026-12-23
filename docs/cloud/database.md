@@ -921,6 +921,13 @@ The base tables:
   become (their types, statuses and resolutions, by id and name), or, with a `name` in place of `tracker_id`, a set that
   every project of the organisation can start from. The row goes with the copied project, a set with the organisation; who
   saved it is set to null. Expand only.
+- `0214_tracker_sync.sql` (JSY-2) adds what keeps work items and tickets in step, on the tenant convention.
+  `tracker_sync`: for each copied project whether it is on, which side sets each field, what Jira's priorities mean, and its
+  webhook (the secret encrypted with the organisation's key; the index `tracker_sync_hook` finds the project of a message).
+  `tracker_links`: a work item and its ticket, one to one, with what was applied last. `tracker_people`: which member an
+  account of a Jira is, for each address of a Jira. `tracker_hints`: ids of tickets that a webhook named and that wait to be
+  read. All go with the copied project or the work item, a row of `tracker_people` with the member or the organisation.
+  `work_item_events.source` may also be `tracker` (its check is added `not valid` and then validated). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

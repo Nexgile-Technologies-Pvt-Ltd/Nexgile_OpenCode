@@ -235,7 +235,7 @@ export function BoardView(props: BoardViewProps) {
     >
       {refused && (
         <div className="pb-3" data-board-refused={refused.key}>
-          <Notice>{refused.key}: {field !== 'type' && <SetInJira item={refused} field={field} />}</Notice>
+          <Notice>{refused.key}: {field !== 'type' && <SetInJira item={refused} field={field} inline />}</Notice>
         </div>
       )}
       <div ref={regionRef} className="overflow-x-auto pb-2" data-board-region="" aria-label={props.label} role="region">

@@ -540,6 +540,12 @@
  * key, and the state and reason an item of a proposal may start with), which the tab Jira tickets reads, add 2,664
  * bytes minified and 682 gzip (590,198 and 137,313 on Linux before them, with SGN-2.1; 592,862 and 137,995 with them).
  * The budget of 590 KB minified and 138 KB gzip holds.
+ *
+ * JSY-2.1 (2026-12-23): work items that follow their Jira tickets (the four `specs.trackerSync` routes with their
+ * settings, the route of Jira's webhook, the ticket of a work item with its fields and problems, the `tracker` source
+ * of its history, the code `set_in_tracker` and the kill switch) add 3,757 bytes minified and 964 gzip (592,862 and
+ * 137,995 on Linux before them, with JSY-1.2; 596,619 and 138,959 with them). The budget of 590 KB minified and 138 KB
+ * gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

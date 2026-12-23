@@ -660,16 +660,28 @@
   "theme_proposals": {
     "optional": true
   },
+  "tracker_hints": {
+    "optional": true
+  },
   "tracker_items": {
     "optional": true
   },
+  "tracker_links": {
+    "optional": true
+  },
   "tracker_mappings": {
+    "optional": true
+  },
+  "tracker_people": {
     "optional": true
   },
   "tracker_projects": {
     "optional": true
   },
   "tracker_runs": {
+    "optional": true
+  },
+  "tracker_sync": {
     "optional": true
   },
   "urgent_fixes": {

@@ -3897,7 +3897,7 @@ secret check, the kill switches); the MCP tools in `test/mcp.integration.ts`, th
 ## Tickets from Jira
 
 JSY-1.1 (#1087): `src/trackers`, migration `0204_trackers.sql`. A project of the organisation's Jira is copied into a spec
-project and kept up to date. Nothing is written to Jira. For people: [docs/specs/jira.md](../../docs/specs/jira.md).
+project and kept up to date, and work items can follow its tickets (JSY-2.1). No ticket is ever changed. For people: [docs/specs/jira.md](../../docs/specs/jira.md).
 
 - **One interface, two clients** (`client.ts`, `jira/client.ts`): `TrackerClient` answers projects, a project's shape (types,
   statuses with their category, fields, links), how many tickets there are, a page of tickets after an id, a page of ids, and
@@ -3946,6 +3946,33 @@ project and kept up to date. Nothing is written to Jira. For people: [docs/specs
   mapping and its sets, with ids, kinds and counts. Metrics: `tracker_tickets_total{result}`, `tracker_waits_total{reason}`, `tracker_runs_total{state}`. No key, name,
   address or word of a ticket is in a log line, an audit row or a label.
 - **In the web app**: **Project settings, Jira tickets** (`apps/web/src/specs/trackers`).
+- **Work items that follow** (JSY-2.1, #1090, `sync/`, migration `0214_tracker_sync.sql`). Whatever tells of a change only
+  brings the ticket into the copy; from there on there is one way:
+  - *The question*: while the sync is on, `trackers.due` reads the project every 5 minutes (`everyMinutes`) and compares all
+    ids every hour.
+  - *The message*: `POST /api/v1/webhooks/jira/:hookId` (`webhook.ts`) finds the project by the address, checks the HMAC of the
+    raw body (`X-Hub-Signature: sha256=…`) with the secret, and notes the ticket's id in `tracker_hints`. Nothing else of the
+    message is used. `trackers.hear` (`hear.ts`, one at a time for a project) reads these tickets, with `reconcileIssues` in the
+    cloud, because its search is behind. An older answer never replaces a newer ticket.
+  - *A pair* (`tracker_links`) is a work item and the ticket that its link names. `trackers.apply` (`apply.ts`) takes the pairs
+    whose ticket has another digest than the one applied last (`seen`) and sets the fields, one transaction a pair, with the
+    item's row locked first. So a change is applied once, whoever told of it and however often.
+  - *The rules* (`rules.ts`) are functions without a database: from the owners, the ticket and the item to the change, the
+    problems and what is known on both sides. `src/specs/work-items/service.ts` `applyFromTicket` writes it: the only
+    way to change a field that a ticket sets. Every other way (page, bulk, API, MCP, a proposal, a claim, `tasks.md`) goes
+    through `refuseTicketOwned` and gets 409 `set_in_tracker` with the sentence and the key.
+  - *Settings* (`settings.ts`, `routes.ts`): `specs.trackerSync.{get,update,makeWebhook,removeWebhook}`; `knowledge.connect`
+    changes them. `tracker_people` says who an account is, for all projects of one Jira address; nothing is guessed from a name.
+  - *The webhook* (`hooks.ts`, `jira/webhooks.ts`): by a person, with an address and a secret told once, or by Nexgile through
+    `/rest/webhooks/1.0` in Jira Cloud, which needs an account that administers Jira. `trackers.webhooks` looks every day
+    whether one that Nexgile made is there and makes it again. Webhooks that end after 30 days (`/rest/api/3/webhook`) are for
+    apps only, and Nexgile has none ([ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)).
+  - Kill switch `specs.tracker_sync`: nothing is applied and nothing set, the fields stay read-only, turning off works. Audit:
+    `specs.tracker.{sync_changed,webhook_made,webhook_removed,webhook_refused}` and `specs.work_item.ticket_changed`. Metrics:
+    `tracker_changes_total{result}`, `tracker_webhooks_total{result}`, `tracker_webhook_checks_total{result}`. Runbook:
+    [specs-trackers.md](../../docs/runbooks/specs-trackers.md).
+  - Tests: `sync/__tests__/rules.test.ts` (generated orders of changes), `sync.integration.ts`, `webhooks.integration.ts`,
+    `ways.integration.ts` (MCP, proposals, `tasks.md`), `alerts.test.ts`, and `apps/web/e2e/specs/specs-jira-sync.e2e.ts`.
 - **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
   checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
   `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),
