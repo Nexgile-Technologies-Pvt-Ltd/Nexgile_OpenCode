@@ -110,8 +110,8 @@ export type KnowledgeConnectionPlaceRight = (typeof KNOWLEDGE_CONNECTION_PLACE_R
  */
 export const KNOWLEDGE_READER_RIGHTS = {
   sharepoint: ['GroupMember.ReadBasic.All', 'User.ReadBasic.All'],
-  // not read yet (#915): each file of a drive stays closed until a person says who reads it
-  google_drive: [],
+  // an API that is turned on in the account's project, and an admin role of the account in Google Workspace
+  google_drive: ['Admin SDK API', 'Groups Reader'],
   confluence_cloud: ['read:space.permission:confluence', 'read:group:confluence', 'read:user:confluence'],
   confluence_datacenter: [],
   // `KNOWLEDGE_KINDS_WITHOUT_READERS`
@@ -123,7 +123,7 @@ export const KNOWLEDGE_READER_RIGHTS = {
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeReaderRight = (typeof KNOWLEDGE_READER_RIGHTS)[KnowledgeConnectionKind][number]
 /** In place of `KNOWLEDGE_CONNECTION_PLACE_RIGHTS`: a weaker role is not told who else may open a file. Null: the same is enough. */
-export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: null, confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
+export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: 'Contributor', confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
 export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLACE_RIGHTS)[KnowledgeConnectionKind]>
 
 /**
@@ -132,7 +132,8 @@ export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLA
  */
 export const KNOWLEDGE_COMPANY_RIGHTS = {
   sharepoint: ['User.Read.All'],
-  google_drive: [],
+  // a privilege of an admin role that the customer makes
+  google_drive: ['Users > Read'],
   confluence_cloud: ['read:content-details:confluence'],
   // everybody with an account there is in a group
   confluence_datacenter: [],

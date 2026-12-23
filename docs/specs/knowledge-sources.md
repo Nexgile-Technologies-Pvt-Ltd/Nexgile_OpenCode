@@ -449,24 +449,27 @@ them** first.
 ## Who reads the copy
 
 A script says nothing about readers, so everyone who sees the project's files sees what it pushed. A
-[connected source](knowledge.md#who-reads-the-copies) with **The same people as in SharePoint** (or Confluence) asks there who can open each
+[connected source](knowledge.md#who-reads-the-copies) with **The same people as in SharePoint** (or Google Drive, or Confluence) asks there who can open each
 file. This table is what each kind of permission does here (SRC-7). The code has the same table, and a test compares both.
 
 | What the source says | Where | Who reads the copy here |
 | --- | --- | --- |
-| A person | SharePoint, Confluence | The person who has the same address here and has confirmed it. |
-| A guest | SharePoint, Confluence | The guest, once they have an account here with the same address. |
-| A group | SharePoint, Confluence | The people in it. They are read once for all files of a source, and again at least every 24 hours. |
-| A group in a group | SharePoint, Confluence Data Center | The people of both, at most 10 levels deep and 50,000 people. Beyond that, and when groups are in each other in a ring, nobody reads the file. |
-| A group that a rule fills (dynamic group) | SharePoint | Who is in it today. It is read again at least every 24 hours. |
+| A person | SharePoint, Google Drive, Confluence | The person who has the same address here and has confirmed it. |
+| A guest | SharePoint, Google Drive, Confluence | The guest, once they have an account here with the same address. |
+| A group | SharePoint, Google Drive, Confluence | The people in it. They are read once for all files of a source, and again at least every 24 hours. |
+| A group in a group | SharePoint, Google Drive, Confluence Data Center | The people of both, at most 10 levels deep and 50,000 people. Beyond that, and when groups are in each other in a ring, nobody reads the file. |
+| A group that a rule fills (dynamic group) | SharePoint, Google Drive | Who is in it today. It is read again at least every 24 hours. |
 | The owners of a group | SharePoint | Nobody by this alone. An owner who is also a member comes in with the members. |
 | A link for certain people | SharePoint | These people. |
-| A link for people in the company | SharePoint | Every member of the company in Microsoft 365 who has an account here. Guests do not come in. |
-| A link for anyone who has it | SharePoint | Nobody by the link, because it is not a list of people. The file keeps its other readers. |
+| A link for people in the company | SharePoint, Google Drive | Every member of the company in Microsoft 365, or of the domain in Google Workspace, who has an account here. Guests do not come in. |
+| The whole company as a member of a group | Google Drive | Every member of the company in Google Workspace who has an account here. Guests do not come in. |
+| A target audience | Google Drive | Nobody by this alone, because Google does not tell who is in it. The file keeps its other readers. |
+| A link for anyone who has it | SharePoint, Google Drive | Nobody by the link, because it is not a list of people. The file keeps its other readers. |
 | A link for people who have access already | SharePoint | Nobody by the link. The file keeps its other readers. |
 | "Everyone except external users" | SharePoint | Every member of the company in Microsoft 365 who has an account here. Guests do not come in. |
 | "Everyone" and "All users" | SharePoint | The same. Guests do not come in by this either. |
-| An app or a system account | SharePoint | Nobody. |
+| Access to the name of a folder only (limited access), or to a published page | Google Drive | Nobody by this alone. |
+| An app or a system account | SharePoint, Google Drive | Nobody. |
 | Access without an account (anonymous access) | Confluence | Every member of the project. Everyone in the organisation, when the file is one of the organisation. We open the space without signing in to see whether it is so. |
 | "All Confluence users" | Confluence Cloud | Every person with access to the Confluence site who has an account here. |
 | "All Confluence admins" and project admins of Jira | Confluence Cloud | Nobody by this alone. |
@@ -476,9 +479,9 @@ Some things that this table means in practice:
 
 - **A person is found by their address**, which they have confirmed here. Who has no account in this organisation reads nothing
   here, whatever they may open there.
-- **A link for people in the company** opens a file in Microsoft 365 only for who has the link. Here nobody has links, so every member
+- **A link for people in the company** opens a file in Microsoft 365 and Google Drive only for who has the link. Here nobody has links, so every member
   of the company finds the file. Is that too many? Remove the link there, or choose the people yourself.
-- **"Every member of the company"** needs one more right of the connection, `User.Read.All` in SharePoint and
-  `read:content-details:confluence` in Confluence Cloud. Without it these rows let nobody in, and everything else works.
+- **"Every member of the company"** needs one more right of the connection, `User.Read.All` in SharePoint, `Users > Read` in Google
+  Workspace and `read:content-details:confluence` in Confluence Cloud. Without it these rows let nobody in, and everything else works.
 - **A file with no reader left is closed**, never opened to all. An Owner or Admin finds it under **Settings**,
   **Files nobody can read**, with the reason.

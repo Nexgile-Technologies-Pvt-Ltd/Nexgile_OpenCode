@@ -4889,7 +4889,7 @@ anyone else gets 404, signed out 401.
     asked may not open, and says how many.
   - *Asked at the source* (SRC-6.3, migrations `0298_knowledge_readers_checked.sql` and `0299_knowledge_readers_checked_index.sql`):
     a connector's `readers(files)` answers the layers of each file or why it is closed (`connectors/readers.ts`;
-    `sharepoint-readers.ts` with the places of a library, list or page, `confluence-readers.ts`). `reading.ts` stores it, with as of when
+    `sharepoint-readers.ts` with the places of a library, list or page, `google-drive-readers.ts`, `confluence-readers.ts`). `reading.ts` stores it, with as of when
     (`access_checked_at`; a group's people are read once for all files and again after 45 minutes). It is asked by the sync with each
     copy, in the same transaction; by `daily.ts` for every file after 18 hours (`knowledge.readers_due`, every minute, takes the sources
     whose `readers_next_at` has come; `knowledge.readers` runs with a lease; closed with `check_failed` after 24 hours); and before
@@ -4912,7 +4912,7 @@ anyone else gets 404, signed out 401.
   - Tests: `__tests__/knowledge-access.integration.ts` asks every knowledge route, every tool and every other place as people who
     may not read the file. **A new route or tool fails it until it has an entry.** `__tests__/knowledge-readers.integration.ts` has the
     rules, groups and folders, `knowledge-source-readers.integration.ts` when a source is asked, `knowledge-source-readers-http.integration.ts`
-    the way from the made-up SharePoint and Confluence to a person, `connectors/readers.test.ts` every kind of permission, and
+    the way from the made-up SharePoint, Google Drive and Confluence to a person, `connectors/readers.test.ts` every kind of permission, and
     `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
 - **One source for several projects** (SRC-8, `shared/`, migration `0320_knowledge_shared_sources.sql`,
   [share-a-source.md](../../docs/specs/share-a-source.md) for people). A source of the organisation with `shared` is for the projects of
@@ -5061,9 +5061,14 @@ anyone else gets 404, signed out 401.
   - *A drive that keeps its viewers from downloading* (`capabilities.canDownload`) has no file for us and counts as closed. A
     folder with limited access is seen and cannot be opened: what is in it is gone for the source.
   - *Waiting*: 429, and 403 with a word about the rate (`rateLimitExceeded`, `userRateLimitExceeded`).
-  - *Not done yet*: who may read a file at Google (SRC-6.3, #909). Until then a source that is read by the same people as at the source is
-    read by nobody. Tests: `connections/connections-google.test.ts`, `__tests__/knowledge-google-drive.integration.ts`, on the
-    made-up Google of `test/fakes/fake-google-drive.ts`.
+  - *Who may read a file* (`connectors/google-drive-readers.ts`, [ADR 0026](../../docs/adr/0026-who-may-read-a-copied-file.md)): `permissions.list`
+    of the file, which has what comes from the drive and the folders above, so one layer. Google tells it to a Contributor and stronger;
+    a Viewer gets `no_right`. The members of a group and the users of a domain come from the Directory API (`signedFor: 'members'` and
+    `'users'` of the session, each with a token of its own scope) for an account with the admin role for it. Refused there is `rights_missing` and no
+    problem of the connection. Several domains are several companies: `companyNamed(domain)` beside `COMPANY`.
+  - Tests: `connections/connections-google.test.ts`, `connectors/readers.test.ts`, `connectors/reader-rules.test.ts`,
+    `__tests__/knowledge-google-drive.integration.ts` and `__tests__/knowledge-source-readers-http.integration.ts`, on the made-up Google of
+    `test/fakes/fake-google-drive.ts`. No test ran against a real Google Workspace yet (#1104).
 - **Notion as a source** (SRC-12, `connectors/notion.ts`). One page with everything below it, or one database. `settings` is
   `{ kind, id }`. Comments, uploaded files and pictures are not read.
   - *The connection* has the token of an internal connection. A person's own token is refused (`personal_token`): it opens what that

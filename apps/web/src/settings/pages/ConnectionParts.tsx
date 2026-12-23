@@ -14,7 +14,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
 import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersNotesOf, PROOFS_OF, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 
 export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
@@ -264,7 +264,7 @@ function ReadersFinding({ connection: c }: { connection: KnowledgeConnection }) 
       {missing && <p className="font-medium">{t('web.settings.connections.readers.title')}</p>}
       {notes.rights.length > 0 && <p>{t('web.settings.connections.readers.missing', { rights: notes.rights.join(', ') })}</p>}
       {notes.closed.length > 0 && <p>{t(readersClosedKey(c.kind), places(notes.closed))}</p>}
-      {notes.groups.length > 0 && <p>{t('web.settings.connections.readers.groups', places(notes.groups))}</p>}
+      {notes.groups.length > 0 && <p>{t(readersGroupsKey(c.kind), places(notes.groups))}</p>}
       {missing && <p>{t('web.settings.connections.readers.effect')}</p>}
       {notes.writable.length > 0 && <p>{t('web.settings.connections.readers.writable', places(notes.writable))}</p>}
     </Finding>

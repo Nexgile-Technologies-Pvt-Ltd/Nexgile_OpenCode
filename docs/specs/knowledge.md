@@ -202,7 +202,7 @@ A connection does not depend on the person who made it (SRC-9): it signs in with
   same people once.
 - **Replace sign-in** tries the new one first. It must belong to the same tenant or address and read the same places, else
   the old one stays. The next run then copies only what changed.
-- **When the sign-in has ended**, files with **The same people as in SharePoint** (or Confluence) stay readable for the people who could read
+- **When the sign-in has ended**, files with **The same people as in SharePoint** (or Google Drive, or Confluence) stay readable for the people who could read
   them, for 7 days. They say **Not checked since** and the day, also in the search and in what the agent reads. After 7 days nobody can open
   them, because we can no longer ask who may. They open again by themselves once a check finds that the connection works.
 
@@ -239,7 +239,7 @@ is made and before anything is copied, the first answer is not offered, and you 
 
 #### How the people of the source are found
 
-With **The same people as in SharePoint** (or Confluence), Nexgile asks there who can open each file (SRC-6.3):
+With **The same people as in SharePoint** (or Google Drive, or Confluence), Nexgile asks there who can open each file (SRC-6.3):
 
 - **With the copy.** Who can read a file is stored together with it, so there is no moment in which others find it.
 - **Before an answer.** When we asked longer than 60 minutes ago, we ask again before anybody is shown words of a file: in the
@@ -255,7 +255,10 @@ connection has ended this takes 7 days: [When a person leaves, and when the sign
 
 Who counts:
 
-- **People, and groups with the groups in them**: groups of Entra ID and of the site in SharePoint, groups of Confluence.
+- **People, and groups with the groups in them**: groups of Entra ID and of the site in SharePoint, groups of
+  Google Workspace, groups of Confluence.
+- **In Google Drive, who may open a file** are the members of the shared drive, and whom a folder above or the file itself is shared with. In a
+  folder with limited access only those count who are named on it, and the managers of the drive.
 - **In Confluence, every place counts**: a person must be let in by the space, and by each restriction from the page to the top.
   A file attached to a page has the readers of the page.
 - **A SharePoint list is one file here**, or several when it is long. Who may not open one of its rows there does not read the
@@ -270,9 +273,9 @@ and what opens them. **Show which** there, and at the source, names them:
 
 | Reason | What to do |
 | --- | --- |
-| The connection is not told who has access | Its rights are missing: **Settings**, **Connections** says which. After **Check now** the files open by themselves. [What to grant in SharePoint](connect-sharepoint.md), [in Confluence](connect-confluence.md) |
+| The connection is not told who has access | Its rights are missing: **Settings**, **Connections** says which. After **Check now** the files open by themselves. [What to grant in SharePoint](connect-sharepoint.md), [in Google Drive](connect-google-drive.md), [in Confluence](connect-confluence.md) |
 | Only groups have access, and we are not told who is in them | The same: a right is missing that shows the people of a group |
-| Shared with the whole company, and we are not told who that is | Give the connection the right to read the people of the company, and press **Check now**. [In SharePoint](connect-sharepoint.md), [in Confluence](connect-confluence.md) |
+| Shared with the whole company, and we are not told who that is | Give the connection the right to read the people of the company, and press **Check now**. [In SharePoint](connect-sharepoint.md), [in Google Drive](connect-google-drive.md), [in Confluence](connect-confluence.md) |
 | Shared only by a link that anyone can use | Share it there with people or groups. Whoever has a link is no list of people |
 | Shared in a way that we don't know | Share it there with people or groups, and tell us about it |
 | The groups with access are in each other more than 10 levels deep, or in a ring | Share it there with one of the inner groups directly |

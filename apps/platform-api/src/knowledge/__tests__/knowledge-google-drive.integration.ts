@@ -594,7 +594,7 @@ describe('errors', () => {
   })
 })
 
-test('as at the source: until its permissions are read, nobody reads a file of it', async () => {
+test('as at the source: while the account is a Viewer, who is not told the readers, nobody reads a file of it', async () => {
   handbook.addFile('A.md', 'a')
   const { sourceId, countId } = await counted()
   ok(await call('POST', `/knowledge-sources/${sourceId}/start`, { countId }))

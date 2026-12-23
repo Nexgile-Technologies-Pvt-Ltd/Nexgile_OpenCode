@@ -17,6 +17,7 @@
  *   which have none, the time of the last change.
  * - **Never read**: forms, drawings, sites, maps and shortcuts (the file a shortcut leads to is read where it is), and what
  *   the drive or its owner lets nobody download. Each is named with the reason.
+ * - **Who may read a file**: google-drive-readers.ts.
  * - **Errors**: Drive answers 404 for what is gone and for what is closed to us, and does not tell the two apart. A drive that
  *   answers so makes the connection look at its drives once more, so that its page is right. 403 and 429 with a word about
  *   the rate wait (session.ts).
@@ -31,6 +32,7 @@ import { googleReasonOf } from '../connections/session.ts'
 import { listOf, momentOf, namedFile, openConnectionReader, openSourceConnection, recordOf, textOf, type ConnectionReader, type Json } from './connection-reader.ts'
 import { ConnectorError, type CallOptions, type ConnectorConnection, type KnowledgeConnector, type SourceChange, type SourceItem, type SourceReader, type SyncedSource } from './connector.ts'
 import type { ChosenPlace, FolderPlace, FolderPlaces, FolderPlacesConnector, PlaceRules } from './folder-picker.ts'
+import { driveReaderCalls, GoogleDriveReaders } from './google-drive-readers.ts'
 
 export const GOOGLE_DRIVE = 'google_drive'
 /** Drive gives up to 1,000 in one answer. */
@@ -286,6 +288,8 @@ export class GoogleDriveConnector implements KnowledgeConnector, FolderPlacesCon
       return { items, marker: JSON.stringify({ from, at: next ? marker.at : at } satisfies Marker), more: next !== null }
     }
 
+    const readers = new GoogleDriveReaders(driveReaderCalls(drive.reader, (path, signal) => drive.get(path, { one: true }, signal), now))
+
     const fileAt = (id: string, fields: string) => `/files/${part(id)}?${ALL_DRIVES}&fields=${part(fields)}`
     return {
       async changes(text, { signal }) {
@@ -314,6 +318,8 @@ export class GoogleDriveConnector implements KnowledgeConnector, FolderPlacesCon
           throw err
         }
       },
+
+      readers: (items, { signal, known: knownReaders, wide }) => readers.of(items, knownReaders, signal, wide),
     }
   }
 

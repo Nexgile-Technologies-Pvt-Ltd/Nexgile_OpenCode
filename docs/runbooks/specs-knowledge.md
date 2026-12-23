@@ -364,7 +364,9 @@ select state, readers_rule, readers_next_at, wait_until from knowledge_sources w
   `connectors/reader-rules.ts` and in the table of [knowledge-sources.md](../specs/knowledge-sources.md#who-reads-the-copy); a test compares both.
 - **A file that is shared with the whole company has no readers**: with `company_unread` the right is missing; with `nobody_named` for
   many such files at once look whether the kill switch `specs.knowledge_company_readers` is off. The people of the company are one group for a source, read once in 45 minutes at most.
-- **`no_right` for all files of a source**: the app is not shown who reads. **Settings**, **Connections** names the missing right.
+- **`no_right` for all files of a source**: the app is not shown who reads. **Settings**, **Connections** names the missing right. In
+  Google Drive the account is a Viewer in place of a Contributor; `groups_unread` there is the admin role Groups Reader, the Admin SDK API
+  that is not turned on, or a group of another company, whose people Google tells nobody.
 - **`check_failed`, or many 503 `readers_not_checked`**: the source does not answer. Log lines: `knowledge.readers_checked` (one for each
   source an answer waited for: `result` is `read`, `late`, `stopped` or `off`, with the time in `ms`), `knowledge.readers_read` (a run
   of the daily reading: `outcome` and the connector's `code`), `knowledge.readers_closed` (files closed after a day). The connection has

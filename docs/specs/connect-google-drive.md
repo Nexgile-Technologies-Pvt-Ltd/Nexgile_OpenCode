@@ -13,9 +13,31 @@ The service account belongs to you. You choose its drives, and you can switch it
 | `https://www.googleapis.com/auth/drive.readonly` | Nowhere: Nexgile asks for it when the account signs in | It lets the account read files with the Google Drive API. On its own it opens no drive at all, and with it nothing can be changed. |
 | `Viewer` | In each shared drive you choose, as the account's role there | It lets the account see the folders and read the files of this drive. It cannot change, add or delete anything. |
 
-Nexgile asks for nothing else. Please do not turn on domain-wide delegation for the account: it would let the account act as
-every person of your company. Please do not give it a stronger role than **Viewer** in a drive either. When it has more than
-it needs, Nexgile shows a warning that names the drives.
+Nexgile asks for nothing else, except as below. Please do not turn on domain-wide delegation for the account: it would let the
+account act as every person of your company. When it has a role in a drive that could also change files, Nexgile says so and
+names the drives.
+
+### When the same people are to read the copies
+
+Your colleague chooses who reads the copies of a drive: people whom they name, everybody on the project, or **the same people as in
+Google Drive**. Only the last one needs more, because Google does not tell a Viewer who else may open a file. Ask your colleague
+whether they want it. If not, skip this table: without it, such copies stay closed to everybody.
+
+| Right for permissions | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `Contributor` | In each shared drive you choose, as the account's role there, in place of `Viewer` | Google tells who may open a file only to an account that could also change it. Nexgile never changes one: it asks Google for access that only reads, and calls nothing that writes. |
+| `Admin SDK API` | In the Google Cloud project of the account, turned on like the Google Drive API | Through it the account asks who is in a group. |
+| `Groups Reader` | In the Google Admin console, as an admin role of the account | Reads who is in a group that may open a file. The role cannot change a group. |
+
+You can give `Contributor` in one drive and `Viewer` in another, or `Contributor` in one folder of a drive only. Without the two rights for
+groups, a file is read by the people it is shared with directly, and by nobody who comes in through a group.
+
+One more is only for files that everybody in your company can open with the link, and for groups that have your whole company as a
+member. Without it, such a file is read by the other people and groups it names, and everything else works.
+
+| Right for the whole company | Where you give it | Why it is needed |
+| --- | --- | --- |
+| `Users > Read` | In the Google Admin console, in an admin role that you make for the account | Reads the email addresses of your users, who is a guest and whose account is suspended or archived. Nexgile asks for nothing else of a person. |
 
 ## Before you start
 
@@ -29,6 +51,7 @@ it needs, Nexgile shows a warning that names the drives.
 1. Open the [Google Cloud console](https://console.cloud.google.com) and choose a project, or make a new one, such as
    `nexgile-specs`.
 2. Go to **APIs & Services**, **Library**, search for **Google Drive API** and select **Enable**.
+3. When the same people are to read the copies, do the same for **Admin SDK API**.
 
 ## Step 2: make the service account
 
@@ -54,7 +77,8 @@ A key has no end unless a rule of your organisation gives it one. If yours does,
 Do this once for each shared drive.
 
 1. Open the shared drive in Google Drive and select **Manage members**.
-2. Enter the email address of the service account and choose the role **Viewer**.
+2. Enter the email address of the service account and choose the role **Viewer**, or **Contributor** when the same people are to
+   read the copies.
 3. A service account reads no email, so take the tick for the notification away, and select **Share**.
 
 Three settings can keep the account out:
@@ -66,9 +90,24 @@ Three settings can keep the account out:
   sees the names and gets no file, and Nexgile says **No access** for this drive. Allow it in the settings of the
   shared drive.
 - **Folders with limited access.** A folder can be closed to everybody who is not named on it. The account sees such a folder
-  and nothing in it. Share the folder with the account if its files are to be copied, and leave it as it is if not.
+  and nothing in it. Share the folder with the account if its files are to be copied, in the role it has in the drive, and leave
+  it as it is if not.
 
-## Step 5: send your colleague the key file
+## Step 5: let the account read who is in your groups
+
+Only when the same people are to read the copies. You must be signed in as a super administrator of Google Workspace.
+
+1. In the [Google Admin console](https://admin.google.com) go to **Account**, **Admin roles**.
+2. Point to **Groups Reader** and select **Assign admin**, then **Assign service accounts**.
+3. Enter the email address of the service account, then select **Add** and **Assign role**.
+
+For files that are open to your whole company, also make a role of your own: **Create new role**, a name such as `Nexgile: read users`, and
+of all privileges only **Users**, **Read**. Assign it to the service account in the same way.
+
+Google describes both in [Assign specific admin roles](https://support.google.com/a/answer/9807615) and
+[Create, edit, and delete custom admin roles](https://support.google.com/a/answer/2406043).
+
+## Step 6: send your colleague the key file
 
 Send the JSON file the way your company sends passwords, not in an email or a chat, and the day it ends if it has one.
 Delete the copy in your downloads afterwards.
@@ -89,6 +128,8 @@ They may come back to you when Nexgile says one of these:
 | The account is in no shared drive yet. | Do step 4. |
 | No access to shared drive (name) | Allow viewers of this drive to download files, as in step 4. |
 | Google refused this key. | The key or the account was deleted or turned off. Do step 3 again. |
+| Google tells only a Contributor, or a stronger role, who may open files. | Only when the same people are to read the copies: change the account's role in the drives that are named, as in step 4. |
+| For that a right is missing: Admin SDK API, or Groups Reader | The same: do step 1 or step 5. |
 | A rule of your company in Google blocks this account. | A rule in the Google Admin console keeps programs out of Drive, or accounts of other organisations out of your data. Allow this account. |
 
 A drive that you add later appears by itself: nothing has to be entered again.
@@ -96,7 +137,8 @@ A drive that you add later appears by itself: nothing has to be entered again.
 ## What the check does
 
 When a connection is made, and each time somebody presses **Check now**, Nexgile signs in as the account and asks for the
-shared drives it is a member of, with their names and what the account may do in each. It opens no file and changes nothing.
+shared drives it is a member of, with their names and what the account may do in each. It asks each drive who its members are, and up to
+three of the groups among them for one member, to see whether it is told. It opens no file and changes nothing.
 
 ## What Nexgile keeps, and for how long
 
@@ -108,6 +150,8 @@ shared drives it is a member of, with their names and what the account may do in
   who changed them last, until somebody deletes them or removes the connection with its copies.
 - **Google Docs, Sheets and Slides** as Word, Excel and PowerPoint files, which Google makes of them. Tables, comments and
   hidden sheets are in them.
+- **Who may open each copied file**, when the same people are to read the copies: the email addresses of people and groups, and who
+  is in these groups. It is read again at least every 24 hours, and forgotten when no copied file names it any more.
 - **The names of all folders of a chosen drive**, also when only one of its folders is copied. They are deleted when the
   connection is removed.
 - When a file is deleted in Google Drive, your colleagues choose per source whether its copy stays, or is deleted with the next
@@ -123,6 +167,11 @@ colleague sees which ones these are.
 Google Drive, or people whom they name, or everybody who may read the project they were copied to. The last one has to be
 confirmed and is written to the audit log.
 
+**When the same people read the copies,** a person is found by the address that Google Drive has of them, which must be the
+confirmed address of their account in Nexgile. Of a company with several domains, a link for one domain lets in the users whose main
+address is in it. Nobody comes in by a link for anyone, by a target audience, or by a group of another company, because Google does not tell
+who that is. Nexgile leaves a person out when it is not sure.
+
 **When a file is deleted, moved to another drive, or closed to the account,** the copy stays, and is marked with the day and the
 reason.
 
@@ -131,6 +180,8 @@ reason.
 Any one of these is enough, and none of them needs Nexgile:
 
 - **One drive:** remove the account from the members of the shared drive.
+- **Who is in your groups, and who your users are:** take the admin roles from the account. Files that only these people may open
+  are closed within a day.
 - **All drives:** delete the key, or turn off or delete the service account in Google Cloud. A sign-in that Google gave out
   before that can still work for about an hour.
 
@@ -142,5 +193,6 @@ after that.
 
 ## For your firewall and your logs
 
-- Nexgile calls `oauth2.googleapis.com` and `www.googleapis.com`, always over HTTPS. It needs no other address of Google.
+- Nexgile calls `oauth2.googleapis.com` and `www.googleapis.com`, and `admin.googleapis.com` to read who is in a group or in your
+  company, always over HTTPS. It needs no other address of Google.
 - Its requests carry a `User-Agent` that starts with `ISV|Nexgile|Specs/`.

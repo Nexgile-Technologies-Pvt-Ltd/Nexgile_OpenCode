@@ -3,28 +3,33 @@
  * (`infra/dev/fake-documents.ts`) and the real worker:
  *
  * - **Connecting**, at 320 px too: the form asks for a name and the key file, which is chosen or pasted; another file is
- *   named before anything is sent. An account that could write is a question first. The card has the account, its drives and
- *   the closed one, and the key is nowhere afterwards. Another key takes the place of one that Google refuses.
+ *   named before anything is sent. The card has the account, its drives, the closed one, and in which ones it is told who may
+ *   open a file; the key is nowhere afterwards. Another key takes the place of one that Google refuses.
  * - **Choosing**, by keyboard: the shared drives and their folders, a drive that keeps its viewers from downloading, a folder
  *   of limited access, folders left out, the numbers with their reasons, and the copies: a Doc, a Sheet and Slides are found by
  *   what is in their tables and hidden sheets, and lead to Google.
  * - **What changes there** comes with the next sync: a new file, a renamed one, one in the bin.
+ * - **The same people as in Google Drive**: a file with two readers is found by these two only, one that a group reads by the
+ *   people in it, and who is taken away there finds it here no more.
  * axe on each step. What it shares with SharePoint is tested by specs-knowledge-sharepoint.e2e.ts. Each test has its own
  * account and drives on the shared fake.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { setFlag } from '../support/admin.ts'
+import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
+const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
+const MEMBER = 'member@acme.test'
 const VIEWER = 'viewer@acme.test'
 const w = (key: string, values?: Record<string, string | number>) => en(`web.settings.connections.${key}`, values)
 const c = (key: string, values?: Record<string, string | number>) => en(`specs.knowledge.choose.${key}`, values)
 const p = (key: string, values?: Record<string, string | number>) => en(`specs.knowledge.places.${key}`, values)
+const r = (key: string, values?: Record<string, string | number>) => en(`specs.knowledge.readers.${key}`, values)
 const JOBS_MS = 60_000
 
 async function order<T = unknown>(command: 'google' | 'drive' | 'drivefile', body: Record<string, unknown>): Promise<T> {
@@ -40,7 +45,9 @@ async function ownGoogle() {
   const key = () => order<{ email: string; keyFile: string }>('google', { account })
   const drive = (name: string, more: Record<string, unknown> = {}) => order<{ address: string }>('drive', { drive: `${name} ${tag}`, account, ...more })
   const { email, keyFile } = await key()
-  return { tag, account, email, keyFile, key, drive, handbook: `Handbook ${tag}`, file: (path: string, more: Record<string, unknown>) => order<{ id: string }>('drivefile', { drive: `Handbook ${tag}`, path, ...more }) }
+  /** A group of this test alone; answers its name. */
+  const group = async (name: string, members: readonly string[]) => (await order('google', { group: `${name} ${tag}`, members }), `${name} ${tag}`)
+  return { group, tag, account, email, keyFile, key, drive, handbook: `Handbook ${tag}`, file: (path: string, more: Record<string, unknown>) => order<{ id: string }>('drivefile', { drive: `Handbook ${tag}`, path, ...more }) }
 }
 
 async function switchOn(team: SpecsTeam): Promise<void> {
@@ -75,13 +82,13 @@ async function enter(page: Page, selector: string, max = 60) {
 
 test('an Owner connects Google Drive with a key file, reads which drive is closed, and replaces a key that Google refuses', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(120_000)
-  // a refused key and the question about an account that could write
-  consoleGuard.allow(/status of (?:400|409)/)
+  // a refused key
+  consoleGuard.allow(/status of 400/)
   const team = await specsTeam(browser, [])
   const google = await ownGoogle()
   await google.drive('Handbook')
   await google.drive('Finance', { viewersDownload: false })
-  await google.drive('Team', { role: 'writer' })
+  await google.drive('Team', { role: 'writer', members: [{ group: await google.group('Crew', [EDITOR]) }] })
   const secret = (JSON.parse(google.keyFile) as { private_key: string }).private_key.split('\n')[5]!
   const sent: string[] = []
   page.on('request', (request) => {
@@ -93,7 +100,7 @@ test('an Owner connects Google Drive with a key file, reads which drive is close
   await page.goto(`/o/${team.orgSlug}/settings/connections`)
   await page.getByRole('button', { name: w('connectTitle') }).click()
   await page.locator('[data-choice="kind:google_drive"]').check()
-  await expect(page.locator('[data-connection-rights="google_drive"] [data-right]')).toHaveCount(2)
+  await expect(page.locator('[data-connection-rights="google_drive"] [data-right]')).toHaveCount(6)
   await expect(page.locator('[data-connection-rights="google_drive"] [data-connection-guide]')).toHaveAttribute('href', '/guides/connect-google-drive')
   // nobody types an address or a drive in
   for (const other of ['address', 'places', 'token', 'secret']) await expect(field(page, other)).toHaveCount(0)
@@ -114,22 +121,21 @@ test('an Owner connects Google Drive with a key file, reads which drive is close
   await expect(dialog(page, 'connect').getByText(w('google.keyInvalid'))).toHaveCount(0)
   await submit.click()
 
-  const question = page.locator('[data-excess-question]')
-  await expect(question).toContainText(w('google.writes', { places: `Team ${google.tag}` }))
-  await expectNoSeriousViolations(page)
-  await google.drive('Team', { role: 'reader' })
-  await page.getByRole('button', { name: w('back'), exact: true }).click()
-  await expect(field(page, 'keyFile')).toBeFocused()
-  await submit.click()
   await expect(dialog(page, 'connect')).toHaveCount(0)
 
   await expect(card).toHaveAttribute('data-connection-state', 'ok')
   await expect(card).toContainText(google.email)
   await expect(card.locator('[data-place-access="read"]')).toHaveCount(2)
   await expect(card.locator('[data-place-access="none"]')).toContainText(w('google.noAccess', { name: `Finance ${google.tag}` }))
+  // a Viewer is not told who may open a file, a Contributor is; who is in a group needs a role in the company
+  const readers = card.locator('[data-connection-finding="readers"]')
+  await expect(readers).toContainText(w('readers.missing', { rights: 'Groups Reader' }))
+  await expect(readers).toContainText(w('readers.closedDrives', { places: `Handbook ${google.tag}` }))
+  await expect(readers).toContainText(w('readers.groupsOfDrives', { places: `Team ${google.tag}` }))
+  await expect(readers).toContainText(w('readers.writable', { places: `Team ${google.tag}` }))
   await fits320(page)
-  // the key went out with the two tries of the form, and is nowhere else
-  expect(sent).toEqual(['POST knowledge-connections', 'POST knowledge-connections'])
+  // the key went out with the form, and is nowhere else
+  expect(sent).toEqual(['POST knowledge-connections'])
   expect(await page.content()).not.toContain(secret)
   expect(await browserStorageText(page)).not.toContain(secret)
 
@@ -261,4 +267,80 @@ test('a shared drive is chosen by keyboard, its Docs, Sheets and Slides are foun
     const files = await filesOf(team, project.id)
     expect(files.map((f) => `${f.name}${f.source?.state === 'withdrawn' ? ' withdrawn' : ''}`).sort()).toEqual(['Limits of 2027.xlsx', 'New.md', 'Refunds.md withdrawn', 'Service levels.docx', 'Terms.pptx'])
   })
+})
+
+/** As if the permissions of the organisation's copies had been read two hours ago. */
+async function readBefore(team: SpecsTeam): Promise<void> {
+  await platformScript(['-e', [
+    'const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })',
+    `await sql\`update knowledge_files set access_checked_at = now() - interval '2 hours' where org_id = ${'$'}{${JSON.stringify(team.orgId)}} and access_checked_at is not null\``,
+    'await sql.end()',
+  ].join('\n')])
+}
+
+test('a file with two readers is found by these two only, one for a group by the people in it, and a lost right is lost here', async ({ browser, specsTeam }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [
+    { email: ADMIN, orgRole: 'admin' },
+    { email: EDITOR, orgRole: 'editor' },
+    { email: MEMBER, orgRole: 'editor' },
+    { email: VIEWER, orgRole: 'viewer' },
+  ])
+  const project = await createProject(team, { name: 'Drive', key: 'DRV' })
+  for (const email of [EDITOR, MEMBER, VIEWER]) await addProjectMember(team, project.id, email, 'viewer')
+  const google = await ownGoogle()
+  const word = `quokka${google.tag}`
+  await order('google', { account: google.account, groups: true })
+  await google.drive('Handbook', { role: 'writer', members: [{ group: await google.group('Crew', [EDITOR, MEMBER]) }] })
+  await google.file('Rota.md', { content: `# Rota\n\nThe ${word} rule of the rota.\n` })
+  await google.file('Board/Merger.md', { content: `# Merger\n\nThe ${word} rule of the merger.\n` })
+  // only these two, and the account that copies it
+  await google.file('Board', { limit: true, share: [EDITOR, VIEWER] })
+  await google.file('Board', { share: [{ account: google.account }], role: 'writer' })
+  await switchOn(team)
+  await clientOf(team).call('specs.knowledgeConnections.create', { params: { orgId: team.orgId }, body: { kind: 'google_drive', name: 'Our drives', credential: { serviceAccountKey: google.keyFile } } }, { idempotencyKey: randomUUID() })
+  const pages = Object.fromEntries([ADMIN, EDITOR, MEMBER, VIEWER].map((email) => [email, team.people[email]!.page])) as Record<string, Page>
+  const admin = pages[ADMIN]!
+  const connected = (page: Page) => row(page, google.handbook)
+
+  await openShown(admin, team, knowledge(team, project.key), add(admin))
+  await add(admin).click()
+  await dialog(admin).locator('[data-place-open]').first().click()
+  await dialog(admin).locator('[data-place-choose-here]').click()
+  await dialog(admin).locator('[data-choose-count]').click()
+  await expect(dialog(admin).locator('[data-counted-total]')).toContainText('2 files', { timeout: JOBS_MS })
+  await expect(dialog(admin).locator('[data-choice="readers:source"]')).toBeChecked()
+  await expect(dialog(admin)).toContainText('The same people as in Google Drive')
+  await fits320(admin)
+  await dialog(admin).locator('[data-choose-start]').click()
+  await expect(connected(admin)).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: 90_000 })
+
+  /** The files that a person sees, and those that a search finds for them. */
+  const finds = async (email: string) => {
+    const page = pages[email]!
+    await reloadShown(page, team, connected(page))
+    await page.locator('[data-knowledge-search]').fill(word)
+    await page.locator('[data-knowledge-search-submit]').click()
+    const hits = page.locator('[data-knowledge-hits]')
+    await expect(hits.or(page.locator('[data-knowledge-no-hits]')).first()).toBeVisible({ timeout: 15_000 })
+    const text = (await hits.isVisible()) ? await hits.innerText() : ''
+    return { files: await page.locator('[data-knowledge-file]').count(), hits: ['rota', 'merger'].filter((name) => text.includes(`rule of the ${name}`)) }
+  }
+  for (const email of [EDITOR, MEMBER, VIEWER]) await openShown(pages[email]!, team, knowledge(team, project.key), connected(pages[email]!))
+  await expect(async () => expect(await finds(EDITOR)).toEqual({ files: 2, hits: ['rota', 'merger'] })).toPass({ timeout: 90_000 })
+  expect(await finds(VIEWER)).toEqual({ files: 1, hits: ['merger'] })
+  expect(await finds(MEMBER)).toEqual({ files: 1, hits: ['rota'] })
+  // the Admin connected it, and is let in to no file there
+  expect(await finds(ADMIN)).toEqual({ files: 0, hits: [] })
+  await expect(connected(admin).locator('[data-knowledge-readers-you="no_match"]')).toHaveText(r('you.noMatch', { system: 'Google Drive' }))
+  for (const email of [MEMBER, ADMIN]) await expect(pages[email]!.getByText('Merger')).toHaveCount(0)
+  await pages[VIEWER]!.locator('[data-knowledge-file-readers-toggle]').click()
+  await expect(pages[VIEWER]!.locator('[data-knowledge-file-readers-words]')).toHaveText(r('file.source_other', { number: 2, system: 'Google Drive' }))
+  for (const email of [VIEWER, ADMIN]) await fits320(pages[email]!)
+
+  // taken away there: the next search asks again once the answer is older than an hour
+  await google.file('Board', { unshare: [VIEWER] })
+  await readBefore(team)
+  await expect(async () => expect(await finds(VIEWER)).toEqual({ files: 0, hits: [] })).toPass({ timeout: 60_000 })
+  expect(await finds(EDITOR)).toEqual({ files: 2, hits: ['rota', 'merger'] })
 })
