@@ -10,6 +10,7 @@
  * - **Comments** follow the paragraph they are about (`docx-comments.ts`), counted in `comments`.
  * - **Page headers, footers and watermarks** stand once at the top (`docx-pages.ts`).
  * - **Arrows** of drawings follow the drawing (`docx-drawings.ts`, DRD-8).
+ * - **Numbers** that Word works out for headings and lists (`docx-numbers.ts`, SCP-1).
  * - **Formulas, simple fields, the text of shapes** and the like, which mammoth skips (`docx-skipped.ts`).
  *
  * Runs in the converter's child process only. A style map that a file brings along is not used
@@ -22,6 +23,7 @@ import type { KnowledgeReadingNote, KnowledgeReadingNoteCode } from '@nexgile/pl
 import { markChanges } from './docx-changes.ts'
 import { Comments } from './docx-comments.ts'
 import { readArrows } from './docx-drawings.ts'
+import { writeNumbers } from './docx-numbers.ts'
 import { pageText, shownPages, watermarks } from './docx-pages.ts'
 import { renameSkipped, showSkipped } from './docx-skipped.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
@@ -169,6 +171,7 @@ export async function convertDocx(bytes: Uint8Array): Promise<Converted> {
 
   for (const path of [file.main, ...file.pathsOf('footnotes'), ...file.pathsOf('endnotes')]) {
     const document = prepare(path)
+    if (path === file.main) writeNumbers(document, file.readKind('numbering'), file.readKind('styles'))
     markPictures(document, { pictures, related: file.related(path), part: (name, max) => readPart(bytes, name, max), beside: (text) => commentMark(beside.push(text) - 1) })
     dropDeadLinks(document, file.related(path))
     renameSkipped(document)

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
+  AGENT_CHAT_DEMANDS_READ_LINE,
+  AGENT_CHAT_DEMANDS_TOOL_LINE,
+  AGENT_CHAT_QUALITY_READ_LINE,
+  AGENT_CHAT_QUALITY_TOOL_LINE,
+  AGENT_CHAT_REPOSITORY_TEMPLATES_LINE,
   AGENT_CHAT_TERMS_READ_LINE,
   AGENT_CHAT_TERMS_TOOL_LINE,
   AGENT_CHAT_ASK_FIRST_DOCUMENTS,
@@ -400,6 +405,8 @@ describe('buildAgentChatInstructions', () => {
     const all = buildAgentChatInstructions(input({ knowledgeAvailable: true, repositories: ['acme/app'] }));
     expect(all).toContain('[kb:<file id>#<section>]');
     expect(all).toContain('search_knowledge');
+    // LNG-1: what was found by its meaning alone is read before it is quoted
+    expect(all).toContain('a hit whose match is meaning may be about something else, so read it in its file before you quote it');
     expect(all).toContain('[code:<owner>/<repo>/<path>:<line>]');
     expect(all).toContain('acme/app');
   });
@@ -456,6 +463,34 @@ describe('buildAgentChatInstructions', () => {
     expect(buildAgentChatInstructions(input())).not.toContain('Where you had to guess');
   });
 
+  it('SCP-5: the quality questions are named while the targets are on: reading in every turn with tools, suggesting in one that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, qualityAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_QUALITY_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_QUALITY_TOOL_LINE);
+    const read = buildAgentChatInstructions(input({ qualityAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_QUALITY_READ_LINE);
+    expect(read).not.toContain('suggest_quality_targets');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, qualityAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('list_quality_questions');
+      expect(p).not.toContain('suggest_quality_targets');
+    }
+  });
+
+  it('SCP-1: the lists of demands are named while they are on: reading in every turn with tools, proposing in one that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, demandsAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_DEMANDS_READ_LINE);
+    expect(both).toContain(AGENT_CHAT_DEMANDS_TOOL_LINE);
+    const read = buildAgentChatInstructions(input({ demandsAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_DEMANDS_READ_LINE);
+    expect(read).not.toContain('propose_demands');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, demandsAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('read_demand_section');
+      expect(p).not.toContain('propose_demands');
+    }
+  });
+
   it("DSI-4: the project's terms are named while the list is on: reading in every turn with tools, proposing in one that may write", () => {
     const both = buildAgentChatInstructions(input({ writesAvailable: true, termsAvailable: true }));
     expect(both).toContain(AGENT_CHAT_TERMS_READ_LINE);
@@ -467,6 +502,15 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_terms');
       expect(p).not.toContain('propose_terms');
+    }
+  });
+
+  it('SCP-9: the repository templates are named where the organisation has some; a repository is never the agent\'s to create', () => {
+    const p = buildAgentChatInstructions(input({ repositoryTemplatesAvailable: true }));
+    expect(p).toContain(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
+    expect(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE).toContain('You never create a repository');
+    for (const without of [input(), input({ repositoryTemplatesAvailable: false }), input({ repositoryTemplatesAvailable: true, toolsAvailable: false })]) {
+      expect(buildAgentChatInstructions(without)).not.toContain('list_repository_templates');
     }
   });
 

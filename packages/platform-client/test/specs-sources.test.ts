@@ -45,6 +45,33 @@ describe('a new source', () => {
     expect(CreateRequirementSourceBody.safeParse({ anchor: ' ', target: { kind: 'comment', commentId: ID } }).success).toBe(false)
     expect(ok({ kind: 'comment', commentId: ID }, { createdBy: ID })).toBe(false)
   })
+  test('RUL-1: lines of code by file and lines; the rest is optional, and the path and the commit are put in order', () => {
+    const target = { kind: 'code', path: 'src/billing/refund.ts', lineFrom: 41, lineTo: 43 }
+    const L = REQUIREMENT_SOURCE_LIMITS
+    expect(ok(target)).toBe(true)
+    expect(ok({ ...target, repository: 'octo-org/shop', commit: 'a'.repeat(40), quote: 'const LIMIT = 14', routine: 'mayRefund', part: 'the limit' })).toBe(true)
+    const body = CreateRequirementSourceBody.parse({ anchor: 'REQ-BIL-001', target: { ...target, path: ' ./src/billing/refund.ts ', commit: 'A'.repeat(40) } })
+    expect(body.target).toMatchObject({ path: 'src/billing/refund.ts', commit: 'a'.repeat(40) })
+    for (const wrong of [
+      { path: undefined },
+      { path: '../secrets.env' },
+      { path: 'src//refund.ts' },
+      { path: 'src\\refund.ts' },
+      { path: 'src/ref\nund.ts' },
+      { path: '/' },
+      { path: 'a'.repeat(L.codePathChars + 1) },
+      { lineFrom: 0 },
+      { lineFrom: 1.5 },
+      { lineTo: undefined },
+      { commit: 'main' },
+      { commit: 'a'.repeat(7) },
+      { quote: '' },
+      { quote: 'x'.repeat(L.codeChars * 2 + 1) },
+      { routine: 'a\nb' },
+      { part: 'x'.repeat(L.codePartChars + 1) },
+      { fileId: ID },
+    ]) expect([wrong, ok({ ...target, ...wrong })]).toEqual([wrong, false])
+  })
   test('the list: active ones, a full page, unless asked otherwise', () => {
     expect(ListRequirementSourcesQuery.parse({})).toEqual({ state: 'active', limit: REQUIREMENT_SOURCE_LIMITS.page })
     expect(ListRequirementSourcesQuery.safeParse({ limit: '501' }).success).toBe(false)
@@ -54,9 +81,12 @@ describe('a new source', () => {
     const hidden = {
       id: ID, documentId: ID, anchor: '1.2', anchorText: 'Words of the document.', anchorGone: false, state: 'active', kind: 'knowledge', createdAt: '2026-12-22T10:00:00.000Z', readable: false,
       suggestionId: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, origin: null, changedAfterNamed: null, fileState: null,
-      createdBy: null, createdByName: null, source: null, sourceRef: null,
+      createdBy: null, createdByName: null, source: null, sourceRef: null, code: null,
     }
     expect(RequirementSource.parse(hidden)).toEqual(hidden as never)
     expect(RequirementSource.safeParse({ ...hidden, fileName: 'Refund policy.md' }).success).toBe(false)
+    const code = { repository: 'octo-org/shop', repositoryId: null, path: 'src/refund.ts', lineFrom: 4, lineTo: 4, commit: null, routine: null, part: null, text: null, state: 'unchecked', checkedAt: null, url: null }
+    expect(RequirementSource.parse({ ...hidden, kind: 'code', readable: true, code }).code).toEqual(code as never)
+    expect(RequirementSource.safeParse({ ...hidden, kind: 'code', readable: true, code: { ...code, state: 'lost' } }).success).toBe(false)
   })
 })

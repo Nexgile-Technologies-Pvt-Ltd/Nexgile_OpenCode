@@ -41,6 +41,34 @@ export function askAgainIn(askedAt: Date | null, now: Date): number {
   return Math.max(0, Math.ceil((askedAt.getTime() + KNOWLEDGE_SYNC_ASK_MINUTES * MINUTE_MS - now.getTime()) / 1000))
 }
 
+/** Without a time of the source's own: the first wait, doubled by each further one in a row, and the longest. */
+export const SYNC_WAIT_FIRST_MS = 30_000
+export const SYNC_WAIT_MAX_MS = 60 * MINUTE_MS
+/** The longest time a source can ask for: a header past it is a mistake, and would stop the source for good. */
+export const SYNC_WAIT_ASKED_MAX_MS = 7 * 24 * 60 * MINUTE_MS
+
+/** `Retry-After` as RFC 9110 has it, whole seconds or a date; null when it is missing, unreadable, or not in the future. */
+export function retryAfterAt(header: string | null, now: Date): Date | null {
+  const value = header?.trim() ?? ''
+  const at = /^\d+$/.test(value) ? now.getTime() + Number(value) * 1000 : /^[A-Za-z]{3,9}, .* GMT$/.test(value) ? Date.parse(value) : Number.NaN
+  if (Number.isNaN(at) || at <= now.getTime()) return null
+  return new Date(Math.min(at, now.getTime() + SYNC_WAIT_ASKED_MAX_MS))
+}
+
+/** How long the `count`th wait in a row is (from 1) when the source names no time: 30 seconds, 1 minute, and so on to 1 hour. */
+export function growingWaitMs(count: number): number {
+  return Math.min(SYNC_WAIT_MAX_MS, SYNC_WAIT_FIRST_MS * 2 ** Math.min(20, Math.max(0, count - 1)))
+}
+
+/** Step 7: withdrawing this many files at once, and this share of the source's files, looks like a lost right. */
+export const WITHDRAW_ASK_FILES = 50
+export const WITHDRAW_ASK_SHARE = 0.2
+
+/** Whether a run must ask before it marks `gone` of the source's `files` as withdrawn: more than 20 %, and at least 50. */
+export function asksBeforeWithdrawal(gone: number, files: number): boolean {
+  return gone >= WITHDRAW_ASK_FILES && gone > files * WITHDRAW_ASK_SHARE
+}
+
 const BIDI = new RegExp(BIDI_CONTROLS.source, 'g')
 
 /** A name as a file or a folder here may have it: `/`, `\` and control characters become `-` or go, its extension stays. */
@@ -74,6 +102,8 @@ export interface ListedItem {
   modifiedAt: string | null
   contentType: string
   size: number | null
+  /** The `external_id` of the original it is attached to; null: to none (any more). */
+  attachedTo?: string | null
 }
 
 export type CleanChange =
@@ -119,6 +149,7 @@ export function cleanItem(item: SourceItem): ListedItem {
     modifiedAt: at,
     contentType: item.contentType.split(';')[0]!.trim().toLowerCase().slice(0, 255),
     size: item.sizeBytes !== null && Number.isFinite(item.sizeBytes) && item.sizeBytes >= 0 ? Math.trunc(item.sizeBytes) : null,
+    ...(item.attachedTo === undefined ? {} : { attachedTo: item.attachedTo && cleanId(item.attachedTo) }),
   }
 }
 

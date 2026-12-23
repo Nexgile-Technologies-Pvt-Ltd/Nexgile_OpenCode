@@ -1,0 +1,114 @@
+@@ {"format" : "nexgile-db-export", "version" : 1, "database" : "postgresql", "server" : "17.12 (Debian 17.12-1.pgdg13+1)", "name" : "shop", "time" : "2026-12-22T23:09:52Z"}
+@@ {"kind" : "table", "schema" : "Odd \"Näme\"", "name" : "Tab|le\ntwo"}
+|create table "Odd ""Näme"""."Tab|le
+|two" (
+|  "Col ""x""" integer,
+|  "日本" text default '@@ {"end":true}'::text
+|);
+@@ {"kind" : "table", "schema" : "sales", "name" : "customer"}
+|create table sales.customer (
+|  id integer generated always as identity not null,
+|  name text not null,
+|  credit numeric(10,2) default 100,
+|  constraint credit_known CHECK ((credit >= (0)::numeric)),
+|  constraint customer_pkey PRIMARY KEY (id)
+|);
+|comment on table sales.customer is 'Who buys é. It''s us';
+|comment on column sales.customer.credit is 'The limit
+|of an order';
+@@ {"kind" : "table", "schema" : "sales", "name" : "empty"}
+|create table sales.empty (
+|);
+@@ {"kind" : "table", "schema" : "sales", "name" : "log"}
+|create table sales.log (
+|  at date,
+|  x integer
+|)
+|partition by RANGE (at);
+@@ {"kind" : "table", "schema" : "sales", "name" : "log_2026"}
+|create table sales.log_2026 (
+|  at date,
+|  x integer
+|);
+|-- a partition of sales.log
+@@ {"kind" : "table", "schema" : "sales", "name" : "orders"}
+|create table sales.orders (
+|  id bigint default nextval('sales.orders_id_seq'::regclass) not null,
+|  customer_id integer,
+|  total numeric(10,2) not null,
+|  state text default 'open'::text,
+|  constraint state_known CHECK ((state = ANY (ARRAY['open'::text, 'paid'::text]))),
+|  constraint orders_customer FOREIGN KEY (customer_id) REFERENCES sales.customer(id) ON DELETE CASCADE,
+|  constraint orders_pkey PRIMARY KEY (id)
+|);
+|CREATE INDEX orders_state ON sales.orders USING btree (state DESC, total) WHERE (state = 'open'::text);
+|alter table sales.orders enable row level security;
+|create policy own on sales.orders for select using ((customer_id = 1));
+@@ {"kind" : "view", "schema" : "sales", "name" : "open_orders"}
+|create or replace view sales.open_orders as
+| SELECT o.id,
+|    c.name
+|   FROM sales.orders o
+|     JOIN sales.customer c ON c.id = o.customer_id
+|  WHERE o.state = 'open'::text;
+@@ {"kind" : "materialized view", "schema" : "sales", "name" : "totals"}
+|create materialized view sales.totals as
+| SELECT customer_id,
+|    sum(total) AS total
+|   FROM sales.orders
+|  GROUP BY customer_id;
+|CREATE INDEX totals_customer ON sales.totals USING btree (customer_id);
+@@ {"kind" : "sequence", "schema" : "sales", "name" : "customer_id_seq"}
+|create sequence sales.customer_id_seq as integer increment by 1 minvalue 1 maxvalue 2147483647 start with 1 cache 1;
+|alter sequence sales.customer_id_seq owned by sales.customer.id;
+@@ {"kind" : "sequence", "schema" : "sales", "name" : "orders_id_seq"}
+|create sequence sales.orders_id_seq as bigint increment by 1 minvalue 1 maxvalue 9223372036854775807 start with 1 cache 1;
+|alter sequence sales.orders_id_seq owned by sales.orders.id;
+@@ {"kind" : "function", "schema" : "sales", "name" : "check_credit", "arguments" : ""}
+|CREATE OR REPLACE FUNCTION sales.check_credit()
+| RETURNS trigger
+| LANGUAGE plpgsql
+|AS $function$
+|begin
+|  -- an order over the credit is refused, é 日本
+|  if new.total > (select credit from sales.customer where id = new.customer_id) then
+|    raise exception 'over the credit';
+|  end if;
+|  return new;
+|end $function$;
+@@ {"kind" : "procedure", "schema" : "sales", "name" : "close_order", "arguments" : "IN p_id bigint"}
+|CREATE OR REPLACE PROCEDURE sales.close_order(IN p_id bigint)
+| LANGUAGE sql
+|AS $procedure$ update sales.orders set state = 'paid' where id = p_id $procedure$;
+@@ {"kind" : "aggregate", "schema" : "sales", "name" : "total", "arguments" : "integer"}
+|create aggregate sales.total(integer) (sfunc = int4pl, stype = integer, initcond = '0');
+@@ {"kind" : "function", "schema" : "sales", "name" : "twice", "arguments" : "a integer"}
+|CREATE OR REPLACE FUNCTION sales.twice(a integer)
+| RETURNS integer
+| LANGUAGE sql
+|AS $function$select a * 2$function$;
+@@ {"kind" : "function", "schema" : "sales", "name" : "twice", "arguments" : "a text"}
+|CREATE OR REPLACE FUNCTION sales.twice(a text)
+| RETURNS text
+| LANGUAGE sql
+|AS $function$select a || a$function$;
+@@ {"kind" : "trigger", "schema" : "sales", "name" : "check_credit", "on" : "orders"}
+|CREATE TRIGGER check_credit BEFORE INSERT OR UPDATE ON sales.orders FOR EACH ROW EXECUTE FUNCTION sales.check_credit();
+@@ {"kind" : "type", "schema" : "sales", "name" : "pair"}
+|create type sales.pair as (
+|  a integer,
+|  b text
+|);
+@@ {"kind" : "type", "schema" : "sales", "name" : "percent"}
+|create domain sales.percent as numeric
+|  constraint percent_check CHECK (((VALUE >= (0)::numeric) AND (VALUE <= (100)::numeric)));
+@@ {"kind" : "type", "schema" : "sales", "name" : "state"}
+|create type sales.state as enum ('open', 'paid');
+@@ {"kind" : "extension", "schema" : null, "name" : "plpgsql"}
+|create extension plpgsql version '1.0';
+@@ {"kind" : "extension", "schema" : null, "name" : "postgres_fdw"}
+|create extension postgres_fdw version '1.1';
+@@ {"kind" : "linked database", "schema" : null, "name" : "oldshop"}
+|create server oldshop foreign data wrapper postgres_fdw;
+|-- its address and logins are left out
+@@ {"end" : true, "counts" : {"table" : 6, "view" : 1, "materialized view" : 1, "sequence" : 2, "function" : 3, "procedure" : 1, "aggregate" : 1, "trigger" : 1, "event trigger" : 0, "type" : 3, "extension" : 2, "linked database" : 1, "scheduled job" : 0}, "inside" : {"column" : 13, "key" : 3, "check" : 2, "index" : 1}}

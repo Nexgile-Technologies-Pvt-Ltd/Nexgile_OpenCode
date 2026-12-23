@@ -559,6 +559,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_drift` (or `set specs.code_drift --deny-org <slug>` for one organisation),
   then `set specs.code_drift --enabled true`; the next push runs again. Docs: [drift-checks.md](../specs/drift-checks.md#drift-on-push).
 
+### specs.code_drift_offer
+
+- **When**: the offer to turn Detect code drift on (RPO-13) misbehaves: it shows where a check is on already, its figures are
+  wrong, or its **Turn on** makes automations it should not.
+- **What people see**: no card under the answer that ends a Reverse engineering run and no line on the Design page, for
+  everybody; a page that is open keeps it until it reads again. Turn on from such a page still works. **Keeps
+  working**: Detect code drift itself (add it on the Automations page), the automations the offer turned on, and the
+  report's section on it. To stop the check too, use `specs.code_drift`, which also hides the offer.
+- **Command and back on**: `kill specs.code_drift_offer` (or `set specs.code_drift_offer --deny-org <slug>` for one
+  organisation), then `set specs.code_drift_offer --enabled true`. Docs:
+  [drift-checks.md](../specs/drift-checks.md#the-offer-to-turn-it-on).
+
 ### specs.design_in_step
 
 - **When**: the **Requirements and design in step** automations (SYNC-2.2) misbehave: they comment wrongly or too
@@ -645,6 +657,15 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.document_files` (or `set specs.document_files --deny-org <slug>` for one
   organisation), then `set specs.document_files --enabled true`. Docs: [word-and-pdf.md](../specs/word-and-pdf.md).
 
+### specs.returned_files
+
+- **When**: bringing comments back from a Word file (SGN-3.3) misbehaves: they land on the wrong words or twice, or reading the files
+  takes the service's memory or time.
+- **What people see**: **From a Word file** in the Comments panel answers "This feature is turned off for now." **Keeps
+  working**: the comments and suggestions that were added, and making Word files (`specs.document_files`).
+- **Command and back on**: `kill specs.returned_files` (or `set specs.returned_files --deny-org <slug>` for one
+  organisation), then `set specs.returned_files --enabled true`. Docs: [word-and-pdf.md](../specs/word-and-pdf.md).
+
 ### specs.architecture_standards
 
 - **When**: the **Architecture standards** automations (SYNC-5) misbehave: they comment wrongly or too much on edited
@@ -724,6 +745,29 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_drawings`, then `set specs.knowledge_drawings --enabled true`. Runbook:
   [specs-knowledge.md](specs-knowledge.md).
 
+### specs.knowledge_old_files
+
+- **When**: old Office files or saved emails (DRD-11) misbehave: LibreOffice endangers the extract service, or the files
+  attached to emails fill projects with what nobody wants.
+- **What people see**: a new `.doc`, `.xls`, `.ppt`, `.rtf`, `.odt`, `.ods`, `.odp`, `.msg` or `.eml` file is refused with
+  "…can't be read here now…" (415 `unsupported_media_type`, `details.reason` `cannot_read_here`), in Knowledge and in a
+  chat with the agent. A sync leaves such an original out as `unsupported_type`, and what is attached to an email that is
+  here already does not become files. **Keeps working**: the files that are here, which stay in search, and every other
+  type.
+- **Command and back on**: `kill specs.knowledge_old_files`, then `set specs.knowledge_old_files --enabled true`; people
+  upload again what was refused, and a sync looks at those originals when they change or with the next full listing.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#the-extract-service).
+
+### specs.knowledge_passwords
+
+- **When**: entering the password of a locked file (DRD-13) misbehaves: a password turns up where it must not, or files that
+  were unlocked endanger the converter.
+- **What people see**: a PDF or an Office file with a password still says that it needs one; **Enter the password**
+  answers "…turned off for now…" (403 `feature_disabled`). **Keeps working**: the files that were read with their
+  password, which stay in search, and every file without one. What is being read with a password now is read to its end.
+- **Command and back on**: `kill specs.knowledge_passwords`, then `set specs.knowledge_passwords --enabled true`; the next
+  password is taken again. Runbook: [specs-knowledge.md](specs-knowledge.md#files-with-a-password).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a
@@ -771,6 +815,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   from the text again at the next look. A spec finished or opened again while it was off is noticed at the next revision
   or finish of its feature, not at once. Per organisation with a rule.
 
+### specs.rule_evidence
+
+- **When**: the ids of rules or the evidence from code (RUL-1) misbehave: ids given twice or put on the wrong lines,
+  correct evidence refused, or reading files uses up a Git host's rate limit.
+- **What people see**: **Number the rules** is gone and its route (`POST .../documents/:id/rule-ids`) answers 403
+  `feature_disabled`; a source of the kind `code` is refused. Agents are not asked for evidence, and what they name is
+  left out, which their answer says. The update of a feature after a finished spec takes the agent's ids as they are.
+  **Keeps working**: every other source; ids and evidence that are there are shown, follow their rules and are exported.
+- **Command and back on**: `kill specs.rule_evidence`, then `set specs.rule_evidence --enabled true`. Evidence that was
+  waiting for a host when it was turned off stays not checked yet. Per organisation with a rule. Guide:
+  [rule-evidence.md](../specs/rule-evidence.md).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too
@@ -811,9 +867,12 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: computing the vectors of the search by meaning (LNG-1) takes too much: the job `knowledge.embed` keeps the
   processor or the memory of a worker busy, or its table grows faster than the database's disk allows. To make it
-  slower instead of stopping it, lower `KNOWLEDGE_EMBED_FILL_PERCENT`.
-- **What people see**: no message. New files and those from before get no vectors. **Keeps working**: uploads, and the
-  search by words, in which a new file is found as before; the vectors that are there stay.
+  slower instead of stopping it, lower `KNOWLEDGE_EMBED_FILL_PERCENT`. Also when the search of Knowledge is slow because
+  of it, or finds passages that mislead people or agents.
+- **What people see**: no message. The search of Knowledge, `search_knowledge` and the agent's passages are found by words
+  alone, exactly as before LNG-1, and no hit says **Found by its meaning**. New files and those from before get no vectors.
+  **Keeps working**: uploads, and the search by words, in which a new file is found as before; the vectors that are there
+  stay, and are used again when the switch is back on.
 - **Command and back on**: `kill specs.knowledge_meaning`, then `set specs.knowledge_meaning --enabled true`. A run that
   is going on stops before its next 16 passages; when it is back on, the job goes on with the files added meanwhile,
   newest first. Runbook: [specs-knowledge.md](specs-knowledge.md#vectors-for-the-search-by-meaning).
@@ -860,10 +919,11 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 ### specs.knowledge_scans
 
 - **When**: reading scanned pages and images (DRD-5) misbehaves: it takes the extract service's processor from uploads, or
-  adds wrong text to files.
+  adds wrong text to files. Also when correcting a page does.
 - **What people see**: a scan is **Ready** with the note that it has no text or very little, as before DRD-5, and an image is
   found by its name and description only. **Keeps working**: everything else about knowledge files; text that was
-  read already stays in its file. A run ends with the page it is at.
+  read already stays in its file, with its corrections, and the preview shows it. A run ends with the page it is at. Saving a
+  correction answers that this is turned off.
 - **Command and back on**: `kill specs.knowledge_scans` (or `set specs.knowledge_scans --deny-org <slug>` for one
   organisation), then `set specs.knowledge_scans --enabled true`. The job `knowledge.recognise_due` queues the files whose
   pages wait within 10 minutes. Runbook: [specs-knowledge.md](specs-knowledge.md#scanned-pages).
@@ -872,14 +932,15 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a
   customer's system, brings wrong files or marks files as withdrawn by mistake.
-- **What people see**: **Sync now** answers 403 `feature_disabled` (`details.flag`), and no source is synced on its
-  schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
+- **What people see**: **Sync now** and **Try the failed ones again** answer 403 `feature_disabled` (`details.flag`),
+  which the page says in words, and no source is synced on its schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
   minutes. **Keeps working**: the files that were copied, with their address and state; search and the agents' reads;
-  how often a source is synced can still be changed; files that scripts push (`specs.knowledge_sources`).
+  how often a source is synced can still be changed, and the question before many files are marked as gone can be
+  answered; files that scripts push (`specs.knowledge_sources`). Its sources do not count as late meanwhile.
 - **To stop one source only**, pause or disconnect it.
 - **Command and back on**: `kill specs.knowledge_sync`, then `set specs.knowledge_sync --enabled true`. A waiting sync
   goes on where it stopped within 10 minutes, and every other source with its next hour.
-  Runbook: [specs-knowledge.md](specs-knowledge.md).
+  Runbook: [knowledge-sync.md](knowledge-sync.md).
 
 ### specs.knowledge_connections
 
@@ -1063,6 +1124,52 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.integration_sheets`, then `set specs.integration_sheets --enabled true`; a page
   shows the change when it is loaded again. Guide: [../specs/design-documents.md](../specs/design-documents.md#integrations).
 
+### specs.past_versions
+
+- **When**: taking over the history a document had before Nexgile (JSY-5) misbehaves: wrong or foreign entries are taken
+  over, reading files costs too much, or a list of versions loads a customer's SharePoint or Confluence.
+- **What people see**: the buttons to take history over are gone in a document's History tab and on the project's History
+  page; a request answers 403 `feature_disabled`, and a job that waits to read a file ends `feature_disabled`.
+  **Keeps working**: entries taken over stay readable in the History tab and in a release's download, an Admin can still
+  remove them, and a file that proves one still cannot be deleted. Nothing is deleted.
+- **Command and back on**: `kill specs.past_versions`, then `set specs.past_versions --enabled true`. What waited to be
+  checked is there again. Guide: [../specs/past-versions.md](../specs/past-versions.md).
+
+### specs.demands
+
+- **When**: lists of demands (SCP-1) misbehave: reading a source loads the database, a new version of a source drops or
+  changes the wrong demands, or somebody sees the text of a file they may not open (then also tell the security contact).
+- **What stops**: nobody makes, renames or deletes a list, starts a new version of its source, reads a section, accepts,
+  declines, adds or answers a demand (403 `feature_disabled`). The agent has neither `read_demand_section` nor
+  `propose_demands` and is not told of them.
+- **What stays**: every list, demand and answer can be read. Nothing that was found or decided is lost, and a source that was
+  read halfway goes on at the next section once the switch is back.
+- **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
+  loaded again. Guide: [../specs/demands.md](../specs/demands.md).
+
+### specs.parity
+
+- **When**: parity plans (RPL-1) misbehave: comparing the two sides loads the database, items or decisions are wrong after a
+  document was edited, or somebody sees words of a project they may not read (then also tell the security contact).
+- **What stops**: nobody starts, changes or deletes a plan, pairs features or rules, decides, agrees to a drop or names a
+  proof (403 `feature_disabled`), and the page offers none of it.
+- **What stays**: plans can be read and exported, and the agent's `list_parity` goes on reading. Reading still brings a plan's
+  items up to date with the documents. Nothing that was decided is lost.
+- **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
+  loaded again. Guide: [../specs/parity.md](../specs/parity.md).
+
+### specs.repository_templates
+
+- **When**: new repositories from templates (SCP-9) misbehave: the page a person is sent to is wrong, the checks of a name
+  load the Git host or use up its rate limit, or repositories are connected to the wrong project.
+- **What stops**: nobody changes the organisation's templates or the rule for names, starts a repository from a template or
+  connects one that was started (403 `feature_disabled`). The Git settings and the project's settings hide the parts, and
+  the agent is not offered `list_repository_templates`.
+- **What stays**: the templates, the rule and the repositories already connected. A repository somebody made meanwhile can
+  be connected with **Connect a repository**. Deleting a template and giving up a started repository still work.
+- **Command and back on**: `kill specs.repository_templates`, then `set specs.repository_templates --enabled true`.
+  Runbook: [../specs/repository-templates.md](../specs/repository-templates.md).
+
 ### specs.terms
 
 - **When**: a project's terms (DSI-4) misbehave: documents fill with wrong hints, the checks or the term routes load the
@@ -1075,6 +1182,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   deleted.
 - **Command and back on**: `kill specs.terms`, then `set specs.terms --enabled true`. An open document reads the list
   again within 30 seconds of the next change. Runbook: [../specs/terms.md](../specs/terms.md).
+
+### specs.quality_targets
+
+- **When**: quality targets (SCP-5) misbehave: **Choose quality targets** breaks or damages a document, the Checks tab
+  fills with wrong lines about targets without a proof, or an organisation's own entries show up where they should not.
+- **What people see**: the toolbar of a spec's requirements and of a product document has no **Choose quality targets**;
+  the page **Quality targets** of the organisation still shows its entries and says that they are turned off, and
+  changing one answers 403 `feature_disabled`. The Checks tab lists no target without a proof, and the approval window
+  says nothing about targets. The MCP tools `list_quality_questions` and `suggest_quality_targets` are not listed and
+  answer `feature_disabled`. **Keeps working**: every other check, targets already in documents (they are ordinary
+  acceptance criteria with a note), their test cases, and suggestions already made. No entry is deleted.
+- **Command and back on**: `kill specs.quality_targets`, then `set specs.quality_targets --enabled true`. An open
+  document reads it again within 30 seconds of the next change. Guide: [../specs/quality-targets.md](../specs/quality-targets.md).
 
 ### specs.hosted_model
 

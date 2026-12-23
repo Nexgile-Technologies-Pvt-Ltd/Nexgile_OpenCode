@@ -19,7 +19,10 @@
  * - SRC-2's `knowledge.source_remove` `{ sourceId, step }`: the files of a removed connection's source, and the source
  *   (`connections/removal.ts`);
  * - DRD-5's `knowledge.recognise` `{ fileId, version }`: the scanned pages of a version that still wait for text recognition
- *   (`recognise-job.ts`); a run queues the next one with a key of its own while pages are left;
+ *   (`recognise-job.ts`); a run queues the next one with a key of its own while pages are left; and `knowledge.page_texts`
+ *   `{ fileId, version }`: the file's text again after a person corrected a page (`page-corrections.ts`);
+ * - DRD-11's `knowledge.attachments` `{ fileId, version }`: the files attached to a saved email, once it is ready
+ *   (`attachments.ts`);
  * - LNG-2's `knowledge.language` `{ fileId }`: a file's chunks read again after a person chose its language
  *   (`languages.ts`).
  */
@@ -33,10 +36,12 @@ export const SYNC_DUE_JOB = 'knowledge.sync_due'
 export const PURGE_JOB = 'knowledge.purge'
 export const RECONVERT_JOB = 'knowledge.reconvert'
 export const RECOGNISE_JOB = 'knowledge.recognise'
+export const PAGE_TEXTS_JOB = 'knowledge.page_texts'
 export const INGEST_MAX_ATTEMPTS = 3
 export const DOCUMENT_INDEX_JOB = 'knowledge.document_index'
 export const LANGUAGE_JOB = 'knowledge.language'
 export const PICTURES_JOB = 'knowledge.pictures'
+export const ATTACHMENTS_JOB = 'knowledge.attachments'
 /** DRD-8: how long a confirmed description waits for others of the same file. */
 export const PICTURES_WAIT_MS = 3_000
 export const SOURCE_REMOVE_JOB = 'knowledge.source_remove'
@@ -83,6 +88,11 @@ export async function enqueuePurge(tx: OrgTx, fileId: string): Promise<void> {
   await IN_TX.enqueue({ kind: PURGE_JOB, orgId: tx.orgId, payload: { fileId }, dedupeKey: `knowledge-purge:${fileId}` }, tx)
 }
 
+/** DRD-11: queues the files attached to an email to be added, each time a version of it becomes ready: the job finds what is there already. */
+export async function enqueueAttachments(tx: OrgTx, input: { fileId: string; version: number }): Promise<void> {
+  await IN_TX.enqueue({ kind: ATTACHMENTS_JOB, orgId: tx.orgId, payload: { fileId: input.fileId, version: input.version }, dedupeKey: `knowledge-attachments:${input.fileId}:${Bun.randomUUIDv7()}`, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
+}
+
 /** LNG-2: queues the file to be read again in the language chosen now (each choice, even two in one second). */
 export async function enqueueLanguage(tx: OrgTx, fileId: string): Promise<void> {
   await IN_TX.enqueue({ kind: LANGUAGE_JOB, orgId: tx.orgId, payload: { fileId }, dedupeKey: `knowledge-language:${fileId}:${Bun.randomUUIDv7()}` }, tx)
@@ -115,6 +125,14 @@ export async function enqueueRecognise(tx: OrgTx, input: { fileId: string; versi
     },
     tx,
   )
+}
+
+/** DRD-5: queues the file's text to be put together from its pages again. The caller holds the file's lock, which the job takes before it reads them: a job that waits still has this change to read. */
+export async function enqueuePageTexts(tx: OrgTx, input: { fileId: string; version: number }): Promise<void> {
+  const waiting = await tx.named('knowledge.pages.waiting')`
+    select 1 from jobs where org_id = ${tx.orgId} and kind = ${PAGE_TEXTS_JOB} and status in ('queued', 'failed') and payload ->> 'fileId' = ${input.fileId} and (payload ->> 'version')::int = ${input.version} limit 1`
+  if (waiting.length > 0) return
+  await IN_TX.enqueue({ kind: PAGE_TEXTS_JOB, orgId: tx.orgId, payload: { fileId: input.fileId, version: input.version }, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
 }
 
 /** KB-3: queues the indexing of a note's document (`now`: when the change happened, in milliseconds). */

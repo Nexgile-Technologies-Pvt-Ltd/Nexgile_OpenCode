@@ -46,13 +46,13 @@ function hasPicture(pdfium: Pdfium, object: number, depth = 0): boolean {
 }
 
 /** The numbers of the scanned pages, from the letters and digits that each page has as text; none for a file PDFium cannot open. */
-export async function scannedPages(bytes: Uint8Array, characters: readonly number[]): Promise<number[]> {
+export async function scannedPages(bytes: Uint8Array, characters: readonly number[], password: string | null = null): Promise<number[]> {
   const candidates = characters.flatMap((count, i) => (count <= SCAN_MAX_CHARS ? [i + 1] : []))
   if (candidates.length === 0) return []
   const { PDFiumLibrary } = await import('@hyzyla/pdfium')
   const library = await PDFiumLibrary.init()
   try {
-    const document = await library.loadDocument(bytes)
+    const document = await library.loadDocument(bytes, password ?? undefined)
     const pdfium = library['module'] as unknown as Pdfium
     return candidates.filter((number) => {
       const page = document.getPage(number - 1)
@@ -67,7 +67,7 @@ export async function scannedPages(bytes: Uint8Array, characters: readonly numbe
       }
     })
   } catch {
-    // damaged, or locked with a password: its report says that it has no text
+    // damaged: its report says that it has no text
     return []
   }
 }

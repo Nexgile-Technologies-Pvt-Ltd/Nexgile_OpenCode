@@ -15,6 +15,9 @@
  *   it. **Replace** proposes the agreed word in the place of the one found, as a suggestion (never a direct edit).
  * - LNG-3: a requirements document or a bug report that shows no language of its own is read in the project's, which is
  *   read once a page (`id-style.ts`) and goes with each run the same way.
+ * - SCP-5: a quality target needs a proof: a test case or a named measurement. The criteria with an Active test case are
+ *   read when a document of the spec has a target (`quality/tested.ts`), again after a test case changed, and go with
+ *   each run; until they are known, nothing is said about any target.
  * - TST-1.3: the acceptance criteria the run's traceability finds in the open document are placed on their lines too,
  *   for their test counts (`tests/criterion-tests.ts`), in the same transaction as the underlines.
  */
@@ -35,6 +38,10 @@ import { serializedDoc } from './serialized'
 import { clearCriterionAnchors, criterionTestsKey, setCriterionAnchors, type CriterionAnchor } from '../tests/criterion-tests'
 import { collabAnchor } from '../suggestions/suggest-remote'
 import { projectTerms } from '../terms/project-terms'
+import { qualityTargetsOn } from '../quality/open-state'
+import { hasQualityTarget, testedCriteria } from '../quality/tested'
+import { COUNT_CHANGING_VERBS } from '../tests/useCriterionTests'
+import { onProjectEvent } from '../versions/store'
 import { checksStore, type ShownFinding } from './store'
 import { ChecksFailed, type ChecksClient } from './worker-client'
 
@@ -72,6 +79,10 @@ export interface SpecChecksDeps {
   refreshMs?: number
   /** The anchor of a range for a suggestion (`collabAnchor` in the page; tests pass their own). */
   anchor?: typeof collabAnchor
+  /** SCP-5: whether quality targets are on in the organisation. */
+  qualityOn?: (orgId: string) => boolean
+  /** The project's event stream (the page's shared one). */
+  onEvent?: (orgId: string, projectId: string, listener: (event: { verb: string }) => void) => () => void
 }
 
 /** A **Replace** whose word is no longer where the check found it: the next run reads the text again. */
@@ -114,6 +125,11 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let terms: { list: readonly Term[]; key: string } = { list: [], key: '[]' }
   let serverAt = Number.NEGATIVE_INFINITY
   let serverLoading = false
+  /** SCP-5: the criteria with an Active test case; undefined until they are read. */
+  let tested: readonly string[] | undefined
+  let testedAt = Number.NEGATIVE_INFINITY
+  let testedLoading = false
+  const qualityOn = deps.qualityOn ?? qualityTargetsOn
 
   // the page's editors have the plugin from the start (`specPageExtensions`); another editor gets it here
   const ownPlugin = !checkDecorationsKey.getState(editor.state)
@@ -181,6 +197,31 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     }
   }
 
+  // the run goes on with what is known; another answer starts another run
+  const loadTested = () => {
+    if (!api || !target.projectId || !target.specId || testedLoading || now() - testedAt < refreshMs) return
+    testedAt = now()
+    testedLoading = true
+    const asked = testedAt
+    void testedCriteria(api, { orgId: target.orgId, projectId: target.projectId, specId: target.specId }).then((list) => {
+      testedLoading = false
+      if (stopped) return
+      // a test case changed while this was read: read it again
+      if (testedAt !== asked) schedule()
+      if (list === null || (tested && JSON.stringify(list) === JSON.stringify(tested))) return
+      tested = list
+      schedule()
+    })
+  }
+  /** What goes with a run about the proof of quality targets. */
+  const proofOf = (files: readonly SpecCheckFile[]): Pick<SpecChecksOptions, 'tested'> => {
+    if (!qualityOn(target.orgId) || !files.some((f) => (f.kind === 'requirements' || f.kind === 'product') && hasQualityTarget(f.markdown))) return {}
+    // a product document's rules have no test cases: a named measurement is their proof
+    if (!target.specId) return { tested: [] }
+    loadTested()
+    return tested ? { tested } : {}
+  }
+
   const loadServer = () => {
     if (!api || serverLoading || now() - serverAt < refreshMs) return
     serverAt = now()
@@ -238,7 +279,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const started = now()
     let result
     try {
-      result = await client.run(files, { ...options, ...(language ? { language } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}) })
+      result = await client.run(files, { ...options, ...(language ? { language } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return
@@ -331,6 +372,13 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     replace,
   })
 
+  const stopEvents = target.projectId && target.specId
+    ? (deps.onEvent ?? onProjectEvent)(target.orgId, target.projectId, (event) => {
+        if (!COUNT_CHANGING_VERBS.has(event.verb) || (tested === undefined && !testedLoading)) return
+        testedAt = Number.NEGATIVE_INFINITY
+        schedule()
+      })
+    : null
   const onUpdate = () => schedule()
   editor.on('update', onUpdate)
   schedule()
@@ -339,6 +387,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     stopped = true
     if (timer !== null) clearTimeout(timer)
     editor.off('update', onUpdate)
+    stopEvents?.()
     detach()
     if (editor.isDestroyed || !checkDecorationsKey.getState(editor.state)) return
     if (ownPlugin) editor.unregisterPlugin(checkDecorationsKey)

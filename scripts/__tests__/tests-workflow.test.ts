@@ -17,7 +17,7 @@ interface Step { name?: string; id?: string; uses?: string; if?: string; run?: s
 const workflow = yaml.load(text) as {
   on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown; schedule?: { cron: string }[] }
   concurrency: { group: string; 'cancel-in-progress': string | boolean }
-  jobs: Record<string, { steps?: Step[]; strategy?: { matrix: Record<string, unknown> }; 'continue-on-error'?: string | boolean }>
+  jobs: Record<string, { if?: string; services?: Record<string, { image: string }>; steps?: Step[]; strategy?: { matrix: Record<string, unknown> }; 'continue-on-error'?: string | boolean }>
 }
 const step = (job: string, name: string): Step => {
   const found = workflow.jobs[job]?.steps?.find(s => s.name === name)
@@ -71,6 +71,18 @@ describe('test.yml', () => {
     expect(typecheck.if).toBe("${{ !cancelled() && runner.os == 'Windows' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
     const steps = workflow.jobs.unit!.steps!
     expect(steps.indexOf(typecheck)).toBeGreaterThan(steps.indexOf(step('unit', 'Run full test suite')))
+  })
+
+  test('LNG-1: the score of the Knowledge search is measured in the nightly run and by hand, with the real model and the database of infra/compose.yaml', () => {
+    const job = workflow.jobs['search-score']!
+    expect(job.if).toBe("${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (!inputs.unit-os || inputs.unit-os == 'all') }}")
+    const compose = yaml.load(readFileSync(join(ROOT, 'infra/compose.yaml'), 'utf8')) as { services: Record<string, { image: string }> }
+    expect(job.services!.postgres!.image).toBe(compose.services.postgres!.image)
+    const ask = step('search-score', 'Ask the 60 questions')
+    // a pipe into the summary must not hide the exit code
+    expect(ask.run).toContain('set -o pipefail\nbun scripts/knowledge-search-eval.ts --check | tee')
+    const steps = job.steps!
+    expect(steps.indexOf(step('search-score', 'Get the model (its checksums are checked)'))).toBe(steps.indexOf(ask) - 1)
   })
 
   test('the e2e build is packed and unpacked with --force-local on Windows only (GNU tar reads D: as a host)', () => {

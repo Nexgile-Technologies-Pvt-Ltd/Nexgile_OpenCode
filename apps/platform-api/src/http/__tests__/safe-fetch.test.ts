@@ -259,6 +259,46 @@ describe('checkTarget and safeFetch', () => {
     expect((await safeFetch('https://x.example', { resolve: resolveTo('8.8.8.8'), maxBytes: 4096, fetch: answer(200, new Uint8Array(4096)) })).body.byteLength).toBe(4096)
   })
 
+  describe('stream: true', () => {
+    const at = (fetch: NonNullable<Parameters<typeof safeFetch>[1]>['fetch'], more: Parameters<typeof safeFetch>[1] = {}) => safeFetch('https://x.example', { resolve: resolveTo('8.8.8.8'), stream: true, fetch, ...more })
+    const slow = (parts: number, everyMs: number, signal?: AbortSignal | null) =>
+      new ReadableStream<Uint8Array>({
+        async pull(c) {
+          if (parts-- <= 0) return c.close()
+          await Bun.sleep(everyMs)
+          if (signal?.aborted) return c.error(new Error('aborted'))
+          c.enqueue(new Uint8Array(1024))
+        },
+      })
+
+    test('a 2xx answer comes as a stream of any size, which outlives timeoutMs; an empty one is an empty stream', async () => {
+      const r = await at(async () => new Response(slow(6, 30), { status: 200 }), { timeoutMs: 60, maxBytes: 100 })
+      expect([r.status, r.body.byteLength, r.text()]).toEqual([200, 0, ''])
+      expect((await new Response(r.stream).bytes()).byteLength).toBe(6 * 1024)
+      expect((await new Response((await at(async () => new Response(null, { status: 204 }))).stream).bytes()).byteLength).toBe(0)
+    })
+
+    test('any other answer is read whole, with the cap', async () => {
+      const r = await at(answer(404, new TextEncoder().encode('{"a":1}')))
+      expect([r.status, r.stream, r.json()]).toEqual([404, undefined, { a: 1 }])
+      expect(await reason(at(answer(500, new Uint8Array(2048)), { maxBytes: 1024 }))).toBe('too_large')
+    })
+
+    test('no answer within timeoutMs is a timeout, and the signal of the caller ends the body', async () => {
+      const hang = (_u: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
+      expect(await reason(at(hang, { timeoutMs: 50 }))).toBe('timeout')
+      const stop = new AbortController()
+      const r = await at(async (_u, init) => new Response(slow(1000, 5, init.signal)), { signal: stop.signal })
+      setTimeout(() => stop.abort(), 30)
+      expect(await new Response(r.stream).bytes().then(() => 'read', () => 'ended')).toBe('ended')
+    })
+
+    test('a private address and a redirect are refused as ever', async () => {
+      expect(await reason(safeFetch('https://x.example', { resolve: resolveTo('10.0.0.1'), stream: true, fetch: answer(200, 'x') }))).toBe('address_blocked:private')
+      expect(await reason(at(async () => new Response(null, { status: 302, headers: { location: 'https://y.example/' } })))).toBe('redirect:302')
+    })
+  })
+
   test('a host that does not answer: timeout after timeoutMs', async () => {
     const hang = (_u: string, init: RequestInit) =>
       new Promise<Response>((_, reject) => {

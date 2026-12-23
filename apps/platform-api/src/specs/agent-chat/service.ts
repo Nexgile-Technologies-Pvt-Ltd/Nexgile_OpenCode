@@ -172,7 +172,8 @@ export interface AgentChatEnv {
    * context and a proposed knowledge note; AGT-4's `specs.agent_chat_references` for a question's references, and
    * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts; AGT-9's
    * `specs.agent_chat_queue` for a message sent while an answer streams; FB-3's `specs.feedback_agent` for applying a
-   * feedback proposal; TRC-1's `specs.requirement_sources` for the sources of a proposed document.
+   * feedback proposal; TRC-1's `specs.requirement_sources` for the sources of a proposed document, and RUL-1's
+   * `specs.rule_evidence` for its evidence.
    */
   flagEnabled: (
     key:
@@ -193,7 +194,8 @@ export interface AgentChatEnv {
       | 'specs.theme_cases'
       | 'specs.agent_plan_first'
       | 'specs.contracts'
-      | 'specs.requirement_sources',
+      | 'specs.requirement_sources'
+      | 'specs.rule_evidence',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -1286,8 +1288,8 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
     // TRC-1: the sources the agent named for its text, checked again as the person, go with the section they are for
     const { proposal } = rest
     const who = { orgId: input.orgId, userId: input.actor.userId }
-    const sourcesOn = (proposal.sources?.length ?? 0) > 0 && env.flagEnabled('specs.requirement_sources', who) && env.flagEnabled('specs.knowledge', who)
-    const named = sourcesOn ? await env.db.withOrg(input.orgId, (tx) => proposalSources(tx, input.actor.userId, rest.chat.projectId, proposal), { userId: input.actor.userId, name: 'specs.agent_chat.proposal_sources' }) : { sources: [], left: 0 }
+    const kept = env.flagEnabled('specs.requirement_sources', who) ? (proposal.sources ?? []).filter((s) => env.flagEnabled('code' in s ? 'specs.rule_evidence' : 'specs.knowledge', who)) : []
+    const named = kept.length > 0 ? await env.db.withOrg(input.orgId, (tx) => proposalSources(tx, input.actor.userId, rest.chat.projectId, { ...proposal, sources: kept }), { userId: input.actor.userId, name: 'specs.agent_chat.proposal_sources' }) : { sources: [], left: 0 }
     const out = await suggestSections(
       env.suggestions,
       actor,

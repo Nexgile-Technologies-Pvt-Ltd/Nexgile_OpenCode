@@ -1,0 +1,10 @@
+<Window x:Class="Shop.Desktop.PackingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Packing" Height="400" Width="600">
+  <!-- <Button x:Name="btnOld" Click="btnOld_Click" /> -->
+  <StackPanel>
+    <TextBox x:Name="txtWeight" ToolTip="At most 30 kg for one parcel" />
+    <Button x:Name="btnPack" Content="Pack" Click="btnPack_Click" Style="{StaticResource Big_Button}" />
+  </StackPanel>
+</Window>

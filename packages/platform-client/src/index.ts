@@ -14,7 +14,8 @@
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
  * - tracked suggestions on spec documents (`SPECS_SUGGESTIONS_ROUTES`, `SUGGESTION_LIMITS`, SPC-04);
- * - the sources of a requirement (`SPECS_SOURCES_ROUTES`, `REQUIREMENT_SOURCE_LIMITS`, TRC-1);
+ * - the sources of a requirement (`SPECS_SOURCES_ROUTES`, `REQUIREMENT_SOURCE_LIMITS`, TRC-1; lines of code, RUL-1);
+ * - the ids of a feature's rules (`SPECS_RULE_ID_ROUTES`, RUL-1);
  * - agent jobs that draft or refine a spec document as suggestions (`SPECS_AGENT_JOB_ROUTES`, `AGENT_JOB_ERRORS`, SAG-01);
  * - Ask the agent: a person's chats with the project's agent, with cited answers and proposals (`SPECS_AGENT_CHAT_ROUTES`, SAG-09);
  * - the checks of a spec or a product document (`SPECS_CHECKS_ROUTES`, SPC-08);
@@ -23,6 +24,7 @@
  * - work items (`SPECS_WORK_ITEM_ROUTES`, `WorkItem`, `WORK_ITEM_LIMITS`, `WORK_ITEM_KEY_PATTERN`, SPC-10);
  * - Run in cloud: a work item's cloud run as a thread in a workspace (`HANDOFF_ROUTES`, `CloudRun`, `CLOUD_RUN_ERRORS`, HND-02);
  * - versions of spec documents: history, timeline and names (`SPECS_VERSIONS_ROUTES`, `VERSION_LIMITS`, SPC-06);
+ * - the history a document had before Nexgile (`SPECS_PAST_VERSION_ROUTES`, `PAST_VERSION_LIMITS`, JSY-5);
  * - export of specs to a connected repository and downloads in its layout (`SPECS_REPO_ROUTES`, `REPO_SYNC_LIMITS`, SPC-13);
  * - pull requests that follow work items: an item's pull requests, a project's settings, a re-scan (`SPECS_PRS_ROUTES`, SPC-12);
  * - drift checks on pull requests: a project's drift settings, its checks and Retry (`SPECS_DRIFT_ROUTES`, SAG-06);
@@ -35,6 +37,8 @@
  * - images and files attached to spec documents, comments and work items (`SPECS_ATTACHMENT_ROUTES`, `ATTACHMENT_LIMITS`, `attachmentUrl`, SPC-17);
  * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
  * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
+ * - new repositories from the organisation's templates (`SPECS_REPOSITORY_TEMPLATE_ROUTES`, SCP-9);
+ * - what an old system did and a new one does (`SPECS_PARITY_ROUTES`, RPL-1);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - the company's standards for designs: rules, what a design does with them, exceptions (`SPECS_STANDARDS_ROUTES`, `STANDARDS_API_LIMITS`, DSI-2);
@@ -94,11 +98,17 @@ export * from './schemas/specs-suggestions.ts'
 export * from './schemas/specs-project-docs.ts'
 export * from './schemas/specs-design-docs.ts'
 export * from './schemas/specs-templates.ts'
+export * from './repository-name-rule.ts'
+export * from './schemas/specs-repository-templates.ts'
+export * from './schemas/specs-parity.ts'
 export * from './schemas/specs-terms.ts'
+export * from './schemas/specs-quality.ts'
+export * from './schemas/specs-demands.ts'
 export * from './schemas/specs-skills.ts'
 export * from './schemas/specs-features.ts'
 export * from './schemas/specs-contracts.ts'
 export * from './schemas/specs-feature-rules.ts'
+export * from './schemas/specs-rule-ids.ts'
 export * from './schemas/specs-urgent-fixes.ts'
 export * from './schemas/specs-agent-jobs.ts'
 export * from './schemas/specs-agent-chat.ts'
@@ -113,9 +123,11 @@ export * from './schemas/specs-checks.ts'
 export * from './schemas/specs-comments.ts'
 export * from './schemas/specs-approval-templates.ts'
 export * from './schemas/specs-document-files.ts'
+export * from './schemas/specs-returned-files.ts'
 export * from './schemas/specs-approvals.ts'
 export * from './schemas/specs-work-items.ts'
 export * from './schemas/specs-versions.ts'
+export * from './schemas/specs-past-versions.ts'
 export * from './schemas/specs-repo.ts'
 export * from './schemas/specs-prs.ts'
 export * from './schemas/specs-views.ts'

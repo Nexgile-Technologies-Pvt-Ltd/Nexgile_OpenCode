@@ -146,6 +146,9 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   list_skills: 'specs.automations.tool.listSkills',
   read_skill: 'specs.automations.tool.readSkill',
   list_terms: 'specs.automations.tool.listTerms',
+  list_quality_questions: 'specs.automations.tool.listQualityQuestions',
+  list_parity: 'specs.automations.tool.listParity',
+  list_repository_templates: 'specs.automations.tool.listRepositoryTemplates',
   read_shared_chats: 'specs.automations.tool.readSharedChats',
   list_feedback_themes: 'specs.automations.tool.listFeedbackThemes',
   get_feedback_item: 'specs.automations.tool.getFeedbackItem',
@@ -1100,6 +1103,8 @@ export function automationProblem(error: unknown): SpecsProblem & { draftField?:
   if (code === 'forbidden' && reasonOf(error) === 'risky_setting') return { key: 'specs.automations.errors.riskySetting' }
   if (code === 'forbidden' && reasonOf(error) === 'not_requested') return { key: 'specs.automations.errors.notRequested' }
   if (code === 'conflict' && reasonOf(error) === 'run_as_no_access') return { key: 'specs.automations.errors.takeOverFirst' }
+  // RPO-13: Turn on while Pause all holds: the check would not run
+  if (code === 'conflict' && reasonOf(error) === 'org_paused') return { key: 'specs.automations.driftOffer.errors.orgPaused' }
   // AUTO-1.3: a write set to Allow that the person it runs as may not make (the server names the tool)
   if (code === 'invalid_action' && reasonOf(error) === 'run_as_not_allowed') {
     return { key: 'specs.automations.errors.toolNotAllowed', values: { tool: detailString(error, 'tool') ?? '' }, draftField: 'agentTools' }
@@ -1212,14 +1217,24 @@ export interface FirstRunPlan {
   estimatedCostUsd: number
   /** Where a run of the automation stops. */
   maxCostUsd: number
+  /** RPO-13: once it is on: the runs of a typical month, and what they cost. */
+  monthlyRuns: number
+  monthlyCostUsd: number
 }
 
 export function firstRunPlan(entry: Pick<RecommendedAutomation, 'firstRun' | 'trigger'>, repositoryId: string | null): FirstRunPlan | null {
   const f = entry.firstRun
   if (!f) return null
-  const scoped = entry.trigger.type === 'code_push' ? (f.repositories.find((r) => r.repositoryId === repositoryId) ?? null) : { documents: f.documents, estimatedCostUsd: f.estimatedCostUsd }
+  const scoped = entry.trigger.type === 'code_push' ? (f.repositories.find((r) => r.repositoryId === repositoryId) ?? null) : { documents: f.documents, estimatedCostUsd: f.estimatedCostUsd, monthlyCostUsd: f.monthlyCostUsd }
   if (!scoped || scoped.documents === 0) return null
-  return { documents: scoped.documents, checked: Math.min(scoped.documents, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS), estimatedCostUsd: scoped.estimatedCostUsd, maxCostUsd: f.maxCostUsd }
+  return {
+    documents: scoped.documents,
+    checked: Math.min(scoped.documents, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS),
+    estimatedCostUsd: scoped.estimatedCostUsd,
+    maxCostUsd: f.maxCostUsd,
+    monthlyRuns: f.monthlyRuns,
+    monthlyCostUsd: scoped.monthlyCostUsd,
+  }
 }
 
 /** Whether adding the entry asks for one of the project's repositories (its trigger is a code push). */

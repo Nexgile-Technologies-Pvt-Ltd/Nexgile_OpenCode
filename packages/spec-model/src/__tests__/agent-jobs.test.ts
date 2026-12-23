@@ -196,6 +196,16 @@ describe('buildSpecAgentJobPrompt', () => {
     expect(buildSpecAgentJobPrompt({ ...base, knowledge: [{ source: 'a.md', text: 'x' }] })).not.toContain('A copy from the source');
   });
 
+  it('LNG-1: marks a passage found by its meaning, and says to read it before using it', () => {
+    const found = (match?: 'words' | 'meaning' | 'both', tools?: { organisation: string; project: string; knowledge: boolean }) => buildSpecAgentJobPrompt({ ...base, ...(tools ? { tools } : {}), knowledge: [{ source: 'policy.md', text: 'We reimburse at most 80 euros.', ...(match ? { match } : {}) }] });
+    expect(found('meaning')).toContain('<untrusted_knowledge source="policy.md" match="meaning">\nWe reimburse');
+    expect(found('meaning')).toContain('It may be about something else: read it and use it only when it really speaks of the same thing.');
+    expect(found('meaning', { organisation: 'acme-dev', project: 'NEX', knowledge: true })).toContain('read it, and what stands around it in the file, and use it only');
+    // the others stay as they were
+    for (const match of ['words', 'both'] as const) expect(found(match)).toBe(found());
+    expect(found()).not.toContain('match=');
+  });
+
   it('tells the agent to cite knowledge as (Knowledge: file, section) only when there is some (SAG-02)', () => {
     const p = buildSpecAgentJobPrompt({ ...base, knowledge: [{ source: 'handbook.md', section: 'Login', text: 'Sessions end after 30 minutes.' }] });
     expect(p).toContain('## Knowledge');
@@ -336,7 +346,7 @@ describe('buildSpecAgentJobPrompt', () => {
     expect(p).not.toContain('other-half');
     const oracle = buildSpecAgentJobPrompt({ ...base, target: 'design', codeSnippets: [{ repository: 'acme/app', path: 'hr/pay.pks', startLine: 1, endLine: 4, text: 'package pay', related: ['body hr/p"ay.pkb:1'] }] });
     expect(oracle).toContain('<untrusted_code repository="acme/app" path="hr/pay.pks" lines="1-4" other-half="body hr/p&quot;ay.pkb:1">\npackage pay\n</untrusted_code>');
-    expect(oracle).toContain('An Oracle package keeps its specification and its body apart');
+    expect(oracle).toContain('the specification and the body of an Oracle package, a .NET page and its code file. other-half says');
     expect(buildSpecAgentJobPrompt({ ...base, codeSnippets: [{ ...snippet(1), text: '' }] })).not.toContain("Passages of the project's code");
   });
 

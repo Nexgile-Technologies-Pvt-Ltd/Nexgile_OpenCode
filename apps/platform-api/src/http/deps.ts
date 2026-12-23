@@ -36,7 +36,9 @@ import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { developmentRules } from '../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
-import type { KnowledgeExtractor } from '../knowledge/extractor.ts'
+import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
+import { connectorsFor } from '../knowledge/connectors/registry.ts'
+import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
@@ -45,7 +47,7 @@ import { createEmailProvider, type EmailProvider } from '../notifications/email/
 import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
-import { withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
 import { createLegalGate, type LegalGate } from '../legal/acceptance.ts'
 import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
@@ -122,8 +124,10 @@ export interface AppDeps {
   objectStore: ObjectStore
   /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
   objects: ObjectsService
-  /** Reads the examples of a file's personal data (DSI-6) instead of the configured converter: tests. */
+  /** Instead of the configured converter, for what the routes read from a file themselves (DSI-6, DRD-8, DRD-13): tests. */
   knowledgeExtractor?: KnowledgeExtractor
+  /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
+  knowledgeConnectors: ConnectorRegistry
   /** LNG-1: vectors of passages and questions for the search by meaning; null where no model is configured. */
   embedder: KnowledgeEmbedder | null
   /**
@@ -246,6 +250,18 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
+  const knowledgeConnections: ConnectionDeps = overrides.knowledgeConnections ?? {
+    db,
+    auditSink,
+    logger,
+    encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
+    decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+    version: config.version,
+    now,
+    enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
+    ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
+  }
+  const knowledgeConnectors = overrides.knowledgeConnectors ?? connectorsFor(knowledgeConnections)
   const runners =
     overrides.runners ??
     createRunnerServices({
@@ -265,6 +281,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
   // is timed and failures counted (storage_operation_seconds, storage_errors_total).
   const storageMetrics = createStorageMetrics(metrics.registry)
+  let reader: KnowledgeExtractor | null = null
+  const knowledgeReader = () => (reader ??= extractorFor(config.knowledge))
   const objectStore = instrumentStore(
     overrides.objectStore ?? (config.env === 'development' || config.env === 'test' ? createMemoryStore({ baseUrl: config.publicUrl, now }) : unavailableStore()),
     { metrics: storageMetrics, log: logger, bucketNames: config.storage.buckets },
@@ -277,7 +295,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       store: objectStore,
       env: config.env,
       // SAG-02: the knowledge class takes KNOWLEDGE_FILE_MAX_BYTES as its size limit
-      classes: withKnowledgeLimits(OBJECT_CLASSES, config.knowledge.fileMaxBytes),
+      classes: withKnowledgeLimits(
+        OBJECT_CLASSES,
+        config.knowledge.fileMaxBytes,
+        // DRD-11: 415 for old Office files and saved emails while they are switched off, or LibreOffice is missing
+        olderFilesOff({ enabled: (orgId) => flags.isEnabled('specs.knowledge_old_files', { orgId }), extractor: () => overrides.knowledgeExtractor ?? knowledgeReader() }),
+      ),
       queue: createJobQueue(db),
       defaultBytesMax: config.storage.defaultBytesMax,
       // PLT-11: the plan's storage.bytes.max
@@ -291,6 +314,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   return {
+    knowledgeConnectors,
     config,
     logger,
     metrics,
@@ -328,6 +352,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     auditSink,
     readiness: overrides.readiness ?? new ReadinessRegistry(),
     lifecycle: overrides.lifecycle ?? new Lifecycle(),
+    ...(overrides.knowledgeExtractor ? { knowledgeExtractor: overrides.knowledgeExtractor } : {}),
     db,
     now: overrides.now ?? Date.now,
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
@@ -355,17 +380,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     apiTokens,
     billing,
     gitTokens,
-    knowledgeConnections: overrides.knowledgeConnections ?? {
-      db,
-      auditSink,
-      logger,
-      encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
-      decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
-      version: config.version,
-      now,
-      enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
-      ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
-    },
+    knowledgeConnections,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),

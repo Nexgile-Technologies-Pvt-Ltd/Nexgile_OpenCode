@@ -268,6 +268,9 @@ On the project's page, select **New spec** (editors and above), then:
 3. Optionally describe it, and pick the connected repository it belongs to.
 4. Select **Create spec**. Its page opens with its documents.
 
+In the requirements, **Choose quality targets** asks how fast, how available and how secure the feature has to be and
+writes the answers as criteria with a number ([quality-targets.md](quality-targets.md)).
+
 The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
 approval", and you can filter it by type and by phase.
 

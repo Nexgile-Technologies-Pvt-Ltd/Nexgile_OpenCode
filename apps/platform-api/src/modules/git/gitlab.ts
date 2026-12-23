@@ -234,6 +234,22 @@ export async function listGitLabProjects(
   }
 }
 
+/** SCP-9: one project by its path (`group/name`); null when the token does not see it. */
+export async function getGitLabProject(baseUrl: string, token: string, path: string, rules: FetchRules): Promise<GitLabProject | null> {
+  const a = await get(baseUrl, `/projects/${encodeURIComponent(path)}`, token, rules)
+  if (a.status === 401) throw new ConnectionInputError('token', 'the token was refused', 'token_refused')
+  if (a.status === 429) throw new HostUnavailableError('GitLab asks to slow down', 'http_429')
+  // a 403 for one path is a project the token may not read, not a refused token
+  return a.status < 300 ? projectOf(a.json) : null
+}
+
+/** SCP-9: a group's id by its path; null when the token does not see it. */
+export async function getGitLabGroupId(baseUrl: string, token: string, path: string, rules: FetchRules): Promise<string | null> {
+  const a = await get(baseUrl, `/groups/${encodeURIComponent(path)}?with_projects=false`, token, rules)
+  const id = obj(a.json).id
+  return a.status < 300 && typeof id === 'number' ? String(id) : null
+}
+
 /** Branches of one project (`search` is a prefix filter on GitLab's side), at most 1000. */
 export async function listGitLabBranches(baseUrl: string, token: string, projectId: number, rules: FetchRules, search?: string): Promise<Array<{ name: string; sha: string; protected: boolean }>> {
   const out: Array<{ name: string; sha: string; protected: boolean }> = []

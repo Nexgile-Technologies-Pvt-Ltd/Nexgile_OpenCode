@@ -12,7 +12,10 @@ import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
 import type { PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
+import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
 import type { SpecDocumentContext } from '../editor/registries'
 import { attachmentFailureKey } from '../editor/attachments/upload'
 import { showThreadText } from './attach'
@@ -53,6 +56,8 @@ export interface CommentsPanelViewProps {
   onFilter(filter: CommentFilter): void
   onOpen(id: string): void
   onRetry(): void
+  /** SGN-3.3: opens the dialog that brings comments back from a Word file; absent where that is not offered. */
+  onFromWord?: (() => void) | undefined
 }
 
 function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; placed: boolean; onOpen(id: string): void }) {
@@ -93,9 +98,16 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
   const { t } = useTranslation()
   return (
     <section className="flex flex-col gap-2" aria-labelledby="spec-comments-heading" aria-busy={props.status === 'loading'} data-comments-panel="">
-      <h2 id="spec-comments-heading" className="text-label-lg font-semibold">
-        {t('specs.comments.panel.heading', { count: props.counts.open })}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="spec-comments-heading" className="text-label-lg font-semibold">
+          {t('specs.comments.panel.heading', { count: props.counts.open })}
+        </h2>
+        {props.onFromWord && (
+          <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" onClick={props.onFromWord} data-comments-from-word="">
+            {t('specs.docFiles.returned.button')}
+          </SecondaryButton>
+        )}
+      </div>
       {props.notice && (
         <div data-comments-notice={props.notice}>
           <Notice tone="info">{t(props.notice)}</Notice>
@@ -169,6 +181,9 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
   const [copied, setCopied] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const [fromWord, setFromWord] = useState(false)
+  // no file is made from a knowledge note (`documentFileShown`), so none comes back
+  const offersWord = useFlag(RETURNED_FILES_FLAG, ctx.orgId) && ctx.kind !== 'knowledge' && ctx.allowed.includes('document.comment')
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -299,7 +314,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     return true
   }
 
-  return (
+  const view = (
     <CommentsPanelView
       status={store.loaded() ? 'ready' : store.failed() ? 'error' : 'loading'}
       shown={shown}
@@ -337,6 +352,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         void showThreadText(ctx.editor, store, id)
       }}
       onRetry={() => void store.refresh()}
+      onFromWord={offersWord ? () => setFromWord(true) : undefined}
     />
+  )
+  return (
+    <>
+      {view}
+      {fromWord && <ReturnedFileDialog orgId={ctx.orgId} documentId={ctx.documentId} client={client} onClose={() => setFromWord(false)} onAdded={() => void store.refresh()} />}
+    </>
   )
 }

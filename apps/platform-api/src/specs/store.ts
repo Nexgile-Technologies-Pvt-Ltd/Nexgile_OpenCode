@@ -63,6 +63,14 @@ export type SpecsLimitName =
   // DSI-4: the terms of a project, and of the organisation (`SPEC_TERM_LIMITS.perList`)
   | 'terms_per_project'
   | 'terms_per_org'
+  // SCP-5: the organisation's own entries of the catalogue of quality targets (`SPEC_QUALITY_LIMITS.ownPerOrg`)
+  | 'quality_entries_per_org'
+  | 'repository_templates_per_org'
+  | 'repository_creations_per_project'
+  | 'parity_plans_per_project'
+  // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
+  | 'demand_lists_per_project'
+  | 'demands_per_list'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
   // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)

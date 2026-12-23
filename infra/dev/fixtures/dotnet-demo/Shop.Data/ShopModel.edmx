@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<edmx:Edmx Version="3.0" xmlns:edmx="http://schemas.microsoft.com/ado/2009/11/edmx">
+  <!-- EF Runtime content -->
+  <edmx:Runtime>
+    <edmx:ConceptualModels>
+      <Schema Namespace="ShopModel" Alias="Self" xmlns="http://schemas.microsoft.com/ado/2009/11/edm">
+        <EntityContainer Name="ShopEntities">
+          <EntitySet Name="Orders" EntityType="Self.PurchaseOrder" />
+          <FunctionImport Name="usp_OrderHistory" ReturnType="Collection(Self.OrderChange)" />
+        </EntityContainer>
+        <EntityType Name="PurchaseOrder">
+          <Key><PropertyRef Name="Id" /></Key>
+          <Property Name="Id" Type="Int32" Nullable="false" />
+          <Property Name="Discount" Type="Decimal" Precision="5" Scale="2" />
+        </EntityType>
+        <ComplexType Name="OrderChange">
+          <Property Name="ChangedAt" Type="DateTime" />
+        </ComplexType>
+      </Schema>
+    </edmx:ConceptualModels>
+  </edmx:Runtime>
+</edmx:Edmx>

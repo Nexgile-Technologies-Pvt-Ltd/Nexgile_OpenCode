@@ -25,6 +25,7 @@ import { navigateShell } from '../../shell/router'
 import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { PersonAccessPanel } from '../PersonAccessPanel'
+import { RepositoryTemplatesPanel } from '../RepositoryTemplatesPanel'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
@@ -143,6 +144,9 @@ export default function GitPage() {
       {installations?.map(inst => (
         <InstallationSection key={inst.id} inst={inst} canManage={canManage} onRemove={() => setRemoving(inst)} />
       ))}
+
+      {/* SCP-9: what new repositories start from; read again when a connection was removed */}
+      {installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
 
       {/* BRN-4: whose access the agent reads with */}
       {hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}

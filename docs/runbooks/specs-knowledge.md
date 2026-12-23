@@ -23,6 +23,12 @@ PostgreSQL's parser reads no HTML tag in it and `<DatePicker>` is found by its w
 child process of platform-api with no credentials in its environment) or `service` (the extract service,
 `extract-service.ts`, at `KNOWLEDGE_EXTRACT_URL`, with no database, storage key or route out).
 
+DRD-11: old Office files (`.doc`, `.xls`, `.ppt`, `.rtf`, OpenDocument) become today's formats with LibreOffice first,
+which only the image `knowledge-extract` has ([ADR 0024](../adr/0024-old-office-files.md)). Elsewhere they are refused at the
+upload (415, `cannot_read_here`). A saved email needs no such program; when it is `ready`, the job
+`knowledge.attachments` makes a file of each file attached to it (`knowledge.attachments_stored` in the log, with numbers only).
+Both types alone: the kill switch `specs.knowledge_old_files` ([kill-switches.md](kill-switches.md#specsknowledge_old_files)).
+
 The converter also says what it found while reading (DRD-1, `reading-report.ts`): notes with a code, a count and at most
 20 places, kept on the version (`knowledge_versions.reading_report`) with the version of the converter that read it
 (`converter_version`; null for one read before this and for a note written in the editor). `no_text`: the file has
@@ -51,6 +57,8 @@ A file ends in one of these states; only the first two are outages:
   fails the job's attempt instead, and after the third attempt the file ends `convert_error`. People see the file as
   Failed with Retry; it stays downloadable.
 - `failed` / `upload_rejected`: the store refused the upload (its type or size did not match).
+- `failed` / `needs_password`, `wrong_password` or `rights_protected`: the file is locked
+  ([below](#files-with-a-password)). Not an outage, and not counted by `SpecsKnowledgeIngestFailing`.
 - `refused`: the text holds what looks like a secret (`refused_reason` is the rule and the line, never the value), or
   personal data the organisation's rules do not allow (`personal_data:0`; the bytes are deleted).
   Nothing of it is searchable. That is the check working, not an outage.
@@ -85,7 +93,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Waiting and dead jobs: `sum by (kind) (jobs_queue_depth{kind=~"knowledge\\..+"})` and
   `sum by (kind) (increase(jobs_dead_total{kind=~"knowledge\\..+"}[1h]))`.
 - Search: `histogram_quantile(0.95, sum by (le, route) (rate(knowledge_search_seconds_bucket[10m])))`, and the size
-  of the index, `max(knowledge_chunks)`.
+  of the index, `max(knowledge_chunks)`. Whether questions are answered by meaning too:
+  `sum by (route, result) (increase(knowledge_search_meaning_total[1h]))` (`used`; `slow`: the question's vector took more
+  than 300 ms; `unavailable`: the model did not answer. After the last two the answer came from the words alone).
 - Vectors: passages that wait, `max(knowledge_passages_waiting)`; computed,
   `sum by (result) (increase(knowledge_embed_passages_total[1h]))` (`stored`; `none`: the model gave no vector); seconds a
   passage, `histogram_quantile(0.5, sum by (le) (rate(knowledge_embed_seconds_bucket[1h])))`.
@@ -159,8 +169,12 @@ seconds and at the end. An image is read in the same way. The version stays the 
   seconds of one processor.
 - **At most 300 scanned pages of a file** are read (`KNOWLEDGE_OCR_MAX_PAGES`); the note names the pages that are missing.
 - **States of a page**: `text` (the file has it), `waiting`, `read`, `failed`, `left_out`. As the organisation: `select
-  state, count(*), round(avg(confidence)) from knowledge_pages where file_id = '<id>' group by 1`. Never copy `text` or
-  `read_text`.
+  state, count(*), round(avg(confidence)) from knowledge_pages where file_id = '<id>' group by 1`. Never copy `text`,
+  `read_text` or `corrected_text`.
+- **Corrections** (DRD-5.3): a person's text of a page stands in `corrected_text`, beside what was read, and `revision` counts
+  its changes. The audit entry `specs.knowledge.page_corrected` names the file, the version and the page, never the words. The job
+  `knowledge.page_texts` `{ fileId, version }` then puts the file's text together again, within seconds. A conversion of the same
+  version keeps the corrections; a new version starts without them and says so (`corrections_dropped`).
 - **Logs**: `knowledge.recognised` (one run: `status`, `read`, `unsure`, `empty`, `failed`, `duration_ms`),
   `knowledge.recognise_refused` (`rule`, `page`), `knowledge.recognise_failed` (the file cannot be opened: `reason`,
   `pages`), `knowledge.recognise_gave_up` (the extract service did not answer three times), `knowledge.recognise_due`
@@ -200,6 +214,23 @@ seconds and at the end. An image is read in the same way. The version stays the 
    last_error, finished_at from jobs where kind like 'knowledge.%' and status = 'dead' order by finished_at desc limit
    20; rollback;` (the `org_id` of the `job_dead` line names the organisation).
 
+## Files with a password
+
+DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),
+and the platform-api instance that got the request converts the file itself: a job's payload is a row of the database, and
+a password must be in none. It goes to the converter before the file's bytes, on the standard input of the process or in
+the body of `POST /v1/extract-locked`, never in an argument, a header or an environment. The audit log has
+`specs.knowledge.password_entered` with the file and the version.
+
+- **A file stays Processing after a password was entered**: the instance that converted it is gone. The job queued for it
+  15 minutes after the password was entered ends it `needs_password`, and people enter it again. An instance that is
+  stopped in order gives its files back at once.
+- **`knowledge.unlock_retried` in the log**: the extract service did not answer; the instance tries three times with the
+  password it holds, then asks again.
+- **A deploy**: platform-api and the extract service can be deployed in either order. An extract service from before
+  DRD-13 answers 404 to `/v1/extract-locked`, and the file asks for its password again.
+- **Nobody can get a password back from us.** To look into one file, ask the person for an unlocked copy.
+
 ## Mitigations
 
 - **One file fails**: a person with the right to manage it (an Editor of the project, an owner or admin for the
@@ -217,12 +248,7 @@ seconds and at the end. An image is read in the same way. The version stays the 
   [kill-switches.md](kill-switches.md#specsknowledge_folders)). Folders keep showing and files can still be taken out
   of them; nothing else about the files changes. A folder that will not delete holds files or folders (409
   `folder_not_empty` with their counts): the person moves them out first.
-- **Copying from a connected system misbehaves** (SRC-5: it loads the database, the converter or a customer's system):
-  turn `specs.knowledge_sync` off ([kill-switches.md](kill-switches.md#specsknowledge_sync)). Syncs stop within one page
-  or one file and go on where they were when it is back on. One organisation's syncs, as the organisation: `select
-  source_id, kind, state, error_code, listed, added, changed, withdrawn, left_out, failed, started_at, finished_at,
-  next_step_at from knowledge_sync_runs order by started_at desc limit 20`; why originals were not taken: `select
-  error_code, state, count(*) from knowledge_sync_items group by 1, 2`. Never copy `item`, `external_id` or a marker.
+- **Copying from a connected system misbehaves** (SRC-5): [knowledge-sync.md](knowledge-sync.md).
 - **Knowledge misbehaves everywhere** (wrong files in search, a converter that endangers the service): turn the kill
   switch off, `bun run admin flags kill specs.knowledge …`. Uploads, notes and Retry answer 403 `feature_disabled`, and
   files waiting for conversion stay Processing (the job looks again every 10 minutes). Reading, search, download and
@@ -232,6 +258,13 @@ seconds and at the end. An image is read in the same way. The version stays the 
 
 - Is it up? `GET <KNOWLEDGE_EXTRACT_URL>/healthz` from a platform-api task answers 200. If it does not answer, follow
   OPS-02's service runbook for the `api-service` instance that runs it (restart, scale, its own logs).
+- Old Office files are refused though the service runs (415, `cannot_read_here`): `GET <KNOWLEDGE_EXTRACT_URL>/healthz` says
+  `"oldOffice":false`. It runs the image `platform-api`. Deploy `knowledge-extract` for it, the same Dockerfile with
+  LibreOffice: `docker build -f infra/Dockerfile.api --build-arg OFFICE=libreoffice …`, with the command
+  `bun src/knowledge/extract-service.ts`. platform-api asks again within a minute.
+- Every old Office file ends `convert_error` or `timeout` and files of other types do not: LibreOffice does not start in
+  the image. `NEXGILE_IMAGE_EXTRACT=<image> bash infra/api/extract-smoke-test.sh` shows it. Until it is mended, turn
+  `specs.knowledge_old_files` off, so that people hear it at the upload.
 - `result="error"` with 401: platform-api's `KNOWLEDGE_EXTRACT_TOKEN` and the service's differ (a token rotated on one
   side only). Set the same token on both and restart the service, then platform-api.
 - The service refuses to start (`refusing to start with platform credentials` in its log, exit code 78): its
@@ -270,6 +303,16 @@ one for questions.
   them once more.
 - The machine is slow since the update: files from before are being filled in. Lower `KNOWLEDGE_EMBED_FILL_PERCENT` (5 leaves
   95 % of the time free), or `kill specs.knowledge_meaning` for the working day.
+- `knowledge_search_meaning_total` has many `slow`: the processor is busy, and questions wait for it. A question takes about
+  25 ms alone and up to 125 ms beside passages and conversions. Lower `KNOWLEDGE_EMBED_FILL_PERCENT`, or give the machine
+  more processor. Many `unavailable`: see `knowledge.embed_unavailable` above. People get answers either way.
+- People say the search finds things that have nothing to do with their question: a question without an answer finds what is
+  nearest to it. The least similarity is `LEAST_SIMILARITY` in `apps/platform-api/src/knowledge/meaning.ts`; before you change it,
+  run `bun scripts/knowledge-search-eval.ts --check` (it prints how many of its 60 questions find their passage, and how many of
+  20 without an answer find nothing). `kill specs.knowledge_meaning` gives an organisation the search by words alone.
+- The database's log has `knowledge_search_meaning: …` as a warning: that search answered from the words. In an organisation with
+  more than 10,000 passages it needs the index `knowledge_chunk_vectors_near_384`; without it, or while it is not valid, nothing is
+  found by meaning. The next run of the migrations builds it ([database.md](../cloud/database.md#search-by-meaning)).
 - How far is it, as an organisation: `select count(*) filter (where vectors_model is null) as waiting, count(*) from
   knowledge_files where status = 'ready';`.
 
@@ -318,7 +361,13 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
 - **`credential_expired`, `credential_refused`, `certificate_unknown`**: the customer's administrator makes a new
   credential, and an Owner or Admin enters it. We cannot renew it: it is the customer's.
 - **`app_unknown`, `tenant_unknown`, `rights_missing`, `places_closed`**: a right was taken away, or never given. The
-  guides for the administrator say each step.
+  guides for the administrator say each step: [SharePoint](../specs/connect-sharepoint.md),
+  [Confluence](../specs/connect-confluence.md). The app shows them without an account at `/guides/connect-sharepoint` and
+  `/guides/connect-confluence`. The connection's card names what is missing and which place is closed.
+- **"This connection could do more than read"** on its card: the customer's app or account has a right we never ask for.
+  Nothing is broken, and we do not use it. Their administrator takes it away; the next check then ends the warning.
+- **`version_too_old`**: the customer's Confluence Data Center is older than 7.18 and has no list we can read to its end.
+  They upgrade it; nothing on our side helps.
 - **`unreachable`, `too_many_requests`** in one organisation: its document system. In many at once: Microsoft's or
   Atlassian's status page first, then our own way out of the network.
 - **`address_private`** (`knowledge.connection_ssrf_refused`): someone gave an address that leads into a private network.

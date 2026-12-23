@@ -6,8 +6,9 @@
  *
  * Headings are ATX (`# Title` to `###### Title`) and setext (a line under `===` or `---`), outside fenced code. A
  * section's text is cut at blank lines first, then a paragraph longer than a piece at a sentence end or a space
- * before the limit (a word longer than a piece is cut where it must be). A section without text after its heading
- * gives no chunk: its heading is part of the path of the sections under it.
+ * before the limit (a word longer than a piece is cut where it must be). A heading with sections under it and no text
+ * of its own gives no chunk: it is part of their path. A heading with nothing under it at all (SCP-1: a tender whose
+ * demands are numbered headings) stays in the text above it, as a heading line.
  *
  * A Markdown table longer than a piece is cut between rows (DRD-2), and each piece after the first begins with the
  * table's heading row instead of the overlap, so that a row found alone still says what its cells are.
@@ -267,12 +268,37 @@ export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CH
   return out
 }
 
+const isUnder = (path: readonly string[], parent: readonly string[]) => path.length > parent.length && parent.every((title, i) => title === path[i])
+
+/**
+ * The sections with each heading that has neither text nor sections under it as a line of the text before it, so that
+ * its words can be found and quoted. Unchanged when the document has no text at all: it stays empty then.
+ */
+function withBareHeadings(sections: readonly Section[]): Section[] {
+  const isBlank = (section: Section) => section.lines.every((line) => line.trim() === '')
+  if (sections.every(isBlank)) return [...sections]
+  const out: Section[] = []
+  sections.forEach((section, i) => {
+    const next = sections[i + 1]
+    if (section.path.length === 0 || !isBlank(section) || (next && isUnder(next.path, section.path))) {
+      out.push(section)
+      return
+    }
+    const parent = section.path.slice(0, -1)
+    const line = `${'#'.repeat(Math.min(section.path.length, 6))} ${section.path.at(-1)}`
+    const before = out.at(-1)
+    if (before && before.path.length === parent.length && parent.every((title, k) => title === before.path[k])) before.lines = [...before.lines, '', line]
+    else out.push({ path: parent, lines: [line] })
+  })
+  return out
+}
+
 /** The chunks of a file's Markdown; an empty document has none. */
 export function chunkMarkdown(markdown: string, options: ChunkOptions = {}): Chunk[] {
   const max = options.maxChars ?? CHUNK_MAX_CHARS
   const overlap = Math.min(options.overlap ?? CHUNK_OVERLAP_CHARS, Math.floor(max / 4))
   const chunks: Chunk[] = []
-  for (const section of sectionsOf(markdown)) {
+  for (const section of withBareHeadings(sectionsOf(markdown))) {
     const text = section.lines.join('\n').replace(/\n{3,}/g, '\n\n')
     for (const piece of splitSection(text, max, overlap)) {
       chunks.push({ ordinal: chunks.length, headingPath: section.path, headingText: section.path.join(' > '), text: piece })

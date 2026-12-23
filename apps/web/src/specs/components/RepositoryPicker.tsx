@@ -5,6 +5,7 @@
  * (defaults `.nexgile/specs` and `.nexgile/steering`). A repository connected to another project of the organisation
  * can be connected too (projects may share one): it is shown with a note, as far as the person can see the other
  * projects. Below the list: the folders of the connected repositories that are not counted (`CodeFolders.tsx`, CIX-5).
+ * Under it, a new repository from one of the organisation's templates (`new-repository/`, SCP-9).
  * Without a GitHub installation, the empty state links to the organisation's Git settings (WEB-07).
  */
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
@@ -20,6 +21,7 @@ import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
+import { NewRepository } from '../new-repository/NewRepository'
 import { CodeFolders } from './CodeFolders'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { ProjectEmpty } from './ProjectEmpty'
@@ -179,6 +181,15 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
             connectedList.update(items => [...items.filter(r => r.id !== connection.id), connection])
             setNotice(t('specs.project.repositories.connected', { name: connection.fullName }))
           }}
+        />
+      )}
+      {/* SCP-9: a new repository, made from one of the organisation's templates */}
+      {choices.status === 'ready' && !noInstallation && (
+        <NewRepository
+          org={org}
+          project={project}
+          client={client}
+          onConnected={({ repository }) => connectedList.update(items => [...items.filter(r => r.id !== repository.id), repository])}
         />
       )}
       {disconnecting && (

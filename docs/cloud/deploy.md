@@ -22,7 +22,7 @@ OPS-10 reads the last 10 runs there, and Main health opens "main is failing" whe
 | `unit` | `bun run typecheck:platform`, then `bun test apps/platform-api apps/cloud-runner apps/web packages/db packages/platform-client` | a type error or a unit test fails |
 | `stack` | `bun run cloud:dev --detach` (OPS-01: PostgreSQL, Mailpit and the S3-compatible server in Compose, the host services and the web dev server), `bun scripts/ci/stack-env.ts` (hands `TEST_DATABASE_URL` and `OBJECT_STORAGE_*` from `infra/.env.local` to the tests, secrets masked), `bun run test:platform`, then OPS-12's `bun run test:isolation` once that script exists; `bun run cloud:down` and the upload of `infra/.data/logs/` (kept 14 days) always run | the stack does not come up, or an integration test fails |
 | `web-e2e` | WEB-11's `.github/workflows/web-e2e.yml` through `workflow_call` (`uses:`), so the suite and its bundle budgets are defined once | a test of WEB-11's suite fails |
-| `images` | per image of `infra/images.json` (linux/amd64, no push, BuildKit cache): the release rules (`NEXGILE_IMAGE_TESTS=1 bun test ./infra/tests/`), the API image's smoke test (`infra/api/smoke-test.sh`), a CycloneDX SBOM (`sbom-<image>.cdx.json`, kept 90 days), then Trivy | a rule fails, the API does not turn healthy, or Trivy finds a CRITICAL vulnerability that has a fixed version (HIGH ones with a fix are listed in the job summary, to fix within OPS-05's SLA) |
+| `images` | per image of `infra/images.json` (linux/amd64, no push, BuildKit cache): the release rules (`NEXGILE_IMAGE_TESTS=1 bun test ./infra/tests/`), the API image's smoke test (`infra/api/smoke-test.sh`), the reading of old Office files in the extract service's image (`infra/api/extract-smoke-test.sh`), a CycloneDX SBOM (`sbom-<image>.cdx.json`, kept 90 days), then Trivy | a rule fails, the API does not turn healthy, an old Office file is not read as it should be, or Trivy finds a CRITICAL vulnerability that has a fixed version (HIGH ones with a fix are listed in the job summary, to fix within OPS-05's SLA) |
 | `migrations` | on a PostgreSQL 16 service with pgvector (`pgvector/pgvector`, by digest): every migration on an empty database; on a second one the base commit's migrations (with the base commit's runner) and then only this change's new files; then `bun run --cwd packages/db migrate:check` with `--base-dir` and `--production-releases` | a migration fails on either database, or the check finds a problem |
 | `web` | `bun scripts/deploy/web-env.ts staging` (the values of `infra/deploy/web-env/staging.json` and `NEXGILE_WEB_PUBLIC_RELEASE` = the commit), then `bun run web:build` | the values break a rule, or the build fails |
 
@@ -37,13 +37,16 @@ bun run typecheck:platform && bun test apps/platform-api apps/cloud-runner apps/
 bun run cloud:dev --detach && bun scripts/ci/stack-env.ts --github-env /tmp/stack.env && (set -a; . /tmp/stack.env; bun run test:platform); bun run cloud:down
 docker build -f infra/Dockerfile.api --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/platform-api:dev .
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=platform-api bun test ./infra/tests/ && bash infra/api/smoke-test.sh
+docker build -f infra/Dockerfile.api --build-arg OFFICE=libreoffice --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/knowledge-extract:dev .
+NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=knowledge-extract bun test ./infra/tests/ && bash infra/api/extract-smoke-test.sh
 DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run --cwd packages/db migrate:check
 bun scripts/deploy/web-env.ts staging --release $(git rev-parse HEAD)
 ```
 
 ## Image release rules
 
-`infra/images.json` lists the images CI builds: platform-api, the runner and OPS-06's backup image (the daily dump
+`infra/images.json` lists the images CI builds: platform-api, `knowledge-extract` (the same Dockerfile with LibreOffice, by
+its `buildArgs`; no release names it yet, because no environment runs the extract service), the runner and OPS-06's backup image (the daily dump
 job and the drill's check, [backups.md](backups.md#the-daily-dump)); later issues add theirs (OPS-08 the fake model
 image for staging). `infra/tests/image-rules.test.ts` checks each one:
 
@@ -57,7 +60,7 @@ image for staging). `infra/tests/image-rules.test.ts` checks each one:
 - **On the built image** (`NEXGILE_IMAGE_TESTS=1`; otherwise skipped with the reason printed, so `bun test` needs no
   Docker): not root, a `HEALTHCHECK`, the three labels with a full commit as the revision (the one CI built, when
   `NEXGILE_IMAGE_REVISION` is set), and no larger than its budget. It tests the images named by `NEXGILE_IMAGE_API`,
-  `NEXGILE_IMAGE_RUNNER` and `NEXGILE_IMAGE_BACKUP` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`,
+  `NEXGILE_IMAGE_EXTRACT` (default `nexgile/knowledge-extract:dev`), `NEXGILE_IMAGE_RUNNER` and `NEXGILE_IMAGE_BACKUP` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`,
   `nexgile/backup:dev`); `NEXGILE_IMAGE_ONLY=<name>` limits it to one.
 - **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured plus 10 percent,
   and 394 MB for the model of the search by meaning and its runtime since LNG-1.2 (1,208 MB). The issue proposed 400 MB;

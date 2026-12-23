@@ -15,6 +15,7 @@ import type {
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
   SPECS_DOCUMENT_FILE_ROUTES,
+  SPECS_RETURNED_FILE_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
@@ -30,13 +31,19 @@ import type {
   SPECS_SHARE_ROUTES,
   SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
+  SPECS_RULE_ID_ROUTES,
   SPECS_SOURCES_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
+  SPECS_PARITY_ROUTES,
+  SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
+  SPECS_QUALITY_ROUTES,
+  SPECS_DEMAND_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
+  SPECS_PAST_VERSION_ROUTES,
   SPECS_VIEW_ROUTES,
 } from '@nexgile/platform-client'
 import { driftHandlers } from '../drift/routes.ts'
@@ -55,6 +62,7 @@ import { commentHandlers } from './comments.ts'
 import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
 import { documentFileHandlers } from './doc-files/routes.ts'
+import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
@@ -72,15 +80,21 @@ import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
+import { ruleIdHandlers } from './rule-ids.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
 import { templateHandlers } from './templates.ts'
+import { parityHandlers } from './parity/routes.ts'
+import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
+import { qualityHandlers } from './quality.ts'
+import { demandHandlers } from './demands/handlers.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
+import { pastVersionHandlers } from './past-versions/routes.ts'
 
 export function specsHandlers(
   deps: AppDeps,
@@ -98,6 +112,7 @@ export function specsHandlers(
     typeof SPECS_FEATURE_ROUTES &
     typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_FEATURE_RULE_ROUTES &
+    typeof SPECS_RULE_ID_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -106,14 +121,20 @@ export function specsHandlers(
     typeof SPECS_APPROVAL_TEMPLATE_ROUTES &
     typeof SPECS_WORK_ITEM_ROUTES &
     typeof SPECS_VERSIONS_ROUTES &
+    typeof SPECS_PAST_VERSION_ROUTES &
     typeof SPECS_REPO_ROUTES &
     typeof SPECS_PRS_ROUTES &
     typeof SPECS_VIEW_ROUTES &
     typeof SPECS_DRIFT_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_DOCUMENT_FILE_ROUTES &
+    typeof SPECS_RETURNED_FILE_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
+    typeof SPECS_REPOSITORY_TEMPLATE_ROUTES &
+    typeof SPECS_PARITY_ROUTES &
     typeof SPECS_TERM_ROUTES &
+    typeof SPECS_QUALITY_ROUTES &
+    typeof SPECS_DEMAND_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
@@ -139,6 +160,7 @@ export function specsHandlers(
     ...featureHandlers(deps),
     ...contractHandlers(deps),
     ...featureRuleHandlers(deps),
+    ...ruleIdHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),
@@ -147,14 +169,20 @@ export function specsHandlers(
     ...approvalTemplateHandlers(deps),
     ...workItemHandlers(deps),
     ...versionHandlers(deps),
+    ...pastVersionHandlers(deps),
     ...repoSyncHandlers(deps),
     ...prSyncHandlers(deps),
     ...savedViewHandlers(deps),
     ...driftHandlers(deps),
     ...attachmentHandlers(deps),
     ...documentFileHandlers(deps),
+    ...returnedFileHandlers(deps),
     ...templateHandlers(deps),
+    ...repositoryTemplateHandlers(deps),
+    ...parityHandlers(deps),
     ...termHandlers(deps),
+    ...qualityHandlers(deps),
+    ...demandHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),

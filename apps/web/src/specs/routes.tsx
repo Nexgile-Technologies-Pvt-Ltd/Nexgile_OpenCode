@@ -6,6 +6,7 @@
  *
  * It also registers the `specs.` inbox links (`notification-links.ts`), which `notifications/runtime.ts` imports too.
  */
+import { lazy, Suspense } from 'react'
 import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
@@ -61,6 +62,9 @@ import UrgentFixPage from './urgent/UrgentFixPage'
 import MyWorkPage from './views/MyWorkPage'
 import WorkItemsPage from './views/WorkItemsPage'
 
+// (with the catalogue of quality targets, which no other page of the area needs at once)
+const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
+
 export { matchSpecsRoute, type SpecsRoute } from './paths'
 
 /**
@@ -71,7 +75,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
   const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'myWork'
-    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || 'key' in route
+    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="flex min-h-full min-w-0" data-specs-area="">
@@ -102,6 +106,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SkillsLibraryPage />
     case 'standards':
       return <StandardsPage />
+    case 'qualityQuestions':
+      return <Suspense fallback={null}><QualityEntriesPage /></Suspense>
     case 'librarySkill':
       return <LibrarySkillPage key={route.skillId} skillId={route.skillId} />
     case 'sharedDocument':

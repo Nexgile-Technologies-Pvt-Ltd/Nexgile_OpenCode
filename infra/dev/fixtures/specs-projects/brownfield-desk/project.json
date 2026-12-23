@@ -1,0 +1,7 @@
+{
+  "name": "Order desk",
+  "key": "DSK",
+  "description": "A company's order desk in Java with JSP pages, whose code is in the jsp-demo repository: who may approve an order is said only in a page. The project has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "jsp-demo"
+}

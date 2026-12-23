@@ -62,6 +62,11 @@ describe('filters and order', () => {
     expect(inDocumentOrder([a, b, c, d], new Map([['a', 5], ['c', 40]])).map((x) => x.id)).toEqual(['a', 'c', 'd', 'b'])
   })
 
+  test('From a Word file is there where it is offered', () => {
+    expect(view([mine])).not.toContain('data-comments-from-word')
+    expect(textOf(view([mine], { onFromWord: noop }))).toContain('From a Word file…')
+  })
+
   test('the panel: filters as toggle buttons with counts, the open count in the heading, threads in the order given', () => {
     const markup = view([mine, replied, mentioning, others, resolved])
     expect(markup).toMatch(/aria-pressed="true"[^>]*data-comments-filter="open"/)

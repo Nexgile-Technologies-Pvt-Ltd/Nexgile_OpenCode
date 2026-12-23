@@ -52,7 +52,7 @@ export function descriptionKeyOf(type: string): string {
 }
 
 /** Payload fields that name what a notification is about, in the order they are tried. */
-const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName'] as const
+const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName'] as const
 const MAX_SUBJECT = 200
 
 /**

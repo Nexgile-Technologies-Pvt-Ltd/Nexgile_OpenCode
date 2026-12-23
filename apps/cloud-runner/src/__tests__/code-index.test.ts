@@ -6,7 +6,7 @@
  * binary repositories, a runner killed during a checkout, limits, links, hooks, other branches).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import { CodeIndexContentReport } from '@nexgile/platform-client/internal'
@@ -629,6 +629,49 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
     folders = [{ folder: 'delivered', choice: 'count' }]
     await index.catchUp()
     expect(index.indexes.status()[0]).toMatchObject({ fileCount: 2, leftOut: { files: 4 } })
+  })
+
+  it('an order desk with JSP pages: the rule in a page is found, a .vm file that is no template is counted as unknown and reported (CIX-3)', async () => {
+    const r = repo('acme/desk', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/jsp-demo'), work, { recursive: true }))
+    const reads: Read[] = []
+    const index = make(r, { onContentRead: (_root, read) => reads.push(read as Read) })
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    expect(status).toMatchObject({ state: 'ready', fileCount: 13, leftOut: { files: 1, groups: [{ reason: 'unknown_type', label: '.vm', files: 1 }] } })
+    // a folder with nothing else in it is one row
+    expect(reads).toEqual([{ commit: status.commit, report: { unknown_type: ['tools/'] }, cut: false }])
+    expect(reportBody('0190f5b2-6f1e-7c1d-9a5e-1f2b3c4d5e70', reads[0]!)).toEqual({ repositoryId: '0190f5b2-6f1e-7c1d-9a5e-1f2b3c4d5e70', commit: status.commit, generated: [], binary: [], tooLarge: [], unknownType: ['tools/'], cut: false })
+    const { hits } = await index.indexes.search({ repository: 'acme/desk', query: 'approve manager', maxHits: 20, maxChars: 20_000 })
+    const best = hits.reduce((a, b) => (b.score > a.score ? b : a))
+    expect(best).toMatchObject({ path: 'src/main/webapp/WEB-INF/views/orders/approve.jsp' })
+    expect(best.text).toContain('Only managers can approve an order.')
+    expect((await index.indexes.search({ repository: 'acme/desk', query: 'push constant argument', maxHits: 20, maxChars: 20_000 })).hits.map(h => h.path)).not.toContain('tools/sum.vm')
+
+    // it becomes a template: the next report no longer has it
+    writeFileSync(join(r.work, 'tools', 'sum.vm'), '#set( $sum = 0 )\n$sum\n')
+    r.push('a template')
+    r.sync()
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ fileCount: 14, leftOut: { files: 0 } })
+    expect(reads.at(-1)!.report).toEqual({})
+  })
+
+  it('an older .NET shop: pages, settings and projects are searched, the designer file is generated, no password leaves the runner (CIX-2)', async () => {
+    const r = repo('acme/shop', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/dotnet-demo'), work, { recursive: true }))
+    const index = make(r)
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    expect(status).toMatchObject({ state: 'ready', leftOut: { files: 1, groups: [{ reason: 'generated', label: null, files: 1 }] } })
+    const search = async (query: string) => (await index.indexes.search({ repository: 'acme/shop', query, maxHits: 20, maxChars: 20_000 })).hits
+    const discount = await search('discount')
+    for (const path of ['Shop.Web/Orders/Order.aspx', 'Shop.Web/Orders/Order.aspx.vb', 'Shop.Web/Web.config']) expect(discount.map(h => h.path)).toContain(path)
+    expect((await search('btnSave_Click')).map(h => [h.path, h.related?.map(o => `${o.half} ${o.path}:${o.line}`)])).toEqual(expect.arrayContaining([
+      ['Shop.Web/Orders/Order.aspx', ['code Shop.Web/Orders/Order.aspx.vb:16']],
+      ['Shop.Web/Orders/Order.aspx.vb', ['page Shop.Web/Orders/Order.aspx:39']],
+    ]))
+    const settings = JSON.stringify([await search('ShopDb connection string'), await search('smtp password carrier api key')])
+    expect(settings).toContain('Password=[REDACTED];MultipleActiveResultSets=True')
+    expect(settings).not.toContain('example-only')
   })
 
   it('Count this folder brings a folder back and Leave this folder out takes one away, each within one refresh and without reading the rest again', async () => {

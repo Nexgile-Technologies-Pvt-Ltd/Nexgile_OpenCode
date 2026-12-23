@@ -90,6 +90,9 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner' }
     case 'specs.work_item.blocked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', reason: 'The mail provider needs MAIL_API_KEY, which is not set in this environment.' }
+    case 'specs.knowledge_source.failing':
+    case 'specs.knowledge_source.withdrawal':
+      return { sourceId: crypto.randomUUID(), sourceName: 'Policies library', projectId: crypto.randomUUID(), projectKey: 'NEX' }
     case 'specs.theme_case.returned':
     case 'specs.theme_case.value_check':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }

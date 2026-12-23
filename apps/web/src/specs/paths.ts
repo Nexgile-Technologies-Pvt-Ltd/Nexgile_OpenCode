@@ -10,6 +10,7 @@
  *   'search?q=<words>'                   search the documents, comments and work items of every project the person
  *                                        can view (SPC-14)
  *   'standards'                          the company's standards for designs (DSI-2)
+ *   'quality-questions'                  the organisation's questions about quality targets (SCP-5)
  *   'skills-library'                     the organisation's Skills Library (SAG-03): its skills, and the library's
  *                                        settings for Admins and Owners
  *   'skills-library/<skillId>'           a skill of the library: its versions with their scan reports, review and
@@ -93,6 +94,7 @@ export type SpecsRoute =
   /** The organisation's Skills Library (SAG-03), and one skill of it (a UUID). */
   | { page: 'skillsLibrary' }
   | { page: 'standards' }
+  | { page: 'qualityQuestions' }
   | { page: 'librarySkill'; skillId: string }
   /** A document shared with the person (EDT-7), by its id (a UUID). */
   | { page: 'sharedDocument'; documentId: string }
@@ -223,6 +225,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'connect-agent' && parts.length === 1) return { page: 'connectAgent' }
   if (first === 'search' && parts.length === 1) return { page: 'search' }
   if (first === 'standards' && parts.length === 1) return { page: 'standards' }
+  if (first === 'quality-questions' && parts.length === 1) return { page: 'qualityQuestions' }
   if (first === SKILLS_LIBRARY_SEGMENT) {
     if (second === undefined) return { page: 'skillsLibrary' }
     return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
@@ -343,6 +346,11 @@ export function searchPath(orgSlug: string, q = ''): string {
 /** The company's standards for designs (DSI-2). */
 export function standardsPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/standards`
+}
+
+/** The organisation's questions about quality targets (SCP-5). */
+export function orgQualityPath(orgSlug: string): string {
+  return `${specsHomePath(orgSlug)}/quality-questions`
 }
 
 /** The organisation's own knowledge files, a page of its settings (SAG-02). */

@@ -38,6 +38,7 @@ import { eventActor, recordSpecsEvent } from './activity.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { criterionWords } from './rule-change-rows.ts'
+import { noteRuleIds } from './rule-ids.ts'
 import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { uuidArray } from './work-items/rules.ts'
 
@@ -295,6 +296,8 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
       delete from feature_rules r where r.org_id = ${tx.orgId} and r.document_id = ${doc.id} and r.gone_at < ${cutoff} and r.retired_at is null
         and not exists (select 1 from spec_rule_changes c where c.org_id = r.org_id and c.rule_id = r.id)`
   }
+  // RUL-1: the numbers of ids that somebody wrote are not given to another rule
+  await noteRuleIds(tx, { projectId: doc.projectId, documentId: doc.id }, parsed.flatMap((r) => (r.ref ? [r.ref] : [])))
   await tx.named('specs.feature_rules.read_at')`update spec_documents set rules_revision = ${locked.revision}::bigint where org_id = ${tx.orgId} and id = ${doc.id}`
   return doc
 }

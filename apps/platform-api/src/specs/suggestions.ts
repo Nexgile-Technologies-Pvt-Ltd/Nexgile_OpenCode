@@ -99,11 +99,14 @@ import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDoc
 import { insertSources, placeSources, recordSourcesAdded, textWithAccepted, type CheckedSource, type InsertedSource, type SuggestedSources } from './requirement-sources.ts'
 import { activateSourcesInTx, dropSourcesInTx, sourcesWaitWith } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
+import { sourceRefOf, type WordWritten } from './source-ref.ts'
 
 /** The caller of a suggestion change: a person, or a program acting for one, with what to show on its badge. */
 export interface SuggestionActor extends SpecsChangeActor {
   /** The agent run, automation, MCP client or API token behind a non-person source (shown on the badge). */
   sourceDetails?: SuggestionSourceRef
+  /** SGN-3.3: who made the change in the Word file the caller brings it back from. */
+  word?: WordWritten
 }
 
 /** A writer's record that never showed its marks is outdated after this long (its marks may arrive after it). */
@@ -265,18 +268,6 @@ export function sourceKeyOf(actor: SuggestionActor): string {
   return key.slice(0, 300)
 }
 
-/** The badge details of a source, as stored (empty for a person). */
-function sourceRefOf(actor: SuggestionActor): SuggestionSourceRef | null {
-  if (actor.source === 'person') return null
-  const d = actor.sourceDetails ?? {}
-  const out: Record<string, string | true> = {}
-  for (const [k, v] of Object.entries(d)) {
-    if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
-    else if (v === true) out[k] = true // AUTO-3's `testRun`
-  }
-  return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
-}
-
 /** The server change's source of a suggestion change. */
 function changeSourceOf(actor: SuggestionActor, ref: string): ServerChangeSource {
   const kind: ServerChangeSource['kind'] = actor.source === 'person' ? 'suggestions' : actor.source
@@ -428,13 +419,17 @@ async function change(env: SuggestionsEnv, orgId: string, documentId: string, so
   }
 }
 
+/** RUL-1: a look at the text without a new suggestion and with it accepted, in the change that writes its marks: throwing refuses it. */
+export type AcceptedTextCheck = (before: string, after: string) => void
+
 type PlacedSource = { anchor: SourceAnchor; checked: CheckedSource }
 /** What the change that wrote a new suggestion's marks found. */
 type WrittenMarks = { anchor: SpecAnchor; s: SuggestionInDoc; sources: PlacedSource[] }
 
-/** TRC-1: where a new suggestion's sources stand, read in the change that writes its marks. */
-function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, id: string): PlacedSource[] {
-  if (!sources || sources.items.length === 0) return []
+/** TRC-1: where a new suggestion's sources stand, read in the change that writes its marks. RUL-1: and the check of its text. */
+function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, id: string, check?: AcceptedTextCheck): PlacedSource[] {
+  const named = sources !== undefined && sources.items.length > 0
+  if (!named && !check) return []
   let text = ''
   try {
     text = textWithAccepted(doc, adapter, kind, [id])
@@ -442,7 +437,9 @@ function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabD
     // text that cannot be accepted has no places
     if (!(err instanceof SpecSerializeError)) throw err
   }
-  return placeSources(sources, adapter.toMarkdown(doc, kind), text, kind)
+  const before = adapter.toMarkdown(doc, kind)
+  check?.(before, text)
+  return named ? placeSources(sources, before, text, kind) : []
 }
 
 interface EventInput {
@@ -676,14 +673,18 @@ export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionAct
   return (await makeSuggestion(env, actor, orgId, documentId, input)).row
 }
 
-/** `createSuggestion` for a program that names what its text rests on (TRC-1): `sources`, their files and words checked. */
-export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody, sources?: SuggestedSources): Promise<MadeSuggestion> {
+/**
+ * `createSuggestion` for a program that names what its text rests on (TRC-1): `sources`, their files and words checked.
+ * With `ownId`, the suggestion gets this id: 409 `conflict` when the document has marks of it already.
+ */
+export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody, sources?: SuggestedSources, ownId?: string, check?: AcceptedTextCheck): Promise<MadeSuggestion> {
   checkCreateInput(input)
   const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
-  const id = Bun.randomUUIDv7()
+  const id = ownId ?? Bun.randomUUIDv7()
   let made: WrittenMarks | null = null
   try {
     await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
+      if (ownId && suggestionsIn(adapter.read(live, kind), id).has(id)) throw new ApiError('conflict')
       const range = resolveInputAnchor(adapter, live, kind, input.anchor)
       const anchor = adapter.anchorAt(live, kind, range.from, range.to)
       let s: SuggestionInDoc | undefined
@@ -701,7 +702,7 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
         targetError(err)
       }
       if (!s) throw invalid('body.anchor', 'nothing there can carry a suggestion')
-      made = { anchor, s, sources: placeNew(sources, live, adapter, kind, id) }
+      made = { anchor, s, sources: placeNew(sources, live, adapter, kind, id, check) }
     })
   } catch (err) {
     if (err instanceof ApiError && (err.code === 'anchor_not_found' || err.code === 'anchor_ambiguous')) {
@@ -732,7 +733,35 @@ export async function createBlockSuggestion(
   actor: SuggestionActor,
   orgId: string,
   documentId: string,
-  input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined },
+  input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
+): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip }> {
+  const { place: placeOf, ...rest } = input
+  return createWrittenSuggestion(env, actor, orgId, documentId, {
+    ...rest,
+    write: () => (tr, id, kind) => {
+      const place = placeOf(tr.doc, kind)
+      if (!place) return false
+      const blocks = place.markdown ? (parseSpecMarkdown(place.markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
+      proposeBlockSuggestion(tr, { id, from: place.from, to: place.to, blocks })
+      return true
+    },
+  })
+}
+
+/** Writes a suggestion's marks into the live document's transaction; false when it does not fit there any more. */
+export type SuggestionWriter = (tr: Parameters<Parameters<CollabDocAdapter['edit']>[2]>[0], id: string, kind: SpecDocumentKind) => boolean
+
+/**
+ * A suggestion whose marks the caller writes (`createBlockSuggestion`; RUL-1's numbers of rules, one suggestion with an
+ * id at each line): `write` reads the live document and answers what writes them, in the same change. The same checks,
+ * limits, record, activity and notifications as `createSuggestion`.
+ */
+export async function createWrittenSuggestion(
+  env: SuggestionsEnv,
+  actor: SuggestionActor,
+  orgId: string,
+  documentId: string,
+  input: { write: (live: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind) => SuggestionWriter; note?: string; id?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
 ): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip }> {
   const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
   const id = input.id ?? Bun.randomUUIDv7()
@@ -740,18 +769,16 @@ export async function createBlockSuggestion(
   let skipped: BlockSuggestionSkip | null = null
   await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
     let s: SuggestionInDoc | undefined
+    const write = input.write(live, adapter, kind)
     try {
       adapter.edit(
         live,
         kind,
         (tr) => {
-          const place = input.place(tr.doc, kind)
-          if (!place) {
+          if (!write(tr, id, kind)) {
             skipped = 'changed'
             return
           }
-          const blocks = place.markdown ? (parseSpecMarkdown(place.markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
-          proposeBlockSuggestion(tr, { id, from: place.from, to: place.to, blocks })
           s = suggestionsIn(tr.doc, id).get(id)
         },
         'suggestions',
@@ -768,7 +795,7 @@ export async function createBlockSuggestion(
     // The anchor: the start of the suggestion's first part (a quote holds at most SPEC_QUOTE_LIMITS.exact characters).
     const first = s.parts[0]!
     const anchorTo = Math.min(first.to, first.from + Math.floor(SPEC_QUOTE_LIMITS.exact / 2))
-    made = { anchor: adapter.anchorAt(live, kind, first.from, anchorTo), s, sources: placeNew(input.sources, live, adapter, kind, id) }
+    made = { anchor: adapter.anchorAt(live, kind, first.from, anchorTo), s, sources: placeNew(input.sources, live, adapter, kind, id, input.check) }
   })
   if (skipped || !made) {
     env.metrics.anchorFailures.inc({ reason: skipped === 'changed' ? 'not_found' : 'not_placed' })

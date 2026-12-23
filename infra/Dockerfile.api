@@ -104,9 +104,19 @@ FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3
 # Debian's security and point-release updates of the base image's own packages, as in Dockerfile.runner: the pinned
 # base is older than their fixes (on 2026-11-29 OpenSSL and Perl had CRITICAL findings with a fixed version, which
 # fail the images job of cloud-ci.yml). Before the sources, so a code change does not repeat it.
+# DRD-11: `--build-arg OFFICE=libreoffice` adds LibreOffice, without its screen, for the extract service
+# (apps/platform-api/src/knowledge/extract-service.ts, docs/adr/0024-old-office-files.md). That image is
+# called `knowledge-extract` and differs from `platform-api` in this alone; infra/api/extract-smoke-test.sh tests it.
+ARG OFFICE=none
 RUN set -eu; \
+    case "$OFFICE" in \
+      none) office="" ;; \
+      libreoffice) office="libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui fonts-liberation" ;; \
+      *) echo "OFFICE is none or libreoffice, not $OFFICE" >&2; exit 1 ;; \
+    esac; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
+    if [ -n "$office" ]; then DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $office; fi; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -149,7 +159,7 @@ COPY infra/runner/security/profile.json infra/runner/security/seccomp-runner.jso
      infra/runner/security/
 COPY NOTICE /app/
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
-# installs one: the upgrade above)
+# installs one: the upgrade above, and LibreOffice)
 COPY --from=notices /licenses/ /usr/share/doc/nexgile/
 RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
     sh /tmp/debian-packages.sh /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt

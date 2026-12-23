@@ -29,18 +29,27 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   `.pck`, `.pkg`, `.prc`, `.fnc`, `.trg`, `.typ`, `.tps`, `.tpb`, `.pls`, `.plb`); views, tables, synonyms, definitions
   and data changes (`.vw`, `.tab`, `.syn`, `.ddl`, `.dml`); PostgreSQL, SQL Server, Db2 and Hive (`.psql`, `.pgsql`,
   `.tsql`, `.db2`, `.hql`). How they are read: [below](#packages-triggers-and-tables).
+- An older .NET system (CIX-2): Visual Basic (`.vb`); Web Forms pages, controls, handlers and services (`.aspx`, `.ascx`,
+  `.master`, `.asax`, `.ashx`, `.asmx`, `.svc`); Razor (`.cshtml`, `.vbhtml`, `.razor`); `.xaml`; settings (`.config`,
+  `.settings`); texts (`.resx`); models (`.edmx`); projects and solutions (`.csproj`, `.vbproj`, `.fsproj`, `.sln`,
+  `.slnx`). How they are read: [below](#net-pages-their-code-and-settings).
+- Pages and templates (CIX-3): JSP and its tag files and libraries (`.jsp`, `.jspx`, `.jspf`, `.tag`, `.tagx`, `.tagf`,
+  `.tld`); Facelets (`.xhtml`); FreeMarker (`.ftl`, `.ftlh`, `.ftlx`); Velocity (`.vm`, `.vtl`); of Ruby `.erb`, `.haml`
+  and `.slim`; of JavaScript `.ejs`, `.pug`, `.hbs`, `.handlebars`, `.mustache` and `.njk`; `.twig`, `.blade.php`, `.j2`,
+  `.jinja`, `.jinja2` and `.liquid`; ColdFusion (`.cfm`, `.cfc`). How they are read:
+  [below](#pages-and-templates-the-rules-in-them).
 
 ### What is left out
 
 | reason | which files |
 |---|---|
-| `unknown_type` | a type not in the table, counted by extension (`.xyz`) |
+| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a `.vm` file that is no template of Velocity |
 | `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …) or of copied ones (`vendor`, `third_party` … with a sign of it), counted by folder; what `.gitattributes` calls vendored |
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
 | `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose first bytes are not text |
 | `lock_file` | a package manager's lock file |
 | `too_large` | over 512 KB |
-| `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys |
+| `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |
 | `over_limit` | past the first 20,000 files |
 
@@ -74,6 +83,60 @@ texts (`q'[…]'` and `$$ … $$` too) and the free text of `PROMPT` and `REM`:
   (it has a package or SQL*Plus's line of `/`) has its packages, triggers and type bodies on top, and an encoded one is
   still searched.
 
+### .NET: pages, their code and settings
+
+In an older .NET system the rules are spread over the page (`Order.aspx`), its code file (`Order.aspx.vb`) and
+`Web.config`. `packages/shared/src/codebase-index/dotnet-symbols.ts` reads them:
+
+- **Symbols.** Visual Basic's classes, modules, structures, interfaces, enums, properties, subs and functions, whatever
+  case the words have. A page has its class (from its directive, or `x:Class`), its controls that have an ID, the
+  handlers they name (`OnClick="btnSave_Click"`), and what the code inside it defines (`<script runat="server">`,
+  `@code`, `@functions`). A settings file has the names of its settings and connection strings, a `.resx` those of its
+  texts, a model its entities and stored procedures, a project what it builds.
+- **A page and its code file name each other.** A hit in one has the other's file and line in `related`: at the routine
+  that both name (the button's `btnSave_Click`), else at the class. They belong together by their names
+  (`Order.aspx.vb`), or by the page's directive (`CodeBehind="~/App_Code/PriceService.vb"`).
+- **What the designer writes** (`*.designer.cs`, `*.designer.vb`, `*.g.cs`, `*.g.i.cs`) is left out as `generated`.
+- **`.resx` files** are read as names and texts. The schema that each repeats, a form's layout and embedded files are not
+  shown.
+- **Passwords.** `redactSecretsInMarkup` (`packages/shared/src/utils/redaction.ts`) masks them in the whole file before it
+  is cut into passages, so also where the name of a setting is on the line above its value. A connection string keeps its
+  server, database and user: `Data Source=sql1;User ID=shop;Password=[REDACTED]`. It knows `Password`, `Pwd` and the keys
+  of storage accounts and message buses, in quotes and inside Entity Framework's strings; `<add key="SmtpPassword"
+  value="…"/>` in either order; `<setting>`, `<machineKey>` and `<ClearTextPassword>`. A rule such as
+  `PasswordMinLength` keeps its value. Neither the words the index keeps nor its file on disk have a masked value.
+
+The code graph reads `.vb`, `.cshtml` and `.razor`, not the other pages and no settings.
+
+### Pages and templates: the rules in them
+
+"Only managers see the button" is often written in the page alone, not in the service behind it.
+`packages/shared/src/codebase-index/template-symbols.ts` reads the pages of Java, Ruby, JavaScript, PHP, Python, Liquid
+and ColdFusion:
+
+- **A condition that is a rule** is a symbol of the kind `condition`, and its text is its name: `<sec:authorize
+  access="hasRole('MANAGER')">`, `<shiro:hasRole name="manager">`, `<c:if test="${order.total > 5000}">`,
+  `rendered="#{…}"`, `disabled="#{…}"`, `<#if …>`, `#if(…)`, `{% if … %}`, `{{#if …}}`, `@can(…)`, `<% if … %>`,
+  `<cfif …>`. A hit shows it as `if hasRole('MANAGER')`. It is a rule when it asks for a role, a right or a limit, or
+  compares with a value (`status == 'DRAFT'`). Whether there is something to show (`not empty orders`), which row of a
+  list it is, which tab is open or which language the reader has is none, so a page without a rule adds nothing.
+- **A form** is one symbol (kind `form`), by where it is sent (`form /orders/{order.id}/approve`), with the names of its
+  fields: a search for a field finds the form.
+- **What a page defines**: the methods of `<%! … %>`, macros, functions, mixins, the tags and functions of a `.tld`.
+- What stands in comments is no symbol. What a page includes, and fields outside a form, are found as its other words.
+- **Scoring.** A condition or form adds the weight of each word of the question that it holds, once for each file: a page
+  that asks for the same role at twenty buttons is no stronger than one that asks once.
+- **`.vm`** is also the ending of other files (code of a stack machine, settings of a computer). It is read when it has a
+  directive of Velocity (`#set(`, `#if(`, `#foreach(` …) or a reference (`$order.total`); else it is left out as
+  `unknown_type`. Only the runner can say so, and its report has these files (`unknownType`).
+- **First lines.** In a template only a comment of the template's own language says that a tool wrote the file (`<%--`,
+  `<%#`, `<#--`, `##`, `{#`, `{{!--`): `# Generated by Chef` in `nginx.conf.erb` is a line of the file that it makes. In
+  JSP and Facelets an HTML comment counts too.
+- Passwords are masked as in the pages of .NET; a template of a settings file (`app.properties.j2`) as settings are.
+
+The code graph reads `.erb`, `.ejs`, `.hbs`, `.mustache`, `.njk`, `.j2` and `.ftl` as HTML, and `.twig`, `.liquid` and
+ColdFusion as what they are; it has no parser for JSP, Velocity and Facelets.
+
 ### Which files are the repository's own code
 
 A committed `vendor` folder with 15,000 files would use up the index and make a coverage figure meaningless. So copied
@@ -97,7 +160,8 @@ file decides:
 6. **The file's name**: `*.pb.go`, `*_pb2.py`, `*.g.dart`, `*.generated.*`, `*.min.*`, `*.designer.*` of .NET, source
    maps, snapshots.
 7. **Its first five lines**: a comment with "generated by", "auto-generated", "DO NOT EDIT" or `@generated`, said of the
-   file itself. In Markdown and HTML only an HTML comment counts. A database's schema (`.sql`, PL/SQL, Rails'
+   file itself. In Markdown and HTML only an HTML comment counts, in a template only
+   [its own comments](#pages-and-templates-the-rules-in-them). A database's schema (`.sql`, PL/SQL, Rails'
    `schema.rb`) is never left out for such a line: every tool exports one with it, and it is what a reader needs.
 8. Its type, size and first bytes, as above; and whether Oracle encoded it, which no choice and no rule above can undo.
 
@@ -105,7 +169,7 @@ At most 40 rule files of a repository are read (the ones nearest its root, 64 KB
 
 **Who decides what.** platform-api reads the branch's file list and the two rule files from GitHub; only the runner has
 the files themselves. After each refresh the runner reports what it alone can see, the files left out by their first
-lines, their bytes or their real size: `POST /internal/v1/runner/code-index` (`runner.codeIndex.report`), at most 5,000
+lines, their bytes or their real size, and the `.vm` files that are no templates: `POST /internal/v1/runner/code-index` (`runner.codeIndex.report`), at most 5,000
 rows of a path and a reason, a folder standing for all its files. platform-api keeps them for the repository
 (`workspace_repositories.index_content`) and the coverage counts with them from its next read. Until a runner has read
 the repository, such a file is counted in the coverage. These paths stay in the database: none is logged.
@@ -179,9 +243,10 @@ Search hits leave the runner only for the same organisation's features:
   they can open that repository on GitHub: the project's admin chose to connect it.
 - **`#codebase` in a cloud session** reads the session's own working folder, as on the desktop.
 
-Every hit's text passes `redactSecretsInText` on the runner and again in platform-api, so key-shaped values (cloud keys,
-tokens, `password=` values) are masked before any prompt has them. When the workspace is asleep, the index is still
-building, the runner does not answer or the switch below is off, a job goes on without snippets.
+Every hit's text passes `redactSecretsInText` (with `redactSecretsInMarkup`,
+[above](#net-pages-their-code-and-settings)) on the runner and again in platform-api, so key-shaped values (cloud
+keys, tokens, `password=` values) are masked before any prompt has them. When the workspace is asleep, the index is
+still building, the runner does not answer or the switch below is off, a job goes on without snippets.
 
 ## Limits
 

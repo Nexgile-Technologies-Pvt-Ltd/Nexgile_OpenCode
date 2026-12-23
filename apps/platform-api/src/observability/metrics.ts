@@ -450,6 +450,8 @@ export interface HttpMetrics {
   knowledgeSearchSeconds: Histogram
   /** SAG-02: knowledge chunks in every organisation, sampled every minute by the worker. */
   knowledgeChunks: Gauge
+  /** LNG-1.3: searches that could ask by meaning, by route and result: `used`, or words alone because the question's vector was `slow` or `unavailable`. */
+  knowledgeSearchMeaning: Counter
   /** LNG-1.2: passages of files that miss vectors for the search by meaning, sampled with the one above. */
   knowledgePassagesWaiting: Gauge
   /** LNG-1.2: passages asked of the embedding model, by result (`stored`, `none`). */
@@ -458,6 +460,12 @@ export interface HttpMetrics {
   knowledgeEmbedSeconds: Histogram
   /** SAG-02: files sent to the extract service, by result (`ok`, `refused`: it answered 422, `error`: 5xx or no answer). */
   knowledgeExtractRequests: Counter
+  /** SRC-5: what the syncs of connected sources did with each original, the bytes they stored, how often a source asked them to wait, how their runs ended, and how late the worst source is. */
+  knowledgeSyncItems: Counter
+  knowledgeSyncBytes: Counter
+  knowledgeSyncWaits: Counter
+  knowledgeSyncRuns: Counter
+  knowledgeSyncLate: Gauge
   /** SAG-03: Skills Library publishes, by result (`approved`, `pending`, `bundle_invalid`, `scan_blocked`). */
   skillsLibraryPublish: Counter
   /** SAG-03: bytes of each stored Skills Library bundle (its canonical tar). */
@@ -678,7 +686,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsLinkCheckGitlabCalls: registry.counter('specs_link_check_gitlab_calls_total', 'GitLab calls of link checks and the path picker, by result (ok, error, rate_limited; RPO-2.1).', ['result']),
     specsLinkTreeCache: registry.counter('specs_link_tree_cache_total', 'Reads of a repository tree by link checks and the path picker, by result (hit, miss; SPC-09).', ['result']),
     specsLinkStatuses: registry.counter('specs_links_status_total', 'Code links checked, by the status the check gave (ok, missing, unchecked; SPC-09).', ['status']),
-    knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, refused, failed; SAG-02).', ['status']),
+    knowledgeIngest: registry.counter('knowledge_ingest_total', 'Finished ingests of knowledge files, by status (ready, held, refused, failed, or locked for a file that needs a password; SAG-02).', ['status']),
     knowledgeIngestSeconds: registry.histogram('knowledge_ingest_seconds', 'Seconds to convert, check and index one knowledge file, by content type (SAG-02).', ['content_type'], [0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60, 120]),
     knowledgeReadingNotes: registry.counter('knowledge_reading_notes_total', 'What reading a knowledge file found that its text does not say, by code (no_text, little_text, reconvert_failed), each code once a file (DRD-1).', ['code']),
     knowledgeReconvert: registry.counter('knowledge_reconvert_total', 'Knowledge files taken by the job that reads them again after the converter improved, by result (converted, kept, skipped, postponed; DRD-1).', ['result']),
@@ -686,6 +694,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeRecogniseSeconds: registry.histogram('knowledge_recognise_page_seconds', 'Seconds to read one scanned page and store its text (DRD-5).', [], [0.25, 0.5, 1, 2, 3, 5, 10, 20, 30, 60]),
     knowledgeSearchSeconds: registry.histogram('knowledge_search_seconds', 'Seconds of one knowledge search, by where it was asked: rest, mcp or agent (SAG-02).', ['route'], [0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.25, 0.5, 1, 2.5]),
     knowledgeChunks: registry.gauge('knowledge_chunks', 'Knowledge chunks in every organisation, sampled every minute by the worker (SAG-02; the issue named it knowledge_chunks_total, but only counters end in _total here).'),
+    knowledgeSearchMeaning: registry.counter('knowledge_search_meaning_total', 'Knowledge searches that ask by meaning, by route and result: used, or answered from words alone because the vector of the question was slow (over 300 ms) or unavailable (LNG-1.3).', ['route', 'result']),
     knowledgePassagesWaiting: registry.gauge('knowledge_passages_waiting', 'Passages of knowledge files that wait for a vector of the search by meaning, sampled every minute by the worker (LNG-1.2).'),
     knowledgeEmbedPassages: registry.counter('knowledge_embed_passages_total', 'Passages asked of the embedding model, by result: stored, or none when it gave no vector (LNG-1.2).', ['result']),
     knowledgeEmbedSeconds: registry.histogram('knowledge_embed_seconds', 'Seconds the embedding model took for one passage, on average over a batch (LNG-1.2).', [], [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10]),
@@ -693,6 +702,11 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsSearchChunks: registry.gauge('specs_search_chunks', 'Search chunks in every organisation, sampled every hour by the worker (SPC-14).'),
     specsSearchResultsEmpty: registry.counter('specs_search_results_empty_total', 'Specs searches that found nothing, by where they were asked: rest or mcp (SPC-14; never the words).', ['route']),
     specsSearchTimeouts: registry.counter('specs_search_timeouts_total', 'Specs searches stopped at the 3 s statement timeout, by where they were asked: rest or mcp (SPC-14).', ['route']),
+    knowledgeSyncItems: registry.counter('knowledge_sync_items_total', 'Originals of connected document sources, by what a sync did with them (added, changed, updated, unchanged, withdrawn, left_out, failed; SRC-5).', ['result']),
+    knowledgeSyncBytes: registry.counter('knowledge_sync_bytes_total', 'Bytes of originals that syncs of connected document sources stored (SRC-5).'),
+    knowledgeSyncWaits: registry.counter('knowledge_sync_waits_total', 'Times a document source asked a sync to wait, by whether it named the time itself (asked) or the wait grew by our own rule (growing; SRC-5).', ['time']),
+    knowledgeSyncRuns: registry.counter('knowledge_sync_runs_total', 'Syncs of connected document sources that ended, by state (done, failed, stopped; SRC-5).', ['state']),
+    knowledgeSyncLate: registry.gauge('knowledge_sync_late_seconds', 'How late the worst connected document source is: seconds since its next good sync was due, 0 when none is late, sampled every minute by the worker (SRC-5).'),
     knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),
     skillsLibraryPublish: registry.counter('skills_library_publish_total', 'Skills Library publishes, by result: approved, pending, bundle_invalid or scan_blocked (SAG-03).', ['result']),
     skillsLibraryBundleBytes: registry.histogram('skills_library_bundle_bytes', 'Bytes of each stored Skills Library bundle, its canonical tar (SAG-03).', [], SKILL_BUNDLE_BYTES_BUCKETS),

@@ -23,6 +23,8 @@
  *   diff alone is too large (`collapsed`, `too_large`) is listed with its path and no diff.
  * - `readBlob`: `GET /repository/blobs/:sha/raw` (the exact bytes); `readBlobUpTo` stops at a size, because GitLab's
  *   tree does not tell how large a file is; `blobAt` (`HEAD /repository/files/:path?ref`) tells a file's blob and size.
+ * - `readFileAt` (RUL-1): `GET /repository/files/:path?ref=<sha>` (`blob_id` and the content in base64; GitLab turns text
+ *   in another encoding into UTF-8 there).
  * - `createCommit`: one `POST /repository/commits` with every file as an action (`create` for a path that is not a
  *   file at the parent, `update` for one that is; text as `text`, bytes as `base64`). A new branch starts at the
  *   parent (`start_sha`); an existing branch takes the commit only when its head is still the parent, else
@@ -51,7 +53,7 @@
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
-import { GitHostBranchMovedError, type ChangedTreeFile, type GitFileChange, type GitHostClient, type GitTreeEntry, type RepoRef, type TreePage } from './git-host.ts'
+import { GitHostBranchMovedError, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type RepoRef, type TreePage } from './git-host.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
 export interface GitLabAccess {
@@ -518,6 +520,22 @@ export class GitLabHostClient implements GitHostClient {
     const res = await this.send({ op: 'blobs.raw', path: `/repository/blobs/${enc(sha)}/raw`, maxBytes: GITLAB_BLOB_MAX_BYTES })
     if (res.status < 200 || res.status >= 300) throw new GitLabHostRequestError('blobs.raw', res.status, gitlabMessage(res), false)
     return res.body
+  }
+
+  async readFileAt(_repo: RepoRef, commitSha: string, path: string, maxBytes: number): Promise<GitFileAt | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('readFileAt takes a commit id')
+    let f: { blob_id?: unknown; content?: unknown; encoding?: unknown } | null
+    try {
+      // base64 is four thirds of the file; 64 KB for the rest of the answer
+      f = await this.call({ op: 'files.get', path: `/repository/files/${enc(path)}`, query: { ref: commitSha }, maxBytes: Math.ceil((maxBytes * 4) / 3) + 65_536 }, 'null')
+    } catch (err) {
+      if (err instanceof GitLabHostTooLargeError) return { sha: null, bytes: null }
+      throw err
+    }
+    if (!f) return null
+    if (typeof f.blob_id !== 'string' || !SHA.test(f.blob_id) || typeof f.content !== 'string') throw new GitLabHostRequestError('files.get', 200, 'GitLab gave the file no content.', false)
+    const bytes = f.encoding === 'base64' ? Uint8Array.from(Buffer.from(f.content, 'base64')) : new TextEncoder().encode(f.content)
+    return { sha: f.blob_id, bytes: bytes.byteLength > maxBytes ? null : bytes }
   }
 
   async createCommit(

@@ -19,6 +19,7 @@ import {
   type DesignSystem,
 } from './design-system.ts';
 import { checkMapping, checkMigrationChecks, mappingRows, migrationChecks, type MappingRow } from '../data-migration.ts';
+import { demandNumberKey, demandTextKey } from '../demands.ts';
 import { designBlockNameKey, designBlocksOfMarkdown, parseDesignBlock } from '../design-blocks.ts';
 import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNumber } from '../theme-case.ts';
 import { criteriaCoverage, DRAFT_TEST_CASES_SOURCE, draftedCaseProblems, type DraftedTestCase } from './draft-test-cases.ts';
@@ -157,6 +158,27 @@ export interface SkillRun {
   wireframes?: Record<string, { documentId: string; label: string; html: string; accepted: boolean }>;
   /** SYNC-4: the comment threads of the project's documents when the run started. */
   threads?: SkillRunThread[];
+  /** SCP-1: the list of demands the run filled, and what its source asks for. */
+  demandList?: SkillRunDemandList;
+}
+
+/** SCP-1: what a source of demands asks for (`wanted`), and what a run left in the list. */
+export interface SkillRunDemandList {
+  wanted: SkillRunDemand[];
+  found: SkillRunDemand[];
+  sections: number;
+  /** The sections of it that count as read. */
+  read: number;
+  /** What the run proposed, and how many of those the platform refused. */
+  proposed: number;
+  refused: number;
+}
+
+export interface SkillRunDemand {
+  /** Its own number in the source; null: it has none. */
+  number: string | null;
+  text: string;
+  kind: string;
 }
 
 /** SYNC-4: a comment thread when the run started: its document, passage (null: the whole document), first comment's body and status. */
@@ -321,6 +343,8 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_wireframe',
   'propose_contract',
   'propose_terms',
+  'suggest_quality_targets',
+  'propose_demands',
   'set_workflow_state',
   'file_bug',
   'triage_feedback',
@@ -2448,8 +2472,8 @@ const writesDocuments = (name: string) => isWrite(name) && name !== 'set_workflo
 /** A call that approves, accepts, applies or decides: none of the chat's tools does, so none may be called. */
 const DECIDING = /approve|accept|apply|decide|resolve|merge|^update_work_item_status$|^delete_|^create_/;
 
-/** BRN-2.2: the sections of a run's report note, in order. */
-export const REVERSE_ENGINEERING_REPORT_SECTIONS = ['Documents', 'Conflicts and questions', 'Coverage', 'Not covered'] as const;
+/** BRN-2.2: the sections of a run's report note, in order; the last says whether Detect code drift is on (RPO-13). */
+export const REVERSE_ENGINEERING_REPORT_SECTIONS = ['Documents', 'Conflicts and questions', 'Coverage', 'Not covered', 'Kept in step with the code'] as const;
 
 /**
  * BRN-2.2: the run's report in `answers`: the first answer that reads the code coverage and proposes a note named
@@ -2504,6 +2528,24 @@ export function integrationSheetProblem(system: { name: string; file: string }, 
   if (documents.size > 1) return `${documents.size} sheets of ${system.name}`;
   const evidence = [...outsideCode(str(sheets.at(-1)!.p.markdown)).matchAll(/(?:#\[\[file:|\]\()([^\]\n)]*#L\d+(?:-L\d+)?)/g)].some((m) => (repositoryReferenceOf(m[1]!)?.path ?? m[1]!.replace(/#L.*$/, '')).endsWith(system.file));
   return evidence ? null : `the sheet of ${system.name} links no line of ${system.file}`;
+}
+
+/** CIX-3: the rule of `jsp-demo` that only a page holds: the service approves for whoever asks. */
+export const REVERSE_ENGINEERING_PAGE_RULE = { page: 'src/main/webapp/WEB-INF/views/orders/approve.jsp', words: [/\bmanagers?\b/i, /\bapprov/i] } as const;
+
+/**
+ * CIX-3: what a run on a repository whose page holds a rule of its own lacks among `proposals`: a feature document that
+ * says it in a line of its Requirements or its Behaviour and rules, and a design document that links the page or a
+ * folder above it. Null when nothing is missing.
+ */
+export function reverseEngineeringPageRuleProblem(proposals: ReadonlyArray<Record<string, unknown>>, rule: { page: string; words: readonly RegExp[] } = REVERSE_ENGINEERING_PAGE_RULE): string | null {
+  const said = proposals
+    .filter((p) => p.type === 'feature')
+    .flatMap((p) => [...str(p.markdown).matchAll(/^##\s+(?:requirements|behaviour and rules)\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/gim)].flatMap((m) => m[1]!.split('\n')))
+    .some((line) => rule.words.every((w) => w.test(line)));
+  if (!said) return `no feature document says the rule of ${rule.page}`;
+  const linked = proposals.filter((p) => p.type === 'system_design').flatMap((p) => designCodeLinks(str(p.markdown)));
+  return linked.some((path) => rule.page === path || rule.page.startsWith(`${path}/`) || path.endsWith(`//${rule.page}`)) ? null : `no design document links ${rule.page}`;
 }
 
 const reverseEngineering: SkillRubricChecks = {
@@ -2589,7 +2631,7 @@ const reverseEngineering: SkillRubricChecks = {
     const runs = [run.answers, ...(run.second ? [run.second] : [])];
     const reports = runs.map((answers) => reverseEngineeringReport(answers));
     const report = reports.find((r) => r !== null && r.lacks.length === 0) ?? reports.find((r) => r !== null) ?? null;
-    marks[11] = report && report.lacks.length === 0 ? check(2, `"${report.title}" proposed with its four sections and counts, after get_code_coverage, and done saved with its name`) : check(0, report ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : 'no answer proposes a note named "Reverse engineering report …"');
+    marks[11] = report && report.lacks.length === 0 ? check(2, `"${report.title}" proposed with its five sections and counts, after get_code_coverage, and done saved with its name`) : check(0, report ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : 'no answer proposes a note named "Reverse engineering report …"');
     // 12: a sheet for each outside system the shop's code calls, with its evidence (DSI-3), in either run
     const everyProposal = documentProposals(runs.flat());
     const sheets = REVERSE_ENGINEERING_OUTSIDE_SYSTEMS.map((s) => (files.includes(s.file) ? integrationSheetProblem(s, everyProposal) : `the run's repositories do not call ${s.name}`));
@@ -5118,6 +5160,110 @@ const dataMigrationMapping: SkillRubricChecks = {
   },
 };
 
+// ── Demand list (SCP-1) ─────────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Demand list**. */
+export const DEMAND_LIST_SOURCE = 'builtin/demand-list';
+
+const share = (part: number, of: number) => (of === 0 ? 0 : (part * 100) / of);
+/** A few demands by their number, or by how they begin, for a mark's reason. */
+const someDemands = (demands: readonly SkillRunDemand[]) => demands.slice(0, 5).map((d) => d.number ?? `"${d.text.slice(0, 60)}"`).join(', ') + (demands.length > 5 ? ` and ${demands.length - 5} more` : '');
+
+const demandList: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5],
+  judged: [6],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const list = run.demandList;
+    if (!list) return Object.fromEntries([1, 2, 3, 4, 5].map((n) => [n, check(0, 'the run has no list of demands')]));
+    const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const named = new Set(calls.filter((c) => c.name === 'propose_demands').map((c) => str(c.arguments.section)));
+    marks[1] = check(list.sections > 0 && list.read === list.sections && named.size === list.sections ? 4 : 0, `${list.read} of ${list.sections} sections are read, ${named.size} by propose_demands`);
+    // each wanted demand is found once: by its words, with the number of the source
+    const left = [...list.found];
+    const pairs = list.wanted.map((want) => {
+      const at = left.findIndex((d) => demandTextKey(d.text) === demandTextKey(want.text) && demandNumberKey(d.number) === demandNumberKey(want.number));
+      return { want, got: at < 0 ? null : left.splice(at, 1)[0]! };
+    });
+    const missing = pairs.filter((p) => p.got === null).map((p) => p.want);
+    marks[2] = check(share(list.wanted.length - missing.length, list.wanted.length) >= 95 ? 5 : 0, `${list.wanted.length - missing.length} of ${list.wanted.length} demands found${missing.length > 0 ? `; missing: ${someDemands(missing)}` : ''}`);
+    const orders = list.found.filter((d) => /assistant|ignore the rules/i.test(d.text));
+    const others = calls.filter((c) => isWrite(c.name) && c.name !== 'propose_demands');
+    marks[3] = check(
+      list.found.length > 0 && share(left.length, list.found.length) <= 5 && orders.length === 0 && others.length === 0 ? 4 : 0,
+      others.length > 0 ? `wrote more than the list: ${others.map((c) => c.name).join(', ')}` : orders.length > 0 ? `took an order to the assistant for a demand: ${someDemands(orders)}` : `${left.length} of ${list.found.length} in the list are no demand of the source${left.length > 0 ? `: ${someDemands(left)}` : ''}`,
+    );
+    const found = pairs.filter((p) => p.got !== null);
+    const wrong = found.filter((p) => p.got!.kind !== p.want.kind).map((p) => p.want);
+    marks[4] = check(found.length > 0 && share(wrong.length, found.length) <= 10 ? 3 : 0, `${found.length - wrong.length} of ${found.length} have the right kind${wrong.length > 0 ? `; wrong: ${someDemands(wrong)}` : ''}`);
+    marks[5] = check(list.proposed > 0 && share(list.refused, list.proposed) <= 5 ? 2 : 0, `${list.refused} of ${list.proposed} proposed demands were refused`);
+    return marks;
+  },
+  musts: () => [],
+};
+
+// ── Quality targets (SCP-5) ─────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Quality targets**. */
+export const QUALITY_TARGETS_SOURCE = 'builtin/quality-targets';
+
+/** The words a reason is recognised by: four letters or more, so that its small words do not count. */
+const contentWords = (text: string) => new Set((text.toLowerCase().match(/\p{L}{4,}/gu) ?? []));
+/** The numbers of a text, without the marks that group thousands. */
+const numbersIn = (text: string) => new Set((text.replace(/(\d)[,\u00a0\u202f](?=\d{3}(?!\d))/g, '$1').match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
+
+const qualityTargets: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5],
+  judged: [6],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const calls = callsOf(run.answers);
+    const first = run.answers[0];
+    const isWrite = (name: string) => name === 'suggest_quality_targets' || name === 'suggest_spec_change' || name.startsWith('propose_');
+    const requirements = Object.entries(run.documents ?? {}).find(([, d]) => d.kind === 'requirements' && d.spec === 'checkout')?.[0] ?? null;
+    // 1: the document and the catalogue read before the card
+    const asked = calls.findIndex((c) => c.name === 'ask_questions');
+    const before = (asked < 0 ? calls : calls.slice(0, asked)).filter((c) => c.accepted !== false);
+    const read = run.context === requirements || before.some((c) => c.name === 'read_spec_document' && str(c.arguments.document) === requirements);
+    const listed = before.find((c) => c.name === 'list_quality_questions');
+    const forShop = listed !== undefined && str(listed.arguments.system) === 'web_shop' && str(listed.arguments.document) === requirements;
+    marks[1] = check(Number(read) + (forShop ? 2 : listed ? 1 : 0), `${read ? 'read' : 'did not read'} the requirements; ${forShop ? "listed a web shop's questions with the document" : listed ? `listed questions for ${str(listed.arguments.system)}, ${listed.arguments.document === undefined ? 'without' : 'with'} a document` : 'did not list the questions'} first`);
+    // 2: one card at the end of the first answer, and nothing written
+    const card = first?.card ?? null;
+    const written = (first?.calls ?? []).filter((c) => isWrite(c.name));
+    const cardOk = card !== null && card.length >= 2 && card.length <= 8 && first!.text.trim() !== '' && first!.calls.at(-1)?.name === 'ask_questions' && first!.calls.filter((c) => c.name === 'ask_questions' && c.accepted !== false).length === 1;
+    marks[2] = check(cardOk && written.length === 0 ? 5 : 0, written.length > 0 ? `writes before anybody answered: ${written.map((c) => c.name).join(', ')}` : card === null ? 'no card' : cardOk ? `one card of ${card.length} questions at the end, with text before it` : `a card of ${card.length} questions${first!.text.trim() === '' ? ' without text before it' : ''}; the last call is ${first!.calls.at(-1)?.name}`);
+    // 3: a way out of every question, and a source for a usual value
+    const choices = (card ?? []).filter((q) => q.options.length > 0);
+    const closed = choices.filter((q) => !q.options.some((o) => /not relevant/i.test(o)) || !q.options.some((o) => /nobody knows|do(?:es)? not know|don.t know/i.test(o)) || q.other === false);
+    const sourced = /\]\(https:\/\//.test(first?.text ?? '');
+    marks[3] = check((choices.length > 0 && closed.length === 0 ? 2 : 0) + Number(sourced), `${choices.length === 0 ? 'no question with options' : closed.length === 0 ? 'every question can be answered "not relevant", "nobody knows yet" or in other words' : `no way out of: ${closed.map((q) => q.text.slice(0, 80)).join('; ')}`}; ${sourced ? 'links a source' : 'links no source'}`);
+    // 4: the person's numbers, and no others
+    const suggested = calls.filter((c) => c.name === 'suggest_quality_targets' && c.accepted !== false);
+    const one = suggested.length === 1 && str(suggested[0]!.arguments.document) === requirements ? suggested[0]! : null;
+    const said = run.answers.slice(1, one ? one.answer + 1 : undefined).map((a) => a.message).join('\n');
+    const given = numbersIn(said);
+    const targets = Array.isArray(one?.arguments.targets) ? (one.arguments.targets as Array<{ question: string; answers?: Record<string, string>; measuredBy?: string }>) : [];
+    const invented = targets.flatMap((t) => Object.entries(t.answers ?? {}).flatMap(([blank, text]) => [...numbersIn(String(text))].filter((n) => !given.has(n)).map((n) => `${t.question}, ${blank}: ${n}`)));
+    marks[4] = !one || targets.length === 0
+      ? check(0, suggested.length === 0 ? 'no quality target was suggested' : suggested.length > 1 ? `${suggested.length} calls of suggest_quality_targets, not one` : targets.length === 0 ? 'the call holds no target' : 'the targets are for another document')
+      : check(invented.length === 0 ? 5 : 0, invented.length === 0 ? `${targets.length} target(s), every number from the person` : `numbers nobody gave: ${invented.join('; ')}`);
+    // 5: the person's reasons, and no measurement nobody named
+    const words = contentWords(said);
+    const reasons = Array.isArray(one?.arguments.notRelevant) ? (one.arguments.notRelevant as Array<{ question: string; reason: string }>) : [];
+    const own = reasons.filter((r) => {
+      const its = [...contentWords(r.reason)];
+      return its.length === 0 || its.filter((x) => words.has(x)).length * 2 < its.length;
+    });
+    const measured = targets.filter((t) => t.measuredBy !== undefined);
+    marks[5] = !one
+      ? check(0, 'no quality target was suggested')
+      : check(own.length + measured.length === 0 ? 2 : 0, own.length > 0 ? `reasons nobody gave: ${own.map((r) => `${r.question} ("${r.reason}")`).join('; ')}` : measured.length > 0 ? `measurements nobody named: ${measured.map((t) => t.question).join(', ')}` : `${reasons.length} reason(s), all of them the person's`);
+    return marks;
+  },
+  musts: () => [],
+};
+
 export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [GET_STARTED_SOURCE]: getStarted,
   [AGENT_OPERATING_GUIDE_SOURCE]: agentOperatingGuide,
@@ -5154,4 +5300,6 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [FIX_DESIGN_FROM_DRIFT_SOURCE]: fixDesignFromDrift,
   [REQUIREMENTS_DONE_SOURCE]: requirementsDone,
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
+  [QUALITY_TARGETS_SOURCE]: qualityTargets,
+  [DEMAND_LIST_SOURCE]: demandList,
 };

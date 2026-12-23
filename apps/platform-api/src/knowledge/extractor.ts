@@ -19,17 +19,26 @@
  * values hidden, `examples` some of them partly covered; both run in the same way, under the same limits. So does
  * `picture` (DRD-8), which gives one picture of a file.
  *
+ * DRD-11: `attachments` gives the files attached to a saved email, and `reads` tells whether files of a type can be read
+ * at all: old Office files need LibreOffice, which the extract service's image has and platform-api's has not.
+ *
  * DRD-5: `recognise` reads the text of scanned pages (recognise/run.ts), page after page.
+ *
+ * DRD-13: `extract` takes the password of a locked file, which goes to the converter before the file's bytes
+ * (password-frame.ts) and is kept nowhere.
  */
 import { fileURLToPath } from 'node:url'
-import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { KNOWLEDGE_LOCKED_REASONS, type KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isPersonalDataKind, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
+import { unpackFiles, type AttachedFile } from './attached-files.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG, type KnowledgeConfig } from './config.ts'
-import { CANNOT_HIDE_EXIT, NO_PICTURE_EXIT } from './converter-exits.ts'
+import { CANNOT_HIDE_EXIT, LOCKED_EXITS, NO_PICTURE_EXIT } from './converter-exits.ts'
 import { converterOutput, EXTRACT_FAILURES, type ConverterEnd, type ConverterLimits, type ExtractFailure } from './converter-process.ts'
+import { isOldOfficeType, OFFICE_COMMAND } from './convert/file-types.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { parseFilePages, type FilePages } from './file-pages.ts'
 import { IMAGE_MAX_BYTES } from './limits.ts'
+import { withPassword } from './password-frame.ts'
 import { parseFindings } from './personal-data/policy.ts'
 import { parseConverterVersion, parsePictures, parseReadingReport } from './reading-report.ts'
 import { linesOf, PAGES_PER_REQUEST, parsePageResult, type PageResult } from './recognise/pages.ts'
@@ -66,7 +75,7 @@ export interface ExtractResult {
   personalData?: PersonalDataFinding[]
   /** The pictures whose content is not in the text (DRD-8); absent when there are none. */
   pictures?: FilePicture[]
-  /** The pages of a PDF with scanned pages (DRD-5); absent for every other file. */
+  /** The pages of a PDF, and which of them are scans (DRD-5); absent for every other file. */
   filePages?: FilePages
 }
 
@@ -86,11 +95,15 @@ export class CannotHide extends Error {
 
 export interface KnowledgeExtractor {
   readonly mode: 'process' | 'service'
-  extract(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<ExtractResult>
+  extract(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal; password?: string }): Promise<ExtractResult>
   /** The file with the chosen values hidden; `CannotHide` for one whose values cannot be. */
   hide(bytes: Uint8Array, contentType: string, request: HideRequest, opts?: { signal?: AbortSignal }): Promise<Uint8Array>
   /** The picture of a file with this key (`FilePicture.key`), or null when it has none, or a larger one than `IMAGE_MAX_BYTES`. */
   picture(bytes: Uint8Array, contentType: string, key: string, opts?: { signal?: AbortSignal }): Promise<Uint8Array | null>
+  /** The files attached to a saved email that Knowledge can read, at most `KNOWLEDGE_ATTACHMENTS_MAX`. */
+  attachments(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<AttachedFile[]>
+  /** Whether files of this type can be read here (DRD-11); true while an extract service does not say. */
+  reads(contentType: string): Promise<boolean>
   /** A few values of each kind, partly covered. */
   examples(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<PersonalDataExamples>
   /**
@@ -185,8 +198,11 @@ function jsonOf(text: string): unknown {
   }
 }
 
-/** Hiding makes a file larger at most by its markers; a file of twice the size and a megabyte is no answer. */
-const hiddenCap = (bytes: number) => bytes * 2 + 1024 * 1024
+/** What the converter's exit code says of a file it could not read. */
+const failureOf = (code: number | null): ExtractFailure => KNOWLEDGE_LOCKED_REASONS.find((reason) => LOCKED_EXITS[reason] === code) ?? 'convert_error'
+
+/** Hiding makes a file larger at most by its markers, and what is attached to an email is a part of it; twice the size and a megabyte is no answer. */
+const partCap = (bytes: number) => bytes * 2 + 1024 * 1024
 
 export function processExtractor(options: ProcessExtractorOptions): KnowledgeExtractor {
   const { command = [process.execPath, INGEST_WORKER_PATH], maxChars, timeoutMs, recognise, ...limits } = options
@@ -206,21 +222,22 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
     mode: 'process',
     async extract(bytes, contentType, opts = {}) {
       // one JSON object, up to what the character cap can take, after the line with the findings
-      const { out, failure, code } = await run([contentType, String(maxChars)], bytes, answerCap(maxChars), opts.signal)
+      const { password } = opts
+      const { out, failure, code } = await run([contentType, String(maxChars), ...(password === undefined ? [] : ['password'])], password === undefined ? bytes : withPassword(password, bytes), answerCap(maxChars), opts.signal)
       const printed = new TextDecoder().decode(out)
       const found = firstFindings(printed)
       if (failure) throw new ExtractError(failure, found)
-      if (code !== 0) throw new ExtractError('convert_error', found)
+      if (code !== 0) throw new ExtractError(failureOf(code), found)
       const answer = parseExtractAnswer(jsonOf(found ? printed.slice(printed.indexOf('\n') + 1) : printed))
       if (!answer) throw new ExtractError('convert_error', found)
       if (answer.markdown.length > maxChars) throw new ExtractError('too_large', answer.personalData ?? found)
       return answer
     },
     async hide(bytes, contentType, request, opts = {}) {
-      const { out, failure, code } = await run([contentType, 'hide', JSON.stringify(request)], bytes, hiddenCap(bytes.byteLength), opts.signal)
+      const { out, failure, code } = await run([contentType, 'hide', JSON.stringify(request)], bytes, partCap(bytes.byteLength), opts.signal)
       if (failure) throw new ExtractError(failure)
       if (code === CANNOT_HIDE_EXIT) throw new CannotHide()
-      if (code !== 0) throw new ExtractError('convert_error')
+      if (code !== 0) throw new ExtractError(failureOf(code))
       return out
     },
     async picture(bytes, contentType, key, opts = {}) {
@@ -228,13 +245,21 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
       // a picture above the cap is one that nobody can be shown
       if (code === NO_PICTURE_EXIT || out.byteLength > IMAGE_MAX_BYTES) return null
       if (failure) throw new ExtractError(failure)
-      if (code !== 0) throw new ExtractError('convert_error')
+      if (code !== 0) throw new ExtractError(failureOf(code))
       return out
     },
+    async attachments(bytes, contentType, opts = {}) {
+      const { out, failure, code } = await run([contentType, 'attachments'], bytes, partCap(bytes.byteLength), opts.signal)
+      if (failure) throw new ExtractError(failure)
+      const files = code === 0 ? unpackFiles(out) : null
+      if (!files) throw new ExtractError('convert_error')
+      return files
+    },
+    reads: (contentType) => Promise.resolve(!isOldOfficeType(contentType) || Bun.which(OFFICE_COMMAND) !== null),
     async examples(bytes, contentType, opts = {}) {
       const { out, failure, code } = await run([contentType, 'examples', String(maxChars)], bytes, 100_000, opts.signal)
       if (failure) throw new ExtractError(failure)
-      if (code !== 0) throw new ExtractError('convert_error')
+      if (code !== 0) throw new ExtractError(failureOf(code))
       return parseExamples(jsonOf(new TextDecoder().decode(out)))
     },
     async *recognise(bytes, contentType, pages, opts = {}) {
@@ -248,6 +273,10 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
     },
   }
 }
+
+/** How long an answer of the extract service about what it can read holds, and how long one is waited for. */
+const READS_FRESH_MS = 60_000
+const READS_TIMEOUT_MS = 3_000
 
 /** What to hide, as JSON (`HideRequest`: codes of kinds and numbers of columns). */
 export const HIDE_HEADER = 'x-nexgile-hide'
@@ -285,6 +314,26 @@ export interface ExtractAnswer {
 export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExtractor {
   const doFetch = options.fetch ?? fetch
 
+  // Whether the service has LibreOffice: asked once a minute at most; only the first upload of an old file waits for the answer
+  let oldOffice: boolean | null = null
+  let askedAt = -Infinity
+  let asking: Promise<void> | null = null
+  async function readsOldOffice(): Promise<boolean> {
+    if (performance.now() - askedAt >= READS_FRESH_MS) asking ??= askOldOffice().finally(() => (asking = null))
+    if (oldOffice === null) await asking
+    return oldOffice ?? true
+  }
+  async function askOldOffice(): Promise<void> {
+    askedAt = performance.now()
+    try {
+      const res = await doFetch(new URL('/healthz', options.url).toString(), { signal: AbortSignal.timeout(READS_TIMEOUT_MS) })
+      // a service older than this API does not say, and cannot
+      if (res.ok) oldOffice = ((await res.json()) as { oldOffice?: unknown }).oldOffice === true
+    } catch {
+      // it is starting or gone: a file sent now waits for it like any other
+    }
+  }
+
   /** One request, counted: `ok`, `refused` (the file cannot be read) or `error`. */
   async function counted<T>(work: () => Promise<T>): Promise<T> {
     try {
@@ -301,7 +350,8 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
     mode: 'service',
     extract: (bytes, contentType, opts = {}) =>
       counted(async () => {
-        const res = await call('/v1/extract', bytes, contentType, opts.signal)
+        const { password } = opts
+        const res = password === undefined ? await call('/v1/extract', bytes, contentType, opts.signal) : await call('/v1/extract-locked', withPassword(password, bytes), contentType, opts.signal)
         const answer = parseExtractAnswer(await res.json().catch(() => undefined))
         if (!answer) throw new ExtractUnavailable('the extract service answered without Markdown')
         // Past the character cap is the file's own limit, not the service's fault.
@@ -321,6 +371,14 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
         const res = await call('/v1/picture', bytes, contentType, opts.signal, { [PICTURE_HEADER]: key })
         return res.status === 204 ? null : new Uint8Array(await res.arrayBuffer())
       }),
+    attachments: (bytes, contentType, opts = {}) =>
+      counted(async () => {
+        const res = await call('/v1/attachments', bytes, contentType, opts.signal)
+        const files = unpackFiles(new Uint8Array(await res.arrayBuffer()))
+        if (!files) throw new ExtractUnavailable('the extract service answered without the attached files')
+        return files
+      }),
+    reads: (contentType) => (isOldOfficeType(contentType) ? readsOldOffice() : Promise.resolve(true)),
     examples: (bytes, contentType, opts = {}) =>
       counted(async () => parseExamples(await (await call('/v1/personal-data/examples', bytes, contentType, opts.signal)).json().catch(() => undefined))),
   }

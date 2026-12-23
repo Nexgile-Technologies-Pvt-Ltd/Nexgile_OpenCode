@@ -35,10 +35,24 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // RPL-4: the next step of an area of a product partly built, partly new (the entry holds no area's name)
   'specs.area_step.dismissed': 'specs.project.activity.areaStepDismissed',
   'specs.area_step.restored': 'specs.project.activity.areaStepRestored',
+  // RPO-13: Not now on the offer to turn Detect code drift on
+  'specs.code_drift_offer.hidden': 'specs.project.activity.codeDriftOfferHidden',
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',
   'specs.repository.connected': 'specs.project.activity.repositoryConnected',
+  // RPL-1: what the new system keeps from the old one
+  'specs.parity_plan.created': 'specs.project.activity.parityPlanCreated',
+  'specs.parity_plan.updated': 'specs.project.activity.parityPlanUpdated',
+  'specs.parity_plan.deleted': 'specs.project.activity.parityPlanDeleted',
+  'specs.parity.paired': 'specs.project.activity.parityPaired',
+  'specs.parity.decided': 'specs.project.activity.parityDecided',
+  'specs.parity.answered': 'specs.project.activity.parityAnswered',
+  'specs.parity.proved': 'specs.project.activity.parityProved',
+  'specs.parity.exported': 'specs.project.activity.parityExported',
+  // SCP-9: a repository a person makes on the host from one of the organisation's templates
+  'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
+  'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',
   'specs.repository.disconnected': 'specs.project.activity.repositoryDisconnected',
   // CIX-5: a folder of a repository counts, is left out, or follows the rules again (the entry names no folder)
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
@@ -77,6 +91,15 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.term.created': 'specs.project.activity.termCreated',
   'specs.term.updated': 'specs.project.activity.termUpdated',
   'specs.term.deleted': 'specs.project.activity.termDeleted',
+  // SCP-1: lists of demands (the entry holds counts and states, never a demand or an answer)
+  'specs.demand_list.created': 'specs.project.activity.demandListCreated',
+  'specs.demand_list.updated': 'specs.project.activity.demandListUpdated',
+  'specs.demand_list.deleted': 'specs.project.activity.demandListDeleted',
+  'specs.demand_list.edition_started': 'specs.project.activity.demandListEdition',
+  'specs.demands.found': 'specs.project.activity.demandsFound',
+  'specs.demands.decided': 'specs.project.activity.demandsDecided',
+  'specs.demand.created': 'specs.project.activity.demandCreated',
+  'specs.demand.updated': 'specs.project.activity.demandUpdated',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',
@@ -88,6 +111,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
+  // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)
+  'specs.past_version.taken_over': 'specs.project.activity.pastVersionTakenOver',
+  'specs.past_version.removed': 'specs.project.activity.pastVersionRemoved',
   // EDT-7: one document shared with someone outside the project
   'specs.document.shared': 'specs.project.activity.documentShared',
   'specs.document.share_changed': 'specs.project.activity.documentShareChanged',

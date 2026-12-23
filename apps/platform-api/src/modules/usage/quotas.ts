@@ -27,7 +27,7 @@ import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { seatsUsed } from '../orgs/hooks.ts'
 import { countRunning, countWorkspaces } from '../runners/store.ts'
 import type { ObjectClassRegistry } from '../storage/classes.ts'
-import { countedBytes, lockUsage, type StorageQuotaPolicy } from '../storage/quota.ts'
+import { countedBytes, usedForCheck, type StorageQuotaPolicy } from '../storage/quota.ts'
 import {
   dailyPeriod,
   effectiveLimits,
@@ -230,10 +230,9 @@ export function createQuotaService(deps: QuotaServiceDeps): QuotaService {
       const allowed = allowedList === null || (allowedList as readonly string[]).includes(asked)
       return { allowed, limit: allowedList ?? null, used: 0, remaining: null, resetsAt: null }
     }
-    if (key === 'storage.bytes.max') await lockUsage(tx, tx.orgId)
     const limit = plan.limits[key] as number | null
     const adding = opts.adding ?? 1
-    const u = await used(tx, key, plan, opts.except ? { except: opts.except } : {})
+    const u = key === 'storage.bytes.max' ? await usedForCheck(tx, tx.orgId, adding, limit, deps.classes) : await used(tx, key, plan, opts.except ? { except: opts.except } : {})
     if (limit === null) return { allowed: true, limit: null, used: u, remaining: null, resetsAt: resetsAt(key, plan) }
     return { allowed: u + adding <= limit, limit, used: u, remaining: Math.max(0, limit - u), resetsAt: resetsAt(key, plan) }
   }

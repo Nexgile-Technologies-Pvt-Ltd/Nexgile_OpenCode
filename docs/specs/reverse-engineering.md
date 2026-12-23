@@ -32,6 +32,9 @@ own copy, which Editors and above can change ([skills.md](skills.md#reverse-engi
    agent write the run's report, a knowledge note "Reverse engineering report <date>, <area>", for you to **Create**
    ([One area at a time](#one-area-at-a-time)). The run is done when the answer says so. The next run takes the next
    area.
+7. **Keep them in step.** Under the answer that ended the run, "Keep these documents in step with the code?" offers to
+   turn on **Detect code drift** for the run's repositories, with its cost (RPO-13,
+   [drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)); not while it is on already.
 
 Who may run it: Commenters and above, the people who may suggest in the project. A Viewer may choose the skill, but
 the platform refuses the run's tools, and the agent says so and saves nothing.
@@ -148,6 +151,11 @@ document or approves anything.
   repository of each file: `#[[file:acme/api//src/orders.ts]]`, the full name, two slashes, then the path. The answer
   to a design proposal names a repository that is not connected, with the connected ones.
 
+  Pages hold rules that no service has (CIX-3, #955, skill version 9): the agent reads the pages and templates of a
+  feature together with its services, and writes a condition of a page ("only managers see **Approve**", "from 5,000 on
+  a second name is asked for") into the feature document's rules. Where the service does not check the same, the design
+  says so and the run asks about it: whoever sends the request without the page is not stopped.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
@@ -197,10 +205,11 @@ six "continue"s.
 - **The report.** When every feature of the run is written, the run waits at the step `report` for you to press
   **Create** on its proposals and accept the design documents' sections (their code links count from then on). Then
   "continue" has it read the coverage again and propose a knowledge note, **Reverse engineering report <date>,
-  <area>**, with four sections: **Documents** (what it created or suggested in), **Conflicts and questions** (each
+  <area>**, with five sections: **Documents** (what it created or suggested in), **Conflicts and questions** (each
   comment it left, linked to its thread), **Coverage** (per repository, the files covered of the files counted and by
-  how many documents, as the tool gave them, the same as the Code coverage panel, and the panel's address) and **Not
-  covered** (the folders by name, and the areas left for a later run). Press **Create** on it to add it to the
+  how many documents, as the tool gave them, the same as the Code coverage panel, and the panel's address), **Not
+  covered** (the folders by name, and the areas left for a later run) and **Kept in step with the code** (skill version 10:
+  for which repositories Detect code drift is on, and for which nothing compares the documents with the code yet). Press **Create** on it to add it to the
   project's knowledge, where the team sees it. The run is then `done`, with the note's name saved.
 - **Carrying on.** "Continue reverse engineering", in the same chat or a new one, carries a run on from the step it
   stopped at. `get_workflow_state` says where each document the run names is now: **created**, **proposed, not created
@@ -242,8 +251,9 @@ times more.
 
 ## How it is tested
 
-- **The skill and its rubric**, with a scripted model in `bun test` on two fixture projects: `brownfield-demo` (the
-  `specs-demo` repository) and `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec")
+- **The skill and its rubric**, with a scripted model in `bun test` on three fixture projects: `brownfield-demo` (the
+  `specs-demo` repository), `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec") and
+  `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page)
   ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).
 - **In the browser** (`apps/web/e2e/specs/specs-reverse-engineering.e2e.ts`), with runner containers and a scripted
   model on the local stack: a project with no repository and one not indexed yet stop at once and save nothing; the

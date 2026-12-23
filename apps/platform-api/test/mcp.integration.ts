@@ -32,6 +32,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { serverHasVector } from '@nexgile/db/src/testing.ts'
 import { FIRST_PARTY_CLIENT_ID, type OAuthScope, WorkItemComment, WorkItemEvent } from '@nexgile/platform-client'
 import {
   SPECS_MCP_AGENT_ONLY_TOOLS,
@@ -65,7 +66,10 @@ import { replaceStatuses, resetStatuses } from '../src/specs/work-items/statuses
 import { addContext } from '../src/specs/work-items/context.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
+import { fillMeaning, pretendMeaning } from './helpers/pretend-meaning.ts'
 import { BASE, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
+
+const hasVector = await serverHasVector()
 
 /**
  * Every tool a client lists: all but the proposal tools of an Ask the agent turn (AGT-2.2), listed for a turn's token
@@ -736,6 +740,26 @@ describe('knowledge (SAG-02)', () => {
     long = await note(f.project.id, 'Long history.md', `# History\n\n${paragraph.repeat(75)}`)
   }, 120_000)
 
+  test.skipIf(!hasVector)('LNG-1: search_knowledge says what found a hit, and that one found by meaning is read before it is quoted', async () => {
+    const embedder = pretendMeaning()
+    const extra = await note(null, 'Leave.md', '# Leave\n\nEveryone has 25 days of annual leave.\n')
+    await fillMeaning(w, embedder)
+    await withClient(await clientOf(P.dana, 'Dana agent', { via: w.app({ deps: { flags, embedder } }) }), async (c) => {
+      const hitsOf = (r: ToolResult) => r.structuredContent.hits.map((h: { fileId: string; match?: string }) => [h.fileId, h.match])
+      const byMeaning = await call(c, 'search_knowledge', { project: f.project.key, query: 'How much vacation do I get?' })
+      expect(byMeaning.isError).toBeUndefined()
+      expect(hitsOf(byMeaning)).toEqual([[extra, 'meaning']])
+      expect(byMeaning.content[0]?.text).toContain(`(file ${extra}, found by meaning)`)
+      expect(byMeaning.content[0]?.text).toContain('read it with read_knowledge_file before you quote it')
+      const both = await call(c, 'search_knowledge', { organisation: f.orgA.slug, query: 'annual leave' })
+      expect(hitsOf(both)).toEqual([[extra, 'both']])
+      expect(both.content[0]?.text).not.toContain('found by meaning')
+      expect(hitsOf(await call(c, 'search_knowledge', { project: f.project.key, query: `${WORD} glossary` }))).toEqual([[orgNote, 'words']])
+      expect((await call(c, 'search_knowledge', { project: f.project.key, query: 'xylophonequartz' })).content[0]?.text).toContain('No knowledge file matches')
+    })
+    await w.t.admin`delete from knowledge_files where id = ${extra}`
+  })
+
   test('search_knowledge finds the NEX note in the project and the organisation\'s note without one; read_knowledge_file reads it whole and one section', async () => {
     await withClient(await clientOf(P.dana), async (c) => {
       const inProject = await call(c, 'search_knowledge', { project: f.project.key, query: `${WORD} train` })
@@ -751,6 +775,9 @@ describe('knowledge (SAG-02)', () => {
       const none = await call(c, 'search_knowledge', { project: f.project.key, query: 'xylophonequartz' })
       expect(none.structuredContent.hits).toEqual([])
       expect(none.content[0]?.text).toContain('No knowledge file matches')
+
+      // no model: nothing says what found a hit
+      expect(inProject.structuredContent.hits.every((h: object) => !('match' in h))).toBe(true)
 
       const whole = await call(c, 'read_knowledge_file', { fileId: handbook })
       expect(whole.isError).toBeUndefined()

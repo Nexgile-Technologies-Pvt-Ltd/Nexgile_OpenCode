@@ -1,0 +1,25 @@
+/** What the record of a comment or a suggestion says of where it came from (`source_ref`). */
+import type { SuggestionSourceRef } from '@nexgile/platform-client'
+import type { SpecsSource } from './authz.ts'
+
+/** SGN-3.3: a comment or a change that a person brought back from a Word file. */
+export interface WordWritten {
+  /** The name the file gives: a text, never an account; empty when it gives none. */
+  author: string
+  /** The time the file gives. */
+  at: string | null
+  /** Says the same comment or change again when its file is read once more. */
+  key: string
+}
+
+/** The badge details of a source, as stored: null for what a person wrote here. */
+export function sourceRefOf(actor: { source: SpecsSource; sourceDetails?: SuggestionSourceRef; word?: WordWritten }): SuggestionSourceRef | null {
+  const out: Record<string, string | true> = {}
+  for (const [k, v] of Object.entries(actor.source === 'person' ? {} : (actor.sourceDetails ?? {}))) {
+    if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
+    else if (v === true) out[k] = true // AUTO-3's `testRun`
+  }
+  const { word } = actor
+  if (word) Object.assign(out, { wordKey: word.key, wordAuthor: word.author.slice(0, 200) }, word.at === null ? {} : { wordAt: word.at })
+  return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
+}

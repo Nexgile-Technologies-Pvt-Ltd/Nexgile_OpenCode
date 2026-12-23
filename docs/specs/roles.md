@@ -46,7 +46,7 @@ Creating a project is an organisation action: organisation owners, admins and ed
 | `workItem.write` | yes | yes | yes |  |  | Create and change work items (SPC-10) |
 | `repo.export` | yes | yes | yes |  |  | Export specs to a connected repository (SPC-13) |
 | `spec.delete` | yes | yes |  |  |  | Delete a spec, and restore it within 30 days; delete a feature (DOC-1) |
-| `version.restore` | yes | yes |  |  |  | Restore a document to an earlier version (SPC-06) |
+| `version.restore` | yes | yes |  |  |  | Restore a document to an earlier version (SPC-06); take over the history it had before Nexgile, and remove it (JSY-5) |
 | `workItem.delete` | yes | yes |  |  |  | Delete work items (SPC-10) |
 | `repo.import` | yes | yes |  |  |  | Import specs from a connected repository (SPC-13) |
 | `members.manage` | yes | yes |  |  |  | Add, change and remove members (only an owner gives or takes the owner role) |
@@ -95,6 +95,18 @@ A security finding (IMP-10, [security-findings.md](security-findings.md)) is not
 own list see it, and only while they have a role on the project. Commenters and above on the list change it and its
 people, Editors and above make a work item from it, a Viewer reads it. Only an Owner of the project or of the
 organisation names the project's security contacts.
+
+## Quality targets
+
+The organisation's questions about quality targets (SCP-5, [quality-targets.md](quality-targets.md#your-own)): every
+member of the organisation reads them; Owners and Admins add, change, hide and delete them. Choosing targets in a
+document needs the right to edit it.
+
+## Demands
+
+Lists of demands of a tender, a contract or a regulation (SCP-1, [demands.md](demands.md#who-may-do-what)): every role of the
+project reads them, Editors and above make them, read their source, accept, decline and answer, and Admins and Owners delete
+them. The text of the source needs the right to open its file.
 
 ## Standards
 

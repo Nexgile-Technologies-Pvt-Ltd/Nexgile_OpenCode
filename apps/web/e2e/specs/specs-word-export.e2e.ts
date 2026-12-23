@@ -8,6 +8,9 @@
  * - The same document as a PDF: its choice of the type, its words and marks, and letters that have no font.
  * - The Specs page with its filter, a spec's Repository line and the Product page; the notification of a page's file and
  *   the page it leads to; keyboard only, a file that failed and a refusal; 320 px.
+ * - Comments back from a Word file (SGN-3.3): a reviewer without an account comments, answers and tracks changes in the
+ *   file while the document changes; the list before anything is written, what is unsure or gone, what is added and by
+ *   whom, the same file again, another document's file, refused files, a viewer, and 320 px.
  * - The Word template: a refused file, an upload whose style and header the next file has, what an Editor sees, and the
  *   built-in look again once it is removed.
  */
@@ -15,13 +18,16 @@ import { readFileSync } from 'node:fs'
 import type { Download, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
 import { line, templateFile } from '../../../platform-api/src/doc-files/__tests__/template-fixtures.ts'
+import { WordEditor } from '../../../platform-api/src/doc-files/__tests__/word-editor.ts'
 import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
-import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
+import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@wd.test'
+const COMMENTER = 'commenter@wd.test'
+const VIEWER = 'viewer@wd.test'
 const OUTSIDER = 'outsider@wd.test'
 
 const REQUIREMENTS = '# Requirements Document\n\n## Introduction\n\nThe shop takes cards. Refunds go back to the card.\n\n## Übersicht 概要\n\n| Card | Fee |\n| --- | ---: |\n| Visa | 1 % |\n'
@@ -267,6 +273,169 @@ test("the pages: the specs a filter shows, a spec's own file, the Product page's
   expect(again.name).toBe('wp-product.docx')
   const box = (await dialog(page).boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(320)
+})
+
+test('comments and tracked changes back from a Word file: shown first, then added where their words are', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: COMMENTER, orgRole: 'editor' },
+    { email: VIEWER, orgRole: 'editor' },
+  ])
+  const target = await editorSpec(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter', [VIEWER]: 'viewer' }, 'WR')
+  const documentId = target.documents.requirements!
+  const params = { orgId: team.orgId, documentId }
+  await seedDocument(
+    team,
+    documentId,
+    '# Requirements Document\n\n## Payment\n\nThe shop takes cards from every country.\n\nA session ends after 15 minutes without a click.\n\n## Refunds\n\nRefunds go back to the card within 5 days.\n\nPaper receipts are sent by post.\n',
+  )
+  const asEditor = clientOf(team, team.people[EDITOR]!)
+  const quote = (exact: string) => ({ type: 'quote' as const, quote: { exact, prefix: '', suffix: '' } })
+  const ours = await asEditor.call('specs.comments.createThread', { params, body: { anchor: quote('every country'), body: 'Really every one?' } })
+
+  // the file goes out with our comment in it, and a reviewer works on it
+  await openDocument(page, team, target, 'requirements')
+  await page.locator('[data-document-action="doc-files.download"]').click()
+  await tick(page, 'comments').check()
+  const sent = readFileSync((await saved(page, () => start(page).click())).path)
+  await page.locator('[data-document-file-close]').click()
+  const buffer = Buffer.from(
+    new WordEditor(sent, { author: 'Ben <Miller>', at: '2026-12-21T09:15:00Z' })
+      .answer('Really every one?', 'Not from embargoed ones.')
+      .comment('takes cards', 'Which cards? @[Olivia](user:1)', { answers: [{ text: 'Visa and Mastercard.', author: 'Cleo' }] })
+      .comment('15 minutes', 'Our bank asks for 10.')
+      .comment('Paper receipts', 'Does anyone still want these?')
+      .replace('5 days', '3 days')
+      .addParagraphs('Refunds go back', ['A refund is never paid in cash.'])
+      .save(),
+  )
+  const file = { name: 'requirements (2).docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer }
+
+  // meanwhile the document changes: one paragraph says something else, another is gone
+  for (const [exact, text] of [
+    ['ends after 15 minutes without', 'ends after 20 minutes or 15 minutes without'],
+    ['Paper receipts are sent by post.', 'The app keeps every bill.'],
+  ] as const) {
+    const suggestion = await asEditor.call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
+    await asEditor.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: suggestion.id } })
+  }
+
+  const commenter = team.people[COMMENTER]!
+  const at = commenter.page
+  // the refused files below are answers the dialog shows
+  commenter.consoleGuard.allow(/\/returned-file$/)
+  const returned = at.locator('[data-settings-dialog="returned-file"]')
+  const item = (words: string) => returned.locator('[data-returned-item]').filter({ hasText: words })
+  const fromWord = at.locator('[data-comments-from-word]')
+  const add = returned.locator('[data-returned-add]')
+  await openDocument(at, team, target, 'requirements')
+  await at.locator('[data-side-panel-tab="comments"]').click()
+  await expect(fromWord).toHaveText(en('specs.docFiles.returned.button'))
+  // by keyboard: the panel's button, then the file
+  await fromWord.focus()
+  await at.keyboard.press('Enter')
+  await expect(returned).toContainText(en('specs.docFiles.returned.description'))
+  await expectNoSeriousViolations(at)
+  const input = returned.locator('[data-returned-file]')
+  await input.setInputFiles({ ...file, name: 'requirements.pdf' })
+  await expect(returned.getByRole('alert')).toHaveText(en('specs.docFiles.returned.refused.notWord'))
+  await input.setInputFiles({ ...file, buffer: Buffer.from(new WordEditor(sent).part('word/vbaProject.bin', 'x').save()) })
+  await expect(returned.getByRole('alert')).toHaveText(en('specs.docFiles.returned.refused.macros'))
+  const chooser = at.waitForEvent('filechooser')
+  await returned.locator('[data-returned-pick]').focus()
+  await at.keyboard.press('Enter')
+  await (await chooser).setFiles(file)
+
+  // what is in it, and nothing is written yet
+  await expect(returned.locator('[data-returned-item]')).toHaveCount(6)
+  await expect(returned.getByRole('alert')).toHaveCount(0)
+  await expect(returned.locator('[data-returned-notice="older"]')).toContainText('2 of ')
+  await expect(item('Not from embargoed ones.')).toContainText(en('specs.docFiles.returned.place.answer'))
+  await expect(item('Which cards?')).toHaveAttribute('data-returned-place', 'found')
+  await expect(item('Which cards?')).toContainText('Ben <Miller> · ')
+  await expect(item('Which cards?')).toContainText('Visa and Mastercard.')
+  await expect(item('3 days')).toHaveAttribute('data-returned-as', 'suggestion')
+  await expect(item('never paid in cash')).toHaveAttribute('data-returned-as', 'suggestion')
+  await expect(item('anyone still want')).toHaveAttribute('data-returned-place', 'gone')
+  const unsure = item('Our bank asks for 10.')
+  await expect(unsure).toHaveAttribute('data-returned-place', 'unsure')
+  await expect(unsure.getByRole('checkbox')).not.toBeChecked()
+  await expect(returned.getByRole('checkbox', { checked: true })).toHaveCount(5)
+  await expect(add).toHaveText(en('specs.docFiles.returned.add_other', { count: 5 }))
+  await expectNoSeriousViolations(at)
+  await at.setViewportSize({ width: 320, height: 640 })
+  await expect.poll(() => returned.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= 320)).toBe(true)
+  await at.setViewportSize({ width: 1280, height: 800 })
+  const threads = async () => (await asEditor.call('specs.comments.listThreads', { params })).items
+  const suggestions = async () => (await asEditor.call('specs.suggestions.list', { params, query: { status: 'pending' } })).items
+  expect((await threads()).map(thread => thread.comments.length)).toEqual([1])
+  expect(await suggestions()).toEqual([])
+
+  // all but the unsure one
+  await add.focus()
+  await at.keyboard.press('Enter')
+  const outcome = returned.locator('[data-returned-outcome]')
+  await expect(outcome).toContainText(en('specs.docFiles.returned.done.comments_other', { count: 3 }))
+  await expect(outcome).toContainText(en('specs.docFiles.returned.done.suggestions_other', { count: 2 }))
+  await expectNoSeriousViolations(at)
+  await returned.locator('[data-returned-close]').click()
+  await expect(returned).toHaveCount(0)
+  await expect(fromWord).toBeFocused()
+
+  const written = await threads()
+  expect(written.find(thread => thread.id === ours.id)!.comments.map(c => c.body)).toEqual(['Really every one?', 'Not from embargoed ones.'])
+  const cards = written.find(thread => thread.comments[0]!.body.startsWith('Which cards?'))!
+  expect(cards.anchor).toMatchObject({ type: 'range', quote: { exact: 'takes cards' } })
+  expect(cards.comments.map(c => c.mentions)).toEqual([[], []])
+  const name = cards.comments[0]!.authorName!
+  const by = en('specs.comments.source.word', { name, author: 'Ben <Miller>' })
+  expect(written.find(thread => thread.comments[0]!.body.includes('anyone still want'))!.anchor.type).toBe('document')
+  await expect(at.locator('[data-comment-thread-author]').filter({ hasText: by })).toHaveCount(2)
+  await at.locator(`[data-comment-thread-item="${cards.id}"]`).getByRole('button').click()
+  await expect(at.locator('[data-comment-author]')).toHaveText([by, en('specs.comments.source.word', { name, author: 'Cleo' })])
+  await expect(at.locator('[data-comment-word-at]').first()).toContainText('Dec 21, 2026')
+  // the editor accepts the suggestions as any other
+  await openDocument(page, team, target, 'requirements')
+  await page.locator('[data-side-panel-tab="suggestions"]').click()
+  await expect(page.locator('[data-suggestion-author]')).toHaveText([by, by])
+  for (const suggestion of await suggestions()) await asEditor.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: suggestion.id } })
+  await expect(editorContent(page)).toContainText('Refunds go back to the card within 3 days.')
+  await expect(editorContent(page)).toContainText('A refund is never paid in cash.')
+
+  // the same file again has the one that was left out; now it is added too, and then there is nothing
+  await fromWord.click()
+  await input.setInputFiles(file)
+  await expect(returned.locator('[data-returned-item]')).toHaveCount(1)
+  await expect(returned.locator('[data-returned-notice="already"]')).toBeVisible()
+  await expect(add).toBeDisabled()
+  await unsure.getByRole('checkbox').check()
+  await add.click()
+  await expect(outcome).toContainText(en('specs.docFiles.returned.done.comments_one', { count: 1 }))
+  await returned.locator('[data-returned-close]').click()
+  await fromWord.click()
+  await input.setInputFiles(file)
+  await expect(returned.locator('[data-returned-nothing]')).toBeVisible()
+  await at.keyboard.press('Escape')
+  await expect(returned).toHaveCount(0)
+  expect(await threads()).toHaveLength(4)
+
+  // on another document of the spec it says where the file is from
+  await openDocument(at, team, target, 'design')
+  await at.locator('[data-side-panel-tab="comments"]').click()
+  await fromWord.click()
+  await input.setInputFiles({ ...file, buffer: Buffer.from(new WordEditor(sent).comment('Refunds go back', 'How?').save()) })
+  await expect(returned.locator('[data-returned-notice="other"]')).toContainText(`${SPEC_NAME}: `)
+  await expect(returned.locator(`[data-returned-document="${documentId}"]`)).toContainText('How?')
+  await at.keyboard.press('Escape')
+
+  // who may not comment brings nothing back
+  const viewer = team.people[VIEWER]!
+  await openDocument(viewer.page, team, target, 'requirements')
+  await viewer.page.locator('[data-side-panel-tab="comments"]').click()
+  await expect(viewer.page.locator('[data-comments-list]')).toBeVisible()
+  await expect(viewer.page.locator('[data-comments-from-word]')).toHaveCount(0)
+  await expect(clientOf(team, viewer).call('specs.returnedFiles.read', { params }, { rawBody: { contentType: file.mimeType, bytes: buffer } } as never)).rejects.toMatchObject({ status: 403 })
 })
 
 test("the organisation's Word template: refused, uploaded, used, read by an Editor, and removed", async ({ page, browser, specsTeam, consoleGuard }) => {

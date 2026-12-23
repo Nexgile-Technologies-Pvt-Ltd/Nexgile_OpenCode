@@ -1,7 +1,7 @@
 /**
  * What only a runner can see of a repository's files (CIX-5): the code index of a workspace reads them, platform-api
  * counts them from the Git host's list. After each job of its index the runner reports the files whose content says that
- * they are generated or no text, so that the code coverage leaves out what the index leaves out.
+ * they are generated, no text, or of another type than their name says (`.vm`), so that the code coverage leaves out what the index leaves out.
  *
  * POST /internal/v1/runner/code-index   runner.codeIndex.report   the session token (PLT-15)
  *
@@ -34,6 +34,8 @@ export const CodeIndexContentReport = z.strictObject({
   binary: ReportedPaths,
   /** Over the size limit once checked out (large file storage), while Git's own file is not. */
   tooLarge: ReportedPaths,
+  /** The name of a template, and none (`.vm`, CIX-3); left out when there is none, as a platform-api of before asks for. */
+  unknownType: ReportedPaths.optional(),
   /** Not everything fitted: the rows for the most files are here. */
   cut: z.boolean(),
 })

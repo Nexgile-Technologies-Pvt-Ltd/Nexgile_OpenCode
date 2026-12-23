@@ -38,6 +38,11 @@ const FENCE_LANGUAGE: Record<string, string> = {
   sh: 'bash', bash: 'bash', zsh: 'bash', fish: 'fish', ps1: 'powershell',
   graphql: 'graphql', gql: 'graphql', proto: 'protobuf', html: 'html', css: 'css', scss: 'scss',
   less: 'less', json: 'json', jsonc: 'jsonc', yaml: 'yaml', yml: 'yaml', toml: 'toml', xml: 'xml',
+  vb: 'vb', cshtml: 'razor', vbhtml: 'razor', razor: 'razor', aspx: 'html', ascx: 'html', master: 'html', xaml: 'xml',
+  config: 'xml', settings: 'xml', resx: 'xml', edmx: 'xml', csproj: 'xml', vbproj: 'xml', fsproj: 'xml', slnx: 'xml',
+  jsp: 'html', jspx: 'xml', jspf: 'html', tag: 'html', tagx: 'xml', tagf: 'html', tld: 'xml', xhtml: 'html', ftl: 'html', ftlh: 'html', ftlx: 'xml',
+  vm: 'html', vtl: 'html', erb: 'erb', ejs: 'html', haml: 'haml', slim: 'slim', pug: 'pug', hbs: 'handlebars', handlebars: 'handlebars',
+  mustache: 'handlebars', j2: 'jinja', jinja: 'jinja', jinja2: 'jinja', njk: 'jinja', twig: 'twig', liquid: 'liquid', cfm: 'html', cfc: 'html',
   md: 'markdown', mdx: 'mdx', vue: 'vue', svelte: 'svelte', lua: 'lua', r: 'r', ex: 'elixir', exs: 'elixir',
 }
 
@@ -53,11 +58,13 @@ function fenceFor(text: string): string {
   return '`'.repeat(longest + 1)
 }
 
+const HALF_WORDS = { spec: 'specification', body: 'body', page: 'page', code: 'code file' } as const
+
 function formatHit(hit: CodebaseSearchHit): string {
   const symbols = hit.symbols.length > 0 ? ` (${hit.symbols.slice(0, 4).join(', ')})` : ''
   const fence = fenceFor(hit.text)
-  // Oracle keeps a package's specification and body apart: the half that was not found is named
-  const related = (hit.related ?? []).map(r => `The ${r.half === 'body' ? 'body' : 'specification'} of ${r.name}: ${r.path}:${r.line}\n`).join('')
+  // A package's specification and body, a page and its code are two halves: where the one that was not found is
+  const related = (hit.related ?? []).map(r => `The ${HALF_WORDS[r.half]} of ${r.name}: ${r.path}:${r.line}\n`).join('')
   return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${fence}${fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
 }
 
@@ -148,7 +155,7 @@ export function codebaseStatus(folder: string | undefined): ChatContextStatus {
 /** What a suggested symbol is: `function`, `package body`, `trigger on employees`, `procedure in payroll_api`. */
 function kindOf(symbol: CodebaseSymbolMatch): string {
   const half = symbol.half === 'body' ? ' body' : symbol.half === 'spec' && symbol.kind === 'package' ? ' specification' : ''
-  return `${symbol.kind}${half}${symbol.of ? ` ${symbol.kind === 'trigger' ? 'on' : 'in'} ${symbol.of}` : ''}`
+  return `${symbol.kind}${half}${symbol.of ? ` ${symbol.kind === 'trigger' ? 'on' : symbol.kind === 'handler' ? 'of' : 'in'} ${symbol.of}` : ''}`
 }
 
 /** Symbols from the index matching what was typed after `#codebase`. */

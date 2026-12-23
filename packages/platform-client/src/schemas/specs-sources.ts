@@ -9,6 +9,9 @@
  * A source belongs to a place of a document (`anchor`): a criterion or a requirement by its ID, another heading by its
  * slug after `#`. It follows the place when the text is renumbered, moved or reworded, and never changes the text.
  *
+ * RUL-1: a source of the kind `code` names lines of a file of a connected repository at a commit; the server reads the
+ * file and compares. While the host does not answer it is kept `unchecked` and compared later.
+ *
  * What a source says is shown only to people who may open what it names, checked at each read: anyone else gets its
  * place, kind and date (`readable: false`), never a name, a quote or an address.
  */
@@ -17,8 +20,8 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
-/** What a source can be: a knowledge file, a web page, a file attached to a chat, a work item, a comment, or what a person said. */
-export const REQUIREMENT_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement'] as const
+/** What a source can be: a knowledge file, a web page, a file attached to a chat, a work item, a comment, what a person said, or lines of code. */
+export const REQUIREMENT_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code'] as const
 export type RequirementSourceKind = (typeof REQUIREMENT_SOURCE_KINDS)[number]
 
 /** How a source came to be: named by the person or agent, found in the note of an old suggestion, or imported with the spec. */
@@ -31,6 +34,13 @@ export type RequirementSourceState = (typeof REQUIREMENT_SOURCE_STATES)[number]
 
 export const REQUIREMENT_SOURCE_FILE_STATES = ['here', 'deleted', 'not_in_project'] as const
 export type RequirementSourceFileState = (typeof REQUIREMENT_SOURCE_FILE_STATES)[number]
+
+/**
+ * RUL-1: what is known of lines of code. `unchecked`: the host did not answer yet; `checked`: the lines hold the words;
+ * `wrong`: they do not, found out later; `changed`: a push changed them; `gone`: a push took the file or the lines away.
+ */
+export const CODE_SOURCE_STATES = ['unchecked', 'checked', 'wrong', 'changed', 'gone'] as const
+export type CodeSourceState = (typeof CODE_SOURCE_STATES)[number]
 
 export const REQUIREMENT_SOURCE_LIMITS = {
   anchorChars: 200,
@@ -45,6 +55,13 @@ export const REQUIREMENT_SOURCE_LIMITS = {
   perAnchor: 50,
   /** Of one page of the list. */
   page: 500,
+  /** RUL-1: lines of code. */
+  codeLines: 20,
+  codeChars: 4000,
+  codePathChars: 1024,
+  codeRepositoryChars: 512,
+  codeRoutineChars: 200,
+  codePartChars: 80,
 } as const
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -70,6 +87,21 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   'quote_missing',
   /** The place has this source already. */
   'already_there',
+  // RUL-1, lines of code
+  /** No repository of that name is connected to the project (or this answer may not read it). */
+  'repository_not_connected',
+  'commit_not_found',
+  /** The repository has no such file at that commit. */
+  'file_not_found',
+  /** The file is larger than the server compares. */
+  'file_too_large',
+  /** The file has fewer lines (`details.lines`: how many). */
+  'lines_outside',
+  /** The words stand at other lines of the file (`details.places`). */
+  'lines_wrong',
+  'too_many_lines',
+  /** The lines have more characters than one source may hold. */
+  'lines_too_long',
 ] as const
 export type RequirementSourceProblem = (typeof REQUIREMENT_SOURCE_PROBLEMS)[number]
 
@@ -87,6 +119,23 @@ const SourceUrl = z
     return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname !== '' && url.username === '' && url.password === ''
   }, 'must be a web address (http or https)')
 
+/** A file of a repository: relative, with `/`, without `.` or `..`; a `./` or `/` in front is left out. */
+export const CodePath = z
+  .string()
+  .trim()
+  .max(L.codePathChars)
+  .transform((value) => value.replace(/^(?:\.?\/)+/, ''))
+  .refine((value) => value.length > 0 && !/[\p{Cc}\\]/u.test(value) && value.split('/').every((part) => part !== '' && part !== '.' && part !== '..'), 'must be the path of a file in the repository, such as src/billing/refund.ts')
+
+const CodeLine = z.number().int().min(1).max(10_000_000)
+/** A whole commit id. */
+export const CommitSha = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be a whole commit id (40 characters)')
+const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
+
 /** What a new source names. The server checks that the person may open it, and that the words are in it. */
 export const RequirementSourceTarget = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -103,6 +152,21 @@ export const RequirementSourceTarget = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('work_item'), workItemId: Id }),
   z.strictObject({ kind: z.literal('comment'), commentId: Id }),
   z.strictObject({ kind: z.literal('statement'), statement: z.string().trim().min(3).max(L.quoteChars) }),
+  z.strictObject({
+    kind: z.literal('code'),
+    /** `owner/name` of a connected repository; without it the project's first one. */
+    repository: z.string().trim().min(1).max(L.codeRepositoryChars).optional(),
+    path: CodePath,
+    lineFrom: CodeLine,
+    lineTo: CodeLine,
+    /** The commit the lines were read at; without it the head of the default branch. */
+    commit: CommitSha.optional(),
+    /** The lines, or the part of them that decides; without it the lines are taken as the file has them. */
+    quote: z.string().min(1).max(L.codeChars * 2).optional(),
+    routine: CodeWord(L.codeRoutineChars).optional(),
+    /** A word for what the lines show: "the limit", "the exception". */
+    part: CodeWord(L.codePartChars).optional(),
+  }),
 ])
 export type RequirementSourceTarget = z.infer<typeof RequirementSourceTarget>
 
@@ -114,6 +178,27 @@ export const CreateRequirementSourceBody = z.strictObject({
   suggestionId: Id.optional(),
 })
 export type CreateRequirementSourceBody = z.infer<typeof CreateRequirementSourceBody>
+
+/** RUL-1: the lines of code a source names. */
+export const RequirementSourceCode = z.strictObject({
+  repository: z.string().max(L.codeRepositoryChars),
+  /** The project's connection to it; null once it was taken away. */
+  repositoryId: Id.nullable(),
+  path: z.string().max(L.codePathChars),
+  lineFrom: z.number().int().min(1),
+  lineTo: z.number().int().min(1),
+  /** Null while it was not named and the host has not answered yet. */
+  commit: z.string().max(64).nullable(),
+  routine: z.string().max(L.codeRoutineChars).nullable(),
+  part: z.string().max(L.codePartChars).nullable(),
+  /** The file's own lines, credentials masked; of an unchecked one what was copied, or null. */
+  text: z.string().max(L.codeChars + 1000).nullable(),
+  state: z.enum(CODE_SOURCE_STATES),
+  checkedAt: Timestamp.nullable(),
+  /** The lines on the repository's host, at the commit. */
+  url: z.string().max(4096).nullable(),
+})
+export type RequirementSourceCode = z.infer<typeof RequirementSourceCode>
 
 export const RequirementSource = z.strictObject({
   id: Id,
@@ -148,6 +233,8 @@ export const RequirementSource = z.strictObject({
   changedAfterNamed: z.boolean().nullable(),
   /** Of a knowledge file: `here`; `deleted`; or `not_in_project`, for one that an imported spec named and that is not here. Null for another kind. */
   fileState: z.enum(REQUIREMENT_SOURCE_FILE_STATES).nullable(),
+  /** The lines of a source of the kind `code`; null for another kind. */
+  code: RequirementSourceCode.nullable(),
   createdBy: Id.nullable(),
   createdByName: z.string().max(200).nullable(),
   source: z.enum(SUGGESTION_SOURCES).nullable(),

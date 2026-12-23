@@ -56,6 +56,7 @@ import {
 import { readJob, type AgentJobRow } from '../specs/agent-jobs/store.ts'
 import { keyOf, readItemsByIds, type WorkItemRow } from '../specs/work-items/records.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
+import { settledFeatureText } from '../specs/rule-ids.ts'
 import type { SuggestionActor } from '../specs/suggestions.ts'
 import { driftConclusion, driftCounts } from './conclusion.ts'
 import { readContractDrift } from './contracts.ts'
@@ -393,7 +394,10 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
             perUpdate.push(0)
             continue
           }
-          const reply = replaceDriftSection(u.doc.base, u.doc.kind, u.heading, u.newSectionMarkdown)
+          const section = replaceDriftSection(u.doc.base, u.doc.kind, u.heading, u.newSectionMarkdown)
+          // RUL-1: the rules of a feature keep the ids they have
+          const ruled = section !== null && u.doc.kind === 'feature' && env.flagEnabled('specs.rule_evidence', { orgId: job.orgId })
+          const reply = ruled ? await settledFeatureText(env.db, job.orgId, u.doc.documentId, u.doc.base, section) : section
           const plan = reply ? planSuggestions({ base: u.doc.base, reply, kind: u.doc.kind }) : null
           if (!plan || plan.suggestions.length === 0) {
             perUpdate.push(0)

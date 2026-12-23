@@ -62,6 +62,18 @@
   "data_exports": {
     "optional": true
   },
+  "demand_answers": {
+    "optional": true
+  },
+  "demand_lists": {
+    "optional": true
+  },
+  "demand_sections": {
+    "optional": true
+  },
+  "demands": {
+    "optional": true
+  },
   "deletion_requests": {
     "optional": true
   },  "design_standard_checks": {
@@ -110,6 +122,9 @@
     "optional": true
   },
   "feedback_forms": {
+    "optional": true
+  },
+  "feature_rule_prefixes": {
     "optional": true
   },
   "feature_rules": {
@@ -186,6 +201,9 @@
     "optional": true
   },
   "knowledge_picture_descriptions": {
+    "optional": true
+  },
+  "knowledge_source_nodes": {
     "optional": true
   },
   "knowledge_sources": {
@@ -286,6 +304,9 @@
   "platform_settings": {
     "optional": true
   },
+  "quality_entries": {
+    "optional": true
+  },
   "quota_notices": {
     "optional": true
   },
@@ -296,7 +317,28 @@
   "repositories": {
     "optional": true
   },
+  "parity_events": {
+    "optional": true
+  },
+  "parity_items": {
+    "optional": true
+  },
+  "parity_plans": {
+    "optional": true
+  },
+  "parity_targets": {
+    "optional": true
+  },
+  "repository_creations": {
+    "optional": true
+  },
+  "repository_templates": {
+    "optional": true
+  },
   "repository_trees": {
+    "optional": true
+  },
+  "requirement_source_code": {
     "optional": true
   },
   "requirement_sources": {
@@ -425,6 +467,9 @@
     "optional": true
   },
   "spec_migration_rehearsals": {
+    "optional": true
+  },
+  "spec_past_versions": {
     "optional": true
   },
   "spec_phase_approvals": {

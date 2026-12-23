@@ -262,6 +262,10 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   migration: 'specs',
   // Specs product: SCP epic (the business case of a feedback theme, SCP-8).
   cases: 'specs',
+  // Specs product: SCP epic (a new repository made from one of the organisation's templates, SCP-9).
+  newRepository: 'specs',
+  // Specs product: RPL epic (does the new system do everything the old one did, RPL-1).
+  parity: 'specs',
   // Specs product: SGN epic (Word and PDF files made from documents, SGN-3).
   docFiles: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5).
@@ -273,10 +277,16 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeFolders: 'specs',
   // Specs product: DSI-4 (a project's terms).
   terms: 'specs',
+  // Specs product: JSY-5 (the history a document had before Nexgile).
+  pastVersions: 'specs',
   // Specs product: DSI epic (personal data in what is stored, DSI-6).
   personalData: 'specs',
   // Specs product: DSI-2 (the company's standards for designs).
   standards: 'specs',
+  // Specs product: SCP-5 (the catalogue of quality targets).
+  quality: 'specs',
+  // Specs product: SCP-1 (the demands of a tender, a contract or a regulation).
+  demands: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).

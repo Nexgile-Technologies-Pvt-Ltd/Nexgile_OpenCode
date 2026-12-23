@@ -287,10 +287,13 @@ document it comments on the design wherever it and the requirements disagree (be
 - The catalogue is the same for every organisation; it is not shared or edited between organisations.
 - **A first run** (SYNC-1.2, Detect code drift): an entry may run once when it is added. The list gives its estimate
   for the project, in all and for each repository (`firstRun`: the design documents with code links, the estimated
-  cost and the cost limit of a run), and Add with `firstRun: true` starts it at once as you, though the automation
+  cost, the cost limit of a run, and the runs and cost of a typical month: `monthlyRuns`, `monthlyCostUsd`), and Add with `firstRun: true` starts it at once as you, though the automation
   stays off, the run's trigger being `{ type: 'first_run', repositoryId, documents }`; Add's answer carries the run.
   None starts when the repository has nothing for it to read. It is a run like Run now's: the organisation's pause,
   the limits and the switches apply, and the audit row (`automations.run_requested`) says `first_run`.
+- **The offer** (RPO-13, Detect code drift): the end of a Reverse engineering run and the Design page offer to add it and
+  turn it on in one press, for every repository whose pushes nobody checks
+  ([drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)).
 - **An entry's skill** is a built-in skill. A project made before that skill shipped, or whose team deleted its copy,
   gets the copy when the entry is added, as **Add built-in skill** gives it (by you, in the project's activity); with
   no room for it, the automation is added all the same and its runs say the skill is missing.
@@ -442,8 +445,8 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
   other buttons wait.
 - An entry with a first run (Detect code drift): when the repository chosen has design documents with code links,
   **Add** first asks "Run a first check when you add it?", with how many documents it reads there, the estimated cost
-  and where a run stops, then **Add and run the first check**, **Add without the first check** or **Cancel** (Escape
-  too). The focus moves to the question, and back to **Add** on Cancel; the repository picker waits while it is asked.
+  and where a run stops, and what a typical month costs once it is on (RPO-13), then **Add and run the first check**,
+  **Add without the first check** or **Cancel** (Escape too). The focus moves to the question, and back to **Add** on Cancel; the repository picker waits while it is asked.
   After Add, the status adds "Its first check has started." (or "did not start.") with **Open the first check**.
 - After **Add**, the page says "Added "<name>". It is off until you turn it on." with a link to the automation, whose
   page has **Turn on**. The new automation is in the list above, **Off**. A refused Add is said under its entry: an

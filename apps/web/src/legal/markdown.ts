@@ -1,13 +1,14 @@
 /**
- * The Markdown the legal texts are written in (OPS-14), read into blocks that `LegalMarkdown.tsx` draws as React
- * elements: the pages never set HTML (the web app's Trusted Types policy, WEB-10, refuses it), and a text cannot carry
- * a script or a link to `javascript:`.
+ * The Markdown the legal texts (OPS-14) and the guides for administrators (SRC-2, src/guides) are written in, read into
+ * blocks that `LegalMarkdown.tsx` draws as React elements: the pages never set HTML (the web app's Trusted Types policy,
+ * WEB-10, refuses it), and a text cannot carry a script or a link to `javascript:`.
  *
  * What it reads, and nothing more: headings `##` to `####` (`#` is the page's own title, from the front matter),
  * paragraphs, `-` and `1.` lists (a line indented by two spaces continues the item), tables (`| a | b |` with a
  * `|---|---|` line under the header), `**bold**`, `` `code` ``, links `[text](href)` to a page of the app (`/…`, `#…`),
- * `https:` or `mailto:`, and HTML comments on lines of their own (left out). `markdownProblems` names anything else
- * (an image, raw HTML, another kind of link, a `#` heading), and the build fails on it (build/legal-documents.ts).
+ * `https:` or `mailto:`, code blocks between lines of three backticks, and HTML comments on lines of their own (left out).
+ * `markdownProblems` names anything else (an image, raw HTML, another kind of link, a `#` heading, and a code block unless
+ * the text may have one), and the build fails on it (build/legal-documents.ts, build/guides.ts).
  */
 
 export type Inline =
@@ -21,6 +22,7 @@ export type Block =
   | { type: 'paragraph'; content: Inline[] }
   | { type: 'list'; ordered: boolean; items: Inline[][] }
   | { type: 'table'; head: Inline[][]; rows: Inline[][][] }
+  | { type: 'pre'; text: string }
 
 /** A link target the pages may have. */
 export function isSafeHref(href: string): boolean {
@@ -65,6 +67,7 @@ const cells = (line: string): string[] =>
 
 const isTableRule = (line: string | undefined): boolean => line !== undefined && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line)
 const LIST_ITEM = /^(?:([-*])|(\d+)\.)\s+(.*)$/
+const FENCE = /^```/
 
 /** The blocks of a text (the body, without its front matter). */
 export function parseMarkdown(text: string): Block[] {
@@ -75,6 +78,13 @@ export function parseMarkdown(text: string): Block[] {
     const line = lines[i]!
     if (line.trim() === '' || /^\s*<!--.*-->\s*$/.test(line)) {
       i++
+      continue
+    }
+    if (FENCE.test(line)) {
+      const code: string[] = []
+      for (i++; i < lines.length && !FENCE.test(lines[i]!); i++) code.push(lines[i]!)
+      i++
+      blocks.push({ type: 'pre', text: code.join('\n') })
       continue
     }
     const heading = /^(#{2,4})\s+(.*)$/.exec(line)
@@ -110,7 +120,7 @@ export function parseMarkdown(text: string): Block[] {
       continue
     }
     const paragraph: string[] = []
-    while (i < lines.length && lines[i]!.trim() !== '' && !/^#{1,6}\s/.test(lines[i]!) && !LIST_ITEM.test(lines[i]!) && !(lines[i]!.trimStart().startsWith('|') && isTableRule(lines[i + 1]))) {
+    while (i < lines.length && lines[i]!.trim() !== '' && !FENCE.test(lines[i]!) && !/^#{1,6}\s/.test(lines[i]!) && !LIST_ITEM.test(lines[i]!) && !(lines[i]!.trimStart().startsWith('|') && isTableRule(lines[i + 1]))) {
       paragraph.push(lines[i]!.trim())
       i++
     }
@@ -119,24 +129,28 @@ export function parseMarkdown(text: string): Block[] {
   return blocks
 }
 
-/** What the pages cannot show as written (see the file comment), as `line n: …`. */
-export function markdownProblems(text: string): string[] {
+/** What the pages cannot show as written (see the file comment), as `line n: …`. `code`: code blocks are fine, whatever is in them. */
+export function markdownProblems(text: string, { code = false }: { code?: boolean } = {}): string[] {
   const problems: string[] = []
+  let inCode = false
   text
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .forEach((line, index) => {
       const at = `line ${index + 1}`
+      if (code && FENCE.test(line)) inCode = !inCode
+      else if (inCode) return
       if (/^\s*<!--.*-->\s*$/.test(line)) return
       if (/^#\s/.test(line)) problems.push(`${at}: a "#" heading (the page's title comes from the front matter; start at "##")`)
       if (/^#{5,}\s/.test(line)) problems.push(`${at}: a heading below "####"`)
       if (/!\[/.test(line)) problems.push(`${at}: an image`)
       if (/<\/?[a-z][^>]*>|<!--|-->/i.test(line)) problems.push(`${at}: HTML`)
       if (/^\s*>/.test(line)) problems.push(`${at}: a quote`)
-      if (/^\s*```/.test(line)) problems.push(`${at}: a code block`)
+      if (/^\s*```/.test(line) && !(code && FENCE.test(line))) problems.push(`${at}: a code block`)
       for (const link of line.matchAll(/\[([^\]]*)\]\(([^)]*)\)/g)) {
         if (!isSafeHref(link[2]!.trim())) problems.push(`${at}: the link "${link[2]}" (only /…, #…, https: and mailto: links)`)
       }
     })
+  if (inCode) problems.push('a code block that does not end')
   return problems
 }

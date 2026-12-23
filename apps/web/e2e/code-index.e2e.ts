@@ -17,6 +17,12 @@
  * package Oracle encoded is listed as encoded, and the agent's `nxgraph_callers` of a table names the package that
  * writes it.
  *
+ * CIX-2: an older .NET shop (`dotnet-demo`): `#codebase` with one question attaches the rule from the page, from its code
+ * file and from Web.config, and no password of a connection string reaches the model.
+ *
+ * CIX-3: an order desk with JSP pages (`jsp-demo`): the coverage counts its pages once the runner said which `.vm` file is
+ * no template, and `#codebase` with "who may approve" attaches the page that alone says it.
+ *
  * Making a workspace needs runner containers (`NEXGILE_DEV_RUNNERS=provider`, docs/cloud/local-stack.md): the tests
  * skip without them.
  */
@@ -245,7 +251,7 @@ test.describe('the code index of a workspace', () => {
     await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
     await expect(page.getByText('CIX4 answered.')).toBeVisible({ timeout: 180_000 })
     // the agent's own requests carry tools; the one that names the chat does not
-    const asked = model.requests.map(r => r.body as { tools?: unknown[] }).filter(b => (b.tools?.length ?? 0) > 0 && lastUserText(b).includes('CIX4_CALLERS'))
+    const asked = model.requests.map(r => r.body as { tools?: unknown[] } | null).filter(b => (b?.tools?.length ?? 0) > 0 && lastUserText(b).includes('CIX4_CALLERS'))
     // what #codebase attached: the procedure at its line of the body, and where its package's specification is
     const attached = lastUserText(asked[0])
     expect(body.split('\n').length).toBeGreaterThan(5_000)
@@ -259,6 +265,99 @@ test.describe('the code index of a workspace', () => {
     const answer = asked.flatMap(toolResultTexts).join('\n')
     expect(answer).toContain(`RAISE_SALARY (method) - hr/payroll_api.pkb:${at + 2} — via writes, in PAYROLL_API`)
     expect(answer).toContain('EMPLOYEES_BI')
+  })
+
+  test('CIX-2: an older .NET shop: one question finds the rule in the page, its code and Web.config, without a password; the coverage has the same files', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const shop = (await fakeGithub.installApp(org, { repositories: ['dotnet-demo'] })).repositories[0]!
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Shop', key: 'SHP', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: shop.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'shop', repositoryIds: [shop.id] } })).workspace)
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    // every file of the shop but the designer's
+    const { fileCount, leftOut } = await indexed()
+    expect([fileCount, leftOut]).toEqual([23, { files: 1, groups: [{ reason: 'generated', label: null, files: 1 }] }])
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(23)
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, shop.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 23 files, at /)
+    await expect(line(page, shop.fullName).locator('[data-left-out-row]')).toHaveText(['1 generated (by their name or first lines)'])
+    await screenshot(page, testInfo, 'code-index-dotnet.png')
+
+    const model = await scriptedModel(() => undefined, { reply: 'CIX2 answered.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    await composer.click()
+    await page.keyboard.type('#codeb')
+    await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+    await expect(composer).toHaveText(/#codebase\s*$/)
+    await page.keyboard.type('which discount may a clerk give, and where is the connection string?')
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    // The request that names the chat has no tools and only the first lines of the block
+    const sent = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools)).map(r => lastUserText(r.body)).find(text => text.includes('<context provider="codebase"')) ?? ''
+    await expect.poll(sent, { timeout: 120_000, intervals: [1_000] }).toContain('Shop.Web/Orders/Order.aspx.vb')
+    expect(sent()).toContain('If discount > MaxDiscount() AndAlso Not chkApprove.Checked Then')
+    expect(sent()).toContain('A discount of more than 25 percent needs a new price list.')
+    expect(sent()).toContain('<add key="MaxDiscountPercent" value="15" />')
+    expect(sent()).toMatch(/The page of Order\.aspx\.vb: Shop\.Web\/Orders\/Order\.aspx:\d+\n/)
+    expect(sent()).toContain('Data Source=sql.shop.test;Initial Catalog=Shop;User ID=shop_web;')
+    expect(sent()).toContain('Password=[REDACTED]')
+    expect(model.requests.map(r => JSON.stringify(r.body)).join('\n')).not.toContain('example-only')
+  })
+
+  test('CIX-3: an order desk with JSP pages: the rule that only a page holds is found by a question; a .vm file that is no template is counted as unknown, in the coverage too', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const desk = (await fakeGithub.installApp(org, { repositories: ['jsp-demo'] })).repositories[0]!
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Order desk', key: 'DSK', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: desk.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    // before a runner has read the repository, the ending alone counts
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(14)
+    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'desk', repositoryIds: [desk.id] } })).workspace)
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    const { fileCount, leftOut } = await indexed()
+    expect([fileCount, leftOut]).toEqual([13, { files: 1, groups: [{ reason: 'unknown_type', label: '.vm', files: 1 }] }])
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(13)
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, desk.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 13 files, at /)
+    await expect(line(page, desk.fullName).locator('[data-left-out-row]')).toHaveText(['1 .vm (unknown type)'])
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-jsp.png')
+
+    const model = await scriptedModel(() => undefined, { reply: 'CIX3 answered.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    await composer.click()
+    await page.keyboard.type('#codeb')
+    await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+    await expect(composer).toHaveText(/#codebase\s*$/)
+    await page.keyboard.type('may any person approve an order, or only a manager?')
+    await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+    const sent = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools)).map(r => lastUserText(r.body)).find(text => text.includes('<context provider="codebase"')) ?? ''
+    await expect.poll(sent, { timeout: 120_000, intervals: [1_000] }).toContain('Only managers can approve an order.')
+    expect(sent()).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \(if hasRole\('MANAGER'\), form \/orders\/\{order\.id\}\/approve/)
+    expect(sent()).toContain('```html\n')
+    expect(sent()).not.toContain('push constant')
   })
 
   test('an editor of the workspace reads the code index and is not offered Rebuild index', async ({ page, org, addMember, signInAs }) => {

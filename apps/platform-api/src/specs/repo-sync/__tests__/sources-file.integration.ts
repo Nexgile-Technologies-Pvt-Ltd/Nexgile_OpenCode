@@ -8,6 +8,8 @@
  * - Importing it back changes nothing, and does not bring back a source that was taken away here.
  * - Another project gets the spec with its sources: a file it has by its bytes or by the organisation, "file not in this
  *   project" for the others (found on a later import, once somebody added the file), invented words left out.
+ * - RUL-1: the evidence of the features goes the same way in a file beside them, without the code, and is not checked
+ *   yet where it arrives.
  * - An approved document takes no source; an edited file adds what is new; while the switch is off the file is left alone.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -18,8 +20,12 @@ import { unzipSync } from 'fflate'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { sourceAnchorsOf } from '@nexgile/spec-model'
 import { approvalsEnv } from '../../approvals.ts'
-import { startCollab, type CollabService } from '../../collab/index.ts'
+import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
+import { createProjectDoc } from '../../project-docs.ts'
+import { codeSource, insertSources } from '../../requirement-sources.ts'
+import { EVIDENCE_CHECK_JOB } from '../../rule-evidence/jobs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { buildArchive } from '../archive.ts'
 import { runExport, startExport, type ExportEnv } from '../export.ts'
@@ -239,6 +245,76 @@ describe('export and archive', () => {
     on = false
     const files = unzipSync((await buildArchive({ db: w.t.db, events: { audit: w.deps.auditSink }, sources: switchOf }, A, as(P.viewer), { specId: s.specId })).bytes)
     expect(Object.keys(files)).not.toContain(pathOf(s.slug))
+  })
+})
+
+describe('RUL-1: the evidence of the features', () => {
+  const FEATURES = '.nexgile/features/sources.json'
+  const RULES = '# Refunds\n\n## Requirements\n\n- REQ-REF-001: Refunds over 500 need approval.\n- REQ-REF-002: Every other refund is paid at once.\n'
+  const CODE = 'if (amount > 500) askManager()'
+  const commit = 'c'.repeat(40)
+  const evidenceOf = async (documentId: string) => (await list(documentId)).map((s) => [s.anchor, s.kind, s.origin, s.code && { ...s.code, repositoryId: s.code.repositoryId !== null, checkedAt: null }])
+  const featurePlan = (files: ReadonlyArray<{ path: string; status: string; reason: string | null; sources?: number | undefined }>) => files.filter((f) => f.path === FEATURES).map((f) => [f.reason ? `${f.status}:${f.reason}` : f.status, f.sources ?? null])
+
+  /** A feature with one piece of evidence, checked at a commit, and what a person said. */
+  async function aFeature(m: Made, slug: string): Promise<string> {
+    const [repo] = (await w.t.admin`select full_name as name from repositories where id = ${m.gitRepositoryId}`) as Array<{ name: string }>
+    const id = await w.t.db.withOrg(A, async (tx) => (await createProjectDoc(tx, sctx, as(P.owner), m.projectId, { kind: 'feature', name: slug, title: 'Refunds' })).id, { userId: P.owner.userId })
+    await applyServerChange(A, id, { kind: 'api', actorUserId: P.owner.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, RULES, kind, 'api'))
+    await w.t.db.withOrg(
+      A,
+      (tx) =>
+        insertSources(tx, as(P.owner), { id, projectId: m.projectId }, [
+          { anchor: sourceAnchorsOf(RULES, 'feature').find((a) => a.id === 'REQ-REF-001')!, suggestionId: null, checked: codeSource({ repositoryId: m.repositoryId, repository: repo!.name, path: 'src/refund.ts', lineFrom: 3, lineTo: 3, commit, blob: 'b'.repeat(40), routine: 'refund', part: 'the limit', text: CODE, state: 'checked', checkedAt: new Date(w.clock.now) }) },
+        ], new Date(w.clock.now)),
+      { userId: P.owner.userId },
+    )
+    await name(id, 'REQ-REF-002', { kind: 'statement', statement: 'Decided by the head of support.' })
+    return id
+  }
+
+  test('features without a source export as before; with evidence, one file names its lines and commit, never the code', async () => {
+    const m = await newProject()
+    await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, as(P.owner), m.projectId, { kind: 'feature', name: 'plain', title: 'Plain' }), { userId: P.owner.userId })
+    await exported(m, { includeProjectDocuments: true })
+    expect(host.pathsAt('main').filter((p) => p.startsWith('.nexgile/features'))).toEqual(['.nexgile/features/plain.md'])
+    await aFeature(m, 'refunds')
+    await exported(m, { includeProjectDocuments: true })
+    const text = host.fileAt('main', FEATURES)!
+    expect(JSON.parse(text)).toMatchObject({
+      version: 1,
+      features: { refunds: [{ anchor: 'REQ-REF-001', kind: 'code', code: { path: 'src/refund.ts', lines: { from: 3, to: 3 }, commit, routine: 'refund', part: 'the limit' } }, { anchor: 'REQ-REF-002', kind: 'statement' }] },
+    })
+    expect(Object.keys(JSON.parse(text).features)).toEqual(['refunds'])
+    for (const place of [text, log.lines.join('\n')]) expect(place).not.toContain(CODE)
+    // what it exported changes nothing here
+    expect(featurePlan((await preview(m)).files)).toEqual([['unchanged', 0]])
+  })
+
+  test('another project gets the features with their evidence, not checked yet and with a job that will; a second import adds nothing; the switch off leaves the file alone', async () => {
+    const m = await newProject()
+    await aFeature(m, 'refunds')
+    await exported(m, { includeProjectDocuments: true })
+    const other = await newProject()
+    const imp = await preview(other)
+    expect(featurePlan(imp.files)).toEqual([['fast_forward', 2]])
+    await apply(imp.id)
+    const [doc] = (await w.t.admin`select id from spec_documents where project_id = ${other.projectId} and kind = 'feature' and name = 'refunds'`) as Array<{ id: string }>
+    expect(await evidenceOf(doc!.id)).toEqual([
+      // the repository it names is not connected there: its name stays, for the day it is
+      ['REQ-REF-001', 'code', 'imported', { repository: expect.stringMatching(/^src-\d+\/specs$/), repositoryId: false, path: 'src/refund.ts', lineFrom: 3, lineTo: 3, commit, routine: 'refund', part: 'the limit', text: null, state: 'unchecked', checkedAt: null, url: null }],
+      ['REQ-REF-002', 'statement', 'imported', null],
+    ])
+    expect((await w.t.admin`select 1 from jobs where kind = ${EVIDENCE_CHECK_JOB} and payload ->> 'documentId' = ${doc!.id}`).length).toBe(1)
+    expect(featurePlan((await preview(other)).files)).toEqual([['unchanged', 0]])
+
+    // a file that is none is refused, and the features are still read
+    host.push('main', { [FEATURES]: '{"version":1}' })
+    const bad = await preview(other)
+    expect(featurePlan(bad.files)).toEqual([['refused:invalid_sources', null]])
+    expect(bad.files.find((f) => f.path.endsWith('refunds.md'))!.status).toBe('unchanged')
+    on = false
+    expect(featurePlan((await preview(other)).files)).toEqual([])
   })
 })
 

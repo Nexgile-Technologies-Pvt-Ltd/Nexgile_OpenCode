@@ -691,6 +691,21 @@ export interface AgentChatPromptInput {
    */
   termsAvailable?: boolean;
   /**
+   * SCP-5: quality targets are on (`specs.quality_targets`): the agent reads their questions with
+   * `list_quality_questions`, and with `writesAvailable` suggests the answers (`suggest_quality_targets`).
+   */
+  qualityAvailable?: boolean;
+  /**
+   * SCP-9: the organisation has templates for new repositories (and `specs.repository_templates` is on): the agent may
+   * propose one, with a name, and never creates a repository.
+   */
+  repositoryTemplatesAvailable?: boolean;
+  /**
+   * SCP-1: lists of demands are on (`specs.demands`): the agent reads the source of a list section by section
+   * (`read_demand_section`), and with `writesAvailable` proposes what it asks for (`propose_demands`).
+   */
+  demandsAvailable?: boolean;
+  /**
    * FB-3: the turn may propose changes to the project's feedback (`specs.feedback_agent`, with the writes): triage an
    * item, update a theme, merge themes.
    */
@@ -842,6 +857,21 @@ export const AGENT_CHAT_TERMS_READ_LINE =
   "- list_terms: the team's word for each thing, with its meaning, the words not to use for it and the name in the code. Use the agreed words in what you write. With meanings, it also lists the words the documents define themselves, those with more than one meaning first.";
 export const AGENT_CHAT_TERMS_TOOL_LINE =
   "- propose_terms: words for the project's list of terms, when the person asks to collect or agree on them: one word for each thing, with the meaning the documents give it and the other words they use for it. Where documents give one word more than one meaning, do not choose: show the meanings side by side, each with its document, and ask which one counts. A proposed term waits in the project's settings until a person agrees.";
+
+/** SCP-5: the lines of the instructions on quality targets, while `specs.quality_targets` is on: the questions, and the answers. */
+export const AGENT_CHAT_QUALITY_READ_LINE =
+  '- list_quality_questions: the questions that turn words such as "fast", "reliable" or "secure" into numbers, for a kind of system, each with the acceptance criterion it becomes, the usual value with its published source where there is one, and how it is tested. Read it when the person asks for quality targets, or when a requirement says such a word without a number.';
+export const AGENT_CHAT_QUALITY_TOOL_LINE =
+  "- suggest_quality_targets: the person's answers to those questions, as acceptance criteria of a spec's requirements document or of the project's constraints document, with what is not relevant and why. The numbers are the person's: never fill one in yourself, and never pass a usual value off as an answer.";
+/** SCP-9: the line of the instructions on `list_repository_templates`, where the organisation has templates. */
+export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
+  "- list_repository_templates: what the organisation starts new repositories from, and the rule for their names. When a product needs a new repository, propose one template and a name that follows the rule, say why, and give the address of the form the tool answers with your proposal filled in. You never create a repository: a person does it on the Git host.";
+
+/** SCP-1: the lines of the instructions on lists of demands, while `specs.demands` is on: reading a source, and what it asks for. */
+export const AGENT_CHAT_DEMANDS_READ_LINE =
+  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.";
+export const AGENT_CHAT_DEMANDS_TOOL_LINE =
+  '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.';
 
 /**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
@@ -1065,13 +1095,16 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   ];
   if (input.toolsAvailable) {
     lines.push(
-      '- The Specs tools: list_projects, search_specs to find where something was written or decided (documents, comments and items), list_spec_documents and read_spec_document for documents, list_work_items and get_work_item for work items, list_done_work_items for the work items done between two dates with their pull requests (release notes), list_test_cases and get_test_case for test cases, list_feedback_themes, get_feedback_item and get_feedback_theme for feedback, get_code_coverage for which files of the connected repositories the documents link to (code coverage), get_push_changes for what a push changed in a repository and list_linked_documents for the documents whose code links point at changed files' + (input.knowledgeAvailable ? ', search_knowledge and read_knowledge_file for knowledge files, list_knowledge_folders for the knowledge folders and which files are in each, view_knowledge_image to look at a knowledge file that is an image (a screen, a whiteboard, a diagram)' : '') + '. They read as the person who asks: you see what they may see, nothing more.',
+      '- The Specs tools: list_projects, search_specs to find where something was written or decided (documents, comments and items), list_spec_documents and read_spec_document for documents, list_work_items and get_work_item for work items, list_done_work_items for the work items done between two dates with their pull requests (release notes), list_test_cases and get_test_case for test cases, list_feedback_themes, get_feedback_item and get_feedback_theme for feedback, get_code_coverage for which files of the connected repositories the documents link to (code coverage), get_push_changes for what a push changed in a repository and list_linked_documents for the documents whose code links point at changed files' + (input.knowledgeAvailable ? ', search_knowledge and read_knowledge_file for knowledge files (search_knowledge finds words and what they mean: a hit whose match is meaning may be about something else, so read it in its file before you quote it), list_knowledge_folders for the knowledge folders and which files are in each, view_knowledge_image to look at a knowledge file that is an image (a screen, a whiteboard, a diagram)' : '') + '. They read as the person who asks: you see what they may see, nothing more.',
       // SAG-09 follow-up: this line said "Pass orgId <id>", and the tools' `organisation` takes a slug, so a model that
       // passed the id was told it is in no such organisation (list_work_items, list_spec_documents: not_found).
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
+    if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
+    if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
+    if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1099,6 +1132,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '',
       'You suggest; you never decide. Everything you change waits for a person of the team to accept or answer it:',
       '- suggest_spec_change proposes an insert, delete or replace in a document, anchored by quoting its text exactly. The document does not change until a person accepts the suggestion. Make one suggestion per change, in as many documents as the request needs.',
+      ...(input.qualityAvailable === true ? [AGENT_CHAT_QUALITY_TOOL_LINE] : []),
       '- comment_on_document starts a comment thread on a passage of a document (or the whole document): a question, a concern, a review note.',
       '- Where you had to guess while you drafted or changed a document (a number, a limit, a rule, a name or a behaviour that nothing you read gave you), also start a comment_on_document thread on that passage saying what you assumed and what would confirm it, so that a person confirms or corrects it.',
       '- add_comment writes in a work item\'s discussion.',
@@ -1114,6 +1148,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
       ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
+      ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
       `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,

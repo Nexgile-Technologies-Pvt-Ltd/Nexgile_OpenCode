@@ -374,6 +374,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       if (!mediaType || mediaType !== input.contentType.trim().toLowerCase() || !acceptsType(spec, mediaType)) {
         throw new ApiError('unsupported_media_type', undefined, { details: { accepted: spec.contentTypes === 'any' ? ['*/*'] : [...spec.contentTypes] } })
       }
+      if (await spec.refuses?.(input.orgId, mediaType)) throw new ApiError('unsupported_media_type', 'Files of this type cannot be read here at the moment.', { details: { reason: 'cannot_read_here' } })
       if (spec.countsTowardQuota) {
         const check = await quota.check(tx, input.orgId, input.sizeBytes)
         if (!check.allowed) throw quotaExceeded(check)

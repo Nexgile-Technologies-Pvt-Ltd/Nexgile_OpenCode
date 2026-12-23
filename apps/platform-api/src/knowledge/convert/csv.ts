@@ -65,23 +65,29 @@ function separatorOf(text: string): string | null {
   return best?.separator ?? null
 }
 
+/** The rows of a CSV file as their fields, an empty row as one empty field; null for a text without a separator. */
+export function csvRows(text: string): Generator<string[]> | null {
+  const named = /^sep=(.)\r?\n/.exec(text)
+  const body = named ? text.slice(named[0].length) : text
+  const separator = named ? named[1]! : separatorOf(body)
+  return separator ? rowsOf(body, separator) : null
+}
+
 /** Digits with separators, a sign, a currency or a percent sign. */
 const NUMBER = /^[-+(]?\s?\p{Sc}?\s?[-+]?\d[\d.,'\s]*(e[-+]?\d+)?\s?[%\p{Sc}]?\)?$/iu
 const DATE = /^(\d{4}([-./])\d{1,2}\2\d{1,2}|\d{1,2}([-./])\d{1,2}\3(\d{4}|\d\d))(?![\d.,])/
 const kindOf = (text: string): Cell['kind'] => (DATE.test(text) ? 'date' : NUMBER.test(text) ? 'number' : 'text')
 
 export function convertCsv(text: string, limits: { maxChars: number; maxCells?: number }): { markdown: string; notes: KnowledgeReadingNote[] } {
-  const named = /^sep=(.)\r?\n/.exec(text)
-  const body = named ? text.slice(named[0].length) : text
-  const separator = named ? named[1]! : separatorOf(body)
-  if (!separator) return { markdown: text, notes: [] }
+  const all = csvRows(text)
+  if (!all) return { markdown: text, notes: [] }
 
   const maxCells = limits.maxCells ?? MAX_FILLED_CELLS
   const rows: Row[] = []
   let number = 0
   let filled = 0
   let stoppedAt: number | null = null
-  for (const fields of rowsOf(body, separator)) {
+  for (const fields of all) {
     number += 1
     const cells = fields.flatMap((field, column): Cell[] => {
       const value = oneLine(field)

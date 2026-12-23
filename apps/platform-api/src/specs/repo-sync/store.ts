@@ -28,7 +28,7 @@ import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
 import { registerExportedDocumentCheck } from '../project-docs.ts'
 import { usableTerms, type TermsEnv } from '../terms.ts'
-import { loadSourcesFiles, type SourcesFileEnv } from './sources-file.ts'
+import { loadFeatureSources, loadSourcesFiles, type SourcesFileEnv } from './sources-file.ts'
 import { gitBlobSha } from './git-host.ts'
 import { projectDocumentText, type LayoutDocument, type LayoutSpec } from './layout.ts'
 
@@ -77,6 +77,8 @@ export interface Selection {
   projectDocs: LayoutDocument[]
   /** DSI-4: the text of `glossary.md`: the project's agreed terms; null without any, or when not asked for. */
   glossary: string | null
+  /** RUL-1: the text of the features' `sources.json`; null without any, or when not asked for. */
+  featureSources: string | null
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
@@ -86,7 +88,8 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
  * live documents, and, with `projectDocuments`, its live product, steering and system design documents, skills and
  * features (DOC-1.3): with `repositoryId`, only the system design documents of that repository and of none (SPC-09).
  * With `projectDocuments` and `terms` (the kill switch `specs.terms`), its agreed terms as `glossary.md` too (DSI-4).
- * With `sources` (the kill switch `specs.requirement_sources`), each spec with its `sources.json` (TRC-1).
+ * With `sources` (the kill switch `specs.requirement_sources`), each spec with its `sources.json` (TRC-1), and with
+ * `projectDocuments` the features' (RUL-1).
  */
 export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null; terms?: TermsEnv; sources?: SourcesFileEnv}): Promise<Selection> {
   const projects = await tx.named('specs.repo_sync.project')<{ id: string; key: string; name: string; orgSlug: string }>`
@@ -118,11 +121,13 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
            or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design', 'skill', 'feature')
                and (kind <> 'system_design' or repository_id is null or ${repositoryId}::uuid is null or repository_id = ${repositoryId}::uuid)))
     order by kind, name, id`
-  const sources = opts.sources?.flagEnabled({ orgId: tx.orgId }) ? await loadSourcesFiles(tx, projectId, specs.map((s) => s.id)) : null
+  const withSources = opts.sources?.flagEnabled({ orgId: tx.orgId }) === true
+  const sources = withSources ? await loadSourcesFiles(tx, projectId, specs.map((s) => s.id)) : null
   return {
     project,
     specs: specs.map((s) => ({ ...s, sources: sources?.get(s.id) ?? null, documents: docs.filter((d) => d.specId === s.id).map(({ specId: _s, ...d }) => d) })),
     projectDocs: docs.filter((d) => d.specId === null).map(({ specId: _s, ...d }) => d),
+    featureSources: withSources && opts.projectDocuments ? await loadFeatureSources(tx, projectId) : null,
     glossary: opts.projectDocuments && opts.terms ? glossaryMarkdown(await usableTerms(tx, opts.terms, projectId)) : null,
   }
 }

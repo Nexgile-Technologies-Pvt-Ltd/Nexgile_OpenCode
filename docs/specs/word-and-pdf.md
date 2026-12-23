@@ -1,6 +1,6 @@
 # Word files and PDFs
 
-How a document, a spec or a page's documents become a Word file or a PDF (SGN-3, #1072), for support and for the web app's help
+How a document, a spec or a page's documents become a Word file or a PDF, and how comments come back from one (SGN-3, #1072), for support and for the web app's help
 link. The code is `apps/platform-api/src/specs/doc-files/` (who may ask, what goes in, the job) and
 `apps/platform-api/src/doc-files/` (the maker, which knows no database); its API is in
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#word-files-and-pdfs).
@@ -75,6 +75,60 @@ Known limits of a PDF:
 - The heading row of a table that goes over several pages is on each of them, unless it holds a link or a comment.
 - In a file whose language runs from left to right, Chrome's PDF viewer copies the words of an Arabic line in the
   opposite order; each word is right, and a search finds it. In an Arabic file the order is right too.
+
+## Comments back from Word
+
+Someone without an account can work on the Word file: comment on it, answer comments, and track changes. Whoever gets
+the file back brings that into the document: open the document, open **Comments** in the side panel, choose **From a Word
+file…** and pick the `.docx` file (at most 50 MB). It needs the right to comment on the document.
+
+Nothing is written yet. First comes a list:
+
+| In the file | In the list |
+|---|---|
+| A comment, with its answers | A comment on the same words |
+| An answer to a comment that was in the file already | An answer in that thread |
+| Text added, deleted or replaced with **Track changes** on | A suggestion of the same change, to accept or reject as any other |
+| A tracked change that no suggestion can hold: in code, in a diagram, a row of a table | A comment that says what was changed |
+
+Each one has the author and the date the file gives, the words it is on, and one of three places:
+
+- **found**: the words are where they were. It is ticked;
+- **the text changed since**: the paragraph is there, but it is not the one that was sent. The list shows what it says now,
+  and the box is not ticked: look at it first;
+- **not in the document any more**: it is ticked, and is added as a comment on the whole document with its old words, so
+  nothing is lost.
+
+A comment that was resolved in Word is in the list too, and not ticked. **Add** writes what is ticked and nothing else.
+A page's file has several documents: each has its own part of the list, and what you add goes to the document it belongs
+to. Comments on documents you may not comment on are counted and not shown.
+
+What to know before you add something is said above the list:
+
+- the file was made from another document, or does not say which (its marks are lost when the text is copied into a new
+  file). Then its text is compared with the document you have open;
+- the document changed since the file was made, with both versions, and more strongly when at least 4 of 10 paragraphs
+  are different;
+- some paragraphs were changed without tracking the change: only a person who compares the texts sees these;
+- changes of formatting are not brought back;
+- some of it is in the document already. The same file can be read again: what was added before is not in the list, and
+  comments and suggestions of ours that were in the file when it was sent are not either.
+
+What you add is yours: it is written as "<you>, from <name in the file> in Word". The name is only text. It is never matched to an
+account, that person gets no message, and an @name in the file mentions nobody. Each comment goes through the same checks as one you write: one that looks
+like it holds a password is not added, and the end of the dialog says so.
+
+Refused files: one that is not a `.docx`, one with macros, one that cannot be read, one with more than 1,000 comments and
+changes, and one that is too large when it is unpacked (about 20 MB of text and markup, which is far above any real document).
+Nothing in a file is run or loaded from the network, and the file is not kept.
+
+Limits of what can be found:
+
+- A comment on a picture of a diagram, or in the table of a component, becomes a comment on the whole document.
+- A comment on the title or the contents goes to the heading it names, as **the text changed since**, or to the whole
+  document where there is no such heading.
+- LibreOffice, Google Docs and Word online save such a file differently. LibreOffice 24.2 was tested; a file saved by Word
+  itself was not (#1104).
 
 ## The organisation's template
 

@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { FILE_PAGES_MAX, type FilePages } from '../file-pages.ts'
+import { FileLocked } from './locked.ts'
 import { PAGE_START, withoutMarks } from './marks.ts'
 import { scannedPages } from './pdf-scans.ts'
 import { MIN_SIDE, pictureKey, Pictures, type Converted, type FilePicture } from './pictures.ts'
@@ -30,6 +31,7 @@ type PdfJs = { disableFontFace: boolean; OPS: Record<string, number> }
 interface PdfSource {
   data: Uint8Array
   nativeImageDecoderSupport: 'none'
+  password?: string
 }
 type PdfParse = (source: PdfSource, options: { version: string; pagerender: (page: PdfPage) => Promise<string> }) => Promise<{ text: string; numpages: number }>
 
@@ -116,9 +118,24 @@ export function pdfJs(): PdfJs {
   return pdfjs
 }
 
-/** Every page of the file, one after the other. */
-export async function eachPage(bytes: Uint8Array, read: (page: PdfPage) => Promise<string>): Promise<{ text: string; numpages: number }> {
-  return (load('pdf-parse-tt-message-gone/lib/pdf-parse.js') as PdfParse)({ data: new Uint8Array(bytes), nativeImageDecoderSupport: 'none' }, { version: VERSION, pagerender: read })
+/** The name Microsoft's rights management has in a file: as its lock, or in the page that stands for the locked file inside. */
+const RIGHTS_MANAGEMENT = '/MicrosoftIRMServices'
+
+/** What pdf.js says of a locked file: its answers 1 (a password is needed) and 2 (it is wrong), or a lock without a password. */
+function lockedOr(err: unknown): unknown {
+  const { name, code, message } = (err ?? {}) as { name?: unknown; code?: unknown; message?: unknown }
+  if (name === 'PasswordException') return new FileLocked(code === 2 ? 'wrong_password' : 'needs_password')
+  return message === 'unknown encryption method' ? new FileLocked('rights_protected') : err
+}
+
+/** Every page of the file, one after the other. `FileLocked` for one that this password, or none, does not open. */
+export async function eachPage(bytes: Uint8Array, read: (page: PdfPage) => Promise<string>, password: string | null = null): Promise<{ text: string; numpages: number }> {
+  if (Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(RIGHTS_MANAGEMENT)) throw new FileLocked('rights_protected')
+  try {
+    return await (load('pdf-parse-tt-message-gone/lib/pdf-parse.js') as PdfParse)({ data: new Uint8Array(bytes), nativeImageDecoderSupport: 'none', ...(password === null ? {} : { password }) }, { version: VERSION, pagerender: read })
+  } catch (err) {
+    throw lockedOr(err)
+  }
 }
 
 const PAGE_STARTS = new RegExp(PAGE_START, 'g')
@@ -133,7 +150,7 @@ function withoutPageStarts({ markdown, pictures }: Pick<Converted, 'markdown' | 
   }
 }
 
-export async function convertPdf(bytes: Uint8Array): Promise<Converted & { pages: number; filePages: FilePages | null }> {
+export async function convertPdf(bytes: Uint8Array, password: string | null = null): Promise<Converted & { pages: number; filePages: FilePages | null }> {
   const pictures = new Pictures()
   let time = hasPictures(bytes) ? LOOK_MS : 0
   const { OPS } = pdfJs()
@@ -155,12 +172,12 @@ export async function convertPdf(bytes: Uint8Array): Promise<Converted & { pages
     time -= performance.now() - start
     texts[page.pageIndex] = [words, ...marks].filter((part) => part !== '').join('\n\n')
     return words
-  })
+  }, password)
   const pages = Array.from({ length: numpages }, (_, i) => texts[i] ?? '')
-  const scanned = await scannedPages(bytes, Array.from(pages, (_, i) => characters[i] ?? 0))
+  const scanned = await scannedPages(bytes, Array.from(pages, (_, i) => characters[i] ?? 0), password)
   const placed = pictures.place(pages.map((text) => `${PAGE_START}\n\n${text}`).join(''))
   const { starts, ...text } = withoutPageStarts(placed)
-  return { ...placed, ...text, pages: numpages, filePages: scanned.length > 0 && numpages <= FILE_PAGES_MAX ? { starts, scanned } : null }
+  return { ...placed, ...text, pages: numpages, filePages: numpages <= FILE_PAGES_MAX ? { starts, scanned } : null }
 }
 
 /** The picture with this key as a PNG file of at most `maxBytes`; null when no page has it. */

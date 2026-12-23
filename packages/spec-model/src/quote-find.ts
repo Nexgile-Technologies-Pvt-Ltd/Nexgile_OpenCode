@@ -146,19 +146,25 @@ function trimQuote(quote: string): string {
     .trim();
 }
 
+/** A text as it is compared: two that differ only in spaces, hyphens, marks and capitals have the same key. */
+export function quoteKey(text: string): string {
+  return signsOf([trimQuote(text)]).text;
+}
+
 /** What is wrong with a quote before it is looked for; null when nothing is. */
-export function quoteProblem(quote: string): Exclude<QuoteProblem, 'not_found'> | null {
+export function quoteProblem(quote: string, maxChars = SOURCE_QUOTE_MAX_CHARS): Exclude<QuoteProblem, 'not_found'> | null {
   const q = trimQuote(quote);
   if (!q) return 'empty';
-  if (Array.from(q).length > SOURCE_QUOTE_MAX_CHARS) return 'too_long';
+  if (Array.from(q).length > maxChars) return 'too_long';
   return (q.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < SOURCE_QUOTE_MIN_SIGNS ? 'too_short' : null;
 }
 
-export function quoteIndex(passages: readonly QuotePassage[]): QuoteIndex {
+/** `maxChars`: the longest quote (a demand of a tender, SCP-1, is longer than a source may be). */
+export function quoteIndex(passages: readonly QuotePassage[], maxChars = SOURCE_QUOTE_MAX_CHARS): QuoteIndex {
   const signs = signsOf(passages.map((p) => p.text));
   return {
     find(quote, section) {
-      const problem = quoteProblem(quote);
+      const problem = quoteProblem(quote, maxChars);
       if (problem) return problem;
       const want = signsOf([trimQuote(quote)]).text;
       const whole = (at: number) => {
@@ -183,7 +189,7 @@ export function quoteIndex(passages: readonly QuotePassage[]): QuoteIndex {
       for (let p = start; p <= end; p++) {
         parts.push(passages[p]!.text.slice(p === start ? signs.from[at]! : 0, p === end ? signs.to[last]! : undefined));
       }
-      return { exact: Array.from(readableQuote(parts.join('\n'))).slice(0, SOURCE_QUOTE_MAX_CHARS).join(''), headingPath: [...passages[start]!.headingPath], count, passage: start };
+      return { exact: Array.from(readableQuote(parts.join('\n'))).slice(0, maxChars).join(''), headingPath: [...passages[start]!.headingPath], count, passage: start };
     },
   };
 }

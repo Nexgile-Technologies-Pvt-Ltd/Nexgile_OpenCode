@@ -151,6 +151,9 @@ export const ERROR_CODES = {
   // TRC-1: the sources of a requirement.
   /** A source that cannot be attached (`details.problem`, one of `REQUIREMENT_SOURCE_PROBLEMS`): no such place in the document, or words that are not in the file. */
   source_refused: { status: 422, i18nKey: 'specs.sources.errors.refused' },
+  // SCP-1: the demands of a tender.
+  /** A source or a demand that cannot be taken (`details.problem`, one of `DEMAND_SOURCE_PROBLEMS`): a file without text, one with too many demands, words that are not in it. */
+  demands_refused: { status: 422, i18nKey: 'specs.demands.errors.refused' },
   // SCP-4: releases (a project frozen as one version).
   /** Another release of the project has this name (`details.name`). */
   release_name_taken: { status: 409, i18nKey: 'specs.releases.errors.nameTaken' },
@@ -163,6 +166,11 @@ export const ERROR_CODES = {
   release_signed: { status: 409, i18nKey: 'specs.releases.errors.signed' },
   /** The scope holds no document, or names a spec or feature the project does not have (`details.reason`: `empty` or `unknown`; `details.ids`). */
   release_scope_invalid: { status: 422, i18nKey: 'specs.releases.errors.scopeInvalid' },
+  // JSY-5: the history a document had before Nexgile.
+  /** An entry, or a file it comes from, that cannot be taken over (`details.problem`: `day_missing`, `day_too_new`, `nothing_said`, `already`, `decided`, …; `details.madeOn`). */
+  past_version_refused: { status: 422, i18nKey: 'specs.pastVersions.errors.refused' },
+  /** The knowledge file proves entries of a document's history (`details.entries`): it is not deleted while they name it. */
+  file_is_proof: { status: 409, i18nKey: 'specs.pastVersions.errors.fileIsProof' },
   // SPC-08: product and steering documents.
   /** Another product or steering document of the project, or a system design document's export file, has this name (`details.name`). */
   name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },
@@ -234,6 +242,8 @@ export const ERROR_CODES = {
   secret_in_comment: { status: 422, i18nKey: 'specs.comments.errors.secretInComment' },
   /** DRD-8: the description of a picture holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
   secret_in_description: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
+  /** DRD-5: the corrected text of a scanned page holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
+  secret_in_page: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
   // DSI-6: personal data in what is stored.
   /** The text holds personal data the policy asks about (`details.found`: kinds and counts, never a value). */
   personal_data_found: { status: 422, i18nKey: 'specs.personalData.errors.found' },
@@ -272,6 +282,8 @@ export const ERROR_CODES = {
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
   word_template_refused: { status: 422, i18nKey: 'specs.docFiles.template.errors.refused' },
+  /** SGN-3.3: `details.reason` is one of `RETURNED_FILE_REFUSALS`. */
+  word_file_refused: { status: 422, i18nKey: 'specs.docFiles.returned.errors.refused' },
   /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */
   step_not_open: { status: 409, i18nKey: 'specs.approvals.errors.stepNotOpenAny' },
   // SPC-10: work items.

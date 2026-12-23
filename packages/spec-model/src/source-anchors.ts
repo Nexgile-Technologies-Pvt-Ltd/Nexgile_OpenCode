@@ -3,7 +3,7 @@
  *
  * An anchor names a place of a spec document:
  * - an acceptance criterion by its ID (`1.2`, `AC-CHK-003.1`; `E2` in a bug report);
- * - a requirement by its ID (`3`, `REQ-CHK-003`);
+ * - a requirement by its ID (`3`, `REQ-CHK-003`); in a feature document a rule by the ID its line begins with (RUL-1);
  * - any other heading by its slug after a `#` (`#payment-rules`), as GitHub makes it (`-1` after a slug seen before).
  * An ID that is written twice, as happens until a list with a new criterion is numbered again, names its first place;
  * the later ones are `1.2~2`, `1.2~3`.
@@ -15,6 +15,7 @@
  */
 
 import { englishRequirementHeading } from './ears-languages.ts';
+import { parseFeatureRules } from './feature-rules.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { parseBugfix, parseRequirements } from './grammar/spec/requirements.ts';
 import { normalizeCriterionId, parseStableRequirementId } from './requirement-ids.ts';
@@ -74,7 +75,7 @@ const cut = (text: string) => Array.from(text).slice(0, SOURCE_ANCHOR_TEXT_MAX_C
 
 /**
  * Every place of a document a source can be attached to, in the order of the text. `kind` is the document's kind;
- * requirements and bug reports have criteria, every kind has headings. The places that share an ID are all marked
+ * requirements and bug reports have criteria, feature documents the rules that have an ID, every kind has headings. The places that share an ID are all marked
  * `repeated`; from the second on their number is added to it (`1.2~2`).
  */
 export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] {
@@ -103,6 +104,12 @@ export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] 
     }
   } else if (kind === 'bugfix') {
     for (const c of parseBugfix(markdown).criteria) add({ id: c.id, kind: 'criterion', text: c.text, line: c.line, endLine: c.endLine });
+  } else if (kind === 'feature') {
+    for (const r of parseFeatureRules(markdown)) {
+      if (!r.ref) continue;
+      requirementLines.add(r.line + 1);
+      add({ id: r.ref, kind: 'requirement', text: r.text, line: r.line + 1, endLine: r.endLine });
+    }
   }
   const slugs = new Map<string, number>();
   for (const line of specLines(markdown)) {
@@ -182,7 +189,8 @@ const COMPARED_PAIRS_MAX = 40_000;
 
 /**
  * Where each place of `before` is in `after`: its new anchor, or null when its text is gone. In order: the same ID with
- * the same words; the same words under another ID (moved or renumbered); a place that shares half of its words or more
+ * the same words; a requirement's own stable ID, whatever its words are now, unless they are another place's words
+ * (`REQ-CHK-003` is written by a person and never renumbered); the same words under another ID (moved or renumbered); a place that shares half of its words or more
  * (moved and edited at once), the closest first, the same ID before another; then the same ID with other words (written
  * anew). A place of `after` is given to one place of `before` only, so a deleted `1.2` is gone although the old `1.3`
  * now has its number. An ID that one of the two texts has twice and the other once is no sign of the same place: a
@@ -208,6 +216,12 @@ export function followSourceAnchors(before: readonly SourceAnchor[], after: read
     for (const a of old) {
       const b = nowById.get(a.id);
       if (b && key(a) === key(b)) take(a, b);
+    }
+    // a stable ID stays with its requirement when it is written anew; two that swapped their words follow the words
+    const wasWords = new Set(old.map(key));
+    for (const a of old) {
+      const b = nowById.get(a.id);
+      if (b && !found.has(a.id) && !a.repeated && !b.repeated && parseStableRequirementId(a.id) && !wasWords.has(key(b))) take(a, b);
     }
     const byWords = new Map<string, SourceAnchor[]>();
     for (const b of now) if (!taken.has(b.id) && key(b)) byWords.set(key(b), [...(byWords.get(key(b)) ?? []), b]);
@@ -317,13 +331,15 @@ export function followRememberedAnchors(remembered: readonly RememberedAnchor[],
 /**
  * The place of a source once the suggestion it was named with is accepted: `before` is the text without the
  * suggestion, `after` the one with it, and `id` and `text` the place as it was when the source was named. In order: the
- * same words; of the places the suggestion wrote, the one that shares most words, else its own ID; its own ID when half
+ * same words; its own stable ID (`REQ-CHK-003`); of the places the suggestion wrote, the one that shares most words, else its own ID; its own ID when half
  * of its words are still there. Null when the text has no such place (never a neighbour that took its number).
  */
 export function placeAcceptedSource(id: string, text: string, before: readonly SourceAnchor[], after: readonly SourceAnchor[]): SourceAnchor | null {
   const want = sameWords(text);
   const found = findSourceAnchor(id, text, after);
   if (found && sameWords(found.text) === want) return found;
+  // a stable ID names its requirement, however a reviewer worded it before accepting
+  if (found && found.id === id && !found.repeated && parseStableRequirementId(id)) return found;
   const kind = kindOfAnchorId(id);
   const known = new Set(before.filter((a) => a.kind === kind).map((a) => sameWords(a.text)));
   const written = after.filter((a) => a.kind === kind && !known.has(sameWords(a.text)));
@@ -354,8 +370,8 @@ export function partWithAnchor(anchor: Pick<SourceAnchor, 'id' | 'kind' | 'text'
 }
 
 /**
- * Which of `anchors` (places of `after`) a change from `before` to `after` wrote or changed: a criterion by its
- * sentence, a requirement or a heading by everything under it. A place that only got another number is as it was.
+ * Which of `anchors` (places of `after`) a change from `before` to `after` wrote or changed: a criterion or a feature's
+ * rule by its sentence, a requirement or a heading by everything under it. A place that only got another number is as it was.
  */
 export function changedPlaces(before: string, after: string, kind: string, anchors: readonly SourceAnchor[]): Set<string> {
   const read = (markdown: string) => {
@@ -366,9 +382,9 @@ export function changedPlaces(before: string, after: string, kind: string, ancho
     });
     /** The words of a place, without the number they stand under. */
     return (a: SourceAnchor) => {
-      if (a.kind === 'criterion') return a.text.replace(/\s+/g, ' ').trim();
       const own = headings.find((h) => h.line === a.line);
-      const next = headings.find((h) => h.line > a.line && h.level <= (own?.level ?? 6));
+      if (a.kind === 'criterion' || !own) return a.text.replace(/\s+/g, ' ').trim();
+      const next = headings.find((h) => h.line > a.line && h.level <= own.level);
       return `${a.text}\n${text.slice(a.line, next ? next.line - 1 : undefined).join('\n')}`.replace(/\s+/g, ' ').trim();
     };
   };

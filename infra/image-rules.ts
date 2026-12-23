@@ -22,6 +22,8 @@ export interface ImageEntry {
   name: string
   /** Repository-relative Dockerfile. */
   dockerfile: string
+  /** Build arguments that make this image of a Dockerfile more than one image is built from. */
+  buildArgs?: Record<string, string>
   /** Environment variable naming the image to test, and its default. */
   imageEnv: string
   defaultImage: string
@@ -41,6 +43,7 @@ export function readImageList(path = IMAGES_PATH, root = ROOT): ImageEntry[] {
     if (names.has(raw.name)) throw new Error(`${where}: listed twice`)
     names.add(raw.name)
     if (typeof raw.dockerfile !== 'string' || !existsSync(join(root, raw.dockerfile))) throw new Error(`${where}: "dockerfile" ${raw.dockerfile} does not exist`)
+    if (raw.buildArgs !== undefined && !Object.entries(raw.buildArgs).every(([key, value]) => /^[A-Z][A-Z0-9_]*$/.test(key) && typeof value === 'string' && value !== '')) throw new Error(`${where}: "buildArgs" must be names in capitals with text values`)
     if (typeof raw.imageEnv !== 'string' || !/^NEXGILE_IMAGE_[A-Z0-9_]+$/.test(raw.imageEnv)) throw new Error(`${where}: "imageEnv" must be NEXGILE_IMAGE_<NAME>`)
     if (typeof raw.defaultImage !== 'string' || !raw.defaultImage.includes(':')) throw new Error(`${where}: "defaultImage" must be <repository>:<tag>`)
     const hasMax = raw.maxBytes !== undefined

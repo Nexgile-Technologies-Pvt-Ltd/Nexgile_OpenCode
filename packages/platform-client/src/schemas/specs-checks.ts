@@ -17,10 +17,11 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id } from './common.ts'
+import { QUALITY_ENTRY_TOPICS } from './specs-quality.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 /** Which check found it (`SpecCheckSource`; a test keeps them equal). */
-export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'terms', 'frontMatter', 'secret', 'contract'] as const
+export const SPEC_CHECK_SOURCES = ['grammar', 'ears', 'analysis', 'bugfix', 'migration', 'placeholder', 'quality', 'terms', 'frontMatter', 'secret', 'contract'] as const
 
 /** One finding (`SpecCheckFinding` of `@nexgile/spec-model/checks`): its code, severity, document and 1-based line. */
 export const SpecCheckFinding = z.strictObject({
@@ -42,6 +43,8 @@ export const SpecCheckFinding = z.strictObject({
   suggestion: z.string().max(4000).optional(),
   /** What the text at `column` can be replaced by (`SPEC_TERM`, DSI-4). */
   replacement: z.string().max(4000).optional(),
+  /** SCP-5: the topic of the quality targets that puts a number to the vague word (`QUALITY_ENTRY_TOPICS`). */
+  qualityTopic: z.enum(QUALITY_ENTRY_TOPICS).optional(),
 })
 
 /**

@@ -25,11 +25,9 @@ import { WordLists } from './word-lists.ts'
 import { builtInStyles, contentsStyle, stylesOfTemplate, type WordStyles } from './word-styles.ts'
 import { filledTemplate, MEDIA_TYPES, type Edge } from './word-template.ts'
 import type { Picture } from './pictures.ts'
+import { documentProperty } from './word-package.ts'
 import { isRightToLeft } from './scripts.ts'
 import { xmlText } from './xml-text.ts'
-
-/** The property that names a document of the file, by its number from 1. */
-export const documentProperty = (n: number) => `nexgile.document.${n}`
 
 export interface WordResult {
   bytes: Uint8Array

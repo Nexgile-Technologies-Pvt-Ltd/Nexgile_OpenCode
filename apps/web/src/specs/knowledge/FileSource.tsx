@@ -3,6 +3,7 @@
  * original was changed there, **Open the original** (a new tab, no referrer, `https` only), and in words when the
  * original is no longer at the source (the copy here stays readable). People who may change files also read why the
  * page has no rename or replace for it. A source of a kind this page does not know reads the same: by its name.
+ * SRC-2: a file that came through a connection names it, and says when that connection was removed.
  */
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
@@ -11,7 +12,7 @@ import { formatShortDateTime } from '../../settings/format'
 import { originalHref } from './model'
 
 /** The link to the original; nothing without an `https` address. */
-function OriginalLink({ name, url }: { name: string; url: string | null | undefined }) {
+export function OriginalLink({ name, url }: { name: string; url: string | null | undefined }) {
   const { t } = useTranslation()
   const href = originalHref(url)
   if (!href) return null
@@ -31,14 +32,12 @@ function OriginalLink({ name, url }: { name: string; url: string | null | undefi
   )
 }
 
+const CHIP = 'inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-xs text-foreground'
+
 /** The words that the original is gone. */
 function Withdrawn() {
   const { t } = useTranslation()
-  return (
-    <span className="inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-xs text-foreground" data-knowledge-source-withdrawn="">
-      {t('specs.knowledge.source.withdrawn')}
-    </span>
-  )
+  return <span className={CHIP} data-knowledge-source-withdrawn="">{t('specs.knowledge.source.withdrawn')}</span>
 }
 
 /** Under a file's name on the Knowledge page; nothing for a file without a source. */
@@ -52,11 +51,13 @@ export function FileSource({ name, source, canManage, locale }: { name: string; 
         <span className="min-w-0 break-words" data-knowledge-source-from="">
           {when ? t('specs.knowledge.source.fromChanged', { source: source.name, when }) : t('specs.knowledge.source.from', { source: source.name })}
         </span>
+        {source.connectionName && <span className="min-w-0 break-words" data-knowledge-source-connection="">{t('specs.knowledge.source.through', { connection: source.connectionName })}</span>}
         {source.state === 'withdrawn' && <Withdrawn />}
+        {source.disconnected && <span className={CHIP} data-knowledge-source-disconnected="">{t('specs.knowledge.source.disconnected')}</span>}
         <OriginalLink name={name} url={source.url} />
       </div>
       {canManage && (
-        <p data-knowledge-source-managed="">{t(source.state === 'withdrawn' ? 'specs.knowledge.source.managedWithdrawn' : 'specs.knowledge.source.managed')}</p>
+        <p data-knowledge-source-managed="">{t(source.state === 'withdrawn' || source.disconnected ? 'specs.knowledge.source.managedWithdrawn' : 'specs.knowledge.source.managed')}</p>
       )}
     </div>
   )

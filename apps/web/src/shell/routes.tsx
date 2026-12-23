@@ -42,6 +42,7 @@ export type ShellRouteName =
   | 'feedbackForm'
   | 'legal'
   | 'subprocessorList'
+  | 'guide'
   | 'devRunner'
   | 'devRunnerCreation'
 
@@ -134,5 +135,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'legal', pattern: '/legal/:document', page: lazy(() => import('../legal/LegalPage')), signIn: false, area: 'shell' },
   // OPS-14: the links of the subprocessor-change list's emails (#t=…): work signed out, change nothing until pressed
   { name: 'subprocessorList', pattern: '/legal/subprocessors/:action', page: lazy(() => import('../legal/SubprocessorListPage')), signIn: false, area: 'shell' },
+  // SRC-2: the guides a person sends to their IT (docs/specs/connect-*.md), without signing in
+  { name: 'guide', pattern: '/guides/:guide', page: lazy(() => import('../guides/GuidePage')), signIn: false, area: 'specs' },
   ...DEV_ROUTES,
 ]

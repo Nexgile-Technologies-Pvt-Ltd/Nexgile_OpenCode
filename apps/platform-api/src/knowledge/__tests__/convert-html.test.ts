@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import TurndownService from 'turndown'
 import { chunkMarkdown } from '../chunker.ts'
+import { linkedPages, storageDocument, withPageAddresses } from '../convert/confluence-pages.ts'
 import { convertHtml } from '../convert/html.ts'
 import { parseHtml } from '../convert/html-dom.ts'
 import { writeMarkdown } from '../convert/markdown-writer.ts'
@@ -186,9 +187,9 @@ describe('Confluence', () => {
   })
 
   test('storage format: a macro that is not in the page is named with what it points to, a tool of the page is not', () => {
-    const page = `<p>${macro('jira', setting('key', 'PAY-7') + setting('server', 'S'))}, ${macro('jira', setting('jqlQuery', 'x'))}</p>${macro('excerpt-include', setting('', '<ac:link><ri:page ri:content-title="Fees" /></ac:link>'))}${macro('pagetree', setting('root', '<ac:link><ri:page ri:content-title="@self" /></ac:link>'))}${macro('toc')}${macro('anchor', setting('', 'top'))}`
+    const page = `<p>${macro('jira', setting('key', 'PAY-7') + setting('server', 'S'))}, ${macro('jira', setting('jqlQuery', 'key in (PAY-8, PAY-9)'))}</p>${macro('excerpt-include', setting('', '<ac:link><ri:page ri:content-title="Fees" /></ac:link>'))}${macro('pagetree', setting('root', '<ac:link><ri:page ri:content-title="@self" /></ac:link>'))}${macro('toc')}${macro('anchor', setting('', 'top'))}`
     expect(convertHtml(page)).toEqual({
-      markdown: '[Confluence macro: jira, not included] (PAY-7) , [Confluence macro: jira, not included]\n\n[Confluence macro: excerpt-include, not included] (Fees) [Confluence macro: pagetree, not included]',
+      markdown: '[Confluence macro: jira, not included] (PAY-7) , [Confluence macro: jira, not included] (key in (PAY-8, PAY-9))\n\n[Confluence macro: excerpt-include, not included] (Fees) [Confluence macro: pagetree, not included]',
       notes: [{ code: 'macros', count: 3, places: ['jira (2 times)', 'excerpt-include', 'pagetree'] }],
     })
   })
@@ -199,9 +200,61 @@ describe('Confluence', () => {
     expect(textOf(panel)).toBe('once')
   })
 
+  test('storage format: a drawing is named, so that it is found among the files of the page', () => {
+    expect(convertHtml(macro('drawio', setting('border', 'true') + setting('diagramName', 'Order flow')))).toEqual({ markdown: '[Confluence macro: drawio, not included] (Order flow)', notes: [{ code: 'macros', count: 1, places: ['drawio'] }] })
+  })
+
   test("a macro's name is one short line of text", () => {
     expect(textOf(`<div data-hasbody="false" data-macro-name="a\n  b ${'c'.repeat(200)}"></div>`)).toBe(`[Confluence macro: a b ${'c'.repeat(76)}, not included]`)
     expect(textOf(macro(''))).toBe('[Confluence macro: unknown, not included]')
+  })
+})
+
+describe('a page of the REST API (SRC-4)', () => {
+  const FEES = '<ri:page ri:content-title="Fees &amp; &uuml;ber &gt; 5" ri:version-at-save="3" />'
+  const OTHER = '<ri:page ri:space-key="HB" ri:content-title="Rates" />'
+  const addresses: Record<string, string> = { 'Fees & über > 5': 'https://wiki.example/pages/7?a=1&b="2"', Rates: 'https://wiki.example/pages/8' }
+  const linked = (storage: string) => textOf(storageDocument('Travel', withPageAddresses(storage, ({ title }) => addresses[title] ?? null)))
+
+  test('its title is the heading, and it is read as storage format although nothing in it says so', () => {
+    expect(textOf(storageDocument('Rates & <limits>', '<p>a</p><span /><table><tbody><tr><td /><td>b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table>'))).toBe(`# Rates & <limits>\n\na\n\n${table('|  | b |', '| c | d |')}`)
+    expect(storageDocument('A', '<p>b</p>')).toBe(storageDocument('A', '<p>b</p>'))
+    expect(textOf(storageDocument('Empty', ''))).toBe('# Empty')
+  })
+
+  test('the pages its links and macros name, each once, and none that stands in a code block', () => {
+    expect(linkedPages(`<ac:link>${FEES}</ac:link>${macro('include', setting('', `<ac:link>${OTHER}</ac:link>`))}<ac:link>${FEES}</ac:link><ri:page /><ri:pages ri:content-title="x" />`)).toEqual([
+      { space: null, title: 'Fees & über > 5' },
+      { space: 'HB', title: 'Rates' },
+    ])
+    expect(linkedPages(macro('code', `<ac:plain-text-body><![CDATA[${OTHER}]]></ac:plain-text-body>`))).toEqual([])
+  })
+
+  test('an "include" macro links the page whose text it does not copy; so does a link; without an address only the title is there', () => {
+    expect(linked(`<p>${macro('include', setting('', `<ac:link>${OTHER}</ac:link>`))}</p>`)).toBe('# Travel\n\n[Confluence macro: include, not included] ([Rates](https://wiki.example/pages/8))')
+    expect(linked(macro('excerpt-include', setting('', `<ac:link>${FEES}</ac:link>`) + setting('nopanel', 'true')))).toBe('# Travel\n[Confluence macro: excerpt-include, not included] ([Fees & über > 5](https://wiki.example/pages/7?a=1&b=%222%22))')
+    expect(linked(`<p>See <ac:link ac:anchor="x">${OTHER}<ac:link-body>the <em>rates</em></ac:link-body></ac:link> and <ac:link><ri:page ri:content-title="Gone" /></ac:link>.</p>`)).toBe('# Travel\n\nSee [the _rates_](https://wiki.example/pages/8) and Gone.')
+  })
+
+  test('a title with `&`, `/` or `%` in its address leads where the address leads', () => {
+    for (const address of ['https://wiki.example/pages/8/R%26D+costs', 'https://wiki.example/pages/8/a%2Fb%3Fc%23d', 'https://wiki.example/pages/8/100%25+more', 'https://wiki.example/pages/8/a%2526b', 'https://wiki.example/%E6%97%A5/R%26D']) {
+      const text = textOf(withPageAddresses(`<p><ac:link>${OTHER}</ac:link></p>`, () => address))
+      expect([address, new URL(/\((.*)\)/.exec(text)![1]!).href]).toEqual([address, address])
+    }
+  })
+
+  test('code keeps the tags in it, and a tag that is no web address becomes no link', () => {
+    expect(linked(macro('code', `<ac:plain-text-body><![CDATA[${OTHER} & <b>]]></ac:plain-text-body>`))).toBe(`# Travel\n\n\`\`\`\n${OTHER} & <b>\n\`\`\``)
+    expect(textOf(withPageAddresses(`<p><ac:link>${OTHER}</ac:link></p>`, () => 'javascript:alert(1)'))).toBe('Rates')
+  })
+
+  test('a very large page with many links takes a moment', () => {
+    const page = `<p>word</p><ac:link>${OTHER}</ac:link>`.repeat(40_000)
+    const started = performance.now()
+    expect(linkedPages(page)).toEqual([{ space: 'HB', title: 'Rates' }])
+    expect(withPageAddresses(page, () => 'https://wiki.example/pages/8').length).toBe(page.length + 40_000 * ' data-href="https://wiki.example/pages/8"'.length)
+    expect(withPageAddresses('<ri:page "'.repeat(50_000), () => null).length).toBe(500_000)
+    expect(performance.now() - started).toBeLessThan(5_000)
   })
 })
 

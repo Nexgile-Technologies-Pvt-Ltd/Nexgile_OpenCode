@@ -7,7 +7,7 @@
  * | `<specs root>/<slug>/<kind>.md`, `<steering root>/<name>.md`, … | The documents at the paths a repository export writes them to, with the names and folders of the freeze |
  * | `<specs root>/<slug>/api/<file name>` | The API contracts of a spec (DSI-1), byte for byte |
  * | `…/assets/<id>-<name>` | The images, prototypes and videos the texts show, beside the document that shows them |
- * | `CONTENTS.md` | The release, its documents with their sums, the phases and who approved them, and how much of everything else |
+ * | `CONTENTS.md` | The release, its documents with their sums, the phases and who approved them, what was taken over from before Nexgile (JSY-5), and how much of everything else |
  * | `release.json` | The same with the ids, and the recorded work items, test cases and open points |
  * | `SHA256SUMS` | The sum of every file above, as `sha256sum -c` and `shasum -a 256 -c` read it (docs/specs/releases.md has the commands) |
  *
@@ -18,7 +18,7 @@
  * 2,000 files and 50 MB (422 `limit_reached`), and it is recorded (`specs.release.exported`: counts and bytes).
  */
 import type { OrgTx } from '@nexgile/db'
-import { REPO_SYNC_LIMITS, type ReleaseOpenPoint, type ReleaseSpec, type ReleaseTestCase, type ReleaseWorkItem } from '@nexgile/platform-client'
+import { REPO_SYNC_LIMITS, type PastVersion, type ReleaseOpenPoint, type ReleaseSpec, type ReleaseTestCase, type ReleaseWorkItem } from '@nexgile/platform-client'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
@@ -29,6 +29,7 @@ import { assetBytes, assertNoSecrets } from '../repo-sync/export.ts'
 import { projectDocumentText } from '../repo-sync/layout.ts'
 import { unsafePathReason } from '../repo-sync/paths.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { takenOverUntil } from '../past-versions/store.ts'
 import { heldApprovals, heldDocuments, heldPath, readFrozen, recordedAll, rootsOfRelease, type FrozenRow, type HeldApproval, type HeldDocument } from './contents.ts'
 
 export const CONTENTS_FILE = 'CONTENTS.md'
@@ -90,6 +91,8 @@ interface Described {
   assets: readonly { path: string; bytes: Uint8Array }[]
   specs: readonly ReleaseSpec[]
   approvals: readonly HeldApproval[]
+  /** JSY-5: what was taken over from before Nexgile when the release was frozen, with the document it belongs to. */
+  takenOver: ReadonlyArray<PastVersion & { document: ExportedDocument }>
 }
 
 const counted = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
@@ -135,8 +138,45 @@ export function contentsFile(of: Described): string {
       table(['Spec', 'Phase', 'Step', 'Person', 'When'], of.approvals.map((a) => [words(titles.get(a.specId) ?? a.specId), KIND_WORDS[a.phase] ?? words(a.phase), a.step ? words(a.step) : '', a.name ? words(a.name) : 'An account that is not there any more', minute(a.approvedAt)])),
     )
   }
+  if (of.takenOver.length > 0) {
+    parts.push(
+      '## Taken over from before Nexgile',
+      'These are earlier versions and approvals as other systems, files or tables name them. A person copied them here with their proof. Nobody approved them in Nexgile, and Nexgile did not check them.',
+      table(
+        ['Document', 'Version', 'Date', 'Author', 'Approved by', 'Approved on', 'Meaning', 'Proof', 'SHA-256 of the proof', 'Taken over'],
+        of.takenOver.map((p) => [
+          file(p.document.path),
+          words(p.version ?? ''),
+          p.datedOn ?? '',
+          p.namesLeftOut ? 'Name left out' : words(p.author ?? ''),
+          p.namesLeftOut ? 'Name left out' : words(p.approvedBy ?? ''),
+          p.approvedOn ?? '',
+          words(p.meaning ?? ''),
+          [p.proof.fileName && words(p.proof.fileName), p.sourceName && words(p.sourceName), p.proof.url && words(p.proof.url)].filter(Boolean).join(', '),
+          p.proof.sha256 ? `\`${p.proof.sha256}\`` : '',
+          `${p.takenOverByName ? words(p.takenOverByName) : 'An account that is not there any more'}, ${minute(new Date(p.takenOverAt!))}`,
+        ]),
+      ),
+    )
+  }
   if (of.assets.length > 0) parts.push('## Files the documents show', table(['File', 'SHA-256'], of.assets.map((a) => [file(a.path), `\`${sha256(a.bytes)}\``])))
   return `${parts.join('\n\n')}\n`
+}
+
+/**
+ * What was taken over into the release's documents before it was frozen (JSY-5). An entry is never changed, so a later
+ * export says the same, but for one that was removed since. A document that is gone has its entries with its held version
+ * (hold.ts).
+ */
+async function takenOverIn(tx: OrgTx, release: FrozenRow, documents: readonly ExportedDocument[]): Promise<Array<PastVersion & { document: ExportedDocument }>> {
+  const rows = await tx.named('specs.releases.export.places')<{ versionId: string; documentId: string }>`
+    select v.id as "versionId", v.document_id as "documentId" from spec_release_documents d join spec_document_versions v on v.org_id = d.org_id and v.id = d.version_id
+    where d.org_id = ${tx.orgId} and d.release_id = ${release.id}`
+  const versions = new Map(documents.map((d) => [d.versionId, d]))
+  const byPlace = new Map(rows.map((r) => [r.documentId, versions.get(r.versionId)!]))
+  const entries = await takenOverUntil(tx, [...byPlace.keys()], release.frozenAt)
+  const place = new Map(documents.map((d, at) => [d, at]))
+  return entries.map((entry) => ({ ...entry, document: byPlace.get(entry.documentId)! })).toSorted((a, b) => place.get(a.document)! - place.get(b.document)!)
 }
 
 /** Every file of the release's zip. */
@@ -187,7 +227,8 @@ async function filesOf(tx: OrgTx, env: ArchiveEnv, release: FrozenRow): Promise<
   const assets = assetList.map((a, i) => ({ path: a.path, bytes: bytes[i]! }))
   const specs = await recordedAll<ReleaseSpec>(tx, release.id, 'specs')
   const approvals = await heldApprovals(tx, release.id)
-  const contents = contentsFile({ project, release, documents, assets, specs, approvals })
+  const takenOver = await takenOverIn(tx, release, documents)
+  const contents = contentsFile({ project, release, documents, assets, specs, approvals, takenOver })
   const json = `${JSON.stringify(
     {
       format: 1,
@@ -201,6 +242,15 @@ async function filesOf(tx: OrgTx, env: ArchiveEnv, release: FrozenRow): Promise<
       workItems: await recordedAll<ReleaseWorkItem>(tx, release.id, 'workItems'),
       testCases: await recordedAll<ReleaseTestCase>(tx, release.id, 'testCases'),
       openPoints: await recordedAll<ReleaseOpenPoint>(tx, release.id, 'openPoints'),
+      // absent without any, so that the export of a release from before JSY-5 stays the same
+      ...(takenOver.length > 0
+        ? {
+            takenOver: takenOver.map(({ document, id, origin, version, datedOn, datedAt, author, approvedBy, approvedOn, meaning, namesLeftOut, sourceName, proof, takenOverByName, takenOverAt }) => ({
+              path: document.path, documentId: document.documentId, id, origin, version, datedOn, datedAt, author, approvedBy, approvedOn, meaning, namesLeftOut, sourceName,
+              proof: { fileName: proof.fileName, sha256: proof.sha256, url: proof.url }, takenOverBy: takenOverByName, takenOverAt,
+            })),
+          }
+        : {}),
     },
     null,
     2,

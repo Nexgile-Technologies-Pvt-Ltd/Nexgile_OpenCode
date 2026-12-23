@@ -1,16 +1,23 @@
 /**
- * SRC-2 (#893): what a check of a connection does: sign in, then read each chosen place, with one item in it.
+ * SRC-2 (#893): what a check of a connection does: sign in, then read each chosen place, with one item in it, and find
+ * out what is missing and what is too much.
  *
  * - A sign-in that fails, a host that cannot be reached or a wait that is asked for ends the check with that problem.
  * - A place the app or the account may not read is no error of the check: its `access` is `none`, and the person sees
  *   which one. When not one of the chosen places can be read, the connection reads nothing: `places_closed`.
  * - A document system answers the same for a place that does not exist and for one it hides from us (404), and SharePoint
  *   403 for a site without the app's role: both are `none`.
+ * - **Missing and too much, by name.** Microsoft's token lists the app's permissions, which are compared with
+ *   `KNOWLEDGE_CONNECTION_RIGHTS`. Atlassian's tokens do not tell, so each scope is tried with one small call.
+ * - **A write that must fail** shows an app or account that could do more than read, also through a role on one place:
+ *   SharePoint is asked for an upload to a file, which it refuses with 403 when the app only reads; one it allows is
+ *   cancelled at once, before a byte is sent. Confluence is asked for a page without a title, which it never makes: it
+ *   refuses the scope or the account first (401, 403), and the missing title only of one that may write (400).
  */
-import type { KnowledgeConnectionProblem } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { ConnectionProblem, type StoredPlace } from './kinds.ts'
-import type { ConnectionSession } from './session.ts'
+import type { ConnectionSession, SessionRequest } from './session.ts'
 
 /** Places read at the same time. */
 const AT_ONCE = 4
@@ -21,7 +28,11 @@ export interface CheckResult {
   places: StoredPlace[]
   /** Null: the connection works for at least one of its places, or has none yet. */
   problem: KnowledgeConnectionProblem | null
+  /** Of `KNOWLEDGE_CONNECTION_RIGHTS`, and besides them; a place that could be written to says so itself (`writable`). */
+  missingRights: string[]
+  excessRights: string[]
 }
+type Found = Omit<CheckResult, 'problem'>
 
 const text = (value: unknown, max: number): string | null => (typeof value === 'string' && value.trim() ? value.replace(/\p{Cc}/gu, ' ').trim().slice(0, max) : null)
 
@@ -49,7 +60,8 @@ async function eachOf<T, R>(items: readonly T[], run: (item: T) => Promise<R>): 
   return out
 }
 
-const closed = (place: StoredPlace): StoredPlace => ({ ...place, access: 'none' })
+const closed = (place: StoredPlace): StoredPlace => ({ ...place, access: 'none', writable: false })
+const asJson = (body: object) => ({ method: 'POST' as const, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 
 // ── SharePoint ───────────────────────────────────────────────────────────────
 
@@ -67,12 +79,28 @@ async function readSite(session: ConnectionSession, place: StoredPlace): Promise
   const found = { ...place, id, name: text(site.displayName, 255) ?? text(site.name, 255) }
   // one item of its first library; a site without one is read all the same
   const item = await session.request(`/sites/${encodeURIComponent(id)}/drive/root/children?$top=1&$select=id`)
-  return item.status === 200 || item.status === 404 ? { ...found, access: 'read' } : closed(found)
+  return item.status === 200 || item.status === 404 ? { ...found, access: 'read', writable: await writesToSite(session, id) } : closed(found)
 }
 
-async function checkSharePoint(session: ConnectionSession): Promise<StoredPlace[]> {
+async function writesToSite(session: ConnectionSession, siteId: string): Promise<boolean> {
+  const res = await session.request(`/sites/${encodeURIComponent(siteId)}/drive/root:/nexgile-check-${crypto.randomUUID()}.txt:/createUploadSession`, asJson({}))
+  if (res.status !== 200) return false
+  const upload = objectOf(res)?.uploadUrl
+  // one that is not cancelled ends by itself after some days; its address takes no token
+  if (typeof upload === 'string') await session.request(upload, { method: 'DELETE', unsigned: true }).catch(() => undefined)
+  return true
+}
+
+async function checkSharePoint(session: ConnectionSession): Promise<Found> {
   await session.signIn()
-  return eachOf(session.config.places, (place) => readSite(session, place))
+  const needed: readonly string[] = KNOWLEDGE_CONNECTION_RIGHTS.sharepoint
+  const granted = session.granted()
+  return {
+    // an app without any permission opens no site: nothing to ask for
+    places: granted?.length === 0 ? session.config.places.map(closed) : await eachOf(session.config.places, (place) => readSite(session, place)),
+    missingRights: granted ? needed.filter((right) => !granted.includes(right)) : [],
+    excessRights: granted ? granted.filter((right) => !needed.includes(right)) : [],
+  }
 }
 
 // ── Confluence ───────────────────────────────────────────────────────────────
@@ -85,16 +113,56 @@ function spacesOf(res: SafeResponse): Array<Record<string, unknown>> {
   return listOf(answer.results)
 }
 
-async function checkConfluence(session: ConnectionSession): Promise<StoredPlace[]> {
+/**
+ * One small call for each scope of the token; a right that is added without one does not compile. The gateway looks at the
+ * scope before anything else, so it does not matter whether the folder is there.
+ */
+const CLOUD_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud)[number], string>> = {
+  'read:space:confluence': '/api/v2/spaces?limit=1',
+  'read:page:confluence': '/api/v2/pages?limit=1',
+  'read:folder:confluence': '/api/v2/folders/1',
+  'read:label:confluence': '/api/v2/labels?limit=1',
+  'read:attachment:confluence': '/api/v2/attachments?limit=1',
+}
+
+async function inScope(session: ConnectionSession, path: string, init?: SessionRequest): Promise<boolean> {
+  try {
+    await session.request(path, init)
+    return true
+  } catch (err) {
+    if (err instanceof ConnectionProblem && err.code === 'rights_missing') return false
+    throw err
+  }
+}
+
+async function cloudRights(session: ConnectionSession): Promise<Pick<Found, 'missingRights' | 'excessRights'>> {
+  const missingRights = await eachOf(Object.entries(CLOUD_CALLS), async ([right, path]) => ((await inScope(session, path)) ? [] : [right]))
+  return { missingRights: missingRights.flat(), excessRights: (await inScope(session, '/api/v2/pages', asJson({}))) ? ['write:page:confluence'] : [] }
+}
+
+/** Data Center: whether the account may make pages in the space. */
+async function writesToSpace(session: ConnectionSession, key: string): Promise<boolean> {
+  const res = await session.request('/rest/api/content', asJson({ type: 'page', space: { key } }))
+  return res.status === 400 || res.status === 200
+}
+
+async function checkConfluence(session: ConnectionSession): Promise<Found> {
   const { places } = session.config
   const cloud = session.kind === 'confluence_cloud'
-  if (cloud) await session.signIn()
-  else {
+  let rights: Pick<Found, 'missingRights' | 'excessRights'> = { missingRights: [], excessRights: [] }
+  if (cloud) {
+    await session.signIn()
+    rights = await cloudRights(session)
+    // the spaces cannot be looked at without these two: nothing is said about them
+    if (rights.missingRights.some((right) => right === 'read:space:confluence' || right === 'read:page:confluence')) return { places, ...rights }
+  } else {
     // a Data Center that lets anybody in answers a listing without an account too: ask who we are first
     const me = await session.request('/rest/api/user/current')
     const who = me.status === 200 ? objectOf(me) : null
     if (!who || typeof who.type !== 'string') throw new ConnectionProblem(me.status === 403 ? 'credential_refused' : 'not_confluence', me.status === 403 ? 'Confluence refused the token.' : 'What answers at this address is not Confluence.')
     if (who.type === 'anonymous') throw new ConnectionProblem('credential_refused', 'Confluence refused the token.')
+    // the list our copies are made from came with version 7.18; before that, `scan` was read as the id of a page
+    if ([400, 404].includes((await session.request('/rest/api/content/scan?type=page&limit=1')).status)) throw new ConnectionProblem('version_too_old', 'This Confluence is older than version 7.18.')
   }
   // people write a key in small letters; the document system may not read `shop` as `SHOP`, so both are asked for
   const found = new Map<string, { id: string; name: string | null; key: string }>()
@@ -113,17 +181,21 @@ async function checkConfluence(session: ConnectionSession): Promise<StoredPlace[
       if (!found.has(key.toLowerCase())) found.set(key.toLowerCase(), known)
     }
   }
-  return eachOf(places, async (place) => {
+  const read = await eachOf(places, async (place) => {
     const space = found.get(place.ref) ?? found.get(place.ref.toLowerCase())
     if (!space) return closed(place)
     const known = { ...place, ref: space.key, id: space.id, name: space.name }
     const pages = await session.request(cloud ? `/api/v2/spaces/${encodeURIComponent(space.id)}/pages?limit=1` : `/rest/api/content?type=page&limit=1&spaceKey=${encodeURIComponent(space.key)}`)
-    return pages.status === 200 ? { ...known, access: 'read' as const } : closed(known)
+    return pages.status === 200 ? { ...known, access: 'read' as const, writable: !cloud && (await writesToSpace(session, space.key)) } : closed(known)
   })
+  return { places: read, ...rights }
 }
 
 /** Signs in and reads the chosen places; throws the `ConnectionProblem` when the connection itself does not work. */
 export async function checkConnection(session: ConnectionSession): Promise<CheckResult> {
-  const places = session.kind === 'sharepoint' ? await checkSharePoint(session) : await checkConfluence(session)
-  return { places, problem: places.length > 0 && places.every((p) => p.access !== 'read') ? 'places_closed' : null }
+  const found = session.kind === 'sharepoint' ? await checkSharePoint(session) : await checkConfluence(session)
+  const nothingRead = found.places.length > 0 && found.places.every((p) => p.access !== 'read')
+  // an app that reads its sites with a stronger permission than ours works; a token of Confluence without a scope does not copy everything
+  if (found.missingRights.length > 0 && (nothingRead || found.places.length === 0 || session.kind !== 'sharepoint')) return { ...found, problem: 'rights_missing' }
+  return { ...found, problem: nothingRead ? 'places_closed' : null }
 }

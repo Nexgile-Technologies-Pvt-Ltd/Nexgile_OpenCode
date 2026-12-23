@@ -48,6 +48,10 @@
  * They are kept with the proposal, checked again as the person when they press Create, and go with the suggestion that
  * holds their place. A note has none: it is no document of suggestions.
  *
+ * RUL-1: and `evidence`, the lines of code each rule rests on, compared with their files before the proposal is made; they
+ * go with the suggestions as sources do. The ids of a proposed feature's rules are its own from then on: one that the
+ * project gave before becomes the next free one, in the text and its evidence, and the answer says so (rule-ids.ts).
+ *
  * The epic BRN (#615): the answer to a system design proposal names its code links that are no file or folder of the
  * default branch of the project's first connected repository (`designLinksOffBranch`, design-docs/proposal-links.ts),
  * so the agent proposes it again with the right paths; nothing is said when that cannot be told.
@@ -96,7 +100,8 @@ import { requireRulesRead } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { checkedNamedSources, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE } from './named-sources.ts'
+import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
 import { authorizeAction, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
 
 /** The turn's chat: its organisation (as the person's) and project, after the checks of a turn's write (`propose_terms` too). */
@@ -226,6 +231,13 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
   if (sections.length > SPECS_MCP_LIMITS.proposalSections) {
     throw new McpToolFailure('invalid_input', `The Markdown has ${sections.length} top-level sections; at most ${SPECS_MCP_LIMITS.proposalSections}. Merge some, or propose more than one document.`)
   }
+  const evidence = input.evidence ?? []
+  if (evidence.length > 0 && input.type === 'note') throw new McpToolFailure('invalid_input', 'evidence: a note has none. Name the files in its text.')
+  const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, place.org.id)
+  // RUL-1: the hosts are asked before the transaction that makes the proposal
+  const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: place.org.id, projectId: place.projectId }, evidence) : { checked: [], unchecked: 0 }
+  let ruleIds: Awaited<ReturnType<typeof ownRuleIds>> = { markdown: input.markdown, renumbered: new Map() }
+  const withEvidence = new Set<string>()
   const proposed = await propose(
     deps,
     ctx,
@@ -234,9 +246,13 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     async (tx) => {
       const made = await documentProposal(tx)
       await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
-      return { ...made, ...(await proposalSources(tx, made)) }
+      if (made.documentType === 'feature' && ruleIdsOn(deps, ctx, place.org.id)) {
+        ruleIds = await ownRuleIds(tx, { projectId: place.projectId, chatId: place.turn.chatId, name: made.name ?? '', title: made.title, markdown: input.markdown })
+        if (ruleIds.markdown.length > SPECS_MCP_LIMITS.proposalMarkdownChars) throw new McpToolFailure('invalid_input', `markdown: is longer than ${SPECS_MCP_LIMITS.proposalMarkdownChars} characters once its rules have ids of their own. Shorten it.`)
+      }
+      return { ...made, markdown: ruleIds.markdown, ...(await proposalSources(tx, made, ruleIds.markdown)) }
     },
-    async () => (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : '') + sourcesSaid(),
+    async () => (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : '') + sourcesSaid() + evidenceSaid(),
   )
   // the epic BRN (#615): links off the default branch, told at once (outside the transaction: it may ask GitHub)
   const name = input.name ?? docNameOf(input.title)
@@ -252,19 +268,35 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
   const note = problems ? designLinksNote(problems) : ''
   return note ? { ...proposed, text: proposed.text + note } : proposed
 
-  /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. */
-  async function proposalSources(tx: OrgTx, made: NewDocumentProposal): Promise<{ sources?: ProposalSource[]; sourceCount?: number }> {
-    const named = input.sources ?? []
-    if (named.length === 0) return {}
-    if (input.type === 'note') throw new McpToolFailure('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
-    if (!namedSourcesOn(deps, ctx, place.org.id)) return {}
+  /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. RUL-1: and its evidence. */
+  async function proposalSources(tx: OrgTx, made: NewDocumentProposal, markdown: string): Promise<{ sources?: ProposalSource[]; sourceCount?: number; evidenceCount?: number }> {
+    if (input.type === 'note' && input.sources?.length) throw new McpToolFailure('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
+    const named = namedSourcesOn(deps, ctx, place.org.id) ? (input.sources ?? []) : []
+    const pieces = evidenceKept ? evidence : []
+    if (named.length + pieces.length === 0) return {}
     await checkedNamedSources(tx, ctx, place.projectId, named)
-    const places = sourceAnchorsOf(input.markdown, made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType)
-    const found = named.map((s) => resolveSourceAnchor(s.anchor, places))
-    const missing = found.flatMap((anchor, index) => (anchor && !isAmbiguousAnchor(named[index]!.anchor, anchor) ? [] : [{ index, problem: anchor ? ('anchor_repeated' as const) : ('anchor_not_found' as const) }]))
-    if (missing.length > 0) throw sourcesRefused(named, missing)
-    const sources = named.map((s, i) => ({ anchor: found[i]!.id, anchorText: found[i]!.text, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }))
-    return { sources, sourceCount: sources.length }
+    const places = sourceAnchorsOf(markdown, made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType)
+    const now = (id: string) => ruleIds.renumbered.get(id.trim().toUpperCase()) ?? id
+    const anchors = [...named.map((s) => now(s.anchor)), ...pieces.map((e) => now(e.rule))]
+    const found = anchors.map((anchor) => resolveSourceAnchor(anchor, places))
+    const missing = found.flatMap((anchor, index) => (anchor && !isAmbiguousAnchor(anchors[index]!, anchor) ? [] : [{ index, problem: anchor ? ('anchor_repeated' as const) : ('anchor_not_found' as const) }]))
+    if (missing.length > 0) throw sourcesRefused({ sources: named, evidence: pieces }, missing)
+    const at = (i: number) => ({ anchor: found[i]!.id, anchorText: found[i]!.text })
+    pieces.forEach((_, i) => withEvidence.add(found[named.length + i]!.id))
+    const sources: ProposalSource[] = [
+      ...named.map((s, i) => ({ ...at(i), fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) })),
+      ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
+    ]
+    return { sources, ...(named.length > 0 ? { sourceCount: named.length } : {}), ...(pieces.length > 0 ? { evidenceCount: pieces.length } : {}) }
+  }
+
+  /** RUL-1: what the answer says of ids that changed, of evidence, and of rules without any. */
+  function evidenceSaid(): string {
+    const changed = renumberedNote(ruleIds.renumbered)
+    if (evidence.length === 0) return changed
+    if (!evidenceKept) return changed + EVIDENCE_OFF_NOTE
+    const goes = evidence.length === 1 ? ' Its piece of evidence goes with the suggestion that holds its rule.' : ` Its ${evidence.length} pieces of evidence go with the suggestions that hold their rules.`
+    return changed + goes + uncheckedNote(lines.unchecked) + (input.type === 'feature' ? withoutEvidenceNote(ruleIds.markdown, withEvidence) : '')
   }
 
   function sourcesSaid(): string {

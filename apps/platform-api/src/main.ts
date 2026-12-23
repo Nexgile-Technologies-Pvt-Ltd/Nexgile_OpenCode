@@ -94,6 +94,8 @@ import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts
 import { registerAttachmentsExportPart } from './specs/attachments-personal-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
+import { codeCheckEnv } from './specs/rule-evidence/env.ts'
+import { registerEvidenceJobs } from './specs/rule-evidence/jobs.ts'
 import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { startSearchIndex } from './specs/search/index.ts'
@@ -143,12 +145,15 @@ import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
 import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
-import { ConnectorRegistry } from './knowledge/connectors/connector.ts'
+import { registerAttachmentsJob } from './knowledge/attachments.ts'
+import { registerPageTextsJob } from './knowledge/page-corrections.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
 import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
+import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
+import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -255,11 +260,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const metrics = options.deps?.metrics ?? createHttpMetrics()
   const ownDb = !options.deps?.db
   const db = options.deps?.db ?? (await openDatabase(config, logger, metrics))
+  /** LNG-1: the database can search by meaning. */
+  let vectors = false
   try {
     if (options.migrationCheck !== false) {
       const { unknown } = await checkStartupMigrations(db)
       if (unknown.length > 0) logger.info('The database has migrations of a newer release', { event: 'migrations_newer', migration_ids: unknown })
-      await reportVectorSupport(db, logger)
+      vectors = await reportVectorSupport(db, logger)
     }
   } catch (err) {
     if (ownDb) await db.close()
@@ -304,6 +311,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
+  if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
   // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
   // check does not stop startup (the client's routes answer unknown_client until it is there).
   if (config.roles.has('api')) {
@@ -651,6 +660,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFileTransferJobs(registry, deps.objects)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
     const knowledgeExtractor = extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) })
+    const knowledgeRefuses = async (orgId: string, contentType: string) => (await deps.objects.classes.knowledge?.refuses?.(orgId, contentType)) ?? false
     const knowledgePlaces = conversionPlaces(() => config.knowledge.ingestConcurrency)
     const knowledgeDeps = {
       objects: deps.objects,
@@ -663,18 +673,27 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
     registerRecogniseJobs(registry, { ...knowledgeDeps, metrics: { pages: metrics.knowledgeRecognisedPages, seconds: metrics.knowledgeRecogniseSeconds } })
+    // DRD-5: a file's text with what a person corrected on its scanned pages
+    registerPageTextsJob(registry, knowledgeDeps)
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
     registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
-    // SRC-5: connected sources are listed and copied page by page; SRC-3 and later register their connectors here
+    // SRC-5: connected sources are listed and copied page by page, by the connectors registered in `deps.knowledgeConnectors` (SRC-3 and later)
     registerSyncJobs(registry, {
-      connectors: new ConnectorRegistry(),
+      connectors: deps.knowledgeConnectors,
       objects: deps.objects,
       keys: deps.keys,
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
+      refuses: knowledgeRefuses,
       audit: deps.auditSink,
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      notifier: deps.notifier,
+      metrics: { items: metrics.knowledgeSyncItems, bytes: metrics.knowledgeSyncBytes, waits: metrics.knowledgeSyncWaits, runs: metrics.knowledgeSyncRuns },
     })
+    // DRD-11: the files attached to a saved email become files beside it
+    registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
+    // SRC-5: knowledge_sync_late_seconds every minute
+    startSyncLateGauge({ db, enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }), gauge: metrics.knowledgeSyncLate, lifecycle: deps.lifecycle, logger })
     // DRD-8: a file's text with the descriptions of its pictures that a person confirmed
     registerPicturesJob(registry, knowledgeDeps, knowledgePlaces)
     // SRC-2: the copies of a removed connection, when the person asked for them to go too
@@ -748,6 +767,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals
     registerGroupFeedbackKind()
     registerDescribeDrawingsKind()
+    // JSY-5: the approvals in an old file
+    registerReadPastVersionsKind()
     registerAutomationExportParts()
     registerAutomationDeletionStep()
     // OPS-16: flag changes are kept a year
@@ -786,6 +807,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-13: exports to a repository (resumed from their last step) and the hourly sweep of abandoned ones
     registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // SPC-09: checks of documents' links against their repository, off with the same kill switch
+    // RUL-1: evidence from code that the host could not confirm when it was named
+    registerEvidenceJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // RPO-2.1: the lists of files of GitLab repositories, read page by page and kept
     registerTreeReadJobs(registry, treeReadDeps(deps))

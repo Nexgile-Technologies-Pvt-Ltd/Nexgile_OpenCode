@@ -462,12 +462,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_scans',
     description:
-      "Text recognition in scanned pages and images of the knowledge base (DRD-5): while off, no page is read, a scan keeps the warning that it has no text, and what was read before stays. Pages that came meanwhile are read once it is on again.",
+      "Text recognition in scanned pages and images of the knowledge base (DRD-5): while off, no page is read, a scan keeps the warning that it has no text, correcting the text of a page answers 403 feature_disabled, and what was read or corrected before stays. Pages that came meanwhile are read once it is on again.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    enforcedIn: 'knowledge/ingest.ts (withPages: the ingest job queues no reading) and knowledge/recognise-job.ts (a queued run ends, and knowledge.recognise_due queues none), per organisation',
+    gates: { routes: ['specs.knowledge.pages.correct'] },
+    enforcedIn: 'the route gate of the correction, knowledge/ingest.ts (withPages: the ingest job queues no reading) and knowledge/recognise-job.ts (a queued run ends, and knowledge.recognise_due queues none), per organisation',
   },
   {
     key: 'specs.knowledge_images',
@@ -478,6 +479,26 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'mcp/tools/view-knowledge-image.ts (each call, per organisation)',
+  },
+  {
+    key: 'specs.knowledge_old_files',
+    description:
+      "Old Office files and saved emails (DRD-11): while off, .doc, .xls, .ppt, .rtf, OpenDocument, .msg and .eml are refused as they were before (415 unsupported_media_type, details.reason cannot_read_here), as knowledge and as files of a question to the agent; a sync leaves them out (unsupported_type), and what is attached to an email that is already here does not become files. The files that are here stay, are searched, and can be converted again. Without LibreOffice (the extract service's image has it) old Office files are refused in the same way whatever the switch says.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    enforcedIn: 'knowledge/object-class.ts olderFilesOff (each upload, through the object classes knowledge and agent_chat_attachment, and each file of a sync) and knowledge/attachments.ts (each job knowledge.attachments), per organisation',
+  },
+  {
+    key: 'specs.knowledge_passwords',
+    description:
+      "Entering the password of a locked knowledge file (DRD-13): while off, the route answers 403 feature_disabled. A locked file is still named as one, with the advice to upload a copy without a password, and files that were opened before stay as they are.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.knowledge.unlock'] },
   },
   {
     key: 'specs.knowledge_previews',
@@ -537,13 +558,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_sync',
     description:
-      'Copying documents from a connected system (SRC-5): while off, no sync starts, neither on its schedule nor with Sync now (403 feature_disabled), and a run that is open waits and asks again every 10 minutes. The files that were copied, their address and their state keep showing, search and the agents read them. Sources that scripts push to (specs.knowledge_sources) are not affected.',
+      'Copying documents from a connected system (SRC-5): while off, no sync starts, neither on its schedule nor with Sync now or Try the failed ones again (403 feature_disabled), and a run that is open waits and asks again every 10 minutes. The files that were copied, their address and their state keep showing, search and the agents read them. Sources that scripts push to (specs.knowledge_sources) are not affected.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledge.sources.sync'] },
-    enforcedIn: 'the route gate of Sync now and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
+    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry'] },
+    enforcedIn: 'the route gate of Sync now and Try the failed ones again, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.knowledge_connections',
@@ -630,6 +651,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (reading the rules after a revision), specs/feature-updates.ts, the agent jobs (prompts and proposals), the Specs MCP tools and the work item brief, per organisation',
   },
   {
+    key: 'specs.rule_evidence',
+    description:
+      'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, and evidence that waits for a host is not checked. Ids and evidence that are there stay, are shown and are exported.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.ruleIds.create'] },
+    enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update) and specs/rule-evidence/jobs.ts, per organisation',
+  },
+  {
     key: 'specs.urgent_fixes',
     description:
       "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",
@@ -681,6 +713,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: "automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)",
+  },
+  {
+    key: 'specs.code_drift_offer',
+    description:
+      'The offer to keep a project\'s documents in step with its code (RPO-13): the card under the last answer of a Reverse engineering run and the line on the Design page that turn on Detect code drift. While off, neither shows. The check itself (specs.code_drift) and the Automations page are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'automations/code-drift-offer.ts (codeDriftOffer: the answer holds no offer)',
   },
   {
     key: 'specs.design_in_step',
@@ -755,6 +797,47 @@ export const FLAGS = [
     enforcedIn: 'specs/contracts/routes.ts (the list says that nothing can be changed), specs/agent-jobs and mcp/tools (propose_contract)',
   },
   {
+    key: 'specs.returned_files',
+    description:
+      "Comments and tracked changes of a Word file that came back (SGN-3.3): while off, nobody uploads such a file or adds what is in it (403 feature_disabled). The comments and suggestions that were added stay and work like any other.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.returnedFiles.read', 'specs.returnedFiles.add'] },
+  },
+  {
+    key: 'specs.repository_templates',
+    description:
+      "New repositories from the organisation's templates (SCP-9): while off, the list answers enabled: false and nobody changes the templates or the rule for names, starts a repository from one or connects one that was started (403 feature_disabled); the agent is not offered list_repository_templates. A template can still be deleted and a started repository given up. A repository that was made meanwhile can be connected in the project's settings as any other.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.repositoryTemplates.create',
+        'specs.repositoryTemplates.update',
+        'specs.repositoryTemplates.rule',
+        'specs.repositoryCreations.check',
+        'specs.repositoryCreations.create',
+        'specs.repositoryCreations.connect',
+      ],
+    },
+    enforcedIn: 'the route gates above, specs/repository-templates.ts (the list says enabled) and mcp/tools (list_repository_templates)',
+  },
+  {
+    key: 'specs.parity',
+    description:
+      'Parity plans (RPL-1): what an old system does and whether the new one does it. While off, the list answers enabled: false, plans can be read and exported, and nobody starts, changes or deletes one, pairs, decides, agrees to a drop or names a proof (403 feature_disabled); the agent tool list_parity goes on reading.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.parity.create', 'specs.parity.update', 'specs.parity.delete', 'specs.parity.pair', 'specs.parity.prove', 'specs.parity.decide', 'specs.parity.second'] },
+    enforcedIn: 'the route gates above and specs/parity/routes.ts (the answers say that nothing may be changed)',
+  },
+  {
     key: 'specs.terms',
     description:
       "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",
@@ -774,6 +857,50 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'specs/terms.ts (`usableTerms`, which the checks, the prompts of chats and jobs, the agent tools and the export read)',
+  },
+  {
+    key: 'specs.quality_targets',
+    description:
+      "Quality targets (SCP-5): while off, Choose quality targets is not in a spec's requirements or a product document, the organisation's entries cannot be changed (403 feature_disabled; their list answers enabled: false), the checks list no target without a proof, and the agent is not offered list_quality_questions and suggest_quality_targets. Targets already in documents stay, and so do the organisation's entries.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.quality.create', 'specs.quality.put', 'specs.quality.reset'] },
+    enforcedIn: 'specs/quality.ts (`qualityOn`, which the checks and the agent tools read)',
+  },
+  {
+    key: 'specs.past_versions',
+    description:
+      "The history a document had before Nexgile (JSY-5): while off, nobody takes an earlier version or approval over (403 feature_disabled): not by hand, from a file, a table or a connected source, and a job that waits to read a file ends feature_disabled. What was taken over stays readable, also in an export, and can still be removed.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.pastVersions.add', 'specs.pastVersions.read', 'specs.pastVersions.fromSource', 'specs.pastVersions.confirm', 'specs.pastVersions.table'] },
+    enforcedIn: 'the route gate of the five changes, and specs/past-versions/read-kind.ts (a job when it is asked for and when it starts)',
+  },
+  {
+    key: 'specs.demands',
+    description:
+      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined or answered (403 feature_disabled); the agent is not offered read_demand_section and propose_demands. The lists that are there can still be read (their list answers enabled: false), with every answer.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.demandLists.create',
+        'specs.demandLists.update',
+        'specs.demandLists.delete',
+        'specs.demandLists.newEdition',
+        'specs.demandSections.read',
+        'specs.demands.create',
+        'specs.demands.update',
+        'specs.demands.decide',
+      ],
+    },
+    enforcedIn: 'specs/demands/handlers.ts (`demandsOn`, which the agent tools read)',
   },
   {
     key: 'specs.integration_sheets',
@@ -912,13 +1039,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_meaning',
     description:
-      'Search Knowledge by meaning (LNG-1): while off, no vectors are computed for its passages, by the job knowledge.embed. The vectors that are there stay, and those of files added meanwhile are computed when it is on again.',
+      'Search Knowledge by meaning (LNG-1): while off, the search finds words alone, for people, agents and MCP clients, and no vectors are computed for its passages (the job knowledge.embed). The vectors that are there stay, and those of files added meanwhile are computed when it is on again.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
     gates: { routes: [] },
-    enforcedIn: 'knowledge/embed/fill.ts (the job knowledge.embed)',
+    enforcedIn: 'knowledge/retrieve.ts (the search) and knowledge/embed/fill.ts (the job knowledge.embed)',
   },
   {
     key: 'specs.tests',

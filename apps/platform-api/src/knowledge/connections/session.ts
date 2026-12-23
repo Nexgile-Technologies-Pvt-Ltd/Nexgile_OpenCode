@@ -19,7 +19,7 @@ import { createHash, createPrivateKey, X509Certificate, type KeyObject } from 'n
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { importPKCS8, SignJWT } from 'jose'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
-import { ATLASSIAN_API_HOST, ConnectionProblem, GRAPH_HOST, GRAPH_SCOPE, mayCall, MICROSOFT_LOGIN_HOST, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, GRAPH_HOST, GRAPH_SCOPE, mayCall, MICROSOFT_LOGIN_HOST, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs'>
@@ -32,13 +32,21 @@ export interface SessionOptions {
   rules?: FetchRules
 }
 
-export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'maxRedirects' | 'signal'>
+export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'stream' | 'maxRedirects' | 'signal'> & {
+  /** An address that carries its own right, such as an upload's: the token is not sent to it. */
+  unsigned?: boolean
+}
 
 export interface ConnectionSession {
   readonly kind: KnowledgeConnectionKind
   readonly config: ConnectionConfig
   /** Signs in where that is a call of its own; throws the problem. `request` does it when it is needed. */
   signIn(): Promise<void>
+  /**
+   * SharePoint, once it signed in: the app's permissions, which Entra ID writes into the token (`roles`). Null when the
+   * token does not say, and for Confluence, whose tokens do not tell.
+   */
+  granted(): string[] | null
   /**
    * The answer to a path below Graph's `/v1.0` or Confluence's base address, or to a full address on a host of the
    * connection. A refused sign-in, a host that cannot be reached and a server error are problems; any other status is the
@@ -120,9 +128,12 @@ async function assertionOf(credential: { certificate: string; privateKey: string
 
 // ── the sign-in of Entra ID ──────────────────────────────────────────────────
 
+const retryAfterOf = (res: SafeResponse): string | null => res.headers.get('retry-after')?.slice(0, 40) ?? null
+
 /** Entra ID's error numbers (https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes); any other is a refused credential. */
 function signInProblem(res: SafeResponse): ConnectionProblem {
-  if (res.status === 429) return new ConnectionProblem('too_many_requests', 'Microsoft asks us to wait before we sign in again.')
+  if (res.status === 429) return new BusyProblem('too_many_requests', 'Microsoft asks us to wait before we sign in again.', retryAfterOf(res))
+  if (res.status === 503) return new BusyProblem('unreachable', 'Microsoft could not answer the sign-in.', retryAfterOf(res))
   if (res.status >= 500) return new ConnectionProblem('unreachable', 'Microsoft could not answer the sign-in.')
   const numbers = new Set(Array.isArray(jsonOf(res).error_codes) ? (jsonOf(res).error_codes as unknown[]) : [])
   const any = (...codes: number[]) => codes.some((c) => numbers.has(c))
@@ -153,6 +164,14 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   }
 
   let token: { value: string; until: number } | null = null
+  const tokenSays = (): string[] | null => {
+    try {
+      const { roles } = JSON.parse(Buffer.from(token!.value.split('.')[1]!, 'base64url').toString()) as { roles?: unknown }
+      return roles === undefined ? [] : Array.isArray(roles) ? roles.filter((r): r is string => typeof r === 'string' && /^[\w.:-]{1,100}$/.test(r)).slice(0, 50) : null
+    } catch {
+      return null
+    }
+  }
   /** Confluence Cloud: where the site's API is. */
   let gateway: string | null = config.cloudId ? `https://${ATLASSIAN_API_HOST}/ex/confluence/${config.cloudId}/wiki` : null
 
@@ -185,8 +204,11 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     return gateway
   }
 
-  const statusProblem = (res: SafeResponse): ConnectionProblem =>
-    res.status === 429 ? new ConnectionProblem('too_many_requests', 'The document system asks us to wait.', res.headers.get('retry-after')?.slice(0, 40)) : new ConnectionProblem('unreachable', `The document system answered with an error (${res.status}).`)
+  const statusProblem = (res: SafeResponse): ConnectionProblem => {
+    if (res.status === 429) return new BusyProblem('too_many_requests', 'The document system asks us to wait.', retryAfterOf(res))
+    const message = `The document system answered with an error (${res.status}).`
+    return res.status === 503 ? new BusyProblem('unreachable', message, retryAfterOf(res)) : new ConnectionProblem('unreachable', message)
+  }
 
   const confluenceHeader = (): string => {
     if (!('token' in credential)) throw new ConnectionProblem('credential_refused', 'This is not a token of Confluence.')
@@ -195,7 +217,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
 
   /** What Confluence's 401 means: Cloud says it also when the token is good and has not the scope. */
   const confluenceRefused = (res: SafeResponse): ConnectionProblem =>
-    kind === 'confluence_cloud' && /scope does not match/i.test(res.text().slice(0, 2000)) ? new ConnectionProblem('rights_missing', 'The token has not every scope that is needed.') : new ConnectionProblem('credential_refused', 'Confluence refused the token.')
+    kind === 'confluence_cloud' && /scope does not match/i.test(res.text().slice(0, 2000)) ? new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.') : new ConnectionProblem('credential_refused', 'Confluence refused the token.')
 
   return {
     kind,
@@ -204,9 +226,11 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       if (kind === 'sharepoint') await microsoftToken(true)
       else if (kind === 'confluence_cloud') await findGateway()
     },
-    async request(path, init = {}) {
+    granted: tokenSays,
+    async request(path, { unsigned = false, ...init } = {}) {
       const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : kind === 'confluence_cloud' ? await findGateway() : config.address!
       const address = path.startsWith('/') ? `${base}${path}` : path
+      if (unsigned) return send(address, init, null)
       let res = await send(address, init, kind === 'sharepoint' ? `Bearer ${await microsoftToken(false)}` : confluenceHeader())
       // a token can end before its time: when the secret is changed, or the app's rights
       if (kind === 'sharepoint' && res.status === 401) res = await send(address, init, `Bearer ${await microsoftToken(true)}`)

@@ -35,6 +35,7 @@ import '../suggestions'
 import './index'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
+import '../quality'
 import '../standards'
 // SPC-17: Insert image
 import '../editor/attachments'
@@ -169,6 +170,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
               document={{ id: ready.id, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: ready.kind === 'skill' ? 'SKILL.md' : `${ready.name}.md`, name: ready.name }}
               approvedAt={null}
               user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
+              orgSlug={org.slug}
               // the room refused: the person's rights changed, or the document was deleted meanwhile (its deletion is
               // not in the project's events for those who may no longer read it), so read the project and the list again
               onRightsChanged={() => {

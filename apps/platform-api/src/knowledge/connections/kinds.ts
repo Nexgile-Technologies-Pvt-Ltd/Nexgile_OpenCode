@@ -1,9 +1,9 @@
 /**
  * SRC-2 (#893): the kinds of connection to a document system, and what may be known of one without calling it: the hosts
- * a connection may call, the rights our code asks for, and how the addresses a person types are read.
+ * a connection may call, and how the addresses a person types are read. Nothing here calls anything.
  *
- * Nothing here calls anything. `KNOWLEDGE_CONNECTION_RIGHTS` is the one list of what the code asks a customer's
- * administrator for; the guides under `docs/specs/` explain each entry.
+ * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
+ * form shows too; the guides under `docs/specs/` explain each entry.
  */
 import type { KnowledgeConnectionKind, KnowledgeConnectionPlace, KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import { normaliseBaseUrl } from '../../modules/git/url-normalise.ts'
@@ -15,27 +15,10 @@ export const ATLASSIAN_API_HOST = 'api.atlassian.com'
 /** Where Confluence Cloud sends a download to. */
 export const ATLASSIAN_MEDIA_HOST = 'api.media.atlassian.com'
 
-/** What an administrator gives the app or the service account: enough to read the chosen places, and nothing that writes. */
-export const KNOWLEDGE_CONNECTION_RIGHTS = {
-  /** An application permission in Entra ID. It opens no site by itself: `SHAREPOINT_SITE_ROLE` is given on each. */
-  sharepoint: ['Sites.Selected'],
-  /** Scopes of the service account's API token. */
-  confluence_cloud: [
-    'read:space:confluence',
-    'read:page:confluence',
-    'read:hierarchical-content:confluence',
-    'read:content-details:confluence',
-    'read:label:confluence',
-    'read:attachment:confluence',
-    'read:space.permission:confluence',
-    'read:group:confluence',
-    'read:user:confluence',
-  ],
-  /** A personal access token has no scopes: it may do what its account may, so the account only reads. */
-  confluence_datacenter: [],
-} as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
-/** The app's role on each chosen site. */
-export const SHAREPOINT_SITE_ROLE = 'read'
+/** The states of a connection's sources (`knowledge_sources.state`) besides `active`: none of them is synced. */
+export const SOURCE_PAUSED_BY_CONNECTION = 'connection_paused'
+export const SOURCE_DISCONNECTED = 'disconnected'
+export const SOURCE_BEING_REMOVED = 'removing'
 
 export type CredentialKind = 'secret' | 'certificate' | 'token'
 export type ConnectionCredential = { secret: string } | { certificate: string; privateKey: string } | { token: string; email?: string }
@@ -56,6 +39,9 @@ export interface ConnectionConfig {
   cloudId?: string
   credential: CredentialKind
   places: StoredPlace[]
+  /** By name, what the last check found missing and what is more than reading; absent before a check found any. */
+  missingRights?: string[]
+  excessRights?: string[]
 }
 
 /** Why a connection does not work, or an input was refused. Its message is ours, never the document system's. */
@@ -64,10 +50,24 @@ export class ConnectionProblem extends Error {
   constructor(
     readonly code: KnowledgeConnectionProblem,
     message: string,
-    /** The blocked range (`address_private`), a right that is missing (`rights_missing`), the place (`place_invalid`). */
+    /** The blocked range (`address_private`), the place (`place_invalid`). */
     readonly detail?: string,
+    /** The rights that are missing (`rights_missing`), by name. */
+    readonly rights: readonly string[] = [],
   ) {
     super(message)
+  }
+}
+
+/** The document system asks for time (429, or 503): a sync sends nothing before it is over. */
+export class BusyProblem extends ConnectionProblem {
+  constructor(
+    code: 'too_many_requests' | 'unreachable',
+    message: string,
+    /** Its `Retry-After` as it came, seconds or a date; null when it has none. */
+    readonly retryAfter: string | null,
+  ) {
+    super(code, message)
   }
 }
 
@@ -163,7 +163,7 @@ export function placesOf(kind: KnowledgeConnectionKind, given: readonly string[]
       throw new ConnectionProblem('place_invalid', message, String(given.indexOf(text)))
     }
     const key = ref.toLowerCase()
-    if (!out.has(key)) out.set(key, { ref, id: null, name: null, access: 'unknown' })
+    if (!out.has(key)) out.set(key, { ref, id: null, name: null, access: 'unknown', writable: false })
   }
   return [...out.values()]
 }

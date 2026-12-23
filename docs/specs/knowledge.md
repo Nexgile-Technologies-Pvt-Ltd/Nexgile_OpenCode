@@ -15,8 +15,10 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 ## Adding files
 
 - **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
-  PowerPoint (`.pptx`), Excel (`.xlsx`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text
-  or HTML, up to 50 MB each, or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
+  PowerPoint (`.pptx`), Excel (`.xlsx`), [old Office files](#how-an-old-office-file-is-read) (`.doc`, `.xls`, `.ppt`,
+  `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), a
+  drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each, or images: PNG,
+  JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
 - **Images** are found by the text in them ([Scanned pages](#scanned-pages)), by their name and by their **description**, what
   the image shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
@@ -123,6 +125,50 @@ described; none can in this release. For these files:
   ([limits.md](../cloud/limits.md)).
 - A deleted file comes back when its original changes, or with the next sync that lists everything.
 
+**Connected sources** stands above the files of a place that has one. Everyone who reads the files sees for each source
+what it is doing now, when it was last synced and when it is next, and what the last sync did. While it syncs, the page
+shows how far it is. When the source asked for time, the page says so ("Team site asked us to wait until 14:32"); the sync
+goes on by itself after that.
+
+- **Sync now**, how often a source is synced, and the files that could not be copied are for the people who may change the
+  files. **Show which** lists these files with the reason, their folder and a link to the original. **Try the failed ones
+  again** reads them once more, also those that were left out. Both buttons start a sync at most every 5 minutes; pressed
+  during a sync, the files are tried in the next one.
+- **Many files gone at once.** When more than 20 % of a source's files, and at least 50, are not there any more, nothing is
+  marked. That is how a deleted folder looks, and also a folder we may not read any more. The source says "Needs a
+  decision", and its Owners and Admins are told (of the project, or of the organisation for its own files). They answer
+  **No, keep them as they are**, or **Yes, they are gone**, which marks the files as "No longer at the source" after one
+  more question. The copies stay either way.
+- **A sync that fails** is tried again with the next one, and the files that were copied stay. The page says why it failed.
+  After three failed ones in a row the organisation's Owners and Admins get one notice, and another only after it has worked
+  again meanwhile.
+
+### Connections to SharePoint and Confluence
+
+An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Nobody at Nexgile
+gets access by itself: your own IT makes an app or an account that only reads, chooses its sites or spaces, and can take
+it back at any time.
+
+1. **Connect a document system** says in one sentence what each right is for. **Open the guide** or **Copy its address**
+   and send it to your IT: [SharePoint](connect-sharepoint.md), [Confluence](connect-confluence.md). It opens without an
+   account.
+2. Enter what they send you, and the sites or spaces. Nexgile signs in at once. What is refused is said at its field, and
+   nothing is stored then.
+3. When the app or account could do more than read, Nexgile names what is too much and asks before it stores it. It is
+   better to go back and ask your IT for one that only reads. If you connect anyway, the card keeps the warning.
+
+Each connection has a card: whether it works, each site or space with **Can be read** or **No access to site (name)**, when
+the sign-in ends (with a warning 30 days before), and how many files came through it. **Check now** looks again, **Change**
+is for the name and the places, and **Replace sign-in** takes a new secret, certificate or token, which must read what the
+old one read. **Pause** stops everything until **Resume**.
+
+**Remove** forgets the sign-in at once and asks what happens to the copies, with their number. **Keep the copies**: they
+stay readable, are marked **No longer connected** and do not change any more. **Delete** takes them away with all their
+versions within a few minutes.
+
+A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
+Who may open a document at its origin is not taken over: everybody who sees the project's files sees its copies.
+
 ## Folders
 
 Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The
@@ -194,7 +240,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
   ([sources.md](sources.md)); while those are turned off it cites them in the text, as "(Knowledge: rate-limits.pdf,
   Limits > Per minute)". The job records which file versions it quoted. Files linked to the document come first. The passages are a start: the draft also has the read tools
   below, so when you ask it to use a file it reads the whole file, page by page, and cites the sections it used, even
-  ones far beyond the five passages ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
+  ones far beyond the five passages ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)). A passage found
+  [by its meaning](#search-by-meaning) says so to the agent, which is told to use it only when it really speaks of the
+  same thing.
 - **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec
   drafts** have three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only
   what the person who connected them (or who asks) may read; a file they cannot read is not found. A work item's agent
@@ -267,6 +315,8 @@ the project's `Decision log` note.
   box follows the paragraph it hangs on.
 - **The arrows of a drawing** follow it as steps, and a Visio drawing inside the file is read like one of its own
   ([below](#how-drawings-and-pictures-are-read)).
+- **The numbers Word works out itself**, such as `3.2.1` before a heading or a paragraph of a list, stand in the text as Word
+  shows them, so a requirement can be found and quoted by its number.
 - Headings, lists, links, fields and footnotes are read as text. A picture is read as its description, with a mark that
   nobody read the picture itself.
 
@@ -319,6 +369,67 @@ the project's `Decision log` note.
   and a mark for each picture ([below](#how-drawings-and-pictures-are-read)). Charts are not read.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
+
+## How an old Office file is read
+
+- **As the new one it would be.** A `.doc`, `.rtf` or `.odt` file is turned into a `.docx` file on our own servers, a
+  `.xls` or `.ods` file into `.xlsx`, a `.ppt` or `.odp` file into `.pptx`, and read by the rules above. So it has the
+  same tables, struck-through text, open changes and hidden sheets, and the same notes. The file you download is the one
+  that was uploaded.
+- **Nothing in it runs and nothing is loaded for it.** Its macros are off, and a picture or a table that it only links to
+  is not fetched.
+- **What the file is counts, not its name.** Many programs save a web page or a table of text as `.xls` or `.doc`: it is
+  read as that. A file that is something else altogether [fails](#refused-and-failed-files).
+- **Not in the old formats, so not read**: replies to a comment in a Word file, and whether it was resolved. A date field
+  that updates itself may show the day the file was read.
+- **Only where the server can read them.** The upload is refused with "Old Office, OpenDocument and RTF files and saved
+  emails can't be read here now." where that part is not installed or is turned off. Save the file as `.docx`, `.xlsx`,
+  `.pptx` or PDF then.
+- **Not taken**: older Visio files (`.vsd`) and OneNote notebooks.
+
+## How a saved email is read
+
+An email saved from Outlook (`.msg`) or from another mail program (`.eml`) is one file with its subject, who wrote to
+whom, the date and time (UTC), the names of the attached files, and what was written. Tables in it stay tables.
+
+- **Addresses are left out.** People appear with their name and the domain of their address: `Ada Example (acme.com)`.
+  An address in the text reads `…@acme.com`. The file you download has them all.
+- **Attached files become files beside the email**, named after both: `Offer - prices.xlsx`. They are in the email's
+  folder, and are read, checked and searched like every other file. An email that is attached to an email is read in the
+  same way, three levels deep.
+- **They lead to each other.** The email's row says **2 attached files**: press it for the list, and a name for that
+  file's row. The row of an attached file says **Attached to** with the email's name.
+- **What is not here is named.** A file of a type that Knowledge does not read, one for which there was no room, and any
+  after the 50th stay out, and the email [says so](#what-a-file-says-about-itself). Pictures that stand in the text, such
+  as a logo in a signature, do not count as attached.
+- **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays.
+- **Deleting the email** leaves the files that were attached to it, without the line that names it. Delete them too when
+  they should go.
+- **Personal data.** An email nearly always holds addresses of people. When the organisation's rules ask about email
+  addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
+  stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
+- An Outlook email that was written in rich text only is read from its plain text, without its tables.
+
+## Files with a password
+
+A PDF, Word, Excel or PowerPoint file that needs a password to open says so on its row. An Editor and above press **Enter the
+password**; the file is then read with it and becomes Ready, or the row says that the password was not right.
+
+- The password is used once and kept nowhere: not with the file, not in a log and not in the audit log, which only says
+  who entered one, and when. The stored file stays locked, so whoever downloads it needs the password too. The text read
+  from it is stored, searched and shown to agents like the text of any other file.
+- A new version of the file asks again. So does a file whose personal data somebody decided about after it was read, and
+  one whose reading was cut off by a restart.
+- A file's password can be entered 5 times in 10 minutes, whoever enters it.
+- What needs the file itself later is not there: its pictures, its scanned pages and a preview of a PDF.
+- A PDF that anyone can open, but only its owner may print or change, and an Excel file that is only protected against
+  changes need no password here.
+- An old Office or OpenDocument file (`.doc`, `.xls`, `.ppt`, `.odt` and so on) only says that it needs one: save a copy
+  without it.
+- A file under your company's rights management (Microsoft Purview, "sensitivity labels" that encrypt) opens for the
+  people it names, on their own devices, and for no password. Save a copy without that protection, if your company's
+  rules allow it, and upload the copy.
+- In a chat with the agent there is nowhere to enter a password: attach a copy without it.
 
 ## How drawings and pictures are read
 
@@ -413,16 +524,34 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
 A PDF can hold pages that are pictures of text, from a scanner or a camera. Nexgile reads these pages itself, on its own
 servers; no page leaves them.
 
-- The file is **Ready** at once, with a note that text is missing. The scanned pages are read in the background, 2 to 4 seconds
-  each, and what was read is found every few seconds after that. No new version is made.
+- The file is **Ready** at once, with a note that text is still being read. The scanned pages are read in the background, 2 to 4
+  seconds each, and what was read is found every few seconds after that. No new version is made.
 - Each page has a heading that a search result and the agent name: **Page 4 (read from a scan)**, or **Page 4 (read from a
   scan, hard to read)** when the words are likely wrong. Pages with text of their own stay in their place between them.
 - Text in an image (PNG, JPEG, GIF, WebP) is read in the same way and found beside its name and description.
 - English and German are read; your operator can add languages. Handwriting is not read, and the cells of a scanned table become
   lines of text.
-- At most 300 scanned pages of a file are read; the file says which ones are missing.
+- At most 300 scanned pages of a file are read; the file says which ones are missing, and you can type their text.
 - What is read is checked like any text: a secret on a page refuses the file and names the page, and personal data on it is
   treated by your organisation's rules ([personal-data.md](personal-data.md)).
+
+### Check and correct what was read
+
+**Preview** shows the text of a scanned page beside the page (below it on a narrow screen), and the text of an image beside
+the image. Everyone who can see the file sees it.
+
+- **Scanned pages** lists them with what is known of each: hard to read, corrected, still being read, or without text. A
+  button leads to the next page that was hard to read.
+- People who can change the file press **Correct the text**, or **Type the text** for a page without any, and save. Search
+  and the agent use the corrected text a few seconds later and no longer find the wrong one; the heading becomes **Page 4 (read
+  from a scan, corrected by a person)**. The preview says who corrected the page and when.
+- **Use the text that was read** takes a correction back.
+- When somebody else corrected the page while you were writing, you see their text beside yours and choose: **Replace it with
+  my text** or **Keep their text**.
+- A correction belongs to this version of the file. It stays when the file is read again after an improvement of Nexgile. A new
+  version is read anew, and a note names the pages that were corrected in the version before.
+- A correction is checked like any text. One that looks like it holds a password or a key, or personal data your
+  organisation refuses, is not saved. A page can have at most 100,000 characters.
 
 ## What a file says about itself
 
@@ -433,11 +562,14 @@ to a chat with the agent, show the same words.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Wait some minutes: scanned pages are read in the background ([Scanned pages](#scanned-pages)). If the note stays, upload a version with real text, for example one that a scanner has made searchable. |
+| No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | If text is still being read, wait some minutes ([Scanned pages](#scanned-pages)). Otherwise upload a version with real text, for example one that a scanner has made searchable. |
+| Text in pictures of this file is still being read (12). | That many scanned pages, or this image, wait for their turn. | Nothing. The note goes away by itself. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
-| Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Compare a number that matters with the page itself. |
-| Some scanned pages were hard to read (1). | The computer was unsure of the words on them, for example because they are blurred. The agent is told so. | Scan these pages again, straight and at 300 dots an inch, and upload the file again. |
-| Some scanned pages have no text yet (2). | They are still being read, they could not be read, or the file has more than 300 scanned pages. | If the note stays, split the file, or upload the pages that matter as a file of their own. |
+| Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Open the preview, compare what matters with the page and [correct it](#check-and-correct-what-was-read). |
+| Some scanned pages were hard to read (1). | The computer was unsure of the words on them, for example because they are blurred. The agent is told so. | Open the preview and correct them, or scan these pages again, straight and at 300 dots an inch, and upload the file again. |
+| Some scanned pages have no text (2). | They could not be read, or the file has more than 300 scanned pages. | Open the preview and type what matters, or split the file and upload the pages that matter as a file of their own. |
+| A person corrected text that was read from pictures (1). | The note names the pages. Search and the agent use the corrected text. | Nothing. |
+| Pages corrected in the version before were read anew in this one (1). | Corrections belong to one version of a file. | Open the preview, compare these pages and correct them again where it matters. |
 | This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
@@ -450,6 +582,7 @@ to a chat with the agent, show the same words.
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
 | This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
 | This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | Open the pictures to describe them ([above](#describe-the-pictures-in-a-file)), or write what matters into the file as text. |
+| Files attached to this email are not here (2). | They are of a type that is not read, there was no room for them, or there are more than 50. The note names them. | Save what matters from the email and upload it. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 
@@ -457,8 +590,8 @@ to a chat with the agent, show the same words.
   for such a file, and nothing extra for other files. A spec draft gets the note with the passages of the file. A file
   linked to the document that has no text at all is named to the draft with its note, so the agent writes an open
   question instead of drafting as if the file were not there.
-- **A note never quotes the file**, except the name of a sheet, a page or a Confluence macro, and the heading a picture
-  stands under.
+- **A note never quotes the file**, except the name of a sheet, a page, a Confluence macro or an attached file, and the
+  heading a picture stands under.
 - **An image** has such a note only when text was found in it. What it shows, people describe ([Adding files](#adding-files)).
 - **When Nexgile gets better at reading files**, the files of before are read again without anyone uploading them. They
   stay Ready, and search finds their earlier text until the new one is there.
@@ -498,6 +631,29 @@ company for it.
 - Nothing has to be set, and a file never fails because of it. Deleting a file, or a version replacing it, removes these
   readings with the text.
 
+**One search.** The search on the Knowledge page, coding agents and the agent's drafts and chats use the same one. It looks
+for the words of your question and for passages that mean the same, and answers with one list:
+
+1. Files linked to the document the agent works on (drafts only).
+2. Passages with a code from the question, such as `ERR-4711` or an invoice number.
+3. The others: a passage high in both lists comes before one that is high in only one of them.
+
+At most two passages of a file are listed. One that no word of your question led to says **Found by its meaning**. It can be
+about something else: a question the files do not answer may still find the passage nearest to it. Only passages you may read
+are looked at, by words and by meaning.
+
+| You type | It is searched |
+| --- | --- |
+| Words or a question | By its words and by its meaning |
+| `"a phrase"` in quotes | By words only, exactly as written |
+| `refund -deposit` | By words only, without passages that have the excluded word |
+| Only codes or numbers, such as `ERR-4711` | By words only |
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| Passages about something else, marked **Found by its meaning** | The files may have no answer, and these are the nearest. | Put the words that must be there in quotes. |
+| Nothing is marked, and a question finds only its own words | The file was added a moment ago or is a long one, the service was busy for a moment, or the search by meaning is off on this server. | Ask again in a minute. |
+
 ## Refused and failed files
 
 | What you see | Why | What to do |
@@ -507,8 +663,13 @@ company for it.
 | Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
 | Failed: converting the file took too long | Reading the text took over a minute. | Use **Retry**, or split the file. |
 | Failed: the file has too much text… | Over 2 million characters, or reading it needed too much memory. | Split the file into smaller ones. |
-| Failed: the file could not be converted to text | The file is damaged, encrypted or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
+| This file needs a password to open… | The file is locked with a password. | Press **Enter the password**, or save a copy without it ([Files with a password](#files-with-a-password)). |
+| The password was not right… | The password entered last does not open the file. | Enter it again: capitals and spaces count. |
+| This file's password was entered too often… | 5 passwords in 10 minutes for one file. | Wait as long as the page says. |
+| This file is protected by your company's rights management… | Only the people it names can open it, and no password does. | Upload an unprotected copy. |
+| Failed: the file could not be converted to text | The file is damaged or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
 | Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
+| Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
 | A file is larger than the 50 MB… | The file is over the size limit. | Split or compress the file. |
 | An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
@@ -526,3 +687,7 @@ company for it.
 the agents at once; its stored copies are deleted within minutes, and links to it disappear. Deleting a whole
 organisation deletes all its knowledge files. A person's account deletion keeps the files they added with the
 organisation ("Deleted user").
+
+A file that proves something in a document's [history from before Nexgile](past-versions.md#the-proof-stays) cannot be
+deleted while an entry names it. Remove the entries first. The version that proves it is also kept when newer versions of
+the file come.

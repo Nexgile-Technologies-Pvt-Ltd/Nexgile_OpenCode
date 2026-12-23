@@ -1,0 +1,112 @@
+/**
+ * SRC-2 (#896): the guides for a customer's administrators (`docs/specs/connect-*.md`) against the code. The rights the
+ * code asks for (`KNOWLEDGE_CONNECTION_RIGHTS`, which the check compares with), the sentence for each in the form, and the
+ * guides' tables name the same ones: a right that is added to one of them alone fails here. The guides can be shown as they
+ * are written, and say what an administrator has to be told: what is kept and how to stop it.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS } from '@nexgile/platform-client'
+import { inlineText, parseMarkdown, type Block } from '../../legal/markdown'
+import { PLACE_RIGHT_KEYS, RIGHT_KEYS } from '../../settings/pages/connection-model'
+import { en } from '../../specs/__tests__/fixtures'
+import { CONNECTION_GUIDES, GUIDE_FILES, guidePath, guideProblems, GUIDES, isGuide, readGuide, type GuideId } from '../guides'
+
+const REPO = resolve(import.meta.dir, '../../../../..')
+const source = (id: GuideId) => readFileSync(join(REPO, GUIDE_FILES[id]), 'utf8').replace(/\r\n/g, '\n')
+const guide = (id: GuideId) => readGuide(source(id))!
+
+/** What the tables of a guide list under "Permission". */
+const permissionsOf = (blocks: Block[]): string[] =>
+  blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Permission' ? block.rows.map((row) => inlineText(row[0]!)) : []))
+/** What the code asks the administrator for who reads this guide. */
+const asked = (id: GuideId): string[] => [...new Set<string>(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => CONNECTION_GUIDES[kind] === id).flatMap((kind) => [...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]]))].sort()
+
+describe('the rights in the code, the form and the guides', () => {
+  test('each guide names every right the code asks for, and none that it does not ask for', () => {
+    for (const id of GUIDES) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
+    // the comparison sees something: both guides have their table
+    expect(GUIDES.map((id) => asked(id).length)).toEqual([2, 6])
+  })
+
+  test('each permission in the tables has where it is given and why it is needed', () => {
+    for (const id of GUIDES) for (const block of guide(id).blocks) if (block.type === 'table') for (const row of block.rows) for (const cell of row) expect(inlineText(cell).length).toBeGreaterThan(3)
+  })
+
+  test('the form has one sentence for each right, in words and not in the name again', () => {
+    expect(Object.keys(RIGHT_KEYS).sort()).toEqual([...new Set<string>(Object.values(KNOWLEDGE_CONNECTION_RIGHTS).flat())].sort())
+    expect(Object.keys(PLACE_RIGHT_KEYS).sort()).toEqual([...new Set<string>(Object.values(KNOWLEDGE_CONNECTION_PLACE_RIGHTS))].sort())
+    for (const key of [...Object.values(RIGHT_KEYS), ...Object.values(PLACE_RIGHT_KEYS)]) {
+      const sentence = en(key)
+      expect(sentence).not.toBe(key)
+      expect(sentence).toMatch(/^[A-Z].{20,}\.$/)
+    }
+  })
+
+  test("the server's code names no other permission of Microsoft Graph or scope of Confluence", () => {
+    // a call that needs a right outside the list would name it; words in comments count too, on purpose
+    const folder = join(REPO, 'apps/platform-api/src/knowledge/connections')
+    const named = new Set<string>(
+      readdirSync(folder)
+        .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+        .flatMap((file) => [...(readFileSync(join(folder, file), 'utf8').match(/\b(?:Sites|Files|User|Group|GroupMember|Directory)\.[A-Z][\w.]*\b|\b(?:read|write|delete):[a-z.-]+:confluence\b/g) ?? [])]),
+    )
+    // the scope that the check tries because a token must not have it
+    named.delete('write:page:confluence')
+    const known = new Set<string>(Object.values(KNOWLEDGE_CONNECTION_RIGHTS).flat())
+    expect([...named].filter((right) => !known.has(right))).toEqual([])
+    expect(named.size).toBeGreaterThan(4)
+  })
+})
+
+describe('the texts', () => {
+  test('can be shown as they are written', () => {
+    for (const id of GUIDES) expect({ id, problems: guideProblems(source(id)) }).toEqual({ id, problems: [] })
+  })
+
+  test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
+    for (const id of GUIDES) {
+      const { title, blocks } = guide(id)
+      expect(title).toMatch(/^Connect (SharePoint|Confluence) to Nexgile Specs$/)
+      const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
+      for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
+      const text = source(id)
+      for (const wanted of ['Who can read the copies', '35 days', 'User-Agent', 'Encrypted with a key of your organisation']) expect({ id, wanted, there: text.includes(wanted) }).toEqual({ id, wanted, there: true })
+    }
+  })
+
+  test("have only addresses of Microsoft, Atlassian and PnP, and the names Microsoft's documentation makes up", () => {
+    const allowed = /(?:^|\.)(?:contoso\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|microsoft\.com|atlassian\.com|pnp\.github\.io)$/
+    for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
+  })
+
+  test('each link to a section of its own goes to one that exists', () => {
+    for (const id of GUIDES) {
+      const ids = new Set(guide(id).blocks.flatMap((b) => (b.type === 'heading' ? [b.id] : [])))
+      for (const [, at] of source(id).matchAll(/\]\(#([^)]+)\)/g)) expect({ id, at, there: ids.has(at!) }).toEqual({ id, at, there: true })
+    }
+  })
+})
+
+describe('reading a guide', () => {
+  test('its first line is the title; without one it is no guide', () => {
+    expect(readGuide('# A title\r\n\r\nText.\r\n')).toEqual({ title: 'A title', blocks: parseMarkdown('Text.') })
+    for (const text of ['', 'Text.', '## Section\n', '\n# Late\n']) {
+      expect(readGuide(text)).toBeNull()
+      expect(guideProblems(text)).toEqual(['no title: the first line must be "# …"'])
+    }
+  })
+
+  test("problems have the line of the file, and what is in a code block is nobody's problem", () => {
+    expect(guideProblems('# T\n\nText\n\n![a](/b)\n')).toEqual(['line 5: an image'])
+    expect(guideProblems('# T\n\n```\n<b># x</b>\n> y\n```\n')).toEqual([])
+    expect(guideProblems('# T\n\n```\nnever ends\n')).toEqual(['a code block that does not end'])
+  })
+
+  test('its address, and which names are guides', () => {
+    expect(guidePath('connect-sharepoint')).toBe('/guides/connect-sharepoint')
+    expect(GUIDES.every(isGuide)).toBe(true)
+    for (const id of [undefined, '', 'terms', '__proto__', 'constructor', 'toString', 'connect-sharepoint/']) expect(isGuide(id)).toBe(false)
+  })
+})

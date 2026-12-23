@@ -15,6 +15,7 @@ import {
 	STABLE_CRITERION_ID_SOURCE,
 	STABLE_REQUIREMENT_ID_SOURCE,
 } from "../../requirement-ids.ts"
+import { readQualityNote, type QualityNote } from "../../quality-note.ts"
 
 /**
  * requirements.md and bugfix.md.
@@ -34,6 +35,9 @@ import {
  * <M>. <EARS sentence>               → criterion AC-CHK-003.<M>
  * - AC-CHK-003.<M>: <EARS sentence>  → the same, its ID written out (also `**AC-CHK-003.4:**`)
  * ```
+ *
+ * SCP-5: under a criterion that is a quality target stands its note, `_Quality target: … Measured by: …_`
+ * (`../../quality-note.ts`): it is given as `quality` and is not part of the criterion's text.
  *
  * ```
  * # Bugfix: <title>
@@ -140,6 +144,11 @@ class CriterionReader {
 		this.current.text = `${this.current.text} ${line.text.trim()}`.trim()
 		this.current.endLine = line.number
 		return true
+	}
+
+	/** SCP-5: the note of a quality target under the criterion being read; it stays out of the text. */
+	note(quality: QualityNote): void {
+		if (this.current) this.current.quality ??= quality
 	}
 
 	finish(): void {
@@ -259,6 +268,11 @@ export function parseRequirements(text: string, options: SpecParseOptions = {}):
 		if (story !== null && story !== undefined) {
 			reader.finish()
 			requirement.userStory = story.trim()
+			continue
+		}
+		const quality = inCriteria ? readQualityNote(line.text) : undefined
+		if (quality) {
+			reader.note(quality)
 			continue
 		}
 		if (inCriteria && line.text.trim() && !criteriaText.has(requirement)) criteriaText.set(requirement, line.number)

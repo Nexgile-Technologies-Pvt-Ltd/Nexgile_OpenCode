@@ -1,0 +1,150 @@
+DB20000I  The SQL command completed successfully.
+
+DB20000I  The SQL command completed successfully.
+
+DB20000I  The SET SERVEROUTPUT command completed successfully.
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"format":"nexgile-db-export","version":1,"database":"db2","server":"DB2 v12.1.6.0","name":"SHOP","time":"2026-12-22T23:11:59Z"}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"kind":"table","schema":"SALES","name":"CUSTOMER"}
+|create table "SALES"."CUSTOMER" (
+|  "ID" integer not null generated always as identity,
+|  "NAME" varchar(100) not null,
+|  "CREDIT" decimal(10, 2) default 100,
+|  "TOTAL" decimal(12, 2) generated always AS (CREDIT * 2),
+|  constraint "SQL261222231156700" primary key ("ID"),
+|  constraint "CREDIT_KNOWN" check (CREDIT >= 0)
+|);
+|comment on table "SALES"."CUSTOMER" is 'Who buys é. It''s "us"';
+|comment on column "SALES"."CUSTOMER"."CREDIT" is 'The limit';
+@@ {"kind":"table","schema":"SALES","name":"LOGS"}
+|create table "SALES"."LOGS" (
+|  "AT" date,
+|  "X" integer
+|)
+|partition by range (AT) /* the bounds are left out */;
+@@ {"kind":"table","schema":"SALES","name":"ORDERS"}
+|create table "SALES"."ORDERS" (
+|  "ID" bigint not null,
+|  "CUSTOMER_ID" integer,
+|  "TOTAL" decimal(10, 2) not null,
+|  "STATE" varchar(10) default 'open',
+|  "AT" timestamp(3),
+|  "M" "SALES"."MONEY2",
+|  constraint "SQL261222231156800" primary key ("ID"),
+|  constraint "ORDERS_CUSTOMER" foreign key ("CUSTOMER_ID") references "SALES"."CUSTOMER" ("ID") on delete cascade,
+|  constraint "STATE_KNOWN" check (STATE in ('open','paid'))
+|);
+|create unique index "SALES"."ORDERS_LOW" on "SALES"."ORDERS" (LOWER(STATE), "ID") include ("TOTAL");
+|create index "SALES"."ORDERS_STATE" on "SALES"."ORDERS" ("STATE" desc, "TOTAL");
+@@ {"kind":"table","schema":"SALES","name":"Odd \"Näme"}
+|create table "SALES"."Odd ""Näme" (
+|  "Col ""x""" integer,
+|  "日本" varchar(50) default '@@ {"end":true}'
+|);
+@@ {"count":"table","objects":4}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"count":"column","inside":true,"objects":14}
+@@ {"count":"key","inside":true,"objects":3}
+@@ {"count":"check","inside":true,"objects":2}
+@@ {"count":"index","inside":true,"objects":2}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"kind":"materialized view","schema":"SALES","name":"TOTALS"}
+|create table sales.totals as (select customer_id, count(*) n, sum(total) t from sales.orders group by customer_id) data initially deferred refresh deferred;
+@@ {"kind":"view","schema":"SALES","name":"OPEN_ORDERS"}
+|create view sales.open_orders as select id from sales.orders where state = 'open';
+@@ {"count":"view","objects":1}
+@@ {"count":"materialized view","objects":1}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"kind":"function","schema":"SALES","name":"TWICE","arguments":"A integer"}
+|create function sales.twice(a int) returns int language sql deterministic no external action return a*2;
+@@ {"kind":"procedure","schema":"SALES","name":"API.HELLO","arguments":""}
+|alter module sales.api publish procedure hello() language sql begin declare x int; set x = 1; end;
+@@ {"kind":"procedure","schema":"SALES","name":"CLOSE_ORDER","arguments":"P_ID bigint, N integer"}
+|create procedure sales.close_order(in p_id bigint, out n int) language sql
+|begin
+|  -- closes é 日本
+|  update sales.orders set state = 'paid' where id = p_id; get diagnostics n = row_count;
+|end;
+@@ {"kind":"procedure","schema":"SALES","name":"CLOSE_ORDER","arguments":"P_ID bigint"}
+|create procedure sales.close_order(in p_id bigint) language sql
+|begin
+|  update sales.orders set state = 'paid' where id = p_id;
+|end;
+@@ {"kind":"procedure","schema":"SALES","name":"SECRET","arguments":"","unreadable":"wrapped"}
+@@ {"count":"procedure","objects":4}
+@@ {"count":"function","objects":1}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"kind":"module","schema":"SALES","name":"API"}
+|create module "SALES"."API";
+@@ {"kind":"package","schema":"SALES","name":"PAY"}
+|create or replace package sales.pay as
+|  procedure run(p_id integer);
+|end pay;
+|;
+@@ {"kind":"package body","schema":"SALES","name":"PAY"}
+|create or replace package body sales.pay as
+|  procedure run(p_id integer) is
+|  begin
+|    -- pays
+|    update sales.orders set state = 'paid' where id = p_id;
+|  end run;
+|end pay;
+|;
+@@ {"count":"module","objects":1}
+@@ {"count":"package","objects":1}
+@@ {"count":"package body","objects":1}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"kind":"trigger","schema":"SALES","name":"CHECK_CREDIT","on":"ORDERS"}
+|create trigger sales.check_credit before insert on sales.orders referencing new as n for each row
+|begin
+|  -- an order over the credit is refused, é 日本
+|  if n.total > (select credit from sales.customer where id = n.customer_id) then signal sqlstate '75001' set message_text = 'over the credit'; end if;
+|end;
+@@ {"count":"trigger","objects":1}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"kind":"sequence","schema":"SALES","name":"SEQ"}
+|create sequence "SALES"."SEQ" start with 3 increment by 1 minvalue 3 maxvalue 2147483647 cache 20;
+@@ {"kind":"synonym","schema":"SALES","name":"O"}
+|create alias "SALES"."O" for "SALES"."ORDERS";
+@@ {"kind":"type","schema":"SALES","name":"ARR"}
+|create type "SALES"."ARR" as integer array[];
+@@ {"kind":"type","schema":"SALES","name":"MONEY2"}
+|create type "SALES"."MONEY2" as decimal(10, 2);
+@@ {"kind":"variable","schema":"SALES","name":"V"}
+|create variable "SALES"."V" varchar(10) default 'x';
+@@ {"count":"sequence","objects":1}
+@@ {"count":"type","objects":2}
+@@ {"count":"variable","objects":1}
+@@ {"count":"synonym","objects":1}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"count":"linked database","objects":0}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"count":"scheduled job","objects":0}
+
+DB20000I  The SQL command completed successfully.
+
+@@ {"end":true}
+
+DB20000I  The SQL command completed successfully.
+

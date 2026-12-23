@@ -32,6 +32,7 @@ export { MAX_NESTING } from './blocks.ts'
 export { blocksOfPastedMarkdown } from './paste.ts'
 export {
   NODE_USE,
+  PICTURE_CHARACTER,
   acceptedOffset,
   acceptedTree,
   documentTree,
@@ -40,7 +41,9 @@ export {
   inlineText,
   placeFingerprint,
   placeOfPosition,
+  placedTexts,
   textBlocks,
+  type PlacedText,
   type PlacedTextBlock,
   type TaskState,
   type TreeBlock,
@@ -95,6 +98,7 @@ export {
   isSuggestionMark,
   mayAddSuggestions,
   proposeBlockSuggestion,
+  proposeInsertions,
   proposeSuggestion,
   suggestionIdOf,
   suggestionIdsAt,

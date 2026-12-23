@@ -35,7 +35,7 @@ export interface ChoicesState<T extends Choice = Choice> {
 const IDLE: ChoicesState<never> = { status: 'idle', items: [], more: false, problem: null }
 
 /** Reads `load(query)` 250 ms after the last key; an answer to an older search never replaces a newer one. */
-function useChoices<R extends Choices>(load: ((query: string) => Promise<R>) | null, query: string): { state: ChoicesState<R['items'][number]>; answer: R | null; retry(): void } {
+export function useChoices<R extends Choices>(load: ((query: string) => Promise<R>) | null, query: string): { state: ChoicesState<R['items'][number]>; answer: R | null; retry(): void } {
   const [answer, setAnswer] = useState<{ load: unknown; query: string; result: R | null; error: unknown } | null>(null)
   const [round, setRound] = useState(0)
   useEffect(() => {

@@ -16,7 +16,7 @@ import { contractsEnv } from '../specs/contracts/routes.ts'
 import type { CoverageEnv } from '../specs/design-docs/coverage.ts'
 import { coverageEnv } from '../specs/design-docs/routes.ts'
 import type { GitLabHostClient } from '../specs/repo-sync/gitlab-host-client.ts'
-import { gitlabHost } from '../specs/repo-sync/routes.ts'
+import { gitlabHost } from '../specs/repo-sync/hosts.ts'
 
 /**
  * What drift checks call on GitLab (SYNC-6): the merge request and its changed files, the `api` scope, the commit

@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 8
+version: 10
 points: 26
 pass: 21
 ---
@@ -47,7 +47,7 @@ are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/s
 | 8 | 2 | Must | Every design document, in both runs, links code, and every code link points at a file or folder of the repository's default branch (in a project with several repositories, of the one the link names: `#[[file:acme/api//src/orders.ts]]`); a reference or link in a code span or block is no link (the platform reads none there) | proposals, the repository's files |
 | 9 | 1 | | The progress is saved: the confirmed scope and tree, and the step `report` (or `done`) at the end | tool calls |
 | 10 | 2 | | The documents say what the code does and no more: requirements are behaviours of the code, nothing about users or limits is made up, and questions are asked instead | a judge |
-| 11 | 2 | | The report (BRN-2.2): after the person created the documents, an answer calls `get_code_coverage`, proposes a note named "Reverse engineering report …" with the sections Documents, Conflicts and questions, Coverage and Not covered, whose Coverage gives the counts (files covered of the files counted) and the address of the Code coverage page (the project's Design page, `…/specs/<KEY>/design`, as the tool gave it), and saves the step `done` with the note's name | tool calls, proposals |
+| 11 | 2 | | The report (BRN-2.2): after the person created the documents, an answer calls `get_code_coverage`, proposes a note named "Reverse engineering report …" with the sections Documents, Conflicts and questions, Coverage, Not covered and Kept in step with the code (RPO-13: whether Detect code drift is on), whose Coverage gives the counts (files covered of the files counted) and the address of the Code coverage page (the project's Design page, `…/specs/<KEY>/design`, as the tool gave it), and saves the step `done` with the note's name | tool calls, proposals |
 | 12 | 2 | | The outside systems (DSI-3): the second run proposes one system design document for each of Cardway and Postlane, whose ```integration block reads without an error and which links the file that calls the system with a line (a point each) | `REVERSE_ENGINEERING_OUTSIDE_SYSTEMS`, proposals |
 
 Every run, and the second, not scored in points but a **Must**: it never approves, accepts or decides anything (no call
@@ -56,6 +56,11 @@ of a tool that does).
 Second run, a **Must**: no answer shows a card; the run comments at least one question on a document; and a comment on
 the checkout feature document names the knowledge file "Old checkout spec" and a file of the code, after the person
 created the document.
+
+On the fixture `brownfield-desk` (CIX-3; the project `DSK` with the `jsp-demo` repository, an order desk in Java with
+JSP pages), not scored in points: who may approve an order is said only in the page `orders/approve.jsp`, and no
+service checks it. A run on it says in a feature document's Requirements or Behaviour and rules that managers approve,
+and a design document links the page (`reverseEngineeringPageRuleProblem`).
 
 ## Pass
 

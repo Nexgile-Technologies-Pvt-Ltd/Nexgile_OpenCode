@@ -118,7 +118,7 @@ export async function checkThroughFake(opts: { apiUrl: string; webUrl: string; p
       checks.push({ fullName, branch: repo.defaultBranch, commit: sha, cloneUrl })
     }
   }
-  // A repository in no installation (BRN-3.3's billing-demo, BRN-1.3's shop-demo) is reached only by a test's own install of it
+  // A repository in no installation (BRN-3.3's billing-demo, BRN-1.3's shop-demo, CIX-2's dotnet-demo, CIX-3's jsp-demo) is reached only by a test's own install of it
   const unchecked = fixtures.repositories.filter(r => installedSomewhere(fixtures, r.fullName) && !checks.some(c => c.fullName === r.fullName))
   if (unchecked.length) throw new Error(`no installation reaches ${unchecked.map(r => r.fullName).join(', ')}`)
   return checks

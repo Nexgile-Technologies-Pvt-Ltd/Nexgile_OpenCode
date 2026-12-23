@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:h="http://xmlns.jcp.org/jsf/html"
+      xmlns:f="http://xmlns.jcp.org/jsf/core">
+<h:head><title>Return an order</title></h:head>
+<h:body>
+  <h:form id="returnForm">
+    <h:outputLabel for="reason" value="Why do you send it back?"/>
+    <h:inputTextarea id="reason" value="#{returnBean.reason}" required="true"/>
+    <h:panelGroup rendered="#{returnBean.daysSinceDelivery gt 30}">
+      <p>After 30 days a return needs the approval of the warehouse.</p>
+    </h:panelGroup>
+    <h:commandButton value="Send back" action="#{returnBean.send}"
+                     disabled="#{returnBean.order.status ne 'DELIVERED'}"/>
+  </h:form>
+</h:body>
+</html>

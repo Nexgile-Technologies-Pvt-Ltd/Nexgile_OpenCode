@@ -1480,7 +1480,7 @@ asset copy fails a build whose `main.cjs` contains it again.
 | Deployable | Notices | The list's packages |
 |---|---|---|
 | Web app | `LICENSE.txt`, `NOTICE.txt` and `THIRD_PARTY_LICENSES.txt` at the root of `apps/web/dist`, shown on `/legal/notices` | `apps/web/vite-plugins/third-party-licenses.ts` during `vite build`: the packages of every chunk's module ids and asset files, workers included (`dist/meta/web-bundle.json`). The build fails on a licence the policy refuses. |
-| `platform-api` image | `/usr/share/doc/nexgile/` holds `LICENSE`, `NOTICE`, `TRADEMARK.md` and `THIRD_PARTY_LICENSES.txt` | The `notices` stage of `infra/Dockerfile.api` runs `collect.ts --entry apps/platform-api --check --out /licenses` on the image's own production install, then `infra/notices/debian-packages.sh` appends the image's Debian packages, each pointing to its `/usr/share/doc/<package>/copyright` |
+| `platform-api` and `knowledge-extract` images | `/usr/share/doc/nexgile/` holds `LICENSE`, `NOTICE`, `TRADEMARK.md` and `THIRD_PARTY_LICENSES.txt` | The `notices` stage of `infra/Dockerfile.api` runs `collect.ts --entry apps/platform-api --check --out /licenses` on the image's own production install, then `infra/notices/debian-packages.sh` appends the image's Debian packages, each pointing to its `/usr/share/doc/<package>/copyright` |
 | `cloud-runner` image | the same, in `/usr/share/doc/nexgile/` | The same in `infra/Dockerfile.runner`, on `/prod` (the root package, `apps/cloud-runner` and `packages/pi-agent-server`), so the Claude Agent SDK's terms are in the list |
 | `code.nexgile.com` | `LICENSE.txt` and `NOTICE.txt` at the root, linked from every docs and policy page's footer | `scripts/build-nexgile-site.ts` |
 

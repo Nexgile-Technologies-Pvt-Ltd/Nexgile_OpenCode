@@ -101,9 +101,10 @@ jobs:
       - name: Type check the platform packages
         run: bun run typecheck:platform
 
-      # SGN-3: a made Word file is opened in LibreOffice (apps/platform-api/src/doc-files/__tests__/word.test.ts)
-      - name: Install LibreOffice Writer
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui > /dev/null
+      # SGN-3: a made Word file is opened in LibreOffice (apps/platform-api/src/doc-files/__tests__/word.test.ts);
+      # DRD-11: old Office files are read with it (apps/platform-api/src/knowledge/__tests__/old-office.test.ts)
+      - name: Install LibreOffice
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui > /dev/null
 
       # PDF_UA_TESTS: made PDFs are checked for PDF/UA-1 by veraPDF, which runs in Docker without a network
       # (apps/platform-api/src/doc-files/__tests__/pdf.test.ts names its image by digest)
@@ -227,6 +228,11 @@ jobs:
           - image: platform-api
             dockerfile: infra/Dockerfile.api
             tag: nexgile/platform-api:ci
+          # DRD-11: the same image with LibreOffice, for the service that reads old Office files
+          - image: knowledge-extract
+            dockerfile: infra/Dockerfile.api
+            tag: nexgile/knowledge-extract:ci
+            build_args: OFFICE=libreoffice
           - image: cloud-runner
             dockerfile: infra/Dockerfile.runner
             tag: nexgile/cloud-runner:ci
@@ -271,6 +277,7 @@ jobs:
           build-args: |
             GIT_SHA=${{ github.sha }}
             VERSION=${{ steps.version.outputs.version }}
+            ${{ matrix.build_args }}
           cache-from: type=gha,scope=cloud-ci-${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=cloud-ci-${{ matrix.image }}
           provenance: false
@@ -285,6 +292,7 @@ jobs:
           NEXGILE_IMAGE_ONLY: ${{ matrix.image }}
           NEXGILE_IMAGE_REVISION: ${{ github.sha }}
           NEXGILE_IMAGE_API: nexgile/platform-api:ci
+          NEXGILE_IMAGE_EXTRACT: nexgile/knowledge-extract:ci
           NEXGILE_IMAGE_RUNNER: nexgile/cloud-runner:ci
           NEXGILE_IMAGE_BACKUP: nexgile/backup:ci
         run: bun test ./infra/tests/
@@ -294,6 +302,13 @@ jobs:
         env:
           NEXGILE_IMAGE_API: ${{ matrix.tag }}
         run: bash infra/api/smoke-test.sh
+
+      # DRD-11: old Office files are read, no macro runs and nothing is asked of a network, with the LibreOffice we ship
+      - name: Old Office files
+        if: ${{ matrix.image == 'knowledge-extract' }}
+        env:
+          NEXGILE_IMAGE_EXTRACT: ${{ matrix.tag }}
+        run: bash infra/api/extract-smoke-test.sh
 
       - name: SBOM (CycloneDX)
         run: |

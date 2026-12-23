@@ -1,7 +1,8 @@
 /**
- * The blocks of a legal text (`markdown.ts`) as React elements (OPS-14): the page never sets HTML, which the Trusted
- * Types policy refuses (WEB-10). A link whose address is not allowed (`isSafeHref`) is shown as its text; a link to
- * another site opens in a new tab. A wide table scrolls on its own and can be reached with the keyboard.
+ * The blocks of a legal text or a guide (`markdown.ts`) as React elements (OPS-14): the page never sets HTML, which the
+ * Trusted Types policy refuses (WEB-10). A link whose address is not allowed (`isSafeHref`) is shown as its text; a link
+ * to another site opens in a new tab. A wide table and a code block scroll on their own and can be reached with the
+ * keyboard.
  */
 import { Fragment, type ReactNode } from 'react'
 import { inlineText, isSafeHref, type Block, type Inline } from './markdown'
@@ -62,6 +63,14 @@ export function LegalMarkdown({ blocks, labelledBy }: { blocks: Block[]; labelle
         )
         break
       }
+      case 'pre':
+        // Scrolls on its own; the keyboard reaches it
+        out.push(
+          <pre key={index} tabIndex={0} className="overflow-x-auto rounded-md border border-border bg-foreground/[0.03] p-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            {block.text}
+          </pre>,
+        )
+        break
       case 'table':
         out.push(
           <div key={index} role="region" aria-labelledby={section} tabIndex={0} className="overflow-x-auto rounded-md border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">

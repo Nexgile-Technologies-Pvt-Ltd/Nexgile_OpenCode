@@ -20,9 +20,13 @@
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key               specs.knowledge.pictures.view        knowledge.read (the picture itself)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key               specs.knowledge.pictures.confirm     knowledge.manage (confirms, corrects or writes its description)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key               specs.knowledge.pictures.forget      knowledge.manage (takes a proposal or a description away; 204)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pages                       specs.knowledge.pages.list           knowledge.read (the scanned pages of the current version; DRD-5)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page                 specs.knowledge.pages.get            knowledge.read (the text that was read on one, or a person's)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page                 specs.knowledge.pages.correct        knowledge.manage (corrects it, or takes the correction back)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
+ * POST   /api/v1/orgs/:orgId/knowledge/:fileId/password                    specs.knowledge.unlock              knowledge.manage (the password of a locked file, which is kept nowhere; 202; DRD-13)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download  specs.knowledge.download            knowledge.read (302 to a 5-minute link, as an attachment)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/document                    specs.knowledge.document            knowledge.read (a note's document, made on first open; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/documents/:documentId/knowledge-note          specs.knowledge.note                specs.document.read (the note a knowledge document holds)
@@ -96,6 +100,29 @@ import { WorkItemRef } from './specs-work-items.ts'
 export const KNOWLEDGE_IMAGE_CONTENT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
 export type KnowledgeImageContentType = (typeof KNOWLEDGE_IMAGE_CONTENT_TYPES)[number]
 
+/**
+ * DRD-11: Office's formats of before 2007, RTF and OpenDocument. LibreOffice turns them into today's formats, so a service
+ * without it answers 415 for them (`details.reason: 'cannot_read_here'`).
+ */
+export const KNOWLEDGE_OLD_OFFICE_CONTENT_TYPES = [
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'application/rtf',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation',
+] as const
+export type KnowledgeOldOfficeContentType = (typeof KNOWLEDGE_OLD_OFFICE_CONTENT_TYPES)[number]
+
+/** DRD-11: saved emails, `.msg` of Outlook and `.eml`. What is attached to one becomes files of their own. */
+export const KNOWLEDGE_MESSAGE_CONTENT_TYPES = ['application/vnd.ms-outlook', 'message/rfc822'] as const
+export type KnowledgeMessageContentType = (typeof KNOWLEDGE_MESSAGE_CONTENT_TYPES)[number]
+/** Attached files of one message that become files; the note `attachments_left_out` names the others. */
+export const KNOWLEDGE_ATTACHMENTS_MAX = 50
+/** A message attached to a message attached to a message: the files of one deeper than this stay in it. */
+export const KNOWLEDGE_ATTACHMENTS_DEPTH = 3
+
 /** The content types a knowledge file may have (PLT-17's `knowledge` object class; anything else is 415). */
 export const KNOWLEDGE_CONTENT_TYPES = [
   'application/pdf',
@@ -105,6 +132,8 @@ export const KNOWLEDGE_CONTENT_TYPES = [
   // DRD-8: drawings of Visio (`.vsdx`) and draw.io (`.drawio`)
   'application/vnd.ms-visio.drawing.main+xml',
   'application/vnd.jgraph.mxfile',
+  ...KNOWLEDGE_OLD_OFFICE_CONTENT_TYPES,
+  ...KNOWLEDGE_MESSAGE_CONTENT_TYPES,
   'text/csv',
   'text/markdown',
   'text/plain',
@@ -113,6 +142,43 @@ export const KNOWLEDGE_CONTENT_TYPES = [
 ] as const
 export type KnowledgeContentType = (typeof KNOWLEDGE_CONTENT_TYPES)[number]
 export const KnowledgeContentTypeSchema = z.enum(KNOWLEDGE_CONTENT_TYPES)
+
+/** The type of a file by the end of its name: browsers and mail programs often give none, or one of their own. */
+export const KNOWLEDGE_EXTENSIONS: Readonly<Record<string, KnowledgeContentType>> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  vsdx: 'application/vnd.ms-visio.drawing.main+xml',
+  drawio: 'application/vnd.jgraph.mxfile',
+  doc: 'application/msword',
+  xls: 'application/vnd.ms-excel',
+  ppt: 'application/vnd.ms-powerpoint',
+  rtf: 'application/rtf',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+  msg: 'application/vnd.ms-outlook',
+  eml: 'message/rfc822',
+  csv: 'text/csv',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  txt: 'text/plain',
+  html: 'text/html',
+  htm: 'text/html',
+  // KB-1: images, which agents look at with view_knowledge_image
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+}
+
+/** The type of a file with this name, or null for one that Knowledge does not read. */
+export function knowledgeTypeOfName(name: string): KnowledgeContentType | null {
+  const extension = /\.([^.]*)$/.exec(name.trim())?.[1]?.toLowerCase() ?? ''
+  return Object.hasOwn(KNOWLEDGE_EXTENSIONS, extension) ? KNOWLEDGE_EXTENSIONS[extension]! : null
+}
 
 /** Whether a knowledge file of this type is an image (KB-1). */
 export function isKnowledgeImageType(contentType: string): contentType is KnowledgeImageContentType {
@@ -210,9 +276,40 @@ export const KnowledgePersonalDataDecision = z.discriminatedUnion('decision', [
 ])
 export type KnowledgePersonalDataDecision = z.infer<typeof KnowledgePersonalDataDecision>
 
-/** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, or an upload PLT-17 refused. */
-export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected'] as const
+/**
+ * DRD-13: a file that is locked: it needs a password, the one that was entered last is wrong, or it is under a company's
+ * rights management (Microsoft Purview), which no password opens.
+ */
+export const KNOWLEDGE_LOCKED_REASONS = ['needs_password', 'wrong_password', 'rights_protected'] as const
+export type KnowledgeLockedReason = (typeof KNOWLEDGE_LOCKED_REASONS)[number]
+
+/** Why a file is `failed`: the converter's time, text or memory limit, a file it cannot read, an upload PLT-17 refused, or a locked file. */
+export const KNOWLEDGE_FAILED_REASONS = ['timeout', 'too_large', 'convert_error', 'upload_rejected', ...KNOWLEDGE_LOCKED_REASONS] as const
 export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
+
+/** DRD-13: the types whose password a person can enter; an old Office or OpenDocument file is only said to have one. */
+export const KNOWLEDGE_PASSWORD_CONTENT_TYPES: readonly KnowledgeContentType[] = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+]
+/** The longest password Office takes. */
+export const KNOWLEDGE_PASSWORD_MAX_CHARS = 255
+/** How often a password can be entered for one file in ten minutes. */
+export const KNOWLEDGE_PASSWORD_TRIES = 5
+export const KNOWLEDGE_PASSWORD_WINDOW_SECONDS = 600
+
+/** The password of one version of a locked file. The file is `processing` with it, then `ready`, or `failed` with `wrong_password`. */
+export const KnowledgePasswordBody = z.strictObject({
+  version: z.number().int().min(1),
+  password: z.string().min(1).max(KNOWLEDGE_PASSWORD_MAX_CHARS),
+})
+export type KnowledgePasswordBody = z.infer<typeof KnowledgePasswordBody>
+
+/** Whether a person can enter the password of this file. */
+export const knowledgePasswordAsked = (file: { status: string; failedReason: string | null; contentType: string }): boolean =>
+  file.status === 'failed' && (file.failedReason === 'needs_password' || file.failedReason === 'wrong_password') && (KNOWLEDGE_PASSWORD_CONTENT_TYPES as readonly string[]).includes(file.contentType)
 
 /**
  * DRD-1: what reading a file can find that its text alone does not say, so that nobody trusts text that is not there:
@@ -228,15 +325,19 @@ export type KnowledgeFailedReason = (typeof KNOWLEDGE_FAILED_REASONS)[number]
  * - `encoding_guessed`: a text file does not say its encoding and is not UTF-8; the place is the name of the likeliest one;
  * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `formulas_left_out`: a workbook has more formulas, named ranges or rules for what may be entered than can be read; the places are the sheets where some are missing;
+ * - `attachments_left_out`: files attached to a saved email that did not become files of their own; the places are their names;
  * - `pictures`: pictures stand in the file whose content is not in its text, each marked there as `[Picture 2: not read]`; the places say where they are, `picture 2 on slide 5`;
- * - `recognised_pages`: scanned pages whose text was read by text recognition (DRD-5), headed `Page 12 (read from a scan)`; an image file with text in it has the note without a place;
+ * - `waiting_pages`: scanned pages, or an image file, whose text is still to be read in the background (DRD-5);
+ * - `recognised_pages`: scanned pages whose text was read by text recognition, headed `Page 12 (read from a scan)`; an image file with text in it has the note without a place;
  * - `unsure_pages`: the ones of them that were hard to read, marked so in the text;
- * - `unread_pages`: scanned pages without their text: still being read, not readable, or past the number of pages that is read;
+ * - `unread_pages`: scanned pages without their text: not readable, or past the number of pages that is read;
+ * - `corrected_pages`: scanned pages, or an image file, whose text a person corrected;
+ * - `corrections_dropped`: pages whose text was corrected in the version before; this one was read anew, without that;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays;
  * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'pictures', 'recognised_pages', 'unsure_pages', 'unread_pages', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
@@ -416,11 +517,19 @@ export const KnowledgeFileSource = z.strictObject({
   url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
   /** `withdrawn`: the last full run did not name it; the copy here stays. */
   state: z.enum(['current', 'withdrawn']),
+  /** SRC-2: the connection it came through; null for a script's file, and once the connection is removed. */
+  connectionName: z.string().max(100).nullable(),
+  /** SRC-2: its connection was removed: the copy stays as it is. */
+  disconnected: z.boolean(),
   /** The original's version the current version holds, and when that was changed there. */
   version: z.string().max(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS).nullable(),
   modifiedAt: Timestamp.nullable(),
 })
 export type KnowledgeFileSource = z.infer<typeof KnowledgeFileSource>
+
+/** A knowledge file by its name, where another one names it. */
+export const KnowledgeFileRef = z.strictObject({ id: Id, name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS) })
+export type KnowledgeFileRef = z.infer<typeof KnowledgeFileRef>
 
 export const KnowledgeFile = z.strictObject({
   id: Id,
@@ -464,10 +573,13 @@ export const KnowledgeFile = z.strictObject({
   source: KnowledgeFileSource.nullable(),
   /** DSI-6: the personal data found in the current version, or null: none was found, or nobody looked yet. */
   personalData: KnowledgePersonalDataSummary.nullable(),
+  /** DRD-11: the saved email it was attached to, while that is in Knowledge. */
+  attachedTo: KnowledgeFileRef.nullable(),
+  /** DRD-11: how many files that were attached to it are here, when it is a saved email (`specs.knowledge.get` names them). */
+  attachedFiles: z.number().int().min(0),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
-/** SRC-1: a place files come from, in a project or (`projectId` null) among the organisation's own files. */
 /** SRC-5: how often a connected source is synced, in minutes. */
 export const KNOWLEDGE_SYNC_MINUTES = { min: 15, default: 60, max: 1440 } as const
 /** SRC-5: Sync now starts a run of a source at most this often (429 `rate_limited`). */
@@ -491,6 +603,33 @@ export const KnowledgeSyncRun = z.strictObject({
 })
 export type KnowledgeSyncRun = z.infer<typeof KnowledgeSyncRun>
 
+/** SRC-5: files that are gone at the source and stay as they are until an Admin answers. */
+export const KnowledgeWithdrawal = z.strictObject({
+  /** Changes with the files it is about; the answer names it. */
+  id: Id,
+  files: SyncCount,
+  /** The source's files that are not withdrawn, these among them. */
+  of: SyncCount,
+  askedAt: Timestamp,
+})
+export type KnowledgeWithdrawal = z.infer<typeof KnowledgeWithdrawal>
+
+/** SRC-5: `withdraw`: mark the files as withdrawn (the copies stay). `keep`: they stay current, and are not asked about again. */
+export const KnowledgeWithdrawalBody = z.strictObject({ id: Id, answer: z.enum(['withdraw', 'keep']) })
+export type KnowledgeWithdrawalBody = z.infer<typeof KnowledgeWithdrawalBody>
+
+/** SRC-5: an original of a connected source that has no copy here, or an old one, and why. `state` and `reason` are open lists. */
+export const KnowledgeNotCopied = z.strictObject({
+  externalId: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS),
+  name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
+  folderPath: z.array(z.string().max(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)).max(KNOWLEDGE_FOLDER_PATH_MAX_PARTS),
+  url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
+  /** `failed`: tried again by later runs or on request; `left_out`: it cannot be copied as it is. */
+  state: SourceWord,
+  reason: z.string().max(60),
+})
+export type KnowledgeNotCopied = z.infer<typeof KnowledgeNotCopied>
+
 /** SRC-5: the sync of a source a connection keeps. */
 export const KnowledgeSync = z.strictObject({
   everyMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max),
@@ -498,11 +637,20 @@ export const KnowledgeSync = z.strictObject({
   nextAt: Timestamp.nullable(),
   /** When a run last ended well. */
   syncedAt: Timestamp.nullable(),
+  /** Until when the source asked for no further request; null, or in the past, when it does not. */
+  waitUntil: Timestamp.nullable(),
+  /** Runs in a row that failed; 0 after one that ended well. */
+  failedRuns: SyncCount,
+  /** Originals that failed or were left out (`specs.knowledge.sources.notCopied` lists them). */
+  notCopied: SyncCount,
+  /** A run would have marked too many files as withdrawn at once, so it asks an Admin first; null when nothing is asked. */
+  withdrawal: KnowledgeWithdrawal.nullable(),
   /** The run that is open, or the last one; null before the first. */
   run: KnowledgeSyncRun.nullable(),
 })
 export type KnowledgeSync = z.infer<typeof KnowledgeSync>
 
+/** SRC-1: a place files come from, in a project or (`projectId` null) among the organisation's own files. */
 export const KnowledgeSource = z.strictObject({
   id: Id,
   projectId: Id.nullable(),
@@ -566,6 +714,8 @@ export type KnowledgeVersion = z.infer<typeof KnowledgeVersion>
 
 export const KnowledgeFileDetail = z.strictObject({
   file: KnowledgeFile,
+  /** DRD-11: the files that were attached to it, when it is a saved email. */
+  attachments: z.array(KnowledgeFileRef).max(200),
   /** Newest first. */
   versions: z.array(KnowledgeVersion).max(1000),
 })
@@ -725,6 +875,10 @@ export const KnowledgeOriginFields = {
   sourceState: z.enum(['current', 'withdrawn']).optional(),
 } as const
 
+/** LNG-1.3: what found a passage: the words of the question, what it means, or both. */
+export const KNOWLEDGE_MATCHES = ['words', 'meaning', 'both'] as const
+export type KnowledgeMatch = (typeof KNOWLEDGE_MATCHES)[number]
+
 export const KnowledgeHit = z.strictObject({
   fileId: Id,
   name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
@@ -736,7 +890,10 @@ export const KnowledgeHit = z.strictObject({
   headingPath: z.array(z.string().max(1000)).max(50),
   /** The passage, its secrets redacted. */
   snippet: z.string().max(20_000),
+  /** Higher is better, within one answer only. */
   score: z.number().min(0),
+  /** LNG-1.3: absent while the search by meaning is off. A hit by meaning alone need not hold a word of the question. */
+  match: z.enum(KNOWLEDGE_MATCHES).optional(),
   /** DRD-1: what was found while the file was read; absent when there is nothing to say. */
   readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
   ...KnowledgeOriginFields,
@@ -875,7 +1032,49 @@ export type KnowledgePictures = z.infer<typeof KnowledgePictures>
 /** The words of a description: what the agent proposed, as it is or corrected, or a person's own. */
 export const KnowledgePictureBody = z.strictObject({ text: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS) })
 
+/** DRD-5: the characters a corrected page may have. */
+export const KNOWLEDGE_PAGE_TEXT_MAX_CHARS = 100_000
+/** What is known of a scanned page: still to be read, read, not readable, or past the number of pages that is read. */
+export const KNOWLEDGE_SCAN_STATES = ['waiting', 'read', 'failed', 'left_out'] as const
+
+/** A scanned page of a file's current version, or an image file, which is one page. */
+export const KnowledgeScan = z.strictObject({
+  page: z.number().int().min(1),
+  state: z.enum(KNOWLEDGE_SCAN_STATES),
+  /** Its words are the engine's, which was unsure of them. */
+  hardToRead: z.boolean(),
+  corrected: z.boolean(),
+})
+export type KnowledgeScan = z.infer<typeof KnowledgeScan>
+
+export const KnowledgeScans = z.strictObject({ version: z.number().int().min(1), pages: z.array(KnowledgeScan) })
+export type KnowledgeScans = z.infer<typeof KnowledgeScans>
+
+export const KnowledgeScanText = z.strictObject({
+  version: z.number().int().min(1),
+  page: KnowledgeScan,
+  /** What the file says there: a person's text, or what was read; null while there is neither. */
+  text: z.string().nullable(),
+  /** What was read, which a correction leaves as it is; null when the page was not read. */
+  readText: z.string().nullable(),
+  /** Counts the corrections of the page; a correction names the one it is based on. */
+  revision: z.number().int().min(0),
+  /** Who corrected it last (null: that person's account is gone) and when; both null for a page nobody corrected. */
+  correctedBy: Id.nullable(),
+  correctedAt: Timestamp.nullable(),
+})
+export type KnowledgeScanText = z.infer<typeof KnowledgeScanText>
+
+export const KnowledgeScanBody = z.strictObject({
+  version: z.number().int().min(1),
+  revision: z.number().int().min(0),
+  /** The page's text; null takes the correction back, so that what was read counts again. */
+  text: z.string().max(KNOWLEDGE_PAGE_TEXT_MAX_CHARS).nullable(),
+})
+export type KnowledgeScanBody = z.infer<typeof KnowledgeScanBody>
+
 const FileParams = z.strictObject({ orgId: Id, fileId: Id })
+const ScanParams = z.strictObject({ orgId: Id, fileId: Id, page: z.coerce.number().int().min(1).max(1_000_000) })
 const PictureParams = z.strictObject({ orgId: Id, fileId: Id, key: KnowledgePictureKey })
 const ItemLinkParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const DocumentLinkParams = z.strictObject({ orgId: Id, documentId: Id })
@@ -1093,6 +1292,41 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  /** DRD-5: the scanned pages of the current version, or the one page of an image file; empty for every other file. */
+  'specs.knowledge.pages.list': defineRoute({
+    id: 'specs.knowledge.pages.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pages',
+    params: FileParams,
+    response: KnowledgeScans,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.pages.get': defineRoute({
+    id: 'specs.knowledge.pages.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pages/:page',
+    params: ScanParams,
+    response: KnowledgeScanText,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * DRD-5: a person corrects the text that was read on a scanned page, or takes that back. Search finds the words a few
+   * seconds later. 409 `conflict` with `details.reason`: `page_corrected` when somebody else corrected the page since
+   * `revision`, `file_changed` when `version` is not the current one any more. 422 `secret_in_page` or
+   * `personal_data_refused` for words that may not be stored.
+   */
+  'specs.knowledge.pages.correct': defineRoute({
+    id: 'specs.knowledge.pages.correct',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pages/:page',
+    params: ScanParams,
+    body: KnowledgeScanBody,
+    response: KnowledgeScanText,
+    auth: 'session',
+    scope: 'org',
+  }),
   'specs.knowledge.update': defineRoute({
     id: 'specs.knowledge.update',
     method: 'PATCH',
@@ -1125,6 +1359,18 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     idempotency: 'supported',
     auth: 'session_or_token',
     scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.unlock': defineRoute({
+    id: 'specs.knowledge.unlock',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/password',
+    params: FileParams,
+    body: KnowledgePasswordBody,
+    response: KnowledgeFileResult,
+    status: 202,
+    idempotency: { refuse: 'the body holds a password, and the stored key would keep a hash of it' },
+    auth: 'session',
     scope: 'org',
   }),
   'specs.knowledge.download': defineRoute({
@@ -1349,6 +1595,38 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeSourceResult,
     auth: 'session_or_token',
     scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.notCopied': defineRoute({
+    id: 'specs.knowledge.sources.notCopied',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/not-copied',
+    params: SourceParams,
+    query: PageQuery,
+    response: Page(KnowledgeNotCopied),
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.retry': defineRoute({
+    id: 'specs.knowledge.sources.retry',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/retry',
+    params: SourceParams,
+    response: KnowledgeSourceResult,
+    auth: 'session_or_token',
+    scopes: ['knowledge:write'],
+    scope: 'org',
+  }),
+  'specs.knowledge.sources.withdrawal': defineRoute({
+    id: 'specs.knowledge.sources.withdrawal',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/withdrawal',
+    params: SourceParams,
+    body: KnowledgeWithdrawalBody,
+    response: KnowledgeSourceResult,
+    // A person decides: no token may
+    auth: 'session',
     scope: 'org',
   }),
   'specs.knowledge.sources.deleteFile': defineRoute({

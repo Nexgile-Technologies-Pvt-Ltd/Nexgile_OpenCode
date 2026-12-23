@@ -149,9 +149,9 @@ const tooManyFiles = () => new ApiError('limit_reached', `An export holds at mos
  * The files of `sel` at the repository's roots; 422 `path_not_allowed`, 409 `conflict` for two documents on one path.
  * With `images`, each spec document's links to a known image point at its `assets/` file.
  */
-export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'> & Partial<Pick<Selection, 'glossary'>>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
+export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'> & Partial<Pick<Selection, 'glossary' | 'featureSources'>>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
   try {
-    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs, sel.glossary ?? null)
+    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs, sel.glossary ?? null, sel.featureSources ?? null)
     if (files.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
     if (!images || images.known.size === 0) return files
     return files.map((f) => (f.specId !== null && f.documentId !== null && !f.contract ? { ...f, content: toAssetLinks(f.content, images.orgId, images.known).markdown } : f))

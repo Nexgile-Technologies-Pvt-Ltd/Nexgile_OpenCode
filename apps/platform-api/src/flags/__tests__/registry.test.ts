@@ -60,6 +60,7 @@ describe('the registry', () => {
       'specs.knowledge.org.createNote': 'specs.knowledge',
       'specs.knowledge.project.createNote': 'specs.knowledge',
       'specs.knowledge.retry': 'specs.knowledge',
+      'specs.knowledge.unlock': 'specs.knowledge_passwords',
       'specs.knowledge.links.workItem.create': 'specs.knowledge',
       'specs.knowledge.links.document.create': 'specs.knowledge',
       // KB-1.3: the inline preview's bytes (the download link is not behind it)
@@ -77,6 +78,7 @@ describe('the registry', () => {
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',
       'specs.ruleChanges.delete': 'specs.rule_states',
+      'specs.ruleIds.create': 'specs.rule_evidence',
       // IMP-5: urgent fixes
       'specs.urgentFixes.list': 'specs.urgent_fixes',
       'specs.urgentFixes.create': 'specs.urgent_fixes',
@@ -94,6 +96,7 @@ describe('the registry', () => {
       'specs.knowledge.sources.seen': 'specs.knowledge_sources',
       // SRC-5: Sync now (the schedule and the jobs of a run check the flag themselves)
       'specs.knowledge.sources.sync': 'specs.knowledge_sync',
+      'specs.knowledge.sources.retry': 'specs.knowledge_sync',
       // SRC-2: what calls a document system (reading the list, pausing and removing a connection are not behind it)
       'specs.knowledgeConnections.create': 'specs.knowledge_connections',
       'specs.knowledgeConnections.update': 'specs.knowledge_connections',
@@ -189,6 +192,12 @@ describe('the registry', () => {
       'specs.terms.update': 'specs.terms',
       'specs.terms.delete': 'specs.terms',
       'specs.terms.meanings': 'specs.terms',
+      // JSY-5: every change but removing; the entries stay readable
+      'specs.pastVersions.add': 'specs.past_versions',
+      'specs.pastVersions.read': 'specs.past_versions',
+      'specs.pastVersions.fromSource': 'specs.past_versions',
+      'specs.pastVersions.confirm': 'specs.past_versions',
+      'specs.pastVersions.table': 'specs.past_versions',
       'specs.standards.settings': 'specs.company_standards',
       'specs.standards.add': 'specs.company_standards',
       'specs.standards.update': 'specs.company_standards',
@@ -197,9 +206,34 @@ describe('the registry', () => {
       'specs.standards.setKinds': 'specs.company_standards',
       'specs.standards.ask': 'specs.company_standards',
       'specs.standards.decide': 'specs.company_standards',
+      'specs.repositoryTemplates.create': 'specs.repository_templates',
+      'specs.repositoryTemplates.update': 'specs.repository_templates',
+      'specs.repositoryTemplates.rule': 'specs.repository_templates',
+      'specs.repositoryCreations.check': 'specs.repository_templates',
+      'specs.repositoryCreations.create': 'specs.repository_templates',
+      'specs.repositoryCreations.connect': 'specs.repository_templates',
+      'specs.parity.create': 'specs.parity',
+      'specs.parity.update': 'specs.parity',
+      'specs.parity.delete': 'specs.parity',
+      'specs.parity.pair': 'specs.parity',
+      'specs.parity.prove': 'specs.parity',
+      'specs.parity.decide': 'specs.parity',
+      'specs.parity.second': 'specs.parity',
       'specs.orgTerms.create': 'specs.terms',
       'specs.orgTerms.update': 'specs.terms',
       'specs.orgTerms.delete': 'specs.terms',
+      // SCP-5: the list answers enabled: false instead
+      'specs.quality.create': 'specs.quality_targets',
+      'specs.quality.put': 'specs.quality_targets',
+      'specs.quality.reset': 'specs.quality_targets',
+      'specs.demandLists.create': 'specs.demands',
+      'specs.demandLists.update': 'specs.demands',
+      'specs.demandLists.delete': 'specs.demands',
+      'specs.demandLists.newEdition': 'specs.demands',
+      'specs.demandSections.read': 'specs.demands',
+      'specs.demands.create': 'specs.demands',
+      'specs.demands.update': 'specs.demands',
+      'specs.demands.decide': 'specs.demands',
       // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
       'specs.themeCases.save': 'specs.theme_cases',
       'specs.themeCases.remove': 'specs.theme_cases',
@@ -211,10 +245,14 @@ describe('the registry', () => {
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',
       'specs.wordTemplate.put': 'specs.document_files',
+      'specs.returnedFiles.read': 'specs.returned_files',
+      'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)
       'specs.knowledge.pictures.describe': 'specs.knowledge_drawings',
       'specs.knowledge.pictures.confirm': 'specs.knowledge_drawings',
       'specs.knowledge.pictures.forget': 'specs.knowledge_drawings',
+      // DRD-5: correcting the text of a scanned page (reading it is not behind it)
+      'specs.knowledge.pages.correct': 'specs.knowledge_scans',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

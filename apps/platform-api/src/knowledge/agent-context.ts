@@ -129,6 +129,7 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
           ...(h.headingPath.length > 0 ? { section: h.headingPath.join(' > ') } : {}),
           text: h.snippet,
           fileId: h.fileId,
+          ...(h.match ? { match: h.match } : {}),
           ...(h.readingReport ? { readingNotes: readingNoteTexts(h.readingReport) } : {}),
           ...originOf(h.fileId),
         })),

@@ -500,6 +500,23 @@
  * answers and bodies, `KNOWLEDGE_CONNECTION_LIMITS`, the reasons a connection does not work, the audit actions and the
  * kill switch's key), which the organisation's Connections page reads, add 5,192 bytes minified and 1,174 gzip (498,140
  * and 115,383 on Linux before them; 503,332 and 116,557 with them). The budget holds.
+ *
+ * SRC-2.3 (2026-12-22): the rights we ask a document system's administrator for (`KNOWLEDGE_CONNECTION_RIGHTS`), what a
+ * connection's answer says is missing or too much, and the connection's name at a file's source, which the Connections
+ * page and a project's Knowledge page read, add 647 bytes minified and 202 gzip (512,792 and 118,716 on Linux before
+ * them; 513,439 and 118,918 with them). The budget holds.
+ *
+ * JSY-5 (2026-12-22): a document's history from before Nexgile (the seven `specs.pastVersions` routes with their
+ * answers and bodies, `PAST_VERSION_LIMITS`, the report of the reading job, the audit actions, two error codes and the
+ * kill switch's key), which a document's History tab and the project's History page read, add 5,563 bytes minified and
+ * 1,397 gzip (518,498 and 120,488 on Linux before them, with SRC-2; 524,061 and 121,885 with them). LNG-3 had set the
+ * budget to 900 KB and 300 KB by mistake, a value its measuring needs for a moment. The budget is now 530 KB minified
+ * and 125 KB gzip.
+ *
+ * RPL-1.1 (2026-12-22): parity plans (the twelve `specs.parity` routes with their answers and bodies, `PARITY_LIMITS`, the
+ * tool `list_parity`, the audit actions and the kill switch's key), which the parity page and the agent's tool read, add
+ * 7,628 bytes minified and 1,874 gzip (535,809 and 125,020 on Linux before them, 543,437 and 126,894 with them). The
+ * budget is now 550 KB minified and 128 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -515,7 +532,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 900 * 1024, gzipBytes: 300 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 550 * 1024, gzipBytes: 128 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

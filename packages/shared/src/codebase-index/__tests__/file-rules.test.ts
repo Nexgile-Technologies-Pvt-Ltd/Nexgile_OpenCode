@@ -94,7 +94,7 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
       ['src/ünï/文件.py'], ['src/emoji-🙂/a.go'], ['web/index.html'], ['web/app.css'], ['db/001_init.sql'], ['docs/guide.md'], ['config/app.yaml'],
       ['config/prod.env'], ['data/exact.json', INDEXED_FILE_MAX_BYTES], ['dist/app.js'], ['src/empty.ts', 0], ['.github/workflows/ci.yml'],
     ],
-    unknown_type: [['rules/a.xyz'], ['rules/b.xyz'], ['rules/HUGE.XYZ', 9_000_000], ['src/billing.cbl'], ['src/legacy.vb'], ['bin/run'], ['data/rows.csv'], ['a.b c']],
+    unknown_type: [['rules/a.xyz'], ['rules/b.xyz'], ['rules/HUGE.XYZ', 9_000_000], ['src/billing.cbl'], ['src/legacy.pas'], ['bin/run'], ['data/rows.csv'], ['a.b c']],
     dependency: [['node_modules/left-pad/index.js'], ['web/node_modules/x/logo.png'], ['venv/lib/a.py'], ['ios/Pods/Lib/A.swift'], ['bower_components/jq/package.json']],
     generated: [['.next/server/app.js'], ['src/__pycache__/a.pyc'], ['web/app.min.js'], ['web/app.min.css'], ['web/app.js.map'], ['src/__snapshots__/a.test.ts.snap']],
     binary: [['assets/logo.png'], ['assets/font.woff2'], ['lib/core.jar'], ['docs/contract.docx'], ['data/app.sqlite'], ['tools/run.exe']],
@@ -139,7 +139,7 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
       { reason: 'ignored', label: '.nexgile', files: 1 },
       { reason: 'unknown_type', label: '.cbl', files: 1 },
       { reason: 'unknown_type', label: '.csv', files: 1 },
-      { reason: 'unknown_type', label: '.vb', files: 1 },
+      { reason: 'unknown_type', label: '.pas', files: 1 },
     ])
   })
 
@@ -147,7 +147,7 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
     const pick = <T>(items: readonly T[], n: number): T => items[n % items.length]!
     const folders = ['', 'src', 'lib/a', 'docs', 'dist', 'vendor/x', 'Docs/API', 'node_modules2', 'my.git', ...OLD.dirs]
     const stems = ['index', 'a.b', '.hidden', 'x.min', 'UPPER', '文件', 'emoji-🙂', 'with space', 'tail.', '.env', 'package-lock']
-    const endings = [...OLD.extensions, '', 'xyz', 'png', 'map', 'snap', 'min.js', 'min.css', 'lock', 'vb', 'cbl', 'jsp', 'TS', 'Md', 'pem', 'PNG', 'd.ts', 'gitignore', 'so', 'pdf']
+    const endings = [...OLD.extensions, '', 'xyz', 'png', 'map', 'snap', 'min.js', 'min.css', 'lock', 'pas', 'cbl', 'dat', 'TS', 'Md', 'pem', 'PNG', 'd.ts', 'gitignore', 'so', 'pdf']
     const names = [...OLD.names, ...OLD.locks, 'README', 'Dockerfile', 'LICENSE', 'Gemfile.lock', '.gitignore', '.env', '.npmrc']
     const paths = new Set<string>()
     let n = 0

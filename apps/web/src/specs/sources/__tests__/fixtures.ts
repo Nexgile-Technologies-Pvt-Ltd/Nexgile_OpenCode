@@ -6,6 +6,22 @@ import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { sourceMarksPlugin } from '../source-marks'
 
+/** Lines of code as the service returns them (RUL-1). */
+export const CODE: NonNullable<RequirementSource['code']> = {
+  repository: 'octo-org/shop',
+  repositoryId: '00000000-0000-4000-8000-000000000e01',
+  path: 'src/billing/refund.ts',
+  lineFrom: 41,
+  lineTo: 43,
+  commit: 'c0ffee1234567890c0ffee1234567890c0ffee12',
+  routine: 'mayRefund',
+  part: 'the limit',
+  text: 'const LIMIT = 14\nif (days > LIMIT) return false',
+  state: 'checked',
+  checkedAt: '2026-12-02T10:00:00.000Z',
+  url: 'https://github.com/octo-org/shop/blob/c0ffee1234567890c0ffee1234567890c0ffee12/src/billing/refund.ts#L41-L43',
+}
+
 export const ORG = '00000000-0000-4000-8000-0000000000a1'
 export const PROJECT = '00000000-0000-4000-8000-000000000501'
 export const DOCUMENT = '00000000-0000-4000-8000-000000000d01'
@@ -44,6 +60,7 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
     headingPath: ['Refunds', 'Periods'],
     quote: 'A refund is paid within 14 days.',
     fileState: 'here',
+    code: null,
     origin: 'named',
     changedAfterNamed: false,
     source: 'person',
@@ -54,9 +71,15 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
   }
 }
 
+/** A source of the kind `code`. */
+export const code = (over: Partial<typeof CODE> = {}) => {
+  const lines = { ...CODE, ...over }
+  return source({ kind: 'code', name: `${lines.path}:${lines.lineFrom}-${lines.lineTo}`, url: lines.url, code: lines, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: [], quote: null, fileState: null })
+}
+
 /** A source whose file the reader may not open, as the service sends it. */
 export const hidden = (over: Partial<RequirementSource> = {}) =>
-  source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, ...over })
+  source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, code: null, ...over })
 
 const schema = specSchema('requirements')
 

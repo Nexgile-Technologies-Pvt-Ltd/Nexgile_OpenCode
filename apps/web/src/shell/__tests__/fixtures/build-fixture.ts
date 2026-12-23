@@ -9,7 +9,7 @@
  * Knowledge page's PDF preview (KB-1.3, a lazy chunk) names pdf.js's worker with `?url`: the build gets an empty address
  * for each `?url` import (no fixture draws a PDF). The legal
  * pages' texts (OPS-14) are Vite's virtual module `virtual:nexgile-legal-documents` (build/legal-documents.ts): the build
- * gets an empty set of pages.
+ * gets an empty set of pages, and none of the guides for administrators either (SRC-2, `virtual:nexgile-guides`).
  */
 const [entry, outdir] = process.argv.slice(2)
 if (!entry || !outdir) {
@@ -40,6 +40,12 @@ const built = await Bun.build({
     setup(build) {
       build.onResolve({ filter: /^virtual:nexgile-legal-documents$/ }, args => ({ path: args.path, namespace: 'legal-documents-stub' }))
       build.onLoad({ filter: /.*/, namespace: 'legal-documents-stub' }, () => ({ contents: 'export default { pages: {}, notices: [] }', loader: 'js' }))
+    },
+  }, {
+    name: 'stub-guides',
+    setup(build) {
+      build.onResolve({ filter: /^virtual:nexgile-guides$/ }, args => ({ path: args.path, namespace: 'guides-stub' }))
+      build.onLoad({ filter: /.*/, namespace: 'guides-stub' }, () => ({ contents: 'export default {}', loader: 'js' }))
     },
   }],
 })
