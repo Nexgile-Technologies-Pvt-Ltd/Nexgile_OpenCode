@@ -24,7 +24,7 @@ import { createRequest, decideRequest, sendRequest, type ChangeRequestsEnv } fro
 import { addPoint, type OpenPointsEnv } from '../src/specs/open-points/service.ts'
 import { questionSetsEnv } from '../src/specs/question-sets/env.ts'
 import { createSet, sendSets } from '../src/specs/question-sets/sets.ts'
-import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
+import { checkSourceTarget, insertSources, sharedSource } from '../src/specs/requirement-sources.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
 import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createContract } from '../src/specs/contracts/store.ts'
@@ -47,6 +47,7 @@ import { loadMerge } from '../src/specs/product-merges/load.ts'
 import { chooseRows, createMerge } from '../src/specs/product-merges/service.ts'
 import { importMeasurements } from '../src/specs/measurements/service.ts'
 import { readMeasurementFile } from '../src/specs/measurements/read-file.ts'
+import { insertShared, readShared } from '../src/specs/shared-requirements/store.ts'
 import { importRun as importParityRun, addRule as addParityRunRule, runsOf as parityRunsOf } from '../src/specs/parity/runs/service.ts'
 import { addPlaces, placesOf, setStates } from '../src/specs/places/service.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
@@ -1590,6 +1591,32 @@ function parityRunFixture(make: (p: { projectId: string; planId: string; runId: 
       )
       const input = make({ projectId, planId, ...made }, ctx)
       return { input, ids: [...plan.ids, ...Object.values(made), 'A secret field', 'A secret reason to expect it', 'SECRET-1', 'SECRET-2', '77.77', 'A secret country'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** SGN-6: a requirement that one project of A shares, and a place in another one that has the text of an earlier version. */
+function sharedRequirementFixture(make: (p: { publisher: ASpecProject; user: ASpecProject; sharedId: string; sourceId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [publisher, user] = [await aSpecProject(ctx), await aSpecProject(ctx)]
+      const owner = ctx.members.A.owner.userId
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const documentOf = async (specId: string) => ((await tx.sql`select id from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind = 'requirements'`) as [{ id: string }])[0].id
+          const [from, to] = [await documentOf(publisher.specId), await documentOf(user.specId)]
+          const text = { id: '1', title: 'A secret limit', level: 3, markdown: '### Requirement 1: A secret limit\n\nTHE system SHALL keep a secret number of tries\n' }
+          const at = new Date(ctx.world.clock.now)
+          const sharedId = await insertShared(tx, { projectId: publisher.projectId, documentId: from, anchor: '1', anchorText: 'A secret limit' }, { text, note: 'A secret note of the version', by: owner, at })
+          const used = { sharedId, version: 1, named: { key: publisher.key, name: publisher.name, requirementId: '1', title: 'A secret limit' } }
+          const [source] = await insertSources(tx, { userId: owner, source: 'person' }, { id: to, projectId: user.projectId }, [{ anchor: { id: '1', kind: 'requirement', text: 'A secret limit', line: 1, endLine: 3 }, checked: sharedSource(used), suggestionId: null }], at)
+          return { sharedId, sourceId: (source as { id: string }).id, from, to, changedAt: (await readShared(tx, sharedId))!.changedAt.toISOString() }
+        },
+        { userId: owner },
+      )
+      const input = make({ publisher: { ...publisher, documentIds: [made.from] }, user: { ...user, documentIds: [made.to] }, ...made }, ctx)
+      return { input, ids: [...publisher.ids, ...user.ids, made.sharedId, made.sourceId, 'A secret limit', 'A secret note of the version', 'a secret number of tries'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3597,6 +3624,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.parityRuns.changeRule': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, ruleId: p.ruleId }, body: { version: 1, when: { kind: 'any' }, groups: ['B'], reason: 'B was here', itemId: null, until: null } })),
   'specs.parityRuns.deleteRule': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, ruleId: p.ruleId } })),
   'specs.parityRuns.setGoal': parityRunFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { goal: 3 } })),
+  'specs.shared.list': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.publisher.projectId } })),
+  'specs.shared.get': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.publisher.projectId, sharedId: p.sharedId } })),
+  'specs.shared.publish': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.publisher.projectId }, body: { documentId: p.publisher.documentIds[0]!, requirementId: '1' } })),
+  'specs.shared.withdraw': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.publisher.projectId, sharedId: p.sharedId }, body: {} })),
+  'specs.shared.available': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.user.documentIds[0]! } })),
+  'specs.shared.insert': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.user.documentIds[0]! }, body: { sharedId: p.sharedId, version: 1 } })),
+  'specs.shared.answer': sharedRequirementFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.user.documentIds[0]!, sourceId: p.sourceId }, body: { answer: 'suggest', changedAt: '2026-01-01T00:00:00.000Z' } })),
   'specs.measurements.list': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   // the file is text/csv, which the caller here does not send; the 404 comes before the file is read
   'specs.measurements.import': measurementFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),

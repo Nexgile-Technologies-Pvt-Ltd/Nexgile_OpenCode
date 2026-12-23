@@ -12,6 +12,8 @@ import '../suggestions'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
 import '../quality'
+// SGN-6: Insert a shared requirement, and For other projects
+import '../shared-requirements'
 import '../standards'
 // SPC-17: Insert image
 import './attachments'

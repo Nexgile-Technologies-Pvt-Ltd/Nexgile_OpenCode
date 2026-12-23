@@ -105,6 +105,10 @@ export type SpecsLimitName =
   // RPL-6: the expected differences of a plan (`PARITY_RUN_LIMITS`)
   | 'parity_run_rules'
   | 'measurement_imports'
+  // SGN-6: the requirements a project shares, the versions of one, and the places that use one (`SHARED_REQUIREMENT_LIMITS`)
+  | 'shared_requirements'
+  | 'shared_requirement_versions'
+  | 'shared_requirement_places'
   | 'transition_records'
   | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)

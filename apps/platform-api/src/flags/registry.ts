@@ -1473,6 +1473,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/measurements/routes.ts (the answers say that nothing may be changed), specs/source-changes/switch.ts (the marks) and mcp/tools/index.ts',
   },
   {
+    key: 'specs.shared_requirements',
+    description:
+      'Requirements that several projects use (SGN-6): publishing one for other projects, putting it into a document, and what happens in the places that use it when a new version comes or it is withdrawn. While off, everything there is can be read, nobody publishes, withdraws, inserts or answers (403 feature_disabled), and no place is one to check. The texts in the documents stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.shared.publish', 'specs.shared.withdraw', 'specs.shared.insert', 'specs.shared.answer'] },
+    enforcedIn: 'the route gates above, specs/shared-requirements/routes.ts (the answers say that nothing may be changed), specs/shared-requirements/job.ts and specs/source-changes/switch.ts (the marks)',
+  },
+  {
     key: 'specs.closing',
     description:
       'Closing the old system of a parity plan (RPL-9): its list, the proofs and the later dates. While off, everything there is can be read, nobody changes it or closes a system (403 feature_disabled), and nobody is reminded of a date; a system that is closed stays closed, its project can only be read, and an Admin can open it again.',

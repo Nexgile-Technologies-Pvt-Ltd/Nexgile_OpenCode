@@ -4119,6 +4119,34 @@ database, which the web app and the skill harness use too. Kill switch `specs.me
   the sources to check, and the people who follow the document are told once (`specs/source-changes`).
 - **Events**: `specs.measurement.imported` (rows and names, as numbers) and `.deleted`, both sent as `measurements.changed`.
 
+## Shared requirements
+
+`src/specs/shared-requirements/` (SGN-6, #1080; migration `0312_shared_requirements.sql`): one requirement that several projects use,
+each with the text in its own document ([docs/specs/shared-requirements.md](../../docs/specs/shared-requirements.md)). What can be
+shared, and which ID and level it gets where it is put in, is `@nexgile/spec-model/shared-requirements`; a change of one text made
+in another one is `@nexgile/spec-editor/block-changes`. Kill switch `specs.shared_requirements`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements` | `specs.project.view` | With `counts` over every place, and `draft`: what the live document says now. Also with the switch off |
+| `GET …/shared-requirements/:sharedId` | `specs.project.view` | The text, the 50 newest versions and the places; those in projects the reader cannot open are in `hidden`, as numbers |
+| `POST …/shared-requirements` | `specs.project.manage` | Shares one, or publishes its next version. `digest` is the text the person read: 409 `conflict` with `changed_again` when it is another one by now, `no_change` when nothing is new; 422 `requirement_not_shareable` with `problem` |
+| `POST …/shared-requirements/:sharedId/withdraw` | `specs.project.manage` | Publishing again takes it back |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/shared-requirements?query=` | `specs.document.suggest` | What other projects share that the person can open, 50 at once, those of a programme of theirs first |
+| `POST …/documents/:documentId/shared-requirements` | `specs.document.suggest`, and to open the project that shares it | Puts it in as a suggestion that is accepted at once where the person may edit (not with `asSuggestion`) |
+| `POST …/documents/:documentId/sources/:sourceId/shared-answer` | `suggest` and `remove`: `specs.document.suggest`; `different`: `specs.document.edit`, on an approved document too | `different` needs a `reason`. That the text is right as it is, or stays after a withdrawal, is said with `…/sources/:sourceId/confirm`, as for every source |
+
+- **How a place stands is never stored**: `stateOf` works it out from the version the place has, the last version and the answers,
+  and the SQL function `shared_requirement_places` says the same for all places at once, with ids and states only. A
+  new version therefore writes one row, and is one of the sources to check everywhere at the same moment.
+- `suggest.ts` writes the suggestion of a place: the blocks that differ between the two versions, found in the place's own text. A
+  block that the project worded itself is suggested as a whole. Without anything to suggest, the place has the newest version.
+- **Job** `specs.shared_requirement.follow` (`job.ts`), after a version, a withdrawal and an answer: tells the people of each document
+  once, then suggests at 40 places a run.
+- A suggestion of the platform has `source: 'automation'` and `sourceRef.sharedRequirement`, the name for people.
+- **Events**: `specs.shared_requirement.published` and `.withdrawn`, and `specs.source.different` (ids, versions and numbers), all sent as
+  `shared_requirements.changed`.
+
 ## Missing topics
 
 `src/specs/topics/` (SCP-12, #1063; migration `0275_missing_topics.sql`): which topics a project's documents speak of

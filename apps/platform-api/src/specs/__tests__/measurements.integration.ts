@@ -82,7 +82,7 @@ beforeEach(() => {
 
 function switches(measurements: boolean) {
   useSourceChangesSwitch(() => true)
-  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: true, measurements }))
+  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true, configRows: true, measurements, shared: true }))
 }
 const person = (who: Person) => ({ userId: who.userId, source: 'person' as const })
 const inOrg = <T>(fn: Parameters<typeof w.t.db.withOrg<T>>[1]) => w.t.db.withOrg(A, fn, { userId: P.owner.userId })

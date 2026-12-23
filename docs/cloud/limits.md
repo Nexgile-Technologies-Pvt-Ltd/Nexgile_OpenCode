@@ -925,6 +925,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.secondLook.take` (POST /api/v1/orgs/:orgId/documents/:documentId/second-look/take) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.securityContacts.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.shared.answer` (POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/shared-answer) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.available` (GET /api/v1/orgs/:orgId/documents/:documentId/shared-requirements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements/:sharedId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.insert` (POST /api/v1/orgs/:orgId/documents/:documentId/shared-requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.publish` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
+| `specs.shared.withdraw` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/shared-requirements/:sharedId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-6 |
 | `specs.shares.list` (GET /api/v1/orgs/:orgId/documents/:documentId/shares) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.mine` (GET /api/v1/orgs/:orgId/shared-documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.mineGet` (GET /api/v1/orgs/:orgId/shared-documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
@@ -1610,6 +1617,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Names in one file of measurements | file | 200 | — | 400 `validation_failed`, `too_many_names` | IMP-8 |
 | Imported files of measurements | project | 200 | — | 422 `limit_reached` (`details.limit`: `measurement_imports`) | IMP-8 |
 | Targets suggested from measurements at once | request | 20 | — | 400 `validation_failed` | IMP-8 |
+| Requirements shared with other projects, the withdrawn ones included | project | 200 | — | 422 `limit_reached` (`details.limit`: `shared_requirements`) | SGN-6 |
+| Characters of a shared requirement | requirement | 20,000 | — | 422 `requirement_not_shareable` (`details.problem`: `too_long`) | SGN-6 |
+| Versions of a shared requirement | requirement | 200 | — | 422 `limit_reached` (`details.limit`: `shared_requirement_versions`) | SGN-6 |
+| Places that use a shared requirement | requirement | 500 | — | 422 `limit_reached` (`details.limit`: `shared_requirement_places`) | SGN-6 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
 | Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |

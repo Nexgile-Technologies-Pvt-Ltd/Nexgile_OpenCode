@@ -1467,6 +1467,19 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody deleted an import of measured values. Targets that were set from it keep their own copy.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', names: 3 },
   },
+  // SGN-6: requirements that several projects use (ids, versions and counts; never a text, a note or a reason).
+  'specs.shared_requirement.published': {
+    targetType: 'shared_requirement',
+    details: z.strictObject({ project_id: Uuid, version: Count, places: Count }),
+    description: 'Somebody published a requirement of a project for the other projects of the organisation, or its next version: which version, and how many places use the requirement.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, places: 12 },
+  },
+  'specs.shared_requirement.withdrawn': {
+    targetType: 'shared_requirement',
+    details: z.strictObject({ project_id: Uuid, version: Count, places: Count }),
+    description: 'Somebody withdrew a requirement that a project shared. The places that use it keep their text, and each is asked whether the requirement stays.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, places: 12 },
+  },
   'specs.closing.changed': {
     targetType: 'parity_plan',
     details: z.strictObject({ project_id: Uuid, change: z.enum(CLOSING_CHANGES), points: Count.optional() }),
@@ -2178,6 +2191,12 @@ export const AUDIT_ACTIONS = {
     details: RequirementSourceDetails,
     description: 'A person looked at lines of code that a push had changed, or at the passage of a new version of a file (TRC-2), and said that the place of the document rests on them still.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'code', proposed: false },
+  },
+  'specs.source.different': {
+    targetType: 'requirement_source',
+    details: RequirementSourceDetails,
+    description: 'A person said that a place which uses a requirement of another project differs from it on purpose (SGN-6). The reason is not in the entry.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'shared', proposed: false },
   },
   'specs.source.changed': {
     targetType: 'requirement_source',

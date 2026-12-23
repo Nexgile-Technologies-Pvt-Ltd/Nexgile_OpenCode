@@ -63,6 +63,7 @@ import type {
   SPECS_RECOVERY_ROUTES,
   SPECS_PARITY_RUN_ROUTES,
   SPECS_MEASUREMENT_ROUTES,
+  SPECS_SHARED_REQUIREMENT_ROUTES,
   SPECS_CLOSING_ROUTES,
   SPECS_RECHECK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
@@ -155,6 +156,7 @@ import { closingHandlers } from './parity/closing/routes.ts'
 import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { measurementHandlers } from './measurements/routes.ts'
+import { sharedRequirementHandlers } from './shared-requirements/routes.ts'
 import { placeHandlers } from './places/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
@@ -221,6 +223,7 @@ export function specsHandlers(
     typeof SPECS_RECOVERY_ROUTES &
     typeof SPECS_PARITY_RUN_ROUTES &
     typeof SPECS_MEASUREMENT_ROUTES &
+    typeof SPECS_SHARED_REQUIREMENT_ROUTES &
     typeof SPECS_CLOSING_ROUTES &
     typeof SPECS_RECHECK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
@@ -307,6 +310,7 @@ export function specsHandlers(
     ...recoveryHandlers(deps),
     ...parityRunHandlers(deps),
     ...measurementHandlers(deps),
+    ...sharedRequirementHandlers(deps),
     ...closingHandlers(deps),
     ...recheckHandlers(deps),
     ...productMergeHandlers(deps),

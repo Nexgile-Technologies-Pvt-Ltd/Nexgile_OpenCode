@@ -28,15 +28,15 @@ export interface SourceBadge {
 
 /**
  * "MCP" with "Test client 1.0", "API" with "CI token", "Automation" with "Nightly", "Spec agent" with the run's model
- * ("deepseek-chat", SAG-01), "Automation" with "Drift check on #12" (SAG-06); a person's has no name, nor an agent
- * suggestion whose run reported no model.
+ * ("deepseek-chat", SAG-01), "Automation" with "Drift check on #12" (SAG-06) or the shared requirement it is about
+ * (SGN-6); a person's has no name, nor an agent suggestion whose run reported no model.
  */
 export function sourceBadge(record: Pick<Suggestion, 'source' | 'sourceRef'>, t: Translate): SourceBadge {
   const ref = record.sourceRef
   let name: string | null = null
   if (record.source === 'agent') name = ref.model ?? null
   else if (record.source === 'automation') {
-    name = driftCheckName(record, t) ?? ref.automationName ?? null
+    name = driftCheckName(record, t) ?? ref.sharedRequirement ?? ref.automationName ?? null
     // AUTO-3: a Test run's suggestion says so beside the automation's name
     if (ref.testRun === true) name = name ? t('specs.suggestions.source.testRunNamed', { name }) : t('specs.suggestions.source.testRun')
   }

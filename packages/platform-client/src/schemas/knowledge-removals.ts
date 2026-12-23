@@ -35,6 +35,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'test_run',
   'test_bug',
   'demand_list',
+  'shared_requirement',
   'open_point',
   'question_set',
   'feedback_item',

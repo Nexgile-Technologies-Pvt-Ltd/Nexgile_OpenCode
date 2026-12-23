@@ -30,10 +30,13 @@ import { UsesPanel, usesOfCode } from '../code-uses/UsesPanel'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
-import type { SpecDocumentContext } from '../editor/registries'
+import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { placeOf, projectOfPath, threadHref } from '../paths'
+import { SHARED_REQUIREMENTS_FLAG } from '../shared-requirements/flag'
+import { SharedLines, type SharedOutcome } from '../shared-requirements/SharedLines'
 import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
 import type { SpecsProblem } from '../specs-errors'
+import { showSuggestion } from '../suggestions/SuggestionsPanel'
 import { ADD_KINDS, SHARED_ADD_KINDS } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
 import { EvidenceFiles } from './EvidenceFiles'
@@ -151,6 +154,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const evidence = useFlag('specs.rule_evidence', orgId)
   const frames = useFlag('specs.figma_frames', orgId)
   const configTables = useFlag('specs.config_tables', orgId)
+  const sharedOn = useFlag(SHARED_REQUIREMENTS_FLAG, orgId)
   const tickets = useTicketsCopied(client, orgId, ctx.shared === true ? null : projectId, adding !== null || replacing !== null)
   const required = useSourceRequired(orgId, ctx.shared === true || kind !== 'requirements' ? null : projectId)
   const [onlyToCheck, setOnlyToCheck] = useState(false)
@@ -219,6 +223,24 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const comments = commentStoreFor(client, orgId, documentId)
   const threadOf = (commentId: string) => comments.list().find((thread) => thread.comments.some((c) => c.id === commentId))
 
+  /** Before a button goes with what it was pressed for: the focus stays at the place it was at, or at the tab's heading when only sources to check are listed. */
+  const placeToFocus = (source: RequirementSource) => {
+    const group = area.current?.querySelector(`[data-source="${source.id}"]`)?.closest('li:has(> h3)')?.querySelector<HTMLElement>('h3')
+    return () => (group?.isConnected ? group : area.current?.querySelector<HTMLElement>('#spec-sources-heading'))?.focus()
+  }
+
+  // SGN-6: an answer to a newer version of another project's requirement, or to its withdrawal
+  const answered = (source: RequirementSource, { words, source: next, isDecided }: SharedOutcome) => {
+    const focusPlace = placeToFocus(source)
+    if (next) store.put(next)
+    else void store.refresh()
+    setNotice(t(words.key, words.values))
+    if (isDecided) focusPlace()
+  }
+  const showWaiting = (suggestionId: string) => {
+    if (!showSuggestion(editor, suggestionId)) showSpecSidePanel('suggestions')
+  }
+
   const stillRight = (source: RequirementSource) => {
     const changedAt = changedAtOf(source)
     if (confirming || changedAt === null) return
@@ -228,11 +250,10 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     client.call('specs.sources.confirm', { params: { orgId, documentId, sourceId: source.id }, body: { changedAt } }).then(
       (next) => {
         setConfirming(null)
-        // the button goes: the focus stays at the place it was at, or at the tab's heading when only sources to check are listed
-        const group = area.current?.querySelector(`[data-source="${source.id}"]`)?.closest('li:has(> h3)')?.querySelector<HTMLElement>('h3')
+        const focusPlace = placeToFocus(source)
         store.put(next)
         setNotice(t(source.code ? 'specs.sources.code.confirmed' : source.frame ? 'specs.sources.frame.confirmed' : source.configRow ? 'specs.sources.configRow.confirmed' : 'specs.sources.change.confirmed'))
-        ;(group?.isConnected ? group : area.current?.querySelector<HTMLElement>('#spec-sources-heading'))?.focus()
+        focusPlace()
       },
       (error: unknown) => {
         setConfirming(null)
@@ -304,6 +325,18 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         configTablesOn={configTables}
         confirming={confirming}
         confirmProblem={confirmProblem}
+        sharedLines={(source) => (
+          <SharedLines
+            source={source}
+            orgSlug={projectOfPath(pathname)?.orgSlug ?? null}
+            isOn={sharedOn}
+            answering={
+              version || shared || source.state !== 'active'
+                ? null
+                : { client, orgId, documentId, maySuggest: ctx.allowed.includes('document.suggest'), mayConfirm: mayConfirmSources(ctx), onShow: showWaiting, onDone: (outcome) => answered(source, outcome), onStale: () => void store.refresh() }
+            }
+          />
+        )}
         usesOf={page && ((code) => {
           const asked = usesOfCode(code)
           return asked && <UsesPanel place={{ orgId, orgSlug: page.orgSlug, projectId, projectKey: page.key }} client={client} heading="h4" {...asked} />

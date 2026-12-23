@@ -669,6 +669,9 @@
   "requirement_source_measurements": {
     "optional": true
   },
+  "requirement_source_shared": {
+    "optional": true
+  },
   "requirement_sources": {
     "optional": true
   },
@@ -712,6 +715,12 @@
     "optional": true
   },
   "secrets": {
+    "optional": true
+  },
+  "shared_requirement_versions": {
+    "optional": true
+  },
+  "shared_requirements": {
     "optional": true
   },
   "sign_in_attempts": {

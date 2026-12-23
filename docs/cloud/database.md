@@ -1315,6 +1315,12 @@ The base tables:
   that are there), and on `knowledge_files` what a person said, of which version, who and when. `knowledge_chunks.left_out` has the
   words of a passage that agents do not get. The checks on new columns read no row, and the foreign key is added `not valid` and
   then validated. `0311_knowledge_trust_indexes.sql` builds one index concurrently. Expand only.
+- `0312_shared_requirements.sql` (SGN-6, [../specs/shared-requirements.md](../specs/shared-requirements.md)) adds three tables on
+  the tenant convention for requirements that several projects use. `shared_requirements`: what a project published, and its place
+  in its document. `shared_requirement_versions`: the text of each version. `requirement_source_shared`: the version a place of use
+  has, and what its project decided. How a place stands is not stored: it follows from the two. `shared_requirement_places()` runs
+  with its owner's rights and counts the places of use for the publishing project, also in projects the reader may not open. Two
+  checks of `requirement_sources` are replaced by ones that allow the kind `shared` (added `not valid`, then validated). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

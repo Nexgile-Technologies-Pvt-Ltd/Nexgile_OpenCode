@@ -144,6 +144,7 @@ export const FLAG_KEYS = [
   'specs.cutover',
   'specs.parity_runs',
   'specs.measurements',
+  'specs.shared_requirements',
   'specs.closing',
   'specs.product_merge',
   'specs.places',

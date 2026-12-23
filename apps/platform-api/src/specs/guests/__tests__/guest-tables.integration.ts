@@ -34,6 +34,8 @@ const WITHOUT: Record<string, string> = {
   org_slugs: 'the addresses the organisation had, one of which they came by',
   organizations: 'its name and address, which stands above their project',
   quota_notices: 'which notice of a limit was sent',
+  shared_requirement_versions: 'read of a place of use in their project, which says what the newest version changed (SGN-6); no route open to a guest lists them',
+  shared_requirements: 'the same',
   storage_usage: 'how much is stored, checked with each upload',
   usage_daily: 'what is used, checked with each answer of the agent',
   usage_events: 'what is used, written with each answer of the agent',
