@@ -25,6 +25,7 @@ import { frontMatterChanges, frontMatterOfMarkdown } from '@nexgile/spec-editor/
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { followDemandLinksInTx } from '../demands/link-rows.ts'
+import { followScopeInTx } from '../scope/rows.ts'
 import { followRuleChangesInTx, hasLinkedCriteria } from '../rule-change-rows.ts'
 import { followSourcesInTx } from '../source-rows.ts'
 
@@ -93,12 +94,13 @@ const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).
 
 /** Writes the Markdown of a document when it changed (one row lock, `for update`), in the caller's transaction. */
 export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: MaterializeInput): Promise<MaterializeOutcome> {
-  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null }>`
+  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null; scoped: string | null }>`
     select project_id as "projectId", spec_id as "specId", kind, markdown_sha256 as sha, revision::text as revision, size_bytes as size, deleted_at is not null as deleted,
            case when kind in ('product', 'steering') then markdown end as previous,
            (select d.markdown where exists (select 1 from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is null)) as sourced,
            (select d.markdown where d.kind in ('requirements', 'bugfix') and exists (select 1 from spec_rule_changes c where c.org_id = d.org_id and c.spec_id = d.spec_id)) as linked,
-           (select d.markdown where exists (select 1 from demand_requirements r where r.org_id = d.org_id and r.document_id = d.id and r.status <> 'declined')) as demanded
+           (select d.markdown where exists (select 1 from demand_requirements r where r.org_id = d.org_id and r.document_id = d.id and r.status <> 'declined')) as demanded,
+           (select d.markdown where d.kind = 'requirements' and exists (select 1 from requirement_scope r where r.org_id = d.org_id and r.document_id = d.id)) as scoped
     from spec_documents d where id = ${input.documentId} and org_id = ${tx.orgId} for update`
   if (!row || row.deleted) return { status: 'gone' }
   const current = Number(row.revision)
@@ -124,6 +126,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   if (row.sourced !== null) await followSourcesInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.sourced, markdown: input.markdown })
   if (row.linked !== null && row.specId && hasLinkedCriteria(row.kind)) await followRuleChangesInTx(tx, { specId: row.specId, kind: row.kind, previous: row.linked, markdown: input.markdown })
   const who = { source: input.actorUserId ? ('person' as const) : ('system' as const), actorUserId: input.actorUserId }
+  if (row.scoped !== null) await followScopeInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.scoped, markdown: input.markdown })
   if (row.demanded !== null) await followDemandLinksInTx(tx, ctx, who, { documentId: input.documentId, kind: row.kind, previous: row.demanded, markdown: input.markdown })
   await recordSpecsEvent(tx, ctx, {
     projectId: row.projectId,

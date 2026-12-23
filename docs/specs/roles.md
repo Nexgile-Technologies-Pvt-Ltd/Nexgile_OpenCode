@@ -109,6 +109,12 @@ Which topics a project's documents answer and which are missing (SCP-12,
 agent check, say that a topic does not matter and why, and add an open point about one. The topics an organisation adds to
 the product's are read by every member; Owners and Admins add, change and delete them.
 
+## Scope
+
+What each requirement is worth and takes, and what fits before the date (SCP-11, [scope.md](scope.md#who-may-do-what)): every role
+of the project reads the board; Editors and above sort, estimate, write the days there are and take a cut; Admins and
+Owners change its settings.
+
 ## Demands
 
 Lists of demands of a tender, a contract or a regulation (SCP-1, [demands.md](demands.md#who-may-do-what)): every role of the

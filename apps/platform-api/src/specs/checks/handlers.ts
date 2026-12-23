@@ -14,7 +14,8 @@
  *   target without any proof is found here as it is in the web app.
  * - TRC-7: where the project wants a source for every requirement, the places of the requirements document that have one
  *   are read for each call, so a requirement without any is found here as in the web app.
- * - The result is kept per set of document revisions, terms, covered criteria and sourced places (`ChecksCache`): a revision is never
+ * - SCP-11: the requirements that are "not now" are read for each call, so nobody is told that no task covers them.
+ * - The result is kept per set of document revisions, terms, covered criteria, sourced places and requirements left out (`ChecksCache`): a revision is never
  *   checked twice with the same ones, and a changed document is simply a new key. Findings only, never text beyond what a finding quotes.
  * - DSI-1: a spec's API contracts are checked too, on threads of their own (`../contracts/check.ts`): their findings
  *   follow the documents'. One that takes too long gives a finding that says so instead of the 503.
@@ -33,6 +34,8 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { contractFindingsOf, type ContractFindings } from '../contracts/check.ts'
 import { documentResource, specResource, traceProject } from '../http.ts'
+import { scopeOn } from '../scope/flag.ts'
+import { notNowOfSpec } from '../scope/not-now.ts'
 import { getSpecRow } from '../store.ts'
 import { criterionCounts } from '../../testing/store.ts'
 import { qualityOn } from '../quality.ts'
@@ -88,7 +91,7 @@ async function markdownOf(tx: OrgTx, ids: string[]): Promise<Map<string, { markd
   return new Map(rows.map((r) => [r.id, { markdown: r.markdown, revision: r.revision }]))
 }
 
-/** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, the terms, the criteria with a test case and the places with a source. */
+/** The key of a result: the documents at their revisions, the options the grammar reads, the project's language, the terms, the criteria with a test case, the places with a source and the requirements that are "not now". */
 export function checksKey(documents: readonly CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): string {
   const docs = [...documents].sort((a, b) => a.id.localeCompare(b.id)).map((d) => `${d.id}@${d.revision}`)
   const hash = (value: unknown) => new Bun.CryptoHasher('sha256').update(JSON.stringify(value)).digest('hex')
@@ -96,10 +99,10 @@ export function checksKey(documents: readonly CheckedDocument[], options: Omit<S
   // none known (`undefined`) and none covered (`[]`) are two answers
   const tested = options.tested ? (options.tested.length ? hash(options.tested) : 'none') : ''
   const sourced = options.sourced ? (options.sourced.length ? hash(options.sourced) : 'none') : ''
-  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${tested}|${sourced}`
+  return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}|${options.language ?? ''}|${terms}|${tested}|${sourced}|${options.notNow?.length ? hash(options.notNow) : ''}`
 }
 
-type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'terms' | 'language' | 'tested' | 'sourced'> & { specId?: string }
+type GivenOptions = Omit<SpecChecksOptions, 'secrets' | 'terms' | 'language' | 'tested' | 'sourced' | 'notNow'> & { specId?: string }
 
 /**
  * SCP-5: the criteria an active test case covers, for the check of quality targets without a proof. None while the Tests
@@ -111,7 +114,7 @@ async function testedCriteria(deps: AppDeps, tx: OrgTx, userId: string | undefin
   return (await criterionCounts(tx, specId)).map((c) => c.criterionId)
 }
 
-/** The options of a project's checks: its agreed terms, the language of its documents (LNG-3), the tested criteria (SCP-5) and the places with a source (TRC-7) beside `options`. */
+/** The options of a project's checks: its agreed terms, the language of its documents (LNG-3), the tested criteria (SCP-5), the places with a source (TRC-7) and what is "not now" (SCP-11) beside `options`. */
 async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: readonly CheckedDocument[], { specId, ...options }: GivenOptions): Promise<Omit<SpecChecksOptions, 'secrets'>> {
   const terms = await usableTerms(tx, { flagEnabled: (key, at) => deps.flags.isEnabled(key, at) }, projectId)
   const { language, sourceRequired } = await projectWritingStandard(tx, projectId)
@@ -119,7 +122,8 @@ async function projectOptions(ctx: RequestContext, deps: AppDeps, tx: OrgTx, pro
   const tested = await testedCriteria(deps, tx, userId, specId)
   const requirements = sourceRequired && coverageOn(deps.flags, tx.orgId, userId) ? documents.find((d) => d.kind === 'requirements') : undefined
   const sourced = requirements && [...((await sourcedPlaces(tx, [requirements.id])).get(requirements.id) ?? [])].sort()
-  return { ...options, language, ...(terms.length > 0 ? { terms } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}) }
+  const notNow = specId && scopeOn(deps.flags, tx.orgId, userId) ? [...(await notNowOfSpec(tx, specId)).ids].sort() : []
+  return { ...options, language, ...(terms.length > 0 ? { terms } : {}), ...(tested ? { tested } : {}), ...(sourced ? { sourced } : {}), ...(notNow.length > 0 ? { notNow } : {}) }
 }
 
 async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, projectId: string, documents: CheckedDocument[], given: GivenOptions): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {
@@ -197,6 +201,7 @@ export function traceAnswer(documents: CheckedDocument[], result: Pick<SpecCheck
     line: c.line,
     tasks: c.tasks.slice(0, MAX_TRACE_TASKS_PER_CRITERION).map((t) => ({ id: t.id.slice(0, 128), title: t.title.slice(0, TRACE_TASK_TITLE_MAX), state: t.state, line: t.line })),
     omittedTasks: Math.max(0, c.tasks.length - MAX_TRACE_TASKS_PER_CRITERION),
+    ...(c.notNow ? { notNow: c.notNow } : {}),
   }))
   return {
     documents: documents.map((d) => ({ id: d.id, kind: d.kind, revision: d.revision })),

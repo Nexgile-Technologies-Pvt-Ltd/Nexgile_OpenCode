@@ -1200,6 +1200,14 @@ The base tables:
   convention: a rule, the work item whose tests hold how it behaves today, and the spec that waits for it. Several specs can
   wait for one item, each with a row of its own. `case_id` is the test case of a rule that a person tests by hand, `tests` the
   test files of the item's pull request that name the rule. Rows go with the spec, the rule and the item. Expand only.
+- `0282_requirement_scope.sql` (SCP-11, [../specs/scope.md](../specs/scope.md)) adds three tables on the tenant convention.
+  `requirement_scope`: what somebody said about a requirement (importance, value, effort, who said so), beside the text: its ID
+  and title follow the requirement when the text is renumbered, as `requirement_sources` do. `requirement_needs`: which
+  requirement needs which other. `scope_plans`: the person days there are for a spec or a planned release, and a spec's date.
+  They go with their project, document, spec or release; people are set to null. `spec_projects.scope_settings` holds the days
+  a size stands for and the share of "must" that the board warns at. A frozen release may record a section
+  `requirementScope`: the check of `spec_release_records` is replaced by one that allows it (added `not valid`, then
+  validated). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

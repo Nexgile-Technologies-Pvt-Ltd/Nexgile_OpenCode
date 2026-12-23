@@ -815,6 +815,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleWhy.ask` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
 | `specs.ruleWhy.get` (GET /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
 | `specs.ruleWhy.keep` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why/source) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |
+| `specs.scope.cut` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/scope/cut) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
+| `specs.scope.document` (GET /api/v1/orgs/:orgId/documents/:documentId/scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
+| `specs.scope.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
+| `specs.scope.set` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/scope/requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
+| `specs.scope.setPlan` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/scope/plan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
+| `specs.scope.setSettings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/scope/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
 | `specs.search.query` (GET /api/v1/orgs/:orgId/specs-search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.securityContacts.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1453,6 +1459,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Features the table of the transition steps lists | plan | 2,000 | — | the rest is left out, and the table says so | RPL-3 |
 | Features or rules one is paired with | item of a parity plan | 20 | — | 400 `validation_failed` | RPL-1 |
 | Features or rules decided on, or proposals answered, at once | request | 100 | — | 400 `validation_failed` | RPL-1 |
+| Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
+| Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
 | Lists of demands (of tenders, contracts, regulations) | project | 50 | — | 422 `limit_reached` (`details.limit`: `demand_lists_per_project`) | SCP-1 |
 | Demands | version of the source of a list | 2,000 | — | 422 `limit_reached` (`details.limit`: `demands_per_list`); a source with more places that look like one: 422 `demands_refused` before it is read | SCP-1 |
 | Knowledge files a list of demands is read from | version of its source | 10 | — | 400 `validation_failed` | SCP-1 |
