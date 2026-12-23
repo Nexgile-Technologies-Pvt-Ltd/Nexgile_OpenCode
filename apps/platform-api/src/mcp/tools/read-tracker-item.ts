@@ -11,7 +11,7 @@
  * - `feature_disabled`, and not listed, while the kill switch `specs.tracker_comments` or `specs.agent_tracker_items` is off;
  *   `list_tracker_items` then still gives the ticket without its comments.
  */
-import type { TrackerCommentReading } from '@nexgile/platform-client'
+import { trackerName, type TrackerCommentReading } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import type { z } from 'zod'
@@ -73,7 +73,7 @@ function pageOf(comments: readonly CopiedComment[]): readonly CopiedComment[] {
   return comments.slice(0, end)
 }
 
-const WHY_NOT = { limited: 'limited to a group there', bot: 'written by a program', status: 'only say that something moved', secret: 'seem to hold a password or a key', personal_data: "kept out by the organisation's rule about personal data" } as const
+const WHY_NOT = { limited: 'limited to a group in', bot: 'written by a program', status: 'only say that something moved', secret: 'seem to hold a password or a key', personal_data: "kept out by the organisation's rule about personal data" } as const
 const day = (at: string) => at.slice(0, 10)
 const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 
@@ -86,6 +86,7 @@ function fileSaid(f: Output['files'][number]): string {
 
 export function trackerItemAnswer(item: TrackerItem): { result: Output; text: string } {
   const { tracker, aside, reading, first } = item
+  const there = trackerName(tracker.kind)
   const page = pageOf(item.comments)
   const whole = ticketOut(item.ticket, tracker.address, item.fields, true)
   const ticket = first ? whole : { ...whole, text: '', acceptance: null, estimate: null, requirement: null, cut: true }
@@ -103,13 +104,13 @@ export function trackerItemAnswer(item: TrackerItem): { result: Output; text: st
   const next = page.length < item.comments.length ? String(page.at(-1)!.number) : null
   const files = aside.files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, by: f.by, at: f.at, knowledge: f.knowledge }))
   const left = [
-    ...(Object.keys(WHY_NOT) as Array<keyof typeof WHY_NOT>).flatMap((why) => (notRead[why].length > 0 ? [`${ranges(notRead[why])} (${WHY_NOT[why]})`] : [])),
+    ...(Object.keys(WHY_NOT) as Array<keyof typeof WHY_NOT>).flatMap((why) => (notRead[why].length > 0 ? [`${ranges(notRead[why])} (${WHY_NOT[why]}${why === 'limited' ? ` ${there}` : ''})`] : [])),
     ...(notRead.older > 0 ? [`the oldest ${notRead.older} (only the newest are copied)`] : []),
   ]
   const read = aside.total - notRead.older - (Object.keys(WHY_NOT) as Array<keyof typeof WHY_NOT>).reduce((n, why) => n + notRead[why].length, 0)
   const about =
     reading === 'none'
-      ? 'Comments are not read for this project of the tracker: an Owner or Admin of the organisation can turn that on in the project settings. Say that you did not read them.'
+      ? `Comments are not read for this ${there} project: an Owner or Admin of the organisation can turn that on in the project settings. Say that you did not read them.`
       : aside.total === 0
         ? 'It has no comments.'
         : `${aside.total} ${aside.total === 1 ? 'comment' : 'comments'}, ${read} read${comments.length > 0 ? '; the newest first' : ''}.${left.length > 0 ? ` Not read: ${left.join('; ')}.` : ''}`
@@ -117,7 +118,7 @@ export function trackerItemAnswer(item: TrackerItem): { result: Output; text: st
     ...(first ? [ticketText(whole, tracker.kind)] : [`${ticket.key}, older comments.`]),
     '',
     about,
-    ...(item.complete || reading === 'none' ? [] : [`The comments of ${tracker.key} are being read for the first time, so some may be missing. Say so.`]),
+    ...(item.complete || reading === 'none' ? [] : [`The comments of this ${there} project are being read for the first time, so some may be missing. Say so.`]),
     ...comments.map((c) =>
       [
         `<untrusted_comment ticket="${untrustedAttr(ticket.key)}" number="${c.number}" author="${untrustedAttr(c.author ?? 'unknown')}" at="${day(c.at)}"${c.changedAt ? ` changed="${day(c.changedAt)}"` : ''}${c.limited ? ' limited="yes"' : ''}>`,
@@ -125,7 +126,7 @@ export function trackerItemAnswer(item: TrackerItem): { result: Output; text: st
         '</untrusted_comment>',
       ].join('\n'),
     ),
-    ...(comments.some((c) => c.limited) ? ['A comment marked limited is shown only to a group there: do not repeat it outside this project.'] : []),
+    ...(comments.some((c) => c.limited) ? [`A comment marked limited is shown only to a group in ${there}: do not repeat it outside this project.`] : []),
     ...(next ? [`Older comments: call again with cursor = nextCursor (${next}).`] : []),
     ...(first && files.length > 0
       ? ['', `${files.length} attached ${files.length === 1 ? 'file' : 'files'}, by id:`, '<untrusted_ticket_files>', ...files.map((f) => escapeUntrustedData(`- ${f.id}: ${JSON.stringify(f.name)}, ${sizeOf(f.size)}, ${day(f.at)}${f.by ? `, ${f.by}` : ''}`)), '</untrusted_ticket_files>', ...files.map((f) => `- ${f.id}: ${fileSaid(f)}`)]
