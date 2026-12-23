@@ -19,6 +19,7 @@ import {
   type ScopeCutBody,
   type ScopeEffort,
   type ScopeFields,
+  type ScopeImportance,
   type ScopeOf,
   type ScopeRequirement,
   type ScopeSettings,
@@ -42,21 +43,21 @@ import { scopeRows, type ScopeRow } from './rows.ts'
 const L = SCOPE_LIMITS
 
 /** Changes of one project's scope, one after another: what a requirement needs is checked against all of them. */
-const lockScope = (tx: OrgTx, projectId: string) => tx.named('specs.scope.lock')`select pg_advisory_xact_lock(hashtextextended(${`requirement_scope:${projectId}`}, 0))`
+export const lockScope = (tx: OrgTx, projectId: string) => tx.named('specs.scope.lock')`select pg_advisory_xact_lock(hashtextextended(${`requirement_scope:${projectId}`}, 0))`
 
-const lockDocuments = (tx: OrgTx, ids: readonly string[]) => tx.named('specs.scope.lock_documents')`
+export const lockDocuments = (tx: OrgTx, ids: readonly string[]) => tx.named('specs.scope.lock_documents')`
   select 1 from spec_documents where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[]) order by id for no key update`
 
 const stale = (message: string, details: Record<string, unknown>) => new ApiError('stale_revision', message, { details })
 
 type Place = { documentId: string; anchor: string; title: string }
-interface FoundPlace {
+export interface FoundPlace {
   document: ScopeDocument
   requirement: RequirementPlaces
 }
 
 /** The requirement a page showed: with the same words, whatever its number is by now, or with the same stable ID. */
-function findRequirement(place: Place, requirements: readonly RequirementPlaces[]): RequirementPlaces | null {
+export function findRequirement(place: Place, requirements: readonly RequirementPlaces[]): RequirementPlaces | null {
   const own = requirements.find((r) => r.id === place.anchor)
   // a caller that shows no title means the ID as it is written now
   if (place.title === '') return own ?? null
@@ -199,6 +200,41 @@ export async function setRequirement(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   }
   const { requirements } = await readRequirements(tx, [own!.document], await readScopeSettings(tx, projectId))
   return requirements.find((r) => r.anchor === own!.requirement.id)!
+}
+
+/**
+ * SCP-14: these requirements of locked documents become "not now", because the goal they served is gone; what each was
+ * before, by its key.
+ */
+export async function leaveOut(tx: OrgTx, actor: SpecsChangeActor, projectId: string, places: readonly FoundPlace[], at: Date): Promise<Map<string, ScopeImportance | 'unsorted'>> {
+  const rows = await scopeRows(tx, places.map((p) => p.document.id))
+  const before = new Map<string, ScopeImportance | 'unsorted'>()
+  const ids: string[] = []
+  for (const place of places) {
+    const key = keyOf(place.document.id, place.requirement.id)
+    if (before.has(key)) continue
+    const row = await rowOf(tx, actor, projectId, place, rows, at)
+    before.set(key, row.importance ?? 'unsorted')
+    ids.push(row.id)
+  }
+  await setImportance(tx, actor, ids.map((id) => ({ id, importance: 'not_now' })), at)
+  return before
+}
+
+/** Takes `leaveOut` back, where nobody sorted the requirement since. */
+export async function takeBackIn(tx: OrgTx, actor: SpecsChangeActor, places: ReadonlyArray<{ documentId: string; anchor: string; importance: ScopeImportance | 'unsorted' }>, at: Date): Promise<void> {
+  const rows = new Map((await scopeRows(tx, places.map((p) => p.documentId))).filter((r) => r.importance === 'not_now').map((r) => [keyOf(r.documentId, r.anchor), r.id]))
+  await setImportance(tx, actor, places.flatMap((p) => {
+    const id = rows.get(keyOf(p.documentId, p.anchor))
+    return id ? [{ id, importance: p.importance === 'unsorted' ? null : p.importance }] : []
+  }), at)
+}
+
+async function setImportance(tx: OrgTx, actor: SpecsChangeActor, rows: ReadonlyArray<{ id: string; importance: ScopeImportance | null }>, at: Date): Promise<void> {
+  if (rows.length === 0) return
+  await tx.named('specs.scope.set_importance')`
+    update requirement_scope s set importance = c.importance, cut_from = null, decided_by = ${actor.userId}, decided_at = ${at}
+    from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as c(id uuid, importance text) where s.org_id = ${tx.orgId} and s.id = c.id`
 }
 
 const ofData = (target: Pick<ScopeTarget, 'type' | 'id'>) => (target.type === 'spec' ? { spec_id: target.id } : { release_id: target.id })

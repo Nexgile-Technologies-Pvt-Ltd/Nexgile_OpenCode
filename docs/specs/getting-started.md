@@ -298,6 +298,9 @@ says for which it is or what its value is there ([variants.md](variants.md)).
 The project's page **Scope** is where the team says how important each requirement is and what it takes, and sees what fits
 before the date ([scope.md](scope.md)).
 
+Give each goal in a product document an ID, such as `GOAL-3`. Then requirements can say which goal they serve, and when a goal
+changes or goes, you see which ones to keep, change or drop ([goals.md](goals.md)).
+
 The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
 approval", and you can filter it by type and by phase.
 

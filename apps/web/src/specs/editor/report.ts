@@ -12,7 +12,7 @@ import { webCrashReporter } from '../../host/shell-host'
 
 export const SPEC_EDITOR_REPORTS_GLOBAL = '__nexgileSpecEditorReports'
 
-export type EditorProblem = 'contentError' | 'open' | 'ticket' | 'offlineCopy' | 'panel' | 'action' | 'bar' | 'checks' | 'sources' | 'demands' | 'scope' | 'variant'
+export type EditorProblem = 'contentError' | 'open' | 'ticket' | 'offlineCopy' | 'panel' | 'action' | 'bar' | 'checks' | 'sources' | 'demands' | 'scope' | 'goals' | 'variant'
 
 export interface EditorReport {
   message: string

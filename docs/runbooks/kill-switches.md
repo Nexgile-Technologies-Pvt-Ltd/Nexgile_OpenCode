@@ -2276,6 +2276,19 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
   meanwhile for requirements that are "not now": they stay. An open page reads the switch again within 30 seconds of the
   next change. Guide: [../specs/scope.md](../specs/scope.md).
 
+### specs.goals
+
+- **When**: the goals of a project (SCP-14) misbehave: storing a product document is slow or fails because of them, requirements
+  are listed as **To decide** although their goal is as it was, or the page **Goals** fails.
+- **What people see**: the page **Product** has no link to the goals, no requirement has a mark with its goals, and no product
+  document says that a goal changed. The address of the page **Goals** still shows what was decided and says that it is turned
+  off; every change answers 403 `feature_disabled`. The MCP tool `propose_goal_links` is not listed, so the built-in skill **Link
+  requirements to goals** says that it cannot do it. **Keeps working**: everything else. Dropped requirements stay "not now" on
+  the Scope board. The goals and their changes are still read when a document is stored, so that nothing is missing later: when
+  storing itself is the trouble, this switch does not help.
+- **Command and back on**: `kill specs.goals`, then `set specs.goals --enabled true`. An open page reads it again within 30
+  seconds of the next change. Guide: [../specs/goals.md](../specs/goals.md).
+
 ### specs.measurements
 
 - **When**: what was measured of today's systems (IMP-8) misbehaves: imports load the database, a second file marks requirements
