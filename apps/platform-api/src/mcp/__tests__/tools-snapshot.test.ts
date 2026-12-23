@@ -90,6 +90,12 @@ describe('the tools clients see', () => {
     expect(shortDefinition({ type: 'string', description: 'A key such as NEX-12', pattern: WORK_ITEM_REF_PATTERN.source })).toEqual({ type: 'string', description: 'A key such as NEX-12' } as never)
     expect(shortDefinition({ type: 'string', description: 'The work item to move', pattern: WORK_ITEM_REF_PATTERN.source })).toEqual({ type: 'string', description: 'The work item to move', pattern: WORK_ITEM_REF_PATTERN.source } as never)
     expect(SPECS_MCP_TOOLS.get_work_item.input.safeParse({ item: 'twelve' }).success).toBe(false)
+    // so do an open point's and a feedback theme's, and a cursor's where the words say which answer it is copied from
+    const THEME = '^THM-[1-9][0-9]{0,8}$'
+    expect(shortDefinition({ type: 'string', description: 'The theme it joins (THM-3)', pattern: THEME })).toEqual({ type: 'string', description: 'The theme it joins (THM-3)' } as never)
+    expect(shortDefinition({ type: 'string', description: 'The theme that stays', pattern: THEME })).toEqual({ type: 'string', description: 'The theme that stays', pattern: THEME } as never)
+    expect(shortDefinition({ type: 'string', description: 'next of the previous call', pattern: '^\\d{1,9}$' })).toEqual({ type: 'string', description: 'next of the previous call' } as never)
+    expect(shortDefinition({ type: 'string', description: 'Its id in the list', pattern: '^\\d{1,9}$' })).toEqual({ type: 'string', description: 'Its id in the list', pattern: '^\\d{1,9}$' } as never)
     // an argument that is called pattern stays
     expect(shortDefinition({ properties: { pattern: { type: 'string', minLength: 1 } } })).toEqual({ properties: { pattern: { type: 'string' } } } as never)
   })
@@ -113,7 +119,7 @@ describe('the tools clients see', () => {
   })
 
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_question_sets', 'propose_open_point', 'propose_terms', 'ask_questions'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })

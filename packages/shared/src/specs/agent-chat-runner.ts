@@ -318,6 +318,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_closing',
   // RPL-8: how products that become one differ, on their page
   'propose_merge',
+  // SCP-6: questions for the roles that know, which a person sends
+  'propose_question_sets',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)
