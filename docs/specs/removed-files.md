@@ -106,7 +106,8 @@ Not looked through, because Nexgile cannot open them or keeps them only for a sh
 - emails in people's mailboxes, and messages in other systems;
 - what is kept for a time and then goes by itself: notifications and runs of automations (90 days), emails that were sent (30
   days), messages from and to other systems (14 days), exports of the organisation (7 days), the note of an approval that
-  somebody is about to sign (1 day), and answers kept so that a repeated request is not done twice (1 day). They can hold the file's name, or a sentence of it.
+  somebody is about to sign (1 day), answers kept so that a repeated request is not done twice (1 day), and what a relay just
+  read for us, encrypted (15 minutes). They can hold the file's name, or a sentence of it.
 
 A text of fewer than 40 characters, such as a name or a number, is not found. Search for it yourself.
 

@@ -1421,7 +1421,24 @@ The base tables:
   product does today, and its text cannot be changed (`lock` is `approved`). `feature_retirements`: the plans to retire a feature; at
   most one of them is not over (a partial unique index), and the others are its history. `feature_retirement_work`: what becomes of
   an open spec or work item. Both go with the feature's document. Expand only.
-- `0336_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
+- `0336_old_specs.sql` (RUL-9, [../specs/old-specs.md](../specs/old-specs.md)) adds three tables on the tenant convention for the
+  comparison of all old specs of a folder or a connected source with the documents of today. `old_spec_plans`: one for a place in a
+  project, with its state, why it pauses and what it may cost and did. `old_spec_files`: how far each file was compared, in which
+  version, and of which other file it is a near-copy. `old_spec_findings`: a statement of a file with the passage of today's document
+  that contradicts it and its open point, or without one, and where the code does it; near-copies share `same_id`. What names
+  a file goes with the file, everything with the project. `open_point_events.event` may be `side`. Expand only.
+- `0337_goals.sql` (SCP-14, [../specs/goals.md](../specs/goals.md)) adds three tables on the tenant convention. `project_goals`:
+  a goal that a product document writes with an ID, as it was read last; it stays with its last words when no document has it
+  any more. `goal_changes`: what became of a goal, with the date, who wrote it and why. `requirement_goals`: which requirement
+  serves which goal, beside the text as `requirement_scope` is, with the words of the goal when a person last said so; when the
+  goal has others now, the requirement is listed until somebody decides. They go with their project and document; people are
+  set to null. Expand only.
+- `0338_relays.sql` (SRC-10, [ADR 0031](../adr/0031-relay-inside-the-company-network.md)) adds three tables on the tenant convention, all of
+  which go with their connection. `relays`: one for each connection of the kind `relay`, with the hash of its one-time code, the public key
+  of the program that used it, and what the program said last (its version, the names of its sources, when). `relay_orders`: what a sync
+  waits for, encrypted with its answer; a row goes when its answer was fetched, or after its time. `relay_nonces`: the requests of the last minutes, so
+  that none counts twice. Two unique indexes find a relay by its id or its code before its organisation is known. Expand only.
+- `0339_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
   `spec_apis`, an API of a project, known by the file name that its contracts have; `spec_api_looks` and
   `spec_api_look_repositories`, the newest look for its callers in the code and what each repository answered (at most 500
   calls and 400 files with names of fields, as JSON without source); `spec_api_logs` and `spec_api_log_callers`, imported

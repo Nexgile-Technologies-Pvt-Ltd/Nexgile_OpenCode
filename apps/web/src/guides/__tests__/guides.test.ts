@@ -27,13 +27,13 @@ const ACCOUNTS = GUIDES.filter((id) => id.startsWith('connect-'))
 const permissionsOf = (blocks: Block[]): string[] =>
   blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Permission' ? block.rows.map((row) => inlineText(row[0]!)) : []))
 /** What the code asks the administrator for who reads this guide. */
-const asked = (id: GuideId): string[] => [...new Set<string>(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => CONNECTION_GUIDES[kind] === id).flatMap((kind) => [...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]]))].sort()
+const asked = (id: GuideId): string[] => [...new Set<string>(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => CONNECTION_GUIDES[kind] === id).flatMap((kind) => [...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind] ?? []].flat()))].sort()
 
 describe('the rights in the code, the form and the guides', () => {
   test('each guide names every right the code asks for, and none that it does not ask for', () => {
     for (const id of SYSTEMS) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
-    // the comparison sees something: each guide has its table
-    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 4, 3, 3])
+    // the comparison sees something: each guide has its table, but for the relay's: its file says what it reads (SRC-10)
+    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 0, 4, 3, 3])
   })
 
   test('what only copied permissions need stands apart, in the guides and in the form (SRC-6.3)', () => {
@@ -100,7 +100,7 @@ describe('the rights in the code, the form and the guides', () => {
 
   test('the form has one sentence for each right, in words and not in the name again', () => {
     expect(Object.keys(RIGHT_KEYS).sort()).toEqual([...new Set<string>(Object.values(KNOWLEDGE_CONNECTION_RIGHTS).flat())].sort())
-    expect(Object.keys(PLACE_RIGHT_KEYS).sort()).toEqual([...new Set<string>(Object.values(KNOWLEDGE_CONNECTION_PLACE_RIGHTS))].sort())
+    expect(Object.keys(PLACE_RIGHT_KEYS).sort()).toEqual([...new Set<string>(Object.values(KNOWLEDGE_CONNECTION_PLACE_RIGHTS).filter((right) => right !== null))].sort())
     for (const key of [...Object.values(RIGHT_KEYS), ...Object.values(PLACE_RIGHT_KEYS)]) {
       const sentence = en(key)
       expect(sentence).not.toBe(key)
@@ -134,11 +134,12 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of ACCOUNTS) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma) to Nexgile Specs|(?:Azure DevOps|Bitbucket|a Bitbucket Data Center server) to Nexgile)$/)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma|your own network) to Nexgile Specs|(?:Azure DevOps|Bitbucket|a Bitbucket Data Center server) to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)
-      for (const wanted of [...(SYSTEMS.includes(id) ? ['Who can read the copies'] : []), '35 days', 'User-Agent', 'Encrypted with a key of your organisation']) expect({ id, wanted, there: text.includes(wanted) }).toEqual({ id, wanted, there: true })
+      // a relay keeps what it signs in with, so nothing of it is encrypted here (SRC-10)
+      for (const wanted of [...(SYSTEMS.includes(id) ? ['Who can read the copies'] : []), '35 days', 'User-Agent', id === 'connect-relay' ? 'your passwords are never sent' : 'Encrypted with a key of your organisation']) expect({ id, wanted, there: text.includes(wanted) }).toEqual({ id, wanted, there: true })
     }
   })
 
@@ -153,8 +154,8 @@ describe('the texts', () => {
     expect(source('api-logs')).toContain(`${API_CALLER_LIMITS.rows.toLocaleString('en')} rows and ${API_CALLER_LIMITS.fileBytes / 1024 / 1024} MB`)
   })
 
-  test("have only addresses of the systems' makers and PnP, and the names Microsoft's documentation makes up", () => {
-    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|dev\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|figma\.com|app\.notion\.com|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|pnp\.github\.io|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co)$/
+  test("have only addresses of the systems' makers and PnP, our releases, and the names Microsoft's documentation makes up", () => {
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|dev\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|figma\.com|app\.notion\.com|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|pnp\.github\.io|github\.com|the-address-your-colleague-told-you|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co)$/
     for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
   })
 

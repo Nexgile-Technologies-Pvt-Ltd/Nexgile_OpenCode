@@ -31,7 +31,8 @@ What is attached to a file is kept with it: the attachment of a confidential ema
   labelled at their source where it can.
 - **Confluence.** The labels of a page. Most of them are topics, such as `release-notes`. So a label counts only when its name speaks of
   confidentiality (`confidential`, `internal-only`, `streng-vertraulich`, `no-ai`), or when you gave it a rule. **Count every
-  label of Confluence pages** makes all of them count. What is attached to a page has the page's labels.
+  label of Confluence pages** makes all of them count. What is attached to a page has the page's labels. A Confluence in your own network that a
+  [relay](connect-relay.md) reads is no exception: the relay tells the labels of each page.
 - **By hand.** Whoever manages a file gives it a label with **Give it a label** on the file's row, for example for what was uploaded. These labels are your own.
   You can also give a label that came from a source.
 
@@ -58,8 +59,8 @@ or that a source sent, cannot be deleted. Give it another rule.
 ### "Do not copy"
 
 With this rule neither the text nor the file stays here: the earlier versions go, the pictures, the descriptions an agent wrote, and
-the words that requirements and open points quote from it. Before that happens you see how many files it is about, and the button
-says **Remove and save**. You cannot undo it here.
+the words that requirements, open points and [comparisons of old specs](old-specs.md) quote from it. Before that happens you see
+how many files it is about, and the button says **Remove and save**. You cannot undo it here.
 
 What stays is one line in the list with the file's name, its label and the link to the original. So people still learn that the
 document exists, and where. Leave a folder out when even the names in it are confidential

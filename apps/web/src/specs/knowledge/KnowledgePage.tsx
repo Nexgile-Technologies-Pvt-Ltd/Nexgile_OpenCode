@@ -14,11 +14,14 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeSourceList, SpecProjectDetail } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { ShellLink } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
+import { oldSpecsPath } from '../paths'
 import { seesLess } from '../permissions'
 import { canConnectPlaces } from './choose-model'
 import { canManageKnowledge } from './model'
@@ -40,6 +43,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
   // SRC-16: whoever says what a connection copies says how much it counts
   const canApprove = canConnectPlaces(org.role)
   const canAsk = useCanAskForSources(org, project.myRole)
+  const oldSpecsOn = useFlag('specs.old_specs', org.orgId)
   const [reread, setReread] = useState(0)
   const [others, setOthers] = useState<Pick<KnowledgeSourceList, 'shared' | 'ask'> | null>(null)
   // SGN-7: with a role on a part, its files are read; adding and changing them is for people of the whole project
@@ -51,6 +55,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
         <div className="flex flex-col gap-1">
           <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
+          {oldSpecsOn && !part && project.guest !== true && <ShellLink href={oldSpecsPath(org.slug, project.key)} className="w-fit text-label-sm text-foreground/70 underline underline-offset-2 hover:text-accent" data-old-specs-page="">{t('specs.oldSpecs.link')}</ShellLink>}
         </div>
         {!part && <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={client} onFilesChanged={() => setReread((n) => n + 1)} onRead={setOthers} />}
         {!part && <SharedSources orgId={org.orgId} projectId={project.id} shared={others?.shared ?? null} ask={others?.ask ?? null} canAsk={canAsk} client={client} onAsk={(ask) => setOthers((now) => (now ? { ...now, ask } : now))} />}

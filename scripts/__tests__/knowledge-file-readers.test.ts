@@ -39,6 +39,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/removal/places.ts': 'job: where the words of a deleted file still stand, by ids',
   'knowledge/states/read.ts': 'job: reads the state of a file from its text',
   'knowledge/sync.ts': 'job: copies files of a source',
+  'specs/old-specs/work.ts': 'end of an agent job: what each compared file cost and which ones wait again, by ids; the comparison shows a file to who reads it',
   'specs/source-changes/job.ts': 'job: finds requirements whose file changed; the list leaves out names and words',
   'specs/source-changes/withdrawn.ts': 'job: tells who looks after a document that files under it were withdrawn, or came back: a number and nothing of the file',
   'knowledge/validity/read.ts': 'job: finds the days a text names; they are shown with the file',

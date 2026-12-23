@@ -36,7 +36,7 @@ interface Scan {
 export const SCANS: readonly Scan[] = [
   {
     kind: 'document',
-    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'requirement_source_shared', 'spec_past_versions', 'feature_rules', 'feature_retirements', 'feature_retirement_work', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope'],
+    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'requirement_source_shared', 'spec_past_versions', 'feature_rules', 'feature_retirements', 'feature_retirement_work', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope', 'project_goals', 'goal_changes', 'requirement_goals'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
       select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
@@ -53,10 +53,13 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(e.reason, e.note)) from design_standard_exceptions e where e.org_id = d.org_id and e.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(t.reason, t.touched, t.told, t.decision_note, t.back_reason, (select jsonb_agg(w.note) from feature_retirement_work w where w.org_id = t.org_id and w.retirement_id = t.id)))
           from feature_retirements t where t.org_id = d.org_id and t.document_id = d.id and t.state not in ('refused', 'withdrawn', 'brought_back')),
-        (select jsonb_agg(jsonb_build_array(x.anchor_text, x.said_by)) from requirement_scope x where x.org_id = d.org_id and x.document_id = d.id)) as text,
+        (select jsonb_agg(jsonb_build_array(x.anchor_text, x.said_by)) from requirement_scope x where x.org_id = d.org_id and x.document_id = d.id),
+        (select jsonb_agg(jsonb_build_array(l.anchor_text, l.reason, l.goal_words)) from requirement_goals l where l.org_id = d.org_id and l.document_id = d.id)) as text,
         jsonb_build_array((select jsonb_agg(r.quote) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
           (select jsonb_agg(jsonb_build_array(f.text, f.confirmed_text, f.retired_reason)) from feature_rules f where f.org_id = d.org_id and f.document_id = d.id),
-          (select jsonb_agg(jsonb_build_array(t.reason, t.touched, t.told, t.decision_note, t.back_reason)) from feature_retirements t where t.org_id = d.org_id and t.document_id = d.id and t.state in ('refused', 'withdrawn', 'brought_back'))) as old
+          (select jsonb_agg(jsonb_build_array(t.reason, t.touched, t.told, t.decision_note, t.back_reason)) from feature_retirements t where t.org_id = d.org_id and t.document_id = d.id and t.state in ('refused', 'withdrawn', 'brought_back')),
+          (select jsonb_agg(jsonb_build_array(g.words, (select jsonb_agg(jsonb_build_array(c.was, c.now, c.reason)) from goal_changes c where c.org_id = g.org_id and c.goal_id = g.id)))
+            from project_goals g where g.org_id = d.org_id and g.document_id = d.id)) as old
       from spec_documents d where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,
   },
   {

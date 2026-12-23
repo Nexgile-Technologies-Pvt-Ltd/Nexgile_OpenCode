@@ -709,7 +709,10 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                     }}
                     options={[
                       { value: 'copied', label: t('specs.knowledge.originals.copied'), hint: t('specs.knowledge.originals.copiedHint', { system }) },
-                      { value: 'at_source', label: t('specs.knowledge.originals.textOnly'), hint: t('specs.knowledge.originals.textOnlyHint', { system }) },
+                      // a relay gives the addresses of documents only when its file says so
+                      shownPreview.kind === 'relay'
+                        ? { value: 'at_source', label: t('specs.knowledge.originals.textOnlyRelay'), hint: t('specs.knowledge.originals.textOnlyRelayHint', { system }) }
+                        : { value: 'at_source', label: t('specs.knowledge.originals.textOnly'), hint: t('specs.knowledge.originals.textOnlyHint', { system }) },
                     ]}
                   />
                 )}

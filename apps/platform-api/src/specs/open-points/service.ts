@@ -366,7 +366,7 @@ async function placesFollowDecision(tx: OrgTx, env: OpenPointsEnv, actor: SpecsC
 
 // ---- events ----
 
-type PointField = 'title' | 'note' | 'assumed' | 'how_to_check' | 'if_wrong' | 'relied_on_by' | 'code' | 'owner' | 'due' | 'bug' | 'wording' | 'test'
+type PointField = 'title' | 'note' | 'assumed' | 'how_to_check' | 'if_wrong' | 'relied_on_by' | 'code' | 'owner' | 'due' | 'bug' | 'wording' | 'test' | 'side'
 type PointEvent =
   | { verb: 'specs.open_point.created'; data: { state: 'proposed' | 'open'; sides: number; links: number } }
   | { verb: 'specs.open_point.updated'; data: { fields: PointField[] } }
@@ -479,12 +479,7 @@ export async function createPoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
     values (${id}, ${tx.orgId}, ${project.id}, ${next}, ${body.kind}, ${input.state}, ${body.title}, ${note}, ${await says(body.assumed)}, ${await says(body.howToCheck)}, ${await says(body.ifWrong)},
             ${about.ruleId}::uuid, ${about.ref}, ${about.text}, ${about.key}, ${about.keys}::text[], ${reliedOnBy}, ${body.ownerId ?? null}::uuid, ${body.dueOn ?? null}::date, ${actor.source},
             ${(input.sourceRef ?? null) as Record<string, unknown> | null}::jsonb, ${actor.userId}, ${now}, ${now})`
-  for (const [i, { side, datedOn, passage }] of sides.entries()) {
-    await tx.named('specs.open_points.side')`
-      insert into open_point_sides (id, org_id, project_id, point_id, position, kind, file_id, file_version, document_id, ref_id, url, label, heading_path, quote, quote_sha256, passage_keys, dated_on, created_at)
-      values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${project.id}, ${id}, ${i + 1}, ${side.kind}, ${side.fileId}, ${side.fileVersion}, ${side.documentId}, ${side.refId}, ${side.url}, ${side.label},
-              ${textArray(side.headingPath)}::text[], ${side.quote}, ${side.quote === null ? null : sha256Hex(side.quote)}, ${textArray([...passage.sentences])}::text[], ${datedOn}::date, ${now})`
-  }
+  for (const [i, side] of sides.entries()) await insertSide(tx, { id, projectId: project.id }, i + 1, side, now)
   if (places.length > 0) await insertPlaces(tx, { id, projectId: project.id }, places, now)
   let point = (await readPoint(tx, project.id, next))!
   const by = { userId: actor.userId, source: actor.source }
@@ -757,6 +752,40 @@ export async function commentPoint(tx: OrgTx, env: OpenPointsEnv, reader: Source
   await record(tx, env, actor, point, { verb: 'specs.open_point.commented', data: {} })
   await touchProject(tx, projectId, now)
   return pointDetail(tx, reader, point)
+}
+
+export type AddedSide = 'added' | 'there' | 'full' | 'settled'
+
+/**
+ * RUL-9: one more source that says otherwise, for a point that waits. `there`: the point has these words of this source;
+ * `full`: it has as many sides as it may; `settled`: a person decided it. The caller checked that the person may name one. The
+ * history says only that there is one more: who may not read the file does not learn from it what the file says.
+ */
+export async function addSide(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, projectId: string, number: number, body: OpenPointSideBody): Promise<AddedSide> {
+  requireOpenPoints(env, tx.orgId, reader.userId)
+  const point = await lockedPoint(tx, reader, projectId, number)
+  if (!isUndecided(point.state) || (point.kind !== 'behaviour' && point.kind !== 'contradiction')) return 'settled'
+  const [checked] = await checkSides(tx, reader, projectId, [body])
+  const { side, datedOn, passage } = checked!
+  const stored = await sideRowsOf(tx, [point.id])
+  if (stored.some((s) => sourceName(s) === passage.source && s.sentences.some((key) => passage.sentences.includes(key)))) return 'there'
+  if (stored.length >= (point.kind === 'behaviour' ? L.ruleSidesMax : L.sidesMax)) return 'full'
+  await requireRoom(tx, point.id)
+  const now = new Date(env.now())
+  const [last] = await tx.named('specs.open_points.last_side')<{ position: number }>`select coalesce(max(position), 0)::int as position from open_point_sides where org_id = ${tx.orgId} and point_id = ${point.id}`
+  await insertSide(tx, point, last!.position + 1, { side, datedOn, passage }, now)
+  await tx.named('specs.open_points.side_added')`update open_points set ${nextUpdate(tx, now)} where org_id = ${tx.orgId} and id = ${point.id}`
+  await insertEvent(tx, point, { userId: actor.userId, source: actor.source }, { event: 'side' }, now)
+  await record(tx, env, actor, point, { verb: 'specs.open_point.updated', data: { fields: ['side'] } })
+  await touchProject(tx, projectId, now)
+  return 'added'
+}
+
+async function insertSide(tx: OrgTx, point: { id: string; projectId: string }, position: number, { side, datedOn, passage }: CheckedSide, now: Date): Promise<void> {
+  await tx.named('specs.open_points.side')`
+    insert into open_point_sides (id, org_id, project_id, point_id, position, kind, file_id, file_version, document_id, ref_id, url, label, heading_path, quote, quote_sha256, passage_keys, dated_on, created_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${point.projectId}, ${point.id}, ${position}, ${side.kind}, ${side.fileId}, ${side.fileVersion}, ${side.documentId}, ${side.refId}, ${side.url}, ${side.label},
+            ${textArray(side.headingPath)}::text[], ${side.quote}, ${side.quote === null ? null : sha256Hex(side.quote)}, ${textArray([...passage.sentences])}::text[], ${datedOn}::date, ${now})`
 }
 
 /** One more thing the point concerns; the same one twice is fine. */

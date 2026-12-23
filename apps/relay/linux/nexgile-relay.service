@@ -1,0 +1,28 @@
+# SRC-10 (#913): the relay as a service of systemd. docs/specs/connect-relay.md says where each file goes.
+[Unit]
+Description=Nexgile Relay: reads documents in this network for Nexgile, and only calls out
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/nexgile-relay run --config /etc/nexgile-relay/relay.json
+Environment=NEXGILE_RELAY_STATE=/var/lib/nexgile-relay
+# HTTPS_PROXY=http://proxy.example.test:8080, when the way out is a proxy
+EnvironmentFile=-/etc/nexgile-relay/environment
+User=nexgile-relay
+StateDirectory=nexgile-relay
+StateDirectoryMode=0700
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

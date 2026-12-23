@@ -107,6 +107,14 @@ export async function replacedDue(tx: OrgTx, fileId: string): Promise<void> {
   await sourcesDue(tx, replaced.map((f) => f.id))
 }
 
+type Follower = (tx: OrgTx, fileId: string) => Promise<void>
+const followers = new Set<Follower>()
+/** RUL-9: has `follow` run once the text of a later version was read, of a project's or the organisation's file, in the transaction that kept it. Returns the function that removes it. */
+export function onTextChanged(follow: Follower): () => void {
+  followers.add(follow)
+  return () => void followers.delete(follow)
+}
+
 /**
  * `specs.knowledge.file_changed`, once for each new version of a project's file: its text was read, so that an automation
  * which waits for it finds the new words. It is told as the change of whoever added the version.
@@ -117,6 +125,7 @@ export async function tellChanged(tx: OrgTx, ctx: { audit: AuditSink | undefined
     where v.org_id = ${tx.orgId} and v.file_id = ${at.fileId} and v.version = ${at.version} and v.change_untold is not null`
   if (!row) return
   await tx.named('knowledge.versions.told')`update knowledge_versions set change_untold = null where org_id = ${tx.orgId} and file_id = ${at.fileId} and version = ${at.version}`
+  for (const follow of followers) await follow(tx, at.fileId)
   if (!row.projectId || !ctx.audit || !sourceChangesOn(tx.orgId)) return
   await recordSpecsEvent(tx, { audit: ctx.audit, ...(ctx.onActivityJob ? { onActivityJob: ctx.onActivityJob } : {}) }, {
     projectId: row.projectId,

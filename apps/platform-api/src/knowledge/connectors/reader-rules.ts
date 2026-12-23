@@ -1,7 +1,8 @@
 /**
- * SRC-7 (#910): what a permission of a document system does here, one row for each kind there is. The table "Who reads the
- * copy" in docs/specs/knowledge-sources.md has the same rows in the same words, and `reader-rules.test.ts` compares both and
- * tries every row against the made-up systems.
+ * SRC-7 (#910): what a permission of a document system does here, one row for each kind there is. The relay of a company's network
+ * (apps/relay, SRC-10) goes by the same rows for SharePoint Server and file shares. The table "Who reads the copy" in
+ * docs/specs/knowledge-sources.md has the same rows in the same words, and `reader-rules.test.ts` compares both and tries every row
+ * against the made-up systems; the ones that only the relay has are tried in its own tests.
  *
  * - `lets`: whom a permission of this kind lets in here. `them`: the people and groups it names. `company`: the members of the
  *   company at the source (`COMPANY` in readers.ts), read as a group. `everyone`: whoever sees the place the file is copied to.
@@ -22,10 +23,10 @@ export interface ReaderRule {
 }
 
 export const READER_RULES = {
-  person: { kind: 'A person', where: 'SharePoint, Google Drive, Confluence', readers: 'The person who has the same address here and has confirmed it.', lets: 'them' },
+  person: { kind: 'A person', where: 'All', readers: 'The person who has the same address here and has confirmed it.', lets: 'them' },
   guest: { kind: 'A guest', where: 'SharePoint, Google Drive, Confluence', readers: 'The guest, once they have an account here with the same address.', lets: 'them' },
-  group: { kind: 'A group', where: 'SharePoint, Google Drive, Confluence', readers: 'The people in it. They are read once for all files of a source, and again at least every 24 hours.', lets: 'them' },
-  nested_group: { kind: 'A group in a group', where: 'SharePoint, Google Drive, Confluence Data Center', readers: 'The people of both, at most 10 levels deep and 50,000 people. Beyond that, and when groups are in each other in a ring, nobody reads the file.', lets: 'them' },
+  group: { kind: 'A group', where: 'All', readers: 'The people in it. They are read once for all files of a source, and again at least every 24 hours.', lets: 'them' },
+  nested_group: { kind: 'A group in a group', where: 'All but Confluence Cloud', readers: 'The people of both, at most 10 levels deep and 50,000 people. Beyond that, and when groups are in each other in a ring, nobody reads the file.', lets: 'them' },
   dynamic_group: { kind: 'A group that a rule fills (dynamic group)', where: 'SharePoint, Google Drive', readers: 'Who is in it today. It is read again at least every 24 hours.', lets: 'them' },
   group_owners: { kind: 'The owners of a group', where: 'SharePoint', readers: 'Nobody by this alone. An owner who is also a member comes in with the members.', lets: 'nobody' },
   link_people: { kind: 'A link for certain people', where: 'SharePoint', readers: 'These people.', lets: 'them' },
@@ -41,6 +42,11 @@ export const READER_RULES = {
   anonymous: { kind: 'Access without an account (anonymous access)', where: 'Confluence', readers: 'Every member of the project. Everyone in the organisation, when the file is one of the organisation. We open the space without signing in to see whether it is so.', lets: 'everyone' },
   site_users: { kind: '"All Confluence users"', where: 'Confluence Cloud', readers: 'Every person with access to the Confluence site who has an account here.', lets: 'company' },
   site_admins: { kind: '"All Confluence admins" and project admins of Jira', where: 'Confluence Cloud', readers: 'Nobody by this alone.', lets: 'nobody' },
+  windows_everyone: {
+    kind: '"Everyone", "Authenticated Users" and "Domain Users" of Windows', where: 'SharePoint Server, file share', readers: 'Every account of the company in Active Directory that is not turned off and has an account here with the same address.', lets: 'company',
+  },
+  machine_group: { kind: 'A group or an account of the server itself, such as Administrators, Users or SYSTEM', where: 'SharePoint Server, file share', readers: 'Nobody by this alone, because Active Directory does not say who is in it.', lets: 'nobody' },
+  denied: { kind: 'A denial', where: 'File share', readers: 'The people it names do not come in by the entries after it, as in Windows. When we cannot tell who they are, nobody comes in by those.', lets: 'nobody' },
   unknown: { kind: 'Anything else', where: 'All', readers: 'Nobody reads the file. An Admin finds it under "Files nobody can read".', lets: 'closes' },
 } as const satisfies Record<string, ReaderRule>
 export type ReaderRuleId = keyof typeof READER_RULES

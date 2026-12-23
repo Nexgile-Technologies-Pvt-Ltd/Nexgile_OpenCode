@@ -17,9 +17,16 @@ import {
   emptyForm,
   endsSoon,
   hasProblems,
+  isOldRelay,
+  isNotStarted,
+  isUnpaired,
+  relayRefreshMs,
   linesOf,
+  pairCommand,
   problemKey,
+  refusedKey,
   shortPlaceName,
+  wasPaired,
   withoutCredential,
   writerBody,
   writerProblems,
@@ -32,7 +39,7 @@ const CERTIFICATE = '-----BEGIN CERTIFICATE-----\nmade up\n-----END CERTIFICATE-
 const KEY = '-----BEGIN PRIVATE KEY-----\nmade up\n-----END PRIVATE KEY-----'
 const KEY_FILE = JSON.stringify({ type: 'service_account', client_email: 'reader@fabrikam-docs.iam.gserviceaccount.test', private_key_id: 'made-up', private_key: KEY })
 
-const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'figma' | 'google' | 'notion', ConnectionForm> = {
+const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'figma' | 'google' | 'notion' | 'relay', ConnectionForm> = {
   secret: { ...emptyForm('sharepoint'), name: ' Handbook ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP}\n`, secret: ' made-up-secret ', places: 'https://fabrikam.sharepoint.com/sites/handbook\n\n  https://fabrikam.sharepoint.com/sites/people  \nhttps://fabrikam.sharepoint.com/sites/handbook', ends: '2027-06-30' },
   certificate: { ...emptyForm('sharepoint'), name: 'Handbook', tenant: '3f0c0b2e-0000-4000-a000-000000000001', clientId: APP, proof: 'certificate', certificate: `${CERTIFICATE}\n`, privateKey: KEY, places: 'https://fabrikam.sharepoint.com', ends: '2020-01-01' },
   cloud: { ...emptyForm('confluence_cloud'), name: 'Wiki', address: ' https://fabrikam.atlassian.net ', token: 'made-up-token', places: 'SHOP' },
@@ -45,6 +52,7 @@ const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJi
   figma: { ...emptyForm('figma'), name: 'Designs', token: 'made-up-token', ends: '2027-01-30' },
   notion: { ...emptyForm('notion'), name: 'Pages', token: ' made-up-notion-token ' },
   google: { ...emptyForm('google_drive'), name: 'Drives', keyFile: `\n${KEY_FILE}\n` },
+  relay: { ...emptyForm('relay'), name: ' Head office ' },
 }
 const wrong = (form: ConnectionForm, over: Partial<ConnectionForm>, taken: string[] = []) => connectProblems({ ...form, ...over }, taken, NOW)
 /** `[field, sentence]` of each problem, in English. */
@@ -81,11 +89,13 @@ describe('what is sent', () => {
     expect(createBody({ ...forms.notion, address: 'https://left.over.test', places: 'left over', keyFile: 'left over' }, false)).toEqual({ kind: 'notion', name: 'Pages', credential: { token: 'made-up-notion-token' }, credentialExpiresAt: null })
     // SRC-12: Google finds the drives itself, and its key is one file
     expect(createBody({ ...forms.google, address: 'https://left.over.test', places: 'left over', token: 'left-over' }, false)).toEqual({ kind: 'google_drive', name: 'Drives', credential: { serviceAccountKey: KEY_FILE }, credentialExpiresAt: null })
+    // SRC-10: a relay signs in with what its own file says, so nothing is sent but its name
+    expect(createBody({ ...forms.relay, address: 'https://left.over.test', places: 'left over', token: 'left-over', secret: 'left-over' }, true)).toEqual({ kind: 'relay', name: 'Head office' })
   })
 
   test('the yes to a credential that could do more is sent only when it was given', () => {
     expect(createBody(forms.secret, false)).not.toHaveProperty('acceptExcessRights')
-    expect(createBody(forms.secret, true).acceptExcessRights).toBe(true)
+    expect(createBody(forms.secret, true)).toHaveProperty('acceptExcessRights', true)
     expect(credentialBody(forms.secret, false)).not.toHaveProperty('acceptExcessRights')
     expect(credentialBody(forms.secret, true).acceptExcessRights).toBe(true)
   })
@@ -102,7 +112,7 @@ describe('what is sent', () => {
   })
 
   test('a new credential: the app only when one is given, and nothing else of the connection', () => {
-    for (const form of Object.values(forms)) expect(KnowledgeConnectionCredentialBody.safeParse(credentialBody(form, true)).success).toBe(true)
+    for (const form of Object.values(forms).filter(({ kind }) => kind !== 'relay')) expect(KnowledgeConnectionCredentialBody.safeParse(credentialBody(form, true)).success).toBe(true)
     expect(credentialBody({ ...forms.secret, clientId: '  ' }, false)).toEqual({ credential: { secret: 'made-up-secret' }, credentialExpiresAt: new Date(2027, 5, 30).toISOString() })
     // SRC-6.3: the key of the organisation goes with the token, and only to Confluence Cloud
     expect(credentialBody({ ...forms.cloud, organisationKey: ' made-up-key ' }, false).credential).toEqual({ token: 'made-up-token', organisationKey: 'made-up-key' })
@@ -125,6 +135,7 @@ describe('what is wrong before anything is sent', () => {
     for (const kind of ['jira_cloud', 'jira_datacenter'] as const) expect(fields(kind)).toEqual(['address', 'name', 'token'])
     expect(fields('google_drive')).toEqual(['keyFile', 'name'])
     expect(fields('notion')).toEqual(['name', 'token'])
+    expect(fields('relay')).toEqual(['name'])
     expect(fields('azure_devops')).toEqual(['address', 'certificate', 'clientId', 'name', 'privateKey', 'tenant'])
     expect(fields('azure_devops', { proof: 'secret' })).toEqual(['address', 'clientId', 'name', 'secret', 'tenant'])
     expect(fields('azure_devops', { proof: 'token' })).toEqual(['address', 'name', 'token'])
@@ -284,4 +295,55 @@ test('the card says that the credential ends from 30 days before until it has', 
   const day = 86_400_000
   expect([at(null), at(31 * day), at(30 * day), at(1000), at(0), at(-day)]).toEqual([false, false, true, true, false, false])
   expect(hasProblems({})).toBe(false)
+})
+
+describe('a relay (SRC-10)', () => {
+  test('waits for its first program only while no other fault is told', () => {
+    expect(isUnpaired({ state: 'failing', lastErrorCode: 'relay_unpaired' })).toBe(true)
+    expect(isUnpaired({ state: 'paused', lastErrorCode: 'relay_unpaired' })).toBe(false)
+    expect(isUnpaired({ state: 'failing', lastErrorCode: 'relay_away' })).toBe(false)
+  })
+
+  test('is not started while it was paired and not heard of since; after that a silence is a fault', () => {
+    const relay = (pairedAt: string | null, lastSeenAt: string | null) => ({ pairedAt, codeExpiresAt: null, version: '1.0.0', lastSeenAt, newest: '1.0.0', endsAt: null, waiting: 0, refused: null })
+    const at = '2026-12-22T11:00:00.000Z'
+    expect(isNotStarted({ state: 'failing', lastErrorCode: 'relay_away', relay: relay(at, null) })).toBe(true)
+    expect(isNotStarted({ state: 'failing', lastErrorCode: 'relay_away', relay: relay(at, at) })).toBe(false)
+    expect(isNotStarted({ state: 'failing', lastErrorCode: 'relay_outdated', relay: relay(at, null) })).toBe(false)
+    expect(isNotStarted({ state: 'failing', lastErrorCode: 'relay_unpaired', relay: relay(null, null) })).toBe(false)
+    expect(isNotStarted({ state: 'paused', lastErrorCode: null, relay: relay(at, null) })).toBe(false)
+    expect(isNotStarted({ state: 'failing', lastErrorCode: 'relay_away' })).toBe(false)
+    // the page looks often while somebody sets one up, sometimes with a relay, and never without one
+    const works = { state: 'ok' as const, lastErrorCode: null }
+    expect(relayRefreshMs([works])).toBeNull()
+    expect(relayRefreshMs([works, { ...works, relay: relay(at, at) }])).toBe(30_000)
+    expect(relayRefreshMs([works, { state: 'failing', lastErrorCode: 'relay_away', relay: relay(at, null) }])).toBe(5_000)
+    expect(relayRefreshMs([{ state: 'failing', lastErrorCode: 'relay_unpaired', relay: relay(null, null) }])).toBe(5_000)
+  })
+
+  test('is old only when it said a version and there is another one', () => {
+    expect(isOldRelay({ version: null, newest: '1.1.0' })).toBe(false)
+    expect(isOldRelay({ version: '1.1.0', newest: '1.1.0' })).toBe(false)
+    expect(isOldRelay({ version: '1.0.0', newest: '1.1.0' })).toBe(true)
+  })
+
+  test('was paired when its time of pairing is another one than before, also when one was paired already', () => {
+    const at = (pairedAt: string | null) => ({ pairedAt })
+    expect(wasPaired(null, undefined)).toBe(false)
+    expect(wasPaired(null, at(null))).toBe(false)
+    expect(wasPaired(null, at('2026-12-22T12:00:00.000Z'))).toBe(true)
+    expect(wasPaired('2026-12-22T12:00:00.000Z', at('2026-12-22T12:00:00.000Z'))).toBe(false)
+    expect(wasPaired('2026-12-22T12:00:00.000Z', at('2026-12-22T12:05:00.000Z'))).toBe(true)
+    // removed meanwhile: that is no new relay
+    expect(wasPaired('2026-12-22T12:00:00.000Z', at(null))).toBe(false)
+  })
+
+  test('has the command for its server, and a sentence for each fault and each refusal of its own', () => {
+    expect(pairCommand('ABCD-EFGH-JKLM-NPQR')).toBe('nexgile-relay pair ABCD-EFGH-JKLM-NPQR')
+    const values = { source: 'Handbook', time: 'today' }
+    expect(en(refusedKey('host_not_listed'), values)).toBe('The relay did not read Handbook on today: its file does not allow the server that this is on. Your IT can add the server under “hosts”.')
+    expect(en(refusedKey('source_not_listed'), values)).toBe('The relay did not read Handbook on today: its file does not name this any more.')
+    // the words of another kind would send the administrator to a form that a relay does not have
+    for (const code of ['relay_unpaired', 'relay_away', 'relay_outdated', 'host_not_listed', 'credential_refused', 'address_unknown', 'unreachable', 'places_closed']) expect([code, en(problemKey(code, 'relay')).includes('relay')]).toEqual([code, true])
+  })
 })

@@ -5,6 +5,7 @@
  *   send), the fields and the chosen places. The service signs in before it stores anything; what it refuses shows under
  *   the field it is about. When the credential could do more than read, the dialog names what is too much and asks; only
  *   then the same request is sent again with the answer.
+ * - A relay (SRC-10) is asked for a name only; its code comes after that (`ConnectionPairDialog.tsx`).
  * - **Change**: the name and the places. **Replace the credential**: the same credential fields, with the same question.
  * - **Remove**: what happens to the copies, with their number; nothing is picked beforehand.
  *
@@ -115,7 +116,8 @@ function useFocusQuestion({ excess, form, fields }: FormState) {
   return ref
 }
 
-export function ConnectDialog({ taken, onConnected, onClose }: { taken: readonly string[]; onConnected(connection: KnowledgeConnection): void; onClose(): void }) {
+/** `relays`: whether a relay can be connected; false while that is switched off (SRC-10). */
+export function ConnectDialog({ taken, relays, onConnected, onClose }: { taken: readonly string[]; relays: boolean; onConnected(connection: KnowledgeConnection): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const state = useConnectionForm(emptyForm(), form => connectProblems(form, taken, new Date()), async (form, accepted) => {
@@ -138,14 +140,14 @@ export function ConnectDialog({ taken, onConnected, onClose }: { taken: readonly
       busy={state.busy}
       onClose={close}
       onSubmit={() => void state.submit(state.excess !== null)}
-      actions={<FormActions state={state} label={t('web.settings.connections.connect')} busyLabel={t('web.settings.connections.connecting')} acceptLabel={t('web.settings.connections.excess.connect')} onClose={close} />}
+      actions={<FormActions state={state} label={t('web.settings.connections.connect')} busyLabel={t(state.form.kind === 'relay' ? 'web.settings.connections.saving' : 'web.settings.connections.connecting')} acceptLabel={t('web.settings.connections.excess.connect')} onClose={close} />}
     >
       {state.excess ? (
         <div ref={question} tabIndex={-1} className="outline-none"><ExcessQuestion kind={state.form.kind} excess={state.excess} /></div>
       ) : (
         <>
           {state.summary}
-          <KindChoice kind={state.form.kind} busy={state.busy} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '' })} />
+          <KindChoice kind={state.form.kind} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '' })} />
           <RightsExplained key={state.form.kind} kind={state.form.kind} origin={window.location.origin} />
           <NameField {...state.fields} />
           <AddressFields {...state.fields} />
@@ -198,7 +200,7 @@ export function EditConnectionDialog({ connection, taken, onSaved, onClose }: { 
 export function CredentialDialog({ connection, onSaved, onClose }: { connection: KnowledgeConnection; onSaved(connection: KnowledgeConnection): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const initial: ConnectionForm = { ...emptyForm(connection.kind), clientId: connection.clientId ?? '', ...(connection.credential === 'key' ? {} : { proof: connection.credential }) }
+  const initial: ConnectionForm = { ...emptyForm(connection.kind), clientId: connection.clientId ?? '', ...(connection.credential === 'key' || connection.credential === 'relay' ? {} : { proof: connection.credential }) }
   const state = useConnectionForm(initial, form => credentialFormProblems(form, new Date()), async (form, accepted) => {
     onSaved((await platform.call('specs.knowledgeConnections.setCredential', { params: { orgId: org.orgId, connectionId: connection.id }, body: credentialBody(form, accepted) })).connection)
   })
@@ -267,7 +269,7 @@ export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { con
       name="remove-connection"
       wide
       title={t('web.settings.connections.removeTitle', { name: connection.name })}
-      description={<p>{t('web.settings.connections.removeHelp')}</p>}
+      description={<p>{t(connection.kind === 'relay' ? 'web.settings.connections.relay.removeHelp' : 'web.settings.connections.removeHelp')}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void remove()}

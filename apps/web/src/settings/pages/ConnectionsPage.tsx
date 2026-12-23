@@ -5,6 +5,8 @@
  *
  * - A card for each: its state, the places with what the last check could read, what is missing by name, what is more
  *   than reading by name, the credential's kind and end (never the credential), and how many files came through it.
+ * - A relay in the company's own network (SRC-10): when it was heard of, its version, what waits for it, what it turned down
+ *   by its own file, and the code that pairs it.
  * - Who looks after it (SRC-9): they are told before its access ends, and each Owner and Admin can say that they do now.
  * - Check now, change, replace the credential, pause, resume and remove. One action of a card runs at a time.
  * - While the kill switch `specs.knowledge_connections` is off, the page says so and only pausing and removing work.
@@ -30,17 +32,19 @@ import { ListEmpty } from '../components/SettingsList'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { usePagedList } from '../components/use-paged-list'
+import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { ShellLink } from '../../specs/components/parts'
 import { reportSettingsProblem } from '../settings-crash'
-import { connectionProblem, FAMILY_KEYS, familyOf, type ConnectionProblem } from './connection-model'
+import { connectionProblem, FAMILY_KEYS, familyOf, relayRefreshMs, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
 import { ConnectionCard, type CardAction } from './ConnectionParts'
 import { ConnectionDaysDialog, hasColumns } from './ConnectionDaysDialog'
 import { ConnectionOwnerDialog } from './ConnectionOwnerDialog'
+import { ConnectionPairDialog } from './ConnectionPairDialog'
 import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
 import { PublishTargets } from './PublishTargets'
 
-type Dialog = { kind: 'connect' } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'remove'; connection: KnowledgeConnection }
+type Dialog = { kind: 'connect' } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
 
 const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
@@ -51,6 +55,9 @@ export default function ConnectionsPage() {
   useFlag('specs.knowledge_connected_sources', org.orgId)
   // behind a rollout flag (SRC-4.2): said only once the platform answered that it is on
   const canChoose = enabled && flagsStore.isSetOn(org.orgId, 'specs.knowledge_connected_sources')
+  useFlag('specs.knowledge_relay', org.orgId)
+  // off until someone turns it on (SRC-10), like the one before: a relay that is there can still be paused and removed
+  const relaysOn = enabled && flagsStore.isSetOn(org.orgId, 'specs.knowledge_relay')
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, org.orgId)
   const daysOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, org.orgId)
   const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
@@ -68,6 +75,12 @@ export default function ConnectionsPage() {
   const told = useRef<HTMLDivElement>(null)
   const [removals, setRemovals] = useState(0)
   const [ran, setRan] = useState<{ id: string } | null>(null)
+
+  // What a relay reads and when it was heard of changes while nobody does anything here (SRC-10)
+  const again = relayRefreshMs(snapshot.items)
+  usePeriodicRefresh(() => {
+    if (again !== null && !dialog && !running) void list.refresh()
+  }, again ?? 60_000)
 
   // The button that opened the dialog went with its card: the words about it take the focus
   useEffect(() => {
@@ -123,7 +136,7 @@ export default function ConnectionsPage() {
   }
 
   function act(connection: KnowledgeConnection, action: CardAction) {
-    if (action === 'edit' || action === 'states' || action === 'days' || action === 'owner' || action === 'credential' || action === 'remove') open({ kind: action, connection })
+    if (action === 'edit' || action === 'states' || action === 'days' || action === 'owner' || action === 'credential' || action === 'code' || action === 'remove') open({ kind: action, connection })
     else void run(connection, action)
   }
 
@@ -138,6 +151,7 @@ export default function ConnectionsPage() {
         </PrimaryButton>
       </div>
       {!enabled && <Notice tone="info">{t('web.settings.connections.off')}</Notice>}
+      {enabled && !relaysOn && snapshot.items.some(c => c.kind === 'relay') && <Notice tone="info"><span data-relays-off="">{t('web.settings.connections.relay.off')}</span></Notice>}
       {notice && <div ref={told} tabIndex={-1} className="outline-none"><Notice tone="info">{notice}</Notice></div>}
       {orphan && <ProblemNotice problem={problem.problem} />}
       {snapshot.status === 'loading' && snapshot.items.length === 0 && <SettingsLoading />}
@@ -164,7 +178,7 @@ export default function ConnectionsPage() {
             locale={i18n.language || 'en'}
             now={Date.now()}
             running={running?.id === connection.id ? running.action : null}
-            enabled={enabled}
+            enabled={connection.kind === 'relay' ? relaysOn : enabled}
             states={statesOn && hasStates(connection.kind)}
             days={daysOn && hasColumns(connection.kind)}
             owner={ownersOn && hasColumns(connection.kind)}
@@ -180,9 +194,15 @@ export default function ConnectionsPage() {
       {dialog?.kind === 'connect' && (
         <ConnectDialog
           taken={taken}
+          relays={relaysOn}
           onClose={close}
           onConnected={(connection) => {
             close()
+            // the code is what comes next, and its dialog takes the focus
+            if (connection.kind === 'relay') {
+              list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort(byName))
+              return setDialog({ kind: 'code', connection })
+            }
             keep(connection, t(connection.state === 'ok' ? 'web.settings.connections.connected' : 'web.settings.connections.connectedFailing', { name: connection.name }))
           }}
         />
@@ -238,6 +258,9 @@ export default function ConnectionsPage() {
             keep(connection, t('web.settings.connections.credentialSaved', { name: connection.name }))
           }}
         />
+      )}
+      {dialog?.kind === 'code' && (
+        <ConnectionPairDialog connection={dialog.connection} onClose={close} onPaired={connection => list.update(items => items.map(c => (c.id === connection.id ? connection : c)))} />
       )}
       {dialog?.kind === 'remove' && (
         <RemoveConnectionDialog

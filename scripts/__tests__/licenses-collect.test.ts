@@ -362,7 +362,7 @@ describe('the list', () => {
       output.restore()
     }
     // The cloud entries (OPS-14) are scripts/licenses/__tests__/collect.test.ts's
-    expect(output.lines()).toContain('--entry apps/cli: not an app this script lists (apps/electron, apps/platform-api, apps/cloud-runner, apps/web)')
+    expect(output.lines()).toContain('--entry apps/cli: not an app this script lists (apps/electron, apps/platform-api, apps/cloud-runner, apps/relay, apps/web)')
   })
 })
 

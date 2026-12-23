@@ -144,6 +144,7 @@ const EVENT_KEYS = {
   keep: 'specs.openPoints.history.keep',
   fix: 'specs.openPoints.history.fix',
   wording: 'specs.openPoints.history.wording',
+  side: 'specs.openPoints.history.side',
 } as const
 
 /** IMP-7: the same of an oddity, which is no rule. */

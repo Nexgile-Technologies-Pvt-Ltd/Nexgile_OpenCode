@@ -14,7 +14,7 @@
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { compareRules, COMPARED_RULES_MAX, type ComparedRule } from '@nexgile/spec-model/rule-comparison'
-import { buildSecondLookPrompt, parseSecondLookReply, type SecondLookCode, type SecondLookRule } from '@nexgile/spec-model/second-look'
+import { buildSecondLookPrompt, parseSecondLookReply, type SecondLookCode } from '@nexgile/spec-model/second-look'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { AgentJobTargetGone, invalidTarget } from '../agent-jobs/document-kinds.ts'
@@ -45,7 +45,7 @@ interface LookContext {
 }
 
 /** A piece of evidence whose lines are the file's. `text` null: the host did not answer, so nobody has compared them. */
-interface CheckedPiece {
+export interface CheckedPiece {
   path: string
   from: number
   to: number
@@ -53,15 +53,14 @@ interface CheckedPiece {
 }
 
 /** The lines that an answer names, by the piece that names them; those that are not in the code are left out. */
-async function checkedPieces(env: SecondLookEnv, who: { orgId: string; projectId: string; userId: string }, repository: string, commit: string, rules: readonly SecondLookRule[]): Promise<Map<SecondLookCode, CheckedPiece>> {
+export async function checkedPieces<P extends SecondLookCode>(env: Pick<SecondLookEnv, 'evidence'>, who: { orgId: string; projectId: string; userId: string }, repository: string, commit: string, pieces: readonly P[]): Promise<Map<P, CheckedPiece>> {
   const check = { ...env.evidence, budgetMs: LINES_BUDGET_MS }
   const ask = (pieces: readonly SecondLookCode[]) => checkCodeSources(check, who, pieces.map((c) => ({ repository, path: c.path, lineFrom: c.from, lineTo: c.to, commit, quote: c.quote })))
-  const out = new Map<SecondLookCode, CheckedPiece>()
-  const keep = (piece: SecondLookCode, outcome: CodeOutcome) => {
+  const out = new Map<P, CheckedPiece>()
+  const keep = (piece: P, outcome: CodeOutcome) => {
     if ('code' in outcome) out.set(piece, { path: outcome.code.path, from: outcome.code.lineFrom, to: outcome.code.lineTo, text: outcome.code.text })
   }
-  const pieces = rules.flatMap((r) => r.code)
-  const again: Array<{ piece: SecondLookCode; asked: SecondLookCode }> = []
+  const again: Array<{ piece: P; asked: SecondLookCode }> = []
   for (const [i, outcome] of (await ask(pieces)).entries()) {
     const piece = pieces[i]!
     keep(piece, outcome)
@@ -153,7 +152,7 @@ export function secondLookKind(envOf: () => SecondLookEnv): AgentJobKind {
       const commit = job.baseCommit ?? result.checkout?.commit ?? null
       if (!commit || !COMMIT.test(commit)) return { error: 'turn_failed', detail: 'no_commit' }
 
-      const pieces = await checkedPieces(env, { orgId, projectId, userId: requestedBy }, repository.fullName, commit, answer.rules)
+      const pieces = await checkedPieces(env, { orgId, projectId, userId: requestedBy }, repository.fullName, commit, answer.rules.flatMap((r) => r.code))
       const second = answer.rules.map((r) => ({ rule: r, code: r.code.flatMap((c) => pieces.get(c) ?? []) }))
       const now = await env.db.withOrg(
         orgId,

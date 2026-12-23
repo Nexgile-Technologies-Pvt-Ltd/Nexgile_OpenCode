@@ -102,7 +102,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, questionSets: true, parity: true, cutover: true, closing: true, productMerge: true, places: true, programmes: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, questionSets: true, goals: true, parity: true, cutover: true, closing: true, productMerge: true, places: true, programmes: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -267,6 +267,8 @@ beforeAll(async () => {
                                       ? flags.programmes
                                     : key === 'specs.question_sets'
                                       ? flags.questionSets
+                                    : key === 'specs.goals'
+                                      ? flags.goals
                                       : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
@@ -2592,6 +2594,27 @@ describe('TST-2.1: the agent drafts test cases', () => {
     } finally {
       flags.writes = true
       flags.topics = true
+    }
+  })
+
+  test('SCP-14: a turn that may write hears of the goals only in a project that has some, and never with specs.goals off', async () => {
+    const line = '- propose_goal_links:'
+    const [chatOfEditor] = await w.t.admin`select project_id as "projectId" from spec_agent_chats where user_id = ${P.editor.userId} order by created_at desc limit 1`
+    const goalId = Bun.randomUUIDv7()
+    const { projectId } = chatOfEditor
+    try {
+      flags.writes = true
+      expect((await draftTurn(P.editor, [], 'Which requirements serve which goal?')).req.prompt).not.toContain(line)
+      await w.t.admin`insert into project_goals (id, org_id, project_id, number, words) values (${goalId}, ${A}, ${projectId}, 1, 'Clinics can order by phone')`
+      const { req } = await draftTurn(P.editor, [], 'Which requirements serve which goal?')
+      expect(req.prompt).toContain(line)
+      expect(req.promptWithoutTools).not.toContain(line)
+      flags.goals = false
+      expect((await draftTurn(P.editor, [], 'Which requirements serve which goal?')).req.prompt).not.toContain(line)
+    } finally {
+      flags.writes = true
+      flags.goals = true
+      await w.t.admin`delete from project_goals where id = ${goalId}`
     }
   })
 

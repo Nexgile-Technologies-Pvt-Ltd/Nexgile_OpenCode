@@ -33,6 +33,7 @@ import { OAUTH_ROUTES } from './schemas/oauth.ts'
 import { OBJECT_ROUTES } from './schemas/objects.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
 import { PRIVACY_ROUTES } from './schemas/privacy.ts'
+import { RELAY_ROUTES } from './schemas/relay.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
@@ -50,6 +51,7 @@ import { SPECS_CLOSING_ROUTES } from './schemas/specs-closing.ts'
 import { SPECS_PRODUCT_MERGE_ROUTES } from './schemas/specs-product-merges.ts'
 import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
 import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
+import { SPECS_OLD_SPECS_ROUTES } from './schemas/specs-old-specs.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
@@ -66,6 +68,7 @@ import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
 import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
 import { SPECS_VARIANT_ROUTES } from './schemas/specs-variants.ts'
+import { SPECS_GOALS_ROUTES } from './schemas/specs-goals.ts'
 import { SPECS_QUESTION_SET_ROUTES } from './schemas/specs-question-sets.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
@@ -193,6 +196,7 @@ export const ROUTES = {
   ...SPECS_CUTOVER_ROUTES,
   ...SPECS_RECOVERY_ROUTES,
   ...SPECS_RECHECK_ROUTES,
+  ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_COMPARISON_ROUTES,
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,
@@ -207,6 +211,7 @@ export const ROUTES = {
   ...SPECS_CONTROL_ROUTES,
   ...SPECS_TOPIC_ROUTES,
   ...SPECS_SCOPE_ROUTES,
+  ...SPECS_GOALS_ROUTES,
   ...SPECS_VARIANT_ROUTES,
   ...SPECS_QUESTION_SET_ROUTES,
   ...SPECS_SKILLS_ROUTES,
@@ -264,6 +269,7 @@ export const ROUTES = {
   ...SPECS_ATTACHMENT_ROUTES,
   ...SPECS_KNOWLEDGE_ROUTES,
   ...KNOWLEDGE_CONNECTION_ROUTES,
+  ...RELAY_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
   ...KNOWLEDGE_MAIL_ROUTES,
   ...KNOWLEDGE_LABEL_ROUTES,

@@ -1,0 +1,121 @@
+# syntax=docker/dockerfile:1.7
+# The image of the relay (SRC-10, apps/relay), which a customer runs inside their own network: it reads Confluence Data
+# Center, SharePoint Server and file shares there and only calls out. It listens on no port. Its administrators' guide is
+# docs/specs/connect-relay.md; docs/adr/0031-relay-inside-the-company-network.md says why it is as it is.
+#
+#   docker build -f infra/Dockerfile.relay -t nexgile/relay:dev .
+#   docker run -d --name nexgile-relay -v /etc/nexgile-relay:/etc/nexgile-relay:ro -v nexgile-relay:/var/lib/nexgile-relay nexgile/relay:dev
+#   docker exec nexgile-relay nexgile-relay pair <code>
+#
+# Build from the repository root. As infra/Dockerfile.backup: the workspace manifests and the lockfile first, the relay's
+# own production dependencies, then `bun build` bundles the program with what it imports, so the final stage holds one
+# JavaScript file and no node_modules.
+#
+# Behind a TLS-inspecting proxy, pass its CA as a build secret (never baked into a layer):
+#   docker build --secret id=extra_ca,src=/path/to/ca.pem -f infra/Dockerfile.relay .
+#
+# Release rules (OPS-03, infra/tests/relay-image.test.ts until it joins infra/images.json): every stage names its image by
+# tag and digest, the image runs as a numeric non-root uid, has a HEALTHCHECK, and carries the OCI source, revision and
+# licenses labels; CI passes GIT_SHA and VERSION.
+
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS deps
+WORKDIR /app
+
+# Workspace manifests and the lockfile first, so the install layer is cached until a dependency changes.
+COPY package.json bun.lock bunfig.toml ./
+# The dependency patches bun.lock names (patchedDependencies): bun install refuses to run without them
+COPY patches/ patches/
+COPY apps/cli/package.json apps/cli/
+COPY apps/cloud-runner/package.json apps/cloud-runner/
+COPY apps/electron/package.json apps/electron/
+COPY apps/platform-api/package.json apps/platform-api/
+COPY apps/relay/package.json apps/relay/
+COPY apps/web/package.json apps/web/
+COPY packages/agent-resources/package.json packages/agent-resources/
+COPY packages/app-ui/package.json packages/app-ui/
+COPY packages/browser-host/package.json packages/browser-host/
+COPY packages/code-graph/package.json packages/code-graph/
+COPY packages/core/package.json packages/core/
+COPY packages/curry/package.json packages/curry/
+COPY packages/db/package.json packages/db/
+COPY packages/pi-agent-server/package.json packages/pi-agent-server/
+COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/server/package.json packages/server/
+COPY packages/server-core/package.json packages/server-core/
+COPY packages/session-mcp-server/package.json packages/session-mcp-server/
+COPY packages/session-tools-core/package.json packages/session-tools-core/
+COPY packages/shared/package.json packages/shared/
+COPY packages/spec-editor/package.json packages/spec-editor/
+COPY packages/spec-model/package.json packages/spec-model/
+COPY packages/ui/package.json packages/ui/
+
+# Production dependencies of the relay only: no devDependencies, no optional native packages, no lifecycle scripts.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    bun install --frozen-lockfile --production --ignore-scripts --omit=optional --filter '@nexgile/relay'
+
+# OPS-14: the notices of what is in the bundle.
+FROM deps AS notices
+COPY LICENSE NOTICE TRADEMARK.md /app/
+COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/
+COPY scripts/licenses/texts/ /app/scripts/licenses/texts/
+WORKDIR /
+RUN bun /app/scripts/licenses/collect.ts --entry apps/relay --check --out /licenses
+
+# The program and what it imports, in one file. Run from /, so the root bunfig.toml's preload does not apply.
+FROM deps AS build
+COPY apps/relay/src apps/relay/src
+COPY packages/platform-client/src packages/platform-client/src
+# The code that reads documents is platform-api's own; apps/relay/test/bundle.test.ts names each file that goes in
+COPY apps/platform-api/src/knowledge apps/platform-api/src/knowledge
+COPY apps/platform-api/src/modules/git apps/platform-api/src/modules/git
+WORKDIR /
+RUN bun build /app/apps/relay/src/main.ts --target=bun --outfile=/out/relay.js
+
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
+# Debian's security and point-release updates, as in Dockerfile.api
+RUN set -eu; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+COPY --from=build /out/relay.js /app/relay.js
+# The guide's commands are the same in the container and on a server: `nexgile-relay check`. Bun reads no settings of its own from
+# the folder that it is started in, as in the packed program (apps/relay/scripts/build.ts)
+RUN set -eu; \
+    : > /app/bunfig.toml; \
+    printf '#!/bin/sh\nexec bun --no-env-file --config=/app/bunfig.toml /app/relay.js "$@"\n' > /usr/local/bin/nexgile-relay; \
+    chmod 755 /usr/local/bin/nexgile-relay; \
+    mkdir -p /etc/nexgile-relay; \
+    install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-relay
+# OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
+# installs one: the upgrade above)
+COPY --from=notices /licenses/ /usr/share/doc/nexgile/
+RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
+    sh /tmp/debian-packages.sh /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt
+
+# Its file is the administrator's and only read; its key and its list of files are kept in the state folder, a volume.
+ENV NEXGILE_RELAY_CONFIG=/etc/nexgile-relay/relay.json \
+    NEXGILE_RELAY_STATE=/var/lib/nexgile-relay
+# By number, so Kubernetes runAsNonRoot can check it. The guide names it: this user has to be able to read the file.
+USER 10001:10001
+WORKDIR /var/lib/nexgile-relay
+
+# It opens no port, so its health is a file that it writes while it works (`health` in apps/relay/src/main.ts).
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+  CMD ["nexgile-relay", "health"]
+
+ENTRYPOINT []
+CMD ["nexgile-relay", "run"]
+
+# Last, so a new commit only rebuilds these metadata layers.
+ARG GIT_SHA=dev
+ARG VERSION=0.0.0-dev
+LABEL org.opencontainers.image.source="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="Nexgile Technologies Pvt Ltd" \
+      org.opencontainers.image.title="Nexgile Relay" \
+      org.opencontainers.image.url="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.description="Nexgile's relay: runs inside a company's network, reads the documents its own file names, and only calls out"

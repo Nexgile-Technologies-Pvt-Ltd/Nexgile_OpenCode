@@ -25,11 +25,12 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['specs.knowledge_mail', false, '2027-06-20'],
       ['specs.hosted_model', false, '2027-06-17'],
+      ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
       ['specs.knowledge_recordings', false, '2027-06-20'],
     ])
@@ -486,6 +487,9 @@ describe('the registry', () => {
       'specs.scope.setPlan': 'specs.scope',
       'specs.scope.cut': 'specs.scope',
       'specs.scope.setSettings': 'specs.scope',
+      'specs.goals.decide': 'specs.goals',
+      'specs.goals.explain': 'specs.goals',
+      'specs.goals.decideWork': 'specs.goals',
       'specs.questionSets.list': 'specs.question_sets',
       'specs.questionSets.create': 'specs.question_sets',
       'specs.questionSets.send': 'specs.question_sets',
@@ -594,6 +598,8 @@ describe('the registry', () => {
       'specs.comparisons.delete': 'specs.compare_systems',
       'specs.comparisons.removeFeature': 'specs.compare_systems',
       'specs.comparisons.compare': 'specs.compare_systems',
+      'specs.oldSpecs.create': 'specs.old_specs',
+      'specs.oldSpecs.start': 'specs.old_specs',
       'specs.testRuns.importResults': 'specs.rule_tests',
       'specs.testRuns.exportCases': 'specs.rule_tests',
       'specs.testAccounts.environments': 'specs.rule_tests',

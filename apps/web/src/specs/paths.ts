@@ -80,6 +80,7 @@
  *   '<KEY>/question-sets/<id>'           one set: its form, and once it is sent who answered
  *   '<KEY>/question-sets/answers'        the answers side by side, `?set=<id>&show=to_settle`
  *   '<KEY>/scope'                        what a planned release or a spec takes, and what fits (SCP-11), `?release=<id>` or `?spec=<id>`
+ *   '<KEY>/goals'                        the goals of the project and what serves them (SCP-14), `?view=` one part of it
  *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals|scope`
@@ -99,6 +100,7 @@
  *   '<KEY>/lost-programs'                the programs whose source is lost (DBR-10)
  *   '<KEY>/lost-programs/<id>'           one of them: its screens, what is still to be looked at, its document
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
+ *   '<KEY>/old-specs[/<id>]'             the old specs of a folder or a source, compared with today's documents (RUL-9)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/programme'                    the projects of a programme (SGN-4)
@@ -244,6 +246,8 @@ export type SpecsRoute =
   | { page: 'questionSet'; key: string; setId: string | null }
   /** SCP-11: value and effort of the requirements, and what fits; the query says of what. */
   | { page: 'scope'; key: string }
+  /** SCP-14: the project's goals and the requirements that serve them. */
+  | { page: 'goals'; key: string }
   /** SCP-1: the project's lists of demands. */
   | { page: 'demands'; key: string }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
@@ -274,6 +278,7 @@ export type SpecsRoute =
   | { page: 'places'; key: string }
   /** RUL-7: the features whose code changed since their rules were last right. */
   | { page: 'whatChanged'; key: string }
+  | { page: 'oldSpecs'; key: string; plan: string | null }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
@@ -491,7 +496,9 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return UUID.test(third) ? { page: 'questionSet', key, setId: third.toLowerCase() } : NOT_FOUND
   }
   if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
+  if (second === 'old-specs') return third === undefined ? { page: 'oldSpecs', key, plan: null } : fourth === undefined && UUID.test(third) ? { page: 'oldSpecs', key, plan: third.toLowerCase() } : NOT_FOUND
   if (second === 'scope') return third === undefined ? { page: 'scope', key } : NOT_FOUND
+  if (second === 'goals') return third === undefined ? { page: 'goals', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -1019,6 +1026,16 @@ export function whatChangedPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/what-changed`
 }
 
+/** RUL-9: the old specs that were compared with today's documents, and where others can be. */
+export function oldSpecsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/old-specs`
+}
+
+/** RUL-9: one comparison of a folder or a source of old specs. */
+export function oldSpecsPlanPath(orgSlug: string, key: string, planId: string): string {
+  return `${oldSpecsPath(orgSlug, key)}/${enc(planId)}`
+}
+
 /** What waits for a second person in one of the project's parity plans, as its notification opens it; the plans without a usable id. */
 export function parityWaitingPath(orgSlug: string, key: string, planId: string | null, level: 'feature' | 'rule'): string {
   const plan = planId && UUID.test(planId) ? `?plan=${planId.toLowerCase()}${level === 'rule' ? '&level=rule' : ''}&show=waiting` : ''
@@ -1053,6 +1070,11 @@ export function questionAnswersPath(orgSlug: string, key: string, search = ''): 
 /** The Scope board of a planned release or a spec (SCP-11); of neither: the page chooses. */
 export function scopePath(orgSlug: string, key: string, of: { type: 'spec' | 'release'; id: string } | null = null): string {
   return `${projectPath(orgSlug, key)}/scope${of ? `?${of.type}=${encodeURIComponent(of.id)}` : ''}`
+}
+
+/** The project's goals (SCP-14); `view`: the part of the page that is open (`goals/model.ts`). */
+export function goalsPath(orgSlug: string, key: string, view: string | null = null): string {
+  return `${projectPath(orgSlug, key)}/goals${view ? `?view=${encodeURIComponent(view)}` : ''}`
 }
 
 /** The project's lists of demands (SCP-1); `search` says which list, view and filters (`demands/model.ts`). */

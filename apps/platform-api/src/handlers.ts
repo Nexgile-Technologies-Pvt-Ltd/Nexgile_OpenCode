@@ -36,6 +36,7 @@ import { knowledgeMailHandlers } from './knowledge/mail/routes.ts'
 import { knowledgeSharedHandlers } from './knowledge/shared/routes.ts'
 import { configTableHandlers } from './specs/config-tables/routes.ts'
 import { figmaHandlers } from './specs/frames/routes.ts'
+import { relayHandlers } from './relay/routes.ts'
 import { publishingHandlers } from './specs/publishing/routes.ts'
 import { trackerHandlers } from './trackers/routes.ts'
 import { trackerSendingHandlers } from './trackers/send/routes.ts'
@@ -83,6 +84,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...specsHandlers(deps),
     ...knowledgeHandlers(deps),
     ...knowledgeConnectionHandlers(deps),
+    ...relayHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
     ...knowledgeMailHandlers(deps),
     ...knowledgeSharedHandlers(deps),

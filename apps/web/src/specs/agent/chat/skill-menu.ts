@@ -204,9 +204,10 @@ export const isWritingRules = (s: Pick<ChatSkill, 'source'>): boolean => typeof 
  * - SCP-12: Missing topics, which looks at the whole project; its button is on the page Topics;
  * - RPO-10: Compare releases, which works on two releases; its button is on the page Releases;
  * - SCP-6: Questions for each role, whose button is on the page Questions for people;
- * - SCP-10: Bring copies together, which works on two documents; its button is in the project's settings, Variants.
+ * - SCP-10: Bring copies together, which works on two documents; its button is in the project's settings, Variants;
+ * - SCP-14: Link requirements to goals, which works on every requirement of the project; its button is on the page Goals.
  */
-const MENU_ONLY: ReadonlySet<string> = new Set(['builtin/bring-copies-together', 'builtin/compare-releases', 'builtin/data-migration-mapping', 'builtin/demand-list', 'builtin/missing-topics', 'builtin/parity', 'builtin/quality-targets', 'builtin/questions-for-roles'])
+const MENU_ONLY: ReadonlySet<string> = new Set(['builtin/bring-copies-together', 'builtin/compare-releases', 'builtin/data-migration-mapping', 'builtin/demand-list', 'builtin/link-to-goals', 'builtin/missing-topics', 'builtin/parity', 'builtin/quality-targets', 'builtin/questions-for-roles'])
 
 /**
  * The page's suggested skills: those of its categories, in the categories' order, then by title; at most four. The

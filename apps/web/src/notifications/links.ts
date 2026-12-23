@@ -94,6 +94,7 @@ registerNotificationLink('member.access_ending', (_item, org) => orgPath(org, '/
 registerNotificationLink('billing.payment_failed', (_item, org) => orgPath(org, '/settings/billing'))
 registerNotificationLink('git.', (_item, org) => orgPath(org, '/settings/git'))
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
+registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))
 // OPS-07: the breach notice opens the organisation; the details follow from support by email
 registerNotificationLink('privacy.breach_notice', (_item, org) => orgPath(org, '/agents'))

@@ -10,6 +10,7 @@ import { CONNECTION_GUIDES } from '../../guides/guides'
 import { render, textOf } from '../../specs/__tests__/fixtures'
 import { emptyForm, type ConnectionForm } from '../pages/connection-model'
 import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
+import { PairingCode } from '../pages/ConnectionPairDialog'
 import { rightsOf } from '../pages/publish-model'
 
 const NOW = Date.parse('2026-12-22T12:00:00.000Z')
@@ -216,6 +217,66 @@ describe('a connection', () => {
     expect(failing('places_closed')).toContain('It has to be a member of each one with the role “Viewer”.')
   })
 
+  test('SRC-10: a relay that no program was paired with yet: it waits, nothing failed, and the button pairs it', () => {
+    const relay = { pairedAt: null, codeExpiresAt: null, version: null, lastSeenAt: null, newest: '1.0.0', endsAt: null, waiting: 0, refused: null }
+    const html = card({ kind: 'relay', name: 'Head office', state: 'failing', lastErrorCode: 'relay_unpaired', tenant: null, clientId: null, credential: 'relay', credentialExpiresAt: null, places: [], fileCount: 0, lastCheckedAt: null, relay }, { states: false, days: false, owner: false })
+    const text = textOf(html)
+    for (const part of ['Head office', 'Your own network (relay)', 'Not paired yet', 'No relay is connected yet.', 'What the relay reads shows here once it is paired and the program runs.', 'Last in contact', 'Never', 'Requests to the relay', 'None waits']) expect(text).toContain(part)
+    // no version is said before it told one, and a relay has no address, no sign-in to replace and nothing typed in
+    for (const part of ['Version of the relay', 'Needs attention', 'Replace sign-in', '·']) expect(text).not.toContain(part)
+    expect(buttons(html).find(([action]) => action === 'code')).toEqual(['code', true, 'Pair the relay'])
+    expect(buttons(html).map(([action]) => action)).not.toContain('credential')
+  })
+
+  test('SRC-10: a relay that is paired and was not started yet: what comes next, and no fault', () => {
+    const relay = { pairedAt: '2026-12-22T11:00:00.000Z', codeExpiresAt: null, version: '1.0.0', lastSeenAt: null, newest: '1.0.0', endsAt: null, waiting: 0, refused: null }
+    const html = card({ kind: 'relay', name: 'Head office', state: 'failing', lastErrorCode: 'relay_away', tenant: null, clientId: null, credential: 'relay', credentialExpiresAt: null, places: [], fileCount: 0, lastCheckedAt: null, relay }, { states: false, days: false, owner: false })
+    const text = textOf(html)
+    for (const part of ['Paired, not started yet', 'Your IT starts the program on the server now.', 'What the relay reads shows here once it is paired and the program runs.', 'Never']) expect(text).toContain(part)
+    for (const part of ['Not working', 'The relay is not in contact.', 'Needs attention']) expect(text).not.toContain(part)
+    expect(buttons(html).find(([action]) => action === 'code')).toEqual(['code', true, 'Pair another relay'])
+  })
+
+  test('SRC-10: a relay at work: its version, when it was heard of, what waits, and what it can read with its system', () => {
+    const relay = { pairedAt: '2026-12-01T10:00:00.000Z', codeExpiresAt: null, version: '1.0.0', lastSeenAt: '2026-12-22T11:59:00.000Z', newest: '1.0.0', endsAt: null, waiting: 1, refused: null }
+    const source = (ref: string, name: string, system: 'confluence' | 'sharepoint' | 'files', over: Partial<KnowledgeConnection['places'][number]> = {}) => ({ ref, name, system, access: 'read' as const, writable: false, ...over })
+    const at = (over: Partial<KnowledgeConnection> = {}) => card({ kind: 'relay', name: 'Head office', tenant: null, clientId: null, credential: 'relay', credentialExpiresAt: null, places: [source('wiki', 'Company wiki', 'confluence'), source('sales', 'Sales', 'sharepoint'), source('plans', 'Plans', 'files')], relay, ...over }, { states: false, days: false, owner: false })
+    const text = textOf(at())
+    for (const part of ['Working', '1.0.0', '1 waits for an answer', 'What the relay can read', 'Company wiki', 'Confluence · wiki', 'SharePoint Server · sales', 'File share · plans', '12 files', 'An account that only the relay knows']) expect(text).toContain(part)
+    expect(findings(at())).toEqual([])
+    expect(buttons(at()).find(([action]) => action === 'code')).toEqual(['code', true, 'Pair another relay'])
+    expect(textOf(at({ relay: { ...relay, waiting: 1_200 } }))).toContain('1,200 wait for an answer')
+    // away for more than an hour: since when, in place of the bare sentence
+    const away = textOf(at({ state: 'failing', lastErrorCode: 'relay_away' }))
+    expect(away).toContain('The relay has not been in contact since')
+    expect(away).toContain('Nothing is lost: it goes on where it stopped.')
+    // a source it cannot read is named with what its own check found
+    const closed = at({ places: [source('wiki', 'Company wiki', 'confluence', { access: 'none', problem: 'credential_refused' })] })
+    expect(textOf(closed)).toContain('The sign-in was refused. Your IT looks at the account in the relay')
+    expect(textOf(at({ places: [source('wiki', 'Company wiki', 'confluence', { access: 'none' })] }))).toMatch(/The relay can['’]t read Company wiki/)
+    // an older version goes on, and one with an end says until when
+    expect(findings(at({ relay: { ...relay, newest: '1.1.0' } }))).toEqual(['version'])
+    expect(textOf(at({ relay: { ...relay, newest: '1.1.0' } }))).toContain('It goes on working.')
+    expect(textOf(at({ relay: { ...relay, newest: '2.0.0', endsAt: '2027-03-01T00:00:00.000Z' } }))).toMatch(/works until .*2027/)
+    // an order it turned down by its own file
+    const refused = at({ relay: { ...relay, refused: { at: '2026-12-22T11:00:00.000Z', source: 'Company wiki', reason: 'host_not_listed' } } })
+    expect(findings(refused)).toEqual(['refused'])
+    expect(textOf(refused)).toContain('The relay did not read Company wiki on')
+    // while it is paused no code is made, and nothing is found; with the switch off only pausing and removing are left
+    const paused = at({ state: 'paused', relay: { ...relay, newest: '1.1.0' } })
+    expect(findings(paused)).toEqual([])
+    expect(buttons(paused).find(([action]) => action === 'code')?.[1]).toBe(false)
+  })
+
+  test('SRC-10: the code is shown with its command and the address until it was used or is over', () => {
+    const made = { code: 'ABCD-EFGH-JKLM-NPQR', expiresAt: '2026-12-22T12:15:00.000Z' }
+    const shown = (stand: 'open' | 'paired' | 'over') => textOf(render(<PairingCode made={made} stand={stand} origin="https://app.example.test" />))
+    for (const part of ['ABCD-EFGH-JKLM-NPQR', 'nexgile-relay pair ABCD-EFGH-JKLM-NPQR', 'https://app.example.test', 'The code works once, until']) expect(shown('open')).toContain(part)
+    expect(shown('paired')).toContain('The relay is paired.')
+    expect(shown('over')).toContain('does not work any more')
+    for (const stand of ['paired', 'over'] as const) expect(shown(stand)).not.toContain('ABCD')
+  })
+
   test('names that try to be markup are text', () => {
     const html = card({ name: '<img src=x onerror=alert(1)>', places: [{ ref: 'https://fabrikam.sharepoint.com/sites/a', name: '<script>alert(1)</script>', access: 'none', writable: false }] })
     expect(html).not.toMatch(/<img|<script/)
@@ -229,6 +290,12 @@ describe('who may open the files there', () => {
   test('nothing is said where all is told, and before a check looked', () => {
     expect(findings(card({ places: [place('A', 'all'), place('B')], missingReaderRights: [] }))).toEqual([])
     expect(findings(card({ places: [place('A')] }))).toEqual([])
+  })
+
+  test('a place that cannot be read has its problem to say, and not that nobody tells who may open its files', () => {
+    const closed = { ...place('Wiki', 'none'), access: 'none' as const, system: 'confluence' as const, problem: 'host_not_listed' }
+    expect(findings(card({ kind: 'relay', places: [closed] }))).not.toContain('readers')
+    expect(textOf(card({ kind: 'relay', places: [closed, place('Drawings', 'none')] }))).toContain('who may open files in: Drawings.')
   })
 
   test('what is missing, by its name and by place, and what it is for; no fault of the connection', () => {
@@ -271,7 +338,7 @@ describe('what the administrator gives', () => {
     for (const kind of KNOWLEDGE_CONNECTION_KINDS) {
       const html = render(<RightsExplained kind={kind} origin="https://app.example.test" />)
       const rows = [...html.matchAll(/data-right="([^"]+)"><dt[^>]*>([^<]*)<\/dt><dd[^>]*>([^<]*)<\/dd>/g)]
-      expect(rows.map(([, right]) => right!.replace('&gt;', '>'))).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind], ...KNOWLEDGE_READER_RIGHTS[kind], ...(KNOWLEDGE_READER_PLACE_RIGHTS[kind] ? [KNOWLEDGE_READER_PLACE_RIGHTS[kind]] : []), ...KNOWLEDGE_COMPANY_RIGHTS[kind]])
+      expect(rows.map(([, right]) => right!.replace('&gt;', '>'))).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], ...(KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind] ? [KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]] : []), ...KNOWLEDGE_READER_RIGHTS[kind], ...(KNOWLEDGE_READER_PLACE_RIGHTS[kind] ? [KNOWLEDGE_READER_PLACE_RIGHTS[kind]] : []), ...KNOWLEDGE_COMPANY_RIGHTS[kind]])
       expect(html.includes('data-company-rights')).toBe(kind === 'sharepoint' || kind === 'google_drive' || kind === 'confluence_cloud')
       // SRC-6.3: what only copied permissions need stands apart, and is said to be left out otherwise
       expect(html.includes('data-reader-rights')).toBe(kind === 'sharepoint' || kind === 'google_drive' || kind.startsWith('confluence'))
@@ -319,8 +386,12 @@ describe('the form', () => {
     expect(fields(google)).toEqual(['name', 'keyFile', 'ends'])
     expect(google).toMatch(/<input[^>]*type="file"[^>]*accept="\.json,application\/json"/)
     expect(textOf(google)).toContain('Choose the file')
+    // SRC-10: a relay asks for its name alone, and is offered only while relays are turned on
+    expect(fields(all(props({ kind: 'relay' })))).toEqual(['name'])
+    expect(render(<KindChoice kind="sharepoint" busy={false} relays onPick={nothing} />)).toContain('data-choice="kind:relay"')
+    expect(render(<KindChoice kind="sharepoint" busy={false} relays={false} onPick={nothing} />)).not.toContain('data-choice="kind:relay"')
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
-    expect(picked(render(<KindChoice kind="confluence_cloud" busy={false} onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
+    expect(picked(render(<KindChoice kind="confluence_cloud" busy={false} relays onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
   })
 

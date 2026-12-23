@@ -28,7 +28,8 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { openPointPath } from '../paths'
+import { oldSpecsPath, openPointPath } from '../paths'
+import { seesLess } from '../permissions'
 import { AddPointDialog } from './AddPointDialog'
 import { AddOddityDialog } from './OddityDialogs'
 import { askAboutPoints, FIND_CONTRADICTIONS, FIND_ODDITIES, usePointsAgent } from './agent'
@@ -198,6 +199,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
   const words = WORDS[view ?? 'points']
   const odditiesOn = useFlag('specs.oddities', org.orgId)
   const on = useFlag('specs.open_points', org.orgId) && (view === null || odditiesOn)
+  const oldSpecsOn = useFlag('specs.old_specs', org.orgId) && view === null && !seesLess(project) && project.guest !== true
   const agent = usePointsAgent(org.orgId)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }
 
@@ -253,6 +255,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
           <div className="flex min-w-0 flex-col gap-1">
             <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t(words.title)}</h2>
             <p className="max-w-3xl text-label-sm text-foreground/70">{t(words.intro)}</p>
+            {oldSpecsOn && <ShellLink href={oldSpecsPath(org.slug, project.key)} className="w-fit text-label-sm text-foreground/70 underline underline-offset-2 hover:text-accent" data-old-specs-page="">{t('specs.oldSpecs.link')}</ShellLink>}
           </div>
           {rights.comment && on && (
             <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">

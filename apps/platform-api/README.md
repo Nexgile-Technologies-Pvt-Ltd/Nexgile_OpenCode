@@ -1125,6 +1125,33 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
   `expert-interviews/__tests__/`, `packages/spec-model/src/__tests__/expert-interview.test.ts`,
   `test/skill-harness/expert-interview.test.ts`.
 
+**All old specs of a folder or a source, compared with today's documents (RUL-9, `src/specs/old-specs/`, migration
+`0336_old_specs.sql`).** What people read about it: [docs/specs/old-specs.md](../../docs/specs/old-specs.md). All paths are under
+`/spec-projects/:projectId/old-specs`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.oldSpecs.list` | `specs.document.read` |
+| `POST …` | `specs.oldSpecs.create` | `specs.document.edit` |
+| `GET …/:planId`, `…/:planId/findings` | `specs.oldSpecs.get`, `.findings` | `specs.document.read` |
+| `POST …/:planId/start`, `/stop` | `specs.oldSpecs.start`, `.stop` | `specs.document.edit` |
+| `DELETE …/:planId` | `specs.oldSpecs.delete` | `specs.document.edit` |
+
+- **Which files** (`sort.ts`, pure; `store.ts` `filesNow`): the folder with those in it, or the source, as far as the person may read.
+  Files without a text are left out; of near-copies (`knowledge_similar_files`) the newest is read whole and of the others only the
+  paragraphs it does not have (`ownParagraphs` in `packages/spec-model/src/old-specs.ts`), or nothing.
+- **The runs** (`work.ts`, job `specs.old_specs.work`): one agent job at a time, as the person who started the plan, with up to ten
+  files. The job looks at the plan when it starts, when a run ended (`old_specs.job_finished`), when a file of it has a new version
+  (`onTextChanged` of `knowledge/version-texts.ts`), and every 15 minutes while it waits for the day's limit or for room for
+  points. Budget, pauses and tries are those of a long recovery run; its tables are its own, since that one is about areas of code.
+- **The agent job** `compare_old_specs` (`kind.ts`): the old texts are in the prompt, today's documents are read with the Specs
+  tools, the code in a checkout of the first repository. A statement, a passage or lines of code that are not where the answer says
+  do not count.
+- **Open points** (`points.ts`): `behaviour` for a rule of a feature, else `contradiction`. The same statement of near-copies, and
+  another old spec about the same passage, are more sources of one point (`addSide` in `open-points/service.ts`).
+- **Events** `specs.old_specs.changed`: ids, counts and codes. Kill switch `specs.old_specs`. Tests: `old-specs/__tests__/`,
+  `packages/spec-model/src/__tests__/old-specs.test.ts`.
+
 **Tests of the system that runs today (RUL-8, `src/testing/`, migration `0326_rule_tests.sql`).** What people read about it:
 [docs/specs/tests.md](../../docs/specs/tests.md#test-the-system-that-runs-today).
 
@@ -1583,7 +1610,7 @@ approval), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
 ### Who calls an API (IMP-4)
 
-`src/specs/api-callers/`, migration `0336_api_callers.sql`, guides [docs/specs/api-callers.md](../../docs/specs/api-callers.md) and
+`src/specs/api-callers/`, migration `0339_api_callers.sql`, guides [docs/specs/api-callers.md](../../docs/specs/api-callers.md) and
 [docs/specs/export-api-logs.md](../../docs/specs/export-api-logs.md) (shown at `/guides/api-logs`), kill switch `specs.api_callers`.
 
 | Method and path | Route id | Action |
@@ -4421,6 +4448,36 @@ database, which the web app uses too. Kill switch `specs.scope`.
 - **Events**: `specs.scope.changed` (which fields, from which column to which), `.plan_set`, `.cut_taken`, `.cut_undone` (counts) and
   `.settings_changed`, all sent as `scope.changed`; never a title or who said so. Log line `specs.scope.cut`.
 
+## Goals and the requirements that serve them
+
+`src/specs/goals/` (SCP-14, #1065; migration `0337_goals.sql`): the goals that product and steering documents write with an ID
+(`GOAL-3: …`), which requirements serve them, and what becomes of those when a goal changes or goes
+([docs/specs/goals.md](../../docs/specs/goals.md)). How a goal is read from a text is `@nexgile/spec-model/goals`, without a
+database. Kill switch `specs.goals`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/goals` | `specs.document.read` | The goals with their changes and counts; empty while no goal has an ID |
+| `GET …/goals/requirements?view=` | `specs.document.read` | `serves`, `open`, `proposed`, `without`, `change`, `dropped`; also `goalId` and `specId` |
+| `POST …/goals/requirements` | `specs.document.edit` | One decision for up to 500 requirements; those that are not as the person saw them are `skipped`; 409 `stale_revision` when the goal has other words or is gone |
+| `PUT …/goals/changes/:changeId/reason` | `specs.document.edit` | Why a goal changed; `was` is the reason it replaces |
+| `GET …/goals/work`, `POST …/goals/work` | `specs.document.read`, `specs.workItem.write` | Open work that is only for dropped requirements: `cancel` or `keep` |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/goals` | `specs.document.read` | The goals beside a document, also for people with a part of the project, who get none |
+
+- **The text is the truth.** `follow.ts` reads the goals of a project again whenever a product or steering document is stored,
+  made, copied or deleted, in the same transaction, and writes what changed into `goal_changes`. What one person writes within an
+  hour is one change, until somebody decides or gives a reason. A goal that nothing ever served and that went within that hour
+  leaves nothing. It runs while the switch is off too.
+- **A link keeps the words it was made for** (`requirement_goals.goal_words`). Whether it still serves the goal, waits for a
+  decision, is to be changed or was dropped is worked out when it is read (`stateOf` in `store.ts`), so nothing has to be marked
+  when a goal changes. Links follow their requirement as sources do (`followRememberedAnchors`).
+- **Dropping is the Scope board's "not now"** (`leaveOut` and `takeBackIn` in `scope/store.ts`): a requirement that somebody
+  sorts in again there is not dropped any more. A dropped one's open work is only listed; `cancelWorkItem` runs for what a person
+  names, with the version they saw.
+- **The agent** proposes links with `propose_goal_links` (`agent.ts`), in a chat only.
+- **Events**: `specs.goals.changed` (how many were added, changed and removed), `.explained`, `.decided`, `.proposed` and
+  `.work_decided`, all sent as `goals.changed`, with ids and counts; never a goal's words, a title or a reason.
+
 ## Questions for people
 
 `src/specs/question-sets/` (SCP-6, #1055; migrations `0308_question_sets.sql` and `0309_question_sets_index.sql`): what people of
@@ -5035,9 +5092,10 @@ anyone else gets 404, signed out 401.
 - **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
   a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google,
-  pages of Notion (both SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
+  pages of Notion (both SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
+  network reaches comes through a relay (SRC-10, below).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `notion`, `confluence_cloud`,
-    `confluence_datacenter`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,
+    `confluence_datacenter`, `relay`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,
     chosen places) and the credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
     only `credentialOf` reads the column. `state` is `ok`, `failing` (`last_error_code` says why) or `paused`; `expired`
     follows from the end date. A connection's tenant and address never change.
@@ -5347,6 +5405,28 @@ anyone else gets 404, signed out 401.
   - *Waiting*: 429 and 529 with `retry-after`; four calls at a time.
   - Tests: `connections/connections-notion.test.ts`, `connectors/notion-markdown.test.ts`, `connectors/notion-values.test.ts` and
     `__tests__/knowledge-notion.integration.ts`, on the made-up Notion of `test/fakes/fake-notion.ts`. No test ran against a real workspace yet (#1104).
+- **What a relay reads, as a source** (SRC-10, `connectors/relay.ts`, `src/relay/`, migration `0338_relays.sql`,
+  [ADR 0031](../../docs/adr/0031-relay-inside-the-company-network.md)). A connection of the kind `relay` has no address and no credential: it has a row
+  of `relays`. `settings` is `{ ref, system }`: the relay's own word for the source, and which system is behind it. The program is `apps/relay`.
+  - *Pairing* (`service.ts`): `specs.knowledgeConnections.pairingCode` makes a code and keeps its SHA-256; `relay.pair` takes the code with an
+    Ed25519 key, once. Another relay that uses a newer code takes the place of the first. Requests are signed over their method, path, time, a number
+    used once and the digest of the body (`signatures.ts`, headers `x-relay-*`), and the digest is checked against what came before
+    anything of it is used. 401 says why (`RELAY_SIGN_IN_PROBLEMS`); with `clock` our time, which the relay goes by from then on.
+  - *An order* is a row of `relay_orders`, encrypted: `list`, `read` or `readers`, one for each call of a `SourceReader`. `ask()` writes it and waits; the
+    relay's `relay.work` takes up to 8 at once and is held open for 25 seconds. `signals.ts` wakes both sides across processes (`NOTIFY`,
+    with an id and nothing else), and both look every second anyway. An order belongs to a relay for 90 seconds after each word of it, and is then given again. While nothing is heard
+    of the relay for 2 minutes the caller gets `throttled`, so the run waits and goes on later (SRC-5).
+  - *An original* comes to `relay.file` as a stream, into an object of the class `relay_file` (deleted when it was read, after a day at the latest), with what
+    the relay knows of it in the answer. It is counted and hashed on the way.
+  - *What the relay says of itself* with each request: its version (`versions.ts`: the newest and the one before are served, older ones for 90 days), its sources
+    with what its last check found, and what it works on. `storeRelayFound` writes it to the connection as a check does. `relay.watch` (every 5
+    minutes) tells Owners and Admins of one that was silent for an hour (`knowledge.relay_away`, once each time).
+  - *Reading Confluence* is shared: `connectors/confluence-reader.ts`, `source-tree.ts` and `calls.ts` know no database and no server, and the
+    relay bundles them. `apps/relay/test/bundle.test.ts` names each file that may go in.
+  - Rollout flag `specs.knowledge_relay` (off). Audit: `specs.knowledge.relay_{code_made,paired,refused}`. Metrics: `relay_orders_total`, `relay_requests_refused_total`,
+    `relay_order_seconds`. Tests: `relay/__tests__/relay.integration.ts` with a made-up relay, and `relay-program.integration.ts` with the
+    real program, a made-up company network and this service in three processes: the traffic of the relay is recorded, and it opens no port. The size of its share is
+    `RELAY_TEST_FILES` (600), and `RELAY_TEST_MINUTES` adds a long run with cuts at random. No test ran against a real server yet (#1104).
 - **Files that had to go** (SRC-19, `removal/`, migrations `0247_knowledge_removals.sql` and `0248_knowledge_removals_indexes.sql`;
   [removed-files.md](../../docs/specs/removed-files.md) for people). `remove.ts` is the one way a file goes with everything that was made of it.
   - *Two reasons*: the rule of a source (`knowledge_sources.delete_after_days`; `gone.ts`, the jobs `knowledge.remove_gone` and

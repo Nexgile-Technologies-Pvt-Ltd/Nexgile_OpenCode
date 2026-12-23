@@ -30,6 +30,7 @@ COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/platform-api/package.json apps/platform-api/
+COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
 COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/app-ui/package.json packages/app-ui/

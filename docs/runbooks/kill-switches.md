@@ -729,6 +729,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   no rule: change the system of their run to another one and back, or run the cases again. Guide:
   [../specs/tests.md](../specs/tests.md#test-the-system-that-runs-today).
 
+### specs.old_specs
+
+- **When**: the comparison of all old specs (RUL-9) misbehaves: runs cost more than they should, the agent finds differences that are
+  none, or its proposed points fill the list of open points.
+- **What stops**: nobody sorts the files of a folder or source, starts a comparison or goes on with one (403 `feature_disabled`),
+  and Knowledge and Open points have no link to it. A comparison that runs pauses with the reason `feature_disabled` before its next
+  run, and what the run at work answers is not used: its files wait again.
+- **What stays**: results can be read at their address, a comparison can be stopped and deleted, and the open points it made wait as
+  any others. The skill Compare old specs in the chat goes on working. Turning off `specs.open_points`, `specs.agent_drafting`,
+  `specs.agent_job_tools` or `specs.mcp` pauses the comparisons too: the agent cannot work without them.
+- **Command and back on**: `kill specs.old_specs`, then `set specs.old_specs --enabled true`. A comparison that paused goes on, with
+  the files that are left, when a person presses **Continue**. Guide: [../specs/old-specs.md](../specs/old-specs.md).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread
@@ -1761,6 +1774,24 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command**: `kill specs.knowledge_shared_sources`, or `set specs.knowledge_shared_sources --deny-org <slug>` for one organisation.
 - **Back on**: `set specs.knowledge_shared_sources --enabled true`.
 
+### specs.knowledge_relay
+
+Not a kill switch: the rollout of relays (SRC-10, [ADR 0031](../adr/0031-relay-inside-the-company-network.md)), off by default. While it is on for an
+organisation, its Owners and Admins connect **Your own network (relay)**, pair the program that their IT runs on a server
+([the guide](../specs/connect-relay.md)), and copy what it reads there. Do not turn it on for a customer before the steps for SRC-10 in
+[#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) are done: the first release is published, somebody outside
+tested its security, and it was tried with a real Confluence Data Center, SharePoint Server and Windows file server.
+
+- **To offer it**: to one organisation, `set specs.knowledge_relay --allow-org <slug>`. The organisation needs `specs.knowledge_connected_sources` too.
+- **When to take it away**: a relay does something that it should not, or a fault in how relays sign in is suspected.
+  `kill specs.knowledge_relay`, or `--remove-allow-org <slug>` for one organisation. To stop one relay only, its Owner or Admin removes the connection: the
+  relay's next request is refused.
+- **What people see**: the kind is gone from **Connect**, and the page says "Relays are turned off for now, so nothing is read through one." Making a code
+  and pairing answer 403 `feature_disabled`. A relay that is paired hears the same, waits and asks again, and no order is written. A sync that
+  runs ends as failed, and the next one is due as usual. **Keeps working**: the copies; pausing and removing a connection. Copies with the readers of the source close after 24
+  hours, because nobody can say any more who may open the originals.
+- **Back on**: the same command as before. The relays go on by themselves within a minute; nobody pairs anything again.
+
 ### specs.knowledge_removals
 
 - **When**: files are deleted that should have stayed (SRC-19): a source says that files are gone that are still there, or a rule
@@ -2319,6 +2350,19 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.scope`, then `set specs.scope --enabled true`. Look first which items were made
   meanwhile for requirements that are "not now": they stay. An open page reads the switch again within 30 seconds of the
   next change. Guide: [../specs/scope.md](../specs/scope.md).
+
+### specs.goals
+
+- **When**: the goals of a project (SCP-14) misbehave: storing a product document is slow or fails because of them, requirements
+  are listed as **To decide** although their goal is as it was, or the page **Goals** fails.
+- **What people see**: the page **Product** has no link to the goals, no requirement has a mark with its goals, and no product
+  document says that a goal changed. The address of the page **Goals** still shows what was decided and says that it is turned
+  off; every change answers 403 `feature_disabled`. The MCP tool `propose_goal_links` is not listed, so the built-in skill **Link
+  requirements to goals** says that it cannot do it. **Keeps working**: everything else. Dropped requirements stay "not now" on
+  the Scope board. The goals and their changes are still read when a document is stored, so that nothing is missing later: when
+  storing itself is the trouble, this switch does not help.
+- **Command and back on**: `kill specs.goals`, then `set specs.goals --enabled true`. An open page reads it again within 30
+  seconds of the next change. Guide: [../specs/goals.md](../specs/goals.md).
 
 ### specs.measurements
 

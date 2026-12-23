@@ -199,9 +199,11 @@ test('the guide has the same table in the same words', async () => {
 
 test('each row of the table is tried at each system it is about', () => {
   const tried = (id: string) => ({ SharePoint: SHAREPOINT.some((c) => c.rule === id), 'Google Drive': GOOGLE.some((c) => c.rule === id), Confluence: CONFLUENCE.some((c) => c.rule === id) })
-  const isAt = ({ where }: ReaderRule, system: string) => where === 'All' || where.includes(system)
+  const isAt = ({ where }: ReaderRule, system: string) => where.startsWith('All') || where.includes(system)
   const wanted = (rule: ReaderRule) => ({ SharePoint: isAt(rule, 'SharePoint'), 'Google Drive': isAt(rule, 'Google Drive'), Confluence: isAt(rule, 'Confluence') })
-  expect(Object.fromEntries(Object.keys(READER_RULES).map((id) => [id, tried(id)]))).toEqual(Object.fromEntries(Object.entries(READER_RULES).map(([id, rule]) => [id, wanted(rule)])))
+  // what only a company's own servers have is read by the relay, and tried in apps/relay/test/access.test.ts
+  const here = Object.entries<ReaderRule>(READER_RULES).filter(([, { where }]) => where !== 'SharePoint Server, file share' && where !== 'File share')
+  expect(Object.fromEntries(here.map(([id]) => [id, tried(id)]))).toEqual(Object.fromEntries(here.map(([id, rule]) => [id, wanted(rule)])))
 })
 
 describe('SharePoint', () => {

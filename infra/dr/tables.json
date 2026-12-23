@@ -303,6 +303,9 @@
   "git_token_credentials": {
     "optional": true
   },
+  "goal_changes": {
+    "optional": true
+  },
   "guest_invitations": {
     "optional": true
   },
@@ -495,6 +498,15 @@
   "objects": {
     "optional": true
   },
+  "old_spec_files": {
+    "optional": true
+  },
+  "old_spec_findings": {
+    "optional": true
+  },
+  "old_spec_plans": {
+    "optional": true
+  },
   "open_point_code": {
     "optional": true
   },
@@ -642,6 +654,9 @@
   "programme_weeks": {
     "optional": true
   },
+  "project_goals": {
+    "optional": true
+  },
   "project_places": {
     "optional": true
   },
@@ -694,6 +709,15 @@
   "release_fixes": {
     "optional": true
   },
+  "relay_nonces": {
+    "optional": true
+  },
+  "relay_orders": {
+    "optional": true
+  },
+  "relays": {
+    "optional": true
+  },
   "repositories": {
     "optional": true
   },
@@ -704,6 +728,9 @@
     "optional": true
   },
   "repository_trees": {
+    "optional": true
+  },
+  "requirement_goals": {
     "optional": true
   },
   "requirement_needs": {

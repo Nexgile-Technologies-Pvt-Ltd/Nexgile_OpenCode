@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_API_CALLER_ROUTES, SPECS_AREA_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CLOSING_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CODE_OWNER_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_IMPACT_ROUTES, SPECS_LOST_PROGRAM_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PLACE_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_EXPERT_INTERVIEWS_ROUTES, SPECS_RELEASE_FIXES_ROUTES, SPECS_REPO_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_SCOPE_ROUTES, SPECS_SECOND_LOOK_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_SHARE_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCE_QUESTIONS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TOPIC_ROUTES, SPECS_VARIANT_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_API_CALLER_ROUTES, SPECS_AREA_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CLOSING_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CODE_OWNER_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_IMPACT_ROUTES, SPECS_LOST_PROGRAM_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PLACE_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_OLD_SPECS_ROUTES, SPECS_EXPERT_INTERVIEWS_ROUTES, SPECS_RELEASE_FIXES_ROUTES, SPECS_REPO_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_SECOND_LOOK_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_SHARE_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCE_QUESTIONS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TOPIC_ROUTES, SPECS_VARIANT_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -137,6 +137,8 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_RETIREMENT_ROUTES),
       // RUL-7: what changed since the rules were read
       ...Object.keys(SPECS_RECHECK_ROUTES),
+      // RUL-9: all old specs compared with today's documents
+      ...Object.keys(SPECS_OLD_SPECS_ROUTES),
       ...Object.keys(SPECS_PRODUCT_MERGE_ROUTES),
       // RPO-16: the same capability in several systems
       ...Object.keys(SPECS_COMPARISON_ROUTES),
@@ -158,6 +160,8 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_AREA_ROUTES),
       // SGN-6: requirements that several projects use
       ...Object.keys(SPECS_SHARED_REQUIREMENT_ROUTES),
+      // SCP-14: the goals of a project and what serves them
+      ...Object.keys(SPECS_GOALS_ROUTES),
       // SGN-11: signing an approval by signing in again
       ...Object.keys(SPECS_SIGNATURE_ROUTES),
       // IMP-4: who calls the API of a contract
@@ -745,6 +749,13 @@ describe('the specs module sources', () => {
         'specs.rechecks.stop specs.document.edit spec_project',
         'specs.rechecks.settle specs.document.edit spec_project',
         'specs.rechecks.takeLines specs.document.edit spec_project',
+        'specs.oldSpecs.list specs.document.read spec_project',
+        'specs.oldSpecs.get specs.document.read spec_project',
+        'specs.oldSpecs.findings specs.document.read spec_project',
+        'specs.oldSpecs.create specs.document.edit spec_project',
+        'specs.oldSpecs.start specs.document.edit spec_project',
+        'specs.oldSpecs.stop specs.document.edit spec_project',
+        'specs.oldSpecs.delete specs.document.edit spec_project',
         // RPL-8 (#1044): whoever changes a row or makes the features reads the old products too (the service's own check)
         'specs.productMerges.list specs.document.read spec_project',
         'specs.productMerges.create specs.document.edit spec_project',
@@ -891,6 +902,14 @@ describe('the specs module sources', () => {
         'specs.scope.cut specs.document.edit spec_project',
         'specs.scope.setSettings specs.project.manage spec_project',
         'specs.scope.document specs.document.read spec_document',
+        // SCP-14: the goals of a project, what serves them, and the open work of what was dropped
+        'specs.goals.get specs.document.read spec_project',
+        'specs.goals.requirements specs.document.read spec_project',
+        'specs.goals.decide specs.document.edit spec_project',
+        'specs.goals.explain specs.document.edit spec_project',
+        'specs.goals.work specs.document.read spec_project',
+        'specs.goals.decideWork specs.workItem.write spec_project',
+        'specs.goals.document specs.document.read spec_document',
         // SCP-10: whoever may edit the project's documents says which variants there are
         'specs.variants.get specs.document.read spec_project',
         'specs.variants.put specs.document.edit spec_project',

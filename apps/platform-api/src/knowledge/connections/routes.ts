@@ -350,6 +350,17 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       },
     },
 
+    // SRC-10: the code is told here once, and is in no log and no audit row
+    'specs.knowledgeConnections.pairingCode': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: 'relay/service.ts writes specs.knowledge.relay_code_made in the transaction of the change' },
+      async handle(ctx, { params }) {
+        await quota('tries', params.orgId)
+        return deps.relays.newCode(orgScope(ctx).tx, callerOf(ctx, params.orgId), params.connectionId)
+      },
+    },
+
     'specs.knowledgeConnections.owner.set': {
       authz,
       rateLimit: CHANGES,

@@ -176,6 +176,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.transfer` (POST /api/v1/orgs/:orgId/transfer) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
+| `relay.answer` (POST /api/v1/relay/orders/:orderId/answer) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.file` (PUT /api/v1/relay/orders/:orderId/file) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.pair` (POST /api/v1/relay/pair) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.pair` (POST /api/v1/relay/pair) | all callers together | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.work` (POST /api/v1/relay/work) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `repositories.branches.list` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/branches) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.sync` (POST /api/v1/orgs/:orgId/repositories/sync) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -557,6 +562,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.findings.makeWorkItem` (POST /api/v1/orgs/:orgId/security-findings/:findingId/work-item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.removePerson` (DELETE /api/v1/orgs/:orgId/security-findings/:findingId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.update` (PATCH /api/v1/orgs/:orgId/security-findings/:findingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.goals.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/goals/requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.decideWork` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/goals/work) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.document` (GET /api/v1/orgs/:orgId/documents/:documentId/goals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.explain` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/goals/changes/:changeId/reason) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/goals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.requirements` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/goals/requirements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.work` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/goals/work) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
 | `specs.guests.confirm` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/confirm) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.endGrant` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.invite` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guests) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
@@ -657,6 +669,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.lookAfter` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/look-after) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.originals.set` (PUT /api/v1/orgs/:orgId/knowledge-sources/:sourceId/originals) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.owner.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/owner) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
+| `specs.knowledgeConnections.pairingCode` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pairing-code) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `specs.knowledgeConnections.pause` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.places` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.preview` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
@@ -720,6 +733,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.newCode.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/new-code) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-8 |
 | `specs.newCode.putBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/new-code/:folderId/put-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-8 |
 | `specs.newCode.settings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/new-code/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-8 |
+| `specs.oldSpecs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.findings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/findings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.openPoints.changes` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/changes) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.comment` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
@@ -1419,6 +1439,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
+| A request body of `relay.answer` | request | 16 MiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `relay.file` | request | 480 MiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `relay.pair` | request | 4 KiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `relay.work` | request | 64 KiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `runner.codeIndex.report` | request | 1 MiB | — | 413 `payload_too_large` | CIX-5 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.fileTransfers.claimed` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
@@ -1590,6 +1614,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `code_upload` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
+| One object of class `relay_file` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | SRC-10 |
 
 ## Notifications and email
 
@@ -1722,6 +1747,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pairs of features that could be the same, the most alike first | look | 200 | — | the others are left out | RPO-16 |
 | Rules that one comparison of systems takes | comparison | 300, 120,000 characters | — | 422 `limit_reached` (`details.limit`: `rules_per_feature_comparison`) | RPO-16 |
 | Comparisons of systems | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `feature_comparisons_per_org`) | RPO-16 |
+| Old specs that are compared together | folder or source | 1,000 | — | the ones after that, by name, are left out, and the page says how many | RUL-9 |
+| Old specs that the agent compares in one run | run | 10; 120,000 characters | — | the others, and the rest of a long one, wait for the next run | RUL-9 |
+| Folders and sources of old specs that are compared | project | 50 | — | 409 `conflict` (`details.reason`: `too_many_plans`) | RUL-9 |
+| What the comparison of a folder or source may cost | folder or source | the amount who starts it says, 1 to 10,000 US dollars | — | it pauses until somebody allows more | RUL-9 |
+| Runs over old specs that fail one after another | folder or source | 3 | — | it pauses until somebody goes on with it; a file fails after as many tries of its own | RUL-9 |
 | Features whose changes the agent reads at the same time | project | 3 | — | the others wait | RUL-7 |
 | Merges of products | project | 5 | — | 422 `limit_reached` (`details.limit`: `product_merges_per_project`) | RPL-8 |
 | Old products of a merge | merge | 3 | — | refused (400 `validation_failed`) | RPL-8 |
@@ -1762,6 +1792,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | From signing in again until signing | signature | 5 minutes, and one signature | — | 409 `conflict` (`details.reason`: `sign_in`) | SGN-11 |
 | Signatures the page of a document lists | document | 200 | — | the newest are there; the page says so | SGN-11 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
+| Goals that one requirement serves | requirement | 10 | — | 422 `limit_reached` (`details.limit`: `goals_per_requirement`) | SCP-14 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
 | Variants of a project's text (countries, customers, editions), and the lists they are in | project | 50 and 2 | — | 400 `validation_failed` | SCP-10 |
 | Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |
@@ -1988,6 +2019,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sites, spaces or projects of one connection | connection | 50 | — | 400 `validation_failed` | SRC-2 |
 | Connections made and credentials changed, refused ones included | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |
 | Checks of connections (**Check**, resuming, choosing other places, looking up a site by its address) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |
+| A code that pairs a relay | connection | 1 | 15 min | a new one takes its place; it works once | SRC-10 |
+| Requests of one relay | relay | 6,000 | 1 minute | 429 `rate_limited` with `Retry-After`; the relay goes on after it | SRC-10 |
+| Sources of one relay | connection | 50 | — | the relay does not start with such a file, and says so | SRC-10 |
+| Orders that a relay works on at the same time | relay | 8 | — | the others wait | SRC-10 |
+| How far the clock of a relay may be from ours | request | 5 min | — | 401 `unauthenticated` (`details.reason`: `clock`) with our time, which the relay goes by from then on | SRC-10 |
 | Projects of Jira and Azure DevOps that are copied | project | 20 | — | 422 `limit_reached` (`details.limit`: `trackers_per_project`) | JSY-1 |
 | Tickets of one project of Jira or Azure DevOps | copied project of Jira or Azure DevOps | 100,000 | — | the reading ends as failed, `too_many_tickets` | JSY-1 |
 | A ticket's text, and one of its own fields | ticket | 100,000 and 20,000 characters | — | the rest is cut | JSY-1 |

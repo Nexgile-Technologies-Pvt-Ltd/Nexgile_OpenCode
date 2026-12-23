@@ -90,6 +90,7 @@ import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/desi
 import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
+import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
 import { registerCompareFeaturesKind, registerComparisonJobs } from './specs/comparisons/index.ts'
 import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
 import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
@@ -203,6 +204,7 @@ import { registerTranscribeJobs } from './knowledge/recordings/job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
+import { registerRelayJobs } from './relay/jobs.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerLabelContentsJob } from './knowledge/labels/contents.ts'
 import { registerLetGoJob } from './knowledge/source-originals.ts'
@@ -380,6 +382,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
   // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
@@ -651,6 +654,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RUL-7: the agent reads what changed in the code of a feature
     const stopRechecks = startRechecks(deps)
     deps.lifecycle.onShutdown('specs.feature_rechecks', async () => stopRechecks())
+    const stopOldSpecs = startOldSpecs(deps)
+    deps.lifecycle.onShutdown('specs.old_specs', async () => stopOldSpecs())
     // RUL-6: the agent reads the code of a feature again without seeing its rules
     const stopSecondLooks = startSecondLooks(deps)
     deps.lifecycle.onShutdown('specs.second_look', async () => stopSecondLooks())
@@ -847,6 +852,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
     // SRC-9: each connection is checked once a day, and its people are told before its access ends
     registerConnectionCareJobs(registry, { connections: deps.knowledgeConnections, notifier: deps.notifier })
+    // SRC-10: a relay that is not heard of any more
+    registerRelayJobs(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.relays.enabled(orgId) })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute
@@ -1056,6 +1063,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
     // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
     registerFeatureRecheckJobs(registry, deps)
+    registerOldSpecsJobs(registry, deps)
     // RPO-16: the look for features of several projects that are the same capability
     registerComparisonJobs(registry, deps)
     // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it

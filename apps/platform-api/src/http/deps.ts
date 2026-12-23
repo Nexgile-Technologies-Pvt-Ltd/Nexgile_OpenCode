@@ -40,6 +40,8 @@ import { transcriberFor, type KnowledgeTranscriber } from '../knowledge/recordin
 import { developmentRules } from '../knowledge/connections/development.ts'
 import { AZURE_HOSTS } from '../modules/git/azure-devops/connection.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
+import { createRelayMetrics } from '../relay/metrics.ts'
+import { RELAY_FLAG, RelayService } from '../relay/service.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
@@ -148,6 +150,8 @@ export interface AppDeps {
   objectStore: ObjectStore
   /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
   objects: ObjectsService
+  /** SRC-10: the relays in the customers' networks. */
+  relays: RelayService
   /** Instead of the configured converter, for what the routes read from a file themselves (DSI-6, DRD-8, DRD-13): tests. */
   knowledgeExtractor?: KnowledgeExtractor
   /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
@@ -313,7 +317,22 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
+  // SRC-10: what the customers' relays read for us. They are asked with our own database: a sync waits for them, and no person
+  const relays =
+    overrides.relays ??
+    new RelayService({
+      db: ownDb,
+      auditSink,
+      logger,
+      encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
+      decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+      objects: () => objects,
+      now,
+      enabled: (orgId) => flags.isEnabled(RELAY_FLAG, { orgId }) && flags.isEnabled('specs.knowledge_connections', { orgId }),
+      metrics: createRelayMetrics(metrics.registry),
+    })
   const knowledgeConnections: ConnectionDeps = overrides.knowledgeConnections ?? {
+    relays,
     db,
     auditSink,
     logger,
@@ -460,6 +479,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     billing,
     gitTokens,
     knowledgeConnections,
+    relays,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),

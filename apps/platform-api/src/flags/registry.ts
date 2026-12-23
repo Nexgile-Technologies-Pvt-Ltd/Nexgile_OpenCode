@@ -1787,6 +1787,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of the four changes, and `scopeOn` in specs/scope/flag.ts, which the board, the work items, the checks and read_spec_document read',
   },
   {
+    key: 'specs.goals',
+    description:
+      'Goals (SCP-14): while off, the goals of a project, the requirements that serve them and what became of those are not offered, nothing about them can be changed (403 feature_disabled; reading answers enabled: false), and the agent proposes no goals. The goals and their changes are still read from the product documents, and what was decided stays, so nothing is missing when the flag is on again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.goals.decide', 'specs.goals.explain', 'specs.goals.decideWork'] },
+    enforcedIn: 'the route gate of the three changes, and `goalsOn` in specs/goals/flag.ts, which the pages and the agent tool read',
+  },
+  {
     key: 'specs.variants',
     description:
       "Variants (SCP-10): while off, the list of a project's variants cannot be changed (403 feature_disabled; reading answers enabled: false), Show for is not offered above a document, a document, a file or read_spec_document for one variant is refused (403 feature_disabled), and the checks say nothing of variants. The marks in the documents are then only text; they and the list stay.",
@@ -2243,6 +2254,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, testing/rule-tests.ts (requireRuleTests, for rules.ts and runs.ts), testing/rule-sightings.ts (results and points), testing/agent-run.ts (the confirmation and the environments), specs/feature-rules.ts (beside the rules) and the Specs MCP tool propose_test_cases',
   },
   {
+    key: 'specs.old_specs',
+    description:
+      'All old specs of a folder or a connected source compared with the documents of today (RUL-9): while off, what was found can be read, nobody sorts the files of a place, starts a comparison or goes on with one (403 feature_disabled), a plan that runs pauses before its next run, and what a run at work answers then is not used. A plan can still be stopped and deleted. Open points that were made before stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.oldSpecs.create', 'specs.oldSpecs.start'] },
+    enforcedIn: 'the route gates above, specs/old-specs/service.ts (what the answers let a person do), specs/old-specs/work.ts (each run) and specs/old-specs/kind.ts (the agent job and its answer)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',
@@ -2283,6 +2305,17 @@ export const FLAGS = [
     created: '2026-12-19',
     expires: '2027-06-17',
     enforcedIn: 'modules/ai-settings/hosted-model.ts (readiness, the runner AI settings answer, the heartbeat)',
+  },
+  {
+    key: 'specs.knowledge_relay',
+    description:
+      "Relays in customers' networks (SRC-10): while on for an organisation, its Owners and Admins make a connection of the kind relay, pair the program that runs in their network with a one-time code, and copy what it reads there. Off by default, because it lets a program of a customer's in: it is turned on for one organisation at a time, after its steps on #1104. Off: no relay is made or paired, one that is paired hears feature_disabled and asks again later, and no order is written; what was copied stays, and its files close after 24 hours, because nobody can say any more who may open the originals.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    enforcedIn: 'relay/service.ts (RelayService: making a code, pairing, every signed request and every order), and knowledge/connections/service.ts (createRelay), per organisation',
   },
   {
     key: 'specs.knowledge_connected_sources',

@@ -798,6 +798,16 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   Atlassian's status page first, then our own way out of the network.
 - **`address_private`** (`knowledge.connection_ssrf_refused`): someone gave an address that leads into a private network.
   Nothing was called. A Confluence that only the customer's network reaches needs the relay (SRC-10).
+- **`relay_unpaired`, `relay_away`, `relay_outdated`, `host_not_listed`** (a relay, SRC-10): as the organisation, `select version, paired_at,
+  last_seen_at, code_expires_at, refused->>'reason' from relays where connection_id = '<id>'; rollback;`. Do not copy `sources` into a ticket: it has names. `relay_away`
+  comes after an hour of silence: the program does not run, or its way out on port 443 is closed. Their IT runs `nexgile-relay check`, which says which
+  of the two. Nothing is lost: orders are written again when it is back. `host_not_listed`: their file does not allow a server; only they can change that.
+- **A relay is heard of and nothing is copied**: `select kind, state, tries, created_at from relay_orders where relay_id = '<id>'; rollback;`. A row
+  that is `waiting` for minutes: the relay asks with no free hands, or the switch `specs.knowledge_relay` is off. One that is `taken` is given again after 90 seconds
+  without a word. The log lines `relay.*` have ids and codes, and the relay's own log has the same words.
+- **401 of a relay** (`relay_requests_refused_total` by reason): `relay_unknown` is one whose connection was removed, or that another relay took the place of; the
+  program asks again every 30 seconds until somebody stops it.
+  `clock` mends itself. `signature_invalid` in number, or `replayed`, is somebody else: tell the security owner.
 - **Many tries of one organisation** end by themselves at 20 an hour
   ([limits.md](../cloud/limits.md)).
 - **"Count failed" or "Not started"** at a source (`state = 'preview'` in `knowledge_sources`, SRC-4.2): somebody chose a

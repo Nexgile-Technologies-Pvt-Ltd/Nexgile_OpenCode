@@ -18,7 +18,7 @@
  */
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
-import { listOf, recordOf, textOf, type ConnectionReader, type Json } from './connection-reader.ts'
+import { listOf, recordOf, textOf, type ConnectionReader, type Json } from './calls.ts'
 import { ConnectorError } from './connector.ts'
 import { GROUP_PEOPLE_MAX, type ReaderRuleId } from './reader-rules.ts'
 import { COMPANY, EVERYONE, letIn, Once, readersOfEach, readGroups, type FileReaders, type GroupProblem, type GroupRead, type ReadersAsked, type ReadersFound, type ReadersKnown, type SourceGroup, type SourcePerson, type SourcePrincipal } from './readers.ts'
@@ -124,7 +124,8 @@ export class ConfluenceReaders {
     return [...people, ...named.flatMap((n) => (n.kind === 'person' ? [] : n.kind === 'group' ? letIn('group', [{ kind: 'group', externalId: `group:${n.id}`, name: n.name }], wide) : letIn(n.kind, [], wide, n.word)))]
   }
 
-  private groupOf(group: SourceGroup, known: ReadersKnown, signal: AbortSignal): Promise<GroupRead> {
+  /** A group with its people, and the groups in it without theirs. */
+  groupOf(group: SourceGroup, known: ReadersKnown, signal: AbortSignal): Promise<GroupRead> {
     return this.groups.get(group.externalId, async () => {
       const found = await (group.externalId === COMPANY.externalId ? this.product.siteUsers(signal) : this.product.members(group.externalId.slice('group:'.length), signal))
       const at = { name: group.name, readAt: new Date(this.now()) }

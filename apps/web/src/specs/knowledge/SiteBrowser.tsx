@@ -5,6 +5,8 @@
  * A library, a drive or a folder is chosen as a whole; what is left out of it comes after (`FiltersFields`). A list of a site, or its pages, is chosen too (SRC-14, #917): there is nothing in it to open, so its
  * name is text, with how many rows or pages there are.
  *
+ * Of a relay (SRC-10) the sources are here that its own file names, each chosen as a whole; one that the relay cannot read says why.
+ *
  * A site the app may not read is in the list and cannot be opened: it says which right is missing, what the customer's
  * administrator does about it, with the guide, and **Check again**. A site that is not in the list is looked up by its
  * address; one that can be read joins the list. A shared drive has no address to look up: Google lists every drive that
@@ -22,6 +24,7 @@ import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { problemKey, RELAY_SYSTEM_KEYS } from '../../settings/pages/connection-model'
 import { browserWords, canOpen, chooseHereKey, chooseProblem, LOOK_AFTER_MS, nothingInKey, placeWords, type ChooseProblem, type Trail } from './choose-model'
 import { usePlaces, type PlacesAnswer } from './use-places'
 
@@ -55,6 +58,8 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
   const locale = i18n.language || 'en'
   const number = (n: number) => formatNumber(n, { locale })
   const whatOf = (place: KnowledgePlace) => {
+    const system = connection.places.find((p) => p.ref === place.id)?.system
+    if (place.kind === 'source' && system) return t(RELAY_SYSTEM_KEYS[system])
     const words = placeWords(place, number)
     return t(words.key, words.values)
   }
@@ -173,7 +178,9 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
       {places.length > 0 && (
         <ul ref={list} aria-labelledby={id} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-place-list="">
           {places.map((place) =>
-            place.reason !== null && place.kind !== 'site' ? (
+            place.reason !== null && place.kind === 'source' ? (
+              <ClosedSource key={place.id} connection={connection} place={place} />
+            ) : place.reason !== null && place.kind !== 'site' ? (
               <ClosedInDrive key={place.id} connection={connection} place={place} />
             ) : place.reason !== null ? (
               <ClosedPlace key={place.id} orgId={orgId} connection={connection} place={place} client={client} onChecked={onChecked} />
@@ -276,6 +283,19 @@ function ClosedInDrive({ connection, place }: { connection: KnowledgeConnection;
     <li className="flex min-w-0 flex-col items-start gap-2 px-3 py-2 text-label-sm" data-place={place.kind} data-place-closed="">
       <ClosedName words={t('specs.knowledge.places.drives.closed', { name: place.name })} />
       <p>{t(place.kind === 'drive' ? 'specs.knowledge.places.drives.closedDrive' : 'specs.knowledge.places.drives.closedFolder', { account: connection.account ?? connection.name })}</p>
+      <GuideLink kind={connection.kind} />
+    </li>
+  )
+}
+
+/** A source that the relay itself cannot read, with why, as it said last. */
+function ClosedSource({ connection, place }: { connection: KnowledgeConnection; place: KnowledgePlace }) {
+  const { t } = useTranslation()
+  const problem = connection.places.find((p) => p.ref === place.id)?.problem
+  return (
+    <li className="flex min-w-0 flex-col items-start gap-2 px-3 py-2 text-label-sm" data-place={place.kind} data-place-closed="">
+      <ClosedName words={t('specs.knowledge.places.relay.closed', { name: place.name })} />
+      <p>{t(problemKey(problem ?? 'places_closed', connection.kind))}</p>
       <GuideLink kind={connection.kind} />
     </li>
   )

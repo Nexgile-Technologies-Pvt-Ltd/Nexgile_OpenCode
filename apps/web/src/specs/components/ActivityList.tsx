@@ -99,6 +99,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.recovery_run.changed': 'specs.project.activity.recoveryRunChanged',
   // RUL-7: somebody looked what changed in the code, or had the agent read it
   'specs.feature_recheck.changed': 'specs.project.activity.featureRecheckChanged',
+  // RUL-9: the old specs of a folder or a source are compared with the documents
+  'specs.old_specs.changed': 'specs.project.activity.oldSpecsChanged',
   // RPL-7: where the features are live (the entry names no place)
   'specs.places.changed': 'specs.project.activity.placesChanged',
   'specs.places.exported': 'specs.project.activity.placesExported',
@@ -228,6 +230,12 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.scope.cut_taken': 'specs.project.activity.scopeCutTaken',
   'specs.scope.cut_undone': 'specs.project.activity.scopeCutUndone',
   'specs.scope.settings_changed': 'specs.project.activity.scopeSettingsChanged',
+  // SCP-14: the goals of the project; the entry has counts, no goal and no requirement
+  'specs.goals.changed': 'specs.project.activity.goalsChanged',
+  'specs.goals.explained': 'specs.project.activity.goalsExplained',
+  'specs.goals.proposed': 'specs.project.activity.goalsProposed',
+  'specs.goals.decided': 'specs.project.activity.goalsDecided',
+  'specs.goals.work_decided': 'specs.project.activity.goalsWorkDecided',
   // REG-1: open points, by their key
   // SCP-12: the topics of a project; the entry has the topic's id, not its name
   'specs.topics.systems_set': 'specs.project.activity.topicsSystemsSet',

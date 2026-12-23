@@ -18,6 +18,8 @@ import {
   type KnowledgeConnectionRight,
   type KnowledgeReaderPlaceRight,
   type KnowledgeReaderRight,
+  type KnowledgeRelay,
+  type RelaySourceKind,
   type TrackerSendingBody,
   writesNeedlessly,
 } from '@nexgile/platform-client'
@@ -36,6 +38,7 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   confluence_cloud: 'web.settings.connections.kind.confluenceCloud',
   confluence_datacenter: 'web.settings.connections.kind.confluenceDataCenter',
   notion: 'web.settings.connections.kind.notion',
+  relay: 'web.settings.connections.kind.relay',
   jira_cloud: 'web.settings.connections.kind.jiraCloud',
   jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
   azure_devops: 'web.settings.connections.kind.azureDevOps',
@@ -43,24 +46,25 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
 }
 
 /** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
-export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'jira' | 'azure_devops' | 'figma'
+export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'relay' | 'jira' | 'azure_devops' | 'figma'
 const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   sharepoint: 'sharepoint',
   google_drive: 'google_drive',
   confluence_cloud: 'confluence',
   confluence_datacenter: 'confluence',
   notion: 'notion',
+  relay: 'relay',
   jira_cloud: 'jira',
   jira_datacenter: 'jira',
   azure_devops: 'azure_devops',
   figma: 'figma',
 }
 export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily => FAMILIES[kind]
-/** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, and Microsoft a tenant. */
-type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma'>
-export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
-/** Whether its places are typed in. What Google's account and Notion's connection see is found, and each project chooses its files of Figma. */
-export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
+/** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, Microsoft a tenant, and a relay knows its own. */
+type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma'>
+export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma'
+/** Whether its places are typed in. What Google's account and Notion's connection see is found, a relay's own file names its sources, and each project chooses its files of Figma. */
+export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma'
 
 interface FamilyWords {
   /** Its places: sites, spaces or projects. */
@@ -143,6 +147,17 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
     ...COPIED_FILES,
     editHelp: 'web.settings.connections.notion.editHelp',
   },
+  relay: {
+    places: 'web.settings.connections.relay.sources',
+    noPlaces: 'web.settings.connections.relay.noSources',
+    // nobody types a source in, and what the account may change in the network is not known here
+    placesHint: 'web.settings.connections.relay.editHelp',
+    placeInvalid: 'web.settings.connections.relay.editHelp',
+    writes: 'web.settings.connections.relay.editHelp',
+    noAccess: 'web.settings.connections.relay.noAccess',
+    ...COPIED_FILES,
+    editHelp: 'web.settings.connections.relay.editHelp',
+  },
   jira: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.jira.projectsHint', placeInvalid: 'web.settings.connections.jira.projectInvalid' },
   azure_devops: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.azureDevOps.projectsHint', placeInvalid: 'web.settings.connections.azureDevOps.projectInvalid' },
   figma: {
@@ -192,6 +207,7 @@ export const CREDENTIAL_KEYS: Readonly<Record<KnowledgeConnection['credential'],
   certificate: 'web.settings.connections.credential.certificate',
   token: 'web.settings.connections.credential.token',
   key: 'web.settings.connections.credential.key',
+  relay: 'web.settings.connections.credential.relay',
 }
 
 /** Why each right is needed, in one sentence. */
@@ -247,28 +263,31 @@ export const READER_PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeReaderPlaceRight,
 }
 
 export const readersClosedKey = (kind: KnowledgeConnectionKind): string =>
-  kind === 'sharepoint'
-    ? 'web.settings.connections.readers.closedSites'
-    : kind === 'google_drive'
-      ? 'web.settings.connections.readers.closedDrives'
-      : kind === 'confluence_datacenter'
-        ? 'web.settings.connections.readers.closedOwnSpaces'
-        : 'web.settings.connections.readers.closedSpaces'
-export const readersGroupsKey = (kind: KnowledgeConnectionKind): string => (kind === 'google_drive' ? 'web.settings.connections.readers.groupsOfDrives' : 'web.settings.connections.readers.groups')
+  kind === 'relay'
+    ? 'web.settings.connections.relay.readersClosed'
+    : kind === 'sharepoint'
+      ? 'web.settings.connections.readers.closedSites'
+      : kind === 'google_drive'
+        ? 'web.settings.connections.readers.closedDrives'
+        : kind === 'confluence_datacenter'
+          ? 'web.settings.connections.readers.closedOwnSpaces'
+          : 'web.settings.connections.readers.closedSpaces'
+export const readersGroupsKey = (kind: KnowledgeConnectionKind): string =>
+  kind === 'relay' ? 'web.settings.connections.relay.readersGroups' : kind === 'google_drive' ? 'web.settings.connections.readers.groupsOfDrives' : 'web.settings.connections.readers.groups'
 
 /** What there is to say about reading who may open files: the rights that are missing by name, and the places. */
 export interface ReadersNotes {
   rights: string[]
-  /** Nobody is told. */
+  /** Nobody is told, though it can be read: of a place that cannot be read, its problem is what there is to say. */
   closed: string[]
-  /** People who come in by a group of the site, or of the drive, are not told. */
+  /** People who come in by a group of the site, of the drive, or of the server that a relay reads, are not told. */
   groups: string[]
   /** We are told, by a role that could write too, and by no stronger one. */
   writable: string[]
 }
 export function readersNotesOf(c: Pick<KnowledgeConnection, 'missingReaderRights' | 'places'>): ReadersNotes | null {
   const named = (is: (place: KnowledgeConnection['places'][number]) => boolean) => c.places.filter(is).map(placeName)
-  const notes = { rights: c.missingReaderRights ?? [], closed: named((p) => p.readers === 'none'), groups: named((p) => p.readers === 'people'), writable: named((p) => p.writable && !writesNeedlessly(p)) }
+  const notes = { rights: c.missingReaderRights ?? [], closed: named((p) => p.readers === 'none' && p.access !== 'none'), groups: named((p) => p.readers === 'people'), writable: named((p) => p.writable && !writesNeedlessly(p)) }
   return Object.values(notes).some((names) => names.length > 0) ? notes : null
 }
 
@@ -295,6 +314,11 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   personal_token: 'web.settings.connections.problem.personalToken',
   unreachable: 'web.settings.connections.problem.unreachable',
   too_many_requests: 'web.settings.connections.problem.tooManyRequests',
+  // SRC-10
+  relay_unpaired: 'web.settings.connections.relay.problem.unpaired',
+  relay_away: 'web.settings.connections.relay.problem.away',
+  relay_outdated: 'web.settings.connections.relay.problem.outdated',
+  host_not_listed: 'web.settings.connections.relay.problem.hostNotListed',
 }
 /** The same reason in other words where a kind has another credential and finds its places itself. */
 const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly<Record<string, string>>>>> = {
@@ -306,6 +330,13 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
   notion: {
     credential_refused: 'web.settings.connections.notion.tokenRefused',
     places_closed: 'web.settings.connections.notion.nothingShared',
+  },
+  // said of a source: the relay signs in, with what stands in its own file
+  relay: {
+    credential_refused: 'web.settings.connections.relay.problem.refused',
+    address_unknown: 'web.settings.connections.relay.problem.addressUnknown',
+    unreachable: 'web.settings.connections.relay.problem.unreachable',
+    places_closed: 'web.settings.connections.relay.problem.sourceClosed',
   },
   azure_devops: {
     app_unknown: 'web.settings.git.azure.problem.appUnknown',
@@ -334,6 +365,36 @@ export function shortPlaceName(place: { name: string | null; ref: string }): str
     return place.ref
   }
 }
+
+// ── a relay (SRC-10) ──────────────────────────────────────────────────────────
+
+/** What is behind a source of a relay, by the name people know it by. */
+export const RELAY_SYSTEM_KEYS: Readonly<Record<RelaySourceKind, string>> = {
+  confluence: 'web.settings.connections.relay.system.confluence',
+  sharepoint: 'web.settings.connections.relay.system.sharepoint',
+  files: 'web.settings.connections.relay.system.files',
+}
+
+/** Nobody set it up yet, which is not a fault: its card says what comes next. */
+export const isUnpaired = (c: Pick<KnowledgeConnection, 'lastErrorCode' | 'state'>): boolean => c.state === 'failing' && c.lastErrorCode === 'relay_unpaired'
+
+/** Paired, and the program was not heard of since: somebody starts it on the server now. That is no fault either. */
+export const isNotStarted = (c: Pick<KnowledgeConnection, 'lastErrorCode' | 'state' | 'relay'>): boolean => c.state === 'failing' && c.lastErrorCode === 'relay_away' && c.relay !== undefined && c.relay.pairedAt !== null && c.relay.lastSeenAt === null
+
+/** How often the page reads its connections again: soon while somebody sets a relay up, for whom the card then shows what it reads; null without a relay. */
+export const relayRefreshMs = (connections: ReadonlyArray<Pick<KnowledgeConnection, 'lastErrorCode' | 'state' | 'relay'>>): number | null => (connections.some(c => isUnpaired(c) || isNotStarted(c)) ? 5_000 : connections.some(c => c.relay) ? 30_000 : null)
+
+/** The newest version is another one than the relay's. An older relay goes on, until `endsAt` if that is said. */
+export const isOldRelay = (relay: Pick<KnowledgeRelay, 'version' | 'newest'>): boolean => relay.version !== null && relay.version !== relay.newest
+
+/** The sentence of an order that the relay turned down by its own file (`RELAY_REFUSALS`). */
+export const refusedKey = (reason: string): string => (reason === 'source_not_listed' ? 'web.settings.connections.relay.refusedSource' : 'web.settings.connections.relay.refusedHost')
+
+/** How it is written to the program's administrator, with the code where it goes. */
+export const pairCommand = (code: string): string => `nexgile-relay pair ${code}`
+
+/** A code that was made for this connection and was used since: its relay is another one, or it has one now. */
+export const wasPaired = (before: string | null, relay: Pick<KnowledgeRelay, 'pairedAt'> | undefined): boolean => relay !== undefined && relay.pairedAt !== null && relay.pairedAt !== before
 
 /** The credential ends within this time: the card says so before it does. */
 const ENDS_SOON_MS = 30 * 24 * 3_600_000
@@ -448,6 +509,8 @@ export const isApp = (form: Pick<ConnectionForm, 'kind' | 'proof'>): boolean => 
 /** The credential's fields, for the kind and the way of the form. */
 function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
   const out: FormProblems = {}
+  // what a relay signs in with is on it, and is never typed here
+  if (form.kind === 'relay') return out
   const way = signsInWith(form)
   if (way === 'key') {
     const keyFile = keyFileProblem(form.keyFile)
@@ -528,6 +591,7 @@ export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): C
 
 /** `accepted`: the person read which rights are too much and connects all the same. */
 export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCreateBody {
+  if (form.kind === 'relay') return { kind: form.kind, name: form.name.trim() }
   const common = { name: form.name.trim(), credentialExpiresAt: endOf(form), ...(accepted ? { acceptExcessRights: true } : {}) }
   const places = linesOf(form.places)
   const address = form.address.trim()

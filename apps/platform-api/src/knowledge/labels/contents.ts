@@ -14,6 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
+import { forgetOldSpec } from '../../specs/old-specs/store.ts'
 import { forgetCopies } from '../copies/compare-job.ts'
 import { deleteFile, lockKnowledge } from '../files.ts'
 import { forgetOwnWords } from '../own-words.ts'
@@ -72,6 +73,7 @@ export async function takeContents(tx: OrgTx, deps: { objects: Pick<ObjectsServi
   await forgetCopies(tx, fileId)
   await forgetTexts(tx, fileId)
   await forgetParts(tx, fileId)
+  await forgetOldSpec(tx, fileId)
   await tx.named('knowledge.labels.pages')`delete from knowledge_pages where file_id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.labels.pictures')`delete from knowledge_picture_descriptions where file_id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.labels.standard')`delete from design_standards where file_id = ${fileId} and org_id = ${tx.orgId}`

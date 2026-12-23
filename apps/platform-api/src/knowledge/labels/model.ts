@@ -20,6 +20,13 @@ export async function modelOfConnection(tx: OrgTx, named: string | undefined): P
   return (row?.id as ModelReader | undefined) ?? UNKNOWN_MODEL
 }
 
+/**
+ * The connection that the organisation's jobs run on as its settings are now, for what is planned ahead of a job: the default
+ * one, or Nexgile's own model where there is none.
+ */
+export const modelOfJobs = async (tx: OrgTx): Promise<ModelReader> =>
+  modelOfConnection(tx, (await readAiPolicy(tx)).defaultConnectionSlug === null ? HOSTED_RUNNER_SLUG : undefined)
+
 /** Whether a label keeps this file from the agent's jobs, which run on the workspace's default connection or on Nexgile's own model. */
 export async function isKeptFromJobs(tx: OrgTx, fileId: string, onHostedModel: boolean): Promise<boolean> {
   const model = await modelOfConnection(tx, onHostedModel ? HOSTED_RUNNER_SLUG : undefined)

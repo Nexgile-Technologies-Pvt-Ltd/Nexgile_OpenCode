@@ -25,6 +25,7 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   confluence_cloud: 'web.settings.connections.kind.confluenceCloud',
   confluence_datacenter: 'web.settings.connections.kind.confluenceDataCenter',
   notion: 'web.settings.connections.kind.notion',
+  relay: 'web.settings.connections.kind.relay',
   jira_cloud: 'web.settings.connections.kind.jiraCloud',
   jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
   azure_devops: 'web.settings.connections.kind.azureDevOps',
@@ -335,11 +336,26 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'knowledge.connection_ending': (data, ctx) => {
     const base = `${P}.knowledge.connection_ending`
     const params = { name: data.name, system: String(ctx.t(CONNECTED_SYSTEM[data.system])), date: longDate(data.on), closes: data.closesOn ? longDate(data.closesOn) : '' }
-    const subject: Msg = { key: `${base}.${data.kind}.subject`, params }
+    // SRC-10: what a relay signs in with is on it, and has no end that we know of
+    const about = data.system === 'relay' ? 'relay' : data.kind
+    const subject: Msg = { key: `${base}.${about}.subject`, params }
     return {
       subject,
       heading: subject,
-      paragraphs: [{ key: `${base}.${data.kind}.body`, params }, ...(data.closesOn ? [{ key: `${base}.${data.kind}.files`, params }] : [])],
+      paragraphs: [{ key: `${base}.${about}.body`, params }, ...(data.closesOn ? [{ key: `${base}.${about}.files`, params }] : [])],
+      action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/connections` },
+      reason: reason(ctx),
+    }
+  },
+  // SRC-10: since when nothing was heard of the relay, and what stands still until it is back
+  'knowledge.relay_away': (data, ctx) => {
+    const base = `${P}.knowledge.relay_away`
+    const params = { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }
+    const subject: Msg = { key: `${base}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.body`, params }, { key: `${base}.what`, params }],
       action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/settings/connections` },
       reason: reason(ctx),
     }

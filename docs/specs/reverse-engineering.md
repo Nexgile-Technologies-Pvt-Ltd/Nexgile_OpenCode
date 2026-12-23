@@ -252,6 +252,7 @@ document or approves anything.
   section, the agent keeps the difference in the run's note and proposes the point in a later answer, after "continue". It
   finds the document you created by its title (`search_specs` names each document's id, [mcp.md](mcp.md#search_specs)).
   What an old spec says against anything else stays a comment, and so does all of it while these points are turned off.
+  Once the feature documents stand, [all old specs of a folder or source](old-specs.md) can be compared with them in one go.
 
 An answer holds at most 30 proposals, so after about five features the agent saves its progress and asks you to say
 "continue". Each answer ends with what it saved and wrote, and what you do next.

@@ -36,7 +36,8 @@ export const DOC_PATHS: Record<keyof SecurityDocs, string> = {
 
 /**
  * The plan's issue IDs (tracking issue #367): every prefix runs from 01 to this number. Issues added after the plan
- * (PLT-19 #568, PLT-20 #569, RUN-20 to RUN-22, OPS-17) count: the threat model names PLT-20's key providers.
+ * (PLT-19 #568, PLT-20 #569, RUN-20 to RUN-22, OPS-17) count: the threat model names PLT-20's key providers. SRC is the
+ * plan of #850: the relay (SRC-10, #913) is a component of its own.
  */
 export const PLAN_ISSUES: Record<string, number> = {
   FND: 8,
@@ -48,6 +49,7 @@ export const PLAN_ISSUES: Record<string, number> = {
   SAG: 9,
   HND: 6,
   OPS: 17,
+  SRC: 17,
 }
 
 const PLAN_ID = new RegExp(`\\b(${Object.keys(PLAN_ISSUES).join('|')})-(\\d{2})\\b`, 'g')
@@ -72,6 +74,8 @@ export const REQUIRED_COMPONENTS = [
   'Knowledge extract service',
   'Email',
   "Customer's AI providers",
+  // SRC-10 (#913) added it after OPS-05
+  'Relay',
 ] as const
 
 /**
@@ -140,7 +144,7 @@ export const CHECKLIST_TOPICS: { topic: string; title: RegExp; mentions: string 
  * OPS-05 step 6: the CODEOWNERS paths, `modules/{...}` written out (CODEOWNERS has no braces), plus the
  * security-relevant folders later issues added (`modules/orgs`: PLT-04, organisations, members and invitations;
  * the migration runner and its expand-and-contract rules, `scripts/deploy`, and `deploy/promotions`, whose pull requests
- * promote a manifest to production: OPS-03).
+ * promote a manifest to production: OPS-03; the relay in a customer's network, with what it is asked here: SRC-10).
  */
 export const REQUIRED_OWNER_PATTERNS = [
   'apps/platform-api/src/auth/**',
@@ -160,6 +164,8 @@ export const REQUIRED_OWNER_PATTERNS = [
   'packages/db/src/migration-rules.ts',
   'scripts/deploy/**',
   'apps/cloud-runner/**',
+  'apps/relay/**',
+  'apps/platform-api/src/relay/**',
   'infra/**',
   '.github/workflows/**',
   'deploy/promotions/**',

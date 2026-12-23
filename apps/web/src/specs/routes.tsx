@@ -105,6 +105,7 @@ const MeasurementsPage = lazy(() => import('./measurements/MeasurementsPage'))
 const LostProgramsPage = lazy(() => import('./lost-programs/LostProgramsPage'))
 const LostProgramPage = lazy(() => import('./lost-programs/LostProgramPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
+const OldSpecsPage = lazy(() => import('./old-specs/OldSpecsPage'))
 const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
@@ -114,6 +115,7 @@ const QuestionSetPage = lazy(() => import('./question-sets/QuestionSetPage'))
 const AnswersPage = lazy(() => import('./question-sets/AnswersPage'))
 const OrgControlsPage = lazy(() => import('./controls/OrgControlsPage'))
 const ScopePage = lazy(() => import('./scope/ScopePage'))
+const GoalsPage = lazy(() => import('./goals/GoalsPage'))
 const KnowledgeFilePage = lazy(() => import('./knowledge/KnowledgeFilePage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
@@ -318,8 +320,12 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <QuestionSetPage key={`${route.key}/question-set`} projectKey={route.key} setId={route.setId} />
     case 'whatChanged':
       return <WhatChangedPage key={`${route.key}/what-changed`} projectKey={route.key} />
+    case 'oldSpecs':
+      return <OldSpecsPage key={`${route.key}/old-specs`} projectKey={route.key} planId={route.plan} />
     case 'scope':
       return <ScopePage key={`${route.key}/scope`} projectKey={route.key} />
+    case 'goals':
+      return <GoalsPage key={`${route.key}/goals`} projectKey={route.key} />
     case 'demands':
       return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':

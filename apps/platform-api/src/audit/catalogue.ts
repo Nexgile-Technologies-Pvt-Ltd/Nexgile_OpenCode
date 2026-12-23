@@ -72,6 +72,8 @@ import {
   OAUTH_RESOURCE_PATHS,
   OAUTH_SCOPES,
   ORG_ROLES,
+  OLD_SPEC_CHANGES,
+  OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
   COMPARISON_ANSWERS,
   COMPARISON_CHANGES,
@@ -135,6 +137,8 @@ import {
   HANDOVER_KINDS,
   PROJECT_REQUEST_KEY_PATTERN,
   QUALITY_ENTRY_SYSTEMS,
+  RELAY_REFUSALS,
+  RELAY_SOURCE_KINDS,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
@@ -1622,6 +1626,12 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody looked what changed in the code since the rules of the feature documents were read, the look was done or failed, the reading of what changed was started, stopped or done, or somebody said that a feature is right as the code is now, by the person of the entry or by the service. `features`: those looked at, or read; `changed`: those whose code may do something else now; `suggestions`: those the agent made. The entry holds no path, no name and no rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'looked', features: 42, changed: 3 },
   },
+  'specs.old_specs.changed': {
+    targetType: 'old_spec_plan',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SPEC_CHANGES), files: Count.optional(), run: Count.optional(), reason: z.enum(OLD_SPEC_PAUSES).optional() }),
+    description: 'The old specs of a folder or a connected source are compared with the documents of today: somebody sorted the files, started or stopped the comparison, went on with it or deleted it, by the person of the entry, or a run compared some files, or the comparison paused, went on or was done, by the service. `files`: those of the plan, or those the run compared; `run`: its number; `reason`: why it paused. The entry holds no name of a file and no statement.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'compared', files: 10, run: 3 },
+  },
   'specs.recovery_run.changed': {
     targetType: 'recovery_run',
     details: z.strictObject({ project_id: Uuid, change: z.enum(RECOVERY_CHANGES), areas: Count.optional(), files: Count.optional(), budget_usd: z.number().min(0).optional() }),
@@ -2376,7 +2386,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.open_point.updated': {
     targetType: 'open_point',
-    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'assumed', 'how_to_check', 'if_wrong', 'relied_on_by', 'code', 'owner', 'due', 'bug', 'wording', 'test'])).min(1).max(12) }),
+    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'assumed', 'how_to_check', 'if_wrong', 'relied_on_by', 'code', 'owner', 'due', 'bug', 'wording', 'test', 'side'])).min(1).max(13) }),
     description: 'The title, the note, the owner or the date of an open point, or what an assumption says, was changed; RUL-4: the bug of a rule that is to be fixed was filed later, or its new words were suggested; IMP-7: who relies on an oddity, the places of its code or its date were changed, or a test that holds it was planned (the field names only).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', fields: ['owner', 'due'] },
   },
@@ -2836,6 +2846,38 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, small_days: z.number().positive(), medium_days: z.number().positive(), large_days: z.number().positive(), must_share: z.number().int().min(1).max(100) }),
     description: 'A project changed the days that S, M and L stand for, or the share of "must" its Scope boards warn at.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', small_days: 1, medium_days: 3, large_days: 8, must_share: 60 },
+  },
+
+  // SCP-14: the goals of a project and what serves them (ids and counts; never a goal, a requirement or a reason).
+  'specs.goals.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, added: Count, changed: Count, removed: Count }),
+    description: 'A product document was stored with other goals than before: how many are new, have other words or are gone. What one person writes within an hour is one entry for each goal.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', added: 0, changed: 1, removed: 1 },
+  },
+  'specs.goals.explained': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, goal_id: Uuid, change_id: Uuid, has_reason: z.boolean() }),
+    description: 'A person wrote why a goal changed, or took the reason away (never the reason).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', goal_id: '01a2273d-97a2-7000-9e62-918f72541c91', change_id: '01a2273d-97a2-7000-9e62-918f72541c92', has_reason: true },
+  },
+  'specs.goals.proposed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, proposed: Count }),
+    description: 'An agent proposed which goals requirements serve; each waits for a person.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', proposed: 20 },
+  },
+  'specs.goals.decided': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, action: z.enum(['link', 'unlink', 'accept', 'decline', 'keep', 'change', 'drop', 'reopen']), requirements: Count, goal_id: Uuid.optional() }),
+    description: 'A person said which goal requirements serve, answered what an agent proposed, or decided what becomes of requirements whose goal changed: how many, and the goal they were linked to or kept for.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', action: 'keep', requirements: 21, goal_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.goals.work_decided': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, action: z.enum(['cancel', 'keep']), items: Count }),
+    description: 'A person cancelled open work items that were only for dropped requirements, or said that they stay. A cancelled one has its own entry too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', action: 'cancel', items: 3 },
   },
 
   // SCP-6: questions for each role (ids, counts, days and outcomes; never a question, an answer, an address or a name).
@@ -4856,7 +4898,7 @@ export const AUDIT_ACTIONS = {
   // (nor a key named so, which the audit writer would replace with [REDACTED]).
   'specs.knowledge.connection_created': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count, excess_rights: RightNames, writable: Count }),
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count, excess_rights: RightNames, writable: Count }),
     description: "SRC-2: a connection to a document system was made, after a first sign-in. `sign_in` is the kind of its credential, `expires_at` the end of it; `places` were chosen, `closed` of them could not be read yet. `excess_rights` (the document system's own names) and `writable` places say what the credential could do besides reading, which the person accepted.",
     sample: { kind: 'sharepoint', sign_in: 'certificate', expires_at: '2027-12-01T00:00:00Z', places: 3, closed: 1, excess_rights: ['Sites.ReadWrite.All'], writable: 2 },
   },
@@ -4898,7 +4940,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.connection_credential_changed': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key']), expires_at: z.iso.datetime({ offset: true }).nullable(), excess_rights: RightNames, writable: Count }),
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay']), expires_at: z.iso.datetime({ offset: true }).nullable(), excess_rights: RightNames, writable: Count }),
     description: 'SRC-2: the credential of a connection was replaced with one that was tried first. The old one is gone. `excess_rights` and `writable` as in `connection_created`.',
     sample: { kind: 'sharepoint', sign_in: 'secret', expires_at: null, excess_rights: [], writable: 0 },
   },
@@ -4919,6 +4961,24 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: ConnectionKind, copies: z.enum(['keep', 'delete']), sources: Count, files: Count }),
     description: 'SRC-2: a connection was removed with its credential. `keep`: the `files` of its `sources` stay, without a connection; `delete`: they are deleted with their versions and bytes. For Jira (JSY-1) and Azure DevOps Boards (JSY-4), the projects and their tickets.',
     sample: { kind: 'sharepoint', copies: 'keep', sources: 2, files: 340 },
+  },
+  'specs.knowledge.relay_code_made': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ again: z.boolean() }),
+    description: 'SRC-10: somebody asked for the one-time code that pairs a relay with the connection. The code is not recorded. `again`: a relay is paired already, and the one that uses the code takes its place.',
+    sample: { again: false },
+  },
+  'specs.knowledge.relay_paired': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ version: z.string().max(20), again: z.boolean() }),
+    description: "SRC-10: a relay in the customer's network used the code, and reads for this connection from now on. `again`: it took the place of another one, whose requests are refused since.",
+    sample: { version: '1.0.0', again: false },
+  },
+  'specs.knowledge.relay_refused': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ reason: z.enum(RELAY_REFUSALS), order: z.enum(['list', 'read', 'readers']), system: z.enum(RELAY_SOURCE_KINDS).nullable() }),
+    description: "SRC-10: a relay did not do what it was asked for, because its own file does not have the source (`source_not_listed`), or does not list the host that the source, or something in it, is on (`host_not_listed`). Neither the source's name nor the host is recorded. The same within an hour is one row.",
+    sample: { reason: 'host_not_listed', order: 'list', system: 'confluence' },
   },
   'specs.knowledge.connection_refused': {
     targetType: 'knowledge_connection',

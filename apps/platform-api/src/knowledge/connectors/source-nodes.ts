@@ -14,92 +14,16 @@
  *   list tells is not asked again while that stays the same, and `keepBelow` takes over what is below it.
  * - Two pages that are below each other (one was moved while the list was read) are cut apart where the circle closes.
  */
-import type { OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_FOLDER_PATH_MAX_PARTS } from '@nexgile/platform-client/schemas/specs-knowledge'
+import type { Db, OrgTx } from '@nexgile/db'
 import { pagesOfOurs } from '../../specs/publishing/store.ts'
 import { cleanWords } from '../states/words.ts'
 import { cleanOwner } from '../sync-rules.ts'
-import type { SourceOwner } from './connector.ts'
+import type { SyncedSource } from './connector.ts'
+import { treeOf, type ChosenNode, type NodeChoice, type NodeStore, type SourceNode, type SourceNodeKind, type TreeNode } from './source-tree.ts'
 
-export type SourceNodeKind = 'page' | 'folder' | 'attachment'
+export * from './source-tree.ts'
 
-export interface SourceNode {
-  id: string
-  kind: SourceNodeKind
-  /** The page or folder it is in; null at the top. */
-  parentId: string | null
-  name: string
-  url?: string | null
-  /** Absent, for a page that is asked for: what was known of it stays, with `modifiedAt`. */
-  version?: string | null
-  modifiedAt?: Date | null
-  /** Since when it is there; the order of the rows of a table. */
-  madeAt?: Date | null
-  /** What is below it was asked for in this listing. */
-  asked?: boolean
-  mediaType?: string | null
-  sizeBytes?: number | null
-  /** It carries the label the source chose. */
-  labelled?: boolean
-  /** REG-3: the document system's words for its state, when its list says them. */
-  stateWords?: readonly string[]
-  /** TRC-5: who keeps the page: an account there, or a name. */
-  owner?: SourceOwner | null
-  /** SRC-15: its confidentiality labels, when its list says them (`markNodes` when another one does). */
-  labels?: readonly string[]
-}
-
-/** What of the tree a source has: everything, one page with all below it, or the pages with the label it chose. */
-export type NodeChoice = { of: 'all' } | { of: 'page'; id: string } | { of: 'label' }
-
-export interface TreeNode {
-  id: string
-  kind: 'page' | 'folder'
-  parentId: string | null
-  name: string
-  labelled: boolean
-}
-
-const FOLDER_NAME_MAX = 255
 const WRITE_BATCH = 1000
-
-/** The chosen pages, each with the names of the folders its file is in, from the top. */
-export function treeOf(nodes: readonly TreeNode[], choice: NodeChoice): Map<string, string[]> {
-  const byId = new Map(nodes.map((n) => [n.id, n]))
-  const top = choice.of === 'page' ? choice.id : null
-  const cut = new Set<string>()
-  /** The node this one is in. What is above a chosen page is not in the source. */
-  const above = (n: TreeNode) => (n.parentId === null || n.id === top || cut.has(n.id) ? undefined : byId.get(n.parentId))
-
-  const paths = new Map<string, string[]>()
-  /** The chosen page and what is below it. */
-  const inside = new Set<string>()
-  for (const start of nodes) {
-    const line = new Set<TreeNode>()
-    let last = start
-    for (let at: TreeNode | undefined = start; at && !paths.has(at.id); at = above(at)) {
-      if (line.has(at)) {
-        cut.add(last.id)
-        break
-      }
-      line.add(at)
-      last = at
-    }
-    for (const n of [...line].reverse()) {
-      const parent = above(n)
-      paths.set(n.id, parent ? below(paths.get(parent.id)!, parent) : [])
-      if (n.id === top || (parent && inside.has(parent.id))) inside.add(n.id)
-    }
-  }
-
-  const chosen = nodes.filter((n) => n.kind === 'page' && (choice.of === 'all' || (choice.of === 'label' ? n.labelled : inside.has(n.id))))
-  const holds = new Set<string>()
-  for (const n of chosen) for (let at = above(n); at && !holds.has(at.id); at = above(at)) holds.add(at.id)
-  return new Map(chosen.map((n) => [n.id, holds.has(n.id) ? below(paths.get(n.id)!, n) : paths.get(n.id)!]))
-}
-
-/** The folders of what is in the node, whose own folders are `path`. */
-const below = (path: readonly string[], node: TreeNode) => [...path, node.name.slice(0, FOLDER_NAME_MAX).toWellFormed()].slice(0, KNOWLEDGE_FOLDER_PATH_MAX_PARTS)
 
 const cutOf = (text: string | null | undefined, max: number) => (text === null || text === undefined ? null : text.replaceAll('\0', '').slice(0, max).toWellFormed())
 
@@ -267,26 +191,6 @@ export async function chosenAmong(tx: OrgTx, sourceId: string, ids: readonly str
   return new Set(rows.map((r) => r.id))
 }
 
-export interface ChosenNode {
-  id: string
-  kind: 'page' | 'attachment'
-  name: string
-  url: string | null
-  version: string | null
-  modifiedAt: Date | null
-  mediaType: string | null
-  sizeBytes: number | null
-  folders: string[]
-  stateWords: string[] | null
-  /** SRC-15: the page's confidentiality labels, also of a file attached to it; null: nobody could say. */
-  labels: string[] | null
-  /** The page's; a file attached to it has the same. */
-  ownerRef: string | null
-  ownerName: string | null
-  /** The page a file is attached to. */
-  page: { id: string; name: string } | null
-}
-
 /**
  * What the source has, `limit` at a time by id: the chosen pages, and the files attached to them. The picture that
  * draw.io keeps of a drawing beside it (`plan.png` of `plan`) is not a file of its own.
@@ -326,4 +230,28 @@ export async function pageAddresses(tx: OrgTx, sourceId: string, titles: readonl
       join knowledge_source_nodes n on n.org_id = ${tx.orgId} and n.source_id = ${sourceId} and n.kind = 'page' and lower(left(n.name, 200)) = lower(left(t.title, 200)) and lower(n.name) = lower(t.title)
     where n.url is not null`
   return new Map(rows.map((r) => [r.title, r.url]))
+}
+
+/** The nodes of a source as a `NodeStore`, each call in a transaction of its own. `system`: as in `chooseNodes`. */
+export function nodesInDatabase(db: Db, { orgId, sourceId }: SyncedSource, system: string | null): NodeStore {
+  const stored = <T>(what: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => db.withOrg(orgId, work, { name: `knowledge.nodes.${what}` })
+  return {
+    store: (listing, nodes) => stored('store', (tx) => storeNodes(tx, sourceId, listing, nodes)),
+    label: (listing, ids) => stored('label', (tx) => labelNodes(tx, sourceId, listing, ids)),
+    mark: (listing, marks, begins) =>
+      stored('mark', async (tx) => {
+        if (begins) await markNodes(tx, sourceId, listing, null)
+        await markNodes(tx, sourceId, listing, marks)
+      }),
+    known: (listing, ids) => stored('known', (tx) => knownNodes(tx, sourceId, listing, ids)),
+    choose: (listing, choice) => stored('choose', (tx) => chooseNodes(tx, sourceId, listing, choice, system)),
+    chosenPages: (after, limit) => stored('pages', (tx) => chosenPages(tx, sourceId, after, limit)),
+    chosenAmong: (ids) => stored('chosen', (tx) => chosenAmong(tx, sourceId, ids)),
+    chosen: (listing, after, limit) =>
+      stored('out', async (tx) => {
+        if (after === '') await dropOldAttachments(tx, sourceId, listing)
+        return chosenNodes(tx, sourceId, after, limit)
+      }),
+    one: (id) => stored('one', (tx) => nodeOf(tx, sourceId, id)),
+  }
 }

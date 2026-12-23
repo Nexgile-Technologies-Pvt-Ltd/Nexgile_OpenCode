@@ -28,6 +28,7 @@ import { AGENT_CHAT_ATTACHMENT_OBJECT_CLASS } from '../../specs/agent-chat/attac
 import { CODE_IMPORT_PACK_OBJECT_CLASS, CODE_IMPORT_UPLOAD_OBJECT_CLASS, CODE_UPLOAD_OBJECT_CLASS } from '../../specs/code-imports/object-class.ts'
 import { FIGMA_PICTURE_OBJECT_CLASS } from '../../specs/frames/object-class.ts'
 import { SPEC_DOCUMENT_FILE_OBJECT_CLASS, WORD_TEMPLATE_OBJECT_CLASS } from '../../specs/doc-files/object-classes.ts'
+import { RELAY_FILE_OBJECT_CLASS } from '../../relay/object-class.ts'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
@@ -62,6 +63,7 @@ export const OBJECT_CLASS_NAMES = [
   'code_upload',
   'code_import_pack',
   'figma_picture',
+  'relay_file',
 ] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
@@ -273,6 +275,8 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // DSI-5: the picture of a frame in Figma that a requirement shows, stored by the job that reads it and shown to who has
   // a role on the project (src/specs/frames/object-class.ts); kept as long as the version of the frame.
   figma_picture: FIGMA_PICTURE_OBJECT_CLASS,
+  // SRC-10: originals on their way from a relay; deleted once they were read
+  relay_file: RELAY_FILE_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

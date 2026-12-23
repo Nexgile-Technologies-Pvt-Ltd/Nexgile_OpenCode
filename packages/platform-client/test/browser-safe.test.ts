@@ -1001,10 +1001,24 @@
  * 952,220 and 223,868 with them), past 926 KB by 3,996 bytes and past 218 KB gzip by 636. The budget is now 930 KB
  * minified and 219 KB gzip.
  *
+ * RUL-9 (2026-12-23): old specs compared with today's documents (schemas/specs-old-specs.ts: seven routes, a comparison with
+ * its files and what was found in them, its limits, states and refusals), which the page Old specs reads,
+ * add 5,357 bytes minified and 1,262 bytes gzip to the client's own code: 952,220 / 223,868 bytes on main before, 957,577 /
+ * 225,130 with it. The budget is now 937 KB minified and 221 KB gzip (930 and 219 before).
+ *
+ * SCP-14 (2026-12-23): the goals of a project (schemas/specs-goals.ts: the goals and their changes, the requirements
+ * that serve them, a decision about one or many, the work of what was dropped), which the page of the goals and the
+ * documents read, add 5,484 bytes minified and 1,266 gzip (957,577 and 225,130 on Linux before them, with RUL-9;
+ * 963,061 and 226,396 with them). The budget is now 941 KB minified and 222 KB gzip (937 and 221 before).
+ *
+ * SRC-10 (relays: the pairing routes, what a connection says of its relay and its sources, the three orders and their answers, their limits)
+ * add 6,542 bytes minified and 1,661 gzip (963,061 and 226,396 on Linux before them; 969,603 and 228,057 with them). The
+ * budget is now 947 KB minified and 223 KB gzip (941 and 222 before).
+ *
  * IMP-4 (2026-12-23): who calls an API (schemas/specs-api-callers.ts: nine routes, the columns and rows of a log's
  * import, looks in the code, callers by hand, the plan of a breaking change, and what a change of a contract touches)
- * adds 9,831 bytes minified and 2,749 gzip (952,223 and 223,777 on Linux before them, with IMP-11; 962,054 and 226,526
- * with them). The budget is now 940 KB minified and 222 KB gzip (930 and 219 before).
+ * adds 9,831 bytes minified and 2,749 gzip (969,608 and 227,988 on Linux before them, with SCP-14; 979,439 and 230,737
+ * with them). The budget is now 957 KB minified and 226 KB gzip (947 and 223 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1020,7 +1034,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 940 * 1024, gzipBytes: 222 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 957 * 1024, gzipBytes: 226 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

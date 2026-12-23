@@ -37,6 +37,8 @@ import { readSteps as readCutoverSteps } from '../src/specs/cutover/store.ts'
 import { answerPair as answerFeaturePair, openComparison as openFeatureComparison, rulesOf as rulesOfComparison } from '../src/specs/comparisons/service.ts'
 import { replaceRows as replaceComparisonRows } from '../src/specs/comparisons/store.ts'
 import { createRecheck } from '../src/specs/feature-rechecks/service.ts'
+import { createPlan as createOldSpecPlan } from '../src/specs/old-specs/service.ts'
+import { insertFindings as insertOldSpecFindings, readFiles as readOldSpecFiles, writeFiles as writeOldSpecFiles } from '../src/specs/old-specs/store.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
 import { createRun as createRecoveryRun } from '../src/specs/recovery/service.ts'
 import { insertAreas as insertRecoveryAreas, writeRun as writeRecoveryRun } from '../src/specs/recovery/store.ts'
@@ -66,6 +68,7 @@ import { insertExport, insertImport, updateExport } from '../src/specs/repo-sync
 import { retirementTelling } from '../src/specs/retirement/routes.ts'
 import { approversOf, dayOf, decideRetirement, planRetirement } from '../src/specs/retirement/service.ts'
 import { currentPlan } from '../src/specs/retirement/store.ts'
+import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -1387,6 +1390,33 @@ function scopeFixture(make: (p: ASpecProject & { documentId: string }, ctx: TwoO
   }
 }
 
+/** SCP-14: a goal of A's project, why it changed, and the requirement of A that serves it. */
+function goalFixture(make: (p: ASpecProject & { documentId: string; goalId: string; changeId: string; linkId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const [goalId, changeId, linkId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
+      const documentId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx.named('test.goal')`insert into project_goals (id, org_id, project_id, number, words) values (${goalId}, ${tx.orgId}, ${p.projectId}, 3, 'A secret goal')`
+          await tx.named('test.goal_change')`
+            insert into goal_changes (id, org_id, project_id, goal_id, was, now, changed_by, reason, reason_by, reason_at)
+            values (${changeId}, ${tx.orgId}, ${p.projectId}, ${goalId}, 'An older secret goal', 'A secret goal', ${ctx.members.A.owner.userId}, 'A secret reason', ${ctx.members.A.owner.userId}, now())`
+          const [row] = await tx.named('test.goal_link')<{ documentId: string }>`
+            insert into requirement_goals (id, org_id, project_id, document_id, anchor, anchor_text, goal_id, status, source, goal_words, created_by, decided_by, decided_at)
+            select ${linkId}, d.org_id, d.project_id, d.id, '1', 'A secret requirement', ${goalId}, 'accepted', 'person', 'An older secret goal', ${ctx.members.A.owner.userId}, ${ctx.members.A.owner.userId}, now() from spec_documents d
+            where d.org_id = ${tx.orgId} and d.spec_id = ${p.specId} and d.kind = 'requirements' returning document_id as "documentId"`
+          return row!.documentId
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ ...p, documentId, goalId, changeId, linkId }, ctx)
+      return { input, ids: [...p.ids, goalId, changeId, linkId, 'A secret goal', 'An older secret goal', 'A secret reason', 'A secret requirement'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** SCP-10: the variants of A's project: names that can be A's customers. */
 function variantFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -1535,6 +1565,46 @@ function recheckFixture(make: (p: { projectId: string; recheckId: string; docume
       )
       const input = make({ projectId: p.projectId, ...made }, ctx)
       return { input, ids: [...p.ids, ...Object.values(made), 'a-secret/changed', 'a-secret-changed.ts', 'A secret feature that changed', 'SECRET-R1', 'A secret rule before', 'A secret rule after', 'A secret reason for the change'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RUL-9: the old specs of a folder of A, compared with today's documents: one file that says otherwise, and something no document says. */
+function oldSpecsFixture(make: (p: { projectId: string; folderId: string; planId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const [folderId, words] = [crypto.randomUUID(), { quote: 'A secret statement of an old spec', only: 'A secret that only an old spec has', today: 'A secret passage of today', title: 'Which secret holds?' }]
+      const fileId = await addKnowledgeFile(ctx.world.t.admin, { orgId: ctx.orgA.id, projectId: p.projectId, name: 'a-secret-old-spec.md', createdBy: owner, chunks: [{ path: ['Old'], text: words.quote }] })
+      await ctx.world.t.admin`insert into knowledge_folders (id, org_id, project_id, name) values (${folderId}, ${ctx.orgA.id}, ${p.projectId}, 'A secret folder of old specs')`
+      await ctx.world.t.admin`update knowledge_files set folder_id = ${folderId} where id = ${fileId}`
+      const planId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const plan = await createOldSpecPlan(tx, sctx, actor, p.projectId, { place: { kind: 'folder', id: folderId } })
+          const at = new Date(sctx.now())
+          const [file] = await readOldSpecFiles(tx, plan.id)
+          await writeOldSpecFiles(tx, plan, [{ ...file!, state: 'done', version: 1, covered: true, run: 1, comparedAt: at }], at)
+          const finding = { planFileId: file!.id, headingPath: ['Old'], documentId: null, ruleId: null, documentHeading: null, pointId: null, pointError: null, agentJobId: null }
+          const [one, two] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+          await insertOldSpecFindings(
+            tx,
+            plan,
+            [
+              { ...finding, id: one, sameId: one, kind: 'differs', title: words.title, quote: words.quote, documentQuote: words.today, pointState: 'waiting', codeState: null, code: [] },
+              { ...finding, id: two, sameId: two, kind: 'only_old', title: null, quote: words.only, documentQuote: null, pointState: null, codeState: 'found', code: [{ repository: 'a-secret/old', path: 'a-secret-old.ts', from: 1, to: 2, commit: 'a'.repeat(40) }] },
+            ],
+            at,
+          )
+          return plan.id
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, folderId, planId }, ctx)
+      return { input, ids: [...p.ids, folderId, fileId, planId, 'a-secret-old-spec.md', 'A secret folder of old specs', 'a-secret/old', 'a-secret-old.ts', ...Object.values(words)], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3462,6 +3532,20 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
     signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
   },
+  // SRC-10: the requests of the relay in a customer's network. Each but the first is signed with the key of one relay
+  'relay.pair': {
+    exempt: "the relay's one-time code names its connection and its organisation, and takes no organisation id; a wrong, used or old one answers 422 the same way (src/relay/__tests__/relay.integration.ts)",
+    signedOut: { request: { body: { code: 'AAAA-BBBB-CCCC-DDDD', publicKey: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo', version: '1.0.0' } }, status: 400, code: 'validation_failed' },
+  },
+  'relay.work': {
+    exempt: "signed with the key of one relay, whose organisation it is; takes no organisation id, and a request without a signature answers 401 (src/relay/__tests__/relay.integration.ts)",
+  },
+  'relay.answer': {
+    exempt: "signed with the key of one relay; another relay's order is a 404 and stays as it is (src/relay/__tests__/relay.integration.ts)",
+  },
+  'relay.file': {
+    exempt: "signed with the key of one relay; another relay's order is a 404 and gets no bytes (src/relay/__tests__/relay.integration.ts)",
+  },
   'webhooks.azure_devops': {
     exempt: "Azure DevOps' service hook: signed in with the connection's password and takes no organisation id; an unknown connection, a wrong password and none all answer 401 and store nothing (azure-webhooks.integration.ts)",
   },
@@ -3823,6 +3907,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.comparisons.removeFeature': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId, documentId: p.features[0] } })),
   'specs.comparisons.compare': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
   'specs.comparisons.export': comparisonFixture((p, ctx) => ({ params: { orgId: A(ctx), comparisonId: p.comparisonId } })),
+  'specs.oldSpecs.list': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.oldSpecs.create': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { place: { kind: 'folder', id: p.folderId } } })),
+  'specs.oldSpecs.get': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.oldSpecs.findings': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.oldSpecs.start': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { budgetUsd: 5 } })),
+  'specs.oldSpecs.stop': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.oldSpecs.delete': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.rechecks.latest': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.create': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.rechecks.start': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId } })),
@@ -4464,6 +4555,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.scope.cut': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'undo', of: { specId: p.specId } } })),
   'specs.scope.setSettings': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { days: { S: 1, M: 2, L: 3 }, mustShare: 10 } })),
   'specs.scope.document': scopeFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
+  // SCP-14: the goals of A's project and what serves them (B gets 404 for A's project and document)
+  'specs.goals.get': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.goals.requirements': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { view: 'open', goalId: p.goalId } })),
+  'specs.goals.decide': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'unlink', linkIds: [p.linkId] } })),
+  'specs.goals.explain': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: { reason: 'Written by B', was: 'A secret reason' } })),
+  'specs.goals.work': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.goals.decideWork': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { action: 'keep', items: [{ id: crypto.randomUUID(), version: 1 }] } })),
+  'specs.goals.document': goalFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentId } })),
   // SCP-10: the variants of A's project (B gets 404 for it)
   'specs.variants.get': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.variants.put': variantFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { dimensions: [{ name: 'Written by B', variants: [{ code: 'B', name: 'Written by B' }] }], version: 1 } })),
@@ -4771,6 +4870,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.pause': documentConnectionFixture(),
   'specs.knowledgeConnections.resume': documentConnectionFixture(),
   'specs.knowledgeConnections.lookAfter': documentConnectionFixture(),
+  // SRC-10: another organisation's relay is not paired anew from here
+  'specs.knowledgeConnections.pairingCode': documentConnectionFixture(),
   'specs.knowledgeConnections.places': documentConnectionFixture({ query: { kind: 'space' } }),
   'specs.knowledgeConnections.findPlace': documentConnectionFixture({ body: { address: 'https://a-secret-tenant.sharepoint.test/sites/taken' } }),
   'specs.knowledgeConnections.createSource': documentConnectionFixture({ body: { projectId: null, choice: { space: 'HANDBOOK' } } }),

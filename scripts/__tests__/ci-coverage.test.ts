@@ -52,10 +52,10 @@ describe('the repository', () => {
     }
   })
 
-  it('lints the seven cloud and specs packages through lint:platform', () => {
+  it('lints the eight cloud and specs packages through lint:platform', () => {
     const root = JSON.parse(require('fs').readFileSync(join(ROOT, 'package.json'), 'utf-8')) as RootPackageJson
     const linted = followScript(root, listWorkspacePackages(ROOT, root), 'lint').linted
-    for (const dir of ['apps/web', 'apps/cloud-runner', 'apps/platform-api', 'packages/browser-host', 'packages/platform-client', 'packages/db', 'packages/spec-model']) {
+    for (const dir of ['apps/web', 'apps/cloud-runner', 'apps/platform-api', 'apps/relay', 'packages/browser-host', 'packages/platform-client', 'packages/db', 'packages/spec-model']) {
       expect(linted.has(dir)).toBe(true)
     }
   })

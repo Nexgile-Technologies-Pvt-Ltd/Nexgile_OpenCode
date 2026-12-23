@@ -383,9 +383,9 @@ const OUT_OF_REACH = 1_000_000
 
 /**
  * A definition without what tells a model nothing: the pattern zod writes for each UUID and each date (190 characters
- * next to `"format": "uuid"`, which says the same), a pattern that the description says in words or shows a key of, `"minLength": 1`,
- * which says that a text is not empty, and a largest number that nobody comes near (a million lines). Those were 1,700 of the
- * 32,000 tokens that the tools of one chat may take.
+ * next to `"format": "uuid"`, which says the same), a pattern that the description says in words or shows a key of, `"minLength": 1`
+ * and `"minItems": 1`, which say that a text or a list is not empty, and a largest number that nobody comes near (a million
+ * lines). Those were 1,800 of the 32,000 tokens that the tools of one chat may take.
  * The arguments are checked by the tool's own schema all the same.
  */
 export function shortDefinition<T>(value: T): T {
@@ -393,7 +393,7 @@ export function shortDefinition<T>(value: T): T {
   if (value === null || typeof value !== 'object') return value
   const definition = value as Record<string, unknown>
   const saidTwice = (k: string) =>
-    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || saidInWords(definition))) || (k === 'minLength' && definition.minLength === 1) || (k === 'maximum' && Number(definition.maximum) >= OUT_OF_REACH)
+    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || saidInWords(definition))) || ((k === 'minLength' || k === 'minItems') && definition[k] === 1) || (k === 'maximum' && Number(definition.maximum) >= OUT_OF_REACH)
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (saidTwice(k) ? [] : [[k, shortDefinition(v)]]))) as T
 }
 

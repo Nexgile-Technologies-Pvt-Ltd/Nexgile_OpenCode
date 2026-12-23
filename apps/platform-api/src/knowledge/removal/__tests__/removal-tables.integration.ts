@@ -56,6 +56,9 @@ const GOES = [
   'design_standard_results',
   // which files of the vendor's notes an upgrade was compared with
   'vendor_upgrade_notes',
+  // how far it was compared as an old spec, and what it says otherwise
+  'old_spec_files',
+  'old_spec_findings',
   'objects',
 ]
 
@@ -77,7 +80,7 @@ const FROM_REPORTED = [
 ]
 
 /** Names and answers that go by themselves within days (removed-files.md names them). */
-const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs']
+const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs', 'relay_orders']
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
@@ -86,7 +89,7 @@ const HOLDS_NONE: Record<string, string> = {
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists`,
   'settings and names that people choose': `knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
-    org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
+    org_slugs org_word_templates old_spec_plans organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
     project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
@@ -109,6 +112,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what was measured of a system that runs, from a file of numbers that a person sends to the project': `measurement_imports measurement_series requirement_source_measurements`,
   'a question for documents that are not here yet, which goes with its answer': `knowledge_source_asks`,
   'the address of a project for emails, and that an email came, by a digest of its id': `knowledge_mail_addresses knowledge_mails`,
+  'the relays of a company: their names, their public keys, the sources that their own file names, and the marks of requests they sent': `relays relay_nonces`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
 const NONE = Object.values(HOLDS_NONE).flatMap((tables) => tables.split(/\s+/).filter(Boolean))
@@ -224,9 +228,15 @@ async function fileEverywhere(mark: string) {
   await sql`insert into vendor_upgrade_findings (org_id, project_id, upgrade_id, repository_id, object_key, verdict, found, names)
     values (${org}, ${project}, ${upgrade}, gen_random_uuid(), 'k', 'touched', 'touched', ${[{ name: `${mark}.method`, goes: true, file, passage: 1 }, kept]}::jsonb)`
 
+  const plan = Bun.randomUUIDv7()
+  const compared = Bun.randomUUIDv7()
+  await sql`insert into old_spec_plans (id, org_id, project_id, name) values (${plan}, ${org}, ${project}, 'Old specs')`
+  await sql`insert into old_spec_files (id, org_id, project_id, plan_id, file_id, position, state, version) values (${compared}, ${org}, ${project}, ${plan}, ${file}, 1, 'done', 1)`
+  await sql`insert into old_spec_findings (id, org_id, project_id, plan_id, plan_file_id, same_id, kind, quote, code_state) values (gen_random_uuid(), ${org}, ${project}, ${plan}, ${compared}, gen_random_uuid(), 'only_old', ${sentence}, 'not_found')`
+
   const before = await tablesWith(mark)
   // each table of the lists has the words now (or a row of the file, where it keeps no words)
-  const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes']
+  const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes', 'old_spec_files']
   expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
   for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
   const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>
@@ -337,6 +347,9 @@ describe('what the report reads', () => {
     demand_answers: 'state reopened_from',
     demand_requirements: 'anchor status source',
     requirement_scope: 'anchor importance effort_size cut_from',
+    project_goals: '',
+    goal_changes: '',
+    requirement_goals: 'anchor status source outcome outcome_sha importance_before',
     control_proofs: 'kind url',
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',

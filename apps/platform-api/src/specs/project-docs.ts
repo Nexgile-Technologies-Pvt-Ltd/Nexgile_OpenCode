@@ -60,6 +60,7 @@ import { eventActor, recordSpecsEvent } from './activity.ts'
 import { firstPlace, liftChildren } from './feature-tree.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { followDeletedDocuments } from './demands/link-rows.ts'
+import { followGoalsInTx, hasGoalDocumentKind } from './goals/follow.ts'
 import { assertDesignExportPath, designRoots, exportPathOf, exportPathTaken, exportPathTakenError, type DesignRoots } from './design-docs/export-path.ts'
 import { categoryForDocument } from './design-docs/categories.ts'
 import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-docs/store.ts'
@@ -444,6 +445,8 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     if (category?.startingText) await rebuildDocumentLinks(tx, doc.id)
   }
   await touchProject(tx, projectId, at)
+  // SCP-14: a document that comes with goals
+  if (hasGoalDocumentKind(input.kind)) await followGoalsInTx(tx, ctx, eventActor(actor), projectId, at)
   return doc
 }
 
@@ -470,7 +473,10 @@ export async function createStarterSet(tx: OrgTx, ctx: SpecsContext, actor: Spec
     const row = await insertProjectDoc(tx, ctx, actor, projectId, { kind: doc.kind, name: doc.name, title: doc.title, template: doc.name }, at, undefined, { projectTemplate: type ? templates.get(type) : undefined })
     if (row) created.push(doc.name)
   }
-  if (created.length > 0) await touchProject(tx, projectId, at)
+  if (created.length > 0) {
+    await touchProject(tx, projectId, at)
+    await followGoalsInTx(tx, ctx, eventActor(actor), projectId, at)
+  }
   return created
 }
 
@@ -609,6 +615,8 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   // Open editors of the document are closed (their access is checked again and the document is gone)
   await notifyRightsChanged(tx, doc.projectId)
   await touchProject(tx, doc.projectId, at)
+  // SCP-14: its goals go with it
+  if (hasGoalDocumentKind(doc.kind)) await followGoalsInTx(tx, ctx, eventActor(actor), doc.projectId, at)
   return { projectId: doc.projectId }
 }
 
