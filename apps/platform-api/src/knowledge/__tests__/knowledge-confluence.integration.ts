@@ -24,7 +24,8 @@ import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/stor
 import { FAKE_DOCUMENT_HOSTS } from '../connections/development.ts'
 import { noteConnection, type ConnectionDeps } from '../connections/service.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
-import { attachedFile, type ConfluenceKind, type ConfluenceSettings } from '../connectors/confluence.ts'
+import type { ConfluenceKind, ConfluenceSettings } from '../connectors/confluence.ts'
+import { namedFile } from '../connectors/connection-reader.ts'
 import { ConnectorError } from '../connectors/connector.ts'
 import { connectorsFor } from '../connectors/registry.ts'
 import { chooseNodes, chosenPages, storeNodes } from '../connectors/source-nodes.ts'
@@ -90,6 +91,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await w.t.admin`update knowledge_files set status = 'deleted', name = 'deleted:' || id, folder_id = null where org_id = ${A} and status <> 'deleted'`
   await w.t.admin`delete from knowledge_sources where org_id = ${A}`
+  await w.t.admin`delete from published_pages where org_id = ${A}`
   await w.t.admin`delete from knowledge_connections where org_id = ${A}`
   await w.t.admin`delete from knowledge_folders where org_id = ${A}`
   server.clearFaults()
@@ -414,6 +416,45 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect(server.seen.filter((r) => r.path.includes('/state')).length).toBeLessThanOrEqual(2)
   })
 
+  test('who keeps a page (TRC-5): the member with the address of its owner, else a name; its files have the same; another owner is no new version', async () => {
+    const space = newSpace(kind)
+    const [mine, theirs, hidden, given] = ['Mine', 'Theirs', 'Hidden', 'Given'].map((title) => space.addPage({ title })) as [string, string, string, string]
+    const fees = wiki.attach(mine, 'Fees.csv', 'a,b\n1,2\n')
+    if (cloud) {
+      wiki.owner(mine, wiki.person('Ed at Work', P.editor.email.toUpperCase()))
+      wiki.owner(theirs, wiki.person('Sam Stranger', 'stranger@fabrikam.test'))
+      // Atlassian answers no address of somebody who hides it: only the name is left
+      wiki.owner(hidden, wiki.person('Olga Hidden', P.owner.email, { emailShown: false }))
+    }
+    const owners = async (sourceId: string) =>
+      Object.fromEntries(((await w.t.admin`
+        select f.external_id as id, coalesce(u.primary_email::text, f.owner_label) as owner from knowledge_files f left join users u on u.id = f.owner_user_id where f.source_id = ${sourceId} and f.status <> 'deleted'`) as Array<{ id: string; owner: string | null }>).map((r) => [r.id, r.owner]))
+    const source = await sourceOf(kind, space)
+    // Data Center has no owner of a page: who made it is named, and no address is asked for
+    const made = { [mine]: 'Wiki Author', [fees]: 'Wiki Author', [theirs]: 'Wiki Author', [hidden]: 'Wiki Author', [given]: 'Wiki Author' }
+    // a token that may not read people: the pages come all the same
+    expect(await sync(source.id)).toMatchObject({ state: 'done', added: 5, failed: 0 })
+    expect(await owners(source.id)).toEqual(cloud ? { [mine]: null, [fees]: null, [theirs]: null, [hidden]: null, [given]: null } : made)
+    expect(server.seen.filter((r) => r.path.includes('/rest/api/user')).length).toBeLessThanOrEqual(cloud ? 4 : 0)
+    if (!cloud) return
+
+    grant(kind, [...KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud, 'read:confluence-user'])
+    server.forget()
+    expect(await sync(source.id)).toMatchObject({ state: 'done', changed: 0 })
+    const known = { ...made, [mine]: P.editor.email, [fees]: P.editor.email, [theirs]: 'Sam Stranger', [hidden]: 'Olga Hidden' }
+    expect(await owners(source.id)).toEqual(known)
+    expect(server.seen.filter((r) => r.path.includes('/rest/api/user')).length).toBe(4)
+    const { body } = await app.call(P.editor, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge`)
+    expect((body.items as KnowledgeFile[]).find((f) => f.name === 'Mine.html')!.owner).toMatchObject({ userId: P.editor.userId, by: 'source' })
+    expect(JSON.stringify(body)).not.toContain('@')
+
+    wiki.owner(given, wiki.person('Ed at Work', P.editor.email))
+    server.forget()
+    expect(await sync(source.id)).toMatchObject({ state: 'done', changed: 0, updated: 1 })
+    expect(await owners(source.id)).toEqual({ ...known, [given]: P.editor.email })
+    expect(contentCalls()).toBe(0)
+  })
+
   test('attached files are files beside their page, linked to it; a new version, one that goes, and types we do not read', async () => {
     const space = newSpace(kind)
     const travel = space.addPage({ title: 'Travel' })
@@ -690,11 +731,11 @@ describe('the table of a source', () => {
   })
 
   test('the type of an attached file', () => {
-    expect(attachedFile('a.PDF', 'application/octet-stream')).toEqual({ name: 'a.PDF', contentType: 'application/pdf' })
-    expect(attachedFile('Contract v1.2', 'application/pdf; charset=binary')).toEqual({ name: 'Contract v1.2.pdf', contentType: 'application/pdf' })
-    expect(attachedFile('page', 'text/html')).toEqual({ name: 'page.html', contentType: 'text/html' })
-    expect(attachedFile('x.zip', 'application/zip')).toEqual({ name: 'x.zip', contentType: 'application/zip' })
-    expect(attachedFile('nothing', null)).toEqual({ name: 'nothing', contentType: 'application/octet-stream' })
+    expect(namedFile('a.PDF', 'application/octet-stream')).toEqual({ name: 'a.PDF', contentType: 'application/pdf' })
+    expect(namedFile('Contract v1.2', 'application/pdf; charset=binary')).toEqual({ name: 'Contract v1.2.pdf', contentType: 'application/pdf' })
+    expect(namedFile('page', 'text/html')).toEqual({ name: 'page.html', contentType: 'text/html' })
+    expect(namedFile('x.zip', 'application/zip')).toEqual({ name: 'x.zip', contentType: 'application/zip' })
+    expect(namedFile('nothing', null)).toEqual({ name: 'nothing', contentType: 'application/octet-stream' })
   })
 })
 

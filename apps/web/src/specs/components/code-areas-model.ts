@@ -5,6 +5,7 @@
 import { CODE_AREA_LIMITS, type CodeArea, type CodeAreas, type ProposedCodeArea } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
+import { HOST_ACCESS_REASONS } from '../../shell/git-host-name'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { FOLDERS_ERROR_KEYS } from './CodeFolders'
 
@@ -91,7 +92,7 @@ export function areaProblem(error: unknown): SpecsProblem {
     if (reason === 'folder_not_found') return { key: 'specs.codeAreas.error.notFound', values }
     if (reason === 'never_counted') return { key: 'specs.codeAreas.error.neverCounted', values }
     if (reason === 'repository_removed') return { key: FOLDERS_ERROR_KEYS.repository_removed }
-    if (reason === 'gitlab_access_unavailable') return { key: 'specs.codeFolders.error.accessRefused' }
+    if (reason && HOST_ACCESS_REASONS.has(reason)) return { key: 'specs.codeFolders.error.accessRefused' }
     if (reason === 'missing_scope') return { key: 'specs.codeFolders.error.missingScope' }
   }
   if (code === 'validation_failed') return { key: 'specs.codeAreas.error.invalid' }

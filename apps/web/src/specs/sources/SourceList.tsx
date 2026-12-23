@@ -7,6 +7,8 @@
  * withdrawn asks whether it still holds (TRC-3, `SourceWithdrawn.tsx`), a frame in Figma with its
  * pictures (DSI-5, `FrameView.tsx`). A ticket in Jira, or a comment of it, opens there; whose words they are and whether it
  * still says them stands below (JSY-3).
+ * **Ask the owner** sends a question about a file's passage to who keeps the file (TRC-5, `source-questions/`); a reply that
+ * became a source says who wrote it and when.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -61,6 +63,8 @@ export interface SourceItemProps {
   onStillRight?: ((source: RequirementSource) => void) | null
   /** TRC-3: another source is chosen for the place of one that was withdrawn; null when this person may not. */
   onReplace?: ((source: RequirementSource) => void) | null
+  /** TRC-5: asks who keeps the source's file about it; null when this person may not. */
+  onAsk?: ((source: RequirementSource) => void) | null
   /** TRC-4: the passage's own days, or with null its file's; answers why it failed, or null. Absent when this person may not say them. */
   onDays?: ((source: RequirementSource, body: KnowledgeValidityBody) => Promise<string | null>) | null
   /** The source whose days are on their way. */
@@ -79,7 +83,7 @@ export interface SourceItemProps {
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onDays = null, dating = null, codeOn = true, framesOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
+export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -187,6 +191,11 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           {source.quote}
         </blockquote>
       )}
+      {source.said && (
+        <p className="min-w-0 text-foreground/70 wrap-anywhere" data-source-said="">
+          {t('specs.sourceQuestions.said', { name: source.said.byName ?? t('specs.comments.deletedUser'), date: formatDate(source.said.at) })}
+        </p>
+      )}
       {/* TRC-2: it was looked at after a change */}
       {source.confirmed && (
         <p className="min-w-0 text-foreground/70 wrap-anywhere" data-source-confirmed="">
@@ -204,9 +213,14 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
             {t('specs.knowledge.versions.download')}
           </a>
         )}
-        {source.kind === 'comment' && source.refId && onOpenComment && (
+        {(source.kind === 'comment' || source.said) && source.refId && onOpenComment && (
           <button type="button" className={LINK} onClick={() => onOpenComment(source.refId!)} data-source-comment="">
             {t('specs.sources.showComment')}
+          </button>
+        )}
+        {source.kind === 'knowledge' && source.fileState === 'here' && onAsk && (
+          <button type="button" className={LINK} aria-label={t('specs.sourceQuestions.ask.actionOf', { name })} onClick={() => onAsk(source)} data-source-ask="">
+            {t('specs.sourceQuestions.ask.action')}
           </button>
         )}
         {(source.withdrawn || source.validity?.asks) && onReplace && (

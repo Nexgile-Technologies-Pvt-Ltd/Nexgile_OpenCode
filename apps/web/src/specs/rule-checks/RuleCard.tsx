@@ -5,6 +5,9 @@
  * Four buttons answer, also the keys 1 to 4. **Not right** opens a field with the rule's own words to correct, **Not my
  * area** asks who knows; an answer that was not stored comes back here with what the person had written. The parent gives
  * each rule its own card (`key`), so nothing typed for one rule is ever sent for another.
+ *
+ * A rule that the person confirmed, and whose code changed since (RUL-7, `check.proposal`), stands beside what the agent
+ * reads in the code now, and the question is which of the two is right.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,9 +35,13 @@ export interface Draft {
 
 const EMPTY = { today: 'unknown', person: null, wanted: null } as const
 
+/** The agent's words, or that the rule is gone: an answer about a proposal without words of the person's own. */
+const isProposed = (check: RuleCheck, body: AnswerRuleCheckBody): boolean => check.proposal !== null && body.answer === 'wrong' && (body.right ?? null) === check.proposal.text
+
 /** The form an answer that came back opens again, with what was in it. */
 export function draftOf(check: RuleCheck, back: Returned | null): Draft | null {
   const body = back?.body
+  if (body && isProposed(check, body)) return null
   if (body?.answer === 'wrong') return { ...EMPTY, form: 'wrong', right: body.right ?? check.rule.text, today: body.codeWrong === undefined ? 'unknown' : body.codeWrong ? 'rule' : 'right' }
   if (body?.answer === 'not_mine') return { ...EMPTY, form: 'not_mine', right: check.rule.text, wanted: body.passTo ?? null }
   return null
@@ -68,7 +75,8 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
   const buttons = useRef<HTMLDivElement>(null)
   const appeared = useRef(0)
   const [draft, setDraft] = useState<Draft | null>(() => draftOf(check, back))
-  const { rule } = check
+  const { rule, proposal } = check
+  const choices: readonly Choice[] = proposal ? ['proposed', 'right', 'unknown', 'not_mine'] : ['right', 'wrong', 'unknown', 'not_mine']
 
   useEffect(() => {
     if (focus) heading.current?.focus()
@@ -77,7 +85,7 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
   // other words of the same rule are as new to the reader as another rule
   useEffect(() => {
     appeared.current = Date.now()
-  }, [rule.text])
+  }, [rule.text, proposal?.text])
   const writing = draft !== null
   useEffect(() => {
     onWriting(writing)
@@ -86,10 +94,11 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when a form opens or closes
   }, [writing, draft?.form])
 
-  const choose = (answer: RuleCheckAnswer) => {
+  const choose = (answer: Choice) => {
     // the second half of a double click or a key pressed twice is about the rule that was here before
     if (Date.now() - appeared.current < SETTLE_MS) return
     if (answer === 'right') onAnswer({ answer, text: rule.text })
+    else if (answer === 'proposed') onAnswer({ answer: 'wrong', text: rule.text, ...(proposal?.text ? { right: proposal.text } : {}) })
     else if (answer === 'unknown') onAnswer({ answer })
     else setDraft((d) => (d?.form === answer ? d : { ...EMPTY, form: answer, right: rule.text }))
   }
@@ -98,14 +107,14 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
   useEffect(() => {
     if (!keysOn || !mayAnswer || writing) return
     const onKey = (event: KeyboardEvent) => {
-      const answer = answerOfKey(event)
-      if (!answer) return
+      if (!answerOfKey(event)) return
       event.preventDefault()
-      latest.current(answer)
+      latest.current(choices[Number(event.key) - 1]!)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [keysOn, mayAnswer, writing])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the choices are others only with another proposal
+  }, [keysOn, mayAnswer, writing, proposal === null])
 
   const close = () => {
     const from = draft?.form
@@ -133,9 +142,17 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
       <div className="flex min-w-0 flex-col gap-3">
         <Neighbour words={check.before} label={t('specs.ruleChecks.card.before')} name="before" />
         <div className="flex min-w-0 flex-col gap-1 border-s-4 border-accent-solid ps-3 sm:ps-4">
-          <p className="text-label-sm font-medium" id={`${id}-question`}>{t('specs.ruleChecks.card.question')}</p>
+          <p className="text-label-sm font-medium" id={`${id}-question`}>{t(proposal ? 'specs.ruleChecks.proposal.question' : 'specs.ruleChecks.card.question')}</p>
+          {proposal && <p className="text-label-sm text-foreground/70" data-rule-check-confirmed="">{proposal.confirmedAt ? t('specs.ruleChecks.proposal.confirmed', { date: formatDate(proposal.confirmedAt, { locale: i18n.language || 'en' }) }) : t('specs.ruleChecks.proposal.before')}</p>}
           <h2 ref={heading} id={`${id}-rule`} tabIndex={-1} aria-describedby={`${id}-question`} className="min-w-0 rounded-sm text-xl leading-snug font-semibold wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent" dir="auto" data-rule-check-text="">{rule.text}</h2>
         </div>
+        {proposal && (
+          <div className="flex min-w-0 flex-col gap-1 border-s-4 border-accent-solid ps-3 sm:ps-4" data-rule-check-proposal={proposal.suggestionId}>
+            <p className="text-label-sm text-foreground/70">{t(proposal.text === null ? 'specs.ruleChecks.proposal.gone' : 'specs.ruleChecks.proposal.now')}</p>
+            {proposal.text !== null && <p className="min-w-0 text-xl leading-snug font-semibold wrap-anywhere" dir="auto">{proposal.text}</p>}
+            {proposal.why && <p className="min-w-0 text-label-sm wrap-anywhere"><span className="text-foreground/70">{t('specs.ruleChecks.proposal.why')}</span> <span dir="auto">{proposal.why}</span></p>}
+          </div>
+        )}
         <Neighbour words={check.after} label={t('specs.ruleChecks.card.after')} name="after" />
       </div>
       {check.changed && (
@@ -168,16 +185,18 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
       ) : (
         <div ref={buttons} className="flex min-w-0 flex-col gap-2">
           <div role="group" aria-labelledby={`${id}-question`} className="grid min-w-0 grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-4" data-rule-check-answers="">
-            {(['right', 'wrong', 'unknown', 'not_mine'] as const).map((answer, i) => {
-              const Button = answer === 'right' ? PrimaryButton : SecondaryButton
+            {choices.map((answer, i) => {
+              // of two wordings none is the usual one
+              const Button = answer === 'right' && !proposal ? PrimaryButton : SecondaryButton
               return (
                 <Button key={answer} className="min-h-11 gap-2 px-3" onClick={() => choose(answer)} aria-keyshortcuts={keysOn ? String(i + 1) : undefined} data-answer={answer}>
                   {keysOn && <kbd aria-hidden="true" className="rounded-sm border border-current/40 px-1.5 font-mono text-label-sm">{i + 1}</kbd>}
-                  {t(BUTTONS[answer])}
+                  {t(proposal && answer === 'right' ? 'specs.ruleChecks.proposal.old' : proposal?.text === null && answer === 'proposed' ? 'specs.ruleChecks.proposal.isGone' : BUTTONS[answer])}
                 </Button>
               )
             })}
           </div>
+          {proposal && <SecondaryButton className="min-h-11 w-fit" onClick={() => choose('wrong')} data-answer="wrong">{t('specs.ruleChecks.proposal.neither')}</SecondaryButton>}
           {onKeep && <SecondaryButton className="w-fit" onClick={onKeep} data-rule-check-keep="">{t('specs.ruleChecks.card.keep')}</SecondaryButton>}
         </div>
       )}
@@ -185,7 +204,11 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
   )
 }
 
-const BUTTONS: Readonly<Record<RuleCheckAnswer, string>> = {
+/** `proposed`: what the agent reads in the code now is right. */
+type Choice = RuleCheckAnswer | 'proposed'
+
+const BUTTONS: Readonly<Record<Choice, string>> = {
+  proposed: 'specs.ruleChecks.proposal.new',
   right: 'specs.ruleChecks.answers.right',
   wrong: 'specs.ruleChecks.answers.wrong',
   unknown: 'specs.ruleChecks.answers.unknown',

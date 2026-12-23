@@ -325,6 +325,21 @@ describe('insertTask', () => {
     expect(explicit.result).toBe('2.9')
   })
 
+  it('goes before the first task of the plan with `first`, and leaves every other line as it is', () => {
+    const out = editMarkdown(PLAN, 'tasks', (tr) => insertTask(tr, { first: true, title: 'Before all', meta: { Item: 'NEX-9' } }))
+    expect(out.result).toBe('5')
+    expect(changedLines(PLAN, out.markdown)).toEqual({ added: ['- [ ] 5. Before all\n', '  - _Item: NEX-9_\n'], removed: [] })
+    expect(tasksOf(out.markdown).map((task) => task.id)).toEqual(['5', '1', '2', '2.1', '2.2', '3', '4'])
+    expect(grammarValid(out.markdown)).toBe(grammarValid(PLAN))
+    // under the heading of the first task, with blank lines between tasks, and in a numbered list
+    const phases = '# Plan\n\n## One\n\n- [ ] 1. A\n\n- [ ] 2. B\n\n## Two\n\n- [ ] 3. C\n'
+    expect(editMarkdown(phases, 'tasks', (tr) => insertTask(tr, { first: true, title: 'New' })).markdown).toBe(phases.replace('- [ ] 1. A', '- [ ] 4. New\n- [ ] 1. A'))
+    expect(editMarkdown('1. [ ] A\n2. [ ] B\n', 'tasks', (tr) => insertTask(tr, { first: true, title: 'New' })).markdown).toStartWith('1. [ ] New\n1. [ ] A\n')
+    // a plan without a task, and a place that is named
+    expect(editMarkdown('# Plan\n', 'tasks', (tr) => insertTask(tr, { first: true, title: 'New' })).markdown).toBe('# Plan\n\n- [ ] 1. New\n')
+    expect(editMarkdown(PLAN, 'tasks', (tr) => insertTask(tr, { first: true, afterId: '2.1', title: 'x' })).result).toBe('2.3')
+  })
+
   it('starts a task list at the end of a document that has none, and keeps the unnumbered style of unnumbered siblings', () => {
     const none = editMarkdown('# Plan\n\nNothing yet.\n', 'tasks', (tr) => insertTask(tr, { title: 'First task', meta: [['Item', 'NEX-1']] }))
     expect(none.result).toBe('1')

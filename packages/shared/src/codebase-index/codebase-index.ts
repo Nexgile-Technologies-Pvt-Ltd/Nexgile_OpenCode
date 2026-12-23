@@ -33,7 +33,7 @@ import { metadataPlatform, metadataWords } from './metadata-symbols.ts'
 import { isPlatformFile } from './platform-code.ts'
 import { LFS_POINTER_MAX_BYTES, lfsPointerOf } from './git-pointers.ts'
 import { readableFile } from './readable.ts'
-import { readRules, rulesPieces, rulesSymbols, type RulesPiece, type RulesText } from './readers/index.ts'
+import { readRules, rulesPieces, rulesSymbols, type RulesLanguage, type RulesPiece, type RulesText } from './readers/index.ts'
 import { workbookText } from './readers/workbook.ts'
 import { contentReportOf, isEncodedBy, LFS_LABEL, NO_CODE_RULES, saysGenerated, WRAPPED_LABEL, type CodeRules, type ContentReason, type ContentReport, type RepositoryRules } from './repository-rules.ts'
 import { isEncodedFile } from './sql-symbols.ts'
@@ -52,7 +52,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
-const INDEX_FORMAT_VERSION = 10
+const INDEX_FORMAT_VERSION = 11
 /** A file over this is read after the others, with a turn for the event loop after each `TURN_CHARS` of it (CIX-9). */
 const LARGE_FILE_BYTES = INDEXED_FILE_MAX_BYTES
 const TURN_CHARS = 200 * 1024
@@ -297,9 +297,12 @@ const NOOP_LOGGER: CodebaseIndexLogger = { info: () => {}, warn: () => {} }
 /** A file as hits show it: its own lines, or those of its readable form with the passages they are in. */
 type ShownFile = { lines: readonly (string | null)[]; rules?: undefined } | { lines: readonly string[]; rules: RulesText; pieces: RulesPiece[] }
 
-/** What a search shows of a file of rules instead of its text; undefined where it shows the text: Drools' rules are text. */
+/** What people write as text themselves: a search shows that, and takes the rules in it as its symbols. */
+const AS_WRITTEN: ReadonlySet<RulesLanguage> = new Set(['Drools', 'SAS'])
+
+/** What a search shows of a file of rules instead of its text; undefined where it shows the text. */
 const inWords = (read: ReturnType<typeof readRules>): RulesText | undefined =>
-  read && 'rules' in read && read.rules.language !== 'Drools' && read.rules.entries.length > 0 ? read.rules : undefined
+  read && 'rules' in read && !AS_WRITTEN.has(read.rules.language) && read.rules.entries.length > 0 ? read.rules : undefined
 
 /** The lines of a readable form, with the credentials in them masked. */
 const shownLines = (rules: RulesText): string[] => redactSecretsInText(rules.lines.map(l => l.text).join('\n')).split('\n')
@@ -1130,7 +1133,9 @@ export class CodebaseIndex {
     const extension = fileExtension(file.rel)
     const pointer = buffer.length < LFS_POINTER_MAX_BYTES && lfsPointerOf(buffer.toString('utf8')) !== null
     const otherTable = canHoldDecisionTable(file.rel) && !rules
-    const otherType = lines !== null && (otherTable || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines)))
+    // its outputs, which can show people's data, cannot be told from the rest: such a notebook is not even plain text
+    const otherNotebook = extension === 'ipynb' && rules !== undefined && 'problem' in rules
+    const otherType = lines !== null && (otherTable || otherNotebook || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines)))
     const content: FoundContent['reason'] | null = pointer ? 'pointer' : lines === null || (otherTable && extension === 'xlsx') ? 'binary' : otherType ? 'unknown_type' : generated ? 'generated' : null
     if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs, ...(as ? { as } : {}) })
     else this.found.delete(file.rel)

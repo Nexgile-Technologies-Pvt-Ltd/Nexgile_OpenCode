@@ -1,13 +1,15 @@
 /**
  * A file of rules in words (CIX-8): what a reader of this folder makes of a process, a decision table or a file of
- * rules, so that a search finds its words and an agent does not read its XML. Every line says which lines of the file
- * it is from: that is where a hit opens, and what the evidence of a rule names.
+ * rules, and of a load, a report, a program of SAS or a notebook (CIX-10), so that a search finds its words and an agent
+ * does not read its XML. Every line says which lines of the file it is from: that is where a hit opens, and what the
+ * evidence of a rule names.
  *
  * Browser-safe and free of Node imports.
  */
+import type { CodeSymbol } from '../symbols.ts'
 
 /** The languages of such files, as the table of file types names them (file-types.ts). */
-export const RULES_LANGUAGES = ['BPMN', 'DMN', 'Drools', 'Drools decision table'] as const
+export const RULES_LANGUAGES = ['BPMN', 'DMN', 'Drools', 'Drools decision table', 'SSIS', 'SSRS', 'SAS', 'Jupyter'] as const
 export type RulesLanguage = (typeof RULES_LANGUAGES)[number]
 
 export interface RulesLine {
@@ -16,13 +18,19 @@ export interface RulesLine {
   /** The lines of the file it is from, 1-based, both included. */
   from: number
   to: number
-  /** It says a rule: a row of a table, a condition of a process, a rule of Drools. */
+  /** It says a rule: a row of a table, a condition of a process, a rule of Drools, a filter or a computed column of a load. */
   rule?: true
 }
 
-/** A process, a decision or a rule of a file, with a name of its own. */
+/**
+ * What a file is made of: processes, decisions and rules; of a load its package and each of its data flows, of a report
+ * itself and its data sets, of SAS the program with its macros and steps, and the parts of a notebook.
+ */
+export const RULES_ENTRY_KINDS = ['process', 'decision', 'rule', 'load', 'report', 'dataset', 'program', 'macro', 'step', 'notebook'] as const
+
+/** A part of a file with a name of its own. */
 export interface RulesEntry {
-  kind: 'process' | 'decision' | 'rule'
+  kind: (typeof RULES_ENTRY_KINDS)[number]
   name: string
   /** Its id in the file, which other files and code name it by; null when it has none. */
   id: string | null
@@ -44,11 +52,22 @@ export interface RulesPoint {
   text: string
 }
 
+/** A table or a file that a part reads or writes. */
+export interface RulesTable {
+  name: string
+  use: 'source' | 'target'
+  entry: string
+  line: number
+}
+
 export interface RulesText {
   language: RulesLanguage
   lines: RulesLine[]
   entries: RulesEntry[]
   points: RulesPoint[]
+  tables: RulesTable[]
+  /** What the code in the file defines. */
+  names: CodeSymbol[]
 }
 
 /** Why a file of these languages has no readable form. */
@@ -82,6 +101,9 @@ export class RulesWriter {
   readonly lines: RulesLine[] = []
   readonly entries: RulesEntry[] = []
   readonly points: RulesPoint[] = []
+  readonly tables: RulesTable[] = []
+  readonly names: CodeSymbol[] = []
+  private readonly stores = new Set<string>()
 
   /** Starts an entry with the line of its name. */
   entry(kind: RulesEntry['kind'], heading: string, of: { name: string; id: string | null; from: number; to: number }): void {
@@ -99,12 +121,21 @@ export class RulesWriter {
     this.entries[this.entries.length - 1]!.rules++
   }
 
+  /** Keeps a table that the entry reads or writes, once. */
+  table(name: string, use: RulesTable['use'], line: number): void {
+    const entry = this.entries[this.entries.length - 1]!.name
+    const key = `${this.entries.length} ${use} ${name.toLowerCase()}`
+    if (this.stores.has(key)) return
+    this.stores.add(key)
+    this.tables.push({ name, use, entry, line })
+  }
+
   /** What was written of the entry so far is needed to understand each part of the rest. */
   headEnds(): void {
     this.entries[this.entries.length - 1]!.body = this.lines.length
   }
 
   result(language: RulesLanguage): RulesText {
-    return { language, lines: this.lines, entries: this.entries, points: this.points }
+    return { language, lines: this.lines, entries: this.entries, points: this.points, tables: this.tables, names: this.names }
   }
 }

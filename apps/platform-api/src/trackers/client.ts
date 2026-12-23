@@ -1,6 +1,7 @@
 /**
  * JSY-1.1 (#1087): what the reading of tickets (read.ts) knows of a tracker, and all it knows of one. Jira Cloud and Jira
- * Data Center are two clients of this interface (`jira/`); Azure DevOps (JSY-4) is to be the next.
+ * Data Center are two clients of this interface (`jira/`), Azure DevOps Boards is another (`azure/`, JSY-4); `products.ts`
+ * says which tracker has which.
  *
  * Everything a client answers comes from outside and is untrusted: it is bounded here and in the clients, shown as text,
  * and reaches a model only as data. A client calls nothing but its connection's session (`knowledge/connections/`), holds
@@ -9,12 +10,31 @@
  * A ticket is known by its `externalId`, which it keeps when it gets another key; an id is a whole number, so that a list
  * in the order of the ids is stable: a ticket that changes while a project is read moves no other one.
  */
-import type { TrackerCategory, TrackerChange, TrackerFieldKind, TrackerLevel, TrackerLink } from '@nexgile/platform-client'
+import type { TrackerCategory, TrackerChange, TrackerFieldKind, TrackerFieldRef, TrackerLevel, TrackerLink, TrackerStatusTarget, TrackerTypeTarget, WorkItemPriority } from '@nexgile/platform-client'
 
 export interface TrackerProjectRef {
   externalId: string
   key: string
   name: string
+}
+
+/**
+ * JSY-4: what the tickets of a known kind of project mean here, before a person looks: the first proposal of the mapping
+ * (mapping.ts) where it says something, instead of what categories and words say. Kept with the copy, so that it stays the
+ * one that was used until the project is read again.
+ */
+export interface ReadyMapping {
+  name: string
+  version: number
+  /** By the ids of the project's types and statuses. */
+  types: Record<string, TrackerTypeTarget>
+  statuses: Record<string, TrackerStatusTarget>
+  /** By the priority's name. */
+  priorities: Record<string, WorkItemPriority>
+  /** Names of resolutions that mean "not built". */
+  dropped: readonly string[]
+  /** Fields that are copied without being picked. */
+  fields: { acceptance: TrackerFieldRef | null; estimate: TrackerFieldRef | null }
 }
 
 /** What a project's tickets are made of: the names a mapping (JSY-1.2) starts from. */
@@ -28,6 +48,8 @@ export interface TrackerShape {
   epicField: string | null
   /** The own field of Jira Software that holds a ticket's sprints. */
   sprintField: string | null
+  /** Nothing for a tracker whose projects have no kinds that are known: Jira. */
+  ready?: ReadyMapping
 }
 
 /** A comment of a ticket (JSY-3). */
@@ -132,12 +154,16 @@ export interface TrackerClient {
   ids(project: string, after: string | null): Promise<{ ids: string[]; next: string | null }>
   /** These tickets of the project; one that is not there is left out. */
   some(ids: readonly string[], query: Pick<TicketQuery, 'project' | 'fields' | 'epicField' | 'sprintField' | 'comments'>): Promise<ReadTicket[]>
-  /** The bytes of an attached file; null: it is not there, or not for this account. */
-  file(file: Pick<ReadFile, 'externalId' | 'name'>, maxBytes: number): Promise<Uint8Array | null>
+  /** The bytes of a file attached to the ticket with this key; null: it is not there, or not for this account. */
+  file(file: Pick<ReadFile, 'externalId' | 'name'> & { ticket: string }, maxBytes: number): Promise<Uint8Array | null>
 }
 
-/** Where a person opens a ticket. */
-export const ticketAddress = (address: string, key: string): string => `${address}/browse/${encodeURIComponent(key)}`
+/** Where a person opens a ticket. The number of a work item of Azure DevOps (`#1234`) is one of the organisation: its address names no project, so it stays right when it moves. */
+export const ticketAddress = (address: string, key: string): string => (key.startsWith('#') ? `${address}/_workitems/edit/${key.slice(1)}` : `${address}/browse/${encodeURIComponent(key)}`)
+/** What the address of every ticket there begins with, in small letters: people paste the name of their organisation in any case; `ticketKeyOf` (groups.ts) tells which of the addresses are one. */
+export const ticketsBelow = (address: string): string => `${address}/`.toLowerCase()
 /** JSY-3: where a person opens a comment of it: the page goes to the comment. Data Center shows it only in its own list. */
 export const commentAddress = (kind: string, address: string, key: string, comment: string): string =>
-  `${ticketAddress(address, key)}?focusedCommentId=${comment}${kind === 'jira_datacenter' ? `&page=com.atlassian.jira.plugin.system.issuetabpanels:comment-tabpanel#comment-${comment}` : ''}`
+  kind === 'azure_devops'
+    ? `${ticketAddress(address, key)}#${comment}`
+    : `${ticketAddress(address, key)}?focusedCommentId=${comment}${kind === 'jira_datacenter' ? `&page=com.atlassian.jira.plugin.system.issuetabpanels:comment-tabpanel#comment-${comment}` : ''}`

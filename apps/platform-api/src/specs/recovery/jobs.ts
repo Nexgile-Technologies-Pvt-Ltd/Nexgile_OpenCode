@@ -60,8 +60,8 @@ export function planFiles(tree: Pick<RepositoryTree, 'files'>, targets: Readonly
   return files
 }
 
-/** Waits for a host that may answer later; else says why the repository is not read. */
-function errorOrWait(env: Pick<CoverageEnv, 'now' | 'logger'>, repo: Pick<ProjectRepository, 'id'>, err: unknown, job: Pick<JobContext, 'attempt' | 'maxAttempts'>): RecoveryError {
+/** Waits for a host that may answer later; else says why the repository is not read (also of `feature-rechecks/look.ts`). */
+export function errorOrWait(env: Pick<CoverageEnv, 'now' | 'logger'>, repo: Pick<ProjectRepository, 'id'>, err: unknown, job: Pick<JobContext, 'attempt' | 'maxAttempts'>, event = 'specs.recovery.repository_failed'): RecoveryError {
   if (err instanceof RetryJobAt) throw err
   const now = env.now()
   const f = failureOf(err, now)
@@ -69,7 +69,7 @@ function errorOrWait(env: Pick<CoverageEnv, 'now' | 'logger'>, repo: Pick<Projec
   if (!last && f.error === 'reading_files') throw new RetryJobAt(new Date(now + READING_WAIT_MS), 'The files of a repository are still being read')
   if (!last && f.retry instanceof Date) throw new RetryJobAt(f.retry, 'The Git host limits calls')
   if (!last && f.retry === 'backoff' && job.attempt < HOST_TRIES) throw err
-  env.logger.warn('A repository could not be read for a recovery run', { event: 'specs.recovery.repository_failed', repository_id: repo.id, error: f.error, github_status: f.githubStatus })
+  env.logger.warn('A repository could not be read for a run over all code', { event, repository_id: repo.id, error: f.error, github_status: f.githubStatus })
   return f.error === 'no_repository' ? 'repository_removed' : f.error
 }
 

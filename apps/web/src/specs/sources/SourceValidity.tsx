@@ -5,7 +5,8 @@
  */
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeValidityBody, RequirementSource } from '@nexgile/platform-client'
-import { DaysForm, FoundDays, useDays, ValidityBadge } from '../knowledge/FileValidity'
+import { DaysForm, FoundDays, ValidityBadge } from '../knowledge/FileValidity'
+import { useRowForm } from '../knowledge/useRowForm'
 import { badgeWords, dayWords } from '../knowledge/validity-model'
 
 const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -33,7 +34,7 @@ export interface SourceValidityProps {
 
 export function SourceValidity({ name, validity, busy, onSet }: SourceValidityProps) {
   const { t } = useTranslation()
-  const { open, setOpen, error, setError, change, said, save } = useDays(busy, onSet)
+  const { open, setOpen, error, setError, change, said, save } = useRowForm(busy, onSet)
   if (!validity && !onSet) return null
   const found = validity?.found ?? null
   return (

@@ -57,6 +57,7 @@ import {
   type CommentThreadStatus,
   type SPECS_COMMENTS_ROUTES,
   type SuggestionSourceRef,
+  type ThreadQuestion,
   type AttachmentSummary,
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
@@ -79,6 +80,7 @@ import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsReso
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { questionsOfThreads } from './source-questions/store.ts'
 import { sourceRefOf, type WordWritten } from './source-ref.ts'
 import type { SpecsChangeActor } from './store.ts'
 
@@ -266,7 +268,7 @@ export function writtenByAgent(c: Pick<CommentRow, 'source' | 'sourceRef'> | und
   return c.source === 'automation' && !!(c.sourceRef?.agentRunId || c.sourceRef?.agentChatMessageId)
 }
 
-export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean) {
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean, question?: ThreadQuestion) {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -287,6 +289,7 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread
     ratedByName: t.ratedByName,
     ratedAt: iso(t.ratedAt),
     unread,
+    ...(question ? { question } : {}),
     comments: comments.map(commentJson),
   }
 }
@@ -298,7 +301,7 @@ async function threadView(tx: OrgTx, userId: string, id: string): Promise<Thread
   if (!t) throw new ApiError('not_found')
   const comments = await commentsOf(tx, [id])
   const unread = await unreadOf(tx, userId, [id])
-  return threadJson(t, comments.get(id) ?? [], unread.has(id))
+  return threadJson(t, comments.get(id) ?? [], unread.has(id), (await questionsOfThreads(tx, userId, [id])).get(id))
 }
 
 // ── the service ─────────────────────────────────────────────────────────────
@@ -400,7 +403,7 @@ const toQuote = (q: { exact: string; prefix?: string | undefined; suffix?: strin
  * The stored anchor of a new thread. A quote is found in the live document (409 `anchor_ambiguous` or
  * `anchor_not_found`) and turned into a range there.
  */
-async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<{ anchor: CommentAnchor; block: string | null }> {
+export async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<{ anchor: CommentAnchor; block: string | null }> {
   if (input.type === 'document') return { anchor: { type: 'document' }, block: null }
   if (input.type === 'range') return { anchor: { type: 'range', start: input.start, end: input.end, quote: toQuote(input.quote) } as CommentAnchor, block: null }
   const read = env.readLiveDocument ?? readLiveDocument
@@ -933,8 +936,9 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
   const threadIds = page.map((t) => t.id)
   const comments = await commentsOf(tx, threadIds)
   const unread = await unreadOf(tx, userId, threadIds)
+  const questions = await questionsOfThreads(tx, userId, threadIds)
   const last = page[page.length - 1]
-  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null }
+  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null }
 }
 
 // ── orphans ─────────────────────────────────────────────────────────────────
@@ -1022,7 +1026,7 @@ export function startComments(env: CommentsEnv): () => void {
 
 type R = typeof SPECS_COMMENTS_ROUTES
 
-function commentActorOf(ctx: RequestContext): CommentActor {
+export function commentActorOf(ctx: RequestContext): CommentActor {
   return actorOf(ctx)
 }
 

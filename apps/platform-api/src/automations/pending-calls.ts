@@ -25,6 +25,7 @@ import { AUTOMATION_LIMITS, type AutomationPendingCall, type AutomationPendingCa
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
 import type { AgentTurnRef, AutomationTurnRef } from '../mcp/agent-turn.ts'
+import { refuseReadOnly } from '../specs/authz.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import type { AutomationsEnv } from './service.ts'
 import { lockRun, peopleNames, readAutomation, type AutomationRow, type RunRow } from './store.ts'
@@ -278,6 +279,7 @@ async function claim(tx: OrgTx, env: DecideEnv, callerId: string, runId: string,
   if (!(await mayDecide(tx, callerId, run, automation.projectId))) {
     throw new ApiError('forbidden', 'Only the person this automation runs as, or an Admin or Owner of the project, may approve or reject its calls.')
   }
+  await refuseReadOnly(tx, automation.projectId)
   if (call.status !== 'pending') throw conflict(call.status === 'expired' ? 'expired' : 'decided', 'This call was decided already.')
   if (run.status !== 'running' && run.status !== 'waiting') throw conflict('run_ended', 'This run has ended; its calls can no longer be decided.')
   if (call.expiresAt.getTime() <= env.now()) throw conflict('expired', 'This call waited too long and expired.')

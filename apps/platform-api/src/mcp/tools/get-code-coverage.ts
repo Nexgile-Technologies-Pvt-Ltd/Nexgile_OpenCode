@@ -18,6 +18,9 @@
  * RPO-8: `newCode`, the folders that pushes added and no document links, as the Design page lists them (not those a
  * person left out, nor those of a repository the caller may not read), for the automation Document new code.
  *
+ * RPO-7.3: `longRun`, the page of the project's long recovery runs: while one goes on, so that a chat does not write what
+ * the run writes, and when many files have no document, so that the skill can offer one. Only to who may plan a run.
+ *
  * Folder names come from the repositories (code): the description tells the client to treat them as data, and the
  * text writes each as a code span. While `specs.repo_sync` is off the answer is `paused` with no counts.
  */
@@ -25,12 +28,15 @@ import { coveredPercent, type CodeCoverage, type CodeCoverageError, type NewCode
 import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { submodulesText } from '@nexgile/shared/codebase-index/submodule-text'
 import { ruleCountsText } from '@nexgile/spec-model/rule-certainty'
+import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { projectCoverage, projectLastChanges, type LastChange } from '../../specs/design-docs/coverage.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { markedRules } from '../../specs/feature-rules.ts'
 import { NEW_CODE_FLAG } from '../../specs/new-code/store.ts'
 import { newCodeView } from '../../specs/new-code/view.ts'
+import { RECOVERY_FLAG } from '../../specs/recovery/service.ts'
+import { readActiveRun } from '../../specs/recovery/store.ts'
 import { RULE_CERTAINTY_FLAG } from '../../specs/rule-certainty.ts'
 import { codeSpan } from './code-span.ts'
 import { defineSpecsTool } from './define.ts'
@@ -44,7 +50,7 @@ const TEXT_FOLDERS = 100
 /** Why a repository was not counted, in the text answer; `{host}` is its Git host. */
 const NOT_COUNTED: Record<CodeCoverageError, string> = {
   paused: 'reading it is switched off for the organisation',
-  not_supported: 'only GitHub and GitLab repositories are counted',
+  not_supported: 'only repositories on GitHub, GitLab and Azure DevOps are counted',
   github_unavailable: 'GitHub did not answer; try again later',
   host_unavailable: '{host} did not answer; try again later',
   rate_limited: "{host}'s rate limit was reached; try again later",
@@ -52,7 +58,7 @@ const NOT_COUNTED: Record<CodeCoverageError, string> = {
   installation_removed: 'the GitHub App was uninstalled',
   repository_removed: 'the repository or its default branch is gone',
   access_refused: "{host} refuses the connection's token: an admin of the organisation enters a new one in Settings, Git",
-  missing_scope: "the connection's token cannot read it: it needs the scope read_api or api",
+  missing_scope: "the connection's credential may not read it (GitLab: the scope read_api or api; Azure DevOps: the permission Read)",
   reading_files: 'its list of files is being read for the first time, which takes some minutes; ask again then',
 }
 
@@ -143,6 +149,14 @@ export function newCodeText(newCode: NewCodeOut): string {
   ].join('\n')
 }
 
+type LongRunOut = NonNullable<SpecsMcpToolOutput<'get_code_coverage'>['longRun']>
+
+/** RPO-7.3: a run that goes on, or the offer to plan one. */
+export const longRunText = (longRun: LongRunOut, uncovered: number): string =>
+  longRun.state === null
+    ? `This is much for a chat: ${files(uncovered)} that no document covers. A long recovery run plans them all in areas, with what they may cost, and works through them without anyone saying "continue". The person plans it on this page: ${longRun.url}`
+    : `A long recovery run of this project has not ended (${longRun.state}): it writes the documents of the areas in its plan. Its page: ${longRun.url}`
+
 export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
@@ -160,8 +174,17 @@ export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (d
   const rules = deps.app.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: found.org.id, userId: ctx.principal.userId })
     ? await inOrg(deps, ctx, found.org, 'get_code_coverage', (tx) => markedRules(tx, found.hit.id, new Date(deps.app.now())))
     : null
-  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url, ...(rules ? { rules } : {}), ...(lastChanges ? { lastChanges } : {}), ...(newCode ? { newCode } : {}) }
+  const uncovered = coverage.totals.files - coverage.totals.covered
+  const longRun = deps.app.flags.isEnabled(RECOVERY_FLAG, { orgId: found.org.id, userId: ctx.principal.userId })
+    ? await inOrg(deps, ctx, found.org, 'get_code_coverage', async (tx): Promise<LongRunOut | null> => {
+        const project = await findLiveProject(tx, found.hit.id)
+        if (!project || !(await allowedSpecsActions(tx, { userId: ctx.principal.userId }, project)).allowed.includes('document.edit')) return null
+        const run = await readActiveRun(tx, found.hit.id)
+        return run || uncovered >= SPECS_MCP_LIMITS.longRunFiles ? { url: `${projectUrl(deps, found.org.slug, found.hit.key)}/recovery`, state: run?.state ?? null } : null
+      })
+    : null
+  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url, ...(rules ? { rules } : {}), ...(lastChanges ? { lastChanges } : {}), ...(newCode ? { newCode } : {}), ...(longRun ? { longRun } : {}) }
   const notRead = scope && scope.notRead.length > 0 ? `\n${notReadLine(scope.notRead)}` : ''
-  const more = [...(rules ? [rulesText(rules)] : []), ...(lastChanges ? [lastChangesText(lastChanges)] : []), ...(newCode ? [newCodeText(newCode)] : [])]
+  const more = [...(rules ? [rulesText(rules)] : []), ...(lastChanges ? [lastChangesText(lastChanges)] : []), ...(newCode ? [newCodeText(newCode)] : []), ...(longRun ? [longRunText(longRun, uncovered)] : [])]
   return { result, text: [coverageText(found.hit.key, coverage, url), ...more].join('\n') + notRead }
 })

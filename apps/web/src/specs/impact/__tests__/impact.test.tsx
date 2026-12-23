@@ -1,15 +1,16 @@
 /**
- * IMP-1.2 in the web app: the Impact tab, what the Approve dialog and the approval history say of it, and the policy's
- * checkbox, rendered with `react-dom/server` and the real English strings. Marking, looking again and the keyboard run in
+ * IMP-1.2 in the web app: the Impact tab with IMP-2's rules without a test, what the Approve dialog and the approval
+ * history say of it, and the policy's checkbox, rendered with `react-dom/server` and the real English strings. Marking, looking again and the keyboard run in
  * the browser (`e2e/specs/specs-impact.e2e.ts`).
  */
 import { describe, expect, test } from 'bun:test'
-import { IMPACT_GROUPS, IMPACT_MISSING, IMPACT_WAYS, PlatformApiError, SpecImpact, type ImpactEntry, type ImpactGroupName, type ImpactMark, type ImpactReport, type ImpactStart, type ImpactTarget } from '@nexgile/platform-client'
+import { IMPACT_GROUPS, IMPACT_MISSING, IMPACT_WAYS, PlatformApiError, SpecImpact, type ImpactEntry, type ImpactGroupName, type ImpactHold, type ImpactMark, type ImpactReport, type ImpactStart, type ImpactTarget } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { approvalProblem } from '../../approvals/model'
 import { ImpactApproveView } from '../ImpactApproveNotice'
 import { ImpactView } from '../ImpactTab'
-import { approvalOf, entryHref, entryWhat, GROUP_KEYS, howOf, impactProblem, isOpen, MISSING_KEYS, missingOf, openOf, sentenceOf, withChoice, withMarks, withName } from '../model'
+import { ImpactHolds } from '../ImpactHolds'
+import { approvalOf, chosenAtFirst, entryHref, entryWhat, GROUP_KEYS, howOf, impactProblem, isOpen, MISSING_KEYS, missingOf, openOf, rulesOfHolds, sentenceOf, valuesOfRule, withChoice, withHolds, withMarks, withName } from '../model'
 
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 const AT = '2026-12-20T10:00:00.000Z'
@@ -18,9 +19,10 @@ const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 const hasWords = (key: string) => en(key) !== key
 const place = { orgSlug: 'acme', projectKey: 'PAY', spec: { id: id(1), slug: 'raise-salaries' } }
 const noLook = () => Promise.resolve(true)
+const noHold = async () => ({ problem: { key: 'x' } })
 
 let keys = 0
-const entry = (over: Partial<ImpactEntry> = {}): ImpactEntry => ({ key: (++keys).toString(16).padStart(32, '0'), name: 'RAISE', what: 'procedure', how: 'writes', steps: 1, through: null, in: 'PAYROLL', repository: 'acme/pay', file: 'db/payroll.pkb', line: 12, url: 'https://git.test/pay/payroll.pkb#L12', target: null, project: null, tested: null, from: [0], marks: [], ...over })
+const entry = (over: Partial<ImpactEntry> = {}): ImpactEntry => ({ key: (++keys).toString(16).padStart(32, '0'), name: 'RAISE', what: 'procedure', how: 'writes', steps: 1, through: null, in: 'PAYROLL', repository: 'acme/pay', file: 'db/payroll.pkb', line: 12, url: 'https://git.test/pay/payroll.pkb#L12', target: null, project: null, tested: null, testsInCode: null, hold: null, from: [0], marks: [], ...over })
 const mark = (over: Partial<ImpactMark> = {}): ImpactMark => ({ mark: 'looked_at', reason: null, byName: 'Dana Owner', at: AT, isMine: false, isChanged: false, ...over })
 const target = (over: Partial<ImpactTarget> = {}): ImpactTarget => ({ kind: 'document', id: id(9), project: 'PAY', documentKind: 'feature', name: 'salaries', spec: null, number: null, ...over })
 const START: ImpactStart = { origin: 'name', name: 'employees.salary', repository: 'acme/pay', rule: null, lines: null, state: 'found', things: [], column: null, direct: 2, total: 14, risk: 'high' }
@@ -34,16 +36,16 @@ function report(groups: Groups = {}, over: Partial<ImpactReport> = {}): ImpactRe
   return {
     id: id(5), askedAt: AT, askedByName: 'Dana Owner', finishedAt: AT, names: [{ name: 'employees.salary' }], starts: [START],
     repositories: [{ fullName: 'acme/pay', commit: 'abcdef0123456789', builtAt: AT }],
-    counts: { files: 14, modules: 3, routes: 2, jobs: 0, rules: 6, rulesWithoutTest: 2, specs: 0 }, groups: all, missing: [], open: openOf({ groups: all }), old: null, ...over,
+    counts: { files: 14, modules: 3, routes: 2, jobs: 0, rules: 6, rulesWithoutTest: 2, rulesTestUnknown: 0, specs: 0 }, groups: all, missing: [], open: openOf({ groups: all }), old: null, ...over,
   }
 }
 /** Checked by the wire's own schema. */
 const impact = (over: Partial<SpecImpact> = {}): SpecImpact => SpecImpact.parse({ specId: id(1), report: null, looking: null, failedAt: null, approval: null, ...over })
-const tab = (value: SpecImpact, mayEdit = true, asking = false) => render(<ImpactView impact={value} place={place} mayEdit={mayEdit} asking={asking} problem={null} onLook={noLook} onMark={() => async () => null} />)
+const tab = (value: SpecImpact, mayEdit = true, asking = false) => render(<ImpactView impact={value} place={place} mayEdit={mayEdit} asking={asking} problem={null} onLook={noLook} onMark={() => async () => null} onHold={mayEdit ? () => noHold : null} byHandOn />)
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map((m) => textOf(m[1]!).trim())
 
 describe('the sentence', () => {
-  const counts = { files: 14, modules: 3, routes: 2, jobs: 0, rules: 6, rulesWithoutTest: 2, specs: 0 }
+  const counts = { files: 14, modules: 3, routes: 2, jobs: 0, rules: 6, rulesWithoutTest: 2, rulesTestUnknown: 0, specs: 0 }
   test("is the story's, with its plurals", () => {
     const say = (over: Partial<typeof counts>) => sentenceOf({ ...counts, ...over }, t)
     expect(say({})).toBe('Touches 14 files in 3 modules, 2 routes and 6 rules. 2 of these rules have no test.')
@@ -51,7 +53,14 @@ describe('the sentence', () => {
     expect(say({ rules: 3, rulesWithoutTest: 1, jobs: 1, specs: 2 })).toBe('Touches 14 files in 3 modules, 2 routes, 1 job, 3 rules and 2 other open specs. 1 of these rules has no test.')
     expect(say({ files: 0, routes: 0, rules: 0, rulesWithoutTest: 0 })).toBe('Touches nothing that Nexgile knows of.')
     // one who may not read tests is told nothing about them
-    expect(sentenceOf({ ...counts, rulesWithoutTest: null }, t)).not.toContain('test')
+    expect(sentenceOf({ ...counts, rulesWithoutTest: null, rulesTestUnknown: null }, t)).not.toContain('test')
+  })
+
+  test('IMP-2: says of how many rules nobody knows whether they have a test, and does not count them as without', () => {
+    const say = (over: Partial<typeof counts>) => sentenceOf({ ...counts, files: 0, routes: 0, ...over }, t)
+    expect(say({ rulesWithoutTest: 0, rulesTestUnknown: 2 })).toBe('Touches 6 rules. It is not known whether 2 of these rules have a test.')
+    expect(say({ rulesWithoutTest: 3, rulesTestUnknown: 1 })).toBe('Touches 6 rules. 3 of these rules have no test. It is not known whether 1 of these rules has a test.')
+    expect(say({ rules: 1, rulesWithoutTest: 0, rulesTestUnknown: 1 })).toBe('Touches 1 rule. It is not known whether this rule has a test.')
   })
 
   test('is the same on the tab and in the Approve dialog, and says when code could not be looked at', () => {
@@ -75,7 +84,7 @@ describe('the tab', () => {
   })
 
   test('a spec without links to code says how to add starting points', () => {
-    const value = impact({ report: report({}, { starts: [], names: [], counts: { files: 0, modules: 0, routes: 0, jobs: 0, rules: 0, rulesWithoutTest: 0, specs: 0 } }) })
+    const value = impact({ report: report({}, { starts: [], names: [], counts: { files: 0, modules: 0, routes: 0, jobs: 0, rules: 0, rulesWithoutTest: 0, rulesTestUnknown: 0, specs: 0 } }) })
     expect(tab(value)).toContain('data-impact-how-to-start')
     expect(textOf(tab(value))).not.toContain('Touches nothing')
     expect(textOf(tab(value, false))).toContain('Somebody who may edit the spec adds the name of a table')
@@ -159,6 +168,94 @@ describe('the tab', () => {
   })
 })
 
+describe('IMP-2: rules without a test', () => {
+  const rule = (over: Partial<ImpactEntry> = {}) => entry({ name: 'An order of 100.00 EUR or more gets 5 percent off.', what: 'REQ-SHOP-003', how: 'changes', in: 'Orders', file: null, line: null, url: null, tested: false, target: target(), ...over })
+  const held = (over: Partial<ImpactHold> = {}): ImpactHold => ({ item: 'PAY-12', status: 'ready', testCase: null, tests: [], ...over })
+  const section = (entries: ImpactEntry[], over: { may?: boolean; byHandOn?: boolean; counts?: Partial<ImpactReport['counts']> } = {}) => {
+    const value = report({ rules: { entries } })
+    return render(<ImpactHolds report={{ ...value, counts: { ...value.counts, ...over.counts } }} orgSlug="acme" onHold={over.may === false ? null : noHold} byHandOn={over.byHandOn ?? true} />)
+  }
+  const checked = (html: string, what: string) => [...html.matchAll(/<input[^>]*>/g)].map((m) => m[0]).filter((i) => i.includes(what)).map((i) => /\schecked(=|\s|\/|>)/.test(i))
+
+  test('lists them with the values on both sides of each limit; those known to have none are chosen, and can be held by hand', () => {
+    const html = section([rule(), rule({ name: 'Old orders are kept.', what: '', how: 'evidence', tested: null })])
+    const text = textOf(html)
+    for (const words of ['Rules without a test (2)', 'REQ-SHOP-003 An order of 100.00 EUR or more', 'Values to test: 99.99, 100.00 and 100.01', 'This spec changes the rule', 'in Orders', 'The rule rests on code that is touched', 'Not known whether it has a test', '1 of 2 chosen']) expect(text).toContain(words)
+    expect(text.match(/Not known whether/g)).toHaveLength(1)
+    expect(checked(html, 'data-impact-rule-choose')).toEqual([true, false])
+    // only what is chosen asks how it is to be held
+    expect(checked(html, 'data-impact-rule-by-hand')).toEqual([false])
+    expect(html).toContain('aria-label="By hand: REQ-SHOP-003"')
+    expect(buttons(html)).toEqual(["Hold today's behaviour", 'Choose all'])
+    expect(section([rule()], { byHandOn: false })).not.toContain('By hand')
+  })
+
+  test('a rule with a test is not listed; without any the section is not there', () => {
+    expect(section([rule({ tested: true }), entry({ tested: true })])).toBe('')
+    expect(textOf(section([rule({ tested: true, name: 'Tested' }), rule()]))).not.toContain('Tested')
+  })
+
+  test('one who may not read tests is told nothing about them, and one who may not make items has nothing to press', () => {
+    expect(section([rule({ tested: null })], { counts: { rulesWithoutTest: null, rulesTestUnknown: null } })).toBe('')
+    const reader = section([rule()], { may: false })
+    expect(textOf(reader)).toContain('Values to test')
+    expect([buttons(reader), reader.includes('<input')]).toEqual([[], false])
+  })
+
+  test('a rule of another project is listed, and held only there', () => {
+    const other = rule({ project: { key: 'HRD', name: 'HR <desk>' } })
+    const html = section([other])
+    expect(textOf(html)).toContain('A rule of HR <desk>. It can be held only there.')
+    expect([buttons(html), html.includes('<input')]).toEqual([[], false])
+    expect(chosenAtFirst(report({ rules: { entries: [other, rule({ tested: null })] } })).size).toBe(0)
+    // nobody knows it of one of another project: that is not said here
+    expect(section([{ ...other, tested: null }])).toBe('')
+  })
+
+  test('held ones name their item, their tests, and whether these have to change or to stay', () => {
+    const changed = rule({ hold: held({ tests: ['src/checkout/discount.test.ts'], status: 'done' }) })
+    const neighbour = rule({ how: 'evidence', what: 'REQ-SHOP-004', tested: true, hold: held({ tests: ['a.test.ts', 'b.test.ts'] }) })
+    const byHand = rule({ how: 'evidence', what: 'REQ-SHOP-005', hold: held({ testCase: 7, item: 'PAY-13' }) })
+    const html = section([changed, neighbour, byHand])
+    const text = textOf(html)
+    expect(html).not.toContain('data-impact-without-test')
+    expect(text).toContain('Rules held as they are today (3)')
+    expect(text).toContain('This spec changes the rule, so this test has to change with it: src/checkout/discount.test.ts')
+    expect(text).toContain('This spec does not change the rule, so these tests have to stay as they are: a.test.ts, b.test.ts')
+    expect(text).toContain('This spec does not change the rule, so its tests have to stay as they are.')
+    for (const href of ['/o/acme/specs/PAY/items/PAY-12', '/o/acme/specs/PAY/tests/cases/7']) expect(html).toContain(`href="${href}"`)
+    expect(html.match(/data-impact-held-changes/g)).toHaveLength(1)
+  })
+
+  test('is on the tab of the newest report, and not in the report of an approval', () => {
+    const value = (over: Partial<SpecImpact> = {}) => impact({ report: report({ rules: { entries: [rule()] } }), ...over })
+    expect(tab(value())).toContain('data-impact-without-test="1"')
+    expect(tab(value({ approval: { id: id(7), phase: 'design', at: AT, byName: 'Olga Owner', open: 2 } }), false)).not.toContain('data-impact-without-test')
+  })
+
+  test('lists 50 at first', () => {
+    const html = section(Array.from({ length: 120 }, (_, i) => rule({ what: `REQ-${i}` })))
+    expect(html.match(/data-impact-rule=/g)).toHaveLength(50)
+    expect(textOf(html)).toContain('120 of 120 chosen')
+    expect(buttons(html)).toEqual(['Show 50 more of 70', "Hold today's behaviour", 'Choose none'])
+  })
+
+  test('an answer puts the items at their rules; one about another report changes nothing', () => {
+    const [a, b] = [rule(), rule()]
+    const now = report({ rules: { entries: [a, b] } })
+    const answer = { reportId: now.id, items: [{ key: 'PAY-12', title: 'Write tests', rules: 1, isNew: true }], entries: [{ key: a.key, hold: held() }] }
+    const next = withHolds(now, answer)
+    expect(next.groups.rules.entries.map((e) => e.hold?.item ?? null)).toEqual(['PAY-12', null])
+    expect([rulesOfHolds(next).open.map((e) => e.key), rulesOfHolds(next).held.map((e) => e.key)]).toEqual([[b.key], [a.key]])
+    expect(withHolds(now, { ...answer, reportId: id(99) })).toBe(now)
+  })
+
+  test('the values are those of the work item, for each limit', () => {
+    expect(valuesOfRule({ name: 'Between 1 and 5 items' }, t)).toBe('0, 1 and 2; 4, 5 and 6')
+    expect(valuesOfRule({ name: 'The board approves it' }, t)).toBe('')
+  })
+})
+
 describe('the Approve dialog', () => {
   const dialog = (value: SpecImpact, required: boolean, phase: 'requirements' | 'design' = 'design') => render(<ImpactApproveView impact={value} phase={phase} required={required} href="/o/acme/specs/PAY/s/raise-salaries/impact" />)
   test('says how many entries are open, that the report is old, and only with the policy that it stops the design', () => {
@@ -236,6 +333,7 @@ describe('what a mark and a name make', () => {
   test('a mark on a report that is not the newest, or on what is gone, has the page read again', () => {
     const problem = (status: number, code: string, details?: Record<string, unknown>) => impactProblem(new PlatformApiError({ status, code, message: 'x', requestId: 'r', ...(details ? { details } : {}) } as never))
     expect(problem(409, 'conflict', { reason: 'newer_report' })).toMatchObject({ key: 'specs.impact.errors.newer', stale: true })
+    expect(problem(409, 'conflict', { reason: 'rule_gone' })).toEqual({ key: 'specs.impact.errors.ruleGone' })
     expect(problem(404, 'not_found')).toMatchObject({ stale: true })
     expect(problem(403, 'feature_disabled').key).toBe('specs.impact.errors.off')
     expect(problem(503, 'unavailable').stale).toBeUndefined()

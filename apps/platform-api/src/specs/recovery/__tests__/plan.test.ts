@@ -3,7 +3,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { RECOVERY_LIMITS } from '@nexgile/platform-client'
-import { estimateOf } from '../estimate.ts'
+import { estimateOf, timeLeftOf, type TimedArea } from '../estimate.ts'
+import { parentsFirst } from '../service.ts'
 import { planFiles } from '../jobs.ts'
 import type { TreeFile } from '../../design-docs/tree-cache.ts'
 import { areaFinder, areaName, areasOf, isTestFile, LeftOutFiles, planRepository, type PlanFile } from '../plan.ts'
@@ -223,5 +224,78 @@ describe('the estimate (RPO-7.1)', () => {
       }
     }
     expect(held / asked).toBeGreaterThan(0.95)
+  })
+})
+
+describe('how long a run will take (RPO-7.3)', () => {
+  const HOUR = 3_600_000
+  const MIDNIGHT = Date.UTC(2026, 11, 20)
+  const NOON = MIDNIGHT + 12 * HOUR
+  const a = (state: TimedArea['state'], minutes: number, o: Partial<TimedArea> = {}): TimedArea => ({ repositoryId: 'alpha', files: 100, state, workedMs: minutes * 60_000, ...o })
+  const cheap = { lowUsd: 1, highUsd: 2, todayUsd: 20, dayUsd: 20, limitUsd: 25 }
+  const done = [a('done', 10), a('done', 10), a('done', 10)]
+  const left = (count: number, o: Partial<TimedArea> = {}) => Array.from({ length: count }, () => a('waiting', 0, o))
+
+  test('nothing is said before three areas are done, nor when none is left', () => {
+    const of = (areas: TimedArea[]) => timeLeftOf({ now: NOON, areas, money: cheap })
+    expect(of(left(5))).toBeNull()
+    expect(of([a('done', 10), a('done', 10), ...left(5)])).toBeNull()
+    // one that failed took time, but it is not an area that is finished with something
+    expect(of([a('done', 10), a('done', 10), a('failed', 30), ...left(5)])).toBeNull()
+    expect(of(done)).toBeNull()
+    expect(of([...done, ...left(1)])).toEqual({ lowMinutes: 8, highMinutes: 12, areas: 3, dailyLimitUsd: null })
+  })
+
+  test('one repository is worked on by one at a time, several by two', () => {
+    const of = (areas: TimedArea[]) => timeLeftOf({ now: NOON, areas: [...done, ...areas], money: cheap })
+    expect(of(left(10))).toMatchObject({ lowMinutes: 80, highMinutes: 120 })
+    expect(of([...left(5), ...left(5, { repositoryId: 'beta' })])).toMatchObject({ lowMinutes: 40, highMinutes: 60 })
+    // the longest repository decides when it is more than half
+    expect(of([...left(8), ...left(1, { repositoryId: 'beta' }), ...left(1, { repositoryId: 'gamma' })])).toMatchObject({ lowMinutes: 64, highMinutes: 96 })
+    // the files count, not the areas, and what an area worked already is over
+    expect(of(left(1, { files: 300 }))).toMatchObject({ lowMinutes: 24, highMinutes: 36 })
+    expect(of([a('running', 5)])).toMatchObject({ lowMinutes: 4, highMinutes: 6 })
+    expect(of([a('running', 60)])).toMatchObject({ lowMinutes: 1, highMinutes: 1 })
+  })
+
+  test('the range is wide when the areas differ, and tries that failed are part of it', () => {
+    const of = (ended: TimedArea[]) => timeLeftOf({ now: NOON, areas: [...ended, ...left(10)], money: cheap })!
+    const same = of(done)
+    const other = of([a('done', 2), a('done', 10), a('done', 18)])
+    expect(other.highMinutes - other.lowMinutes).toBeGreaterThan(same.highMinutes - same.lowMinutes)
+    expect(of([...done, a('failed', 30)]).highMinutes).toBeGreaterThan(same.highMinutes)
+  })
+
+  test('what a day may cost makes the run wait for the next day, and for as many as it needs', () => {
+    const of = (money: Partial<typeof cheap>) => timeLeftOf({ now: NOON, areas: [...done, ...left(6)], money: { ...cheap, ...money } })!
+    expect(of({ lowUsd: 20, highUsd: 20 })).toEqual({ lowMinutes: 48, highMinutes: 72, areas: 3, dailyLimitUsd: null })
+    // 40 more after the 20 of today: the whole of tomorrow, and all of the day after
+    const two = of({ lowUsd: 60, highUsd: 60 })
+    expect(two.lowMinutes).toBe(12 * 60 + 24 * 60 + Math.round(48 / 3))
+    expect(two.dailyLimitUsd).toBe(25)
+    // only the high end needs tomorrow
+    const one = of({ lowUsd: 10, highUsd: 30 })
+    expect(one).toMatchObject({ lowMinutes: 48, dailyLimitUsd: 25 })
+    expect(one.highMinutes).toBe(12 * 60 + 24)
+    // nothing left today: it waits for midnight
+    expect(of({ lowUsd: 5, highUsd: 5, todayUsd: 0 }).lowMinutes).toBe(12 * 60 + 48)
+    // a model without a price costs nothing and waits for no day
+    expect(of({ lowUsd: 0, highUsd: 0, todayUsd: 0 })).toMatchObject({ lowMinutes: 48, dailyLimitUsd: null })
+  })
+})
+
+describe('the order in which documents are created (RPO-7.3)', () => {
+  const doc = (name: string, parent: string | null = null, kind: 'feature' | 'system_design' = 'feature') => ({ kind, name, parent })
+  const names = (docs: ReturnType<typeof doc>[]) => parentsFirst(docs).map((d) => d.name)
+
+  test('a feature comes after the one it goes under, and the rest stays as it was proposed', () => {
+    expect(names([])).toEqual([])
+    expect(names([doc('lines', 'invoices'), doc('lines-design', null, 'system_design'), doc('invoices', 'billing'), doc('billing'), doc('fees', 'billing')])).toEqual(['billing', 'invoices', 'lines', 'lines-design', 'fees'])
+    // the one above is of another area, or a design has the name
+    expect(names([doc('b', 'elsewhere'), doc('a', 'x'), doc('x', null, 'system_design')])).toEqual(['b', 'a', 'x'])
+  })
+
+  test('features that go under each other end the search, and each comes once', () => {
+    expect(names([doc('a', 'b'), doc('b', 'a'), doc('c', 'c')]).toSorted()).toEqual(['a', 'b', 'c'])
   })
 })

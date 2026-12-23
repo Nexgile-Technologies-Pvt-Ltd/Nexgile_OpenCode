@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -122,6 +122,26 @@ export const ParityAskedPayload = z.strictObject({
   actorName: z.string().max(200).nullable(),
 })
 
+/** RPO-7.3: a long recovery run, for the link `/o/:orgSlug/specs/:projectKey/recovery?run=…`. */
+const RecoveryRunRef = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), runId: Id })
+const Many = z.number().int().min(0).max(1_000_000)
+const Money = z.number().min(0).max(1_000_000)
+/** `name`: of the area, when it is one (a folder of the code, or what a person called it). Never a document's or a question's words. */
+export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, documents: Many, questions: Many, name: Display.nullable() })
+export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, budgetUsd: Money })
+export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
+/** `documents`: those that nobody created yet. */
+export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many })
+/** RPL-9: a later date of a system that was switched off, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&view=closing`. `system`: the old one's name; never what is kept or deleted. */
+export const ClosingDuePayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  planId: Id,
+  kind: z.enum(CLOSING_DATE_KINDS),
+  dueOn: z.iso.date(),
+  system: z.string().max(200),
+})
+
 /** SGN-9: how many things a person who left, or passes them on, looked after: of one project, or of several or none (null). */
 const HandoverPayload = z.strictObject({
   projectId: Id.nullable(),
@@ -143,6 +163,8 @@ export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
+/** TRC-5: how many questions about sources wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/questions?mine=1`. Never their words. */
+export const SourceQuestionsReminderPayload = RuleChecksReminderPayload
 /** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId&view=gaps`. Never their words or the list's name. */
 export const ControlsWentBackPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), listId: Id, count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
@@ -632,6 +654,44 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // RPO-7.3: a long recovery run, to the person it works for (specs/recovery/notices.ts). `areas_ready`: at most one an
+  // hour; `budget_low`: once for each budget; `paused`: with its reason; `ended`: done, or stopped by somebody else.
+  'specs.recovery_run.areas_ready': {
+    category: 'specs',
+    owner: 'RPO-7',
+    payload: RecoveryAreasReadyPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.recovery_run.budget_low': {
+    category: 'specs',
+    owner: 'RPO-7',
+    payload: RecoveryBudgetPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.recovery_run.paused': {
+    category: 'specs',
+    owner: 'RPO-7',
+    payload: RecoveryPausedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.recovery_run.ended': {
+    category: 'specs',
+    owner: 'RPO-7',
+    payload: RecoveryEndedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // RPL-9: an archive to read, or data to delete, years after its system was switched off; to whoever has the role then
+  'specs.closing.due': {
+    category: 'specs',
+    owner: 'RPL-9',
+    payload: ClosingDuePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // REG-1: open points. `assigned`: someone else made the recipient the person who is to decide it; `due`: its date is at
   // most two days away (to who is to decide it, else who added it); `decided`: decided or dismissed, to who added it, who
   // was to decide it and who commented. Never its title or the decision. To people who may still see the project.
@@ -677,6 +737,15 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'RUL-3',
     payload: RuleChecksReminderPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // TRC-5: questions about a source that the recipient was asked and has not answered after 5 and after 10 working days; the
+  // question itself is a comment that mentions them (`specs.comment.mentioned`). Never its words. To people who may see the project.
+  'specs.source_questions.reminder': {
+    category: 'specs',
+    owner: 'TRC-5',
+    payload: SourceQuestionsReminderPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

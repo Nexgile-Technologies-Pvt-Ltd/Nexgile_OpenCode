@@ -9,7 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { TRACKER_LIMITS, TRACKER_SYNC_LIMITS, type Tracker, type TrackerConnectionKind, type TrackerDetail, type TrackerFieldRef, type TrackerRun } from '@nexgile/platform-client'
 import { nextTurnAt } from '../knowledge/sync-rules.ts'
-import type { TrackerProjectRef, TrackerShape } from './client.ts'
+import type { ReadyMapping, TrackerProjectRef, TrackerShape } from './client.ts'
 import { botsOf, commentCounts, forgetComments, noComments, readingOf, type CommentConfig } from './comments.ts'
 import { enqueueRead } from './queue.ts'
 
@@ -26,10 +26,13 @@ export interface TrackerConfig extends CommentConfig {
   fields?: string[]
 }
 
-/** The own fields that are copied, with their names. */
+/** The fields that a ready mapping needs: nobody has to pick them (JSY-4). */
+export const readyFields = (ready: Pick<ReadyMapping, 'fields'> | undefined): TrackerFieldRef[] => (ready ? [ready.fields.acceptance, ready.fields.estimate].filter((f) => f !== null) : [])
+
+/** The own fields that are copied, with their names: those of the ready mapping, then the ones that a person picked. */
 export function copiedFieldsOf(row: Pick<TrackerRow, 'config' | 'shape'>): TrackerFieldRef[] {
   const byId = new Map((row.shape.fields ?? []).map((f) => [f.id, f]))
-  return (row.config.fields ?? []).map((id) => byId.get(id) ?? { id, name: id, kind: 'other' })
+  return [...readyFields(row.shape.ready), ...(row.config.fields ?? []).map((id): TrackerFieldRef => byId.get(id) ?? { id, name: id, kind: 'other' })]
 }
 
 export interface TrackerRow {
@@ -186,7 +189,7 @@ export async function trackerDetail(tx: OrgTx, row: TrackerRow, comments: boolea
   const count = (of: 'typeId' | 'statusId', id: string) => used.find((u) => u[of] === id)?.tickets ?? 0
   return {
     ...summaryJson(row, (await countsOf(tx, [row.id])).get(row.id) ?? { here: 0, gone: 0 }, runs[0]),
-    fields: copiedFieldsOf(row),
+    fields: copiedFieldsOf({ config: row.config, shape: { ...row.shape, ready: undefined } }),
     types: (row.shape.types ?? []).map((t) => ({ ...t, tickets: count('typeId', t.id) })),
     statuses: (row.shape.statuses ?? []).map((s) => ({ ...s, tickets: count('statusId', s.id) })),
     ownFields: row.shape.fields ?? [],

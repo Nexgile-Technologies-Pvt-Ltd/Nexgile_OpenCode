@@ -23,7 +23,8 @@ export interface DoneReport extends AskedReport {
   finishedAt: Date
   starts: StoredStart[]
   groups: StoredGroups
-  counts: ImpactCounts & { rulesWithoutTest: number }
+  /** A report of before IMP-2 has no `rulesTestUnknown`. */
+  counts: Omit<ImpactCounts, 'rulesWithoutTest' | 'rulesTestUnknown'> & { rulesWithoutTest: number; rulesTestUnknown?: number }
   missing: Missing
   startsKey: string
   designSha: string | null

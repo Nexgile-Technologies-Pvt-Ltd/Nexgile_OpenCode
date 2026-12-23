@@ -119,6 +119,12 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
     await sql`insert into spec_terms (id, org_id, project_id, term, term_key, language, state, source, owner_user_id) values (${term}, ${orgId}, ${project}, ${`Invoice ${++n}`}, ${`invoice ${n}`}, 'en', 'agreed', 'person', ${me})`
     add('term', term)
   }
+  for (const project of [projectId, null]) {
+    const file = id()
+    await sql`insert into knowledge_files (id, org_id, project_id, name, kind, status, owner_user_id) values (${file}, ${orgId}, ${project}, ${`Prices ${++n}.md`}, 'file', 'ready', ${me})`
+    add('knowledge_file', file)
+  }
+
   const theme = id()
   await sql`insert into feedback_themes (id, org_id, project_id, number, title, assignee_id, status) values (${theme}, ${orgId}, ${projectId}, ${++n}, 'Cheaper shipping', ${me}, 'planned')`
   add('theme', theme)
@@ -147,6 +153,11 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into cutover_plans (id, org_id, project_id, name, time_zone, starts_at, ends_at) values (${switchOver}, ${orgId}, ${projectId}, 'The weekend', 'UTC', '2027-03-06T08:00', '2027-03-07T20:00')`
   await sql`insert into cutover_steps (id, org_id, project_id, plan_id, position, kind, name, owner_id, minutes) values (${copying}, ${orgId}, ${projectId}, ${switchOver}, 0, 'work', 'Copy the orders', ${me}, 30)`
   add('cutover_step', copying)
+  const closing = id()
+  const archive = id()
+  await sql`insert into parity_closings (id, org_id, project_id, plan_id) values (${closing}, ${orgId}, ${projectId}, ${plan})`
+  await sql`insert into parity_closing_points (id, org_id, project_id, closing_id, kind, made_by, name, owner_id) values (${archive}, ${orgId}, ${projectId}, ${closing}, 'data_keep', 'person', 'The invoices', ${me})`
+  add('closing_point', archive)
   const asks = id()
   const check = id()
   await sql`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position) values (${asks}, ${orgId}, ${projectId}, ${feature}, ${`REQ-PAY-${++n}`}, 'A card is charged once', ${SHA}, 'requirements', 1)`

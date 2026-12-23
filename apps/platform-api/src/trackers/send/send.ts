@@ -28,20 +28,20 @@ import { openConnection, openConnectionWith, type ConnectionDeps } from '../../k
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import type { Counter } from '../../observability/metrics.ts'
-import { findLiveProject } from '../../specs/authz.ts'
+import { findOpenProject, readOnlyRow } from '../../specs/authz.ts'
 import { keyOf } from '../../specs/work-items/records.ts'
 import { recordPutRight, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import type { TrackerClient } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { commentRuleOf } from '../comments.ts'
 import { rowOf, storeTickets } from '../items.ts'
-import { jiraClient, RECONCILED } from '../jira/client.ts'
-import { jiraWriter, type TicketWriter } from '../jira/writer.ts'
+import { clientOf as productClient, productOf, READ_NOW } from '../products.ts'
 import { connectionProblem, PASSES, waitUntil } from '../read.ts'
-import { findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
+import { copiedFieldsOf, findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
 import { applySoon, enqueueHear } from '../sync/queue.ts'
 import { sendsOf, type Known } from '../sync/rules.ts'
 import { syncOf, wantRead } from '../sync/store.ts'
+import type { TicketWriter } from '../writer.ts'
 import { compare, meantBy, ticketNow, type Compared, type Meant } from './compare.ts'
 import { deliver, type Delivered } from './deliver.ts'
 import { enqueueSend, TRACKER_SEND_JOB } from './queue.ts'
@@ -89,13 +89,14 @@ export async function itemAddress(tx: OrgTx, publicUrl: string, projectId: strin
 }
 
 /** The calls that change tickets, signed with the token that may write. */
-export async function openWriter(deps: ConnectionDeps, orgId: string, connectionId: string, signal?: AbortSignal): Promise<TicketWriter> {
+export async function openWriter(deps: ConnectionDeps, orgId: string, tracker: Pick<TrackerRow, 'kind' | 'connectionId'>, signal?: AbortSignal): Promise<TicketWriter> {
+  const connectionId = tracker.connectionId!
   const given = await deps.db.withOrg(orgId, (tx) => writerCredential(tx, deps.decryptForOrg, connectionId), { name: 'trackers.writer' })
   if (!given) throw new ConnectionProblem('credential_refused', 'There is no token that may write.')
-  return jiraWriter(await openConnectionWith(deps, orgId, connectionId, given, signal))
+  return productOf(tracker.kind).writer(await openConnectionWith(deps, orgId, connectionId, given, signal))
 }
 
-export const ticketQuery = (tracker: TrackerRow) => ({ project: tracker.externalId, fields: tracker.config.fields ?? [], epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null, comments: false })
+export const ticketQuery = (tracker: TrackerRow) => ({ project: tracker.externalId, fields: copiedFieldsOf(tracker).map((f) => f.id), epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null, comments: false })
 
 /** Reads tickets again and stores them; what else changed in them is applied to their items by the job that does it. Their comments stay as they are until the next run. */
 export async function readAgain(db: SendContext['db'], orgId: string, tracker: TrackerRow, client: Pick<TrackerClient, 'some'>, ids: readonly string[], policy: PersonalDataPolicy | null, now: () => Date): Promise<Set<string>> {
@@ -138,7 +139,7 @@ async function keep(tx: OrgTx, deps: Pick<SendDeps, 'auditSink' | 'onActivityJob
 
 export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
   const random = options.random ?? Math.random
-  const clientOf = options.client ?? jiraClient
+  const clientOf = options.client ?? productClient
 
   return async function send(payload: Record<string, unknown>, ctx: SendContext): Promise<SendOutcome> {
     const { trackerId, failures } = payload
@@ -151,7 +152,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
 
     const ready = await inTx('send_take', async (tx) => {
       const tracker = await findTracker(tx, trackerId)
-      if (!tracker || tracker.state !== 'active' || !tracker.connectionId || !(await findLiveProject(tx, tracker.projectId))) return null
+      if (!tracker || tracker.state !== 'active' || !tracker.connectionId || !(await findOpenProject(tx, tracker.projectId))) return null
       const sync = await syncOf(tx, trackerId)
       // Jira told a run through the same connection to wait: the schedule comes again
       if (await heldUntil(tx, tracker, ctx.now(), null)) return null
@@ -182,7 +183,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
     }
 
     try {
-      const writer = await openWriter(deps.connections, orgId, tracker.connectionId!, ctx.signal)
+      const writer = await openWriter(deps.connections, orgId, tracker, ctx.signal)
       const reader = clientOf(tracker.kind, await openConnection(deps.connections, orgId, tracker.connectionId!, ctx.signal))
       const over = () => ctx.signal.aborted || performance.now() >= until
       while (!over()) {
@@ -234,7 +235,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
           if (one.plan.steps.length > 0) wanting.push(one)
           else await nothingToSend(tx, one)
         }
-        return wanting.slice(0, RECONCILED)
+        return wanting.slice(0, READ_NOW)
       })
     }
     /** A fault of ours with one ticket: it stays due for a later job, and the others go on. */
@@ -301,7 +302,7 @@ export async function startDueSends(deps: Pick<SendDeps, 'enabled'>, ctx: Pick<J
     (tx) => tx.named('trackers.send_due')<{ orgId: string; id: string }>`
       select s.org_id as "orgId", s.tracker_id as id from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id
         join organizations o on o.id = s.org_id join spec_projects j on j.org_id = p.org_id and j.id = p.project_id
-      where s.state = 'on' and s.sending = 'on' and (s.send_at is null or s.send_at <= ${ctx.now()}) and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and j.archived_at is null
+      where s.state = 'on' and s.sending = 'on' and (s.send_at is null or s.send_at <= ${ctx.now()}) and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and j.archived_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
       order by s.org_id, s.tracker_id limit ${DUE_BATCH}`,
     { name: 'trackers.send_due' },
   )

@@ -35,6 +35,7 @@ function preview(overrides: Partial<KnowledgeSourcePreview> = {}): KnowledgeSour
     sourceId: `${ID}01`,
     projectId: `${ID}02`,
     connectionId: `${ID}03`,
+    kind: 'confluence_cloud',
     name: 'Shop rules',
     choice: { space: { key: 'SHOP', name: 'Shop rules' }, page: null, label: null },
     filters: { types: null, maxBytes: null, changedSince: null, leaveOut: [] },
@@ -163,7 +164,7 @@ describe('the choice', () => {
 
   test('only connections that something can be chosen from, by name', () => {
     const c = (kind: KnowledgeConnection['kind'], name: string) => ({ kind, name }) as KnowledgeConnection
-    expect(choosable([c('confluence_cloud', 'wiki'), c('sharepoint', 'Sites'), c('jira_cloud', 'Tickets'), c('confluence_datacenter', 'Old wiki')], 'en').map((x) => x.name)).toEqual(['Old wiki', 'Sites', 'wiki'])
+    expect(choosable([c('confluence_cloud', 'wiki'), c('sharepoint', 'Sites'), c('jira_cloud', 'Tickets'), c('confluence_datacenter', 'Old wiki'), c('google_drive', 'Drives'), c('figma', 'Designs')], 'en').map((x) => x.name)).toEqual(['Drives', 'Old wiki', 'Sites', 'wiki'])
   })
 
   test("only the organisation's Owners and Admins may choose", () => {

@@ -6,7 +6,8 @@
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type CodeSourceState, type RequirementSourceCode } from '@nexgile/platform-client'
 import { codeSigns } from '@nexgile/spec-model/code-evidence'
-import { importedFileUrl, repositoryUrlSql } from '../code-imports/address.ts'
+import { repositoryUrlSql } from '../code-imports/address.ts'
+import { filePage } from '../repo-sync/host-pages.ts'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 /** What `requirement_source_code.lines` holds at most: masking a credential can make the text longer. */
@@ -86,31 +87,15 @@ interface CodeRow {
   htmlUrl: string | null
 }
 
-const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/')
-
 /** Where a repository is on its host. */
 export interface CodeRepositoryAddress {
   provider: string | null
   htmlUrl: string | null
 }
 
-/** A commit on the repository's host; null for a host whose addresses are not known, and for an imported database. */
-export function commitUrl({ provider, htmlUrl }: CodeRepositoryAddress, commit: string): string | null {
-  if (!htmlUrl || !/^https?:\/\//.test(htmlUrl) || (provider !== 'github' && provider !== 'gitlab')) return null
-  return `${htmlUrl.replace(/\/+$/, '')}/${provider === 'gitlab' ? '-/' : ''}commit/${commit}`
-}
-
 /** The lines on the repository's host (of an imported database in the web app) at a commit; null without a commit, or for a host whose addresses are not known. */
 export function codeLinesUrl(repo: CodeRepositoryAddress, code: { path: string; lineFrom: number; lineTo: number; commit: string | null }): string | null {
-  if (!repo.htmlUrl || !code.commit || !['github', 'gitlab', 'import'].includes(repo.provider ?? '')) return null
-  if (!/^https?:\/\//.test(repo.htmlUrl)) return null
-  const lines = code.lineTo > code.lineFrom ? `#L${code.lineFrom}-${repo.provider === 'gitlab' ? '' : 'L'}${code.lineTo}` : `#L${code.lineFrom}`
-  // a Markdown file opens as text, or its lines cannot be shown
-  const url =
-    repo.provider === 'import'
-      ? importedFileUrl(repo.htmlUrl, { path: code.path, commit: code.commit, lines })
-      : `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${code.commit}/${encodePath(code.path)}${/\.(?:md|markdown|mdx)$/i.test(code.path) ? '?plain=1' : ''}${lines}`
-  return url.length <= 4096 ? url : null
+  return code.commit ? filePage(repo, { path: code.path, commit: code.commit, from: code.lineFrom, to: code.lineTo }) : null
 }
 
 /** The code of these sources, by the source's id. */

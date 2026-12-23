@@ -18,7 +18,7 @@ import { sqlState, type OrgTx } from '@nexgile/db'
 import { PUBLISHING_LIMITS, type PublishTarget, type PublishTargetCreateBody, type PublishTargetCredentialBody, type PublishTargetKind, type PublishTargetProblem } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
-import { baseAddressOf, ConnectionProblem, credentialKindOf, isCloud, type ConnectionConfig, type ConnectionCredential } from '../../knowledge/connections/kinds.ts'
+import { baseAddressOf, ConnectionProblem, isCloud, type ConnectionConfig, type ConnectionCredential } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionCaller, ConnectionDeps } from '../../knowledge/connections/service.ts'
 import { openSession, problemOf, readCertificate, type ConnectionSession } from '../../knowledge/connections/session.ts'
 import { listConnections } from '../../knowledge/connections/store.ts'
@@ -116,6 +116,8 @@ async function orRefused<T>(deps: TargetDeps, caller: ConnectionCaller, about: {
   }
 }
 
+const signInOf = (credential: ConnectionCredential): TargetConfig['credential'] => ('secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'certificate')
+
 /** The end of the credential: the certificate's own, or what the person said. One that has passed is refused. */
 function endOf(credential: ConnectionCredential, given: string | null | undefined, now: number): Date | null {
   const end = 'certificate' in credential ? readCertificate(credential).expiresAt : given ? new Date(given) : null
@@ -151,7 +153,7 @@ export async function addTarget(deps: TargetDeps, caller: ConnectionCaller, body
   const made = await orRefused(deps, caller, { kind, operation: 'add' }, async () => {
     const config = {
       ...(body.kind === 'sharepoint' ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : { address: baseAddressOf(body.kind, body.address) }),
-      credential: credentialKindOf(credential),
+      credential: signInOf(credential),
     }
     const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
     return { expiresAt, config: { ...config, ...(await check(deps, caller.orgId, kind, config, credential, body.place)) } }
@@ -234,7 +236,7 @@ export async function changeTargetCredential(deps: TargetDeps, caller: Connectio
   const wanted = row.kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : 'token' in credential && (isCloud(row.kind) || credential.email === undefined)
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of place' }] })
   if (body.clientId !== undefined && row.kind !== 'sharepoint') throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: 'is only for SharePoint' }] })
-  const config: TargetConfig = { ...row.config, credential: credentialKindOf(credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
+  const config: TargetConfig = { ...row.config, credential: signInOf(credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', targetId: id }, async () => {
     const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
     return { expiresAt, config: await checkAgain(deps, caller.orgId, row, config, credential) }

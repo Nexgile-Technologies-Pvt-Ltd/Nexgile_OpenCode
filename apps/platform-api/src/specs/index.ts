@@ -45,6 +45,7 @@ import type {
   SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
   SPECS_RULE_ID_ROUTES,
+  SPECS_SOURCE_QUESTIONS_ROUTES,
   SPECS_SOURCES_ROUTES,
   SPECS_OPEN_POINT_ROUTES,
   SPECS_CHANGE_REQUEST_ROUTES,
@@ -56,6 +57,8 @@ import type {
   SPECS_CUTOVER_ROUTES,
   SPECS_RECOVERY_ROUTES,
   SPECS_PARITY_RUN_ROUTES,
+  SPECS_CLOSING_ROUTES,
+  SPECS_RECHECK_ROUTES,
   SPECS_PLACE_ROUTES,
   SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
@@ -63,6 +66,7 @@ import type {
   SPECS_CONTROL_ROUTES,
   SPECS_DEMAND_ROUTES,
   SPECS_TOPIC_ROUTES,
+  SPECS_SCOPE_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
   SPECS_PAST_VERSION_ROUTES,
@@ -115,6 +119,7 @@ import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
 import { sourcesToCheckHandlers } from './source-changes/to-check.ts'
+import { sourceQuestionHandlers } from './source-questions/routes.ts'
 import { changeRequestHandlers } from './change-requests/routes.ts'
 import { sourceCoverageHandlers } from './source-coverage.ts'
 import { openPointHandlers } from './open-points/routes.ts'
@@ -129,7 +134,9 @@ import { templateHandlers } from './templates.ts'
 import { parityHandlers } from './parity/routes.ts'
 import { transitionHandlers } from './parity/transition/routes.ts'
 import { cutoverHandlers } from './cutover/routes.ts'
+import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { recoveryHandlers } from './recovery/routes.ts'
+import { closingHandlers } from './parity/closing/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { placeHandlers } from './places/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
@@ -138,6 +145,7 @@ import { qualityHandlers } from './quality.ts'
 import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
 import { topicHandlers } from './topics/routes.ts'
+import { scopeHandlers } from './scope/routes.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
@@ -153,6 +161,7 @@ export function specsHandlers(
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
+    typeof SPECS_SOURCE_QUESTIONS_ROUTES &
     typeof SPECS_OPEN_POINT_ROUTES &
     typeof SPECS_CHANGE_REQUEST_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
@@ -190,12 +199,15 @@ export function specsHandlers(
     typeof SPECS_CUTOVER_ROUTES &
     typeof SPECS_RECOVERY_ROUTES &
     typeof SPECS_PARITY_RUN_ROUTES &
+    typeof SPECS_CLOSING_ROUTES &
+    typeof SPECS_RECHECK_ROUTES &
     typeof SPECS_PLACE_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
     typeof SPECS_DEMAND_ROUTES &
     typeof SPECS_CONTROL_ROUTES &
     typeof SPECS_TOPIC_ROUTES &
+    typeof SPECS_SCOPE_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
@@ -224,6 +236,7 @@ export function specsHandlers(
     ...suggestionHandlers(deps),
     ...requirementSourceHandlers(deps),
     ...sourcesToCheckHandlers(deps),
+    ...sourceQuestionHandlers(deps),
     ...sourceCoverageHandlers(deps),
     ...openPointHandlers(deps),
     ...ruleCheckHandlers(deps),
@@ -263,12 +276,15 @@ export function specsHandlers(
     ...cutoverHandlers(deps),
     ...recoveryHandlers(deps),
     ...parityRunHandlers(deps),
+    ...closingHandlers(deps),
+    ...recheckHandlers(deps),
     ...placeHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),
     ...demandHandlers(deps),
     ...controlHandlers(deps),
     ...topicHandlers(deps),
+    ...scopeHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),

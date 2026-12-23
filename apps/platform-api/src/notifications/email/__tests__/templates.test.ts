@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { GUEST_ROLES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { GUEST_ROLES, RECOVERY_PAUSES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -80,6 +80,15 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctx)
   // RPL-1: asked by someone whose account is gone, about a rule
   one('specs.parity.asked', { ...SAMPLE_PAYLOADS['specs.parity.asked'], level: 'rule', actorName: null }, ctx)
+  // RPO-7.3: one area by its name (not with minimal email detail), one thing each, every reason of a pause, and a run that was stopped
+  const ready = SAMPLE_PAYLOADS['specs.recovery_run.areas_ready']
+  one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 1, questions: 1, name: 'src/billing' }, ctx)
+  one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 2, questions: 0, name: 'src/billing' }, { ...ctx, detail: 'minimal' })
+  for (const reason of RECOVERY_PAUSES) one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], reason }, ctx)
+  one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state: 'stopped', done: 1, failed: 1, documents: 1 }, ctx)
+  one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], done: 2, failed: 0, documents: 0 }, ctx)
+  // RPL-9: data to delete, and another date of a closed system
+  for (const kind of ['delete', 'other'] as const) one('specs.closing.due', { ...SAMPLE_PAYLOADS['specs.closing.due'], kind }, ctx)
   // REG-1: an open point's notices without the actor's name, and one that was dismissed
   one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)
   one('specs.open_point.overdue', { ...SAMPLE_PAYLOADS['specs.open_point.overdue'], ownerName: null }, ctx)
@@ -88,6 +97,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
   one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)
+  one('specs.source_questions.reminder', { ...SAMPLE_PAYLOADS['specs.source_questions.reminder'], count: 1 }, ctx)
   // SCP-3: a change request that waits, without the actor's name, and each decision on one
   one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)
   for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
@@ -291,7 +301,7 @@ describe('escaping and header values', () => {
     expect(e.subject).toBe('A thread failed: Build Bcc: victim@example.test')
     const raw = mimeText({ to: 'a@example.test', from: 'n@nexgile.example', subject: e.subject, text: e.text, html: e.html, headers: {}, idempotencyKey: 'x' }, 'x@y', new Date(0))
     expect(raw.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^bcc:/i.test(l))).toEqual([])
-    expect(headerValue('a b\u0000c\td')).toBe('a b c d')
+    expect(headerValue('ab\u0000c\td')).toBe('a b c d')
   })
 
   test('a subject is at most 120 characters', () => {

@@ -78,7 +78,8 @@ describe('the real entry with a database', () => {
     })
     expect(seen).not.toBeNull()
     for (const name of ['db_query_duration_seconds_bucket', 'db_pool_in_use', 'db_pool_waiting', 'jobs_claimed_total', 'jobs_queue_depth']) expect(metrics).toContain(name)
-    expect(metrics).toContain('db_system_access_total{task="migrations"} 1')
+    // which migrations are missing, and whether the server has the vector extension
+    expect(metrics).toContain('db_system_access_total{task="migrations"} 2')
     // the worker's schedules were enqueued once per period each (a run that crosses the end of rate_limit.cleanup's
     // 5 minutes may also hold the next period's)
     const periods = (kind: string, everySeconds: number) => [...new Set([startedAt, Date.now()].map((ms) => scheduleKey(kind, everySeconds, ms)))]

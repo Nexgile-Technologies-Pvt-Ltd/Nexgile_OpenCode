@@ -240,8 +240,8 @@ function different(a: readonly string[], b: readonly string[]): { before: boolea
   return out
 }
 
-/** Where an address of lines leads: GitLab puts `/-/` before `blob`, on any host. */
-export const codeHost = (url: string): 'GitHub' | 'GitLab' => (/\/-\/blob\//.test(url) ? 'GitLab' : 'GitHub')
+/** Where an address of lines leads: GitLab puts `/-/` before `blob`, on any host; Azure DevOps names the file in the query (RPO-3.2). */
+export const codeHost = (url: string): 'GitHub' | 'GitLab' | 'Azure DevOps' => (/\/-\/blob\//.test(url) ? 'GitLab' : /^[^?#]*\/_git\/[^/?#]+\?path=/.test(url) ? 'Azure DevOps' : 'GitHub')
 
 /** `src/billing/refund.ts:41-43`. */
 export const codePlace = (code: Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo'>): string => `${code.path}:${code.lineFrom}${code.lineTo > code.lineFrom ? `-${code.lineTo}` : ''}`

@@ -253,6 +253,7 @@
     "./interceptor": "./src/interceptor-common.ts",
     "./search": "./src/search/index.ts",
     "./review": "./src/review/index.ts",
+    "./review/line-diff": "./src/review/line-diff.ts",
     "./tools": "./src/tools/index.ts",
     "./mentions": "./src/mentions/index.ts",
     "./codebase-index": "./src/codebase-index/index.ts",

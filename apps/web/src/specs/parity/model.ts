@@ -15,10 +15,10 @@ export interface ParityQuery {
   q: string
   /** The feature that is open, by its item. */
   item: string | null
-  /** The transition steps (RPL-3) or the compared runs (RPL-6) instead of the list. */
+  /** The transition steps (RPL-3), the compared runs (RPL-6) or closing the old system (RPL-9) instead of the list. */
   view: ParityView | null
 }
-export const PARITY_VIEWS = ['steps', 'runs'] as const
+export const PARITY_VIEWS = ['steps', 'runs', 'closing'] as const
 export type ParityView = (typeof PARITY_VIEWS)[number]
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i

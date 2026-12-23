@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 /**
  * The document systems of the local stack (SRC-2.2, service `fake-documents`, port 4140): a made-up Microsoft tenant
- * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), and a Figma
- * (DSI-5).
+ * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), a Figma
+ * (DSI-5), and a Google with shared drives (SRC-12).
  * Development and tests only: with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1
  * and calls nothing.
  *
  * The fakes are the ones the platform's tests use (`apps/platform-api/test/fakes/fake-graph.ts`, `fake-confluence.ts`,
- * `fake-jira.ts`, `fake-figma.ts`).
+ * `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`).
  * A request names the real host in `x-fake-host` (`graph.microsoft.com`); under its own name the server answers:
  *
  * - `GET /healthz`: `{ ok: true }`;
@@ -25,6 +25,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createFakeConfluence, type FakeConfluence, type PageStatus, type Reader } from '../../apps/platform-api/test/fakes/fake-confluence.ts'
 import { createFakeFigma, moveBy, payFrame, wordsIn, type FakeFigma, type FakeFigmaFile } from '../../apps/platform-api/test/fakes/fake-figma.ts'
+import { createFakeGoogle, type DriveRole, type FakeGoogle, type FakeServiceAccount, type FakeSharedDrive } from '../../apps/platform-api/test/fakes/fake-google-drive.ts'
 import { createFakeGraph, type FakeGraph, type FakeGroup, type FakePerson, type ItemGrant, type SiteRole } from '../../apps/platform-api/test/fakes/fake-graph.ts'
 import type { AddPage, FakePage } from '../../apps/platform-api/test/fakes/fake-graph-lists.ts'
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
@@ -52,6 +53,8 @@ export const DEV_JIRA = { email: 'nexgile-jira-reader@fabrikam.test', cloudToken
 export const DEV_JIRA_WRITER = { email: 'nexgile-jira-writer@fabrikam.test', cloudToken: 'made-up-jira-cloud-writer-token', dataCenterToken: 'made-up-jira-data-center-writer-token' } as const
 /** The account sees this file, and Figma lets it make no webhook: no webhook reaches a developer's machine (DSI-5). */
 export const DEV_FIGMA = { account: 'nexgile-designs@fabrikam.test', token: 'made-up-figma-token', file: 'madeUpShop' } as const
+/** The name of the service account; its key is made at each start, so that none is in the repository (SRC-12). */
+export const DEV_GOOGLE = { account: 'nexgile-reader' } as const
 /** What the guide for Confluence Cloud asks for, and nothing that writes. */
 const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
 
@@ -68,6 +71,10 @@ export interface FakeDocuments {
   figma: FakeFigma
   /** Its files, by their key. */
   figmaFiles: Map<string, FakeFigmaFile>
+  google: FakeGoogle
+  /** Its shared drives and service accounts, by their name. */
+  drives: Map<string, FakeSharedDrive>
+  googleAccounts: Map<string, FakeServiceAccount>
 }
 
 /** Small rules of a made-up shop, enough to try a search and an answer with a source. */
@@ -191,6 +198,39 @@ function fillFigma(figma: FakeFigma): Map<string, FakeFigmaFile> {
   return new Map([[shop.key, shop]])
 }
 
+/** What Google's programs write: the files that the tests of reading Office files use. */
+const OFFICE_FILES = { document: 'word-table.docx', spreadsheet: 'excel-hidden.xlsx', presentation: 'slides-notes.pptx' } as const
+const isOfGoogle = (kind: unknown): kind is keyof typeof OFFICE_FILES => typeof kind === 'string' && Object.hasOwn(OFFICE_FILES, kind)
+const officeFile = (kind: keyof typeof OFFICE_FILES) => new Uint8Array(readFileSync(join(import.meta.dir, '../../apps/platform-api/src/knowledge/__tests__/fixtures', OFFICE_FILES[kind])))
+
+/** Shared drives: the shop's rules with a Doc, a Sheet and Slides, one the reader may write to, and one that lets no reader download. */
+function fillGoogle(google: FakeGoogle): Pick<FakeDocuments, 'drives' | 'googleAccounts'> {
+  const reader = google.account(DEV_GOOGLE.account)
+  const drive = (name: string, role: DriveRole | null): FakeSharedDrive => {
+    const made = google.drive(name)
+    if (role) made.member(reader, role)
+    return made
+  }
+  const handbook = drive('Shop handbook', 'reader')
+  for (const [path, text] of RULES) handbook.addFile(path, text, { by: 'Olivia Owner' })
+  handbook.addGoogle('Planning/Suppliers', 'document', officeFile('document'), { by: 'Olivia Owner' })
+  handbook.addGoogle('Planning/Prices', 'spreadsheet', officeFile('spreadsheet'), { by: 'Eddie Editor' })
+  handbook.addGoogle('Planning/Next year', 'presentation', officeFile('presentation'), { by: 'Olivia Owner' })
+  handbook.addGoogle('Planning/Survey', 'form')
+  // more than Google writes as an Office file in one piece
+  handbook.addGoogle('Planning/Everything we know', 'document', new Uint8Array(10 * 1024 * 1024 + 1))
+  handbook.addFile('Salaries/Salaries.md', '# Salaries\n\nThe connection does not see this file.\n')
+  handbook.limit('Salaries')
+  const team = drive('Team notes', 'writer')
+  team.addFile('Notes.md', '# Notes\n\nThe reader could change this file: Nexgile warns of it.\n')
+  const finance = drive('Finance', 'reader')
+  finance.viewersDownload(false)
+  finance.addFile('Budget.md', '# Budget\n\nThe settings of this drive let nobody who only reads download it.\n')
+  const board = drive('Board', null)
+  board.addFile('Minutes.md', '# Minutes\n\nThe reader is no member of this drive.\n')
+  return { drives: new Map([handbook, team, finance, board].map(d => [d.name, d])), googleAccounts: new Map([[DEV_GOOGLE.account, reader]]) }
+}
+
 function fillGraph(graph: FakeGraph): void {
   const { reader, wide, publisher } = DEV_SHAREPOINT
   graph.app({ clientId: reader.clientId, name: reader.name, secret: reader.secret, permissions: ['Sites.Selected'] })
@@ -267,6 +307,16 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
   const jiraOf = (i: Input) => (i.product === 'datacenter' ? docs.jiraDataCenter : docs.jira)
   const jiraPerson = (i: Input, email: string) => jiraOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.groups ? { groups: i.groups } : {}) })
   const readersOf = (i: Input, readers: unknown[]): Array<Exclude<Reader, { anonymous: true }>> => (readers as string[]).map(email => ({ person: wikiPerson(i, email) }))
+  const accountOf = (name: string): FakeServiceAccount => {
+    const made = docs.googleAccounts.get(name) ?? docs.google.account(name)
+    docs.googleAccounts.set(name, made)
+    return made
+  }
+  const driveOf = (name: string): FakeSharedDrive => {
+    const made = docs.drives.get(name) ?? docs.google.drive(name)
+    docs.drives.set(name, made)
+    return made
+  }
   const grantOf = (g: Input): ItemGrant =>
     'person' in g ? { person: personOf(g.person), role: g.role } : 'group' in g ? { group: groupOf(g.group), role: g.role } : 'link' in g && g.people ? { link: g.link, type: g.type, people: (g.people as string[]).map(personOf) } : (g as ItemGrant)
 
@@ -290,7 +340,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     file: {
-      takes: '{ site, library, path, content? | rename? | moveTo? | publish? | remove?, grants?: [{ person | group | link | everyoneExceptExternal, role? }] | null, fields?: { <internal name of a column>: value } }: adds, changes or removes a file or folder',
+      takes: '{ site, library, path, content? | rename? | moveTo? | publish? | remove?, grants?: [{ person | group | link | everyoneExceptExternal, role? }] | null, fields?: { <internal name of a column>: value }, people?: { <internal name of a column>: email | null } }: adds, changes or removes a file or folder',
       run(i) {
         const library = libraryOf(i)
         const path = need(i.path, 'path')
@@ -306,6 +356,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         } else if (i.publish) library.publish(path)
         if (i.grants !== undefined) library.permissions(path, i.grants === null ? null : (i.grants as Input[]).map(grantOf))
         for (const [column, value] of Object.entries(i.fields ?? {})) library.field(path, column, value)
+        for (const [column, email] of Object.entries((i.people ?? {}) as Record<string, string | null>)) library.personField(path, column, email === null ? null : personOf(email))
         if (i.moveTo !== undefined) library.move(path, i.moveTo)
         else if (i.rename) library.rename(path, i.rename)
         else if (i.remove) library.remove(path)
@@ -444,6 +495,55 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         return { id, link: file.link(id) }
       },
     },
+    drive: {
+      takes: '{ drive, account?, role?: "reader" | "writer" | ... | null, viewersDownload?, files?, perFolder?, type?, size? }: a shared drive of Google, the role of a service account in it, and thousands of made-up files',
+      run(i) {
+        const drive = driveOf(need(i.drive, 'drive'))
+        if (i.account || i.role !== undefined) drive.member(accountOf(i.account ?? DEV_GOOGLE.account), i.role === undefined ? 'reader' : (i.role as DriveRole | null))
+        if (i.viewersDownload !== undefined) drive.viewersDownload(i.viewersDownload === true)
+        return { id: drive.id, address: `https://drive.google.com/drive/folders/${drive.id}`, made: i.files ? drive.fill({ files: i.files, perFolder: i.perFolder, type: i.type, size: i.size }).length : 0 }
+      },
+    },
+    drivefile: {
+      takes: '{ drive, path, content? | google?: "document" | "spreadsheet" | "presentation" | rename? | moveTo? | trash? | remove?, limit?, block? }: adds, changes or removes a file or a folder of a shared drive; limit closes a folder to who is not named on it, block lets nobody download a file',
+      run(i) {
+        const drive = driveOf(need(i.drive, 'drive'))
+        const path = need(i.path, 'path') as string
+        const known = (() => {
+          try {
+            return drive.idOf(path)
+          } catch {
+            return null
+          }
+        })()
+        if (i.google !== undefined && !isOfGoogle(i.google)) throw new BadCommand(`google is ${Object.keys(OFFICE_FILES).join(', ')}`)
+        const content = isOfGoogle(i.google) ? officeFile(i.google) : (i.content as string | undefined)
+        if (!known && content === undefined) throw new BadCommand(`there is no ${path}`)
+        if (known && content !== undefined) drive.change(path, content)
+        const id = known ?? (isOfGoogle(i.google) ? drive.addGoogle(path, i.google, content) : drive.addFile(path, content!))
+        if (i.limit !== undefined) drive.limit(path, i.limit === true)
+        if (i.block !== undefined) drive.block(path, i.block === true)
+        if (i.moveTo !== undefined) drive.move(path, i.moveTo)
+        else if (i.rename) drive.rename(path, i.rename)
+        else if (i.trash) drive.trash(path)
+        else if (i.remove) drive.remove(path)
+        return { id }
+      },
+    },
+    google: {
+      takes: '{ account, revoke? }: a service account of Google, answered with its key file; { api: false } turns the Drive API off, { policy: "sign-in" | "drive" | null } is a rule of the administrator',
+      run(i) {
+        if (i.api !== undefined) docs.google.api(i.api === true)
+        if (i.policy !== undefined) docs.google.policy(i.policy as 'sign-in' | 'drive' | null)
+        if (!i.account) return undefined
+        const account = accountOf(i.account)
+        if (i.revoke) {
+          docs.google.revoke(account)
+          docs.googleAccounts.delete(i.account)
+        }
+        return { email: account.email, keyFile: account.keyFile }
+      },
+    },
     token: {
       takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, writes?: [space], admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account, which writes everywhere (editor) or in these spaces only (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
       run(i) {
@@ -487,7 +587,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
     handle(request) {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
-      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, server } = docs()
+      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, drives, googleAccounts, server } = docs()
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
         return json(200, {
@@ -497,6 +597,10 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
           jiraCloud: { address: jira.address, cloudId: jira.cloudId, email: DEV_JIRA.email, token: DEV_JIRA.cloudToken, writerToken: DEV_JIRA_WRITER.cloudToken, project: 'SHOP' },
           jiraDataCenter: { address: jiraDataCenter.address, token: DEV_JIRA.dataCenterToken, writerToken: DEV_JIRA_WRITER.dataCenterToken, project: 'SHOP' },
           figma: { account: DEV_FIGMA.account, token: DEV_FIGMA.token, file: `https://www.figma.com/design/${DEV_FIGMA.file}`, frames: figmaFiles.get(DEV_FIGMA.file)!.frames() },
+          google: {
+            note: 'the key is made at each start: a connection that was made before says that Google refused its key, and takes this one under "Replace sign-in"',
+            account: googleAccounts.get(DEV_GOOGLE.account)?.email, keyFile: googleAccounts.get(DEV_GOOGLE.account)?.keyFile, drives: [...drives.keys()],
+          },
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
         })
       }
@@ -522,21 +626,23 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const jira = createFakeJira()
   const jiraDataCenter = createFakeJira({ product: 'datacenter' })
   const figma = createFakeFigma()
+  const google = createFakeGoogle()
   fillGraph(graph)
   fillConfluence(cloud)
   fillConfluence(dataCenter)
   fillJira(jira)
   fillJira(jiraDataCenter)
   const figmaFiles = fillFigma(figma)
+  const { drives, googleAccounts } = fillGoogle(google)
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest
-  const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, figma, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, figma, google, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliver([jira, jiraDataCenter]), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles }
+  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles, google, drives, googleAccounts }
   return docs
 }
 
@@ -554,7 +660,7 @@ async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-documents')
   const { port } = parseArgs(process.argv.slice(2))
   const docs = await startFakeDocuments({ port })
-  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, and a Figma (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
+  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a Figma and a Google (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
   const stop = async () => {
     await docs.server.stop()
     process.exit(0)

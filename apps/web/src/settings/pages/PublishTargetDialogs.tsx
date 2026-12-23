@@ -34,6 +34,8 @@ const labelsOf = (form: PublishForm): Readonly<Record<ConnectionField, string>> 
   certificate: 'web.settings.connections.form.certificate',
   privateKey: 'web.settings.connections.form.privateKey',
   token: 'web.settings.connections.form.token',
+  // no place to publish to has one
+  keyFile: 'web.settings.connections.google.key',
   ends: 'web.settings.connections.form.ends',
   places: placeWords(form.kind).label,
 })

@@ -43,7 +43,9 @@ import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
 import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
+import { SPECS_CLOSING_ROUTES } from './schemas/specs-closing.ts'
 import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
+import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
 import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
@@ -53,6 +55,7 @@ import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
 import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
+import { SPECS_SCOPE_ROUTES } from './schemas/specs-scope.ts'
 import { SPECS_SKILLS_ROUTES } from './schemas/specs-skills.ts'
 import { SPECS_FEATURE_ROUTES } from './schemas/specs-features.ts'
 import { SPECS_CONTRACT_ROUTES } from './schemas/specs-contracts.ts'
@@ -106,6 +109,7 @@ import { SPECS_RULE_CHECK_ROUTES } from './schemas/specs-rule-checks.ts'
 import { SPECS_FIGMA_ROUTES } from './schemas/specs-figma.ts'
 import { SPECS_PUBLISHING_ROUTES } from './schemas/specs-publishing.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
+import { SPECS_SOURCE_QUESTIONS_ROUTES } from './schemas/specs-source-questions.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
 import { SPECS_CHANGE_REQUEST_ROUTES } from './schemas/specs-change-requests.ts'
@@ -154,6 +158,7 @@ export const ROUTES = {
   ...SPECS_COLLAB_ROUTES,
   ...SPECS_SUGGESTIONS_ROUTES,
   ...SPECS_SOURCES_ROUTES,
+  ...SPECS_SOURCE_QUESTIONS_ROUTES,
   ...SPECS_FIGMA_ROUTES,
   ...SPECS_PUBLISHING_ROUTES,
   ...SPECS_OPEN_POINT_ROUTES,
@@ -166,13 +171,16 @@ export const ROUTES = {
   ...SPECS_TRANSITION_ROUTES,
   ...SPECS_CUTOVER_ROUTES,
   ...SPECS_RECOVERY_ROUTES,
+  ...SPECS_RECHECK_ROUTES,
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,
+  ...SPECS_CLOSING_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,
   ...SPECS_CONTROL_ROUTES,
   ...SPECS_TOPIC_ROUTES,
+  ...SPECS_SCOPE_ROUTES,
   ...SPECS_SKILLS_ROUTES,
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_CONTRACT_ROUTES,

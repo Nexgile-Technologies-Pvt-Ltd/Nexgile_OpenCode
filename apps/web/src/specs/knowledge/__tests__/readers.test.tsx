@@ -157,6 +157,7 @@ describe('the row of a source', () => {
 
   test('a kind of place this page does not know is called by its name', () => {
     expect(systemOf('sharepoint')).toBe('SharePoint')
+    expect(systemOf('google_drive')).toBe('Google Drive')
     expect(systemOf('confluence_datacenter')).toBe('Confluence')
     expect(systemOf('constructor')).toBeNull()
     expect(textOf(row(source({ rule: 'source', people: null, you: 'known', all: null }, { kind: 'new_place', name: SCRIPT })))).toContain(`as in ${SCRIPT}.`)

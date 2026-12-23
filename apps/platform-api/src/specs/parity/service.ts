@@ -37,10 +37,11 @@ import { ApiError } from '../../http/errors.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
-import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, refuseReadOnly } from '../authz.ts'
 import { arrangeFeatures, liveFeatures, type ArrangedFeature } from '../feature-tree.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { readClosing } from './closing/store.ts'
 import { deleteProposals, readProposals, setProposals, type ProposalRow } from './proposals.ts'
 import { itemsJson, itemsOf, isWaiting, mayAnswer, planJson, targetsOf, viewerOf, type Before, type EventData, type FullItem, type Viewer } from './reads.ts'
 import { isOld, type Judged, type TargetRow } from './reconcile.ts'
@@ -151,6 +152,9 @@ export async function updatePlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
 }
 
 export async function deletePlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string): Promise<void> {
+  // RPL-9: the old system's project would be open again, and nobody would read its archive in a year
+  const closing = await readClosing(tx, planId)
+  if (closing?.closedAt && closing.projectId === projectId) throw refused('closing_closed', 'The old system of this plan is closed. Open it again before you delete the plan.')
   const rows = await tx.named('specs.parity.plan_delete')<{ id: string }>`delete from parity_plans where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${planId} returning id`
   if (rows.length === 0) throw new ApiError('not_found')
   await record(tx, ctx, actor, { id: planId, projectId }, 'specs.parity_plan.deleted', { project_id: projectId })
@@ -292,7 +296,8 @@ async function secondPerson(tx: OrgTx, plan: PlanRow, actor: SpecsChangeActor, u
   return id
 }
 
-async function isPersonal(tx: OrgTx): Promise<boolean> {
+/** A personal space has nobody but its person. */
+export async function isPersonal(tx: OrgTx): Promise<boolean> {
   const [org] = await tx.named('specs.parity.personal')<{ personal: boolean }>`select personal from organizations where id = ${tx.orgId}`
   return org?.personal ?? false
 }
@@ -415,6 +420,7 @@ async function reopen(tx: OrgTx, plan: PlanRow, items: readonly FullItem[], kind
 export async function answerDrops(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, body: SecondParityBody): Promise<ParityChanged> {
   const { plan, viewer, at } = await openPlan(tx, ctx, actor, projectId, planId)
   if (!viewer.old) throw hidden()
+  await refuseReadOnly(tx, projectId)
   const items = await wanted(tx, plan, body.items)
   const not = items.filter((i) => !isWaiting(i))
   if (not.length > 0) throw refused('parity_not_waiting', 'It does not wait for a second person.', { items: not.map((i) => i.id) })

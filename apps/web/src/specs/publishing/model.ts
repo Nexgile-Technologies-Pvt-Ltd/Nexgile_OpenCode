@@ -2,7 +2,7 @@
  * The words and rules of publishing an approved spec (SRC-17, docs/specs/publishing.md), without React: what the line on a
  * spec's page says, what may be pressed there, and the sentence of a failed call. The server decides every request.
  */
-import type { PublicationState, SpecPublication, SpecPhase } from '@nexgile/platform-client'
+import type { PublicationState, PublishedSpecs, SpecPublication, SpecPhase } from '@nexgile/platform-client'
 import { publishProblem } from '../../settings/pages/publish-model'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -16,6 +16,22 @@ export const DOCUMENT_KEYS: Readonly<Record<SpecPhase, string>> = {
   design: 'specs.docFiles.file.phase.design',
   tasks: 'specs.docFiles.file.phase.tasks',
   bugfix: 'specs.docFiles.file.phase.bugfix',
+}
+
+/** The sentence of a spec's line, with the place in it. */
+export const PUBLICATION_STATE_KEYS: Readonly<Record<PublicationState, string>> = {
+  nothing: 'specs.publishing.state.nothing',
+  waiting: 'specs.publishing.state.waiting',
+  published: 'specs.publishing.state.published',
+  asks: 'specs.publishing.state.asks',
+  failed: 'specs.publishing.state.failed',
+  off: 'specs.publishing.state.off',
+}
+
+/** Which specs of a project are published. */
+export const PUBLISHED_SPECS_KEYS: Readonly<Record<PublishedSpecs, { label: string; hint: string }>> = {
+  all: { label: 'specs.publishing.settings.specs.all', hint: 'specs.publishing.settings.specs.allHint' },
+  chosen: { label: 'specs.publishing.settings.specs.chosen', hint: 'specs.publishing.settings.specs.chosenHint' },
 }
 
 const PROBLEM_KEYS: Readonly<Record<string, string>> = {

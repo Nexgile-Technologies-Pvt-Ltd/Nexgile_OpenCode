@@ -57,6 +57,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   starter documents.
 - `brownfield-rules/`: **Shop rules** (`RUL`), for Reverse engineering on a system whose rules stand in processes and
   decision tables (CIX-8): the `rules-demo` repository, whose discount table has 12 rows, and the same starter documents.
+- `brownfield-figures/`: **Monthly figures** (`FIG`), for Reverse engineering on loads, reports and statistics (CIX-10): the
+  `figures-demo` repository, whose monthly figure comes from a load package, a view and a report, and the same starter
+  documents.
 - `brownfield-real/`: **A real repository** (`REAL`), for Reverse engineering on a repository the team chose
   (BRN-1's Definition of done): the fake GitHub's `hello-world` repository, whose files the opt-in nightly test
   replaces with those of the folder `NEXGILE_E2E_REAL_REPOSITORY` names, and the same starter documents.

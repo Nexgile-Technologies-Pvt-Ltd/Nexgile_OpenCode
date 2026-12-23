@@ -6,6 +6,7 @@
 import { MAX_CONTRACT_BYTES } from '@nexgile/spec-model/contracts/files'
 import type { GitHostClient, GitTreeEntry } from '../repo-sync/git-host.ts'
 import { refusalOf, repoRefOf } from '../repo-sync/export.ts'
+import { isConnectedHost } from '../repo-sync/host-error-types.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import type { ContractFile, ContractFiles } from './texts.ts'
 
@@ -48,9 +49,9 @@ export async function repositoryContract(host: RepositoryHost, orgId: string, re
   const entries = new Map<string, GitTreeEntry>()
   const listed = new Set<string>()
   const load = async (paths: readonly string[]) => {
-    // GitHub gives the whole tree in one answer; GitLab is asked for the folders of the files only
+    // GitHub gives the whole tree in one answer; GitLab and Azure DevOps are asked for the folders of the files only
     const folders = [...new Set(paths.map(folderOf))].filter((folder) => !listed.has(folder))
-    if (!head || folders.length === 0 || (repo.provider !== 'gitlab' && listed.size > 0)) return
+    if (!head || folders.length === 0 || (!isConnectedHost(repo.provider) && listed.size > 0)) return
     const tree = await guarded(() => client.readTreeListing(ref, head.treeSha, folders))
     for (const folder of folders) listed.add(folder)
     for (const entry of tree.entries) entries.set(entry.path, entry)

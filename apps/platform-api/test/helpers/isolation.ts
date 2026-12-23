@@ -108,11 +108,18 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'co4' || row_to_json(t)::text from cutover_entries t where org_id = ${a}
       union all select 'rv1' || row_to_json(t)::text from recovery_runs t where org_id = ${a}
       union all select 'rv2' || row_to_json(t)::text from recovery_areas t where org_id = ${a}
+      union all select 'pc1' || row_to_json(t)::text from parity_closings t where org_id = ${a}
+      union all select 'pc2' || row_to_json(t)::text from parity_closing_points t where org_id = ${a}
+      union all select 'pc3' || row_to_json(t)::text from parity_closing_dates t where org_id = ${a}
+      union all select 'pc4' || row_to_json(t)::text from parity_closing_checks t where org_id = ${a}
       union all select 'pr1' || row_to_json(t)::text from parity_runs t where org_id = ${a}
       union all select 'pr2' || row_to_json(t)::text from parity_run_rules t where org_id = ${a}
       union all select 'pr3' || row_to_json(t)::text from parity_run_groups t where org_id = ${a}
       union all select 'pr4' || row_to_json(t)::text from parity_run_sums t where org_id = ${a}
       union all select 'pr5' || row_to_json(t)::text from parity_run_rows t where org_id = ${a}
+      union all select 'fr1' || row_to_json(t)::text from feature_rechecks t where org_id = ${a}
+      union all select 'fr2' || row_to_json(t)::text from feature_recheck_items t where org_id = ${a}
+      union all select 'fr3' || row_to_json(t)::text from feature_code_commits t where org_id = ${a}
       union all select 'pl1' || row_to_json(t)::text from project_places t where org_id = ${a}
       union all select 'pl2' || row_to_json(t)::text from feature_place_states t where org_id = ${a}
       union all select 'pl3' || row_to_json(t)::text from feature_place_changes t where org_id = ${a}
@@ -133,6 +140,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sf1' || row_to_json(t)::text from spec_feature_links t where org_id = ${a}
       union all select 'sf2' || row_to_json(t)::text from feature_rules t where org_id = ${a}
       union all select 'sf3' || row_to_json(t)::text from spec_rule_changes t where org_id = ${a}
+      union all select 'sq1' || row_to_json(t)::text from source_questions t where org_id = ${a}
       union all select 'rk1' || row_to_json(t)::text from rule_checks t where org_id = ${a}
       union all select 'rk2' || row_to_json(t)::text from rule_check_answers t where org_id = ${a}
       union all select 'uf1' || row_to_json(t)::text from urgent_fixes t where org_id = ${a}

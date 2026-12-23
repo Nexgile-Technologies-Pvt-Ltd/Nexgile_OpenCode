@@ -15,6 +15,7 @@ import { applyServerChange, readLiveDocument, ServerChangeStoredError } from '..
 import { ownersOf } from '../../trackers/sync/rules.ts'
 import { pairsNow } from './records.ts'
 import { uuidArray } from './rules.ts'
+import { scopeOn } from '../scope/flag.ts'
 import { addDependency, removeDependency, type WorkItemActor, type WorkItemsContext } from './service.ts'
 import { applyDocOps, type DocOp, type DocOpsResult, type PlanItem, type StoredTaskRef } from './tasks-doc.ts'
 
@@ -32,6 +33,8 @@ export interface WorkItemsEnv {
   /** SPC-02's server change (tests put a failing one in). */
   applyServerChange?: typeof applyServerChange
   readLiveDocument?: typeof readLiveDocument
+  /** SCP-11: whether "not now" keeps a requirement out of the items (`specs.scope`); absent: it does. */
+  scopeOn?: (orgId: string, userId: string | null) => boolean
 }
 
 /** The env of this process's routes, jobs and handlers. */
@@ -39,6 +42,7 @@ export function workItemsEnv(deps: AppDeps): WorkItemsEnv {
   const m = deps.metrics
   return {
     db: deps.db,
+    scopeOn: (orgId, userId) => scopeOn(deps.flags, orgId, userId),
     work: {
       audit: deps.auditSink,
       now: deps.now,
@@ -103,11 +107,13 @@ export async function planItemsOf(tx: OrgTx, spec: SpecTasks): Promise<PlanItem[
     detached: boolean
     requests: string[] | null
     ticketOwners: Record<string, unknown> | null
+    holds: boolean
   }>`
     select id, number, status, title, parent_id as "parentId", requirement_ids::text[] as "requirementIds", task_ref as "taskRef",
            pending_link as "pendingLink", detached_at is not null as detached,
            (select array_agg(r.number::text order by r.number) from project_requests r where r.org_id = ${tx.orgId} and r.item_id = work_items.id and r.state in ('sent', 'accepted', 'done')) as requests,
-           (select ts.owners from ${pairsNow(tx)} where tl.org_id = ${tx.orgId} and tl.item_id = work_items.id and tl.state = 'linked') as "ticketOwners"
+           (select ts.owners from ${pairsNow(tx)} where tl.org_id = ${tx.orgId} and tl.item_id = work_items.id and tl.state = 'linked') as "ticketOwners",
+           exists (select 1 from spec_rule_holds h where h.org_id = ${tx.orgId} and h.item_id = work_items.id) as holds
     from work_items
     where org_id = ${tx.orgId} and spec_id = ${spec.specId}
       and ((task_ref->>'documentId') = ${spec.documentId} or (task_ref is null and status <> 'canceled'))

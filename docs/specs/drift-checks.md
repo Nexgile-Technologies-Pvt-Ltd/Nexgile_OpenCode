@@ -15,7 +15,8 @@ settings, Git) and that are connected to the project (project settings, Reposito
 the App's installation token, never with a person's GitHub sign-in. The App needs the permissions listed in
 [docs/cloud/github-app.md](../cloud/github-app.md) (checks write for the check run, issues write for the optional
 comment). GitLab merge requests get the same check as a commit status and a note: see
-[On GitLab merge requests](#on-gitlab-merge-requests).
+[On GitLab merge requests](#on-gitlab-merge-requests). Azure DevOps pull requests get a pull request status and a comment: see
+[On Azure DevOps pull requests](#on-azure-devops-pull-requests).
 
 ## When a pull request is checked
 
@@ -79,6 +80,32 @@ checked at all.
 - GitLab 15.7 or later lists a merge request's changed files for "Not covered by any document"; an older GitLab gives
   the check no list (the rest of the check is unchanged).
 
+### On Azure DevOps pull requests
+
+A repository of an Azure DevOps connection ([docs/cloud/azure-devops.md](../cloud/azure-devops.md)) that is connected to the
+project gets the same check (RPO-3.2). What starts it, the events of Azure DevOps, comes with RPO-3.3; until then no pull request
+there is checked by itself. The application needs **Contribute to pull requests**; without it nothing is checked. As on GitLab, a
+pull request from a fork is never checked, and neither is a draft.
+
+- **The status** `nexgile/Nexgile drift check` on the pull request, for the commits that were checked, links to the check in Nexgile:
+
+  | The check | Azure DevOps shows |
+  |---|---|
+  | queued, running | **pending** |
+  | everything matches (success) | **succeeded** |
+  | differences, with **When the code and the spec differ** on Neutral | **succeeded**, its description ending "(information only)" |
+  | differences, with Failure | **failed** |
+  | compared nothing (the hourly limit, nobody to attribute it to, could not run) | **not applicable**, with the reason |
+
+  A new push gets a status of its own, and the late result of an older one does not cover it.
+- **The comment**: after every check that compared something, the pull request gets one comment with the table of items, verdicts and
+  evidence, which later checks update in place. In a public project it has the counts and the link only. Its thread is closed, so that
+  a policy which wants all comments resolved does not wait for it. When a person deletes it, the next check writes it again.
+- **As a branch policy**: in the repository's **Policies**, for the branch, add a **Status check** with the genre `nexgile` and the name
+  `Nexgile drift check`. Choose **Conditional** under the policy's applicability, because a pull request that names no work item gets no
+  status, and a policy that applies always would hold it for ever. Tick **Reset status whenever there are new changes**. A policy lets
+  **succeeded** and **not applicable** pass.
+
 ## What is read, and where it goes
 
 The check is an agent job (see [Agent jobs](agent-jobs.md)) that runs in the project's agent workspace, on the
@@ -118,9 +145,15 @@ request leaves alone is reported as information. At most 10 contracts are compar
 items' specs first, with at most 10 differences named for each. When the files cannot be read, the check completes
 without them.
 
+When a linked item asks for **tests of today's behaviour**, or a linked item's spec changes a rule that such tests hold,
+Nexgile compares the changed files with that, under **Tests of today's behaviour**
+([Hold today's behaviour](hold-behavior.md#the-pull-request-with-the-tests)). Two things count: a file of the product in a
+pull request that is for such tests only, and a changed test whose rules all have to stay as they are. The check names the
+ids of the rules, never their words.
+
 | Result | Conclusion on GitHub |
 |---|---|
-| every linked item matches, no spec update proposed, nothing unexpected, no API contract broken | **Success** |
+| every linked item matches, no spec update proposed, nothing unexpected, no API contract broken, no file changed that should stay as it is | **Success** |
 | anything else (an item differs, partly matches or is not addressed; a spec update; an unexpected change) | **Neutral** by default; **Failure** when the project chose it |
 | the check could not run (the agent failed, a limit was reached, agent drafting or drift checks are turned off) | always **Neutral**, with the reason |
 | the pull request is an [urgent fix](urgent-fixes.md): nothing is compared, "Urgent, spec owed by 12 March 2027" | always **Neutral** |
@@ -195,7 +228,9 @@ When GitHub refused or did not answer the check's updates four times, the row sa
 still shows the check as it last was. **Retry** (Admins and Owners) sends the updates again. When GitHub refused
 access, check the App's installation first (organisation settings, Git). A GitLab merge request reads
 `group/project!12`, links to the merge request and has no check run link; its row says **GitLab not updated** when
-GitLab refused the status or the note (check the connection's token and its **api** scope) or did not answer.
+GitLab refused the status or the note (check the connection's token and its **api** scope) or did not answer. One of Azure DevOps
+reads `organisation/project/repository!12` and says **Azure DevOps not updated**, when the application may no longer
+**Contribute to pull requests** or Azure DevOps did not answer.
 
 ## Turning it off
 

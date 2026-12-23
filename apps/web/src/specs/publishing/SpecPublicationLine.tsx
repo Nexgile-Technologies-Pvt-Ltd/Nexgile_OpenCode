@@ -14,7 +14,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { whenWords } from '../knowledge/sources-model'
 import type { SpecsProblem } from '../specs-errors'
-import { actionsOf, DOCUMENT_KEYS, failureWords, isShown, publishingProblem } from './model'
+import { actionsOf, DOCUMENT_KEYS, failureWords, isShown, PUBLICATION_STATE_KEYS, publishingProblem } from './model'
 import { usePublication } from './usePublication'
 
 type Acting = 'publish' | 'stop'
@@ -59,7 +59,7 @@ export function PublicationView({ publication: p, now, locale, acting, problem, 
       <div className="flex min-w-0 items-start gap-2">
         <BookUp aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-foreground/70" />
         <div id={`${id}-state`} role="status" className="flex min-w-0 flex-col gap-1">
-          <p className="wrap-anywhere">{t(`specs.publishing.state.${p.state}`, { place: p.target.place.name })}</p>
+          <p className="wrap-anywhere">{t(PUBLICATION_STATE_KEYS[p.state], { place: p.target.place.name })}</p>
           {failure && <p className={serious ? 'text-destructive' : ''} data-publication-problem={p.problem ?? ''}>{t(failure.key, failure.values)}</p>}
           {p.nextTryAt && <p className="text-foreground/70" data-publication-next="">{t('specs.publishing.spec.nextTry', { when: whenWords(p.nextTryAt, now, locale) })}</p>}
           {p.state === 'asks' && <p data-publication-limited={p.limitedSources}>{t('specs.publishing.spec.limited', { count: p.limitedSources, number: formatNumber(p.limitedSources, { locale }), place: p.target.place.name })}</p>}

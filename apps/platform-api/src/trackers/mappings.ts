@@ -1,5 +1,5 @@
 /**
- * JSY-1.2 (#1088): the mapping of a copied Jira project: as a person kept it, or Nexgile's first proposal (mapping.ts), and
+ * JSY-1.2 (#1088): the mapping of a copied project: as a person kept it, or Nexgile's first proposal (mapping.ts), and
  * the sets of the organisation that another project can start from (`tracker_mappings`).
  *
  * - Whoever sees the Specs project sees its mapping; who manages the project keeps one (routes.ts checks it).
@@ -7,7 +7,7 @@
  *   person looks at it and keeps it. Its types and statuses are found by name in a project that has other ids.
  * - A set of the same name is replaced by who made it, or by an Owner or Admin of the organisation; so is removing.
  *
- * A mapping holds names from Jira. None of them is in an audit entry or a log line.
+ * A mapping holds names from the tracker. None of them is in an audit entry or a log line.
  */
 import type { OrgTx } from '@nexgile/db'
 import { TRACKER_LIMITS, TrackerMapping, type TrackerMappingBody, type TrackerMappingSet, type TrackerMappingView } from '@nexgile/platform-client'
@@ -32,7 +32,7 @@ interface UsedName {
   tickets: number
 }
 
-/** What the project has: the names its Jira lists, then those that only its tickets have, the most used first; and the tickets of each. */
+/** What the project has: the names its tracker lists, then those that only its tickets have, the most used first; and the tickets of each. */
 async function foundOf(tx: OrgTx, tracker: TrackerRow): Promise<{ found: Found; tickets: { types: Map<string, number>; statuses: Map<string, number>; resolutions: Map<string, number> } }> {
   const used = await tx.named('trackers.used_names')<UsedName>`
     select type_id as "typeId", max(type) as type, status_id as "statusId", max(status) as status, max(category) as category, facts->>'resolution' as resolution, count(*)::int as tickets
@@ -49,6 +49,7 @@ async function foundOf(tx: OrgTx, tracker: TrackerRow): Promise<{ found: Found; 
       statuses: [...listedStatuses, ...statuses.filter((s) => !listedStatuses.some((l) => l.id === s.id)).map(({ id, name, category }) => ({ id, name, category }))],
       resolutions: resolutions.map((r) => r.name),
       copied: copiedFieldsOf(tracker),
+      ready: tracker.shape.ready,
     },
     tickets: { types: new Map(types.map((t) => [t.id, t.tickets])), statuses: new Map(statuses.map((s) => [s.id, s.tickets])), resolutions: new Map(resolutions.map((r) => [r.name, r.tickets])) },
   }
@@ -111,6 +112,7 @@ export async function mappingView(tx: OrgTx, trackerId: string, viewer: MappingV
   const { numbers } = groupsOf(await ticketCounts(tx, query, now.groupBy), now)
   return {
     tracker: { id: tracker.id, projectId: tracker.projectId, key: tracker.key, name: tracker.name, state: tracker.state as TrackerMappingView['tracker']['state'], tickets: numbers.read },
+    ready: found.ready ? { name: found.ready.name, version: found.ready.version } : null,
     savedAt: kept?.savedAt.toISOString() ?? null,
     types: shown.types.map((t) => ({ ...t, tickets: tickets.types.get(t.id) ?? 0 })),
     statuses: shown.statuses.map((s) => ({ ...s, tickets: tickets.statuses.get(s.id) ?? 0 })),

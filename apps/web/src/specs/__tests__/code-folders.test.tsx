@@ -66,7 +66,7 @@ describe('the folders of a repository', () => {
   test("RPO-2.1: a GitLab repository's reasons name GitLab, and one that is being read may be tried again", () => {
     for (const error of ['host_unavailable', 'rate_limited', 'access_refused', 'missing_scope', 'reading_files', 'not_supported'] as const) {
       expect(words[FOLDERS_ERROR_KEYS[error]], error).toBeString()
-      expect(words[FOLDERS_ERROR_KEYS[error]]!.replace('neither on GitHub nor on GitLab', '')).not.toContain('GitHub')
+      expect(words[FOLDERS_ERROR_KEYS[error]]!).not.toContain('GitHub')
     }
     expect(words[FOLDERS_ERROR_KEYS.missing_scope]).toContain('read_api or api')
     expect(words[FOLDERS_ERROR_KEYS.access_refused]).toStartWith('{{host}} refuses')
@@ -76,8 +76,8 @@ describe('the folders of a repository', () => {
     const refused = (code: string, details?: unknown, status = 409) => folderProblem(new PlatformApiError({ status, code: code as never, message: 'x', requestId: 'r', details }))
     for (const [reason, key] of [['folder_not_found', 'notFound'], ['never_counted', 'neverCounted'], ['ignore_file', 'ignoreFile']] as const) expect(refused('conflict', { reason }).key).toBe(`specs.codeFolders.error.${key}`)
     expect(refused('conflict', { reason: 'repository_removed' }).key).toBe('specs.codeFolders.unread.repositoryRemoved')
-    // a GitLab token that is refused or may not read: another try does not help, so none is offered
-    expect(refused('conflict', { reason: 'gitlab_access_unavailable' })).toEqual({ key: 'specs.codeFolders.error.accessRefused' })
+    // a credential that is refused or may not read: another try does not help, so none is offered
+    for (const reason of ['gitlab_access_unavailable', 'azure_devops_access_unavailable']) expect(refused('conflict', { reason })).toEqual({ key: 'specs.codeFolders.error.accessRefused' })
     expect(refused('conflict', { reason: 'missing_scope', scope: 'read_api' })).toEqual({ key: 'specs.codeFolders.error.missingScope' })
     expect(refused('limit_reached', { limit: 'code_folders', max: 100 }, 422)).toEqual({ key: 'specs.codeFolders.error.tooMany', values: { max: 100 } })
     expect(refused('validation_failed', [], 400).key).toBe('specs.codeFolders.error.invalid')

@@ -6,8 +6,10 @@
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/platform-client'
+import type { TimedArea } from './estimate.ts'
 import { utcDay } from '../agent-jobs/limits.ts'
 import { titleKey } from '../work-items/extract.ts'
+import { uuidArray } from '../work-items/rules.ts'
 
 export const RECOVERY_WORK_JOB = 'specs.recovery.work'
 /** Whoever works on a job moves its lease on this often, and it is over this long after the last time. */
@@ -101,14 +103,22 @@ export async function readMerges(tx: OrgTx, runId: string): Promise<RecoveryMerg
   return row?.merges ?? []
 }
 
-/** The chat of each of these areas that is still there. */
-export async function readAreaChats(tx: OrgTx, runId: string): Promise<Map<string, string>> {
-  const rows = await tx.named('specs.recovery.area_chats')<{ areaId: string; chatId: string }>`
-    select distinct on (j.area_id) j.area_id as "areaId", j.chat_id as "chatId"
+/** The chat of each area that is still there, and whose it is. */
+export async function readAreaChats(tx: OrgTx, runId: string): Promise<Map<string, { chatId: string; userId: string }>> {
+  const rows = await tx.named('specs.recovery.area_chats')<{ areaId: string; chatId: string; userId: string }>`
+    select distinct on (j.area_id) j.area_id as "areaId", j.chat_id as "chatId", c.user_id as "userId"
     from recovery_jobs j join spec_agent_chats c on c.org_id = j.org_id and c.id = j.chat_id
     where j.org_id = ${tx.orgId} and j.run_id = ${runId} and j.area_id is not null and c.deleted_at is null
     order by j.area_id, j.started_at desc`
-  return new Map(rows.map((r) => [r.areaId, r.chatId]))
+  return new Map(rows.map(({ areaId, ...chat }) => [areaId, chat]))
+}
+
+/** How long the answers of each area worked until `at`; without the areas that are left out. */
+export async function readAreaWork(tx: OrgTx, runId: string, at: Date): Promise<TimedArea[]> {
+  return tx.named('specs.recovery.area_work')<TimedArea>`
+    select a.repository_id as "repositoryId", a.files, a.state, coalesce(sum(extract(epoch from coalesce(j.finished_at, ${at}) - j.started_at) * 1000), 0)::float8 as "workedMs"
+    from recovery_areas a left join recovery_jobs j on j.org_id = a.org_id and j.area_id = a.id
+    where a.org_id = ${tx.orgId} and a.run_id = ${runId} and a.state <> 'left_out' group by a.id`
 }
 
 // ---- the answer of a job ----
@@ -159,12 +169,59 @@ export interface DocumentRow {
   title: string
   parent: string | null
   messageId: string
+  proposalId: string
+  /** The document that a person made of it. */
+  documentId: string | null
 }
+
+const DOCUMENT = (tx: OrgTx) => tx.fragment`
+  area_id as "areaId", kind, name, title, parent, message_id as "messageId", proposal_id as "proposalId", document_id as "documentId"`
 
 /** What the areas of a run proposed, in the order they did. */
 export async function readDocuments(tx: OrgTx, runId: string): Promise<DocumentRow[]> {
   return tx.named('specs.recovery.documents')<DocumentRow>`
-    select area_id as "areaId", kind, name, title, parent, message_id as "messageId" from recovery_documents where org_id = ${tx.orgId} and run_id = ${runId} order by created_at, id`
+    select ${DOCUMENT(tx)} from recovery_documents where org_id = ${tx.orgId} and run_id = ${runId} order by created_at, id`
+}
+
+/** What the areas of a run proposed, and what of it nobody created yet, in the areas that nothing works on any more (`ended`: the whole run). */
+export async function sumDocuments(tx: OrgTx, runId: string, ended: boolean): Promise<{ documents: number; created: number; toReview: { areas: number; documents: number } }> {
+  const [row] = await tx.named('specs.recovery.documents_sum')<{ documents: number; created: number; areas: number; waiting: number }>`
+    select count(*)::int as documents, count(d.document_id)::int as created, count(distinct a.id) filter (where w.waits)::int as areas, count(*) filter (where w.waits)::int as waiting
+    from recovery_documents d join recovery_areas a on a.org_id = d.org_id and a.id = d.area_id
+      cross join lateral (select d.document_id is null and (${ended} or a.state in ('done', 'failed')) as waits) w
+    where d.org_id = ${tx.orgId} and d.run_id = ${runId}`
+  const { documents, created, areas, waiting } = row!
+  return { documents, created, toReview: { areas, documents: waiting } }
+}
+
+/** How many documents of each area a person created. */
+export async function countCreated(tx: OrgTx, runId: string): Promise<Map<string, number>> {
+  const rows = await tx.named('specs.recovery.documents_created')<{ areaId: string; created: number }>`
+    select area_id as "areaId", count(*)::int as created from recovery_documents where org_id = ${tx.orgId} and run_id = ${runId} and document_id is not null group by area_id`
+  return new Map(rows.map((r) => [r.areaId, r.created]))
+}
+
+/** The answers that proposed documents, with the chat of each that is still there and whose it is. */
+export async function readAnswerChats(tx: OrgTx, messageIds: readonly string[]): Promise<Map<string, { chatId: string; userId: string }>> {
+  if (messageIds.length === 0) return new Map()
+  const rows = await tx.named('specs.recovery.answer_chats')<{ messageId: string; chatId: string; userId: string }>`
+    select m.id as "messageId", c.id as "chatId", c.user_id as "userId" from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
+    where m.org_id = ${tx.orgId} and m.id = any(${uuidArray(messageIds)}::uuid[]) and c.deleted_at is null`
+  return new Map(rows.map(({ messageId, ...chat }) => [messageId, chat]))
+}
+
+/**
+ * A person created what an answer proposed. When it is a document of a long run, its area has one less that waits; the
+ * features of the run that go under it and were created before it are the answer (`children`), also those of other areas.
+ */
+export async function recoveryDocumentCreated(tx: OrgTx, made: { messageId: string; proposalId: string; documentId: string }): Promise<{ children: string[] }> {
+  const [doc] = await tx.named('specs.recovery.document_created')<{ runId: string; kind: RecoveryDocumentKind; name: string }>`
+    update recovery_documents set document_id = ${made.documentId} where org_id = ${tx.orgId} and message_id = ${made.messageId} and proposal_id = ${made.proposalId} returning run_id as "runId", kind, name`
+  if (doc?.kind !== 'feature') return { children: [] }
+  const rows = await tx.named('specs.recovery.documents_under')<{ id: string }>`
+    select document_id as id from recovery_documents
+    where org_id = ${tx.orgId} and run_id = ${doc.runId} and kind = 'feature' and parent = ${doc.name} and document_id is not null order by created_at, id`
+  return { children: rows.map((r) => r.id) }
 }
 
 /**
@@ -180,7 +237,7 @@ export async function claimDocument(
   const key = titleKey(doc.title).slice(0, 600)
   const find = async (): Promise<DocumentRow | undefined> => {
     const rows = await tx.named('specs.recovery.document_taken')<DocumentRow>`
-      select area_id as "areaId", kind, name, title, parent, message_id as "messageId" from recovery_documents
+      select ${DOCUMENT(tx)} from recovery_documents
       where org_id = ${tx.orgId} and run_id = ${doc.runId} and (name = ${doc.name} or (kind = ${doc.kind} and title_key = ${key}))
         and not (area_id = ${doc.areaId} and kind = ${doc.kind} and name = ${doc.name})
       order by name = ${doc.name} desc limit 1`
@@ -197,7 +254,7 @@ export async function claimDocument(
   const now = await find()
   if (now) return { taken: now }
   await tx.named('specs.recovery.document_again')`
-    update recovery_documents set title = ${doc.title}, title_key = ${key}, parent = ${doc.parent}, message_id = ${doc.messageId}, proposal_id = ${doc.proposalId}, updated_at = ${at}
+    update recovery_documents set title = ${doc.title}, title_key = ${key}, parent = ${doc.parent}, message_id = ${doc.messageId}, proposal_id = ${doc.proposalId}, document_id = null, updated_at = ${at}
     where org_id = ${tx.orgId} and run_id = ${doc.runId} and area_id = ${doc.areaId} and kind = ${doc.kind} and name = ${doc.name}`
   return { taken: null }
 }

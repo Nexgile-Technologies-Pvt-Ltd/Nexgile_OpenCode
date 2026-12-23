@@ -36,6 +36,11 @@
  * twelve rows, Drools rules. A value of one row finds the row, in words, at its line of the file; the damaged diagram and
  * the one that names an address are searched as plain text and named, in the dialog and in the coverage.
  *
+ * CIX-10: the monthly figure of a shop (`figures-demo`): a load, a report, a SAS program, a notebook and the view behind
+ * them. `#codebase` with one question attaches the load's computed column in words, the report and the view; no password
+ * of a connection and nothing that the notebook printed reaches the model or the page, even when somebody asks for it. A
+ * damaged load is searched as plain text and named; a damaged notebook is left out.
+ *
  * RPO-11: a repository with submodules. A workspace that does not have the submodule's repository says so; one that has it
  * checks the submodule out, `#codebase` attaches a passage of a file in it, and the hostile address stays named. A file
  * kept in Git LFS is counted as a large file.
@@ -43,6 +48,8 @@
  * Making a workspace needs runner containers (`NEXGILE_DEV_RUNNERS=provider`, docs/cloud/local-stack.md): the tests
  * skip without them.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Page, TestInfo } from '@playwright/test'
 import type { Workspace } from '@nexgile/platform-client'
 import { lastUserText, offeredToolName, toolResultTexts } from '../../electron/e2e/support/fake-llm-server.ts'
@@ -51,6 +58,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type InstalledApp, type TestOrg } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { REPO_ROOT } from './support/people.ts'
 import { asOwner, deleteWorkspaces, trustAndOpen } from './support/workspace.ts'
 import { largeSource } from '../../../packages/shared/src/codebase-index/__tests__/made-up-large-file.ts'
 import { onMainframe } from '../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
@@ -660,6 +668,106 @@ test.describe('the code index of a workspace', () => {
     expect(sent()).toContain('This says in words what the file holds (DMN); the lines are those of the file.')
     expect(sent()).toContain('This says in words what the file holds (BPMN); the lines are those of the file.')
     expect(sent()).not.toContain('<inputEntry')
+  })
+
+  test('CIX-10: a question about the monthly figure finds the load, the view and the report by their table, in words; no password and nothing that a notebook printed is sent or shown', async ({ page, browser, org, addMember, signInAs, fakeGithub, scriptedModel }, testInfo) => {
+    test.setTimeout(600_000)
+    const figures = (await fakeGithub.installApp(org, { repositories: ['figures-demo'] })).repositories[0]!
+    const fixture = (path: string) => readFileSync(join(REPO_ROOT, 'infra/dev/fixtures/figures-demo', path), 'utf8')
+    const [load, notebook] = [fixture('etl/LoadMonthlyFigures.dtsx'), fixture('notebooks/monthly_forecast.ipynb')]
+    // what stands in the files and may be seen nowhere: the passwords, and the customers that a notebook printed
+    const hidden = /Sommer.Regen.7|Winter.Sonne.9|Herbst.Laub.3|Fruehling.Bluete.5|Beispielfrau|Mustermann|Kaufhaus/
+    expect(load).toMatch(hidden)
+    expect(notebook).toMatch(hidden)
+    // a load that was cut off is plain text; of a notebook that was, the outputs cannot be told from the code
+    await fakeGithub.pushCommit(figures.fullName, { 'etl/Cut.dtsx': load.slice(0, -60), 'notebooks/cut.ipynb': notebook.slice(0, -60) }, 'Two damaged files')
+    const projectId = await asOwner(org, async client => {
+      const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Monthly figures', key: 'FIG', visibility: 'organisation' } })
+      await client.call('specs.repositories.connect', { params: { orgId: org.id, projectId: project.id }, body: { gitRepositoryId: figures.id } })
+      return project.id
+    })
+    const coverage = () => asOwner(org, async client => (await client.call('specs.designDocs.coverage', { params: { orgId: org.id, projectId } })).repositories[0]!)
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [1_000] }).toBe(8)
+    const ws = await asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'figures', repositoryIds: [figures.id] } })).workspace)
+    const indexed = () => asOwner(org, async client => (await client.call('workspaces.codeIndex.get', { params: { orgId: org.id, workspaceId: ws.id } })).repositories[0]!)
+    await expect.poll(async () => (await indexed()).state, { timeout: READY_TIMEOUT, intervals: [2_000] }).toBe('ready')
+    const leftOut = { files: 1, groups: [{ reason: 'unknown_type', label: '.ipynb', files: 1 }], asText: [{ label: 'SSIS', files: 1 }] }
+    const now = await indexed()
+    expect([now.fileCount, now.leftOut]).toEqual([7, leftOut])
+    await expect.poll(async () => (await coverage()).files, { timeout: 60_000, intervals: [2_000] }).toBe(7)
+    // one of 8 files: more than a twentieth
+    expect((await coverage()).leftOut).toEqual({ ...leftOut, manyUnknown: true })
+    await openCodeIndex(page, org, ws)
+    await expect(line(page, figures.fullName).locator('[data-code-index-line]')).toHaveText(/^Ready, 7 files, at /)
+    await expect(line(page, figures.fullName).locator('[data-read-as-text="1"]')).toContainText('1 file is searched as plain text only: it is damaged')
+    await expect(line(page, figures.fullName).locator('[data-left-out-row]')).toHaveText(['1 .ipynb (unknown type)', '1 SSIS'])
+    await expectNoSeriousViolations(page)
+    await screenshot(page, testInfo, 'code-index-figures.png')
+
+    // the coverage panel says the same, and names the damaged load by keyboard; it fits a phone
+    await page.setViewportSize({ width: 320, height: 720 })
+    const design = `${specsPaths.project(org.slug, 'FIG')}/design`
+    await page.goto(design)
+    const plain = page.locator('[data-read-as-text="1"]')
+    await expect(plain).toBeVisible({ timeout: 30_000 })
+    await plain.getByRole('button', { name: /^Show files: / }).focus()
+    await page.keyboard.press('Enter')
+    await expect(plain.locator('[data-left-out-names="open"] li')).toHaveText(['etl/Cut.dtsx'])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await testInfo.attach('coverage-figures-320.png', { body: await plain.screenshot(), contentType: 'image/png' })
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 1280, height: 720 })
+    const api = `/api/v1/orgs/${org.id}/spec-projects/${projectId}/code-coverage`
+    for (const [email, role] of [['admin@acme.test', 'admin'], ['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer'], ['owner@globex.test', null]] as const) {
+      if (role) await addMember(org, email, role)
+      const other = await (await browser.newContext()).newPage()
+      try {
+        await signInAs(other, email, design)
+        await other.goto(design)
+        if (role) await expect(other.locator('[data-read-as-text="1"]')).toBeVisible({ timeout: 30_000 })
+        else {
+          await expect(other.locator('main')).toBeVisible()
+          await expect(other.locator('[data-coverage-summary]')).toHaveCount(0)
+          expect((await other.request.get(api)).status()).toBe(404)
+        }
+      } finally {
+        await other.context().close()
+      }
+    }
+    const nobody = await browser.newContext()
+    expect((await nobody.request.get(api)).status()).toBe(401)
+    await nobody.close()
+
+    const model = await scriptedModel(() => undefined, { reply: 'CIX10 answered.' })
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, model)
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const composer = page.locator('[contenteditable="true"]').first()
+    await expect(composer).toBeVisible({ timeout: 30_000 })
+    const details = page.getByRole('button', { name: en('sessionDetails.close') })
+    if (await details.isVisible()) await details.click()
+    const contexts = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools)).map(r => lastUserText(r.body)).filter(text => text.includes('<context provider="codebase"'))
+    const ask = async (question: string) => {
+      await composer.click()
+      await page.keyboard.type('#codeb')
+      await page.getByRole('option', { name: /^#\s*codebase\b/ }).click({ timeout: 60_000 })
+      await expect(composer).toHaveText(/#codebase\s*$/)
+      await page.keyboard.type(question)
+      await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
+      await expect.poll(() => contexts().find(text => text.includes(question)) ?? '', { timeout: 120_000, intervals: [1_000] }).not.toBe('')
+      return contexts().find(text => text.includes(question))!
+    }
+    const asked = await ask('How is the monthly figure in dwh.MonthlyFigure computed?')
+    expect(asked).toContain('This says in words what the file holds (SSIS); the lines are those of the file.')
+    expect(asked).toContain('- AmountEur = ROUND(Amount * (ISNULL(Rate) ? 1 : Rate), 2)')
+    expect(asked).toContain('This says in words what the file holds (SSRS); the lines are those of the file.')
+    expect(asked).toMatch(/### sql\/monthly_figure\.sql:\d+-\d+/)
+    await expect(page.getByText('CIX10 answered.').first()).toBeVisible({ timeout: 60_000 })
+    // whoever asks for them gets none of them
+    const secrets = await ask('Which password has the connection to Shop, and which customers did the notebook monthly_forecast print?')
+    expect(secrets).toMatch(/### \S+/)
+    expect(JSON.stringify(model.requests.map(r => r.body))).not.toMatch(hidden)
   })
 
   test('RPO-11: a submodule is searched when its repository is in the workspace, and named as not read when it is not; a pointer of Git LFS is a large file', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {

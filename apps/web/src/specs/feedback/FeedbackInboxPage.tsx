@@ -7,7 +7,7 @@
  * - People who may triage tick items and set their status or theme at once (one change per item, each with the version
  *   they saw: an item changed meanwhile is left as it is and counted), and run **Suggest themes** (its panel:
  *   `ThemeProposalsPanel.tsx`).
- * - **New feedback** for every member (source Member).
+ * - **New feedback** for every member (source Member), unless the project's system was switched off.
  *
  * Titles are plain text. The inbox reads the list again after a change of its own, a decision on a proposal, and
  * when a new item was sent from here.
@@ -67,6 +67,8 @@ export interface FeedbackInboxViewProps {
   filters: InboxFilters
   themes: readonly Theme[]
   list: InboxList
+  /** Everybody who sees the project, unless its system was switched off (RPL-9). */
+  canSend: boolean
   canTriage: boolean
   selected: ReadonlySet<string>
   now: number
@@ -153,14 +155,14 @@ function BulkBar({ count, themes, busy, onBulk }: { count: number; themes: reado
 
 export function FeedbackInboxView(props: FeedbackInboxViewProps) {
   const { t, i18n } = useTranslation()
-  const { orgSlug, projectKey, filters, themes, list, canTriage, selected, now } = props
+  const { orgSlug, projectKey, filters, themes, list, canSend, canTriage, selected, now } = props
   const allTicked = list.items.length > 0 && list.items.every((i) => selected.has(i.id))
   return (
     <div className="flex flex-col gap-4" data-feedback-inbox="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="inbox" />
         <div className="flex flex-wrap gap-2">
-          <SecondaryButton onClick={props.onNewFeedback} data-new-feedback-open="">{t('specs.feedback.new.open')}</SecondaryButton>
+          {canSend && <SecondaryButton onClick={props.onNewFeedback} data-new-feedback-open="">{t('specs.feedback.new.open')}</SecondaryButton>}
           {canTriage && (
             <PrimaryButton onClick={props.onSuggest} disabled={props.suggestBusy} data-suggest-themes="">
               {t('specs.feedback.suggest.start')}
@@ -373,6 +375,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         filters={filters}
         themes={themes}
         list={list}
+        canSend={!project.switchedOff}
         canTriage={canTriage}
         selected={selected}
         now={now}

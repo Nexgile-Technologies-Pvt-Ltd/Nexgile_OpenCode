@@ -7,12 +7,13 @@
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_PLACE_LIMITS, KnowledgeSourceFilters, PlatformApiError, type KnowledgePlace, type KnowledgeSource, type KnowledgeSourcePreview, type KnowledgeStoredFilters, type KnowledgeSyncRun } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { canLeaveOut, canOpen, choiceAgain, chooseProblem, countErrorKey, placeKindKey, placeWords, systemKey } from '../choose-model'
+import { browserWords, canLeaveOut, canOpen, choiceAgain, chooseProblem, chooseHereKey, countErrorKey, isBrowsed, placeKindKey, placeWords } from '../choose-model'
 import { copiedByGroup, countSentence, leftOutWords, totalWords } from '../counted-model'
 import { CountedFiles } from '../CountedFiles'
 import { dayOf, EVERYTHING, filtersOf, formOf, formProblems, groupKey, groupState, sizeChoices, toggleFolder, toggleGroup, TYPE_GROUPS } from '../filters-model'
 import { FiltersFields } from '../FiltersFields'
 import { KnowledgeSourceRow, type KnowledgeSourceRowProps } from '../KnowledgeSourceRow'
+import { systemOf } from '../readers-model'
 import { AccessHelp } from '../SiteBrowser'
 import { isCounting, newsOf, phaseOf, phaseWords, type ConnectedSource } from '../sources-model'
 
@@ -32,6 +33,7 @@ const counted = (overrides: Partial<KnowledgeSourcePreview> = {}): KnowledgeSour
   sourceId: '00000000-0000-4000-8000-000000000d01',
   projectId: '00000000-0000-4000-8000-000000000a01',
   connectionId: '00000000-0000-4000-8000-000000000c01',
+  kind: 'sharepoint',
   name: 'Handbook - Documents',
   choice: { place: { id: 'library/s/d', kind: 'library', names: ['Handbook', 'Documents'], url: null } },
   filters: NOTHING,
@@ -118,6 +120,18 @@ describe('what is copied', () => {
     expect(['site', 'library', 'folder', 'list', 'pages', 'constructor'].map((kind) => en(placeKindKey(kind)))).toEqual(['Site', 'Library', 'Folder', 'List', 'Pages', 'Place'])
   })
 
+  test('SRC-12: the shared drives of Google are opened like libraries, and have words of their own', () => {
+    expect((['sharepoint', 'google_drive', 'confluence_cloud', 'jira_cloud', undefined] as const).filter(isBrowsed)).toEqual(['sharepoint', 'google_drive'])
+    const [sites, drives] = [browserWords('sharepoint'), browserWords('google_drive')]
+    expect([en(sites.top), en(drives.top)]).toEqual(['Sites', 'Shared drives'])
+    expect(en(drives.none, { account: 'reader@fabrikam.test' })).toBe('reader@fabrikam.test is in no shared drive yet. Ask a manager of the drive to add it with the role “Viewer”.')
+    expect(en(drives.required)).toBe('Choose a shared drive or a folder.')
+    // while the connection of a source that is changed is read, nothing else is known
+    expect(browserWords(undefined)).toEqual(sites)
+    expect(['library', 'drive', 'folder', 'constructor'].map((kind) => en(chooseHereKey(kind)))).toEqual(['Choose this library', 'Choose this shared drive', 'Choose this folder', 'Choose this folder'])
+    expect([en(placeKindKey('drive')), canLeaveOut('drive'), canOpen({ kind: 'drive', id: 'drive/d', name: 'X', url: null, reason: null })]).toEqual(['Shared drive', true, true])
+  })
+
   test('SRC-14: a list says its rows and the pages of a site how many there are; neither has anything in it to open or to leave out', () => {
     const place = (kind: KnowledgePlace['kind'], holds?: KnowledgePlace['holds']): KnowledgePlace => ({ kind, id: `${kind}/s/x`, name: 'X', url: null, reason: null, ...(holds ? { holds } : {}) })
     const words = (p: KnowledgePlace) => {
@@ -143,7 +157,7 @@ describe('the numbers before anything is copied', () => {
 
   test('each reason has words of its own, and one this page does not know reads in general words', () => {
     const left = (reason: string, kind: string | null = null, maxBytes: number | null = null, files = 2) => leftOutWords({ reason, kind, maxBytes, files, bytes: 0 }, en, 'en')
-    const reasons = [left('unsupported_type', 'picture'), left('unsupported_type', 'video'), left('unsupported_type', 'sound'), left('unsupported_type', 'other'), left('too_large', null, 20 * MB), left('filter_size', null, 5 * MB), ...['filter_type', 'filter_date', 'filter_folder', 'empty_file', 'not_published', 'being_edited', 'too_many_rows', 'blocked', 'new_reason'].map((r) => left(r))]
+    const reasons = [left('unsupported_type', 'picture'), left('unsupported_type', 'video'), left('unsupported_type', 'sound'), left('unsupported_type', 'other'), left('too_large', null, 20 * MB), left('filter_size', null, 5 * MB), ...['filter_type', 'filter_date', 'filter_folder', 'empty_file', 'not_published', 'being_edited', 'too_many_rows', 'blocked', 'export_too_large', 'new_reason'].map((r) => left(r))]
     expect(new Set(reasons).size).toBe(reasons.length)
     expect(reasons).toContain('2 over 20 MB')
     expect(reasons).toContain('2 over your limit of 5.0 MB')
@@ -184,10 +198,21 @@ describe('the numbers before anything is copied', () => {
 
   test('why a count stopped names SharePoint, and a folder as the way out', () => {
     const choice = counted().choice
-    const words = (code: string) => en(countErrorKey(code, choice), { files: '50,000', system: en(systemKey(choice)) })
+    const words = (code: string) => en(countErrorKey(code, choice), { files: '50,000', system: systemOf(counted().kind)! })
     expect(words('unavailable')).toBe('SharePoint did not answer.')
     expect(words('too_many_files')).toContain('Choose a smaller folder')
     expect(words('place_gone')).toContain('Check in SharePoint')
+  })
+
+  test('SRC-12: of Google Drive the words name Google Drive, and a shared drive that is too large has smaller folders', () => {
+    const drive = { kind: 'google_drive' as const, choice: { place: { id: 'drive/d', kind: 'drive' as const, names: ['Handbook'], url: null } } }
+    const docs = shown({ ...drive, files: [{ attached: false, contentType: DOCX, files: 3, bytes: 0 }], leftOut: [{ reason: 'export_too_large', kind: null, maxBytes: null, files: 1, bytes: 0 }], sizeUnknown: 3 })
+    for (const words of ['Google Drive gives no size before the files are copied.', '1 Google file over 10 MB']) expect(docs).toContain(words)
+    // beside files with a size, the ones without have none, and not "0 B"
+    const both = shown({ ...drive, files: [{ attached: false, contentType: DOCX, files: 3, bytes: 0 }, { attached: false, contentType: 'application/pdf', files: 2, bytes: MB }], leftOut: [], sizeUnknown: 3 })
+    for (const words of ['Word and other text documents 3 –', 'PDF 2 1.0 MB', 'The sizes of 3 files are not known']) expect(both).toContain(words)
+    expect(shown({ ...drive, wouldHold: { files: 60_000, bytes: GB }, limits: { files: 50_000, bytes: 20 * GB, over: 'files' } })).toContain('Choose a smaller folder, or leave more out.')
+    expect(en(countErrorKey('too_many_files', drive.choice), { files: '50,000' })).toContain('Choose a smaller folder')
   })
 
   test('SRC-14: a list or the pages of a site have no size before they are read, and nothing smaller to choose in them', () => {

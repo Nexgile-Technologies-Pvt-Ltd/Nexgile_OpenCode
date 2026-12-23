@@ -1,6 +1,8 @@
-/** createDb against PostgreSQL 16: pool and statement timeouts, the ping pool, an outage and recovery, observer hooks. */
+/** createDb against PostgreSQL 16: pool and statement timeouts, query compilation off, the ping pool, an outage and recovery, observer hooks. */
+import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
+import type { Tx } from '../src/db.ts'
 import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from '../src/errors.ts'
 import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
 import { testDb, waitFor } from './helpers.ts'
@@ -47,6 +49,27 @@ describe('timeouts', () => {
       // the timeout is per transaction: the connection is clean afterwards
       expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select current_setting('statement_timeout') as v`)).toEqual([{ v: '300ms' }])
       expect(await db.system('jobs.claim', (tx) => tx.sql`select pg_sleep(0.1)`)).toHaveLength(1)
+    } finally {
+      await db.close()
+    }
+  })
+})
+
+describe('query compilation', () => {
+  test('is off in every transaction, also where the server has it on', async () => {
+    const admin = new SQL(t.url, { max: 1 })
+    try {
+      await admin.unsafe(`alter database "${t.name}" set jit = on`)
+    } finally {
+      await admin.close()
+    }
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    const jit = (tx: Tx) => tx.named('test.jit')`select current_setting('jit') as "inTx", reset_val as "server" from pg_settings where name = 'jit'`
+    try {
+      const off = [{ inTx: 'off', server: 'on' }]
+      expect(await db.withOrg(ORG_A.id, jit)).toEqual(off)
+      expect(await db.withUser(crypto.randomUUID(), jit)).toEqual(off)
+      expect(await db.system('jobs.claim', jit)).toEqual(off)
     } finally {
       await db.close()
     }

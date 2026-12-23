@@ -1,7 +1,7 @@
 /**
  * The spec editor's unexpected failures, reported to WEB-01's `CrashReporter` (SPC-03, Observability): a content error
  * from a newer schema, an editor that could not be created or drawn (`open`), ticket requests still failing after 5 tries, an offline copy that cannot be opened, a
- * registered panel, action or bar (EDT-2) that throws, the checks unavailable (SPC-08: `threw`, `start`, `timeout`), the places of the requirements' sources (TRC-1). The report names what failed, the error's name and the ids; never the
+ * registered panel, action or bar (EDT-2) that throws, the checks unavailable (SPC-08: `threw`, `start`, `timeout`), the places of the requirements' sources (TRC-1), of the demands they answer (SCP-1) or of what the board says of them (SCP-11). The report names what failed, the error's name and the ids; never the
  * document's text or the error's message (which could quote it).
  *
  * Development and test builds also keep the reports in `window.__nexgileSpecEditorReports`, so end-to-end tests can
@@ -12,7 +12,7 @@ import { webCrashReporter } from '../../host/shell-host'
 
 export const SPEC_EDITOR_REPORTS_GLOBAL = '__nexgileSpecEditorReports'
 
-export type EditorProblem = 'contentError' | 'open' | 'ticket' | 'offlineCopy' | 'panel' | 'action' | 'bar' | 'checks' | 'sources' | 'demands'
+export type EditorProblem = 'contentError' | 'open' | 'ticket' | 'offlineCopy' | 'panel' | 'action' | 'bar' | 'checks' | 'sources' | 'demands' | 'scope'
 
 export interface EditorReport {
   message: string

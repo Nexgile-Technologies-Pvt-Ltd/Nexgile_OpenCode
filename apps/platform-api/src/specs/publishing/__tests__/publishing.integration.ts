@@ -236,6 +236,26 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect(await run()).toEqual({ published: 1 })
     expect((await pageThere(kind, page!.external_id))!.body).toContain('The falcon lands at noon.')
   })
+
+  test('only a page that says something else now is written, and one that somebody changed there', async () => {
+    await publishing(kind)
+    const spec = await newSpec('Fees', { requirements: TEXT, design: '# Design: Pay\n\n## Overview\n\nThe gate opens at six.\n' })
+    await approve(spec)
+    await approve(spec, 'design')
+    expect(await run()).toEqual({ published: 1 })
+    const [, requirements] = await at(spec)
+    const { external_id } = (await pages(spec))[1]!
+    await reopen(spec, 'design')
+    expect(await run()).toEqual({ published: 1 })
+    expect(await pageThere(kind, external_id)).toEqual(requirements)
+    expect((await audits('published')).at(-1)).toMatchObject({ documents: 2, made: 0, changed: 2 })
+
+    wikis[kind].change(external_id, { body: '<p>by hand</p>' })
+    await approve(spec, 'design')
+    expect(await run()).toEqual({ published: 1 })
+    expect((await audits('published')).at(-1)).toMatchObject({ documents: 2, made: 0, changed: 3 })
+    expect((await pageThere(kind, external_id))!.body).toBe(requirements!.body)
+  })
 })
 
 describe('sharepoint', () => {

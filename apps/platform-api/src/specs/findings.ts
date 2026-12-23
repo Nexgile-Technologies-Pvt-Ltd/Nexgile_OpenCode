@@ -44,7 +44,7 @@ import { ApiError } from '../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import { auditActorOf } from './activity.ts'
-import { effectiveAccess, findLiveProject, specsActionsOf } from './authz.ts'
+import { effectiveAccess, findLiveProject, specsActionsOf, type ProjectAccess } from './authz.ts'
 import { contactsOf, FINDING_COLUMNS, FINDING_FROM, isContact, peopleOf, requireFinding, seenBySomebody, visibleTo, type FindingRow } from './finding-access.ts'
 import { mergedEvidence, sameFinding } from './finding-match.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
@@ -100,8 +100,8 @@ async function audit<A extends FindingAction>(tx: OrgTx, env: FindingsEnv, actor
 
 // ── contacts ────────────────────────────────────────────────────────────────
 
-/** Only an Owner of the project, or of the organisation, names its security contacts. */
-const mayChangeContacts = (access: { role: SpecsRole | null; orgRole: string | null }): boolean => access.role === 'owner' || access.orgRole === 'owner'
+/** Only an Owner of the project, or of the organisation, names its security contacts, and nobody while it is read only (RPL-9). */
+const mayChangeContacts = (access: ProjectAccess): boolean => access.heldRole === null && (access.role === 'owner' || access.orgRole === 'owner')
 
 async function contactsJson(tx: OrgTx, projectId: string, userId: string): Promise<SecurityContacts> {
   const project = await findLiveProject(tx, projectId)

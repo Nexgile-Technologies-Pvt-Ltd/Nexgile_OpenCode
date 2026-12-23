@@ -8,7 +8,9 @@ import type { Reach, ReachedCode } from './answer.ts'
 import type { PlannedStart } from './starts.ts'
 
 /** An entry as a report keeps it: with whose it is, and a digest of what it was (`print`), so that a mark can tell whether it changed. */
-export interface StoredEntry extends Omit<ImpactEntry, 'marks'> {
+export interface StoredEntry extends Omit<ImpactEntry, 'marks' | 'hold' | 'testsInCode'> {
+  /** A report of before IMP-2 does not say. */
+  testsInCode?: number | null
   /** The project it is in, when that is another one. */
   projectId: string | null
   gitRepositoryId: string | null
@@ -86,6 +88,7 @@ function codeEntries(repo: AskedRepository, rows: readonly ReachedCode[]): Store
     target: null,
     project: null,
     tested: null,
+    testsInCode: null,
     from: r.from.flatMap((i) => (repo.asked[i] === undefined ? [] : [repo.asked[i]!])),
     projectId: null,
     gitRepositoryId: repo.gitRepositoryId,

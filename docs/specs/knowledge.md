@@ -117,8 +117,8 @@ A script can push documents in every night, with the address of each original
 
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
-the organisation's files, asks for it (at most every 5 minutes). SharePoint, OneDrive for work and Confluence can be connected, where Nexgile has
-turned it on for your organisation ([Connect a place](#connect-a-place)). For these files:
+the organisation's files, asks for it (at most every 5 minutes). SharePoint, OneDrive for work, the shared drives of Google
+Drive and Confluence can be connected, where Nexgile has turned it on for your organisation ([Connect a place](#connect-a-place)). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
 - Another version comes when the original has other bytes. A new name, folder or address changes the row only. Where the
@@ -156,23 +156,24 @@ goes on by itself after that.
   After three failed ones in a row the organisation's Owners and Admins get one notice, and another only after it has worked
   again meanwhile.
 
-### Connections to SharePoint and Confluence
+### Connections to SharePoint, Google Drive and Confluence
 
 An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira is connected
 on the same page, for its tickets: [Tickets from Jira](jira.md). Nobody at Nexgile gets access by itself: your own IT makes
-an app or an account that only reads, chooses its sites or spaces, and can take it back at any time.
+an app or an account that only reads, chooses its sites, shared drives or spaces, and can take it back at any time.
 
 1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and
-   send it to your IT: [SharePoint](connect-sharepoint.md), [Confluence](connect-confluence.md). It opens without an
-   account.
-2. Enter what they send you, and the sites or spaces. Nexgile signs in at once. What is refused is said at its field, and
+   send it to your IT: [SharePoint](connect-sharepoint.md), [Google Drive](connect-google-drive.md),
+   [Confluence](connect-confluence.md). It opens without an account.
+2. Enter what they send you, and the sites or spaces. For Google Drive this is one file, and the shared drives are found by
+   themselves: every drive that the account is a member of. Nexgile signs in at once. What is refused is said at its field, and
    nothing is stored then.
 3. When the app or account could do more than read, Nexgile names what is too much and asks before it stores it. It is
    better to go back and ask your IT for one that only reads. If you connect anyway, the card keeps the warning.
 
-Each connection has a card: whether it works, each site or space with **Can be read** or **No access to site (name)**, when
+Each connection has a card: whether it works, each site, drive or space with **Can be read** or **No access to site (name)**, when
 the sign-in ends (with a warning 30 days before), and how many files came through it. **Check now** looks again, **Change**
-is for the name and the places, and **Replace sign-in** takes a new secret, certificate or token, which must read what the
+is for the name and the places, and **Replace sign-in** takes a new secret, certificate, token or key file, which must read what the
 old one read. **Pause** stops everything until **Resume**.
 
 **Remove** on this card forgets the sign-in at once, stops every source of the connection, and asks what happens to the
@@ -189,7 +190,7 @@ copies here (SRC-6), and can change it later with **Change** on the row of the s
 
 | Answer | Who reads the copies |
 | --- | --- |
-| **The same people as in SharePoint** (or Confluence), chosen until you say otherwise | For each file, the people who can open it there. They are found by the email address of their account here, which must be confirmed, and by nothing else. While we do not know who can open a file there, nobody reads it here. |
+| **The same people as in SharePoint** (or Google Drive, or Confluence), chosen until you say otherwise | For each file, the people who can open it there. They are found by the email address of their account here, which must be confirmed, and by nothing else. While we do not know who can open a file there, nobody reads it here. |
 | **Only people you choose** | The people on your list, at most 500, read every file of this source, and nobody else does. |
 | **Everyone who can open this project**, or everyone in the organisation | Also people who cannot open the files at their origin. You confirm this, and it is written to the audit log. |
 
@@ -212,9 +213,9 @@ copies here (SRC-6), and can change it later with **Change** on the row of the s
 ### Connect a place
 
 A connection alone copies nothing. An Owner or Admin chooses what is copied, on the page where the copies shall be:
-**Knowledge** of a project, or **Knowledge** of the organisation (SRC-4.2, SRC-3). This is there for SharePoint and
-Confluence, and only where Nexgile has turned it on for your organisation. For a connection to SharePoint, steps 1 and 2 are
-[described below](#choose-what-is-copied-from-sharepoint).
+**Knowledge** of a project, or **Knowledge** of the organisation (SRC-4.2, SRC-3). This is there for SharePoint, Google
+Drive and Confluence, and only where Nexgile has turned it on for your organisation. For SharePoint and Google Drive, steps 1
+and 2 are described below ([SharePoint](#choose-what-is-copied-from-sharepoint), [Google Drive](#choose-what-is-copied-from-google-drive)).
 
 1. **Connect a place** opens the choice. Choose the connection, then the **space**: type a part of its name or its key, or
    paste its address. The list has every space the connection's account can read. An archived space and a person's own
@@ -234,8 +235,8 @@ Confluence, and only where Nexgile has turned it on for your organisation. For a
    like every other one.
 
 A source that is over a limit cannot be started: it has at most 50,000 files and 20 GB ([limits.md](../cloud/limits.md)), and
-the storage of the organisation must have room for it. Choose one page or a label instead, in SharePoint a smaller folder, or
-leave more out. Nothing was copied then. When a source grows past the limit later, its next sync ends before it copies
+the storage of the organisation must have room for it. Choose one page or a label instead, in SharePoint and Google Drive a smaller
+folder, or leave more out. Nothing was copied then. When a source grows past the limit later, its next sync ends before it copies
 anything, and the source says so. The same choice can be made once in a place.
 
 **Remove** at a source stops this source only and asks what happens to its copies: **Keep the copies**, or delete them with
@@ -285,6 +286,26 @@ rows there are. Press **Choose** at one. It is copied as a whole, so there is no
   and pictures of other types than PNG, JPEG, WebP and GIF. A draft that was never published is left out too, and says so.
 - Editors and Viewers see the source and how it is going, and cannot choose or start anything.
 
+#### Choose what is copied from Google Drive
+
+1. The list has every shared drive that the connection's account is a member of. Open a drive, then press **Choose** at a
+   folder, or go on into it. **Choose this shared drive** and **Choose this folder** take the one that is open, with everything
+   below it. A drive that is added for the account later is in the list the next time you open it. The files in somebody's own
+   **My Drive** cannot be connected.
+2. Leave out what you do not need: types, large files, old files and folders, as in SharePoint.
+
+- **Google Docs, Sheets and Slides** are copied as Word, Excel and PowerPoint files, with their tables, comments and hidden sheets, and are
+  read like any other: "Plan" becomes "Plan.docx". Google says no size of them before they are copied, so the numbers say
+  that their size is not known. Google hands over at most 10 MB of one. A larger one is named after the first
+  sync, among the files that were not copied.
+- **Not copied:** forms, drawings, sites, maps and shortcuts, videos, sound recordings, and files that their owner lets nobody download.
+- **A shared drive you cannot choose** says **No access to (name)**: its settings keep people with the role **Viewer** from
+  downloading files. A folder can be closed too, to everybody who is not named on it. The [guide](connect-google-drive.md) for
+  your administrator says what to do.
+- A file in the bin, deleted, moved to another shared drive or closed to the account is marked **No longer at the source** with
+  the next sync. A file that only moved or got another name stays the same file.
+- **Change what is copied** works as it does for SharePoint.
+
 #### What the words of SharePoint and Confluence mean
 
 **States** on a connection's card (Owners and Admins) lists the words its files carry, how many files each is on, and what it
@@ -318,6 +339,23 @@ address, after `Field=`. "Valid until" is often `Valid_x0020_until`.
 - Leave both names empty to read no days. The days that came from the columns then go; what people said stays.
 
 Confluence has no such columns, and a script cannot send days: set them on the file.
+
+#### The column with a file's owner
+
+If your SharePoint libraries have a column that names who is responsible for a file, an Owner or Admin names it under
+**Column with the owner** on the connection's card, by its **internal** name, as for [the columns with days](#the-columns-with-a-files-days).
+
+- A column with people names one person; of several, the first. A column with words can name a role or a team. Words with an `@` in them are
+  not taken, because an address is no name to show.
+- Where a file's column is empty, and in a library without the column, the team of the site keeps the file.
+- After a change every library is listed again. Leave the name empty to use no column: the team of each site then keeps its files. What
+  people said stays.
+- For a list and for the pages of a site it is always the team.
+- The app needs no other right for this. If Microsoft refuses to say who a person is, the file has no owner until it does.
+- A file of a shared drive in Google Drive belongs to the drive and to no person, so it gets no owner from there. Name one here.
+
+For Confluence Cloud the token needs one scope more to know the people
+([connect-confluence.md](connect-confluence.md#what-the-token-of-confluence-cloud-may-do)). Without it the pages have no owner.
 
 ## Folders
 
@@ -1064,6 +1102,31 @@ file, or one passage that a requirement quotes, can say from which and until whi
 - A file without days behaves as before.
 
 The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_validity)).
+
+## Who keeps a file
+
+A rule is unclear, and the person who can say what it means is the one who keeps the page. So each file says who that is (TRC-5):
+
+- **From the source.** A page of Confluence Cloud has an owner. In Confluence Data Center it is who made the page. For
+  SharePoint it is the team of the site, or whom a column of the library names, when an Owner or Admin
+  [named that column](#the-column-with-a-files-owner). The files attached to a page have the same owner as the page.
+- **By a person who may change files:** **Name an owner** on the file's row takes a member, or a role or team in words, such
+  as "Head of Billing". This counts before what the source says. **Take this back** goes back to the source's owner. The owner has
+  to be able to open the file: a project's file needs a role on the project, and a file that
+  [only some people may open](#who-reads-the-copies) is kept by one of them.
+
+**When does the source's owner become a member here?** When the address of the owner in Confluence or SharePoint is the confirmed
+address of a member of your organisation. Otherwise the row shows the name alone. The address is compared while the source is read, and is
+stored and shown nowhere: neither the app nor an export has it. Somebody who gets an account later becomes the owner by the next day.
+
+- **Only files without an owner** above the list keeps the files that nobody is known to keep.
+- **When the owner leaves the organisation,** what they keep is passed on with everything else
+  ([handover.md](handover.md)). Until then these files have no owner, and are in that list.
+- A new version, another name or another folder changes nothing about the owner.
+- Anybody who may see the file sees its owner. Nobody else does.
+- **Ask the owner** is on each source of a requirement ([sources.md](sources.md#ask-who-keeps-the-file)).
+
+The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_owners)).
 
 ## Refused and failed files
 

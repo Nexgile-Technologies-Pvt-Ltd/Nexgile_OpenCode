@@ -24,6 +24,10 @@ export interface RunRow {
   startedBy: string | null
   /** Tries that failed one after another. */
   failures: number
+  /** What was told already (notices.ts): the areas that became ready until then, the budget that is mostly spent, and that a day's limit was reached. */
+  readyToldAt: Date | null
+  budgetToldUsd: number | null
+  dayTold: boolean
   createdAt: Date
   startedAt: Date | null
   endedAt: Date | null
@@ -53,7 +57,7 @@ export interface AreaRow {
 
 const RUN = (tx: OrgTx) => tx.fragment`
   id, project_id as "projectId", state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", repository_ids::text[] as "repositoryIds",
-  budget_usd::float8 as "budgetUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
+  budget_usd::float8 as "budgetUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", created_at as "createdAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
 export async function readRuns(tx: OrgTx, projectId: string, limit: number): Promise<RunRow[]> {
@@ -89,8 +93,8 @@ export async function insertRun(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId' 
 /** Writes what of a run changes while it goes on. */
 export async function writeRun(tx: OrgTx, run: RunRow, at: Date): Promise<void> {
   await tx.named('specs.recovery.run_update')`
-    update recovery_runs set state = ${run.state}, pause = ${run.pause}, error = ${run.error}, budget_usd = ${run.budgetUsd}, spent_usd = ${run.spentUsd}, started_by = ${run.startedBy}, failures = ${run.failures}, started_at = ${run.startedAt},
-      ended_at = ${run.endedAt}, updated_at = ${at}
+    update recovery_runs set state = ${run.state}, pause = ${run.pause}, error = ${run.error}, budget_usd = ${run.budgetUsd}, spent_usd = ${run.spentUsd}, started_by = ${run.startedBy}, failures = ${run.failures}, ready_told_at = ${run.readyToldAt}, budget_told_usd = ${run.budgetToldUsd},
+      day_told = ${run.dayTold}, started_at = ${run.startedAt}, ended_at = ${run.endedAt}, updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${run.id}`
 }
 
@@ -179,6 +183,14 @@ export async function countAreas(tx: OrgTx, runIds: readonly string[]): Promise<
   if (runIds.length === 0) return []
   return tx.named('specs.recovery.counts')<{ runId: string; state: RecoveryAreaState; areas: number; files: number }>`
     select run_id as "runId", state, count(*)::int as areas, sum(files)::int as files from recovery_areas where org_id = ${tx.orgId} and run_id = any(${uuidArray(runIds)}::uuid[]) group by run_id, state`
+}
+
+/** What the areas of a run asked in all, and a mark that is another whenever one of them changed. */
+export async function sumAreas(tx: OrgTx, runId: string): Promise<{ questions: number; mark: string }> {
+  const [row] = await tx.named('specs.recovery.sums')<{ questions: number; mark: string }>`
+    select coalesce(sum(questions), 0)::int as questions, concat_ws('.', count(*), sum(version), count(changed_files)) as mark
+    from recovery_areas where org_id = ${tx.orgId} and run_id = ${runId}`
+  return row!
 }
 
 /** What the areas that ended cost, for the estimate: done, or failed after its tries. */

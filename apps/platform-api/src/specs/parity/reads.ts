@@ -31,7 +31,7 @@ import { numbersThatDiffer } from '@nexgile/spec-model/rule-numbers'
 import { likePattern } from '../../automations/test-runs.ts'
 import { ApiError } from '../../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
-import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, isReadOnly } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { nextFolder } from './folders.ts'
 import { readProposals, type ProposalRow } from './proposals.ts'
@@ -50,6 +50,8 @@ export interface Viewer {
   edit: boolean
   /** An owner or admin of the plan's project: they agree to drops, and delete plans. */
   admin: boolean
+  /** RPL-9: the system of the plan's own project was switched off, so nobody answers in it. */
+  readOnly: boolean
 }
 
 export async function viewerOf(tx: OrgTx, plan: Pick<PlanRow, 'projectId' | 'oldProjectId'>, actor: { userId: string; scopes?: readonly string[] }, enabled: boolean): Promise<Viewer> {
@@ -70,6 +72,7 @@ export async function viewerOf(tx: OrgTx, plan: Pick<PlanRow, 'projectId' | 'old
     newName: me.name,
     edit: enabled && mine.allowed.includes('document.edit'),
     admin: enabled && mine.allowed.includes('project.manage'),
+    readOnly: await isReadOnly(tx, here.id),
   }
 }
 
@@ -179,7 +182,7 @@ export async function planJson(tx: OrgTx, plan: PlanRow, v: Viewer): Promise<Par
     agent: lookJson(await looksOf(tx, plan.id)),
     full: (facts?.items ?? 0) >= PARITY_LIMITS.itemsPerPlan,
     mayDecide: v.edit && v.old,
-    mayAgree: v.old && (v.admin || (facts?.asked ?? false)),
+    mayAgree: v.old && !v.readOnly && (v.admin || (facts?.asked ?? false)),
     mayDelete: v.admin,
     version: plan.version,
     createdBy: names(plan.createdBy),
@@ -325,7 +328,7 @@ export const isWaiting = (i: Pick<FullItem, 'state' | 'decision' | 'lookAgain'>)
 
 /** Whether this person may answer the drop of `i`: an owner or admin of the project, or the person named, and never who asked. */
 export const mayAnswer = (i: Pick<FullItem, 'state' | 'decision' | 'lookAgain' | 'decidedBy' | 'secondId'>, v: Viewer): boolean =>
-  isWaiting(i) && v.old && i.decidedBy !== v.userId && (v.admin || i.secondId === v.userId)
+  isWaiting(i) && v.old && !v.readOnly && i.decidedBy !== v.userId && (v.admin || i.secondId === v.userId)
 
 const gone = (why: ParityEntity['gone'] extends infer G ? (G extends { why: infer W } ? W | null : never) : never, at: Date | null): ParityEntity['gone'] => (why && at ? { why, at: at.toISOString() } : null)
 

@@ -2,9 +2,11 @@
  * The document systems of the local stack (SRC-2.2, #895): what they start with, the commands that change it over HTTP,
  * and that the server runs alone, on 127.0.0.1, without the network. The fakes have their own tests
  * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`, `fake-jira.test.ts`); the made-up Figma is
- * tested with what reads it (`apps/platform-api/src/specs/frames/__tests__/`).
+ * tested with what reads it (`apps/platform-api/src/specs/frames/__tests__/`), and so is the made-up Google
+ * (`apps/platform-api/src/knowledge/`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { createSign } from 'node:crypto'
 import { join } from 'node:path'
 import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
@@ -38,13 +40,22 @@ async function figma(path: string, token: string = DEV_FIGMA.token): Promise<{ s
   const answer = await docs.server.ask(`https://api.figma.com/v1${path}`, { headers: { 'x-figma-token': token } })
   return { status: answer.status, body: await answer.json() }
 }
+async function drive(path: string, query: Record<string, string>, keyFile: string): Promise<{ status: number; body: any }> {
+  const key = JSON.parse(keyFile)
+  const now = Math.floor(Date.now() / 1000)
+  const text = [{ alg: 'RS256', typ: 'JWT' }, { iss: key.client_email, scope: 'https://www.googleapis.com/auth/drive.readonly', aud: key.token_uri, iat: now, exp: now + 600 }].map(x => Buffer.from(JSON.stringify(x)).toString('base64url')).join('.')
+  const assertion = `${text}.${createSign('sha256').update(text).sign(key.private_key).toString('base64url')}`
+  const signedIn = (await (await docs.server.ask(key.token_uri, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) })).json()) as { access_token?: string }
+  const answer = await docs.server.ask(`https://www.googleapis.com/drive/v3${path}?${new URLSearchParams({ supportsAllDrives: 'true', ...query })}`, { headers: { authorization: `Bearer ${signedIn.access_token}` } })
+  return { status: answer.status, body: await answer.json() }
+}
 const handbook = () => `/sites/${docs.graph.host}:/sites/handbook`
 
 describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft
     const { id } = (await graph(handbook())).body
@@ -116,6 +127,44 @@ describe('Figma', () => {
     await own('/_dev/token', { of: 'figma', token: 'mine', revoke: true })
     expect((await figma('/files/mine/meta', 'mine')).status).toBe(403)
     expect((await own('/_dev/frame', { file: 'nowhere', name: 'x' })).body.error).toContain('there is no file nowhere')
+  })
+})
+
+describe('Google Drive', () => {
+  const filesOf = async (id: string, keyFile: string) => (await drive('/files', { corpora: 'drive', driveId: id, includeItemsFromAllDrives: 'true', q: 'trashed=false', pageSize: '1000', orderBy: 'name' }, keyFile)).body.files.map((f: any) => f.name)
+
+  it('starts with shared drives, a key file to enter, and a Doc, a Sheet and Slides', async () => {
+    const { body } = await own('/_dev')
+    expect(JSON.parse(body.google.keyFile)).toMatchObject({ type: 'service_account', client_email: body.google.account })
+    expect(body.google.drives).toEqual(['Shop handbook', 'Team notes', 'Finance', 'Board'])
+    const { body: mine } = await drive('/drives', { fields: 'drives(id,name,capabilities(canDownload,canEdit))' }, body.google.keyFile)
+    // the last one has another member
+    expect(mine.drives.map((d: any) => [d.name, d.capabilities.canDownload, d.capabilities.canEdit])).toEqual([['Shop handbook', true, false], ['Team notes', true, true], ['Finance', false, false]])
+    const names = await filesOf(mine.drives[0].id, body.google.keyFile)
+    for (const name of ['Refunds.md', 'Suppliers', 'Prices', 'Next year', 'Salaries']) expect(names).toContain(name)
+    expect(names).not.toContain('Salaries.md')
+  })
+
+  it('a drive and an account of its own: files made, changed, closed, moved and removed; a key that is taken back', async () => {
+    const { body: { keyFile } } = await own('/_dev/google', { account: 'e2e' })
+    const { body: { id } } = await own('/_dev/drive', { drive: 'Mine', account: 'e2e', files: 3, perFolder: 2 })
+    expect(await filesOf(id, keyFile)).toEqual(['Folder 1', 'Folder 2', 'Rule 00001.md', 'Rule 00002.md', 'Rule 00003.md'])
+    expect((await own('/_dev/drivefile', { drive: 'Mine', path: 'Plan', google: 'document' })).status).toBe(200)
+    await own('/_dev/drivefile', { drive: 'Mine', path: 'Folder 1', limit: true })
+    await own('/_dev/drivefile', { drive: 'Mine', path: 'Folder 2/Rule 00003.md', content: 'new', moveTo: '' })
+    expect(await filesOf(id, keyFile)).toEqual(['Folder 1', 'Folder 2', 'Plan', 'Rule 00003.md'])
+    await own('/_dev/drivefile', { drive: 'Mine', path: 'Plan', remove: true })
+    expect(await filesOf(id, keyFile)).not.toContain('Plan')
+    for (const wrong of [{ path: 'Nothing', rename: 'x' }, { path: 'Form', google: 'form' }]) expect((await own('/_dev/drivefile', { drive: 'Mine', ...wrong })).status).toBe(400)
+    await own('/_dev/google', { api: false })
+    expect((await drive('/drives', {}, keyFile)).body.error.errors[0].reason).toBe('accessNotConfigured')
+    await own('/_dev/google', { api: true })
+    await own('/_dev/drive', { drive: 'Mine', account: 'e2e', role: null })
+    expect((await drive('/drives', {}, keyFile)).body.drives).toEqual([])
+    await own('/_dev/google', { account: 'e2e', revoke: true })
+    expect((await drive('/drives', {}, keyFile)).status).toBe(401)
+    // the same name gets another key afterwards
+    expect((await own('/_dev/google', { account: 'e2e' })).body.keyFile).not.toBe(keyFile)
   })
 })
 

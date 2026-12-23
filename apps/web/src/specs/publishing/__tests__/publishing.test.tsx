@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, ProjectPublishing, PUBLICATION_PROBLEMS, PUBLICATION_STATES, PUBLISH_TARGET_PROBLEMS, SpecPublication, type PublicationState } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { actionsOf, ATTENTION_KEYS, DOCUMENT_KEYS, failureWords, isShown, publishingProblem } from '../model'
+import { actionsOf, ATTENTION_KEYS, DOCUMENT_KEYS, PUBLICATION_STATE_KEYS, failureWords, isShown, publishingProblem } from '../model'
 import { PublishingNow } from '../PublishingSettings'
 import { PublicationView, type PublicationViewProps } from '../SpecPublicationLine'
 
@@ -40,7 +40,7 @@ describe('the line on the page of a spec', () => {
   })
 
   test('each state says something of its own', () => {
-    const says = PUBLICATION_STATES.map((state) => en(`specs.publishing.state.${state}`, { place: 'Approved specs' }))
+    const says = PUBLICATION_STATES.map((state) => en(PUBLICATION_STATE_KEYS[state], { place: 'Approved specs' }))
     for (const words of says) expect(words).toEqual(sentence)
     expect(new Set(says).size).toBe(PUBLICATION_STATES.length)
   })

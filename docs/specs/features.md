@@ -21,6 +21,9 @@ features: at 200 the page says so and New feature is off until one is deleted. T
 others (another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a
 second or two.
 
+**What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
+agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md).
+
 **New feature** asks for a title and a name. The name follows the title (lower-case letters, digits and dashes) until
 you change it, and the dialog shows the file it becomes. A title in a script without Latin letters, such as "支払い",
 gives no name: type one. A name another feature of the project has, or had until it was deleted in the last 30 days,

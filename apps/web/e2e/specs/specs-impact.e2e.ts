@@ -107,7 +107,7 @@ test('IMP-1: the Impact tab without the agent: how to add starting points, marks
   await expect(entry(editor, 'keep the old salary')).toContainText(en('specs.impact.how.sameFile'))
   await expect(group(editor, 'specs')).toContainText('Bonus in summer')
   await expect(sentence(editor)).toContainText('2 rules')
-  await expect(sentence(editor)).toContainText('2 of these rules have no test.')
+  await expect(sentence(editor)).toContainText('It is not known whether 2 of these rules have a test.')
   await expect(tab(editor).locator('[data-impact-missing="asleep"]')).toContainText(en('specs.impact.missing.asleep'))
   // a project the editor may not see is counted without its name
   await expect(group(editor, 'projects').locator('[data-impact-hidden="1"]')).toHaveText('1 more you cannot open')
@@ -234,7 +234,7 @@ test('IMP-1: the Impact tab without the agent: how to add starting points, marks
 })
 
 const AT = '2026-12-23T08:00:00.000Z'
-const made = (name: string, i: number): ImpactEntry => ({ key: `${IMPACT_GROUPS.findIndex((g) => name.startsWith(g)).toString(16)}${i.toString(16)}`.padStart(32, '0'), name: `${name} ${i}`, what: '', how: 'same_feature', steps: 1, through: null, in: null, repository: null, file: null, line: null, url: null, target: null, project: null, tested: null, from: [], marks: [] })
+const made = (name: string, i: number): ImpactEntry => ({ key: `${IMPACT_GROUPS.findIndex((g) => name.startsWith(g)).toString(16)}${i.toString(16)}`.padStart(32, '0'), name: `${name} ${i}`, what: '', how: 'same_feature', steps: 1, through: null, in: null, repository: null, file: null, line: null, url: null, target: null, project: null, tested: null, testsInCode: null, hold: null, from: [], marks: [] })
 
 /** The answers of a report with a thousand entries, which keeps the marks it is given. */
 async function answerThousand(page: Page, specId: string): Promise<number[]> {
@@ -245,7 +245,7 @@ async function answerThousand(page: Page, specId: string): Promise<number[]> {
   })) as NonNullable<SpecImpact['report']>['groups']
   const every = Object.values(groups).flatMap((g) => g.entries)
   const open = () => every.filter((e) => e.marks.length === 0).length
-  const report = { id: randomUUID(), askedAt: AT, askedByName: 'Olivia Owner', finishedAt: AT, names: [], starts: [], repositories: [], counts: { files: 200, modules: 9, routes: 0, jobs: 0, rules: 200, rulesWithoutTest: 0, specs: 200 }, groups, missing: [], old: null }
+  const report = { id: randomUUID(), askedAt: AT, askedByName: 'Olivia Owner', finishedAt: AT, names: [], starts: [], repositories: [], counts: { files: 200, modules: 9, routes: 0, jobs: 0, rules: 200, rulesWithoutTest: 0, rulesTestUnknown: 200, specs: 200 }, groups, missing: [], old: null }
   const presses: number[] = []
   await page.route(/\/api\/v1\/.*\/impact(\/marks)?$/, async (route) => {
     if (route.request().method() !== 'PUT') return route.fulfill({ json: { specId, report: { ...report, open: open() }, looking: null, failedAt: null, approval: null } satisfies SpecImpact })

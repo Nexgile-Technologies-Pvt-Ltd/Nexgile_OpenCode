@@ -51,6 +51,7 @@ export const HANDOVER_KINDS = [
   'urgent_fix',
   'parity_check',
   'cutover_step',
+  'closing_point',
   'rule_check',
   'security_contact',
   'request_contact',
@@ -59,6 +60,7 @@ export const HANDOVER_KINDS = [
   'approval_template',
   'standard',
   'standard_rule',
+  'knowledge_file',
   'connection',
   'workspace',
 ] as const

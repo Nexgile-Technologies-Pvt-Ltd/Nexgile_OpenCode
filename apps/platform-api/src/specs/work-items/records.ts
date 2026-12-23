@@ -134,8 +134,8 @@ export interface WorkItemRow {
   orderKey: string | null
   detachedAt: Date | null
   pendingLink: boolean
-  /** JSY-2: the ticket it is kept in step with, while its Jira project is and the item links the ticket. */
-  ticket: { trackerId: string; key: string; address: string; state: string; owners: Record<string, unknown>; sending: boolean; problems: WorkItemTicket['problems']; sendProblems: WorkItemTicket['problems'] } | null
+  /** JSY-2: the ticket it is kept in step with, while its project there is and the item links the ticket. */
+  ticket: { trackerId: string; kind: string; key: string; address: string; state: string; owners: Record<string, unknown>; sending: boolean; problems: WorkItemTicket['problems']; sendProblems: WorkItemTicket['problems'] } | null
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -161,7 +161,7 @@ const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
   w.purpose, w.acceptance, w.out_of_scope as "outOfScope", w.requirement_ids::text[] as "requirementIds", w.blocked_reason as "blockedReason",
   w.blocked_by as "blockedBy", w.blocked_source as "blockedSource", w.canceled_from as "canceledFrom", w.task_ref as "taskRef",
   w.order_key as "orderKey", w.detached_at as "detachedAt", w.pending_link as "pendingLink",
-  (select json_build_object('trackerId', tl.tracker_id, 'key', tl.key, 'address', tp.address, 'state', tl.state, 'owners', ts.owners, 'sending', ts.sending = 'on', 'problems', tl.problems, 'sendProblems', tl.send_problems)
+  (select json_build_object('trackerId', tl.tracker_id, 'kind', tp.kind, 'key', tl.key, 'address', tp.address, 'state', tl.state, 'owners', ts.owners, 'sending', ts.sending = 'on', 'problems', tl.problems, 'sendProblems', tl.send_problems)
    from ${pairsNow(tx)} where tl.org_id = w.org_id and tl.item_id = w.id) as ticket,
   w.created_by as "createdBy",
   w.created_at as "createdAt", w.updated_at as "updatedAt", w.version`
@@ -205,7 +205,7 @@ export function hasTaskLine(row: Pick<WorkItemRow, 'taskRef' | 'detachedAt' | 's
 
 /**
  * The ticket of an item as the API answers it, with the fields that it sets: not the title while a line of `tasks.md` does,
- * and none once Jira does not show the ticket any more, for they are the item's own again then. `sends`: the fields that
+ * and none once the tracker does not show the ticket any more, for they are the item's own again then. `sends`: the fields that
  * the ticket gets from here (JSY-2.2), while `sending`; in a test nothing is sent.
  */
 export function ticketJson(row: Pick<WorkItemRow, 'ticket' | 'taskRef' | 'detachedAt' | 'status'>): WorkItemTicket | null {
@@ -216,7 +216,7 @@ export function ticketJson(row: Pick<WorkItemRow, 'ticket' | 'taskRef' | 'detach
   const [sets, sends] = there ? [setsOf(owners), sendsOf(owners)] : [[], []]
   // what was said of a field that another side sets by now counts for nothing
   const problems = [...t.problems.filter((p) => sets.includes(p.field)), ...t.sendProblems.filter((p) => sends.includes(p.field))]
-  return { kind: 'jira', key: t.key, url: ticketAddress(t.address, t.key), there, sets: sets.filter((field) => field !== 'title' || !hasTaskLine(row)), sends, sending: there && t.sending, problems }
+  return { kind: t.kind === 'azure_devops' ? 'azure_devops' : 'jira', key: t.key, url: ticketAddress(t.address, t.key), there, sets: sets.filter((field) => field !== 'title' || !hasTaskLine(row)), sends, sending: there && t.sending, problems }
 }
 
 /** An item as the API answers it. */

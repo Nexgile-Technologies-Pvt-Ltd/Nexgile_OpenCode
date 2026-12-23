@@ -36,16 +36,18 @@ interface Scan {
 export const SCANS: readonly Scan[] = [
   {
     kind: 'document',
-    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'spec_past_versions', 'feature_rules', 'rule_checks', 'rule_check_answers', 'design_standard_exceptions'],
+    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'spec_past_versions', 'feature_rules', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'design_standard_exceptions', 'requirement_scope'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
       select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
         (select jsonb_agg(jsonb_build_array(r.quote, f.passage, f.was, f.now_passage)) from requirement_sources r left join requirement_source_files f on f.source_id = r.id and f.org_id = r.org_id
           where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is null),
         (select jsonb_agg(jsonb_build_array(p.quote, p.meaning)) from spec_past_versions p where p.org_id = d.org_id and p.document_id = d.id),
-        (select jsonb_agg(jsonb_build_array(c.wording, c.right_text, (select jsonb_agg(jsonb_build_array(a.wording, a.right_text)) from rule_check_answers a where a.org_id = c.org_id and a.check_id = c.id)))
+        (select jsonb_agg(jsonb_build_array(c.wording, c.right_text, c.proposal_text, c.proposal_why, (select jsonb_agg(jsonb_build_array(a.wording, a.right_text)) from rule_check_answers a where a.org_id = c.org_id and a.check_id = c.id)))
           from rule_checks c where c.org_id = d.org_id and c.document_id = d.id),
-        (select jsonb_agg(jsonb_build_array(e.reason, e.note)) from design_standard_exceptions e where e.org_id = d.org_id and e.document_id = d.id)) as text,
+        (select jsonb_agg(jsonb_build_array(i.findings, i.unsaid)) from feature_recheck_items i where i.org_id = d.org_id and i.document_id = d.id),
+        (select jsonb_agg(jsonb_build_array(e.reason, e.note)) from design_standard_exceptions e where e.org_id = d.org_id and e.document_id = d.id),
+        (select jsonb_agg(jsonb_build_array(x.anchor_text, x.said_by)) from requirement_scope x where x.org_id = d.org_id and x.document_id = d.id)) as text,
         jsonb_build_array((select jsonb_agg(r.quote) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
           (select jsonb_agg(jsonb_build_array(f.text, f.confirmed_text, f.retired_reason)) from feature_rules f where f.org_id = d.org_id and f.document_id = d.id)) as old
       from spec_documents d where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,
@@ -240,6 +242,17 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(r.reason) from parity_run_rules r where r.org_id = p.org_id and r.plan_id = p.id),
         (select jsonb_agg(jsonb_build_array(g.note, g.suggestion)) from parity_run_groups g where g.org_id = p.org_id and g.plan_id = p.id)) as text
       from parity_plans p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
+    kind: 'parity_plan',
+    tables: ['parity_closings', 'parity_closing_points', 'parity_closing_dates', 'parity_closing_checks'],
+    rows: 50,
+    read: (tx, after, limit) => tx.named('knowledge.places.closings')<ScanRow>`
+      select c.id::text as id, c.plan_id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.open_reason, c.proposal,
+        (select jsonb_agg(jsonb_build_array(p.name, p.note, p.unknown, p.details, p.sources, p.proof)) from parity_closing_points p where p.org_id = c.org_id and p.closing_id = c.id),
+        (select jsonb_agg(d.name) from parity_closing_dates d where d.org_id = c.org_id and d.closing_id = c.id)) as text,
+        (select jsonb_agg(k.note) from parity_closing_checks k join parity_closing_dates d on d.org_id = k.org_id and d.id = k.date_id where d.org_id = c.org_id and d.closing_id = c.id) as old
+      from parity_closings c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {
     kind: 'cutover_plan',

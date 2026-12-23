@@ -25,7 +25,7 @@ import { Layers3 } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { cutoverPath, featurePath, parityPath, placesPath, ruleCheckProgressPath, ruleChecksPath } from '../paths'
+import { cutoverPath, featurePath, parityPath, placesPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
@@ -176,6 +176,8 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const placesOn = useFlag('specs.places', org.orgId)
   // RUL-3: one's own rules to check, and how far those that were sent are
   const checksOn = useFlag('specs.rule_checks', org.orgId)
+  // RUL-7: while the switch is off nobody can look, and what was found before is not offered
+  const rechecksOn = useFlag('specs.feature_rechecks', org.orgId)
   const [query, setQuery] = useState(() => (typeof window === 'undefined' ? { view: 'tree' as FeatureView, filter: '' } : readTreeQuery(window.location.search)))
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
@@ -210,6 +212,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     ...(parityOn ? [{ id: 'parity', href: parityPath(org.slug, project.key), label: t('specs.parity.link') }] : []),
     ...(cutoverOn ? [{ id: 'cutover', href: cutoverPath(org.slug, project.key), label: t('specs.cutover.link') }] : []),
     ...(placesOn ? [{ id: 'places', href: placesPath(org.slug, project.key), label: t('specs.places.link') }] : []),
+    ...(rechecksOn ? [{ id: 'what-changed', href: whatChangedPath(org.slug, project.key), label: t('specs.whatChanged.link') }] : []),
     ...(checksOn && projectAllows(project, 'document.suggest') ? [{ id: 'rule-checks', href: ruleChecksPath(org.slug, project.key), label: t('specs.ruleChecks.title') }] : []),
     ...(checksOn && projectAllows(project, 'document.edit') ? [{ id: 'rule-check-progress', href: ruleCheckProgressPath(org.slug, project.key), label: t('specs.ruleChecks.overview.title') }] : []),
   ]

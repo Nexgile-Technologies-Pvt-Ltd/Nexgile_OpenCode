@@ -5,6 +5,7 @@ import {
   AGENT_CHAT_PARITY_READ_LINE,
   AGENT_CHAT_CUTOVER_TOOL_LINE,
   AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE,
+  AGENT_CHAT_CLOSING_TOOL_LINE,
   AGENT_CHAT_PLACES_TOOL_LINE,
   AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_PROGRAMME_READ_LINE,
@@ -601,6 +602,11 @@ describe('buildAgentChatInstructions', () => {
     for (const without of [input({ writesAvailable: true }), input({ runDifferencesAvailable: true }), input({ writesAvailable: true, runDifferencesAvailable: true, toolsAvailable: false })]) {
       expect(buildAgentChatInstructions(without)).not.toContain('propose_difference_reasons');
     }
+    // RPL-9: and with a list for closing the old system
+    expect(buildAgentChatInstructions(input({ writesAvailable: true, closingAvailable: true }))).toContain(AGENT_CHAT_CLOSING_TOOL_LINE);
+    for (const without of [input({ writesAvailable: true }), input({ closingAvailable: true }), input({ writesAvailable: true, closingAvailable: true, toolsAvailable: false })]) {
+      expect(buildAgentChatInstructions(without)).not.toContain('propose_closing');
+    }
   });
 
   it('RPL-7: where the features are live is asked for a place, in every turn with tools, where the project says it', () => {
@@ -638,6 +644,8 @@ describe('buildAgentChatInstructions', () => {
     const repositories = ['acme/shop'];
     for (const on of [input({ ruleFilesAvailable: true, repositories }), input({ writesAvailable: true, ruleFilesAvailable: true, repositories })]) expect(buildAgentChatInstructions(on)).toContain(AGENT_CHAT_RULE_FILES_LINE);
     expect(AGENT_CHAT_RULE_FILES_LINE).toContain('instead of reading the XML with your file tools');
+    // CIX-10: and what computes a figure
+    for (const kind of ['a load (SSIS)', 'a report (SSRS)', 'a SAS program or a notebook', '.dtsx, .rdl, .sas or .ipynb']) expect(AGENT_CHAT_RULE_FILES_LINE).toContain(kind);
     for (const off of [input({ repositories }), input({ ruleFilesAvailable: false, repositories }), input({ ruleFilesAvailable: true, repositories: [] }), input({ ruleFilesAvailable: true, repositories, toolsAvailable: false })]) expect(buildAgentChatInstructions(off)).not.toContain('read_code_file_as_rules');
   });
 

@@ -22,6 +22,8 @@ import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { findingOfWorkItem } from '../finding-access.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { requestsOfItem } from '../project-requests/links.ts'
+import { scopeOn } from '../scope/flag.ts'
+import { refuseNotNow } from '../scope/not-now.ts'
 import { registerAssumptionsBriefSection } from '../open-points/brief.ts'
 import { assumptionsOfItem } from '../open-points/rests.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
@@ -29,6 +31,8 @@ import { registerRequestsBriefSection } from '../project-requests/brief.ts'
 import { buildBrief } from './brief.ts'
 import { FEATURE_RULES_FLAG } from '../feature-rules.ts'
 import { registerRulesBriefSection } from '../feature-rules-agent.ts'
+import { registerHoldsBriefSection } from '../holds/agent.ts'
+import { HOLD_FLAG } from '../holds/service.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import { addContext, contextLinkJson, contextReader, contextTargets, readContext, registerContextBriefSection, removeContext } from './context.ts'
 import { generateWorkItems } from './generate.ts'
@@ -134,6 +138,8 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
   registerContextBriefSection()
   // IMP-3: and the rules its spec changes ("Rules this spec changes")
   registerRulesBriefSection({ enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }), certainty: (orgId) => deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId }), now: deps.now })
+  // IMP-2: and which tests of today's behaviour it changes ("Tests of today's behaviour")
+  registerHoldsBriefSection((orgId) => deps.flags.isEnabled(HOLD_FLAG, { orgId }))
   // REG-4: and the assumptions its requirements rest on ("Assumptions")
   registerAssumptionsBriefSection((orgId) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }))
   const assumed = (ctx: RequestContext, orgId: string) => ({ assumptions: deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId, userId: actorOf(ctx).userId }) })
@@ -153,6 +159,8 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
+        // SCP-11: nobody makes an item of requirements that are "not now"
+        if (body.specId && scopeOn(deps.flags, params.orgId, actorOf(ctx).userId)) await refuseNotNow(tx, body.specId, body.requirementIds ?? [])
         const row = await createWorkItem(tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId, body)
         return detailJson(tx, row, assumed(ctx, params.orgId))
       },

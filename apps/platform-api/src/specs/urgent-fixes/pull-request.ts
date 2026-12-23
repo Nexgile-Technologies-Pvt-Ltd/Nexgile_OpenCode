@@ -22,6 +22,7 @@ import { projectAdmins } from '../../automations/store.ts'
 import { enqueuePullRequestJob } from '../../drift/pull-request-job.ts'
 import { readDriftSettings, responsibleOf } from '../../drift/settings.ts'
 import { projectPeople } from '../approvals.ts'
+import { pullRequestName } from '../repo-sync/host-pages.ts'
 import { mayOwn } from './access.ts'
 import { queueDraft, type UrgentFixesEnv } from './draft.ts'
 import { readPullRequest, type HostPullRequest, type HostRefusal } from './host.ts'
@@ -116,7 +117,7 @@ export async function readUrgentPullRequest(env: UrgentFixesEnv, orgId: string, 
       (
         await tx.named('specs.urgent_fixes.host_repository')<RepositoryRow>`
           select id, full_name as "fullName", provider, html_url as "htmlUrl", installation_id as "installationId", private, removed_at is not null as removed
-          from repositories where org_id = ${tx.orgId} and id = ${read.repositoryId} and provider in ('github', 'gitlab')`
+          from repositories where org_id = ${tx.orgId} and id = ${read.repositoryId} and provider in ('github', 'gitlab', 'azure_devops')`
       )[0],
     { name: 'specs.urgent_fixes.host_repository' },
   )
@@ -170,7 +171,7 @@ async function applyPullRequest(env: UrgentFixesEnv, tx: OrgTx, repo: Repository
 /** The pull request's title as the one line of text; its number when it has none. */
 function textOfTitle(pr: HostPullRequest, repo: Pick<FixRepository, 'fullName' | 'provider'>): string {
   const title = [...pr.title.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()]
-  if (title.length === 0) return `${repo.fullName.slice(0, 250)}${repo.provider === 'gitlab' ? '!' : '#'}${pr.number}`
+  if (title.length === 0) return pullRequestName({ ...repo, fullName: repo.fullName.slice(0, 250) }, pr.number)
   return title.length > 300 ? `${title.slice(0, 299).join('')}…` : title.join('')
 }
 

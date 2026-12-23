@@ -378,6 +378,8 @@ describe('buildSpecAgentJobPrompt', () => {
     const table = buildSpecAgentJobPrompt({ ...base, target: 'design', codeSnippets: [{ repository: 'acme/app', path: 'rules/discount.dmn', startLine: 119, endLine: 130, text: '| 10 | "gold" | 9.5 |', inWords: 'DMN" y="' }] });
     expect(table).toContain('<untrusted_code repository="acme/app" path="rules/discount.dmn" lines="119-130" in-words="DMN&quot; y=&quot;">\n| 10 | "gold" | 9.5 |\n</untrusted_code>');
     expect(table).toContain('the passage says in words what the file holds, and lines are those of the file.');
+    // CIX-10: and what computes a figure
+    expect(table).toContain('a load of SSIS, a report of SSRS, a notebook of Jupyter without its outputs');
     expect(buildSpecAgentJobPrompt({ ...base, codeSnippets: [{ ...snippet(1), text: '' }] })).not.toContain("Passages of the project's code");
   });
 

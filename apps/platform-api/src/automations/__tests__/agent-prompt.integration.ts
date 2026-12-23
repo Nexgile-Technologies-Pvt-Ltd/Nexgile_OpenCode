@@ -66,6 +66,7 @@ import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/s
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { newCodeFolder } from '../../../test/helpers/new-code.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
@@ -1285,6 +1286,10 @@ describe('pending calls (AUTO-1.2)', () => {
     expect(await suggestionsOf(p.designId)).toEqual([])
     // one call still waits: the run does not go on yet
     expect((await queued(WATCHDOG_JOB, 'runId', run.runId)).filter((j) => j.dedupeKey.includes(':decided:'))).toEqual([])
+    // RPL-9: in a project whose system was switched off nobody decides, also not the person it runs as
+    const turnOn = await switchOff(w.t.admin, A, p.id)
+    for (const who of [P.owner, P.editor]) expect((await approve(run.runId, second!, who)).status).toBe(403)
+    await turnOn()
     const yes = await approve(run.runId, second!, P.owner)
     expect(yes.body.pendingCall).toMatchObject({ status: 'approved', decidedBy: { userId: P.owner.userId } })
     // the comment is the automation's and the run-as person's, whoever approved it

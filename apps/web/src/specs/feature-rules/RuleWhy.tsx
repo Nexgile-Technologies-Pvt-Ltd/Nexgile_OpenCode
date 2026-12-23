@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FeatureRuleView, RuleWhy, RuleWhyAnswer } from '@nexgile/platform-client'
+import { isAzurePullRequestUrl } from '@nexgile/shared/threads/pull-requests'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { agentProblem, jobErrorKey } from '../agent/model'
@@ -161,9 +162,9 @@ const SOURCE_KEYS: Readonly<Record<NonNullable<RuleWhyAnswer['source']>['kind'],
 }
 
 /** The words for where a reason stands: "The text of commit 4f2a91c03d1e", "Merge request !12". */
-export function sourceWords({ kind, name }: NonNullable<RuleWhyAnswer['source']>): Words {
-  // `!12` is GitLab's
-  if (kind === 'pull_request' && name.startsWith('!')) return { key: 'specs.rules.why.from.mergeRequest', values: { name } }
+export function sourceWords({ kind, name, url }: Pick<NonNullable<RuleWhyAnswer['source']>, 'kind' | 'name' | 'url'>): Words {
+  // `!12` is GitLab's, and Azure DevOps', where it is a pull request
+  if (kind === 'pull_request' && name.startsWith('!') && !(url && isAzurePullRequestUrl(url))) return { key: 'specs.rules.why.from.mergeRequest', values: { name } }
   return { key: SOURCE_KEYS[kind], values: { name } }
 }
 
@@ -176,6 +177,7 @@ const NOT_READ_KEYS: Readonly<Record<RuleWhyAnswer['notRead'][number], string>> 
 function Answer({ answer, date }: { answer: RuleWhyAnswer; date(iso: string): string }) {
   const { t } = useTranslation()
   const { source, change } = answer
+  const request = change?.pullRequest && sourceWords({ kind: 'pull_request', ...change.pullRequest })
   return (
     <>
       {answer.outcome === 'reason' && source && (
@@ -198,9 +200,9 @@ function Answer({ answer, date }: { answer: RuleWhyAnswer; date(iso: string): st
       {answer.outcome === 'no_reason' && <p className="font-medium" data-why-none="no_reason">{t('specs.rules.why.noReason')}</p>}
       {answer.outcome === 'not_found' && <p className="font-medium" data-why-none="not_found">{t('specs.rules.why.notFound')}</p>}
       {/* named above already when the reason is from it */}
-      {change?.pullRequest && !(source?.kind === 'pull_request' && source.name === change.pullRequest.name) && (
+      {change?.pullRequest && request && !(source?.kind === 'pull_request' && source.name === change.pullRequest.name) && (
         <p className="min-w-0 break-words" data-why-pull-request="">
-          <Named url={change.pullRequest.url}>{t(change.pullRequest.name.startsWith('!') ? 'specs.rules.why.from.mergeRequest' : 'specs.rules.why.from.pullRequest', { name: change.pullRequest.name })}</Named>
+          <Named url={change.pullRequest.url}>{t(request.key, request.values)}</Named>
           {change.pullRequest.title && <span dir="auto">{`: ${change.pullRequest.title}`}</span>}
         </p>
       )}

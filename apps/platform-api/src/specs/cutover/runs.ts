@@ -17,7 +17,7 @@ import { CUTOVER_LIMITS, type CutoverActionBody, type CutoverRun, type CutoverRu
 import { forecastOf, openBefore, runOf, toUndo, waitsForAll, type CutoverEntryLike, type CutoverPlanLike, type CutoverRunState } from '@nexgile/spec-model/cutover'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
-import { effectiveRole, findLiveProject } from '../authz.ts'
+import { effectiveRole, findLiveProject, refuseReadOnly } from '../authz.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { accountsOf, invalid, openPlan, personJson, refused, stepJson } from './plans.ts'
@@ -184,6 +184,7 @@ const ENDS: ReadonlySet<EntryRow['kind']> = new Set(['finished', 'stopped'])
 export async function act(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, mayRun: boolean, projectId: string, planId: string, runId: string, body: CutoverActionBody): Promise<void> {
   const run = await readRun(tx, projectId, planId, runId, { lock: true })
   if (!run) throw new ApiError('not_found')
+  await refuseReadOnly(tx, projectId)
   const { steps } = run.plan
   if (!mayRun && !mayPress(steps, actor.userId, body)) throw new ApiError('forbidden')
   const step = 'stepId' in body && body.stepId !== undefined ? steps.find((s) => s.id === body.stepId!.toLowerCase()) : undefined

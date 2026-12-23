@@ -7,6 +7,7 @@ import type { OrgTx, SpecDocumentRow, SpecProjectRow, SpecRow } from '@nexgile/d
 import { AGENT_WORKSPACE_REPOSITORIES, type AgentReads, type CodePage, type OrgRole, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
+import { switchedOffJson, type SwitchedOff } from './parity/closing/switched-off.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
 
 export interface PageRequest {
@@ -36,6 +37,8 @@ export interface ProjectListItem {
   specsCount: number
   /** The newest activity row of the project (SPC-16's home sorts by it); the project's `updatedAt` when it has none. */
   lastActivityAt: Date
+  /** RPL-9: its system was switched off, so everybody only reads it. */
+  switchedOff?: SwitchedOff
 }
 
 /** The live projects the caller can view (effective role not null), newest first; with `programmes` those too (SGN-4). */
@@ -55,9 +58,11 @@ export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: O
            or (p.created_at, p.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
     order by p.created_at desc, p.id desc
     limit ${page.limit + 1}`
+  const off = await switchedOffJson(tx, userId, rows.map((r) => r.id))
   return pageOf(rows, page.limit, (r) => r.id, (r) => {
     const { us: _us, projectRole, specsCount, lastActivityAt, ...project } = r
-    return { project, myRole: combineRoles(orgRole, projectRole, project.visibility) as SpecsRole, specsCount, lastActivityAt }
+    const switchedOff = off.get(project.id)
+    return { project, myRole: switchedOff ? 'viewer' : (combineRoles(orgRole, projectRole, project.visibility) as SpecsRole), specsCount, lastActivityAt, ...(switchedOff ? { switchedOff } : {}) }
   })
 }
 

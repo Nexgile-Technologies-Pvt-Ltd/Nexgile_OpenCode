@@ -23,6 +23,7 @@ const connection = (over: Partial<KnowledgeConnection> = {}): KnowledgeConnectio
   tenant: 'fabrikam.onmicrosoft.test',
   clientId: '7c1d5f0e-0000-4000-a000-000000000001',
   address: null,
+  account: null,
   credential: 'secret',
   credentialExpiresAt: '2027-06-30T00:00:00.000Z',
   places: [{ ref: SITE, name: 'Handbook', access: 'read', writable: false }],
@@ -37,7 +38,7 @@ const connection = (over: Partial<KnowledgeConnection> = {}): KnowledgeConnectio
   updatedAt: '2026-12-01T10:00:00.000Z',
   ...over,
 })
-const card = (over: Partial<KnowledgeConnection> = {}, props: Partial<ConnectionCardProps> = {}) => render(<ConnectionCard connection={connection(over)} locale="en" now={NOW} running={null} enabled states days onAction={nothing} {...props} />)
+const card = (over: Partial<KnowledgeConnection> = {}, props: Partial<ConnectionCardProps> = {}) => render(<ConnectionCard connection={connection(over)} locale="en" now={NOW} running={null} enabled states days owner onAction={nothing} {...props} />)
 /** Each button of a card: its action, whether it can be pressed, and its words. */
 const buttons = (html: string) => [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attrs, inner]) => [/data-connection-action="(\w+)"/.exec(attrs!)?.[1], !/\sdisabled=""/.test(attrs!), textOf(inner!)])
 const findings = (html: string) => [...html.matchAll(/data-connection-finding="(\w+)"/g)].map(([, name]) => name)
@@ -48,7 +49,7 @@ describe('a connection', () => {
     const text = textOf(html)
     for (const part of ['Company handbook', 'SharePoint Online', 'fabrikam.onmicrosoft.test', 'Working', 'Secret, ends on', '2027', 'Handbook', SITE, 'Can be read', '12 files', 'Last check']) expect(text).toContain(part)
     expect(findings(html)).toEqual([])
-    expect(buttons(html)).toEqual([['check', true, 'Check now'], ['edit', true, 'Change'], ['states', true, 'States'], ['days', true, 'Columns with dates'], ['credential', true, 'Replace sign-in'], ['pause', true, 'Pause'], ['remove', true, 'Remove']])
+    expect(buttons(html)).toEqual([['check', true, 'Check now'], ['edit', true, 'Change'], ['states', true, 'States'], ['days', true, 'Columns with dates'], ['owner', true, 'Column with the owner'], ['credential', true, 'Replace sign-in'], ['pause', true, 'Pause'], ['remove', true, 'Remove']])
     // each button says of which connection it is
     for (const action of ['Check now', 'Change', 'Replace sign-in', 'Pause', 'Remove']) expect(html).toContain(`aria-label="${action}: Company handbook"`)
   })
@@ -99,17 +100,18 @@ describe('a connection', () => {
     // while it is paused the last failure is not repeated; it can be resumed instead of checked and paused
     const paused = card({ state: 'paused', lastErrorCode: 'unreachable' })
     expect(findings(paused)).toEqual([])
-    expect(buttons(paused).map(([action]) => action)).toEqual(['resume', 'edit', 'states', 'days', 'credential', 'remove'])
+    expect(buttons(paused).map(([action]) => action)).toEqual(['resume', 'edit', 'states', 'days', 'owner', 'credential', 'remove'])
     const bare = textOf(card({ lastCheckedAt: null, credentialExpiresAt: null, places: [], fileCount: 1 }))
     for (const part of ['Never', 'Nothing is chosen, so nothing is read.', '1 file']) expect(bare).toContain(part)
     expect(bare).not.toContain('ends on')
   })
 
   test('while one of its actions runs the others wait; with the switch off only pausing and removing are left', () => {
-    expect(buttons(card({}, { running: 'check' }))).toEqual([['check', false, 'Checking…'], ['edit', false, 'Change'], ['states', false, 'States'], ['days', false, 'Columns with dates'], ['credential', false, 'Replace sign-in'], ['pause', false, 'Pause'], ['remove', false, 'Remove']])
+    expect(buttons(card({}, { running: 'check' }))).toEqual([['check', false, 'Checking…'], ['edit', false, 'Change'], ['states', false, 'States'], ['days', false, 'Columns with dates'], ['owner', false, 'Column with the owner'], ['credential', false, 'Replace sign-in'], ['pause', false, 'Pause'], ['remove', false, 'Remove']])
     // REG-3: what a source's own words for a state mean; the page leaves it out while the states are switched off
     expect(buttons(card({}, { states: false })).map(([action]) => action)).not.toContain('states')
     expect(buttons(card({}, { days: false })).map(([action]) => action)).not.toContain('days')
+    expect(buttons(card({}, { owner: false })).map(([action]) => action)).not.toContain('owner')
     const usable = (html: string) => buttons(html).filter(([, on]) => on).map(([action]) => action)
     expect(usable(card({}, { enabled: false }))).toEqual(['pause', 'remove'])
     expect(usable(card({ state: 'paused' }, { enabled: false }))).toEqual(['remove'])
@@ -133,6 +135,20 @@ describe('a connection', () => {
     for (const part of ['Designs', 'Figma', 'Token, ends on', '3 frames', 'Which files are read is chosen in a Specs project, under Settings, Figma.']) expect(text).toContain(part)
     expect(html).not.toContain('data-connection-address')
     expect(html).not.toContain('·')
+  })
+
+  test('SRC-12: Google Drive: its account, the shared drives it is in, and what its manager has to do', () => {
+    const google = { kind: 'google_drive' as const, tenant: null, clientId: null, account: 'nexgile-reader@fabrikam-docs.iam.gserviceaccount.test', credential: 'key' as const, credentialExpiresAt: null }
+    const drive = (name: string, access: 'read' | 'none', writable = false) => ({ ref: `https://drive.google.com/drive/folders/${name}`, name, access, writable })
+    const html = card({ ...google, places: [drive('Handbook', 'read', true), drive('Finance', 'none')], fileCount: 3 }, { states: false })
+    const text = textOf(html)
+    for (const part of ['Google Drive · nexgile-reader@fabrikam-docs.iam.gserviceaccount.test', 'Shared drives', 'Key', '3 files', 'No access to shared drive Finance', 'The account can also change files in: Handbook.']) expect(text).toContain(part)
+    expect(textOf(card({ ...google, places: [] }))).toContain('The account is in no shared drive yet, so nothing can be read.')
+    const failing = (lastErrorCode: string) => textOf(card({ ...google, state: 'failing', lastErrorCode }))
+    expect(failing('api_disabled')).toContain('The Google Drive API is not turned on')
+    expect(failing('policy_blocked')).toContain('A rule of your company in Google blocks this account.')
+    expect(failing('credential_refused')).toContain('Google refused this key.')
+    expect(failing('places_closed')).toContain('It has to be a member of each one with the role “Viewer”.')
   })
 
   test('names that try to be markup are text', () => {
@@ -171,16 +187,21 @@ describe('the form', () => {
     // DSI-5: Figma has one address, and each project chooses its files
     expect(fields(all(props({ kind: 'figma' })))).toEqual(['name', 'token', 'ends'])
     expect(textOf(all(props({ kind: 'figma' })))).toContain('A token of Figma ends after 90 days at the latest.')
+    // SRC-12: Google finds the drives of an account itself; its key is a file, chosen or pasted
+    const google = all(props({ kind: 'google_drive' }))
+    expect(fields(google)).toEqual(['name', 'keyFile', 'ends'])
+    expect(google).toMatch(/<input[^>]*type="file"[^>]*accept="\.json,application\/json"/)
+    expect(textOf(google)).toContain('Choose the file')
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
     expect(picked(render(<KindChoice kind="confluence_cloud" busy={false} onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
   })
 
   test('a secret and a token are typed hidden and offered to no password manager; every field has its label and its hint', () => {
-    for (const p of [props({}), props({ kind: 'confluence_cloud' })]) {
+    for (const p of [props({}), props({ kind: 'confluence_cloud' }), props({ kind: 'google_drive' })]) {
       const html = all(p)
-      const hidden = html.match(/<input[^>]*data-connection-field="(?:secret|token)"[^>]*>/)![0]
-      expect(hidden).toContain('type="password"')
+      const hidden = html.match(/<(?:input|textarea)[^>]*data-connection-field="(?:secret|token|keyFile)"[^>]*>/)![0]
+      if (p.form.kind !== 'google_drive') expect(hidden).toContain('type="password"')
       expect(hidden.toLowerCase()).toContain('autocomplete="off"')
       for (const field of fields(html)) {
         expect(html).toContain(`for="f-${field}"`)

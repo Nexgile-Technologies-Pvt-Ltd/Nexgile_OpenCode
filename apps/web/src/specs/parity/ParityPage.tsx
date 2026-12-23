@@ -3,7 +3,8 @@
  * one did? One plan is shown at a time; the address names it with the filters and the feature or rule that is open
  * (`?plan=&level=rule&show=proposed&q=&item=`), so that each view can be sent as a link and Back leaves it. The page is
  * under the Features tab, whose features it compares. `?view=steps` shows the plan's transition steps instead (RPL-3), and
- * `?view=runs` what the two systems answered differently on the same input (RPL-6).
+ * `?view=runs` what the two systems answered differently on the same input (RPL-6), `?view=closing` closing the old one
+ * (RPL-9).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +26,7 @@ import type { ExportClient } from '../views/ExportCsv'
 import { PlanDialog } from './dialogs'
 import { parityProblem, paritySearch, readParityQuery, type ParityProblem } from './model'
 import { PlanView } from './PlanView'
+import { ClosingView } from './closing/ClosingView'
 import { RunsView } from './runs/RunsView'
 import { TransitionView } from './transition/TransitionView'
 
@@ -117,13 +119,13 @@ function Parity({ org, project, client, exportClient }: { org: CurrentOrg; proje
             <>
               {!query.item && (
                 <nav aria-label={t('specs.transition.views')} className="flex min-w-0 flex-wrap gap-2 text-label-sm" data-parity-views="">
-                  {([[null, 'specs.transition.viewList'], ['steps', 'specs.transition.viewSteps'], ['runs', 'specs.parityRuns.view']] as const).map(([view, key]) => (
+                  {([[null, 'specs.transition.viewList'], ['steps', 'specs.transition.viewSteps'], ['runs', 'specs.parityRuns.view'], ['closing', 'specs.closing.view']] as const).map(([view, key]) => (
                     <ShellLink key={key} href={`${window.location.pathname}${paritySearch({ plan: query.plan, view }, search)}`} aria-current={query.view === view ? 'page' : undefined} className={`rounded-md border px-3 py-1.5 ${query.view === view ? 'border-accent bg-accent-tint font-medium text-accent' : 'border-border hover:bg-foreground/5'}`} data-parity-view={view ?? 'list'}>{t(key)}</ShellLink>
                   ))}
                   {cutoverOn && <ShellLink href={`${cutoverPath(org.slug, project.key)}?parity=${plan.id}`} className="rounded-md border border-border px-3 py-1.5 hover:bg-foreground/5" data-cutover-link="">{t('specs.cutover.link')}</ShellLink>}
                 </nav>
               )}
-              {view === 'steps' ? <TransitionView key={plan.id} org={org} project={project} client={client} plan={plan} seq={seq} /> : view === 'runs' ? <RunsView key={plan.id} org={org} project={project} client={client} plan={plan} seq={seq} /> : <PlanView
+              {view === 'steps' ? <TransitionView key={plan.id} org={org} project={project} client={client} plan={plan} seq={seq} /> : view === 'runs' ? <RunsView key={plan.id} org={org} project={project} client={client} plan={plan} seq={seq} /> : view === 'closing' ? <ClosingView key={plan.id} org={org} project={project} client={client} plan={plan} seq={seq} /> : <PlanView
               key={plan.id}
               org={org}
               project={project}

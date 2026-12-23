@@ -99,7 +99,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, parity: true, cutover: true, places: true, programmes: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, parity: true, cutover: true, closing: true, places: true, programmes: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -254,6 +254,8 @@ beforeAll(async () => {
                                   ? flags.parity
                                   : key === 'specs.cutover'
                                     ? flags.cutover
+                                    : key === 'specs.closing'
+                                      ? flags.closing
                                     : key === 'specs.places'
                                       ? flags.places
                                     : key === 'specs.programmes'
@@ -2543,6 +2545,31 @@ describe('TST-2.1: the agent drafts test cases', () => {
     } finally {
       flags.writes = true
       flags.parity = true
+      await w.t.admin`delete from parity_plans where id = ${planId}`
+    }
+  })
+
+  test('RPL-9: a turn that may write is told of propose_closing while the list for closing an old system is open, and not with specs.closing off', async () => {
+    const told = async () => (await draftTurn(P.editor, [], 'Fill the list for closing the old shop')).req.prompt.includes('- propose_closing:')
+    const [planId, closingId] = [crypto.randomUUID(), crypto.randomUUID()]
+    try {
+      flags.writes = true
+      await w.t.admin`insert into parity_plans (id, org_id, project_id, name, old_project_id, old_project_name) values (${planId}, ${A}, ${projectId}, 'Old shop to new shop', ${projectId}, 'Old shop')`
+      // nobody has started the list
+      expect(await told()).toBe(false)
+      await w.t.admin`insert into parity_closings (id, org_id, project_id, plan_id) values (${closingId}, ${A}, ${projectId}, ${planId})`
+      expect(await told()).toBe(true)
+      flags.writes = false
+      expect(await told()).toBe(false)
+      flags.writes = true
+      flags.closing = false
+      expect(await told()).toBe(false)
+      flags.closing = true
+      await w.t.admin`update parity_closings set closed_at = now(), switched_off_on = current_date where id = ${closingId}`
+      expect(await told()).toBe(false)
+    } finally {
+      flags.writes = true
+      flags.closing = true
       await w.t.admin`delete from parity_plans where id = ${planId}`
     }
   })

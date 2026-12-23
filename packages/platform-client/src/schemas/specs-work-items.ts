@@ -312,9 +312,14 @@ export const WORK_ITEM_TICKET_PROBLEMS = [
 ] as const
 export type WorkItemTicketProblem = (typeof WORK_ITEM_TICKET_PROBLEMS)[number]
 
+/** The trackers whose tickets work items are kept in step with. */
+export const WORK_ITEM_TICKET_KINDS = ['jira', 'azure_devops'] as const
+export type WorkItemTicketKind = (typeof WORK_ITEM_TICKET_KINDS)[number]
+
 /** JSY-2: the ticket an item is kept in step with. */
 export const WorkItemTicket = z.strictObject({
-  kind: z.literal('jira'),
+  /** Whose it is: also what the sentences about it call the tracker. */
+  kind: z.enum(WORK_ITEM_TICKET_KINDS),
   key: z.string().max(255),
   url: z.string().max(2000),
   /** False when Jira does not show the ticket in its project any more: it sets nothing then. */
@@ -1017,10 +1022,14 @@ export const WorkItemStateBody = z.strictObject({ version: z.number().int().min(
  */
 export const CancelWorkItemBody = z.strictObject({ version: z.number().int().min(1).optional(), children: z.boolean().optional() })
 
-/** `POST …/specs/:specId/work-items/generate`: the keys of the items made and how many lines were linked to items a stopped run had made. */
+/**
+ * `POST …/specs/:specId/work-items/generate`: the keys of the items made, how many lines were linked to items a stopped run
+ * had made, and how many were left out because everything they are for is "not now" (SCP-11).
+ */
 export const GenerateWorkItemsResult = z.strictObject({
   created: z.array(WorkItemKey).max(WORK_ITEM_LIMITS.itemsPerProject),
   linked: z.number().int().min(0),
+  notNow: z.number().int().min(0),
 })
 export type GenerateWorkItemsResult = z.infer<typeof GenerateWorkItemsResult>
 

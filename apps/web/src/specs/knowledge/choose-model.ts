@@ -1,11 +1,11 @@
 /**
  * The words and rules of **Connect a place** (SRC-4.2, #902; SRC-3.2, #899), with no React so the tests read them directly:
  * which spaces match what a person types, why a place cannot be chosen, what a count says, and the sentence of a failed
- * call. What is left out in SharePoint is in `filters-model.ts`, and the words of the numbers in `counted-model.ts`.
+ * call. What is left out of folders is in `filters-model.ts`, and the words of the numbers in `counted-model.ts`.
  *
  * The server decides everything: it looks up the choice once more when it counts, and refuses what is over a limit.
  */
-import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, roleAllows, type ConfluenceChoice, type KnowledgeChosen, type KnowledgeConnection, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type OrgRole, type SharePointChoice } from '@nexgile/platform-client'
+import { KNOWLEDGE_CHOOSABLE_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_SOURCES_PER_PLACE, roleAllows, type ConfluenceChoice, type KnowledgeChosen, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgePlace, type KnowledgePlaceReason, type KnowledgeSourcePreview, type OrgRole, type PlaceChoice } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
@@ -98,29 +98,46 @@ export function choiceOf(space: KnowledgePlace, part: Part, page: KnowledgePlace
 }
 
 /** The same choice again, from what was counted. */
-export const choiceAgain = (choice: KnowledgeChosen): ConfluenceChoice | SharePointChoice =>
+export const choiceAgain = (choice: KnowledgeChosen): ConfluenceChoice | PlaceChoice =>
   'place' in choice ? { place: choice.place.id } : { space: choice.space.key, ...(choice.page ? { page: choice.page.id } : {}), ...(choice.label ? { label: choice.label } : {}) }
 
-/** The document system a choice is from: its own name, which no language changes. */
-export const systemKey = (choice: KnowledgeChosen): string => ('place' in choice ? 'specs.knowledge.choose.system.sharepoint' : 'specs.knowledge.choose.system.confluence')
+interface BrowserWords {
+  /** The heading of the first list. */
+  top: string
+  /** There is nothing in it; `{{account}}` is who the connection signs in as. */
+  none: string
+  /** Nothing was chosen yet. */
+  required: string
+}
+/** The kinds whose places are opened from the top down (`SiteBrowser`): the sites of SharePoint, the shared drives of Google. */
+const BROWSED: Readonly<Partial<Record<KnowledgeConnectionKind, BrowserWords>>> = {
+  sharepoint: { top: 'specs.knowledge.places.top', none: 'specs.knowledge.places.noSites', required: 'specs.knowledge.choose.place.required' },
+  google_drive: { top: 'specs.knowledge.places.drives.top', none: 'specs.knowledge.places.drives.none', required: 'specs.knowledge.choose.place.requiredDrive' },
+}
+export const isBrowsed = (kind: KnowledgeConnectionKind | undefined): boolean => kind !== undefined && BROWSED[kind] !== undefined
+export const browserWords = (kind: KnowledgeConnectionKind | undefined): BrowserWords => (kind && BROWSED[kind]) ?? BROWSED.sharepoint!
 
-/** What the person has opened in SharePoint, from the site down; empty at the list of sites. */
+/** What the person has opened, from the site or the shared drive down; empty at the list of them. */
 export type Trail = readonly KnowledgePlace[]
 
 const PLACE_KINDS: Readonly<Record<string, string>> = {
   site: 'specs.knowledge.places.kind.site',
+  drive: 'specs.knowledge.places.kind.drive',
   library: 'specs.knowledge.places.kind.library',
   folder: 'specs.knowledge.places.kind.folder',
   list: 'specs.knowledge.places.kind.list',
   pages: 'specs.knowledge.places.kind.pages',
 }
-/** What a place in SharePoint is, in one word. The list of kinds is open. */
+/** What a place is, in one or two words. The list of kinds is open. */
 export const placeKindKey = (kind: string): string => (Object.hasOwn(PLACE_KINDS, kind) ? PLACE_KINDS[kind]! : 'specs.knowledge.places.kind.other')
 
 /** What is in a site is opened to see what is in it; a list, or the pages of a site, is only chosen. */
 export const canOpen = (place: KnowledgePlace): boolean => place.kind === 'site' || canLeaveOut(place.kind)
-/** Folders, types and sizes to leave out are there in a library only, not in a list or among the pages of a site. */
-export const canLeaveOut = (kind: string): boolean => kind === 'library' || kind === 'folder'
+/** Folders, types and sizes to leave out are there where folders are, not in a list or among the pages of a site. */
+export const canLeaveOut = (kind: string): boolean => kind === 'library' || kind === 'drive' || kind === 'folder'
+/** The button that takes all of what is open. */
+const CHOOSE_HERE: Readonly<Record<string, string>> = { library: 'specs.knowledge.places.chooseLibrary', drive: 'specs.knowledge.places.drives.choose' }
+export const chooseHereKey = (kind: string): string => (Object.hasOwn(CHOOSE_HERE, kind) ? CHOOSE_HERE[kind]! : 'specs.knowledge.places.chooseFolder')
 
 const HOLDS: Readonly<Record<string, { exact: string; more: string }>> = {
   list: { exact: 'specs.knowledge.places.holds.rows', more: 'specs.knowledge.places.holds.rowsMore' },
@@ -194,8 +211,8 @@ const OVER: Readonly<Record<NonNullable<KnowledgeSourcePreview['limits']['over']
   bytes: 'specs.knowledge.choose.over.bytes',
   storage: 'specs.knowledge.choose.over.storage',
 }
-/** Of a library in SharePoint a person can take a smaller folder, or leave more out. */
-const OVER_IN_SHAREPOINT: typeof OVER = {
+/** Of a library or a shared drive a person can take a smaller folder, or leave more out. */
+const OVER_IN_FOLDERS: typeof OVER = {
   files: 'specs.knowledge.choose.over.filesFolder',
   bytes: 'specs.knowledge.choose.over.bytesFolder',
   storage: 'specs.knowledge.choose.over.storage',
@@ -208,7 +225,7 @@ const OVER_AS_A_WHOLE: typeof OVER = {
 }
 export function overKey(over: NonNullable<KnowledgeSourcePreview['limits']['over']>, choice?: KnowledgeChosen): string {
   if (!choice || !('place' in choice)) return OVER[over]
-  return (canLeaveOut(choice.place.kind) ? OVER_IN_SHAREPOINT : OVER_AS_A_WHOLE)[over]
+  return (canLeaveOut(choice.place.kind) ? OVER_IN_FOLDERS : OVER_AS_A_WHOLE)[over]
 }
 
 /** Why the count stopped: the words of a failed sync say what happened, but nothing "was copied before" here. */

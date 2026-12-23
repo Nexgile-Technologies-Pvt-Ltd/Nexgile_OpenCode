@@ -45,6 +45,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
+  COMMENT_MENTION,
   OPEN_POINT_KEY_PATTERN,
   openPointKey,
   REQUIREMENT_SOURCE_LIMITS,
@@ -223,6 +224,8 @@ export interface CheckedSource {
   code: CheckedCode | null
   /** JSY-3: the day the words are of, where they have one of their own (a comment of a ticket). */
   day?: string | null
+  /** TRC-5: who wrote the words of a statement, and when, in the comment `refId`. */
+  said?: { by: string | null; at: Date }
 }
 
 const EMPTY: Omit<CheckedSource, 'kind'> = { fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null, code: null }
@@ -232,6 +235,14 @@ const frameSource = (frame: CheckedFrame): CheckedSource => ({ ...EMPTY, kind: '
 
 /** RUL-1: lines of code as a source stores them. */
 export const codeSource = (code: CheckedCode): CheckedSource => ({ ...EMPTY, kind: 'code', label: codeLabel(code), code })
+
+/** TRC-5: what a person wrote in a comment, as a statement of the requirement: its mentions as names, on one line. */
+export function saidSource({ commentId, words, by, at }: { commentId: string; words: string; by: string | null; at: Date }): CheckedSource {
+  const statement = oneLine(redactSecretsInText(words.replace(COMMENT_MENTION, '@$1')))
+  if (!statement) throw new SourceRefused('quote_missing')
+  const whole = Array.from(statement).length <= L.quoteChars
+  return { ...EMPTY, kind: 'statement', refId: commentId, quote: whole ? statement : `${cutChars(statement, L.quoteChars - 1)}…`, said: { by, at } }
+}
 
 /** RUL-2: why an agent concluded a rule, as a source stores it. */
 export const conclusionSource = (reason: string): CheckedSource => ({ ...EMPTY, kind: 'conclusion', quote: cutChars(oneLine(redactSecretsInText(reason)), RULE_REASON_MAX_CHARS) })
@@ -528,6 +539,9 @@ export interface SourceRow {
   confirmedByName: string | null
   confirmNote: string | null
   passageRemovedAt: Date | null
+  /** TRC-5: of a statement taken from a comment. */
+  saidAt: Date | null
+  saidByName: string | null
 }
 
 export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
@@ -535,7 +549,7 @@ export const SOURCE_COLUMNS = (tx: OrgTx) => tx.fragment`
   r.file_id as "fileId", r.file_version as "fileVersion", r.missing_file_id as "missingFileId", r.ref_id as "refId", r.url, r.label, r.heading_path as "headingPath", r.quote,
   r.origin, r.suggestion_id as "suggestionId", r.text_changed as "textChanged", r.source, r.source_ref as "sourceRef", r.created_by as "createdBy", u.display_name as "createdByName",
   r.created_at as "createdAt", r.activated_at as "activatedAt", r.removed_at as "removedAt",
-  r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", r.confirm_note as "confirmNote", r.passage_removed_at as "passageRemovedAt", (select v.display_name from users v where v.id = r.confirmed_by) as "confirmedByName"`
+  r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", r.confirm_note as "confirmNote", r.passage_removed_at as "passageRemovedAt", (select v.display_name from users v where v.id = r.confirmed_by) as "confirmedByName", r.said_at as "saidAt", (select v.display_name from users v where v.id = r.said_by) as "saidByName"`
 
 export interface NewSource {
   /** Its id, when that says where it came from (an import); otherwise a new one. */
@@ -619,10 +633,10 @@ export async function insertSources(
     const ref = actor.source === 'person' || !actor.sourceDetails ? null : actor.sourceDetails
     await tx.named('specs.sources.insert')`
       insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, file_id, file_version, missing_file_id, ref_id, url, label, heading_path,
-                                       quote, quote_sha256, wording_key, origin, suggestion_id, source, source_ref, created_by, created_at, activated_at)
+                                       quote, quote_sha256, wording_key, origin, suggestion_id, source, source_ref, created_by, created_at, activated_at, said_by, said_at)
       values (${id}, ${tx.orgId}, ${doc.projectId}, ${doc.id}, ${s.anchor.id}, ${s.anchor.text}, ${c.kind}, ${c.fileId}, ${c.fileVersion}, ${s.missingFileId ?? null}, ${c.refId}, ${c.url}, ${c.label},
               ${textArray(c.headingPath)}::text[], ${c.quote}, ${sha}, ${wordings[i]!}, ${s.origin ?? 'named'}, ${s.suggestionId}, ${actor.source}, ${ref as Record<string, unknown> | null}::jsonb, ${actor.userId}, ${now},
-              ${proposed(s) ? null : now})`
+              ${proposed(s) ? null : now}, ${c.said?.by ?? null}::uuid, ${c.said?.at ?? null})`
     if (c.code) await insertCode(tx, id, doc.projectId, c.code, now)
     if (c.code?.state === 'unchecked') unchecked = true
     if (c.kind === 'frame' && c.refId) await insertSourceFrame(tx, id, doc.projectId, c.refId, now)
@@ -741,6 +755,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       frame: null,
       change: null,
       withdrawn: null,
+      ...(r.saidAt ? { said: { byName: r.saidByName?.slice(0, 200) ?? null, at: r.saidAt.toISOString() } } : {}),
       confirmed: r.confirmedAt && !at ? { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName?.slice(0, 200) ?? null, note: r.confirmNote } : null,
       ...over,
     })

@@ -57,11 +57,17 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.transition.changed': 'specs.project.activity.transitionChanged',
   // RPL-6: a run of differences, a decision on them, or an expected one
   'specs.parity_runs.changed': 'specs.project.activity.parityRunsChanged',
+  // RPL-9: closing the old system, on the plan's project and on the old system's
+  'specs.closing.changed': 'specs.project.activity.closingChanged',
+  'specs.closing.closed': 'specs.project.activity.closingClosed',
+  'specs.closing.reopened': 'specs.project.activity.closingReopened',
   'specs.cutover.changed': 'specs.project.activity.cutoverChanged',
   'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
   'specs.cutover.entered': 'specs.project.activity.cutoverEntered',
   'specs.cutover.run_ended': 'specs.project.activity.cutoverRunEnded',
   'specs.recovery_run.changed': 'specs.project.activity.recoveryRunChanged',
+  // RUL-7: somebody looked what changed in the code, or had the agent read it
+  'specs.feature_recheck.changed': 'specs.project.activity.featureRecheckChanged',
   // RPL-7: where the features are live (the entry names no place)
   'specs.places.changed': 'specs.project.activity.placesChanged',
   'specs.places.exported': 'specs.project.activity.placesExported',
@@ -92,6 +98,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.impact.reported': 'specs.project.activity.impactReported',
   'specs.impact.outdated': 'specs.project.activity.impactOutdated',
   'specs.impact.marked': 'specs.project.activity.impactMarked',
+  'specs.impact.held': 'specs.project.activity.impactHeld',
   // SPC-08: product and steering documents (named by kind; the entry holds no name)
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
@@ -158,6 +165,12 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_updated': 'specs.project.activity.skillLibraryUpdated',
   'specs.skill.library_kept': 'specs.project.activity.skillLibraryKept',
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
+  // SCP-11: the Scope board (which requirement is not in the entry)
+  'specs.scope.changed': 'specs.project.activity.scopeChanged',
+  'specs.scope.plan_set': 'specs.project.activity.scopePlanSet',
+  'specs.scope.cut_taken': 'specs.project.activity.scopeCutTaken',
+  'specs.scope.cut_undone': 'specs.project.activity.scopeCutUndone',
+  'specs.scope.settings_changed': 'specs.project.activity.scopeSettingsChanged',
   // REG-1: open points, by their key
   // SCP-12: the topics of a project; the entry has the topic's id, not its name
   'specs.topics.systems_set': 'specs.project.activity.topicsSystemsSet',

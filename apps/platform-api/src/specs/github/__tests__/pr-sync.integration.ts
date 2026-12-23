@@ -25,6 +25,7 @@ import { parseSpecMarkdown, readSpecTasks } from '@nexgile/spec-editor'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
@@ -438,6 +439,17 @@ describe('merges and closes', () => {
       expect((await eventsOf(k)).filter((e) => e.source === 'github').map((e) => e.field)).toEqual(['links'])
     }
   })
+})
+
+test('RPL-9: a pull request moves nothing in a project whose system was switched off', async () => {
+  const key = await newItem(project.nex, 'Left as it was', 'ready')
+  const turnOn = await switchOff(w.t.admin, A, project.nex)
+  const number = await open(REPO.alpha, `${key} goes on elsewhere`)
+  await deliver()
+  await turnOn()
+  expect(await item(key)).toMatchObject({ status: 'ready', links: [] })
+  await dev(REPO.alpha, `/${number}/close`)
+  await deliver()
 })
 
 // ---- AC5, AC6 ----

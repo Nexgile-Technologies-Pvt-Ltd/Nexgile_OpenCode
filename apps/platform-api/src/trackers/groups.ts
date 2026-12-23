@@ -11,7 +11,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { workItemKey, type TrackerGrouping, type TrackerNumbers } from '@nexgile/platform-client'
-import { ticketAddress } from './client.ts'
+import { ticketAddress, ticketsBelow } from './client.ts'
 import type { LeftOut } from './items.ts'
 import { count, noNumbers, outcomeOf, typeOf, type MappedTicket, type Outcome, type ResolvedMapping } from './mapping.ts'
 
@@ -46,7 +46,7 @@ export function groupsOf(rows: readonly TicketCount[], mapping: ResolvedMapping)
   return { groups: [...byId].map(([id, numbers]) => ({ id, numbers })).sort((a, b) => compareGroups(a.id, b.id)), numbers: all }
 }
 
-const KEY = /^(.*)-(\d{1,15})$/
+const KEY = /^(.*[-#])(\d{1,15})$/
 /** `SHOP-9` before `SHOP-10`, names by their characters, and the tickets that are in none last. The same on every machine. */
 function compareGroups(a: string, b: string): number {
   if (a === UNGROUPED || b === UNGROUPED) return a === b ? 0 : a === UNGROUPED ? 1 : -1
@@ -57,13 +57,13 @@ function compareGroups(a: string, b: string): number {
 
 /** The keys of the project's tickets that work items link, each with the first such item's key. */
 export async function linkedTickets(tx: OrgTx, projectId: string, address: string): Promise<Map<string, string>> {
-  const start = ticketAddress(address, '')
+  const start = ticketsBelow(address)
   const rows = await tx.named('trackers.linked')<{ url: string; number: number; projectKey: string }>`
     select l.ref->>'url' as url, w.number, p.key as "projectKey"
     from work_item_links l
     join work_items w on w.id = l.item_id and w.org_id = l.org_id
     join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
-    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(l.ref->>'url', ${start}) and w.status <> 'canceled'
+    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(lower(l.ref->>'url'), ${start}) and w.status <> 'canceled'
     order by w.number`
   const out = new Map<string, string>()
   for (const row of rows) {
@@ -73,11 +73,18 @@ export async function linkedTickets(tx: OrgTx, projectId: string, address: strin
   return out
 }
 
-/** The ticket a web address leads to, of the Jira at `address`; null for any other page. */
+/** A work item's page in Azure DevOps, with the project's name in it or without. */
+const WORK_ITEM = /^(?:[^/]+\/)?_workitems\/edit\/(\d{1,15})$/i
+
+/** The ticket a web address leads to, of the tracker at `address`; null for any other page. */
 export function ticketKeyOf(address: string, url: string): string | null {
-  const start = ticketAddress(address, '')
-  if (!url.startsWith(start)) return null
-  const path = url.slice(start.length).split(/[?#]/, 1)[0]!.replace(/\/$/, '')
+  if (!url.toLowerCase().startsWith(ticketsBelow(address))) return null
+  const page = url.slice(ticketsBelow(address).length).split(/[?#]/, 1)[0]!.replace(/\/$/, '')
+  const item = WORK_ITEM.exec(page)
+  if (item) return `#${item[1]}`
+  // the path of a Jira is read as it is written
+  if (!url.startsWith(`${address}/browse/`)) return null
+  const path = page.slice('browse/'.length)
   if (!path || path.includes('/')) return null
   try {
     return decodeURIComponent(path).toUpperCase()
@@ -113,7 +120,7 @@ function grouped(tx: OrgTx, { trackerId, linked, mapping }: GroupQuery, by: Trac
       from tracker_items i left join linked l on l.key = upper(i.key) left join features f on f.id = i.type_id
       where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.state = 'here'
     ),
-    -- up to two steps: a sub-task, its ticket, the epic. An epic of another Jira project is known by its key only
+    -- up to two steps: a sub-task, its ticket, the epic. An epic of another project there is known by its key only
     g as (
       select t.*, t.linked_as is not null as imported, case when ${by === 'component'} then coalesce(t.component, p.component)
         when t.feature then t.key when p.feature then p.key when p.key is null then t.parent_key when up.feature then up.key when up.key is null then p.parent_key end as grp
@@ -210,7 +217,7 @@ export interface LinkedTicket {
 }
 
 /**
- * Which of these web addresses are tickets of a Jira that the project copies from, and the work item that each has: what
+ * Which of these web addresses are tickets of a tracker that the project copies from, and the work item that each has: what
  * keeps a second import from making a ticket's work item again. A ticket that was moved is known by its former keys too.
  */
 export async function ticketsAt(tx: OrgTx, projectId: string, urls: readonly string[]): Promise<Map<string, LinkedTicket>> {

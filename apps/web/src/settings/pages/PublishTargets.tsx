@@ -61,7 +61,7 @@ export function PublishTargetCard({ target, locale, now, checking, enabled, onAc
         id={`publish-target-${target.id}`}
         icon={BookUp}
         title={<span className="[overflow-wrap:anywhere]">{target.name}</span>}
-        subtitle={<KindAndAddress connection={target} />}
+        subtitle={<KindAndAddress connection={{ ...target, account: null }} />}
         toolbar={<span className={`inline-flex rounded-full px-2.5 py-1 text-caption font-medium ${STATE_TONE[target.state]}`}>{t(STATE_KEYS[target.state])}</span>}
         footer={
           <div className="flex flex-wrap gap-2">

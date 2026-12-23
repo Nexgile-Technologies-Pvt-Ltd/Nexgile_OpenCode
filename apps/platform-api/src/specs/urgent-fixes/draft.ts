@@ -33,6 +33,7 @@ import { configuredAgentJobsEnv, createAgentJobWith, invalid, registerAgentJobKi
 import { authorizeSpecs, type SpecsCheck } from '../authz.ts'
 import { readProject } from '../design-docs/coverage.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
+import { isConnectedHost } from '../repo-sync/host-error-types.ts'
 import { readChangedFiles, readPullRequest, type HostRepository, type UrgentFixHost } from './host.ts'
 import { namesOf, type UrgentFixWrites } from './service.ts'
 import { lockFix, readFix, URGENT_FIXES_FLAG, type UrgentFixRow } from './store.ts'
@@ -187,7 +188,7 @@ export function nearestFirst<F extends { code: ReadonlySet<string> }>(features: 
 async function repositoryOf(tx: OrgTx, row: UrgentFixRow): Promise<HostRepository> {
   const [repo] = await tx.named('specs.urgent_fixes.draft_repository')<{ id: string; installationId: string | null; fullName: string; provider: string; removed: boolean }>`
     select id, installation_id as "installationId", full_name as "fullName", provider, removed_at is not null as removed from repositories where org_id = ${tx.orgId} and id = ${row.repositoryId}`
-  if (!repo || repo.removed || !repo.installationId || (repo.provider !== 'github' && repo.provider !== 'gitlab')) throw new AgentJobTargetGone('repository_gone', 'no_repository')
+  if (!repo || repo.removed || !repo.installationId || (repo.provider !== 'github' && !isConnectedHost(repo.provider))) throw new AgentJobTargetGone('repository_gone', 'no_repository')
   return { id: repo.id, installationId: repo.installationId, fullName: repo.fullName, provider: repo.provider }
 }
 

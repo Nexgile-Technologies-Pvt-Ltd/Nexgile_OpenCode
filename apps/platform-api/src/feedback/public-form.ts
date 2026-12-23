@@ -76,8 +76,8 @@ async function sessionPerson(deps: Pick<AppDeps, 'authenticator' | 'config'>, ct
   }
 }
 
-/** A form a link may reach: on, of a live project (`formByToken` already checks the organisation). */
-const open = (form: PublicFormRow | null): form is PublicFormRow => Boolean(form && form.enabled && !form.projectArchived)
+/** A form a link may reach: on, of a live project whose system was not switched off (`formByToken` already checks the organisation). */
+const open = (form: PublicFormRow | null): form is PublicFormRow => Boolean(form && form.enabled && !form.projectClosed)
 
 export function publicFormHandlers(deps: AppDeps): Pick<Handlers<typeof SPECS_FEEDBACK_ROUTES>, 'specs.feedback.publicForm' | 'specs.feedback.publicSubmit'> {
   const seconds = (route: 'read' | 'post', started: number) => deps.metrics.feedbackFormSeconds.observe({ route }, (performance.now() - started) / 1000)

@@ -73,6 +73,7 @@ async function approve(team: SpecsTeam, target: EditorSpec): Promise<number> {
   const client = clientOf(team)
   const params = { orgId: team.orgId, specId: target.spec.id }
   const { revision } = (await client.call('specs.approvals.get', { params })).phases.find((phase) => phase.phase === 'requirements')!
+  if (revision === null) throw new Error('there are no requirements to approve')
   await client.call('specs.phases.approve', { params: { ...params, phase: 'requirements' }, body: { revision } })
   return revision
 }

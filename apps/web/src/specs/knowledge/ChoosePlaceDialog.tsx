@@ -25,14 +25,14 @@ import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { Choice } from '../../settings/components/form-fields'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { byName, canLeaveOut, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, systemKey, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
+import { browserWords, byName, canLeaveOut, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, isBrowsed, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
 import { countSentence } from './counted-model'
 import { CountedFiles } from './CountedFiles'
 import { EVERYTHING, filtersOf, formOf, formProblems, type FiltersForm } from './filters-model'
 import { FiltersFields } from './FiltersFields'
 import type { KnowledgeScope } from './model'
 import { PlacePicker } from './PlacePicker'
-import { NEW_READERS, readersBody, readersFault, type ReadersDraft } from './readers-model'
+import { NEW_READERS, readersBody, readersFault, systemOf, type ReadersDraft } from './readers-model'
 import { ReadersChoice } from './ReadersChoice'
 import { SiteBrowser } from './SiteBrowser'
 import { whenWords } from './sources-model'
@@ -159,9 +159,10 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   // ── the space ──
   const choosing = counting === null
   const connection = connections.status === 'ready' ? (connections.items.find((c) => c.id === connectionId) ?? null) : null
-  const inSharePoint = changing !== null || connection?.kind === 'sharepoint'
+  /** Its places are opened from the top down, and files of them can be left out; only these can be changed later. */
+  const browsed = changing !== null || isBrowsed(connection?.kind)
   /** Whose spaces are asked for: only once the connection is known to be one that has spaces. */
-  const spacesOf = choosing && connection && !inSharePoint ? connection.id : null
+  const spacesOf = choosing && connection && !browsed ? connection.id : null
   const all = usePlaces({ client, orgId, connectionId: spacesOf, question: { kind: 'space' }, until: Number.POSITIVE_INFINITY, parts: SPACE_PARTS })
   const sorted = useMemo(() => byName(all?.places ?? [], locale), [all?.places, locale])
   const wanted = typedSpace.trim()
@@ -245,9 +246,9 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     if (fieldsReady && (at === step.current || at === focusedFirst.current)) step.current?.querySelector<HTMLElement>(placeId ? '[data-place-chosen]' : 'select, a[href]')?.focus()
   }, [fieldsReady, placeId])
 
-  const leftOutFaults = inSharePoint && place ? formProblems(form, Date.now()) : {}
-  const faults: Partial<Record<Field, string | null>> = inSharePoint
-    ? { place: place ? null : 'specs.knowledge.choose.place.required' }
+  const leftOutFaults = browsed && place ? formProblems(form, Date.now()) : {}
+  const faults: Partial<Record<Field, string | null>> = browsed
+    ? { place: place ? null : browserWords(connection?.kind).required }
     : {
         connection: connectionId ? null : 'specs.knowledge.choose.connectionRequired',
         space: space ? null : 'specs.knowledge.choose.space.required',
@@ -266,9 +267,9 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
   const errors = useErrorSummary([
     ...(!choosing
       ? [{ id: `${id}-name`, label: t('specs.knowledge.choose.name'), message: nameWords }]
-      : inSharePoint
+      : browsed
         ? [
-            { id: `${id}-place`, label: t('specs.knowledge.choose.place.legend'), message: words('place') },
+            { id: `${id}-place`, label: t('specs.knowledge.choose.place.legend', { system: systemOf(connection?.kind ?? '') ?? connection?.name ?? '' }), message: words('place') },
             { id: `${id}-types`, label: t('specs.knowledge.places.form.types'), message: leftOutWords('types') },
             { id: `${id}-since`, label: t('specs.knowledge.places.form.since'), message: leftOutWords('since') },
           ]
@@ -313,7 +314,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     setAsked(false)
     onChanged()
   }
-  /** The fields of a place in SharePoint as they are now, of a source or of a count. */
+  /** The fields of a place with folders as they are now, of a source or of a count. */
   function takeUp(from: string, chosen: Omit<ChosenPlace, 'trail'>, filters: KnowledgeStoredFilters) {
     setConnectionId(from)
     setPlace((had) => (had?.id === chosen.id ? had : { id: chosen.id, kind: chosen.kind, names: chosen.names, trail: NOWHERE }))
@@ -328,7 +329,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     }
     void run('count', async () => {
       if (changing) return showCount((await client.call('specs.knowledgeConnections.recount', { params: { orgId, sourceId: changing.id }, body: { filters: filtersOf(form) } })).preview)
-      if (inSharePoint) {
+      if (browsed) {
         const answer = await client.call('specs.knowledgeConnections.createSource', { params: { orgId, connectionId: connectionId! }, body: { projectId, choice: { place: place!.id }, filters: filtersOf(form) } }, { idempotencyKey: createIdempotencyKey() })
         return showCount(answer.preview)
       }
@@ -405,7 +406,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
         : shownPreview.state === 'failed'
           ? 'specs.knowledge.choose.failedTitle'
           : 'specs.knowledge.choose.countingTitle'
-  const system = shownPreview ? t(systemKey(shownPreview.choice)) : ''
+  const system = shownPreview ? (systemOf(shownPreview.kind) ?? shownPreview.name) : ''
 
   return (
     <SettingsDialog
@@ -491,7 +492,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 }}
               />
             )}
-            {connection?.kind === 'sharepoint' && !place && (
+            {connection && isBrowsed(connection.kind) && !place && (
               <SiteBrowser
                 key={connection.id}
                 id={`${id}-place`}
@@ -509,7 +510,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 }}
               />
             )}
-            {connectionId && connections.status === 'ready' && !inSharePoint && (
+            {connectionId && connections.status === 'ready' && !browsed && (
               <PlacePicker
                 id={`${id}-space`}
                 name="space"
@@ -536,7 +537,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 {unknown && looked?.state === 'failed' && all?.state !== 'failed' && <SpecsProblemNotice problem={looked.problem} onRetry={looked.goOn} />}
               </PlacePicker>
             )}
-            {space && connectionId && !inSharePoint && (
+            {space && connectionId && !browsed && (
               <Choice
                 legend={t('specs.knowledge.choose.part.legend')}
                 name="part"
@@ -553,7 +554,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 ]}
               />
             )}
-            {space && connectionId && !inSharePoint && part === 'page' && (
+            {space && connectionId && !browsed && part === 'page' && (
               <PlacePicker
                 id={`${id}-page`}
                 name="page"
@@ -582,7 +583,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 )}
               </PlacePicker>
             )}
-            {space && connectionId && !inSharePoint && part === 'label' && (
+            {space && connectionId && !browsed && part === 'label' && (
               <TextField
                 id={`${id}-label`}
                 label={t('specs.knowledge.choose.label')}
@@ -600,7 +601,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
             )}
           </>
         )}
-        {choosing && inSharePoint && place && connectionId && !reading && (
+        {choosing && browsed && place && connectionId && !reading && (
           <>
             <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
               <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">

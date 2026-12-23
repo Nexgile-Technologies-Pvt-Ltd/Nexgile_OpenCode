@@ -83,6 +83,8 @@ interface Page {
   versions: PageVersion[]
   createdAt: number
   createdBy: ConfluencePerson
+  /** Cloud: whom it was given to; absent: who made it. */
+  owner?: ConfluencePerson
   labels: Array<{ id: string; name: string }>
   /** Cloud: the coloured word beside its title. */
   state: string | null
@@ -161,6 +163,8 @@ export interface FakeConfluence extends SourceFake {
   spaceReaders(key: string, readers: Reader[]): void
   change(pageId: string, change: { title?: string; body?: string; by?: ConfluencePerson; message?: string }): void
   move(pageId: string, parentId: string | null): void
+  /** Cloud: gives the page another owner; it stays the version it is. */
+  owner(pageId: string, person: ConfluencePerson): void
   status(pageId: string, status: PageStatus): void
   /** For good: also not in the trash. */
   remove(pageId: string): void
@@ -276,7 +280,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     const siblings = page.parent ? page.parent.children : [...page.space.pages.values()].filter((p) => !p.parent)
     return {
       id: page.id, status: version === last(page) ? page.status : 'historical', title: version.title, spaceId: page.space.id, parentId: page.parent?.id ?? null, parentType: page.parent?.kind ?? null, position: siblings.indexOf(page),
-      authorId: page.createdBy.accountId, ownerId: page.createdBy.accountId, lastOwnerId: null, createdAt: iso(page.createdAt), version: versionV2(version),
+      authorId: page.createdBy.accountId, ownerId: (page.owner ?? page.createdBy).accountId, lastOwnerId: page.owner ? page.createdBy.accountId : null, createdAt: iso(page.createdAt), version: versionV2(version),
       body: format === 'storage' ? { storage: { representation: 'storage', value: version.body } } : {},
       _links: { webui: `/spaces/${page.space.key}/pages/${page.id}/${slug(version.title)}`, editui: `/pages/resumedraft.action?draftId=${page.id}`, tinyui: `/x/${b64(page.id)}` },
     }
@@ -888,6 +892,9 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     change(pageId, c) {
       const page = pages.get(pageId)!
       page.versions.push({ number: last(page).number + 1, title: c.title ?? last(page).title, body: c.body ?? last(page).body, at: now(), by: c.by ?? author, message: c.message ?? '' })
+    },
+    owner(pageId, person) {
+      pages.get(pageId)!.owner = person
     },
     move(pageId, parentId) {
       const page = pages.get(pageId)!

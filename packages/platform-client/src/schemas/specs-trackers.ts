@@ -1,7 +1,8 @@
 /**
- * Tickets read from the organisation's tracker (JSY-1.1, #1087, docs/specs/jira.md): a Jira project that a connection
- * (`knowledge-connections.ts`, kinds `jira_cloud` and `jira_datacenter`) sees is copied into a Specs project, and the copy
- * is kept up to date. Nothing is ever written to Jira.
+ * Tickets read from the organisation's tracker (JSY-1.1, #1087, docs/specs/jira.md; Azure DevOps Boards with JSY-4, #1093,
+ * docs/specs/azure-boards.md): a project of the tracker that a connection (`knowledge-connections.ts`,
+ * `TRACKER_CONNECTION_KINDS`) sees is copied into a Specs project, and the copy is kept up to date. Nothing here writes to
+ * the tracker. A work item of Azure DevOps is a ticket like one of Jira.
  *
  * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/tracker-projects   specs.trackers.choices  knowledge.connect
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/trackers                      specs.trackers.list     specs.project.view
@@ -27,11 +28,11 @@ import { KNOWLEDGE_CONNECTION_LIMITS, TRACKER_CONNECTION_KINDS } from './knowled
 import { WORK_ITEM_STATUSES, WorkItemDate, type WorkItemStatus } from './specs-work-items.ts'
 
 export const TRACKER_LIMITS = {
-  /** Jira projects of one Specs project. */
+  /** Projects of trackers of one Specs project. */
   perProject: 20,
-  /** Tickets of one Jira project; a project with more is not read. */
+  /** Tickets of one project there; a project with more is not read. */
   tickets: 100_000,
-  /** Own fields a person picks for one Jira project. */
+  /** Own fields a person picks for one project there. */
   fields: 10,
   /** Characters of a ticket's text, and of one own field; the rest is cut. */
   bodyChars: 100_000,
@@ -49,6 +50,8 @@ export const TRACKER_LIMITS = {
   askMinutes: 5,
   /** Projects of one page of the choice. */
   choices: 50,
+  /** JSY-4: fields that a ready mapping copies besides the picked ones. */
+  readyFields: 2,
   /** Mappings an organisation keeps by a name. */
   mappingSets: 50,
   mappingSetNameChars: 100,
@@ -312,6 +315,11 @@ export type TrackerMappingSet = z.infer<typeof TrackerMappingSet>
 const decided = z.boolean()
 export const TrackerMappingView = z.strictObject({
   tracker: z.strictObject({ id: Id, projectId: Id, key: Name, name: Name, state: z.enum(TRACKER_STATES), tickets: Count }),
+  /**
+   * JSY-4: the ready mapping that the first proposal came from, such as "Azure DevOps Scrum", version 1, so that support can
+   * see what was used; null for a tracker without one, whose proposal goes by categories and words.
+   */
+  ready: z.strictObject({ name: z.string().min(1).max(100), version: z.number().int().min(1) }).nullable(),
   /** When a person kept a mapping; null: all of it is the first proposal. */
   savedAt: Timestamp.nullable(),
   types: z.array(z.strictObject({ id: ExternalId, name: Name, level: z.enum(TRACKER_LEVELS), tickets: Count, to: z.enum(TRACKER_TYPE_TARGETS), decided })).max(1000),
@@ -321,7 +329,7 @@ export const TrackerMappingView = z.strictObject({
   notChangedSince: WorkItemDate.nullable(),
   groupBy: z.enum(TRACKER_GROUPINGS),
   /** The own fields to choose from: those that are copied. */
-  copiedFields: z.array(TrackerFieldRef).max(TRACKER_LIMITS.fields),
+  copiedFields: z.array(TrackerFieldRef).max(TRACKER_LIMITS.fields + TRACKER_LIMITS.readyFields),
   /** What the mapping that is kept makes of the tickets, also while `set` shows another one. */
   numbers: TrackerNumbers,
   sets: z.array(TrackerMappingSet).max(TRACKER_LIMITS.mappingSets),

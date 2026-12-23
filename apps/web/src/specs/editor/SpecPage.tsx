@@ -57,7 +57,7 @@ import { RepoSyncStatus } from '../repo/RepoSyncStatus'
 import { SpecPublicationLine } from '../publishing/SpecPublicationLine'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
-import { isDocumentKind, sourcesToCheckPath, specContractPath, specImpactPath, specPath } from '../paths'
+import { isDocumentKind, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath } from '../paths'
 import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
@@ -199,6 +199,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   }, [loadContracts])
   const contractsOn = useFlag('specs.contracts', org.orgId)
   const impactOn = useFlag('specs.impact', org.orgId)
+  const scopeOn = useFlag('specs.scope', org.orgId)
   const listed = contracts.status === 'ready' ? contracts.value.items : []
   const contract = contractId ? listed.find((c) => c.id === contractId) ?? null : null
   /** Puts a contract a request answered in the list at once; the list itself is read again after it. */
@@ -347,6 +348,13 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                             </ShellLink>
                           </li>
                         )}
+                        {scopeOn && specDocumentKinds(ready).includes('requirements') && (
+                          <li>
+                            <ShellLink href={scopePath(org.slug, project.key, { type: 'spec', id: ready.id })} data-scope-tab-link="" className={tabClass(false).replace('font-mono ', '')}>
+                              {t('specs.scope.title')}
+                            </ShellLink>
+                          </li>
+                        )}
                         {contracts.status === 'ready' && contracts.value.mayEdit && (
                           <li>
                             <button type="button" onClick={() => setAdding(true)} data-add-contract="" className="inline-block rounded-sm border-b-2 border-transparent px-3 py-1.5 text-label-sm text-foreground/70 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent">
@@ -372,7 +380,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                       />
                     )}
                     {impact && (impactOn
-                      ? <ImpactTab client={client} place={{ orgId: org.orgId, orgSlug: org.slug, projectKey: project.key, spec: { id: ready.id, slug: ready.slug } }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />
+                      ? <ImpactTab client={client} place={{ orgId: org.orgId, orgSlug: org.slug, projectKey: project.key, spec: { id: ready.id, slug: ready.slug } }} mayEdit={projectAllows(project, 'document.edit')} mayMakeItems={projectAllows(project, 'workItem.write')} refreshKey={`${eventsSeen}:${acted}`} />
                       : <SpecsProblemNotice problem={{ key: 'specs.impact.errors.off' }} />)}
                     {contractId && contracts.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
                     {contractId && contracts.status === 'error' && <SpecsProblemNotice problem={specsProblem(contracts.error)} onRetry={() => void loadContracts()} />}

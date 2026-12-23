@@ -1,0 +1,109 @@
+# Close the old system
+
+The new system runs, and the old one is switched off. Its invoices must be kept for ten years, and two years later nobody can
+open the archive. Or a forgotten job still sends a file every night, and a licence is paid for years. RPL-9 makes the list of what has to
+be done, asks for a proof of each point, and reminds people of what comes later.
+
+Open a [parity plan](parity.md) and choose **Close the old system** (`…/specs/<KEY>/parity?view=closing`).
+
+**What it does not do:** it switches nothing off, deletes nothing and archives no data. People do that with their own tools, and write
+down here that it was done.
+
+## The list
+
+**Start the list** makes a point for each of these: data to keep, data to delete, accounts and keys, jobs, interfaces, certificates and
+addresses, licences and contracts, monitoring and backups, documents and links, test systems. Their names are in the language of the
+project's documents.
+
+What the old system's project already knows takes the place of the usual point: each of its
+[integration sheets](design-documents.md#integrations) becomes an interface with the other side, the contract and its end. An interface whose sheet names no
+contact says so.
+
+A point has a name, a note and somebody who looks after it. Data that is kept also says **for how many years, why, where and who can read
+it**; an interface says who is on **the other side**. **What nobody knows yet** has a field of its own, so that a question is not lost in a note.
+
+**Have the agent fill the list** opens Ask the agent with the request filled in. The agent reads the documents of both projects and proposes the
+interfaces, jobs, data and so on that they name, each with the passage it found ([mcp.md](mcp.md#propose_closing)). What the documents do
+not answer, such as how long something must be kept, it writes down as not known. **Nothing is on the list until a person accepts it**: all points, or the
+ones that are ticked. Accepting fills in what a point does not say yet, and never writes over what a person wrote.
+
+**Make work items** makes one for each point that is not done, with what the point says, for the person who looks after it. A point has one
+work item; closing the item does not prove the point.
+
+## Proofs
+
+A point is done when it has a proof: a sentence, a link that starts with `https://`, or a file. A file counts once it is uploaded and checked.
+
+**Data to keep and data to delete need a second person**: somebody else looks at the proof and says **I checked it**. Whoever gave the proof cannot
+do that. A new proof has to be checked again. A personal space has nobody else, so its owner's proof is enough.
+
+## Close it
+
+**Close the system** asks for the day on which it was switched off. While a point is open, it also asks why the system is closed all the same;
+everyone who sees the list reads that reason. An owner or admin of **both** projects closes the system.
+
+From then on
+
+- the points stay as they are; only a proof that was missing can still be given;
+- **the old system's project can only be read.** Each of its pages says "Switched off on 1 December 2026; replaced by New shop.", and so does the list of
+  projects. Everybody in it has the rights of a viewer, whatever their role is, and [guests](guests.md) only read too. It can still be read,
+  searched and exported. Its owners can still manage who sees it, and people can still take back what is their own, such as a deputy or a running
+  job of theirs;
+- **nothing comes in from outside**: it takes no feedback and its public form answers like one that is off, tickets of [Jira](jira.md) are neither read nor
+  written, and pull requests move no work item. Files of a connected folder are still kept up to date, until you disconnect it;
+- the later dates are planned.
+
+**Open it again** gives everybody their rights back and takes away the later dates that were planned and that nobody has ticked off. It needs the same
+people as closing.
+
+Good to know:
+
+- Decide what waits in the old project before you close it, such as approvals and suggestions. Nobody can answer them after that,
+  also not the person who was asked by name.
+- When the plan compares two states of **one** project, closing makes nothing read-only: the new system lives there.
+- An old project that was archived before stays archived, and gets no note.
+- When the plan or the new project is deleted for good, the old project can be changed again.
+
+## Later dates
+
+For each kind of data that is kept, closing plans two dates:
+
+| Date | When |
+| --- | --- |
+| Read a sample from the archive | One year after the system was switched off, and then every year |
+| Delete the data | When the years it is kept for are over. Without a number of years there is no such date |
+
+**Add a date** makes others: once, or every 1 to 10 years.
+
+A date asks **a role, not a person**: owners, owners and admins, or everyone who edits. Who has the role is looked up on that day, so the
+reminder also comes when the person who closed the system left years ago. People with a role on the project itself come first, then those of the
+organisation. When nobody is an owner or an editor any more, the project's admins are asked. The reminder comes in the app and by email, and again after 30
+days until somebody ticks the date off.
+
+**Tick it off** asks what came of it. "It worked" plans the next date when it repeats. "It did not work" keeps it due. Everything that was
+written down stays with the date. When data was deleted, a second person says that it is gone.
+
+Dates can be ticked off after the new system was closed itself. **An archived project sends no reminders**: do not archive the project of
+the new system while it has later dates.
+
+## Who may what
+
+| | Reads | Changes points, proofs and dates | Closes and opens again |
+| --- | --- | --- | --- |
+| Viewer, commenter | Yes | No | No |
+| Editor | Yes | Yes | No |
+| Admin, owner | Yes | Yes | When they are that on the old project too |
+
+A passage from a document is shown only to who may read that document. Each change is in the activity of the project and in the audit log
+(`specs.closing.changed`, `specs.closing.closed`, `specs.closing.reopened`) with numbers, never with a name, a proof or a reason. The kill switch is
+`specs.closing`: while it is off, everything can be read, nothing changed, and no reminder is sent. A closed project stays read-only, and can
+still be opened again.
+
+## Limits
+
+| What | Limit |
+| --- | --- |
+| Points of a list | 200 |
+| Later dates of a list | 500 |
+| A proof | 2,000 characters, or one file as for [work items](work-items.md) |
+| What the agent proposes at once | 100 points, each with up to 5 passages |

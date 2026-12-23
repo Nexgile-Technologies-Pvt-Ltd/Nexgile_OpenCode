@@ -32,6 +32,7 @@ import { registerExportedDocumentCheck } from '../project-docs.ts'
 import { usableTerms, type TermsEnv } from '../terms.ts'
 import { loadFeatureSources, loadSourcesFiles, type SourcesFileEnv } from './sources-file.ts'
 import { gitBlobSha } from './git-host.ts'
+import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
 import { projectDocumentText, type LayoutDocument, type LayoutSpec } from './layout.ts'
 
 // ── the connected repository ────────────────────────────────────────────────
@@ -55,11 +56,14 @@ export interface ConnectedRepository {
   codePage?: CodePage | null
 }
 
-/**
- * Whether Nexgile reads the files of a repository of this host. Not of a generic server, which has no API for it, and not
- * of Azure DevOps yet (RPO-3.2, #971).
- */
-export const readsFilesOf = (provider: string): boolean => provider !== 'generic' && provider !== 'azure_devops'
+/** Whether Nexgile reads the files of a repository of this host: not of a generic server, which has no API for it. */
+export const readsFilesOf = (provider: string): boolean => provider !== 'generic'
+
+/** Whether a repository of this host takes exports and gives imports: on a Git host whose API is known, not an imported database. */
+export const syncsWith = (provider: string): provider is Exclude<SpecsRepositoryProvider, 'generic' | 'import'> => readsFilesOf(provider) && provider !== 'import'
+
+/** What a repository that is gone was taken from. */
+export const removedFrom = (provider: string): string => (isConnectedHost(provider) ? `${HOST_NAMES[provider]} connection` : 'GitHub installation')
 
 /** The owner and the name in a repository's full name: a GitLab project can be in a group of a group (`acme/web/shop`). */
 export function ownerAndName(fullName: string): { owner: string; name: string } {
@@ -319,20 +323,30 @@ export async function staleExportTargets(db: Db, cutoff: Date, limit = 500): Pro
   )
 }
 
+export interface OpenHostExport {
+  orgId: string
+  projectId: string
+  repositoryId: string
+  gitRepositoryId: string
+  provider: ConnectedHost
+  prNumber: number
+  branch: string
+}
+
 /**
- * RUN-19's daily follow-up: the open export merge requests of GitLab repositories in every organisation (one row a
- * merge request, its newest export), at most `limit`.
+ * RUN-19's daily follow-up: the open export pull requests of connected hosts (GitLab, Azure DevOps) in every organisation
+ * (one row a pull request, its newest export), at most `limit`.
  */
-export async function openGitLabExports(db: Db, limit = 500): Promise<Array<{ orgId: string; projectId: string; repositoryId: string; gitRepositoryId: string; prNumber: number; branch: string }>> {
+export async function openHostExports(db: Db, limit = 500): Promise<OpenHostExport[]> {
   return db.system(
     'git.sync',
-    (tx) => tx.named('specs.repo_sync.follow.open')<{ orgId: string; projectId: string; repositoryId: string; gitRepositoryId: string; prNumber: number; branch: string }>`
+    (tx) => tx.named('specs.repo_sync.follow.open')<OpenHostExport>`
       select distinct on (e.repository_id, e.pr_number) e.org_id as "orgId", e.project_id as "projectId", e.repository_id as "repositoryId",
-             c.git_repository_id as "gitRepositoryId", e.pr_number as "prNumber", e.branch
+             c.git_repository_id as "gitRepositoryId", r.provider, e.pr_number as "prNumber", e.branch
       from spec_exports e
       join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
       join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-      where e.status in ('opened', 'updated') and e.pr_number is not null and e.branch is not null and r.provider = 'gitlab' and r.removed_at is null
+      where e.status in ('opened', 'updated') and e.pr_number is not null and e.branch is not null and r.provider in ('gitlab', 'azure_devops') and r.removed_at is null
       order by e.repository_id, e.pr_number, e.created_at desc
       limit ${limit}`,
     { name: 'specs.repo_sync.follow' },

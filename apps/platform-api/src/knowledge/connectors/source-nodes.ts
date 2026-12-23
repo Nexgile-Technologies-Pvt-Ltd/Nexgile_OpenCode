@@ -15,6 +15,8 @@ import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_FOLDER_PATH_MAX_PARTS } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { pagesOfOurs } from '../../specs/publishing/store.ts'
 import { cleanWords } from '../states/words.ts'
+import { cleanOwner } from '../sync-rules.ts'
+import type { SourceOwner } from './connector.ts'
 
 export type SourceNodeKind = 'page' | 'folder' | 'attachment'
 
@@ -33,6 +35,8 @@ export interface SourceNode {
   labelled?: boolean
   /** REG-3: the document system's words for its state, when its list says them. */
   stateWords?: readonly string[]
+  /** TRC-5: who keeps the page: an account there, or a name. */
+  owner?: SourceOwner | null
 }
 
 /** What of the tree a source has: everything, one page with all below it, or the pages with the label it chose. */
@@ -93,17 +97,18 @@ const cutOf = (text: string | null | undefined, max: number) => (text === null |
 export async function storeNodes(tx: OrgTx, sourceId: string, listing: string, nodes: readonly SourceNode[]): Promise<void> {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   if (byId.size === 0) return
-  const rows = [...byId.values()].map((n) => ({
+  const rows = [...byId.values()].map((n) => ({ n, owner: cleanOwner(n.owner ?? null) })).map(({ n, owner }) => ({
     node_id: n.id, kind: n.kind, parent_id: n.parentId, name: cutOf(n.name, 1000), url: cutOf(n.url, 4000), version: cutOf(n.version, 200), modified_at: n.modifiedAt && Number.isFinite(n.modifiedAt.getTime()) ? n.modifiedAt.toISOString() : null,
     media_type: cutOf(n.mediaType, 255), size_bytes: n.sizeBytes != null && n.sizeBytes >= 0 ? Math.trunc(n.sizeBytes) : null, labelled: n.labelled === true,
-    state_words: n.stateWords ? cleanWords(n.stateWords) : null,
+    state_words: n.stateWords ? cleanWords(n.stateWords) : null, owner_ref: owner?.ref ?? null, owner_name: owner?.name ?? null,
   }))
   await tx.named('knowledge.nodes.store')`
-    insert into knowledge_source_nodes as n (org_id, source_id, node_id, kind, parent_id, name, url, version, modified_at, media_type, size_bytes, listing, labelled_in, state_words)
-    select ${tx.orgId}, ${sourceId}, g.node_id, g.kind, g.parent_id, g.name, g.url, g.version, g.modified_at, g.media_type, g.size_bytes, ${listing}::uuid, case when g.labelled then ${listing}::uuid end, g.state_words
-    from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as g (node_id text, kind text, parent_id text, name text, url text, version text, modified_at timestamptz, media_type text, size_bytes bigint, labelled boolean, state_words text[])
+    insert into knowledge_source_nodes as n (org_id, source_id, node_id, kind, parent_id, name, url, version, modified_at, media_type, size_bytes, listing, labelled_in, state_words, owner_ref, owner_name)
+    select ${tx.orgId}, ${sourceId}, g.node_id, g.kind, g.parent_id, g.name, g.url, g.version, g.modified_at, g.media_type, g.size_bytes, ${listing}::uuid, case when g.labelled then ${listing}::uuid end, g.state_words, g.owner_ref, g.owner_name
+    from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as g (node_id text, kind text, parent_id text, name text, url text, version text, modified_at timestamptz, media_type text, size_bytes bigint, labelled boolean, state_words text[], owner_ref text, owner_name text)
     on conflict (org_id, source_id, node_id) do update set kind = excluded.kind, parent_id = excluded.parent_id, name = excluded.name, url = excluded.url, version = excluded.version,
-      modified_at = excluded.modified_at, media_type = excluded.media_type, size_bytes = excluded.size_bytes, listing = excluded.listing, labelled_in = coalesce(excluded.labelled_in, n.labelled_in), state_words = excluded.state_words
+      modified_at = excluded.modified_at, media_type = excluded.media_type, size_bytes = excluded.size_bytes, listing = excluded.listing, labelled_in = coalesce(excluded.labelled_in, n.labelled_in), state_words = excluded.state_words,
+      owner_ref = excluded.owner_ref, owner_name = excluded.owner_name
     where n.listing <= excluded.listing`
 }
 
@@ -184,6 +189,9 @@ export interface ChosenNode {
   sizeBytes: number | null
   folders: string[]
   stateWords: string[] | null
+  /** The page's; a file attached to it has the same. */
+  ownerRef: string | null
+  ownerName: string | null
   /** The page a file is attached to. */
   page: { id: string; name: string } | null
 }
@@ -195,7 +203,7 @@ export interface ChosenNode {
 export async function chosenNodes(tx: OrgTx, sourceId: string, after: string, limit: number): Promise<ChosenNode[]> {
   const rows = await tx.named('knowledge.nodes.out')<Omit<ChosenNode, 'page'> & { pageId: string | null; pageName: string | null }>`
     select n.node_id as id, n.kind, n.name, n.url, n.version, n.modified_at as "modifiedAt", n.media_type as "mediaType", n.size_bytes::float8 as "sizeBytes",
-      coalesce(p.folders, n.folders) as folders, n.state_words as "stateWords", p.node_id as "pageId", p.name as "pageName"
+      coalesce(p.folders, n.folders) as folders, n.state_words as "stateWords", coalesce(n.owner_ref, p.owner_ref) as "ownerRef", coalesce(n.owner_name, p.owner_name) as "ownerName", p.node_id as "pageId", p.name as "pageName"
     from knowledge_source_nodes n
       left join knowledge_source_nodes p on n.kind = 'attachment' and p.org_id = n.org_id and p.source_id = n.source_id and p.node_id = n.parent_id and p.kind = 'page' and p.chosen
     where n.org_id = ${tx.orgId} and n.source_id = ${sourceId} and n.node_id > ${after} and ((n.kind = 'page' and n.chosen) or p.node_id is not null)

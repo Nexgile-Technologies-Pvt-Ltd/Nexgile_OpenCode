@@ -2,10 +2,10 @@
  * TRC-2, TRC-3, TRC-4: the page "Sources to check" as data: the words of the counts, what a person may do with an entry (the server's
  * `allowed`, less what the organisation's switches take away), and what a finished action says.
  */
-import type { RequirementSource, SourceCheckAction, SourcesToCheck, SourceToCheck } from '@nexgile/platform-client'
+import type { RequirementSource, SourceCheckAction, SourcesToCheck, SourceToCheck, SpecCommentThread } from '@nexgile/platform-client'
 import type { ChatPlace } from '../agent/chat/answer'
 import { documentPath } from '../agent/chat/answer-changes'
-import { placeHref } from '../paths'
+import { placeHref, threadHref } from '../paths'
 import { askedOf, placeName, placeOfSource, type Asked } from '../sources/model'
 
 export interface Words {
@@ -39,9 +39,22 @@ export function actionsOf(item: SourceToCheck, agent: boolean): SourceCheckActio
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
+const hrefOfItem = ({ document }: Pick<SourceToCheck, 'document'>, at: ChatPlace) => documentPath({ documentId: document.id, kind: document.kind as never, name: document.name, specSlug: document.specSlug }, at)
+
+/** TRC-5: the document's page on a comment thread. */
+export function documentThreadHref(item: Pick<SourceToCheck, 'document'>, at: ChatPlace, threadId: string): string | null {
+  const href = hrefOfItem(item, at)
+  return href && threadHref(href, threadId)
+}
+
+/** TRC-5: what "Ask the owner" came to. */
+export function askedOfWords({ question }: Pick<SpecCommentThread, 'question'>, t: Translate): Words {
+  return question?.to ? { key: 'specs.sourceQuestions.ask.asked', values: { name: question.to.name ?? t('specs.members.unnamed') } } : { key: 'specs.sourceQuestions.ask.askedNobody' }
+}
+
 /** "Refunds: requirements.md" and "Criterion 1.2", with the page that opens the document's Sources tab at the place. */
 export function placeOfItem({ source, document }: SourceToCheck, at: ChatPlace, t: Translate): { document: string; place: string; href: string | null } {
-  const href = documentPath({ documentId: document.id, kind: document.kind as never, name: document.name, specSlug: document.specSlug }, at)
+  const href = hrefOfItem({ document }, at)
   return {
     document: document.specTitle ? `${document.specTitle}: ${document.title}` : document.title,
     place: placeName(placeOfSource(source), t),

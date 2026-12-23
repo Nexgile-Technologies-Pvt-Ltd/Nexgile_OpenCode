@@ -1,24 +1,32 @@
 /**
  * The files that hold a company's rules as such (CIX-8): processes in BPMN, decision tables in DMN, the rules of Drools
- * and its decision tables in Excel. `readRules` gives such a file in words (rules-text.ts); the index searches and
+ * and its decision tables in Excel. And the files that say how a figure is computed (CIX-10): loads of SSIS, reports of
+ * SSRS, programs of SAS and notebooks. `readRules` gives such a file in words (rules-text.ts); the index searches and
  * shows those instead of the XML, and the agent's `read_code_file_as_rules` answers them.
  *
  * A file that cannot be read as what it is (it is damaged, too deep, or declares a document type, which could name other
- * files) has no words: the index takes it as plain text and says so.
+ * files) has no words: the index takes it as plain text and says so. Only a damaged notebook it leaves out: its outputs
+ * could not be told from the rest.
  *
  * Browser-safe and free of Node imports.
  */
+import { redactSecretsInText } from '../../utils/redaction.ts'
 import { fileExtension, type CodeSymbol } from '../symbols.ts'
 import { checkedXml } from '../xml-elements.ts'
 import { readBpmn } from './bpmn.ts'
 import { readDmn } from './dmn.ts'
 import { csvRows, hasRuleTable, readDecisionRows, readDrl } from './drools.ts'
+import { readNotebook } from './notebook.ts'
 import { oneLine, type RulesLanguage, type RulesRead, type RulesText } from './rules-text.ts'
+import { readSas } from './sas.ts'
+import { isSsis, readSsis } from './ssis.ts'
+import { isSsrs, readSsrs } from './ssrs.ts'
 import { workbookRows } from './workbook.ts'
 
+export { withoutSasPasswords } from './sas.ts'
 export { workbookText } from './workbook.ts'
 
-export { RULES_LANGUAGES, type RulesEntry, type RulesLanguage, type RulesLine, type RulesProblem, type RulesRead, type RulesText } from './rules-text.ts'
+export { RULES_ENTRY_KINDS, RULES_LANGUAGES, type RulesEntry, type RulesLanguage, type RulesLine, type RulesProblem, type RulesRead, type RulesText } from './rules-text.ts'
 
 /** Where the first element of a file has to stand, after what a tool writes above it. */
 const HEAD_CHARS = 16_000
@@ -39,6 +47,15 @@ export function rulesLanguageOf(relPath: string, text: string): RulesLanguage | 
       return hasRuleTable(workbookRows(text)) ? 'Drools decision table' : undefined
     case 'csv':
       return hasRuleTable(csvRows(text)) ? 'Drools decision table' : undefined
+    case 'dtsx':
+      return 'SSIS'
+    case 'rdl':
+    case 'rdlc':
+      return 'SSRS'
+    case 'sas':
+      return 'SAS'
+    case 'ipynb':
+      return 'Jupyter'
     case 'xml':
       return DEFINITIONS_RE.exec(text.slice(0, HEAD_CHARS))?.[1] as RulesLanguage | undefined
     default:
@@ -55,8 +72,12 @@ export function readRules(relPath: string, text: string): RulesRead | undefined 
   if (language === undefined) return undefined
   if (language === 'Drools') return { rules: readDrl(text) }
   if (language === 'Drools decision table') return { rules: readDecisionRows(fileExtension(relPath) === 'csv' ? csvRows(text) : workbookRows(text)) }
+  if (language === 'SAS') return { rules: readSas(text, relPath) }
+  if (language === 'Jupyter') return readNotebook(text, relPath)
   const xml = checkedXml(text)
   if ('problem' in xml) return xml
+  if (language === 'SSIS') return isSsis(xml.root) ? { rules: readSsis(xml.root) } : { problem: 'damaged' }
+  if (language === 'SSRS') return isSsrs(xml.root) ? { rules: readSsrs(xml.root, relPath) } : { problem: 'damaged' }
   if (xml.root.name !== 'definitions') return { problem: 'damaged' }
   return { rules: language === 'BPMN' ? readBpmn(xml.root) : readDmn(xml.root) }
 }
@@ -110,12 +131,22 @@ function saidOf(rules: RulesText, at: number): string {
   return out.join(' ')
 }
 
-/** What a file defines: its processes, decisions and rules, and the decisions inside a process with their conditions. */
+/** The endings of files that loads and notebooks read: `rates.csv` is a file, `dwh.rates` a table with its schema. */
+const FILE_RE = /[\\/]|\.(?:csv|tsv|txt|dat|xlsx?|parquet|json|xml|orc|feather|sas7bdat|hdf5?|avro)$/i
+
+/** What people call a table or a file: without its schema, or without its folder. */
+const storeName = (name: string): string => (FILE_RE.test(name) ? name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1) : name.slice(name.lastIndexOf('.') + 1)) || name
+
+/**
+ * What a file defines: its processes, decisions and rules, and the decisions inside a process with their conditions; of
+ * a load, a report, a program of SAS or a notebook its parts, its computed columns and the tables it reads and writes.
+ */
 export function rulesSymbols(rules: RulesText): CodeSymbol[] {
   const named = rules.entries.map((entry): CodeSymbol => {
     if (entry.kind !== 'rule') return { name: entry.name, kind: entry.kind, line: entry.from }
     return { name: entry.name, kind: 'rule', line: entry.from, text: oneLine(saidOf(rules, entry.at), RULE_CHARS) }
   })
-  const points = rules.points.map((p): CodeSymbol => ({ name: p.name, kind: 'rule', line: p.line, of: p.entry, text: oneLine(p.text, RULE_CHARS) }))
-  return [...named, ...points].sort((a, b) => a.line - b.line)
+  const points = rules.points.map((p): CodeSymbol => ({ name: p.name, kind: 'rule', line: p.line, of: p.entry, text: redactSecretsInText(oneLine(p.text, RULE_CHARS)) }))
+  const tables = rules.tables.map((t): CodeSymbol => ({ name: storeName(t.name), kind: t.use, line: t.line, of: t.entry, text: t.name }))
+  return [...named, ...points, ...tables, ...rules.names].sort((a, b) => a.line - b.line)
 }

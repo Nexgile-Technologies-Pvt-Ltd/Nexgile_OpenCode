@@ -29,6 +29,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SwitchedOffBadge } from '../components/SwitchedOff'
 import { sortProjects, useArchivedProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { clearHomeNotice, peekHomeNotice } from '../home-notice'
@@ -143,6 +144,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
             <span {...nameProps(project.name, PROJECT_NAME_MAX)} />
           </ShellLink>
           <KeyBadge projectKey={project.key} />
+          {project.switchedOff && <SwitchedOffBadge switchedOff={project.switchedOff} />}
         </div>
         {project.description && <p className="line-clamp-2 text-label-sm text-muted-foreground" {...nameProps(project.description, 200)} />}
       </div>

@@ -548,10 +548,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.rule_files
 
-- **When**: the agent's tool `read_code_file_as_rules` (CIX-8) misbehaves: it answers with wrong rules, uses up a Git host's
+- **When**: the agent's tool `read_code_file_as_rules` (CIX-8, CIX-10) misbehaves: it answers with wrong rules, uses up a Git host's
   rate limit, or a file makes it slow.
 - **What people see**: agents no longer have the tool, and one that calls it still is told `feature_disabled`; an agent then
-  reads the XML of a process or a decision table itself.
+  reads the XML of a process, a decision table, a load or a report itself. Of a notebook it is told to leave out the outputs.
   **Keeps working**: the code index searches and shows these files in words, and evidence whose quote is a line in words is
   still checked and followed.
 - **Command and back on**: `kill specs.rule_files`, then `set specs.rule_files --enabled true`; the next turn of a chat has the
@@ -606,6 +606,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.recovery_runs`, then `set specs.recovery_runs --enabled true`. Paused runs do not go on by
   themselves: a person of the project has each one go on. Guide:
   [../specs/recovery-runs.md](../specs/recovery-runs.md).
+
+### specs.feature_rechecks
+
+- **When**: **What changed?** (RUL-7) misbehaves: looks fill the job queue or read too much from a Git host, features are
+  sorted wrongly, or the agent's suggestions are wrong or cost more than they should.
+- **What stops**: nobody looks, has features read, settles one or takes over lines (403 `feature_disabled`); the Features page has no
+  link to it. A look that works ends as failed with the reason `paused`; a reading stops with `feature_disabled` after the features the agent works on.
+- **What stays**: the newest result can be read at its address, and suggestions it made wait as any others. Evidence follows
+  pushes as before ([`specs.rule_evidence`](#specsrule_evidence)). A confirmed rule that waits in somebody's queue is
+  still answered there. Turning off `specs.agent_drafting` stops only the reading: a look goes on.
+- **Command and back on**: `kill specs.feature_rechecks`, then `set specs.feature_rechecks --enabled true`. Nobody has to look
+  again: each feature is still compared from the same commit. A stopped reading goes on when a person starts it. Guide:
+  [../specs/feature-rechecks.md](../specs/feature-rechecks.md).
 
 ### specs.submodules
 
@@ -1041,6 +1054,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   whose files changed meanwhile says so after the next push to its repository, or when somebody looks again. Per
   organisation with a rule. Guide: [../specs/impact.md](../specs/impact.md).
 
+### specs.hold_behavior
+
+- **When**: **Hold today's behaviour** (IMP-2) misbehaves: it makes the wrong or too many work items, or the check of a pull
+  request warns of product files that are none.
+- **What people see**: the route (`.../impact/holds`) answers 403 `feature_disabled`; the Impact tab still lists the rules
+  without a test, without the button. The check of a pull request no longer says that a product file was changed or which
+  tests must change with a rule, and an agent's brief says nothing of them.
+  **Keeps working**: the impact report, and the work items, dependencies and test cases that were made: the spec's items still
+  wait for them, and a person can take a dependency away.
+- **Command and back on**: `kill specs.hold_behavior`, then `set specs.hold_behavior --enabled true`. The next check of a pull
+  request looks again. `specs.impact` turns the button off too. Per organisation with a rule. Guide:
+  [../specs/hold-behavior.md](../specs/hold-behavior.md).
+
 ### specs.overlaps
 
 - **When**: the warning that two open specs change the same (IMP-6) misbehaves: authors get too many notices or the wrong
@@ -1189,6 +1215,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   which go on storing the days of the columns.
 - **Command and back on**: `kill specs.knowledge_validity`, then `set specs.knowledge_validity --enabled true`. Everything counts again at once, and people
   are told of what ends or ended within the hour. Runbook: [specs-knowledge.md](specs-knowledge.md#files-that-hold-for-a-time).
+
+### specs.knowledge_owners
+
+- **When**: who keeps a file (TRC-5) misbehaves: files get the wrong owner, a source is slow because its people are looked up, or
+  questions and reminders reach the wrong person.
+- **What people see**: no owner on files, and no filter for files without one; **Ask the owner**, **Use as source** and the page
+  **Waiting for an answer** are gone, and their routes answer 403 `feature_disabled`; nobody is reminded. **Column with the owner** is gone from
+  the connections. **Keeps working**: the questions that were asked are ordinary comments that people answer; sources that came from a
+  reply stay; syncs copy files and ask nobody for their owner.
+- **Command and back on**: `kill specs.knowledge_owners`, then `set specs.knowledge_owners --enabled true`. What was known is there again at once;
+  the next run of each source looks up the rest. Runbook: [specs-knowledge.md](specs-knowledge.md#who-keeps-a-file).
 
 ### specs.knowledge_passages
 
@@ -1349,7 +1386,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_connections
 
-- **When**: connections to SharePoint and Confluence (SRC-2) misbehave: our calls trouble a customer's document system, a
+- **When**: connections to SharePoint, Google Drive and Confluence (SRC-2, SRC-12) misbehave: our calls trouble a customer's document system, a
   vendor asks us to stop, or a fault lets a call go where it should not.
 - **What people see**: making, checking and resuming a connection, choosing its places, changing its credential, and
   finding or counting a space, page, library or folder through it (SRC-4.2, SRC-3), also a site by its address and with
@@ -1364,9 +1401,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_connected_sources
 
-Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3, SRC-14), off by default. While it is on for an organisation,
-its Owners and Admins choose a space or page of a connected Confluence, or a library, folder or list or the pages of a site of a connected SharePoint, see
-how many files would be copied, and start the copying; in SharePoint they can change later what is left out. The copies are
+Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3, SRC-14, SRC-12), off by default. While it is on for an organisation,
+its Owners and Admins choose a space or page of a connected Confluence, or a library, folder or list or the pages of a site of a connected SharePoint, or a shared drive
+or a folder of a connected Google Drive, see how many files would be copied, and start the copying; in SharePoint and Google
+Drive they can change later what is left out. The copies are
 for everyone who reads the project, whoever may open the original: do not turn it on for customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
 
 - **To offer it**: to one organisation, `set specs.knowledge_connected_sources --allow-org <slug>`; to everyone,
@@ -1669,6 +1707,17 @@ for everyone who reads the project, whoever may open the original: do not turn i
   it is loaded again. A script has to send the days it missed. A run can only be deleted while the switch is on. Guide:
   [../specs/parallel-runs.md](../specs/parallel-runs.md).
 
+### specs.closing
+
+- **When**: closing an old system (RPL-9) misbehaves: a change fails or loads the service, or its reminders go to the wrong people or come too often.
+- **What stops**: nobody starts or changes a list, gives a proof or closes a system (403 `feature_disabled`), the agent loses `propose_closing`,
+  and no reminder of a later date is sent.
+- **What stays**: the lists can be read. A project that was closed **stays read-only**, and an owner or admin can still open it again:
+  `POST …/parity/<plan>/closing/reopen` works while the switch is off.
+- **Command and back on**: `kill specs.closing`, then `set specs.closing --enabled true`; a page shows the change when it is loaded again. The first
+  run of the job `specs.closing.due` (every six hours) sends the reminders that waited. Guide:
+  [../specs/close-old-system.md](../specs/close-old-system.md).
+
 ### specs.places
 
 - **When**: the page that says where each feature is live (RPL-7) misbehaves: an action changes cells nobody chose, an undo puts
@@ -1834,6 +1883,20 @@ for everyone who reads the project, whoever may open the original: do not turn i
   everything else, open points and suggestions made from a missing topic too. Findings, reasons and own topics are kept.
 - **Command and back on**: `kill specs.missing_topics`, then `set specs.missing_topics --enabled true`. An open page reads
   it again within 30 seconds of the next change. Guide: [../specs/missing-topics.md](../specs/missing-topics.md).
+
+### specs.scope
+
+- **When**: the Scope board (SCP-11) misbehaves: the tab **Scope** fails or is slow, the proposed cut is wrong, or task lines
+  get no work item although their requirements are wanted.
+- **What people see**: no project has the tab **Scope**, no requirement has its mark, and a planned release has no
+  **Scope** button. The board's address still shows what was decided and says that it is turned off; every change answers 403
+  `feature_disabled`. "Not now" keeps nothing out any more: **Create work items** makes an item of every new line, the
+  checks list criteria that no task covers for all requirements, and `read_spec_document` has no note about them.
+  **Keeps working**: everything else. What was decided is kept, follows its requirement while the text changes, and is
+  recorded when a release is frozen.
+- **Command and back on**: `kill specs.scope`, then `set specs.scope --enabled true`. Look first which items were made
+  meanwhile for requirements that are "not now": they stay. An open page reads the switch again within 30 seconds of the
+  next change. Guide: [../specs/scope.md](../specs/scope.md).
 
 ### specs.hosted_model
 

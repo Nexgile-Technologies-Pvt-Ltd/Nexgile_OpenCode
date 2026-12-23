@@ -7,6 +7,8 @@
  *   which one. When not one of the chosen places can be read, the connection reads nothing: `places_closed`.
  * - A document system answers the same for a place that does not exist and for one it hides from us (404), and SharePoint
  *   403 for a site without the app's role: both are `none`.
+ * - Google Drive has no list of chosen places: the shared drives that have the service account as a member are its places, and
+ *   an account that is in none reads nothing.
  * - **Missing and too much, by name.** Microsoft's token lists the app's permissions, which are compared with
  *   `KNOWLEDGE_CONNECTION_RIGHTS`. Atlassian's tokens do not tell, so each scope is tried with one small call.
  * - **A write that must fail** shows an app or account that could do more than read, also through a role on one place:
@@ -14,11 +16,16 @@
  *   cancelled at once, before a byte is sent. Confluence is asked for a page without a title, which it never makes: it
  *   refuses the scope or the account first (401, 403), and the missing title only of one that may write (400). Jira Cloud
  *   is asked for a ticket without a project in the same way; Jira Data Center tells what the account may do.
+ *   Google Drive tells what the account may do in each drive: our sign-in can only read, but the key could be used for more.
+ *   Azure DevOps is asked to look at a work item that it is told not to save.
  *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first.
  */
-import { isTrackerKind, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
+import { isTrackerKind, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
-import { ConnectionProblem, type StoredPlace } from './kinds.ts'
+import { projectNamed, projectsOf } from '../../trackers/azure/client.ts'
+import { AZURE_WRITER_SCOPE, azureWriter } from '../../trackers/azure/writer.ts'
+import { DRIVE_FIELDS, driveOf } from './google-drives.ts'
+import { ConnectionProblem, findsPlaces, type StoredPlace } from './kinds.ts'
 import type { ConnectionSession, SessionRequest } from './session.ts'
 
 /** Places read at the same time. */
@@ -108,6 +115,27 @@ async function checkSharePoint(session: ConnectionSession): Promise<Found> {
     missingRights: granted ? needed.filter((right) => !granted.includes(right)) : [],
     excessRights: granted ? granted.filter((right) => !needed.includes(right)) : [],
   }
+}
+
+// ── Google Drive ─────────────────────────────────────────────────────────────
+
+/** The first drives by their names; the dialog that chooses one reads them all (`connectors/google-drive.ts`). */
+async function checkGoogleDrive(session: ConnectionSession): Promise<Found> {
+  await session.signIn()
+  const res = await session.request(`/drives?pageSize=${KNOWLEDGE_CONNECTION_LIMITS.places}&fields=${encodeURIComponent(`drives(${DRIVE_FIELDS})`)}`)
+  const answer = res.status === 200 ? objectOf(res) : null
+  if (!answer) throw new ConnectionProblem('unreachable', 'Google Drive did not answer as expected.')
+  const drives = listOf(answer.drives).flatMap((drive) => driveOf(drive) ?? [])
+  return { places: drives.slice(0, KNOWLEDGE_CONNECTION_LIMITS.places), missingRights: [], excessRights: [] }
+}
+
+/** Of these drives, the ones the session does not open. */
+export async function closedDrivesOf<T extends { id: string }>(session: ConnectionSession, drives: readonly T[]): Promise<T[]> {
+  const open = await eachOf(drives, async ({ id }) => {
+    const res = await session.request(`/drives/${encodeURIComponent(id)}?fields=${encodeURIComponent(DRIVE_FIELDS)}`)
+    return res.status === 200 && driveOf(objectOf(res) ?? {})?.access === 'read'
+  })
+  return drives.filter((_, i) => !open[i])
 }
 
 // ── Confluence ───────────────────────────────────────────────────────────────
@@ -242,6 +270,53 @@ async function checkJira(session: ConnectionSession): Promise<Found> {
   return { places: read, ...rights }
 }
 
+// ── Azure DevOps ─────────────────────────────────────────────────────────────
+
+/** One small call of the organisation for each right of a token. */
+const AZURE_SCOPE_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.azure_devops)[number], string>> = {
+  'vso.project': '/_apis/projects?$top=1&api-version=7.1',
+  'vso.work': '/_apis/wit/workitemrelationtypes?api-version=7.1',
+}
+
+/** Azure DevOps refuses a token that lacks a scope with the words for one that is not good (401): it is good when one of its calls worked. */
+async function answers(session: ConnectionSession, path: string): Promise<boolean> {
+  try {
+    const { status } = await session.request(path)
+    if (status === 404) throw new ConnectionProblem('address_unknown', 'Azure DevOps has no organisation with this name.')
+    if (status === 403) throw new ConnectionProblem('credential_refused', 'The account is no user of this organisation in Azure DevOps.')
+    return status === 200
+  } catch (err) {
+    if (err instanceof ConnectionProblem && err.code === 'credential_refused' && session.config.credential === 'token') return false
+    throw err
+  }
+}
+
+/** An app has no scopes: what it may do is its access in each project. A token has both, and the scope says it for every project. */
+async function checkAzureDevOps(session: ConnectionSession): Promise<Found> {
+  await session.signIn()
+  const { places, credential } = session.config
+  const token = credential === 'token'
+  const missingRights = (await eachOf(Object.entries(AZURE_SCOPE_CALLS), async ([right, path]) => ((await answers(session, path)) ? [] : [right]))).flat()
+  if (missingRights.length === Object.keys(AZURE_SCOPE_CALLS).length) throw new ConnectionProblem('credential_refused', 'Azure DevOps refused the token.')
+  if (missingRights.length > 0) return { places, missingRights, excessRights: [] }
+  const writer = azureWriter(session)
+  const all = places.length === 0 ? await projectsOf(session) : []
+  if (places.length === 0 && all.length === 0) throw new ConnectionProblem('places_closed', 'The account sees no project of this organisation.')
+  let writes = false
+  const read = await eachOf(places, async (place) => {
+    const project = await projectNamed(session, place.ref)
+    if (!project) return closed(place)
+    const types = await session.request(`/${encodeURIComponent(project.externalId)}/_apis/wit/workitemtypes?api-version=7.1`)
+    const found = { ...place, ref: project.name, id: project.externalId, name: project.name }
+    if (types.status !== 200) return closed(found)
+    const missing = await writer.missing(project.externalId)
+    if (!missing.includes(AZURE_WRITER_SCOPE)) writes = true
+    return { ...found, access: 'read' as const, writable: !token && missing.length === 0 }
+  })
+  if (token && all[0]) writes = !(await writer.missing(all[0].externalId)).includes(AZURE_WRITER_SCOPE)
+  return { places: read, missingRights, excessRights: token && writes ? [AZURE_WRITER_SCOPE] : [] }
+}
+
 // ── Figma ────────────────────────────────────────────────────────────────────
 
 /** A file that nobody has: Figma looks at the token's scopes before it looks for the file. */
@@ -263,10 +338,18 @@ async function checkFigma(session: ConnectionSession): Promise<Found> {
   return { places: [], missingRights: missing.flat(), excessRights: excess.flat(), makesWebhooks: await inScope(session, '/v2/webhooks', asJson({})) }
 }
 
+function foundBy(session: ConnectionSession): Promise<Found> {
+  if (session.kind === 'sharepoint') return checkSharePoint(session)
+  if (session.kind === 'google_drive') return checkGoogleDrive(session)
+  if (session.kind === 'figma') return checkFigma(session)
+  if (session.kind === 'azure_devops') return checkAzureDevOps(session)
+  return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)
+}
+
 /** Signs in and reads the chosen places; throws the `ConnectionProblem` when the connection itself does not work. */
 export async function checkConnection(session: ConnectionSession): Promise<CheckResult> {
-  const found = session.kind === 'figma' ? await checkFigma(session) : session.kind === 'sharepoint' ? await checkSharePoint(session) : isTrackerKind(session.kind) ? await checkJira(session) : await checkConfluence(session)
-  const nothingRead = found.places.length > 0 && found.places.every((p) => p.access !== 'read')
+  const found = await foundBy(session)
+  const nothingRead = (found.places.length > 0 || findsPlaces(session.kind)) && found.places.every((p) => p.access !== 'read')
   // an app that reads its sites with a stronger permission than ours works; a token of Atlassian without a scope does not copy everything
   if (found.missingRights.length > 0 && (nothingRead || found.places.length === 0 || session.kind !== 'sharepoint')) return { ...found, problem: 'rights_missing' }
   return { ...found, problem: nothingRead ? 'places_closed' : null }

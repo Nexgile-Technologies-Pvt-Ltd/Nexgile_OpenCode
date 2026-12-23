@@ -15,12 +15,11 @@
  *   meaning stays there.
  */
 import { TRACKER_SENDING_LIMITS, type TrackerCategory, type WorkItemPriority, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField, type WorkItemTicketProblem } from '@nexgile/platform-client'
-import { adfToMarkdown } from '../jira/adf.ts'
 import { cut } from '../jira/fields.ts'
-import { markdownToAdf } from '../jira/texts.ts'
+import type { FormsThere } from '../products.ts'
 import { labelsHere, sameLabels, short, textHere, type Known, type KnownField } from '../sync/rules.ts'
 
-/** The longest title of a ticket: Jira refuses one more. */
+/** The longest title of a ticket: Jira and Azure DevOps refuse one more. */
 const TITLE_CHARS = 255
 const HOUR_MS = 3_600_000
 const WORDS_CHARS = 255
@@ -71,6 +70,8 @@ export interface MeaningsThere {
   statuses: readonly MeantStatus[]
   /** What a person chose, by the ids of statuses there. */
   chosen: Partial<Record<WorkItemStatus, string>>
+  /** How our words look there. */
+  forms: FormsThere
 }
 
 export interface Step {
@@ -96,25 +97,23 @@ export interface Plan {
   problems: WorkItemTicket['problems']
 }
 
-// ── values as Jira can hold them ─────────────────────────────────────────────
+// ── values as the tracker can hold them ─────────────────────────────────────────────
 
 export function titleThere(title: string): string {
   const line = title.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim()
   return line.length <= TITLE_CHARS ? line : `${cut(line, TITLE_CHARS - 1).trimEnd()}…`
 }
-/** A label of Jira has no space in it. */
-/** How a comment of ours in Jira begins (deliver.ts): it says nothing about the product, and is not read back (JSY-3). */
+/** How a comment of ours in the tracker begins (deliver.ts): it says nothing about the product, and is not read back (JSY-3). */
 export const PUT_RIGHT = 'Nexgile sets these fields of the ticket'
 
-export const labelThere = (label: string): string => cut(label.trim().replace(/\s+/g, '-'), 255)
-export function labelsThere(labels: readonly string[]): string[] {
-  const byName = new Map(labels.map((l) => [labelThere(l).toLowerCase(), labelThere(l)]))
+export function labelsThere(labels: readonly string[], forms: Pick<FormsThere, 'label'>): string[] {
+  const byName = new Map(labels.map((l) => [forms.label(l).toLowerCase(), forms.label(l)]))
   byName.delete('')
   return [...byName.values()]
 }
 
-/** Whether a ticket's text is the item's: also when it only went through Jira's format, or is longer than an item can hold and was cut here. */
-const sameText = (theirs: string, ours: string): boolean => theirs.trim() === ours.trim() || textHere(theirs) === ours || theirs === adfToMarkdown(markdownToAdf(ours))
+/** Whether a ticket's text is the item's: also when it only went through the tracker's format, or is longer than an item can hold and was cut here. */
+const sameText = (theirs: string, ours: string, forms: Pick<FormsThere, 'thereAndBack'>): boolean => theirs.trim() === ours.trim() || textHere(theirs) === ours || forms.thereAndBack(ours).includes(theirs)
 
 // ── the status ───────────────────────────────────────────────────────────────
 
@@ -206,7 +205,7 @@ export function planFor(sends: readonly WorkItemTicketField[], ticket: TicketNow
         }
         const ours = item.purpose.trim() === '' ? null : item.purpose
         const theirs = ticket.leftOut.body ? (before.purpose?.theirs ?? null) : ticket.body.trim() === '' ? null : ticket.body
-        if (goes('purpose', { theirs, ours, same: !ticket.leftOut.body && sameText(ticket.body, item.purpose), from: ticket.leftOut.body ? null : theirs, to: ours })) plan.edit.purpose = item.purpose
+        if (goes('purpose', { theirs, ours, same: !ticket.leftOut.body && sameText(ticket.body, item.purpose, mean.forms), from: ticket.leftOut.body ? null : theirs, to: ours })) plan.edit.purpose = item.purpose
         break
       }
       case 'priority': {
@@ -233,7 +232,7 @@ export function planFor(sends: readonly WorkItemTicketField[], ticket: TicketNow
         if (goes('dueDate', { theirs: ticket.dueDate, ours: item.dueDate, same: ticket.dueDate === item.dueDate, from: ticket.dueDate, to: item.dueDate })) plan.edit.dueDate = item.dueDate
         break
       case 'labels': {
-        const labels = labelsThere(item.labels)
+        const labels = labelsThere(item.labels, mean.forms)
         const inOrder = (names: readonly string[]) => (names.length === 0 ? null : names.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(', '))
         if (goes('labels', { theirs: inOrder(ticket.labels), ours: inOrder(labels), same: sameLabels(ticket.labels, labels) || sameLabels(labelsHere(ticket.labels) ?? ticket.labels, item.labels), from: inOrder(ticket.labels), to: inOrder(labels) })) plan.edit.labels = labels
         break

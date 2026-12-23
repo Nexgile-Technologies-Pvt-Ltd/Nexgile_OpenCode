@@ -23,7 +23,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { NewCodeNotices } from './NewCodeNotices'
-import { countsWords, linkedCheckOf, pullRequestLabel, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from './model'
+import { countsWords, linkedCheckOf, pullRequestLabel, reasonWords, RETRY_LABEL_KEYS, safeGitHubUrl, shortSha, stateTone, stateWords } from './model'
 
 const CONCLUSION_OPTIONS = [
   { value: 'neutral', key: 'specs.drift.settings.conclusion_neutral' },
@@ -92,7 +92,6 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
     if (linked) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [linked])
   const state = stateWords(check)
-  const gitlab = check.repository.provider === 'gitlab'
   const reason = reasonWords(check.reason, check.repository.provider)
   const counts = countsWords(check.counts)
   const prUrl = safeGitHubUrl(check.pullRequest.url)
@@ -129,7 +128,7 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
             </a>
           )}
           {check.retryable && canManage && (
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || retried} onClick={() => onRetry(check.id)} aria-label={t(gitlab ? 'specs.drift.list.retryGitLabLabel' : 'specs.drift.list.retryLabel', { pullRequest: pr })} data-drift-retry="">
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || retried} onClick={() => onRetry(check.id)} aria-label={t(RETRY_LABEL_KEYS[check.repository.provider ?? 'github'], { pullRequest: pr })} data-drift-retry="">
               {t('specs.drift.list.retry')}
             </SecondaryButton>
           )}
@@ -160,6 +159,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
     <div className="flex flex-col gap-6" data-drift-settings="">
       <ProjectSettingsHeading title={t('specs.drift.settings.title')} description={t('specs.drift.settings.description')}>
         <p className="text-label-sm text-foreground/70" data-drift-gitlab="">{t('specs.drift.settings.gitlab')}</p>
+        <p className="text-label-sm text-foreground/70" data-drift-azure-devops="">{t('specs.drift.settings.azureDevOps')}</p>
         <p className="text-label-sm text-foreground/70" data-drift-advice="">{t('specs.drift.settings.advice')}</p>
       </ProjectSettingsHeading>
       <SpecsProblemNotice problem={problem} />

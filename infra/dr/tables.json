@@ -178,6 +178,15 @@
   "feature_place_states": {
     "optional": true
   },
+  "feature_code_commits": {
+    "optional": true
+  },
+  "feature_recheck_items": {
+    "optional": true
+  },
+  "feature_rechecks": {
+    "optional": true
+  },
   "feature_rules": {
     "optional": true
   },
@@ -446,6 +455,18 @@
   "organizations": {
     "optional": false
   },
+  "parity_closing_checks": {
+    "optional": true
+  },
+  "parity_closing_dates": {
+    "optional": true
+  },
+  "parity_closing_points": {
+    "optional": true
+  },
+  "parity_closings": {
+    "optional": true
+  },
   "parity_events": {
     "optional": true
   },
@@ -558,6 +579,12 @@
   "repository_trees": {
     "optional": true
   },
+  "requirement_needs": {
+    "optional": true
+  },
+  "requirement_scope": {
+    "optional": true
+  },
   "requirement_source_code": {
     "optional": true
   },
@@ -606,6 +633,9 @@
   "schema_migrations": {
     "optional": false
   },
+  "scope_plans": {
+    "optional": true
+  },
   "secrets": {
     "optional": true
   },
@@ -615,6 +645,9 @@
   },
   "signing_keys": {
     "optional": false
+  },
+  "source_questions": {
+    "optional": true
   },
   "source_sign_ins": {
     "optional": true
@@ -765,6 +798,9 @@
     "optional": true
   },
   "spec_rule_changes": {
+    "optional": true
+  },
+  "spec_rule_holds": {
     "optional": true
   },
   "spec_saved_views": {

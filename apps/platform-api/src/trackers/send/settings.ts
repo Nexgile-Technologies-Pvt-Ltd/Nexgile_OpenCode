@@ -3,12 +3,12 @@
  * sees the Specs project sees it; Owners and Admins of the organisation change it (`knowledge.connect`; the routes check it).
  *
  * - **A token that may write** is asked for when the sending is started, and never before: the connection's own only reads.
- *   Jira is asked what it may do in the project, and nothing is stored when a right is missing. It is the connection's, so
+ *   The tracker is asked what it may do in the project, and nothing is stored when a right is missing. It is the connection's, so
  *   its other projects start without another one.
  * - **Before Start it is a test**: the page shows what would be sent (compare.ts), and nothing is.
  * - **Stop** counts before the next call that changes a ticket, whatever the kill switches say. Both sides stay as they are.
  *
- * No token, no name and none of Jira's words is in an audit entry or a log line.
+ * No token, no name and none of the tracker's words is in an audit entry or a log line.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { WORK_ITEM_TICKET_FIELDS, type TrackerOwners, type TrackerSending, type TrackerSendingBody } from '@nexgile/platform-client'
@@ -16,8 +16,8 @@ import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
-import { openConnectionWith, refusal, type ConnectionCaller, type ConnectionDeps } from '../../knowledge/connections/service.ts'
-import { jiraWriter, WRITER_SCOPES, type WriterPermission } from '../jira/writer.ts'
+import { endOf, openConnectionWith, refusal, type ConnectionCaller, type ConnectionDeps } from '../../knowledge/connections/service.ts'
+import { productOf } from '../products.ts'
 import { connectionProblem } from '../read.ts'
 import { findTracker, lockTracker, type TrackerRow } from '../store.ts'
 import { applySoon } from '../sync/queue.ts'
@@ -62,10 +62,12 @@ async function record<V extends 'specs.tracker.sending_started' | 'specs.tracker
   )
 }
 
-/** What the account needs for the fields that are set here. Making tickets is asked for when somebody makes one. */
-export function rightsFor(owners: TrackerOwners): WriterPermission[] {
-  const sends = new Set(sendsOf(owners))
-  return ['BROWSE_PROJECTS', 'EDIT_ISSUES', ...(sends.has('status') ? (['TRANSITION_ISSUES'] as const) : []), ...(sends.has('assignee') ? (['ASSIGN_ISSUES'] as const) : []), ...(sends.has('dueDate') ? (['SCHEDULE_ISSUES'] as const) : []), 'ADD_COMMENTS']
+/** The field of the form that a problem of the writing credential is about. */
+const fieldOf = (code: ConnectionProblem['code'], credential: TrackerSendingBody['credential']): string => {
+  if (!credential) return 'credential'
+  if (code === 'credential_expired' && !('certificate' in credential)) return 'credentialExpiresAt'
+  const field = ({ tenant_unknown: 'tenant', app_unknown: 'clientId', certificate_invalid: 'certificate', key_invalid: 'privateKey', key_mismatch: 'privateKey' } as Partial<Record<typeof code, string>>)[code]
+  return field ? `credential.${field}` : 'credential'
 }
 
 /** The project while it can send: 409 with the reason otherwise. */
@@ -93,20 +95,22 @@ export async function startSending(deps: SendingDeps, caller: ConnectionCaller, 
   )
   const { credential } = body
   if (!credential && !stored) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is needed: a token that may write in the project', reason: 'token_needed' }] })
-  if (credential?.email !== undefined && tracker.kind === 'jira_datacenter') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential.email', message: 'is only for Jira Cloud' }] })
-  const expiresAt = credential && body.credentialExpiresAt ? new Date(body.credentialExpiresAt) : null
+  if (credential && 'email' in credential && tracker.kind !== 'jira_cloud') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential.email', message: 'is only for Jira Cloud' }] })
+  if (credential && 'clientId' in credential && tracker.kind !== 'azure_devops') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential.clientId', message: 'is only for Azure DevOps' }] })
+  let expiresAt: Date | null = null
   try {
-    if (expiresAt && expiresAt.getTime() <= deps.now()) throw new ConnectionProblem('credential_expired', 'The end date of the token has passed.')
+    if (credential) expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
     const signal = AbortSignal.timeout(CALL_TIMEOUT_MS)
-    const writer = credential ? jiraWriter(await openConnectionWith(deps.connections, orgId, tracker.connectionId, { credential, expiresAt }, signal)) : await openWriter(deps.connections, orgId, tracker.connectionId, signal)
-    const needed: ReadonlySet<string> = new Set([...WRITER_SCOPES, ...rightsFor(sync.owners)])
+    const product = productOf(tracker.kind)
+    const writer = credential ? product.writer(await openConnectionWith(deps.connections, orgId, tracker.connectionId, { credential, expiresAt }, signal)) : await openWriter(deps.connections, orgId, tracker, signal)
+    const needed: ReadonlySet<string> = new Set(product.writerRights(sendsOf(sync.owners)))
     const missing = (await writer.missing(tracker.key)).filter((right) => needed.has(right))
     if (missing.length > 0) throw new ConnectionProblem('rights_missing', `The token lacks a right that is needed: ${missing.join(', ')}.`, undefined, missing)
   } catch (err) {
     const problem = connectionProblem(err)
     if (!problem) throw err
     await deps.db.withOrg(orgId, (tx) => record(tx, deps, caller, 'specs.tracker.sending_refused', trackerId, { project_id: tracker.projectId, reason: problem.code }), { name: 'trackers.sending_refused' })
-    throw refusal(tracker.kind, problem, problem.code === 'credential_expired' && credential ? 'credentialExpiresAt' : 'credential')
+    throw refusal(tracker.kind, problem, fieldOf(problem.code, credential))
   }
   await deps.db.withOrg(
     orgId,
@@ -134,7 +138,7 @@ export async function stopSending(tx: OrgTx, deps: Pick<SendingDeps, 'auditSink'
   if (sending || had) await record(tx, deps, caller, 'specs.tracker.sending_stopped', tracker.id, { project_id: tracker.projectId, access_deleted: had, other_projects: others.length })
 }
 
-/** Tries everything again that Jira did not take, and at once what a problem of the token held up. */
+/** Tries everything again that the tracker did not take, and at once what a problem of the token held up. */
 export async function sendRefusedAgain(tx: OrgTx, deps: Pick<SendingDeps, 'auditSink'>, caller: ConnectionCaller, tracker: TrackerRow): Promise<void> {
   await lookAgain(tx, tracker.id, 'refused')
   await letSend(tx, tracker.id)

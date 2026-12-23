@@ -122,9 +122,11 @@ import {
   importTargets,
   insertImport,
   putSyncState,
+  removedFrom,
   runningExport,
   stripPlanText,
   syncStates,
+  syncsWith,
   trySyncLock,
   updateImport,
   type ConnectedRepository,
@@ -844,8 +846,8 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
         throw e
       })
       env.assertHost?.(input.orgId, repo)
-      if (repo.removed) throw new ApiError('conflict', `The repository was removed from the ${repo.provider === 'gitlab' ? 'GitLab connection' : 'GitHub installation'}.`, { details: { reason: 'repository_removed', ...(repo.provider === 'gitlab' ? { provider: repo.provider } : {}) } })
-      if (repo.provider !== 'github' && repo.provider !== 'gitlab') throw new ApiError('conflict', 'Import reads GitHub and GitLab repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
+      if (repo.removed) throw new ApiError('conflict', `The repository was removed from the ${removedFrom(repo.provider)}.`, { details: { reason: 'repository_removed', ...(repo.provider === 'github' ? {} : { provider: repo.provider }) } })
+      if (!syncsWith(repo.provider)) throw new ApiError('conflict', 'Import reads repositories on GitHub, GitLab and Azure DevOps only.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       const hour = await importsInLastHour(tx, input.projectId, now)
       if (hour.count >= REPO_SYNC_LIMITS.importsPerHour) {
         const retryAfter = Math.max(1, Math.ceil(((hour.oldest?.getTime() ?? now.getTime()) + 3_600_000 - now.getTime()) / 1000))

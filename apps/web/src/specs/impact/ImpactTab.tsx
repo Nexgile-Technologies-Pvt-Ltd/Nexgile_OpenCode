@@ -6,6 +6,9 @@
  *
  * A group shows 50 entries and then 50 more at a time. **Only open ones** keeps the entries that were open when it was
  * chosen, so an entry does not go away under the hand that marks it. Not there while `specs.impact` is off.
+ *
+ * Between the starting points and the groups are the rules without a test (IMP-2, `ImpactHolds`), but not in the report of
+ * an approval: what holds a rule is as it is now, not as it was that day.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +21,9 @@ import { nameOf } from '../approvals/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specImpactPath } from '../paths'
+import { useFlag } from '../../shell/flags'
 import { ImpactEntryRow, type MarkEntry } from './ImpactEntryRow'
+import { ImpactHolds, type HoldRules } from './ImpactHolds'
 import { AddName, HowToStart, ImpactStarts } from './ImpactStarts'
 import { ImpactMissing, ImpactOldWords, ImpactSentence } from './ImpactWords'
 import { approvalOf, GROUP_KEYS, impactProblem, isEmpty, isOpen, missingOf, SHOWN, type ImpactProblem } from './model'
@@ -31,11 +36,13 @@ export interface ImpactPlace {
   spec: { id: string; slug: string }
 }
 
-export function ImpactTab({ client, place, mayEdit, refreshKey }: { client: SpecsClient; place: ImpactPlace; mayEdit: boolean; refreshKey: unknown }) {
+export function ImpactTab({ client, place, mayEdit, mayMakeItems, refreshKey }: { client: SpecsClient; place: ImpactPlace; mayEdit: boolean; mayMakeItems: boolean; refreshKey: unknown }) {
   const { t } = useTranslation()
   const { orgId, spec } = place
   const approval = approvalOf(useShellSearch())
-  const { state, reload, put, marked } = useImpact(client, orgId, spec.id, approval, refreshKey)
+  const { state, reload, put, marked, held } = useImpact(client, orgId, spec.id, approval, refreshKey)
+  const holdOn = useFlag('specs.hold_behavior', orgId)
+  const testsOn = useFlag('specs.tests', orgId)
   const [problem, setProblem] = useState<ImpactProblem | null>(null)
   const [asking, setAsking] = useState(false)
   const running = useRef(false)
@@ -74,9 +81,23 @@ export function ImpactTab({ client, place, mayEdit, refreshKey }: { client: Spec
     }
   }
 
+  const hold = (reportId: string): HoldRules => async (rules) => {
+    setProblem(null)
+    try {
+      const answer = await client.call('specs.impact.hold', { params, body: { reportId, rules: [...rules] } })
+      held(answer)
+      return { held: answer }
+    } catch (error) {
+      const next = impactProblem(error)
+      if (next.stale) failed(next)
+      // the project's right to make items was there: what is missing is the one for test cases
+      return { problem: next.notAllowed && rules.some((r) => r.byHand) ? { key: 'specs.impact.errors.noTestCases' } : next }
+    }
+  }
+
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.impact.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={approval && impactProblem(state.error).stale ? { key: 'specs.impact.approval.none' } : impactProblem(state.error)} onRetry={() => void reload(false)} />
-  return <ImpactView impact={state.value} place={place} mayEdit={mayEdit && approval === null} asking={asking} problem={problem} onLook={look} onMark={mark} />
+  return <ImpactView impact={state.value} place={place} mayEdit={mayEdit && approval === null} asking={asking} problem={problem} onLook={look} onMark={mark} onHold={mayMakeItems && holdOn && approval === null ? hold : null} byHandOn={testsOn} />
 }
 
 export interface ImpactViewProps {
@@ -88,10 +109,14 @@ export interface ImpactViewProps {
   problem: ImpactProblem | null
   onLook(body: LookAtImpactBody): Promise<boolean>
   onMark(reportId: string): MarkEntry
+  /** Null for people who may not make work items, and while `specs.hold_behavior` is off. */
+  onHold: ((reportId: string) => HoldRules) | null
+  /** A rule can be held by hand (`specs.tests`). */
+  byHandOn: boolean
 }
 
 /** What the tab shows of an answer (unit tests render it with `react-dom/server`). */
-export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, onMark }: ImpactViewProps) {
+export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, onMark, onHold, byHandOn }: ImpactViewProps) {
   const { t } = useTranslation()
   const { report, looking, failedAt, approval } = impact
   const busy = asking || looking !== null
@@ -157,6 +182,7 @@ export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, on
             </section>
           )}
           <ImpactStarts report={report} busy={busy} onNames={onNames} />
+          {!approval && <ImpactHolds key={`holds:${report.id}`} report={report} orgSlug={place.orgSlug} onHold={onHold ? onHold(report.id) : null} byHandOn={byHandOn} />}
           <Groups key={report.id} report={report} orgSlug={place.orgSlug} onMark={mayEdit ? onMark(report.id) : null} />
         </>
       )}

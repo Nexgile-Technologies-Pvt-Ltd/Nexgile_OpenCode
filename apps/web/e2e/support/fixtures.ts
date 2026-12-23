@@ -96,12 +96,12 @@ export interface FakeGithubHelpers {
   /** A pull request's issue comments (`GET /repos/:owner/:repo/issues/:number/comments`). */
   issueComments(repo: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string } | null }>>
   /**
-   * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text),
-   * commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With
+   * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text;
+   * null deletes the file), commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With
    * `replace` (BRN-1), the commit removes every file of the branch first, so it holds `files` alone. `submodules`
    * (RPO-11): folder → the commit of another repository that it is; `.gitmodules` is one of `files`.
    */
-  pushCommit(repo: string, files: Record<string, string | Uint8Array>, message: string, options?: { replace?: boolean; submodules?: Record<string, string> }): Promise<string>
+  pushCommit(repo: string, files: Record<string, string | Uint8Array | null>, message: string, options?: { replace?: boolean; submodules?: Record<string, string> }): Promise<string>
   /**
    * WEB-04 step 10: installs the fake App on a new GitHub account for `org` through PLT-05's real flow, as the
    * organisation's owner: `git.install`, the fake install page's Install (copies of the chosen fixture repositories,
@@ -321,6 +321,10 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
         git('clone', '--quiet', remote.toString(), '.')
         if (options.replace) git('rm', '-r', '--quiet', '--ignore-unmatch', '.')
         for (const [path, text] of Object.entries(files)) {
+          if (text === null) {
+            rmSync(join(dir, path))
+            continue
+          }
           mkdirSync(dirname(join(dir, path)), { recursive: true })
           writeFileSync(join(dir, path), text)
         }

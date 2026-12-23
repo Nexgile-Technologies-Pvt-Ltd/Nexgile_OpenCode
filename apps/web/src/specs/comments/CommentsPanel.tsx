@@ -19,6 +19,10 @@ import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
 import type { SpecDocumentContext } from '../editor/registries'
 import { attachmentFailureKey } from '../editor/attachments/upload'
 import { guestMayFollow } from '../editor/guest-links'
+import { questionProblem } from '../source-questions/model'
+import { mayEditSources } from '../sources/rights'
+import { sourcesStoreFor } from '../sources/store'
+import { showSourcesOf } from '../sources/useRequirementSources'
 import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
 import { parseCommentInline } from './markdown'
@@ -165,7 +169,7 @@ export interface CommentsPanelDeps {
   drafts?: DraftStore
 }
 
-type Run = <T>(action: () => Promise<T>) => Promise<T | null>
+type Run = <T>(action: () => Promise<T>, problemOf?: (error: unknown) => { key: string; values?: Record<string, string | number> }) => Promise<T | null>
 
 export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: CommentsPanelDeps }) {
   const { client } = deps
@@ -179,7 +183,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const people: readonly MentionCandidate[] = useMentionPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId }))
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
+  const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; retry: () => void } | null>(null)
   const [copied, setCopied] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [fromWord, setFromWord] = useState(false)
@@ -220,13 +224,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   }, [selected?.id, selected?.unread])
 
   const run: Run = useCallback(
-    async (action) => {
+    async (action, problemOf = (err) => ({ key: commentErrorKey(err) })) => {
       setBusy(true)
       setError(null)
       try {
         return await action()
       } catch (err) {
-        if (alive.current) setError({ key: commentErrorKey(err), retry: () => void run(action) })
+        if (alive.current) setError({ ...problemOf(err), retry: () => void run(action, problemOf) })
         return null
       } finally {
         if (alive.current) setBusy(false)
@@ -251,6 +255,15 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     if (first) setError({ key: attachmentFailureKey(first.error.reason), retry: () => void attachFiles(threadId, commentId, failed.map((f) => f.file as File)) })
   }
 
+  /** TRC-5: an answer becomes a source of the requirement that was asked about. */
+  const takeReply = async (threadId: string, commentId: string) => {
+    const source = await run(() => client.call('specs.sourceQuestions.takeReply', { params: { ...params, commentId } }, { idempotencyKey: crypto.randomUUID() }), questionProblem)
+    if (!source) return void store.refresh()
+    sourcesStoreFor(client, ctx.orgId, ctx.documentId).put(source)
+    const thread = store.get(threadId)
+    if (thread?.question) store.upsert({ ...thread, question: { ...thread.question, taken: [...thread.question.taken, commentId] } })
+  }
+
   const threadProps: ThreadViewProps | null = selected
     ? {
         thread: selected,
@@ -266,6 +279,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         drafts,
         busy,
         error: error?.key ?? null,
+        errorValues: error?.values,
         copied,
         mac: isMac,
         onReply: async (body, reopen, files) => {
@@ -299,6 +313,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           )
         },
         onShow: () => void showThreadText(ctx.editor, store, selected.id),
+        ...(selected.question && !ctx.shared && !ctx.guest ? { onShowSource: (anchor: string) => showSourcesOf(client, ctx.orgId, ctx.documentId, anchor) } : {}),
+        ...(selected.question && mayEditSources(ctx) && !ctx.shared ? { onUseAsSource: (commentId: string) => void takeReply(selected.id, commentId) } : {}),
         onClose: () => {
           setError(null)
           store.select(null)

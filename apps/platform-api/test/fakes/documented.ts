@@ -1,10 +1,10 @@
 /**
- * The answers Microsoft, Atlassian and Figma document for the calls the fakes answer (SRC-2.2, #895), with made-up names
+ * The answers Microsoft, Atlassian, Figma and Google document for the calls the fakes answer (SRC-2.2, #895), with made-up names
  * and ids. `test/fake-documents-shapes.test.ts` compares each fake answer with them: what an example has, the fake's answer
  * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
  *
- * Read on 22 December 2026, Figma's and the lists and pages of a site (SRC-14, #917) on 23 December. When a page changes,
- * change the example and the fake together.
+ * Read on 22 December 2026, Figma's, Google's (SRC-12, #915) and the lists and pages of a site (SRC-14, #917) on
+ * 23 December. When a page changes, change the example and the fake together.
  */
 export interface Documented {
   name: string
@@ -366,4 +366,44 @@ export const FIGMA_ANSWERS = {
   message: { name: 'that a file changed', source: `${FIGMA}/webhooks-events/#file_update`, example: { ...figmaMessage, file_key: 'madeUpShop', file_name: 'Shop' } },
   ping: { name: 'that a webhook was made', source: `${FIGMA}/webhooks-events/#ping`, example: { ...figmaMessage, event_type: 'PING' } },
   error: { name: 'an error', source: `${FIGMA}/errors/`, example: { status: 403, err: 'Invalid token' } },
+} satisfies Record<string, Documented>
+
+const DRIVE_V3 = 'https://developers.google.com/workspace/drive/api/reference/rest/v3'
+const DRIVE_ERRORS = 'https://developers.google.com/workspace/drive/api/guides/handle-errors'
+const SERVICE_ACCOUNT = 'https://developers.google.com/identity/protocols/oauth2/service-account'
+const sharedDrive = { kind: 'drive#drive', id: '0ABcdEfGhIjKlUk9PVA', name: 'Handbook', capabilities: { canListChildren: true, canDownload: true, canComment: false, canEdit: false, canAddChildren: false, canDeleteChildren: false, canManageMembers: false } }
+const driveFile = {
+  kind: 'drive#file', id: '1RulesRulesRulesRules', name: 'Refunds.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', driveId: '0ABcdEfGhIjKlUk9PVA', parents: ['1FolderFolderFolder'], trashed: false,
+  modifiedTime: '2026-12-01T09:30:00.000Z', webViewLink: 'https://drive.google.com/file/d/1RulesRulesRulesRules', size: '3', md5Checksum: 'f97c5d29941bfb1b2fdab0874906ab82',
+  lastModifyingUser: { kind: 'drive#user', displayName: 'Mia Member', me: false, permissionId: '012345' }, capabilities: { canDownload: true, canListChildren: false },
+}
+/** The pages show the fields of each answer and no example: these follow the fields, but for the token and the errors. */
+export const GOOGLE_ANSWERS = {
+  token: {
+    name: 'a token for a service account', source: SERVICE_ACCOUNT,
+    example: { access_token: '1/8xbJqaOZ...', scope: 'https://www.googleapis.com/auth/prediction', token_type: 'Bearer', expires_in: 3600 },
+  },
+  tokenError: { name: 'a refused token', source: SERVICE_ACCOUNT, example: { error: 'invalid_grant', error_description: 'Invalid JWT Signature.' } },
+  drives: { name: 'the shared drives of an account', source: `${DRIVE_V3}/drives/list`, example: { nextPageToken: 'x', kind: 'drive#driveList', drives: [sharedDrive] } },
+  drive: { name: 'a shared drive', source: `${DRIVE_V3}/drives`, example: sharedDrive },
+  files: { name: 'the files of a shared drive', source: `${DRIVE_V3}/files/list`, example: { nextPageToken: 'x', kind: 'drive#fileList', incompleteSearch: false, files: [driveFile] } },
+  file: { name: 'a file', source: `${DRIVE_V3}/files`, example: driveFile },
+  startPageToken: { name: 'where the changes of a drive are now', source: `${DRIVE_V3}/changes/getStartPageToken`, example: { startPageToken: '101', kind: 'drive#startPageToken' } },
+  changes: {
+    name: 'what changed in a drive', source: `${DRIVE_V3}/changes/list`,
+    example: { kind: 'drive#changeList', nextPageToken: '102', changes: [{ kind: 'drive#change', changeType: 'file', time: '2026-12-01T09:30:00.000Z', removed: false, fileId: '1RulesRulesRulesRules', driveId: '0ABcdEfGhIjKlUk9PVA', file: driveFile }] },
+  },
+  changesEnd: {
+    name: 'the last part of what changed in a drive', source: `${DRIVE_V3}/changes/list`,
+    example: { kind: 'drive#changeList', newStartPageToken: '103', changes: [{ kind: 'drive#change', changeType: 'file', time: '2026-12-01T09:30:00.000Z', removed: true, fileId: '1RulesRulesRulesRules', driveId: '0ABcdEfGhIjKlUk9PVA' }] },
+  },
+  error: {
+    name: 'an error of a request', source: DRIVE_ERRORS,
+    also: { 'error.errors.locationType': DRIVE_ERRORS, 'error.errors.location': DRIVE_ERRORS },
+    example: { error: { errors: [{ domain: 'global', reason: 'notFound', message: 'File not found: 1Rules.' }], code: 404, message: 'File not found: 1Rules.' } },
+  },
+  tooMany: {
+    name: 'too many requests', source: DRIVE_ERRORS,
+    example: { error: { errors: [{ domain: 'usageLimits', reason: 'rateLimitExceeded', message: 'Rate Limit Exceeded' }], code: 429, message: 'Rate Limit Exceeded' } },
+  },
 } satisfies Record<string, Documented>

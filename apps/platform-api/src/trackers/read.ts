@@ -10,7 +10,7 @@
  * - **A turn** (`trackers.read`) lasts about `READ_TURN_MS`, then the job goes to the end of the line. Each page is stored in one
  *   transaction with the bookmark behind it, so a stop loses at most the page that was being read, and a ticket is known
  *   by its id, so none is there twice.
- * - **No transaction is open while the tracker is asked**, so a slow Jira holds no database connection.
+ * - **No transaction is open while the tracker is asked**, so a slow tracker holds no database connection.
  * - **Waiting**: a tracker that says it is asked too much, or that does not answer, gets no request before the time it
  *   named (`Retry-After`), or for 2 seconds, 4 seconds and so on up to 5 minutes, with some chance in it so that runs do not
  *   come back together. The other runs through the same connection wait with it. The run says why it waits and until when.
@@ -34,16 +34,17 @@ import { personalDataOn, personalDataPolicy } from '../knowledge/personal-data/p
 import { retryAfterAt } from '../knowledge/sync-rules.ts'
 import { SYNC_PLACES } from '../knowledge/sync.ts'
 import type { Counter } from '../observability/metrics.ts'
+import { readOnlyRow } from '../specs/authz.ts'
 import type { TrackerClient } from './client.ts'
 import { commentRuleOf } from './comments.ts'
 import { TrackerError } from './errors.ts'
 import { countHere, markGone, missingOf, rowOf, storeTickets, type StoredCounts } from './items.ts'
-import { jiraClient } from './jira/client.ts'
 import { mayReadProject } from './places.ts'
+import { clientOf as productClient } from './products.ts'
 import { TRACKER_DUE_JOB, TRACKER_READ_JOB } from './queue.ts'
 import { applySoon } from './sync/queue.ts'
 import { lookAgain } from './sync/store.ts'
-import { endLost, endRun, goOn, hold, isUuid, moveTo, setNextRead, startRun, StepLost, storeShape, takeStep, type RunEnd, type Step } from './store.ts'
+import { copiedFieldsOf, endLost, endRun, goOn, hold, isUuid, moveTo, setNextRead, startRun, StepLost, storeShape, takeStep, type RunEnd, type Step } from './store.ts'
 
 export const TRACKERS_FLAG = 'specs.trackers'
 /** Tickets of one page, unless an answer with that many is too long. */
@@ -111,7 +112,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
   const turnMs = options.turnMs ?? READ_TURN_MS
   const pageSize = options.pageSize ?? TICKETS_PER_PAGE
   const random = options.random ?? Math.random
-  const clientOf = options.client ?? jiraClient
+  const clientOf = options.client ?? productClient
 
   return async function read(payload: Record<string, unknown>, ctx: ReadContext): Promise<TurnOutcome> {
     const { runId, step: number } = payload
@@ -200,6 +201,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
     let { phase, after } = step
     let size = pageSize
     let special = { epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null }
+    let fields = copiedFieldsOf(tracker).map((f) => f.id)
     /** The same page with fewer tickets while the answer is too long. */
     const fitting = async <T>(ask: (size: number) => Promise<T>): Promise<T> => {
       for (;;) {
@@ -228,9 +230,9 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       step.expected = expected
       phase = 'reading'
       special = { epicField: shape.epicField, sprintField: shape.sprintField }
+      fields = copiedFieldsOf({ config: tracker.config, shape }).map((f) => f.id)
       if (over()) return 'more'
     }
-    const fields = tracker.config.fields ?? []
     const { comments } = step
     // a project that reads none keeps none; while the kill switch is off, or a run began without them, those that are there stay
     const rule = commentRuleOf(tracker.config)
@@ -348,7 +350,7 @@ export async function startDueReads(deps: Pick<TrackerReadDeps, 'enabled' | 'com
         select org_id as "orgId", id from tracker_runs where finished_at is null and next_step_at < ${lostBefore} order by next_step_at limit ${DUE_BATCH}`,
       due: await tx.named('trackers.due')<{ orgId: string; id: string }>`
         select p.org_id as "orgId", p.id from tracker_projects p join organizations o on o.id = p.org_id join spec_projects s on s.org_id = p.org_id and s.id = p.project_id
-        where p.next_read_at <= ${now} and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and s.archived_at is null
+        where p.next_read_at <= ${now} and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and s.archived_at is null and not ${readOnlyRow(tx, tx.fragment`s`)}
         order by p.next_read_at limit ${DUE_BATCH}`,
     }),
     { name: 'trackers.due' },

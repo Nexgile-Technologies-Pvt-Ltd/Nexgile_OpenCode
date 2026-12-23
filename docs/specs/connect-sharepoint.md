@@ -93,6 +93,10 @@ colleague the **internal** names of the two columns: open the settings of the li
 end of the address, after `Field=`. A column shown as "Valid until" is often called `Valid_x0020_until`. The columns must hold a date.
 No other right is needed. Your colleague enters the names after the connection is made, under **Columns with dates**.
 
+A column can also say who is responsible for a document, as a person or in words. Its internal name goes under **Column with the owner**.
+Without one, Nexgile shows the team of the site. When the column holds a person, Nexgile reads that person's name and address from the
+site's own list of people. The address is only compared with the accounts your colleagues have here; it is not kept and not shown.
+
 ## Step 5: send your colleague four things
 
 1. The **Directory (tenant) ID**.

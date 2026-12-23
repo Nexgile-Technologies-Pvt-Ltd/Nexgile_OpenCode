@@ -336,6 +336,11 @@ export const DRIFT_UNCOVERED_LISTED_MAX = 50
 export const DRIFT_CONTRACTS_MAX = 10
 export const DRIFT_CONTRACT_CHANGES_MAX = 10
 
+/** IMP-2: the files, and the rules held by tests, that a drift check lists. */
+export const DRIFT_HELD_FILES_MAX = 20
+export const DRIFT_HELD_RULES_MAX = 50
+const heldFiles = z.array(z.string().max(1000)).max(DRIFT_HELD_FILES_MAX)
+
 /** SAG-06: a drift check's verdict on one work item. */
 export const DRIFT_ITEM_VERDICTS = ['matches', 'partial', 'differs', 'not_addressed'] as const
 
@@ -390,6 +395,23 @@ export const DriftReport = z.object({
               }),
             )
             .max(DRIFT_CONTRACTS_MAX),
+          total: z.number().int().min(0),
+        })
+        .optional(),
+      /**
+       * IMP-2: tests that hold how the code behaves today. `product`, of a pull request for an item that asks for such
+       * tests: the files it changes that are neither tests nor texts; `others` are those of the build, such as a list of
+       * packages. `kept`, of another one: the test files it changes that hold only rules which its specs do not change.
+       * `rules`: the rules of the items that ask for tests, or else those that the specs change or whose tests are
+       * changed, by their id (null without one). `isChanged`: a spec changes the rule, so its test needs a new value.
+       * `isTouched`: the pull request changes a test of it. `tests`: the files of its tests in this repository. Absent when
+       * no such test is about the pull request.
+       */
+      heldBehavior: z
+        .object({
+          product: z.object({ files: heldFiles, total: z.number().int().min(0), others: heldFiles }).nullable(),
+          kept: z.object({ files: heldFiles, total: z.number().int().min(0) }),
+          rules: z.array(z.object({ rule: z.string().max(80).nullable(), isChanged: z.boolean(), isTouched: z.boolean(), tests: heldFiles })).max(DRIFT_HELD_RULES_MAX),
           total: z.number().int().min(0),
         })
         .optional(),
@@ -472,7 +494,14 @@ export const ExplainRuleJobReport = z.object({
 })
 export type ExplainRuleJobReport = z.infer<typeof ExplainRuleJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, ClearedReport])
+/** RUL-7's `feature_recheck` report (what changed in the code of a feature): counts. What was found is in `specs.rechecks.latest`. */
+export const FeatureRecheckJobReport = z.object({
+  kind: z.literal('feature_recheck'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type FeatureRecheckJobReport = z.infer<typeof FeatureRecheckJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

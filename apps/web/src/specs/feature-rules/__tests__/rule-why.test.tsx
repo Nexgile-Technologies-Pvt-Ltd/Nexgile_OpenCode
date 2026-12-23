@@ -73,7 +73,7 @@ describe('the answer', () => {
     expect(answer({ why: why({ answer: reason({ source: { kind: 'commit', name: 'commit 4f2a91c03d1e', title: null, url: null, quote: 'x' } }) }) })).toContain('data-why-pull-request')
   })
 
-  test('where each kind of text stands, in words; a merge request is one of GitLab', () => {
+  test('where each kind of text stands, in words; a merge request is one of GitLab, and Azure DevOps has pull requests', () => {
     const source = { name: 'x', title: null, url: null, quote: 'q' }
     expect(RULE_WHY_TEXT_KINDS.map((kind) => en(sourceWords({ ...source, kind }).key, sourceWords({ ...source, kind }).values))).toEqual(['The text of x', 'Pull request x', 'A comment on x', 'Ticket x', 'A comment in the code, x'])
     const gitlab = sourceWords({ ...source, kind: 'pull_request', name: '!12' })
@@ -82,6 +82,12 @@ describe('the answer', () => {
     const text = textOf(answer({ why: why({ answer: reason({ change }) }) }))
     expect(text).toContain('Added on 2024-03-02 in commit')
     expect(text).toContain('Merge request !12')
+    const url = 'https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/Web%20Shop/pullrequest/12'
+    const azure = sourceWords({ ...source, kind: 'pull_request', name: '!12', url })
+    expect(en(azure.key, azure.values)).toBe('Pull request !12')
+    const named = textOf(answer({ why: why({ answer: reason({ change: { ...change, pullRequest: { name: '!12', title: '', url } } }) }) }))
+    expect(named).toContain('Pull request !12')
+    expect(named).not.toContain('Merge request')
   })
 
   test('nobody wrote why: the date and the commit, and that there is no reason; nothing to keep', () => {

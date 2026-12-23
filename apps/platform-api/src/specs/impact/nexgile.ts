@@ -1,6 +1,6 @@
 /**
  * What Nexgile has on the code a report touches (IMP-1 step 3), for the whole organisation: rules whose evidence is in
- * the files, their features and those that link the files, designs, open specs and their work items on the same features,
+ * the files, with whether a test holds them (IMP-2), their features and those that link the files, designs, open specs and their work items on the same features,
  * the test cases of the rules, and the other projects that are connected to the same repositories. Each entry keeps the
  * project it is in; who may see it is decided when the report is read (`read.ts`).
  */
@@ -26,7 +26,38 @@ interface Project {
 
 const cut = (text: string) => (Array.from(text).length > IMPACT_LIMITS.textChars ? `${Array.from(text).slice(0, IMPACT_LIMITS.textChars - 1).join('')}…` : text)
 
-export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: string }, starts: Pick<Starts, 'changedRules' | 'linkedFeatures'>, touched: TouchedFiles): Promise<{ groups: NexgileGroups; rulesWithoutTest: number }> {
+export type NearRules = Map<string, { row: RuleRow; steps: number; how: ImpactWay }>
+
+/** The rules the spec changes, and those that rest on lines of files that are touched, each by its nearest place. */
+export async function rulesTouched(tx: OrgTx, changedRules: ReadonlySet<string>, touched: TouchedFiles): Promise<NearRules> {
+  const files = [...touched].flatMap(([repository, paths]) => [...paths.keys()].map((path) => ({ repository, path })))
+  const rows = await tx.named('specs.impact.rules')<RuleRow>`
+    with given as (select * from jsonb_to_recordset((${{ files }}::jsonb) -> 'files') as g(repository uuid, path text)),
+    place as (
+      select s.document_id, s.anchor, c.git_repository_id, coalesce(x.now_path, x.path) as path, coalesce(x.now_line_from, x.line_from) as line_from, coalesce(x.now_line_to, x.line_to) as line_to
+      from given g
+      join spec_project_repositories c on c.org_id = ${tx.orgId} and c.git_repository_id = g.repository
+      join requirement_source_code x on x.org_id = c.org_id and x.repository_id = c.id and coalesce(x.now_path, x.path) = g.path and x.state in ('unchecked', 'checked', 'changed')
+      join requirement_sources s on s.org_id = x.org_id and s.id = x.source_id and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+      join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.kind = 'feature' and d.deleted_at is null
+    )
+    select r.id, r.document_id as "documentId", r.ref, r.text, p.git_repository_id as "gitRepositoryId", p.path, p.line_from as "from", p.line_to as "to"
+    from (${RULES(tx, tx.fragment`f.document_id in (select document_id from place) or f.id = any(${uuidArray([...changedRules])}::uuid[])`)}) r
+    left join place p on p.document_id = r.document_id and p.anchor = r.anchor
+    where p.path is not null or r.id = any(${uuidArray([...changedRules])}::uuid[])
+    order by r.document_id, r.position, r.id, p.path, p.line_from, p.line_to`
+  const near: NearRules = new Map()
+  for (const row of rows) {
+    const at = row.gitRepositoryId && nearness(touched, row.gitRepositoryId, row.path!, { from: row.from!, to: row.to! })
+    const found = changedRules.has(row.id) ? { row, steps: 0, how: 'changes' as const } : at ? { row, steps: at.steps, how: at.inside ? ('evidence' as const) : ('same_file' as const) } : null
+    const known = near.get(row.id)
+    if (found && (!known || (known.how === 'same_file' && found.how === 'evidence') || (known.how === found.how && found.steps < known.steps))) near.set(row.id, found)
+  }
+  return near
+}
+
+/** `testsInCode`: how many pieces of test code reach the code of a rule; a rule that is not in it was not looked at. */
+export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: string }, starts: Pick<Starts, 'changedRules' | 'linkedFeatures'>, touched: TouchedFiles, testsInCode: ReadonlyMap<string, number>): Promise<{ groups: NexgileGroups; rulesWithoutTest: number; rulesTestUnknown: number }> {
   const connections = await tx.named('specs.impact.connections')<{ id: string; gitRepositoryId: string; fullName: string; project: Project }>`
     select c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", jsonb_build_object('id', p.id, 'key', p.key, 'name', p.name) as project
     from spec_project_repositories c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
@@ -39,7 +70,7 @@ export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: st
   const entry = (project: Project, identity: string, print: string, e: Pick<StoredEntry, 'name' | 'what' | 'how' | 'steps'> & Partial<StoredEntry>, target: Omit<ImpactTarget, 'project'>): StoredEntry => {
     const isOther = project.id !== spec.projectId
     return {
-      through: null, in: null, repository: null, file: null, line: null, url: null, tested: null, from: [], gitRepositoryId: null,
+      through: null, in: null, repository: null, file: null, line: null, url: null, tested: null, testsInCode: null, from: [], gitRepositoryId: null,
       ...e,
       name: cut(e.name),
       key: keyOf(target.kind, identity),
@@ -57,30 +88,8 @@ export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: st
   }
   const group = (entries: readonly StoredEntry[]) => groupOf(entries, (e) => e.projectId ?? spec.projectId)
 
-  // ── rules ─────────────────────────────────────────────────────────────────
   const files = [...touched].flatMap(([repository, paths]) => [...paths.keys()].map((path) => ({ repository, path })))
-  const rows = await tx.named('specs.impact.rules')<RuleRow>`
-    with given as (select * from jsonb_to_recordset((${{ files }}::jsonb) -> 'files') as g(repository uuid, path text)),
-    place as (
-      select s.document_id, s.anchor, c.git_repository_id, coalesce(x.now_path, x.path) as path, coalesce(x.now_line_from, x.line_from) as line_from, coalesce(x.now_line_to, x.line_to) as line_to
-      from given g
-      join spec_project_repositories c on c.org_id = ${tx.orgId} and c.git_repository_id = g.repository
-      join requirement_source_code x on x.org_id = c.org_id and x.repository_id = c.id and coalesce(x.now_path, x.path) = g.path and x.state in ('unchecked', 'checked', 'changed')
-      join requirement_sources s on s.org_id = x.org_id and s.id = x.source_id and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
-      join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.kind = 'feature' and d.deleted_at is null
-    )
-    select r.id, r.document_id as "documentId", r.ref, r.text, p.git_repository_id as "gitRepositoryId", p.path, p.line_from as "from", p.line_to as "to"
-    from (${RULES(tx, tx.fragment`f.document_id in (select document_id from place) or f.id = any(${uuidArray([...starts.changedRules])}::uuid[])`)}) r
-    left join place p on p.document_id = r.document_id and p.anchor = r.anchor
-    where p.path is not null or r.id = any(${uuidArray([...starts.changedRules])}::uuid[])
-    order by r.document_id, r.position, r.id, p.path, p.line_from, p.line_to`
-  const near = new Map<string, { row: RuleRow; steps: number; how: ImpactWay }>()
-  for (const row of rows) {
-    const at = row.gitRepositoryId && nearness(touched, row.gitRepositoryId, row.path!, { from: row.from!, to: row.to! })
-    const found = starts.changedRules.has(row.id) ? { row, steps: 0, how: 'changes' as const } : at ? { row, steps: at.steps, how: at.inside ? ('evidence' as const) : ('same_file' as const) } : null
-    const known = near.get(row.id)
-    if (found && (!known || (known.how === 'same_file' && found.how === 'evidence') || (known.how === found.how && found.steps < known.steps))) near.set(row.id, found)
-  }
+  const near = await rulesTouched(tx, starts.changedRules, touched)
   const tests = await testCasesOf(tx, [...near.keys()])
   const tested = new Set(tests.map((t) => t.ruleId))
 
@@ -142,7 +151,8 @@ export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: st
     const project = feature && projects.get(feature.projectId)
     if (!project) return []
     const place = row.path === null ? {} : { repository: connections.find((c) => c.gitRepositoryId === row.gitRepositoryId)?.fullName ?? null, gitRepositoryId: row.gitRepositoryId, file: row.path, line: row.from }
-    return [entry(project, row.id, wordingKey(row.text), { name: row.text, what: row.ref ?? '', how, steps, in: cut(feature.title), tested: tested.has(row.id), ...place }, { kind: 'document', id: feature.id, documentKind: 'feature', name: feature.name, spec: null, number: null })]
+    const inCode = testsInCode.get(row.id) ?? null
+    return [entry(project, row.id, wordingKey(row.text), { name: row.text, what: row.ref ?? '', how, steps, in: cut(feature.title), tested: tested.has(row.id) ? true : inCode === null ? null : inCode > 0, testsInCode: inCode, ...place }, { kind: 'document', id: feature.id, documentKind: 'feature', name: feature.name, spec: null, number: null })]
   })
   const stepsOf = (documentId: string) => documents.get(documentId)?.steps ?? 0
   const specs = best([...open.values()].flatMap((s): StoredEntry[] => {
@@ -179,7 +189,8 @@ export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: st
       test_cases: group(testCases),
       projects: group(others),
     },
-    rulesWithoutTest: rules.filter((r) => !r.tested).length,
+    rulesWithoutTest: rules.filter((r) => r.tested === false).length,
+    rulesTestUnknown: rules.filter((r) => r.tested === null).length,
   }
 }
 
@@ -204,15 +215,21 @@ interface DocumentRow {
   specId: string | null
 }
 
-/** The live test cases that check a criterion which changes one of the rules, in any spec, also a finished one. */
+/** The live test cases that check a criterion which changes one of the rules, in any spec, also a finished one, and those that hold a rule by hand (IMP-2). */
 async function testCasesOf(tx: OrgTx, ruleIds: readonly string[]): Promise<Array<{ ruleId: string; id: string; number: number; title: string; version: number; projectId: string }>> {
   if (ruleIds.length === 0) return []
   return tx.named('specs.impact.test_cases')<{ ruleId: string; id: string; number: number; title: string; version: number; projectId: string }>`
-    select distinct r.rule_id as "ruleId", t.id, t.number, t.title, t.version, t.project_id as "projectId"
+    select r.rule_id as "ruleId", t.id, t.number, t.title, t.version, t.project_id as "projectId"
     from spec_rule_changes r
     join specs s on s.org_id = r.org_id and s.id = r.spec_id and s.deleted_at is null
     join test_case_criteria c on c.org_id = r.org_id and c.spec_id = r.spec_id and c.criterion_id = r.criterion_id
     join test_cases t on t.org_id = c.org_id and t.id = c.case_id and t.deleted_at is null
     where r.org_id = ${tx.orgId} and r.status = 'active' and r.criterion_gone_at is null and r.rule_id = any(${uuidArray([...ruleIds])}::uuid[])
-    order by t.number, t.id, r.rule_id`
+    union
+    select h.rule_id, t.id, t.number, t.title, t.version, t.project_id
+    from spec_rule_holds h
+    join work_items w on w.org_id = h.org_id and w.id = h.item_id and w.status <> 'canceled'
+    join test_cases t on t.org_id = h.org_id and t.id = h.case_id and t.deleted_at is null
+    where h.org_id = ${tx.orgId} and h.rule_id = any(${uuidArray([...ruleIds])}::uuid[])
+    order by number, id, "ruleId"`
 }

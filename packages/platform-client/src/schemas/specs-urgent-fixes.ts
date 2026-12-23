@@ -66,7 +66,7 @@ export type UrgentFixPerson = z.infer<typeof UrgentFixPerson>
 export const UrgentFixPullRequest = z.strictObject({
   /** `owner/name`; null when its repository is no longer there. */
   repository: z.string().max(512).nullable(),
-  provider: z.enum(['github', 'gitlab']).nullable(),
+  provider: z.enum(['github', 'gitlab', 'azure_devops']).nullable(),
   number: z.number().int().min(1),
   url: z.string().max(URGENT_FIX_LIMITS.urlChars),
   /** What its host said last; null until it was read. */

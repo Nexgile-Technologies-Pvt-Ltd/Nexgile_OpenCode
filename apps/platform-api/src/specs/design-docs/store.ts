@@ -285,7 +285,7 @@ export async function documentRepositoryOf(tx: OrgTx, documentId: string): Promi
   return doc ?? null
 }
 
-/** RPO-2.1: whether a code link of the document points into a GitLab repository or an imported database, whose check does not need GitHub's App. */
+/** RPO-2.1: whether a code link of the document points into a repository of a connection (GitLab, Azure DevOps) or an imported database, whose check does not need GitHub's App. */
 export async function linksOutsideGitHub(tx: OrgTx, documentId: string): Promise<boolean> {
   const rows = await tx.named('specs.design_docs.links_outside_github')`
     select 1 from spec_documents d
@@ -293,7 +293,7 @@ export async function linksOutsideGitHub(tx: OrgTx, documentId: string): Promise
       select 1 from spec_document_links l
       join spec_project_repositories c on c.org_id = l.org_id and c.id = ${linkRepositorySql(tx)}
       join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-      where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null and r.provider in ('gitlab', 'import'))`
+      where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null and r.provider in ('gitlab', 'azure_devops', 'import'))`
   return rows.length > 0
 }
 

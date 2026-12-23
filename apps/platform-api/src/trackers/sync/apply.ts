@@ -19,10 +19,10 @@ import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import type { Counter } from '../../observability/metrics.ts'
-import { findLiveProject } from '../../specs/authz.ts'
+import { findOpenProject } from '../../specs/authz.ts'
 import { hasTaskLine, readItem } from '../../specs/work-items/records.ts'
 import { applyFromTicket, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
-import { ticketAddress } from '../client.ts'
+import { ticketsBelow } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { ticketKeyOf } from '../groups.ts'
 import { stateOf } from '../mapping.ts'
@@ -62,18 +62,18 @@ export interface Applied {
   more: boolean
 }
 
-/** The project while its tickets count: its sync is on, it is connected, and its Specs project is not archived. */
+/** The project while its tickets count: its sync is on, it is connected, and its Specs project can be changed. */
 async function keptInStep(tx: OrgTx, trackerId: string): Promise<{ tracker: TrackerRow; sync: SyncRow } | null> {
   const tracker = await findTracker(tx, trackerId)
   if (!tracker || tracker.state === 'disconnected') return null
   const sync = await syncOf(tx, trackerId)
-  return sync.on && (await findLiveProject(tx, tracker.projectId)) ? { tracker, sync } : null
+  return sync.on && (await findOpenProject(tx, tracker.projectId)) ? { tracker, sync } : null
 }
 
 /** Takes the pairs apart whose link is gone, and makes those that are missing. */
 export async function pairUp(tx: OrgTx, tracker: TrackerRow, now: Date): Promise<void> {
   await dropUnlinked(tx, tracker.id)
-  const links = (await linksWithoutPair(tx, tracker, ticketAddress(tracker.address, ''))).flatMap(({ id, itemId, url }) => {
+  const links = (await linksWithoutPair(tx, tracker, ticketsBelow(tracker.address))).flatMap(({ id, itemId, url }) => {
     const key = ticketKeyOf(tracker.address, url)
     return key ? [{ id, itemId, key }] : []
   })

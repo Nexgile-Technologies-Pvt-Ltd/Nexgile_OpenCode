@@ -43,8 +43,12 @@ From **Nexgile**, for the whole organisation:
 Each entry says how it was found (it writes, reads or calls; its evidence is there; it works on the same feature) and over
 how many steps. The same code and the same documents always give the same report. A group lists 200 entries and counts all.
 
-The sentence on top counts files and their folders ("modules"), routes, jobs and rules, and the rules without a test: those
-that no live test case checks.
+The sentence on top counts files and their folders ("modules"), routes, jobs and rules, and the rules without a test: no
+live test case checks them, and no test in the code reaches the code they rest on. When that code was not looked at, the
+sentence says that nobody knows it: "It is not known whether 2 of these rules have a test."
+
+Below the starting points, **Rules without a test** lists these rules, and **Hold today's behaviour** makes the work items that
+write tests for them before the spec changes anything: see [hold-behavior.md](hold-behavior.md).
 
 ## What could not be looked at
 
@@ -117,7 +121,7 @@ leaves one out, or has a report made.
 
 - The kill switch `specs.impact` turns it off ([kill-switches.md](../runbooks/kill-switches.md)).
 - A person can ask 10 times a minute. Two people who ask at once wait for one report.
-- The audit log has `specs.impact.asked`, `specs.impact.reported`, `specs.impact.outdated` and `specs.impact.marked`: ids and
+- The audit log has `specs.impact.asked`, `specs.impact.reported`, `specs.impact.outdated`, `specs.impact.marked` and `specs.impact.held`: ids and
   counts, never a name, a file, a rule or a reason.
 - While the switch is off, the tab and the line in the Approve dialog are gone, and the approval setting stops nobody.
 

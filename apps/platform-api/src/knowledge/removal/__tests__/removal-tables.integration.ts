@@ -88,8 +88,9 @@ const HOLDS_NONE: Record<string, string> = {
     schema_migrations design_standard_checks drift_checks spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code spec_design_files spec_project_repositories
-    spec_impact_repositories spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections`,
-  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks
+    spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
+    feature_rechecks feature_code_commits`,
+  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
@@ -243,6 +244,7 @@ describe('what the report reads', () => {
     feature_rules: 'ref section heading text_key confirmed_key',
     rule_checks: 'state wording_key evidence_key right_key',
     rule_check_answers: 'state',
+    feature_recheck_items: 'verdict reason commits pairs state error rights',
     design_standard_exceptions: 'state',
     spec_suggestions: 'source source_ref source_key kind after_sha256 status',
     spec_comment_threads: 'status agent_rating rated_skill_ids',
@@ -275,6 +277,7 @@ describe('what the report reads', () => {
     demands: 'number number_key text_key kind heading_path status pending change previous_number source',
     demand_answers: 'state reopened_from',
     demand_requirements: 'anchor status source',
+    requirement_scope: 'anchor importance effort_size cut_from',
     control_proofs: 'kind url',
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
@@ -296,6 +299,8 @@ describe('what the report reads', () => {
     parity_steps: 'features records places_answer',
     parity_run_rules: 'field condition groups',
     parity_run_groups: 'field pattern key state again',
+    parity_closing_points: 'kind made_by proof_kind',
+    parity_closing_dates: 'kind made_by role',
     cutover_plans: 'time_zone starts_at ends_at',
     cutover_steps: 'kind owner_name deputy_name starts_at waits_for',
     cutover_runs: 'kind outcome',
@@ -304,7 +309,7 @@ describe('what the report reads', () => {
     spec_release_records: 'section',
     spec_release_documents: 'kind name position export_path spec_slug spec_type',
     automations: 'restrictions accepted_restrictions paused_reason recommended_id',
-    spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word',
+    spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word scope_settings',
     spec_design_categories: '',
     repository_creations: 'template_name full_name host_group_id state',
     handover_things: 'kind object_id state from_name',

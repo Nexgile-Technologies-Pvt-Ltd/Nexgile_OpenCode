@@ -21,7 +21,7 @@ import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { connectionsPath, specPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { ATTENTION_KEYS, publishingProblem } from './model'
+import { ATTENTION_KEYS, PUBLISHED_SPECS_KEYS, publishingProblem } from './model'
 
 /** The specs are published by a job: the counts are read again now and then. */
 const REFRESH_MS = 15_000
@@ -51,7 +51,7 @@ export function PublishingNow({ publishing: p, hrefOf, locale }: { publishing: P
     <div className="flex min-w-0 flex-col gap-3 text-label-sm" data-publishing-now={p.target.id}>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="flex min-w-0 flex-wrap items-center gap-x-2">{t('specs.publishing.settings.now')} <PlaceLink target={p.target} /></p>
-        <p>{t(`specs.publishing.settings.specs.${p.specs}`)}</p>
+        <p>{t(PUBLISHED_SPECS_KEYS[p.specs].label)}</p>
         <p data-publishing-count={p.published}>{t('specs.publishing.settings.published', { count: p.published, number: formatNumber(p.published, { locale }) })}</p>
       </div>
       {p.target.state !== 'ok' && <Notice>{t('specs.publishing.settings.placeFails')}</Notice>}
@@ -187,7 +187,7 @@ export function PublishingSettings({ org, project, client, onNotAllowed }: { org
               value={chosen.specs}
               busy={saving}
               onPick={specs => change({ specs })}
-              options={PUBLISHED_SPECS.map(value => ({ value, label: t(`specs.publishing.settings.specs.${value}`), hint: t(`specs.publishing.settings.specs.${value}Hint`) }))}
+              options={PUBLISHED_SPECS.map(value => ({ value, label: t(PUBLISHED_SPECS_KEYS[value].label), hint: t(PUBLISHED_SPECS_KEYS[value].hint) }))}
             />
           )}
           {stored?.target !== NOWHERE && chosen.target !== stored?.target && <Notice tone="info">{t('specs.publishing.settings.pagesStay')}</Notice>}

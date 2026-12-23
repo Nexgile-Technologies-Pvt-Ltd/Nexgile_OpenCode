@@ -114,6 +114,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   analyze_requirements: 'specs.agent.panel.kindAnalyze',
   // DOC-1.2: a finished spec's update of a feature document it changes (the job is the feature document's)
   feature_update: 'specs.agent.panel.kindFeatureUpdate',
+  // RUL-7: the agent reads what changed in the code of a feature
+  feature_recheck: 'specs.agent.panel.kindFeatureRecheck',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {

@@ -7,8 +7,8 @@
  *   agent asked for a change (nothing is sent), the phase reopened and the document opened at the place, a source whose
  *   passage is gone taken away. axe and 320 px.
  * - The workflow bar and the Approve dialog count what changed, and the policy keeps the phase from being approved until
- *   somebody looked; "Still right" in the Sources tab, seen at once on a second person's page. The two versions beside
- *   each other on the Knowledge page.
+ *   somebody looked; who keeps the file is asked from the list (TRC-5); "Still right" in the Sources tab, seen at once on
+ *   a second person's page. The two versions beside each other on the Knowledge page.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
@@ -196,6 +196,27 @@ test('the bar and the dialog count what changed, the policy blocks until somebod
 
   const editor = team.people[EDITOR]!.page
   await openShown(editor, team, pagePath(team, target), entries(editor))
+  await test.step('TRC-5: who keeps the file is asked from here; the entry stays, and the open question is shown instead of a second one', async () => {
+    const question = editor.locator('[data-settings-dialog="ask-owner"]')
+    const ask = action(entries(editor), 'ask')
+    await expect(ask).toHaveAccessibleName(/^Ask the owner: .*Criterion 1\.1$/)
+    await press(ask)
+    await expect(question.locator('[data-question-why]')).toBeVisible()
+    await expect(question.locator('[data-question-text]')).toBeFocused()
+    await expectNoSeriousViolations(editor)
+    await narrow(editor)
+    await editor.keyboard.type('Why only 7 days now?')
+    await press(question.locator('[data-question-send]'))
+    await expect(question).toHaveCount(0)
+    await expect(said(editor)).toHaveText(/^.+ was asked\. The answer will be a reply to the comment\.$/)
+    await expect(said(editor)).toBeFocused()
+    await expect(entries(editor)).toHaveCount(1)
+    await press(ask)
+    await expect(question.locator('[data-question-open]')).toContainText('and it waits for an answer.')
+    await press(question.getByRole('link', { name: en('specs.sourceQuestions.show') }))
+    await expect(editor.locator('[data-comment-thread-view]').getByText('Why only 7 days now?')).toBeVisible()
+    await openShown(editor, team, pagePath(team, target), entries(editor))
+  })
   await openDocument(page, team, target, 'requirements')
   const bar = page.locator('[data-workflow-phase="requirements"]')
   await expect(bar.locator('[data-step-changed-sources="1"]')).toHaveText('1 source to check')

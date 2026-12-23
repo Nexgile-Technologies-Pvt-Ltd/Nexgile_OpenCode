@@ -103,6 +103,8 @@ export const SpecTraceabilityResult = z.strictObject({
         tasks: z.array(SpecTraceTask).max(MAX_TRACE_TASKS_PER_CRITERION),
         /** Tasks past {@link MAX_TRACE_TASKS_PER_CRITERION}. */
         omittedTasks: z.number().int().min(0),
+        /** SCP-11: its requirement is "not now", so no task has to name it and `covered` leaves it out. */
+        notNow: z.literal(true).optional(),
       }),
     )
     .max(MAX_TRACE_CRITERIA),

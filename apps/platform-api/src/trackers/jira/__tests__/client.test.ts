@@ -3,19 +3,21 @@
  * both give the same tickets, page after page, and each goes on where it stopped. No database.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { TrackerConnectionKind } from '@nexgile/platform-client'
 import { createFakeJira, EPIC_LINK, jiraText, SPRINT, type FakeJira, type JiraPerson } from '../../../../test/fakes/fake-jira.ts'
 import { serveSources, type SourceServer } from '../../../../test/fakes/source-server.ts'
 import { ConnectionProblem } from '../../../knowledge/connections/kinds.ts'
 import { openSession } from '../../../knowledge/connections/session.ts'
 import type { ReadTicket, TicketCursor, TicketQuery, TrackerClient } from '../../client.ts'
 import { TrackerError } from '../../errors.ts'
-import { jiraClient, jqlDate } from '../client.ts'
+import { productOf } from '../../products.ts'
+import { jqlDate } from '../client.ts'
+
+type JiraKind = 'jira_cloud' | 'jira_datacenter'
 
 let clock = Date.parse('2026-12-01T10:00:00Z')
-const jiras: Record<TrackerConnectionKind, FakeJira> = { jira_cloud: createFakeJira({ now: () => clock }), jira_datacenter: createFakeJira({ product: 'datacenter', address: 'https://tools.fabrikam.test/jira', now: () => clock }) }
+const jiras: Record<JiraKind, FakeJira> = { jira_cloud: createFakeJira({ now: () => clock }), jira_datacenter: createFakeJira({ product: 'datacenter', address: 'https://tools.fabrikam.test/jira', now: () => clock }) }
 let server: SourceServer
-const readers: Partial<Record<TrackerConnectionKind, JiraPerson>> = {}
+const readers: Partial<Record<JiraKind, JiraPerson>> = {}
 const POINTS = { id: 'customfield_10042', name: 'Story Points', type: 'number', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:float' }
 const CRITERIA = { id: 'customfield_10043', name: 'Akzeptanzkriterien', type: 'string', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:textarea' }
 
@@ -37,9 +39,9 @@ beforeEach(() => {
   server.forget()
 })
 
-function clientOf(kind: TrackerConnectionKind): TrackerClient {
+function clientOf(kind: JiraKind): TrackerClient {
   const session = openSession(kind, { address: jiras[kind].address, credential: 'token', places: [] }, { token: 'made-up-token' }, { version: '1', now: Date.now, rules: { resolve: async () => ['93.184.215.14'], fetch: (input, init) => server.ask(input, init) } })
-  return jiraClient(kind, session)
+  return productOf(kind).client(session)
 }
 const idOfProject = async (client: TrackerClient, key: string) => (await client.project(key))!.externalId
 async function all(client: TrackerClient, query: Partial<TicketQuery> & { project: string }, onPage?: (cursor: TicketCursor) => TicketCursor | void): Promise<ReadTicket[]> {
@@ -193,9 +195,9 @@ for (const kind of ['jira_cloud', 'jira_datacenter'] as const) {
       // not asked for: nothing is said
       expect((await all(client, { project })).map((t) => [t.comments, t.files])).toEqual([[null, null], [null, null]])
 
-      expect(new TextDecoder().decode((await client.file({ externalId: id, name: 'Rules für alle.docx' }, 100))!)).toBe('made up')
-      expect(await client.file({ externalId: '999999', name: 'none.docx' }, 100)).toBeNull()
-      expect(await codeOf(() => client.file({ externalId: id, name: 'Rules für alle.docx' }, 3))).not.toBe('none')
+      expect(new TextDecoder().decode((await client.file({ externalId: id, name: 'Rules für alle.docx', ticket: 'SHOP-1' }, 100))!)).toBe('made up')
+      expect(await client.file({ externalId: '999999', name: 'none.docx', ticket: 'SHOP-1' }, 100)).toBeNull()
+      expect(await codeOf(() => client.file({ externalId: id, name: 'Rules für alle.docx', ticket: 'SHOP-1' }, 3))).not.toBe('none')
     })
 
     test('JSY-3: 700 comments: the newest 500, with the numbers they have', async () => {
@@ -254,7 +256,7 @@ test('Data Center: behind the 10,000th ticket, where startAt does not reach', as
   try {
     jira.token('made-up-token', { account: jira.person('Reader', 'reader@fabrikam.test') })
     const keys = jira.project('BIG', 'Big').fill({ tickets: 10_250 })
-    const client = jiraClient('jira_datacenter', openSession('jira_datacenter', { address: jira.address, credential: 'token', places: [] }, { token: 'made-up-token' }, { version: '1', now: Date.now, rules: { resolve: async () => ['93.184.215.14'], fetch: (input, init) => own.ask(input, init) } }))
+    const client = productOf('jira_datacenter').client(openSession('jira_datacenter', { address: jira.address, credential: 'token', places: [] }, { token: 'made-up-token' }, { version: '1', now: Date.now, rules: { resolve: async () => ['93.184.215.14'], fetch: (input, init) => own.ask(input, init) } }))
     const project = await idOfProject(client, 'BIG')
     const read = await all(client, { project, size: 1000 })
     expect([read.length, read.at(-1)!.key]).toEqual([keys.length, keys.at(-1)!])

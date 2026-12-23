@@ -13,6 +13,9 @@
  * - **Reopen and change** for an approved phase: the reopen dialog of the spec page, then the document at the place;
  * - **Remove the source** where nothing stands in its place any more, or its file was withdrawn.
  *
+ * **Ask the owner** (TRC-5) sends a question about a file's passage to who keeps the file; what waits for an answer is one
+ * link away.
+ *
  * When somebody else was first, the page says who. The list is read again when a source of the project changes.
  * `?document=<id>` lists one document's sources (the workflow bar's link).
  */
@@ -40,12 +43,14 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { isDocumentId, sourcesToCheckPath } from '../paths'
+import { isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
+import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
 import { CodeLines } from '../sources/CodeLines'
 import { FrameView, useFrameWaits } from '../sources/FrameView'
 import { ADD_KINDS } from '../sources/add-source'
 import { AddSourceDialog } from '../sources/AddSourceDialog'
 import { ValidityBadge } from '../knowledge/FileValidity'
+import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
 import { badgeWords } from '../knowledge/validity-model'
 import { askedOf, changedAtOf, HIDDEN_KEYS, placeOfSource, SOURCE_KIND_KEYS, sourceProblem, type Asked } from '../sources/model'
 import { PassageChange } from '../sources/PassageChange'
@@ -54,7 +59,7 @@ import { SourceEnds } from '../sources/SourceValidity'
 import { SourceWithdrawn } from '../sources/SourceWithdrawn'
 import type { SpecsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import { actionsOf, CONFIRM_KEYS, confirmedWords, countWords, placeOfItem, REQUEST_KEYS, without, type Words } from './model'
+import { actionsOf, askedOfWords, CONFIRM_KEYS, confirmedWords, countWords, documentThreadHref, placeOfItem, REQUEST_KEYS, without, type Words } from './model'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 /** A comment is named in its document, where they are listed. */
@@ -85,9 +90,11 @@ export interface SourceRowProps {
   /** An action is on its way. */
   busy: boolean
   onAction(action: SourceCheckAction, item: SourceToCheck, from: HTMLElement): void
+  /** TRC-5: asks who keeps the file; absent for who may not comment, and while that is switched off. */
+  onAsk?: ((item: SourceToCheck) => void) | undefined
 }
 
-export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
+export function SourceRow({ item, at, agent, busy, onAction, onAsk }: SourceRowProps) {
   const { t } = useTranslation()
   const { source, document } = item
   const where = placeOfItem(item, at, t)
@@ -95,6 +102,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
   const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt
   const { withdrawn, validity } = source
   const passage = passageHref(source, useShellPath())
+  const asks = onAsk !== undefined && source.readable && source.kind === 'knowledge' && source.fileState === 'here'
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-check-source={source.id} data-check-approved={document.approved} data-check-readable={source.readable}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -145,7 +153,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
         {changedAt && !source.readable && <span>{t('specs.sourcesToCheck.changedOn', { date: formatDate(changedAt) })}</span>}
         {withdrawn && !source.readable && <span>{t('specs.knowledge.withdrawn.badge', { date: formatDate(withdrawn.at) })}</span>}
       </p>
-      {actionsOf(item, agent).length > 0 && (
+      {(asks || actionsOf(item, agent).length > 0) && (
         <div className="flex flex-wrap gap-2">
           {actionsOf(item, agent).map((action) => (
             <SecondaryButton
@@ -159,6 +167,11 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
               {t(ACTION_KEYS[action])}
             </SecondaryButton>
           ))}
+          {asks && (
+            <SecondaryButton disabled={busy} aria-disabled={busy} aria-label={t('specs.sourcesToCheck.actions.of', { action: t('specs.sourceQuestions.ask.action'), place: title })} onClick={() => onAsk(item)} data-check-action="ask">
+              {t('specs.sourceQuestions.ask.action')}
+            </SecondaryButton>
+          )}
         </div>
       )}
     </li>
@@ -243,6 +256,7 @@ export function StillRightDialog({ title, asked = 'change', busy, problem, onClo
 
 type Open =
   | { action: 'confirm' | 'replace' | 'remove'; item: SourceToCheck }
+  | { action: 'ask'; item: SourceToCheck }
   | { action: 'reopen'; item: SourceToCheck; step: StepView; steps: readonly StepView[] }
   | null
 
@@ -267,6 +281,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const loaded = useRef(0)
   const chat = useFlag('specs.agent_chat', org.orgId)
   const writes = useFlag('specs.agent_writes', org.orgId)
+  const owners = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }
 
   const page = useCallback(
@@ -393,6 +408,9 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.sourcesToCheck.title')}</h2>
           <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.sourcesToCheck.intro')}</p>
+          {owners && (
+            <p className="text-label-sm"><ShellLink href={sourceQuestionsPath(org.slug, project.key)} className="rounded-sm underline underline-offset-2" data-check-questions="">{t('specs.sourceQuestions.list.link')}</ShellLink></p>
+          )}
           {document && (
             <p className="text-label-sm" data-check-document={document}>
               {t('specs.sourcesToCheck.oneDocument')} <ShellLink href={sourcesToCheckPath(org.slug, project.key)} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-check-all="">{t('specs.sourcesToCheck.showAll')}</ShellLink>
@@ -403,9 +421,23 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
           {said ? t(said.words.key, said.words.values) : ''}
         </p>
         {!open && <SpecsProblemNotice problem={problem} />}
-        <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} />
+        <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} {...(owners && project.allowed.includes('document.comment') ? { onAsk: (item: SourceToCheck) => setOpen({ action: 'ask', item }) } : {})} />
       </section>
       {open?.action === 'confirm' && <StillRightDialog title={`${title!.document}, ${title!.place}`} asked={askedOf(open.item.source)} busy={busy} problem={problem} onClose={close} onConfirm={(note) => void confirm(open.item, note)} />}
+      {open?.action === 'ask' && (
+        <AskOwnerDialog
+          client={client}
+          orgId={org.orgId}
+          source={open.item.source}
+          place={`${title!.document}, ${title!.place}`}
+          hrefOf={(threadId) => documentThreadHref(open.item, at, threadId)}
+          onAsked={(thread) => {
+            close()
+            say(askedOfWords(thread, t))
+          }}
+          onClose={close}
+        />
+      )}
       {open?.action === 'replace' && (
         <AddSourceDialog
           client={client}

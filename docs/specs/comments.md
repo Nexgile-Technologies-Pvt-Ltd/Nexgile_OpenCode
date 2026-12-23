@@ -60,6 +60,8 @@ text, and works on an approved document too.
   **Duplicate:**. Run again, it does not repeat a finding while its thread is open: the agent or a coding agent over
   MCP that comments with the same label on the same passage (or another phrase of the same criterion or paragraph)
   is answered with the open thread, and nothing is written. Once the thread is resolved, the finding can be made again.
+- A thread that says "A question about a source, to …" was made with **Ask the owner**
+  ([sources.md](sources.md#ask-who-keeps-the-file)). **Use as source** at a reply makes its words a source of the requirement.
 - **Copy link** copies the address of the document with the thread (`…/<document>?thread=<id>`). Anyone who can read
   the document opens it on that thread, scrolled to its text; anyone else gets the not-found page.
 - Comments are Markdown: `**bold**`, `*italic*`, `` `code` ``, lists, code blocks and links. A link opens only when its

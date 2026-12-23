@@ -61,7 +61,7 @@ export function addProblems(form: PublishForm, taken: readonly string[], now: Da
 
 /** The request of a new place: the credential and the address are a connection's. */
 export function addBody(form: PublishForm): PublishTargetCreateBody {
-  const { places: _, ...body } = createBody(form, false) as Exclude<ReturnType<typeof createBody>, { kind: 'figma' }>
+  const { places: _, ...body } = createBody(form, false) as Exclude<ReturnType<typeof createBody>, { kind: 'figma' | 'google_drive' }>
   return { ...body, place: form.places.trim() } as PublishTargetCreateBody
 }
 export const newCredentialBody = (form: PublishForm): PublishTargetCredentialBody => credentialBody(form, false) as PublishTargetCredentialBody
@@ -97,9 +97,9 @@ export function targetProblem(error: unknown, form?: Pick<ConnectionForm, 'kind'
       if (!field || fieldProblems[field]) continue
       const reason = typeof issue.reason === 'string' ? issue.reason : null
       const rights = words(issue.rights)
-      const what = form.kind === 'sharepoint' ? 'folder' : 'space'
-      if (reason === 'place_invalid') fieldProblems[field] = { key: `web.settings.publishing.form.${what}Invalid` }
-      else if (reason === 'places_closed' && field === 'places') fieldProblems[field] = { key: `web.settings.publishing.form.${what}Closed` }
+      const folder = form.kind === 'sharepoint'
+      if (reason === 'place_invalid') fieldProblems[field] = { key: folder ? 'web.settings.publishing.form.folderInvalid' : 'web.settings.publishing.form.spaceInvalid' }
+      else if (reason === 'places_closed' && field === 'places') fieldProblems[field] = { key: folder ? 'web.settings.publishing.form.folderClosed' : 'web.settings.publishing.form.spaceClosed' }
       else if (reason === 'rights_missing' && rights.length > 0) fieldProblems[field] = { key: 'web.settings.connections.problem.rightsMissingNamed', values: { rights: rights.join(', ') } }
       else fieldProblems[field] = reason ? publishProblem(reason, words(issue.places)) : { key: 'web.settings.connections.form.refused' }
     }

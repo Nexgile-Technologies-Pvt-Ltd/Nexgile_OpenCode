@@ -36,6 +36,7 @@ import { ControlCounts } from './specs-controls.ts'
 import { DEMAND_LIMITS } from './specs-demands.ts'
 import { SPEC_ZIP_MEDIA_TYPE } from './specs-repo.ts'
 import { StandingInFor } from './specs-approvals.ts'
+import { RequirementDecision, SCOPE_LIMITS } from './specs-scope.ts'
 import { VersionCompare } from './specs-versions.ts'
 import { SPECS_ROLES, SpecDocumentKindSchema } from './specs.ts'
 
@@ -336,6 +337,17 @@ export const ExportControlsQuery = z.strictObject({ format: z.enum(CONTROL_EXPOR
 export const ReleaseControlList = z.strictObject({ listId: Id, name: z.string().max(DEMAND_LIMITS.nameChars), edition: z.number().int().min(1), isOrganisations: z.boolean(), counts: ControlCounts })
 export type ReleaseControlList = z.infer<typeof ReleaseControlList>
 
+/** SCP-11: what was decided about a requirement when the release was frozen, and who said so. */
+export const ReleaseRequirementScope = RequirementDecision.extend({
+  documentId: Id,
+  specId: Id,
+  /** Its ID, as the text writes it. */
+  anchor: z.string().max(200),
+  title: z.string().max(1_000),
+  saidBy: z.string().max(SCOPE_LIMITS.saidByChars * 4).optional(),
+})
+export type ReleaseRequirementScope = z.infer<typeof ReleaseRequirementScope>
+
 export const ReleaseContents = z.strictObject({
   release: Release,
   allowed: Allowed,
@@ -347,6 +359,8 @@ export const ReleaseContents = z.strictObject({
   featureLinks: z.array(z.strictObject({ specId: Id, documentId: Id })),
   /** SCP-7: the lists of controls of a release of the whole project that the caller may open. */
   controlLists: z.array(ReleaseControlList),
+  /** SCP-11: by spec and requirement; absent when nobody had said anything. */
+  requirementScope: z.array(ReleaseRequirementScope).optional(),
 })
 export type ReleaseContents = z.infer<typeof ReleaseContents>
 
@@ -468,6 +482,18 @@ export const ReleaseApprovalChange = z.strictObject({
 })
 export type ReleaseApprovalChange = z.infer<typeof ReleaseApprovalChange>
 
+/** SCP-11: what was decided about a requirement is another decision; null on a side where nobody said anything. */
+export const ReleaseScopeChange = z.strictObject({
+  documentId: Id,
+  spec: z.strictObject({ id: Id, title: Title }).nullable(),
+  /** As `to` has it; as `from` had it where only that has a decision. */
+  id: z.string().max(200),
+  title: z.string().max(1_000),
+  from: RequirementDecision.nullable(),
+  to: RequirementDecision.nullable(),
+})
+export type ReleaseScopeChange = z.infer<typeof ReleaseScopeChange>
+
 export const ReleaseCompare = z.strictObject({
   projectId: Id,
   from: ReleaseCompareSide,
@@ -478,10 +504,13 @@ export const ReleaseCompare = z.strictObject({
     documents: z.strictObject({ added: Count, removed: Count, changed: Count, unchanged: Count }),
     requirements: z.strictObject({ added: Count, removed: Count, changed: Count, renumbered: Count }),
     approvals: z.strictObject({ gained: Count, lost: Count }),
+    /** Requirements with another decision (SCP-11); absent when there are none. */
+    scope: Count.optional(),
   }),
   documents: z.array(ReleaseDocumentChange).max(RELEASE_LIMITS.comparedDocuments),
   requirements: z.array(ReleaseRequirementChange).max(RELEASE_LIMITS.comparedRequirements),
   approvals: z.array(ReleaseApprovalChange).max(RELEASE_LIMITS.comparedDocuments),
+  scope: z.array(ReleaseScopeChange).max(RELEASE_LIMITS.comparedRequirements).optional(),
   /** False when a list above is shorter than its counts say. */
   complete: z.boolean(),
 })

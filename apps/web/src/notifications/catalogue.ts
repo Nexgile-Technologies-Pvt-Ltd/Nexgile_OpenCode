@@ -10,7 +10,7 @@
  *   name), always rendered as text.
  */
 import { NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
-import { formatDate } from '../format'
+import { formatDate, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
 export type NotificationCategory = PublicNotificationTypeEntry['category']
@@ -74,7 +74,7 @@ export function subjectOf(payload: unknown): string | null {
 
 export interface NotificationDetail {
   key: string
-  values: Record<string, string>
+  values: Record<string, string | number>
 }
 
 const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -84,7 +84,7 @@ const personName = (value: unknown, somebody: string): string => (typeof value =
 
 /**
  * SGN-8: what a deputy reads with an item, in the words of its email: what became of them standing in for somebody, or
- * that a request is theirs because they do. Null for every other item.
+ * that a request is theirs because they do. RPO-7.3: what a long recovery run waits for. Null for every other item.
  */
 export function detailOf(item: { type: string; payload: unknown }, { somebody, locale }: { somebody: string; locale: string }): NotificationDetail | null {
   if (!item.payload || typeof item.payload !== 'object') return null
@@ -93,8 +93,26 @@ export function detailOf(item: { type: string; payload: unknown }, { somebody, l
     const key = DEPUTY_KEYS[`${String(payload.you)}.${String(payload.kind)}`]
     return key ? { key, values: { name: personName(payload.you === 'deputy' ? payload.personName : payload.deputyName, somebody), from: day(payload.from, locale), until: day(payload.until, locale) } } : null
   }
+  if (item.type.startsWith('specs.recovery_run.')) return recoveryDetail(item.type, payload)
   if (payload.standsInFor === undefined) return null
   return { key: 'web.notifications.inbox.standsInFor', values: { name: personName(payload.standsInFor, somebody) } }
+}
+
+const RECOVERY_PAUSE_KEYS: Readonly<Record<string, string>> = {
+  person: 'web.notifications.inbox.recoveryPaused.person',
+  budget: 'web.notifications.inbox.recoveryPaused.budget',
+  daily_limit: 'web.notifications.inbox.recoveryPaused.dailyLimit',
+  failures: 'web.notifications.inbox.recoveryPaused.failures',
+  agent_unavailable: 'web.notifications.inbox.recoveryPaused.agentUnavailable',
+}
+
+function recoveryDetail(type: string, payload: Record<string, unknown>): NotificationDetail | null {
+  const { reason, documents, questions, spentUsd, budgetUsd } = payload
+  if (type === 'specs.recovery_run.paused') return typeof reason === 'string' && Object.hasOwn(RECOVERY_PAUSE_KEYS, reason) ? { key: RECOVERY_PAUSE_KEYS[reason]!, values: {} } : null
+  if (type === 'specs.recovery_run.budget_low') return typeof spentUsd === 'number' && typeof budgetUsd === 'number' ? { key: 'web.notifications.inbox.recoveryBudget', values: { spent: formatMoney(Math.round(spentUsd * 100), 'USD'), budget: formatMoney(Math.round(budgetUsd * 100), 'USD') } } : null
+  if (typeof documents !== 'number') return null
+  if (type === 'specs.recovery_run.areas_ready') return { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions: typeof questions === 'number' ? questions : 0 } }
+  return type === 'specs.recovery_run.ended' && documents > 0 ? { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } } : null
 }
 
 const DEPUTY_KEYS: Readonly<Record<string, string>> = {

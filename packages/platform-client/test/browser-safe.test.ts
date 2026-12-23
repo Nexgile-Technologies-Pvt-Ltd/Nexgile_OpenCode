@@ -777,10 +777,44 @@
  * SCP-7.2 (2026-12-23): the gaps of a regulation, the sentence of a proposed link, the controls of a frozen release and
  * their export add 1,105 bytes minified and 271 gzip (770,435 and 179,492 on Linux before them, with SCP-12; 771,540 and
  * 179,763 with them), past 753 KB by 468 bytes. The budget is now 754 KB minified; the 176 KB gzip stay.
+ *
+ * TRC-5 (2026-12-23): who keeps a knowledge file and the questions about a source, with the six routes that say, ask, list and
+ * use them, which the Knowledge page, the Sources tab, the comments, the settings and "Waiting for an answer" read
+ * (775,729 and 180,594 on Linux with it). The budget is now 759 KB minified and 177 KB gzip (754 and 176 before).
+ *
+ * RPO-7.3 (2026-12-23): the page of a long recovery run (the documents an area proposed, the time that is left, what a
+ * run says about its areas and its chats, the mark of its list, four kinds of notification, and the run's address in
+ * `get_code_coverage`) add 1,555 bytes minified and 327 gzip (775,729 and 180,594 on Linux before them, with TRC-5;
+ * 777,284 and 180,921 with them). The budget is now 762 KB minified and 177 KB gzip (759 and 177 before).
+ *
+ * RPL-9 (2026-12-23): the schemas and routes for closing an old system (schemas/specs-closing.ts: the points with their
+ * proofs, the later dates, what the agent proposes), the tool `propose_closing` and the day a project was switched off add
+ * 8,768 bytes minified and 2,192 gzip (777,314 and 180,943 on Linux before them; 786,082 and 183,135 with them).
+ * The budget is now 769 KB minified and 180 KB gzip (762 and 177 before).
+ *
+ * IMP-2 (2026-12-23): the schemas of the rules that tests hold as they are today (the route `specs.impact.hold`, the
+ * hold of a rule in the impact report, the held rules in the verdict of a drift check) add 1,432 bytes minified and 466
+ * gzip (786,082 and 183,135 on Linux before them, with RPL-9; 787,514 and 183,601 with them), past 769 KB by 58 bytes.
+ * The budget is now 770 KB minified and 180 KB gzip.
+ *
+ * RUL-7 (2026-12-23): what changed in the code since the rules were read (schemas/specs-rechecks.ts: six routes, what a look
+ * says of each feature, what the agent found, the prices), and what the agent proposes for a confirmed rule in the queue of a
+ * person, which the page What changed? and the rule checks read, add 3,916 bytes minified and 1,022 gzip (787,514 and 183,601
+ * on Linux before them, with IMP-2; 791,430 and 184,623 with them). The budget is now 774 KB minified and 182 KB gzip (770
+ * and 180 before).
+ *
+ * SRC-12 (2026-12-23): Google Drive as a kind of connection, with the key file it signs in with and its own reasons,
+ * and shared drives among the places, add 504 bytes minified and 159 gzip (791,430 and 184,623 on Linux before them,
+ * with RUL-7; 791,934 and 184,782 with them), within the 774 KB minified and 182 KB gzip.
+ *
+ * SCP-11 (2026-12-23): what a requirement is worth and takes (schemas/specs-scope.ts: the board, its cut, the days
+ * there are), with what a release, a change request and the note `notNow` of `read_spec_document` keep of it, which
+ * the pages of all three read, add 6,409 bytes minified and 1,619 gzip (791,934 and 184,782 on Linux before them, with
+ * SRC-12; 798,343 and 186,401 with them). The budget is now 780 KB minified and 183 KB gzip (774 and 182 before).
  * SRC-17 (2026-12-23): the places that approved specs are published to, what a project chose and where a spec is
- * published, with the ten routes that the settings and the spec's page call, add 5,624 bytes minified and 1,445 gzip
- * (771,540 and 179,763 on Linux before them, with SCP-7.2; 777,164 and 181,208 with them), past 754 KB by 5,068 bytes
- * and past 176 KB gzip by 984. The budget is now 760 KB minified and 177 KB gzip.
+ * published, with the ten routes that the settings and the spec's page call, add 5,623 bytes minified and 1,446 gzip
+ * (798,343 and 186,401 on Linux before them, with SRC-12; 803,966 and 187,847 with them), past 780 KB by 5,246 bytes
+ * and past 183 KB gzip by 455. The budget is now 786 KB minified and 184 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -796,7 +830,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 760 * 1024, gzipBytes: 177 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 786 * 1024, gzipBytes: 184 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

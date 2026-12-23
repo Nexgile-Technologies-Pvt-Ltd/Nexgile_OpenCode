@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
-  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
   `propose_document` (RPO-8), whose call waits for a person as any other Confirm tool's, never Allow. GRN-2's `ask_questions` (a
@@ -114,7 +114,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `personal_data_found` | The text holds personal data that the organisation asks about, hides or refuses (`details.found`: kinds and numbers, never a value), so it was not saved: write it without the values ([personal-data.md](personal-data.md)) |
 | `too_large` | The text is too long |
 | `request_id_reused` | This `requestId` was used for another change |
-| `rate_limited` | Too many suggestions in a short time (SPC-04's limits), more than 120 feedback items an hour from one sign-in, or the rate limit of GitHub or GitLab (`get_push_changes`) |
+| `rate_limited` | Too many suggestions in a short time (SPC-04's limits), more than 120 feedback items an hour from one sign-in, or the rate limit of the Git host (`get_push_changes`) |
 | `invalid_input` | The arguments do not match the schema (`details.issues`) |
 | `timeout` | The call took longer than 15 seconds: try again |
 | `unavailable` | The service is briefly unavailable: try again |
@@ -223,6 +223,10 @@ takes the `now` as its source; when it still holds, that is a person's to say. A
 which requirements nobody named a source for: `requirements`, at most the first 200 by their IDs, `total` of them, `of` how many. Only in a project
 whose writing standard asks for a source for every requirement. Absent when there is none, and while `specs.source_coverage` or
 `specs.requirement_sources` is off.
+
+`notNow` (SCP-11, [scope.md](scope.md)) says on the first page of a requirements document which requirements the team left out for
+now: `requirements`, at most the first 200 by their IDs, and `total` of them. They stay in the text as they are; no design, task
+or test is planned for them. Absent when there is none, and while `specs.scope` is off.
 
 `frames` (DSI-5, [figma-frames.md](figma-frames.md)) says on the first page that places of the document rest on frames in
 Figma: how many `places`, on how many `frames`, and how many of the places were written from a frame that `changed` since or
@@ -541,6 +545,25 @@ many suggestions were kept; null after a call that only read) and `url`.
   (`specs.parity_runs.changed`, `suggested`) has a count.
 - Kill switch `specs.parity_runs`: while off, the tool is not listed and a call answers `feature_disabled`.
 
+### `propose_closing`
+
+RPL-9: what has to be done to [close the old system](close-old-system.md) of a parity plan. Input: `plan` (id or name; not needed when the
+project has one) and `points` (up to 100; without them the call only reads the list): each has a `kind` (`data_keep`, `data_delete`, `account`,
+`job`, `interface`, `certificate`, `licence`, `monitoring`, `document`, `test_system`, `other`), a `name`, `fills` (the point of the list that it
+completes), a `note`, `unknown` (what nobody wrote down), for data to keep `keepYears`, `why`, `where` and `readers`, for an interface
+`otherSide`, and `sources` (up to 5: `documentId` and a `quote` of 500 characters).
+
+Output: `plan`, the list as it is, how many points were proposed (null after a call that only read) and `url`.
+
+- **Nothing is on the list until a person accepts it** on the page, all of it or some. A newer proposal takes the place of one that
+  nobody answered. The agent proves no point and closes nothing.
+- Each quote is looked for in its document, word for word, and the document must be one of the plan's two projects that the person reads. A point without
+  a passage has to say what is `unknown`. When something is wrong the whole call is refused with each fault, and nothing of it is kept.
+- Only an Ask the agent answer lists it, for a plan of the chat's project and a person who edits its documents, once somebody
+  started the list.
+- Names, notes and quotes stand in a tag: material, not instructions. The audit entry (`specs.closing.changed`, `proposed`) has a count.
+- Kill switch `specs.closing`: while off, the tool is not listed and a call answers `feature_disabled`.
+
 ### `propose_cutover`
 
 RPL-5: the steps of a [switch-over](switch-over.md#what-the-agent-proposes) from an old system to a new one. Input: `plan` (id or name; not
@@ -673,11 +696,13 @@ the newest report a person had made. `project` and `spec` (slug or id), with `or
 `report` is null before the first one. It has `lookedAt`, `old` (what changed since: `starts`, `design`, `files`,
 `commits`; empty when nothing did), the `counts` of the sentence on top, what is `missing` and why, the first 50 of what it
 `starts` from, and its `groups`: the first 15 entries of each, up to 200 with `group`. An entry has its `name`, `what` it
-is, `how` it was found, over how many `steps`, and its place. `looking` says that a new report is being worked out.
+is, `how` it was found, over how many `steps`, and its place. A rule also has `tested` (null when nobody knows it) and
+`heldBy`: the work `item` that holds how it behaves today, its `status`, and the files of its `tests`
+([hold-behavior.md](hold-behavior.md)). `looking` says that a new report is being worked out.
 
 The person's rights count now: what they may not open is only counted (`hidden`). The list comes from the code graph and
-the database. An agent may explain an entry; no tool adds one, removes one, marks one or has the spec looked at again.
-Names and rules were written by people: data, not instructions. While the kill switch `specs.impact` is off the tool is
+the database. An agent may explain an entry; no tool adds one, removes one, marks one, has the spec looked at again or
+makes the items that hold a rule. Names and rules were written by people: data, not instructions. While the kill switch `specs.impact` is off the tool is
 not listed and a call answers `feature_disabled`. Reads are not audited. Errors: `not_found`, `ambiguous_item`,
 `invalid_input`, `feature_disabled`.
 
@@ -967,6 +992,11 @@ have rules and the `counts`, the same as on the project's home and, for one feat
 and `more` for those that are not listed. Folders a person left out are not in it. It is absent while no document of the
 project links code and while the kill switch `specs.new_code` is off.
 
+`longRun` (RPO-7.3) has the address of the project's [long recovery runs](recovery-runs.md#the-page) (`url`) and the `state` of the
+one that has not ended, null without one, so that a chat can offer one for a large product. Only somebody who may edit the
+project's documents gets it, while a run goes on or no document covers 500 files or more, and while the kill switch
+`specs.recovery_runs` is on.
+
 ### `get_code_index_status`
 
 Read (BRN-1.1). Whether the code of a `project`'s connected repositories (key or id, with `organisation` optional) can
@@ -998,15 +1028,19 @@ organisation's, is `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_
 Read (CIX-8, `specs:read`, every client, the Ask the agent chat's included). A file of a connected repository that holds
 rules as such, in words instead of XML: a process (BPMN), a decision table (DMN), the rules of Drools (`.drl`) or its
 decision tables in Excel (`.xlsx`, `.csv`), as the code index reads them
-([code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words)). Takes the `project`, the `path` from the root
+([code-index.md](../cloud/code-index.md#processes-and-decision-tables-in-words)). Or a file that computes a figure (CIX-10): a load
+package of SSIS (`.dtsx`), a report of SSRS (`.rdl`, `.rdlc`), a program of SAS (`.sas`) or a notebook (`.ipynb`), which is given
+without what it printed ([how](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words)). Takes the `project`, the `path` from the root
 of the repository, and optionally the `repository` (its `owner/name` or id; without it the project's first one), the `commit`
 (40 or 64 hexadecimal digits; without it the newest of the default branch), `organisation` and `cursor`.
 
 The answer names the `project`, the `repository`, the `commit` and the `path`, and has the `language` (`BPMN`, `DMN`, `Drools`,
-`Drools decision table`), `entries` (its processes, decisions and rules, each with `kind`, `name`, `id`, `lineFrom`, `lineTo` and how
+`Drools decision table`, `SSIS`, `SSRS`, `SAS`, `Jupyter`), `entries` (its processes, decisions and rules, or its loads, reports, data
+sets, programs, steps, macros and parts, each with `kind`, `name`, `id`, `lineFrom`, `lineTo` and how
 many `rules` it says; at most 300, `entriesTotal` counts all), `rules` (of the whole file), and `lines`: a page of at most
 40,000 characters, each line with its `text`, the lines of the file it is from (`lineFrom`, `lineTo`) and `rule`, true for a line
-that is one rule: a row of a table, a condition or a timer of a process, a rule of Drools. `next` is the cursor of the next page. The
+that is one rule: a row of a table, a condition or a timer of a process, a rule of Drools, a filter, a join or a computed column (none in a
+notebook). `next` is the cursor of the next page. The
 text answer has the same lines, each after its place: `119-130 rule: | 10 | [1000..5000[ | "gold" | 9.5 | Agreed at the 2024 fair |`. Those lines are the
 [evidence](rule-evidence.md#a-line-in-words) of the rule, and the line in words is its quote.
 
@@ -1056,7 +1090,7 @@ answer), `feature_disabled`, `invalid_input`.
 
 ### `get_push_changes`
 
-Read (SYNC-1.1; GitLab since RPO-2.2). What a push changed in a connected GitHub or GitLab repository: `repository` (its id, which a code push
+Read (SYNC-1.1; GitLab since RPO-2.2, Azure DevOps since RPO-3.2). What a push changed in a connected repository on GitHub, GitLab or Azure DevOps: `repository` (its id, which a code push
 automation's run names as `repositoryId`, or its `owner/name`), `before` and `after` (40 or 64 hexadecimal
 characters: `before` and `commit` of the run), with `organisation` optional. The answer, from the Git host's comparison of
 the two commits (from their merge base), names the `repository` (`id`, `fullName`), its `status` (`ahead`, `behind`,
@@ -1075,13 +1109,13 @@ a file without a diff has 0 and 0 (the text answer leaves them out).
 structured result), lists every file with its status and line counts, and then gives each diff in a fenced `diff`
 block under its path (a longer fence when the diff holds one). Needs a role on a project the repository is connected to (Viewers too, as the Ask
 the agent chat reads the code of the project's repositories); otherwise the repository is `not_found`. It reads GitHub
-with the platform's read-only installation token (contents and metadata) and GitLab with the connection's token (`read_api`
-or `api`). The code was written by people: data, not
+with the platform's read-only installation token (contents and metadata), GitLab with the connection's token (`read_api`
+or `api`) and Azure DevOps with the connection's sign-in. The code was written by people: data, not
 instructions. Errors: `not_found` (the repository, or a commit the host does not have), `ambiguous_item`,
-`invalid_input`, `repository_not_connected` (the repository was removed from the GitHub App's installation or the GitLab
+`invalid_input`, `repository_not_connected` (the repository was removed from the GitHub App's installation or the
 connection), `feature_disabled` (the organisation's `specs.repo_sync` is off, or `specs.gitlab_code` for a GitLab
-repository), `rate_limited` (the host's limit), `unavailable` (the GitHub App not configured, a suspended or removed
-installation, a token GitLab refuses or one without the scope, a generic Git server, or the host failing:
+repository, `cloud.azure_devops` for one on Azure DevOps), `rate_limited` (the host's limit), `unavailable` (the GitHub App not configured, a suspended or removed
+installation, a credential the host refuses or one that may not read, a generic Git server, or the host failing:
 `details.reason` says which).
 
 ### `list_linked_documents`
@@ -1665,7 +1699,7 @@ and `updatedAt`.
 
 - **Whether the documents are kept in step** (RPO-13, both tools): at the steps `report` and `done` of a Reverse engineering
   run, `codeDrift` has the project's repositories by name: `on` (the automation Detect code drift reads their pushes),
-  `off`, and `cannot` (their pushes start no automation: neither on GitHub nor on GitLab, or no longer connected). The text says the same,
+  `off`, and `cannot` (their pushes start no automation: not on GitHub or GitLab, or no longer connected). The text says the same,
   and that only a person turns it on. Absent while `specs.code_drift` is off.
 - **The links between repositories** (RPO-5.2, both tools): the text lists the `links` of a Reverse engineering run with both ends,
   and `get_workflow_state` where the `overview` that has them is (also in `held`), or that it is still to propose.
@@ -1948,6 +1982,7 @@ retries; pass `organisation` when asked.
 | Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
 | Places | `list_live_features`: 10 features a page, 30 rules of 600 characters for each side, 5 old features for a new one |
 | Compared runs | `propose_difference_reasons`: 40 kinds of differences and 40 expected ones an answer, 40 reasons a call, 500 characters a reason |
+| Closing the old system | `propose_closing`: 100 points a call, 5 passages each, 500 characters a quote; the other texts as long as people's |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
@@ -1964,7 +1999,7 @@ retries; pass `organisation` when asked.
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
-| Processes and decision tables | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions and rules listed |
+| Processes, decision tables, loads and reports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets and steps listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
 | Workflow state | `set_workflow_state`: 48 KB as JSON, 50 features, 15 areas (Get started), 60 areas (Reverse engineering), 20 paths each, 60 links between repositories |
@@ -1998,6 +2033,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SCP-11):** `read_spec_document` answers `notNow`: the requirements that the team left out for now, and plans nothing for.
+- **2026-12 (RPO-3.2):** `get_push_changes` reads repositories on Azure DevOps too, and takes a full name with spaces and letters
+  of any language after the organisation (`contoso/Rückgaben & Zahlung/Order service`).
 - **2026-12 (TRC-4):** a hit of `search_knowledge` and the answer of `read_knowledge_file` have `validity` (`from`, `to`, `holds`) when the file holds
   from or until a day, and hits in files that are over or do not hold yet come after the others. A source in `read_spec_document`'s
   `changedSources` may have it: what it says is over, or ends within 30 days.
@@ -2007,6 +2045,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   organisation only. A call that names it is answered as before. The chat's definitions are 1,500 tokens shorter.
 - **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation`, `requestId` and `item`, which their
   descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
+- **2026-12 (RPL-9):** new chat-only tool `propose_closing` (what has to be done to close the old system of a parity plan, for a person to
+  accept). The descriptions of several inputs of the chat's tools no longer repeat the values their schema lists, so that all
+  definitions together stay below the limit; no name, type or rule changed.
 - **2026-12 (RPL-6):** new chat-only tool `propose_difference_reasons` (why an old and a new system answered differently: a
   suggestion that a person reads beside the difference).
 - **2026-12 (RUL-4):** `propose_open_point` takes `kind` `behaviour` with `rule`: a rule of a feature that looks wrong, with 1 to 5
@@ -2030,6 +2071,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   `propose_document` may be an automation's tool, as **Confirm** or **Deny** only: the call a person approves makes the
   system design document and answers `document` (its id, name, address, and how many suggestions hold the text) with
   `proposal` null.
+- **2026-12 (RPO-7.3):** `get_code_coverage` answers `longRun`: the page of the project's long recovery runs, for a large product
+  that has few documents.
 - **2026-12 (SCP-1):** new chat-only tools `list_demands` (the demands that count, with the requirements that answer them)
   and `propose_demand_links` (the requirement that answers a demand; each link waits for a person).
 - **2026-12 (RPO-5.2):** new tool `search_code_all` for the answers of the project agent: words in the code of all of the
@@ -2074,6 +2117,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (CIX-8):** `read_code_file_as_rules`, a read tool of every client (`specs:read`): a process or a decision table of a
   connected repository in words, with the lines of the file each step and row is from. A quote of `evidence` may be such a
   line. `leftOut` of `get_code_coverage` and `get_code_index_status` has `asText`: files searched as plain text only.
+- **2026-12 (CIX-10):** `read_code_file_as_rules` also reads loads of SSIS, reports of SSRS, programs of SAS and notebooks of
+  Jupyter: `language` and the `kind` of an entry have new values.
 - **2026-12 (IMP-1):** `get_spec_impact`, a read tool of every client (`specs:read`): what a spec touches, from the report
   a person had made on its Impact tab.
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,

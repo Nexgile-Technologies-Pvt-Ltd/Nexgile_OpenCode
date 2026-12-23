@@ -170,7 +170,7 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
   }
   await expect
     .poll(async () => {
-      await openShown(page, team, designPage(team), page.locator('[data-code-coverage]'))
+      await openShown(page, team, designPage(team), own.locator('[data-coverage-summary], [data-coverage-error]'))
       return await own.locator('[data-coverage-summary]').count()
     }, { timeout: 60_000, intervals: [2_000] })
     .toBe(1)

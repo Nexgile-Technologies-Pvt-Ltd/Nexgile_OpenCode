@@ -30,6 +30,18 @@ describe('one rule', () => {
     expect(html).toMatch(/<h2[^>]*aria-describedby="([^"]+)-question"/)
     expect(html).toMatch(/<kbd aria-hidden="true"/)
   })
+  test('a confirmed rule whose code changed stands beside what the agent reads now, and the question is which is right', () => {
+    const proposal = { suggestionId: id(70), text: 'Rule number 1 holds twice.', why: 'The loop runs twice.', confirmedAt: T0 }
+    const html = card({ check: check(1, { proposal }) })
+    expect(textOf(html)).toBe(`About: Billing · REQ-BIL-001 The software has changed. Which is right now? You confirmed on ${ON}: Rule number 1 holds. The agent reads in the software now: Rule number 1 holds twice. Why: The loop runs twice. 1 The new words are right 2 The old words are right 3 I do not know 4 Not my area Neither: say what is right`)
+    expect([...html.matchAll(/data-answer="(\w+)"/g)].map((m) => m[1])).toEqual(['proposed', 'right', 'unknown', 'not_mine', 'wrong'])
+    const gone = textOf(card({ check: check(1, { proposal: { ...proposal, text: null, confirmedAt: null } }) }))
+    for (const words of ['You confirmed: Rule number 1 holds.', 'The agent no longer finds this in the software. Why:', '1 It is gone 2 The old words are right']) expect(gone).toContain(words)
+    // an answer that was not stored: the two words are asked again; words of one's own are in the form again
+    expect(draftOf(check(1, { proposal }), back({ answer: 'wrong', text: 'x', right: proposal.text }))).toBeNull()
+    expect(draftOf(check(1, { proposal: { ...proposal, text: null } }), back({ answer: 'wrong', text: 'x' }))).toBeNull()
+    expect(draftOf(check(1, { proposal }), back({ answer: 'wrong', text: 'x', right: 'Three times.' }))).toMatchObject({ form: 'wrong', right: 'Three times.' })
+  })
   test('without the keys the buttons do not name them', () => {
     const html = card({ keysOn: false })
     expect(html).not.toContain('aria-keyshortcuts')

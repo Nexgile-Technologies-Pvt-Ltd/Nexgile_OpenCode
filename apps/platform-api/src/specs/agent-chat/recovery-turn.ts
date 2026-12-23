@@ -6,8 +6,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, RECOVERY_LIMITS } from '@nexgile/platform-client'
-import { agentChatLanguageLines, renderAgentChatQuestions, type AgentChatPromptChosenSkill, type AgentChatTurnMessage } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatLanguageLines, renderAgentChatQuestions, type AgentChatPromptChosenSkill, type AgentChatTurnMessage, type AgentChatWriteLimits } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
@@ -78,29 +79,50 @@ export interface RecoveryPromptInput {
   maxChars: number
 }
 
+export interface RecoveryTurnPrompts {
+  base: Pick<AgentChatTurnBase, 'project' | 'today'>
+  repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>
+  /** The language of the project's documents, as its writing standard says it. */
+  language: SpecLanguage
+  messages: AgentChatTurnMessage[]
+  writeLimits: AgentChatWriteLimits
+  writes: boolean
+  questions: boolean
+  securityFindings: boolean
+  /** What the answer is told (recovery/prompt.ts); `continued`: its session holds the chat already. */
+  lines(continued: boolean): string[]
+  maxChars: number
+}
+
+/** The prompts of an answer that works on a run: its own lines, and nothing else of the project. Pure. */
+export function recoveryTurnPrompts(o: RecoveryTurnPrompts) {
+  const language = agentChatLanguageLines({ project: o.language, document: null })
+  return agentChatTurnPrompts({
+    base: { ...o.base, ...o.repositories, context: null, documents: [], knowledgeAvailable: false, attachmentsAvailable: false, skills: [], writingRules: [], webSearch: 'off', feedbackAvailable: false, securityFindingsAvailable: o.securityFindings },
+    writes: o.writes,
+    writeLimits: o.writeLimits,
+    questions: o.questions,
+    testCases: false,
+    itemChanges: false,
+    messages: o.messages,
+    skill: () => [...language, ...o.lines(false)],
+    followUpSkill: [...language, ...o.lines(true)],
+    references: () => [],
+    contextNow: null,
+    maxChars: Math.min(o.maxChars, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
+  })
+}
+
 type RecoveryPrompt = Pick<SpecAgentChatRequest, 'prompt' | 'promptWithoutTools' | 'followUp' | 'workingDirectory' | 'repositories' | 'reads'>
 
 /** The prompts of the answer and what its runner lets it read; null: the area or its repository is gone, or the person may not read it. */
 export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput): Promise<RecoveryPrompt | null> {
   const { work, messages } = input
   const said: AgentChatTurnMessage[] = messages.map((m) => ({ role: m.role, text: m.questions ? [m.text.trim(), renderAgentChatQuestions(m.questions)].filter(Boolean).join('\n\n') : m.text }))
-  const language = agentChatLanguageLines({ project: (await projectWritingStandard(tx, work.projectId)).language, document: null })
-  const limits = { suggestions: env.config.chatSuggestionsPerTurn, documents: env.config.chatDocumentsPerTurn, comments: env.config.chatCommentsPerTurn, proposals: AGENT_CHAT_LIMITS.proposalsPerMessage, mentions: AGENT_CHAT_LIMITS.mentionsPerComment }
+  const { language } = await projectWritingStandard(tx, work.projectId)
+  const writeLimits = { suggestions: env.config.chatSuggestionsPerTurn, documents: env.config.chatDocumentsPerTurn, comments: env.config.chatCommentsPerTurn, proposals: AGENT_CHAT_LIMITS.proposalsPerMessage, mentions: AGENT_CHAT_LIMITS.mentionsPerComment }
   const prompts = (o: { writes: boolean; questions: boolean; repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>; lines: (continued: boolean) => string[] }) =>
-    agentChatTurnPrompts({
-      base: { ...input.base, ...o.repositories, context: null, documents: [], knowledgeAvailable: false, attachmentsAvailable: false, skills: [], writingRules: [], webSearch: 'off', feedbackAvailable: false, securityFindingsAvailable: input.securityFindings },
-      writes: o.writes,
-      writeLimits: limits,
-      questions: o.questions,
-      testCases: false,
-      itemChanges: false,
-      messages: said,
-      skill: () => [...language, ...o.lines(false)],
-      followUpSkill: [...language, ...o.lines(true)],
-      references: () => [],
-      contextNow: null,
-      maxChars: Math.min(input.maxChars, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
-    })
+    recoveryTurnPrompts({ ...o, base: input.base, language, messages: said, writeLimits, securityFindings: input.securityFindings, maxChars: input.maxChars })
 
   if (work.kind === 'merge') {
     const features = await mergeCandidates(tx, work.runId)

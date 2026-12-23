@@ -7,11 +7,12 @@
  *   being built or a runner that did not answer could not say is named in the report (`missing`); the rest is there.
  * - A person who asked for it had the machine woken (`wake`, routes.ts): then the job looks again every 15 seconds, for
  *   15 minutes at most, while the machine starts, fetches the repository or builds its graph.
+ * - A second question asks, for the rules that turned out to rest on touched code, which tests reach their lines (IMP-2).
  * - No row is held while the runner is asked. Names, paths and rules never go into a log line.
  */
 import type { Db } from '@nexgile/db'
 import type { ImpactMissingReason } from '@nexgile/platform-client'
-import type { CodeReachRequest } from '@nexgile/shared/protocol'
+import { CODE_REACH_LIMITS, type CodeReachRequest } from '@nexgile/shared/protocol'
 import { callCodeIndex, type CodeIndexEnv } from '../../code-index/env.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
@@ -22,9 +23,9 @@ import { connectedCode, machineOf, notAnswered, type ConnectedCode, type Machine
 import { readDesignFiles } from '../overlaps/files.ts'
 import { getSpecRow } from '../store.ts'
 import { reachAnswer, type Reach } from './answer.ts'
-import { filesTouched, joinCode, type AskedRepository } from './join.ts'
-import { nexgileGroups } from './nexgile.ts'
-import { startsOf, type PlannedStart } from './starts.ts'
+import { filesTouched, joinCode, type AskedRepository, type TouchedFiles } from './join.ts'
+import { nexgileGroups, rulesTouched } from './nexgile.ts'
+import { evidenceOf, startsOf, type PlannedStart, type Starts } from './starts.ts'
 import { designSha, openReport, setStatus, writeReport, type AskedReport, type Missing } from './store.ts'
 
 export const IMPACT_FLAG = 'specs.impact'
@@ -73,6 +74,43 @@ async function ask(env: ImpactEnv, orgId: string, report: AskedReport, repo: Con
   if (answer.state === 'answered') return { ...answer, graph: { ...answer.graph, newer: answer.graph.newer || machine.behind } }
   if (answer.state === 'building') return 'building'
   return answer.state === 'failed' || answer.code === 'timeout' ? answer.code : 'no_answer'
+}
+
+const placeKey = (repositoryId: string, start: CodeReachRequest['starts'][number]) => ('file' in start ? JSON.stringify([repositoryId, start.file, start.from, start.to, start.routine]) : '')
+
+/**
+ * How many pieces of test code reach the code of each rule of the report (IMP-2 step 1). A rule is left out when nobody
+ * can tell: no code is named for it, or the graph did not answer for one of its places and no test reaches the others.
+ */
+async function testsOfRules(env: ImpactEnv, orgId: string, starts: Starts, touched: TouchedFiles, answers: readonly AskedRepository[], askAgain: (repositoryId: string, starts: CodeReachRequest['starts']) => Promise<Reach | null>): Promise<Map<string, number>> {
+  const evidence = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const near = await rulesTouched(tx, starts.changedRules, touched)
+      const rows = await evidenceOf(tx, [...new Set([...near.values()].map((n) => n.row.documentId))])
+      return rows.flatMap((e) => (near.has(e.ruleId) ? [{ ruleId: e.ruleId, steps: near.get(e.ruleId)!.steps, repositoryId: e.gitRepositoryId, start: { file: e.path, from: e.lineFrom, to: e.lineTo, ...(e.routine ? { routine: e.routine } : {}) } }] : [])).sort((a, b) => a.steps - b.steps)
+    },
+    { name: 'specs.impact.rule_places' },
+  )
+  /** By place; null: the graph does not know. */
+  const tests = new Map<string, number | null>()
+  const note = (repositoryId: string, of: readonly CodeReachRequest['starts'][number][], reach: Reach | null) => of.forEach((start, i) => {
+    const got = reach?.starts[i]
+    tests.set(placeKey(repositoryId, start), got?.state === 'found' ? got.tests : null)
+  })
+  for (const r of answers) note(r.gitRepositoryId, r.asked.map((i) => starts.planned[i]!.ask), r.reach)
+  for (const { gitRepositoryId, reach } of answers) {
+    if (!reach) continue
+    const left = [...new Map(evidence.filter((e) => e.repositoryId === gitRepositoryId && !tests.has(placeKey(gitRepositoryId, e.start))).map((e) => [placeKey(gitRepositoryId, e.start), e.start])).values()].slice(0, CODE_REACH_LIMITS.maxStarts)
+    if (left.length > 0) note(gitRepositoryId, left, await askAgain(gitRepositoryId, left))
+  }
+  const out = new Map<string, number>()
+  for (const [ruleId, places] of Map.groupBy(evidence, (e) => e.ruleId)) {
+    const counts = places.map((p) => (p.repositoryId === null ? null : (tests.get(placeKey(p.repositoryId, p.start)) ?? null)))
+    const most = Math.max(...counts.map((n) => n ?? 0))
+    if (most > 0 || !counts.includes(null)) out.set(ruleId, most)
+  }
+  return out
 }
 
 /** `waiting`: the machine was woken and is not ready. `gone`: nobody waits for this report any more. */
@@ -126,14 +164,19 @@ export async function makeReport(env: ImpactEnv, orgId: string, reportId: string
   }
 
   const code = joinCode(starts.planned, answers)
+  const testsInCode = await testsOfRules(env, orgId, starts, code.touched, answers, async (repositoryId, of) => {
+    const one = asked.find((a) => a.repo.gitRepositoryId === repositoryId)
+    const got = one?.machine ? await ask(env, orgId, report, one.repo, one.machine, of) : null
+    return typeof got === 'string' ? null : got
+  })
   const looked = answers.flatMap((r) => (r.reach ? [{ gitRepositoryId: r.gitRepositoryId, fullName: r.fullName, commit: r.reach.graph.commit, builtAt: new Date(r.reach.graph.builtAt) }] : []))
   const written = await env.db.withOrg(
     orgId,
     async (tx) => {
       if (!(await openReport(tx, reportId))) return null
-      const { groups: known, rulesWithoutTest } = await nexgileGroups(tx, spec, starts, code.touched)
+      const { groups: known, rulesWithoutTest, rulesTestUnknown } = await nexgileGroups(tx, spec, starts, code.touched, testsInCode)
       const groups = { ...code.groups, ...known }
-      const counts = { ...filesTouched(code.touched), routes: groups.routes.total, jobs: groups.jobs.total, rules: groups.rules.total, rulesWithoutTest, specs: groups.specs.total }
+      const counts = { ...filesTouched(code.touched), routes: groups.routes.total, jobs: groups.jobs.total, rules: groups.rules.total, rulesWithoutTest, rulesTestUnknown, specs: groups.specs.total }
       await writeReport(tx, report, { starts: code.starts, groups, counts, missing: [...missing, ...code.missing], startsKey: starts.key, designSha: read.design, at: new Date(env.now()), repositories: looked, touched: code.touched })
       await recordSpecsEvent(tx, env.events, {
         projectId: spec.projectId,

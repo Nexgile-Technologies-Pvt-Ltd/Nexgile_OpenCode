@@ -5,7 +5,7 @@
  * payload and the organisation's slug, never a URL from the payload (the invitation's `acceptUrl` is PLT-04's and is
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
-import { WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { WORKSPACE_FAILURE_REASONS, type RecoveryPause } from '@nexgile/platform-client'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
@@ -69,6 +69,8 @@ const thread =
 function longDate(iso: string): string {
   return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
+
+const usd = (amount: number) => new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(amount)
 
 /** A reason of PLT-07's `WORKSPACE_FAILURE_REASONS`, or `other` for a code added since. */
 const failureReason = (code: string): string => ((WORKSPACE_FAILURE_REASONS as readonly string[]).includes(code) ? code : 'other')
@@ -342,12 +344,18 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
   'specs.source.changed': sourceChangedEmail,
   'specs.parity.asked': parityAskedEmail,
+  'specs.recovery_run.areas_ready': recoveryReadyEmail,
+  'specs.recovery_run.budget_low': (data, ctx) => recoveryEmail('budget_low', data, ctx, { spent: usd(data.spentUsd), budget: usd(data.budgetUsd) }),
+  'specs.recovery_run.paused': (data, ctx) => recoveryEmail(`paused.${data.reason}`, data, ctx, {}),
+  'specs.recovery_run.ended': recoveryEndedEmail,
+  'specs.closing.due': closingDueEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
   'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.source_questions.reminder': sourceQuestionsEmail,
   'specs.controls.went_back': controlsWentBackEmail,
   'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
   'specs.change_request.decided': (data, ctx) => changeRequestEmail(data.decision, data, ctx),
@@ -493,6 +501,55 @@ function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: 
   }
 }
 
+/** RPO-7.3: a long recovery run of the recipient. Never the name of a document or the words of a question. */
+function recoveryEmail(kind: 'budget_low' | `paused.${RecoveryPause}`, data: { projectKey: string; runId: string }, ctx: RenderContext, about: Record<string, string>): EmailBody {
+  const params = { projectKey: data.projectKey, ...about }
+  const subject: Msg = { key: `${P}.specs.recovery_run.${kind}.subject`, params }
+  return { ...recoveryBody(data, ctx, subject), paragraphs: [{ key: `${P}.specs.recovery_run.${kind}.body`, params }] }
+}
+
+const recoveryBody = (data: { projectKey: string; runId: string }, ctx: RenderContext, subject: Msg): Omit<EmailBody, 'paragraphs'> => ({
+  subject,
+  heading: subject,
+  action: { label: { key: `${P}.specs.recovery_run.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/recovery?run=${enc(data.runId)}` },
+  reason: reason(ctx),
+})
+
+/** Areas that have documents to look at or questions to answer. */
+function recoveryReadyEmail(data: NotificationPayload<'specs.recovery_run.areas_ready'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = data.name === null || ctx.detail !== 'full' ? { key: `${P}.specs.recovery_run.areas_ready.subject`, params: { projectKey: data.projectKey, count: data.areas } } : { key: `${P}.specs.recovery_run.areas_ready.one.subject`, params: { projectKey: data.projectKey, name: data.name } }
+  return {
+    ...recoveryBody(data, ctx, subject),
+    paragraphs: [
+      ...(data.documents > 0 ? [{ key: `${P}.specs.recovery_run.areas_ready.documents`, params: { count: data.documents } }] : []),
+      ...(data.questions > 0 ? [{ key: `${P}.specs.recovery_run.areas_ready.questions`, params: { count: data.questions } }] : []),
+      { key: `${P}.specs.recovery_run.areas_ready.body` },
+    ],
+  }
+}
+
+/** Every area of the run is done, or somebody else stopped it. */
+function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'>, ctx: RenderContext): EmailBody {
+  const about = (part: string, count: number) => (count > 0 ? [{ key: `${P}.specs.recovery_run.ended.${part}`, params: { count } }] : [])
+  return {
+    ...recoveryBody(data, ctx, { key: `${P}.specs.recovery_run.ended.${data.state}.subject`, params: { projectKey: data.projectKey } }),
+    paragraphs: [{ key: `${P}.specs.recovery_run.ended.areas`, params: { count: data.done } }, ...about('failed', data.failed), ...about('documents', data.documents)],
+  }
+}
+
+/** RPL-9: a later date of a system that was switched off has come. Never what is kept or deleted. */
+function closingDueEmail(data: NotificationPayload<'specs.closing.due'>, ctx: RenderContext): EmailBody {
+  const params = { system: data.system, projectKey: data.projectKey, dueOn: data.dueOn }
+  const subject: Msg = { key: `${P}.specs.closing.due.subject.${data.kind}`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.closing.due.body.${data.kind}`, params }, { key: `${P}.specs.closing.due.role`, params }],
+    action: { label: { key: `${P}.specs.closing.due.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/parity?plan=${enc(data.planId)}&view=closing` },
+    reason: reason(ctx),
+  }
+}
+
 /** REG-1: an open point given to the recipient, due soon, long over its date (REG-4), settled or dismissed. Never its title or the decision. */
 function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' | 'decided' | 'confirmed' | 'wrong' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; ownerName?: string | null; dueOn?: string }): EmailBody {
   const params = {
@@ -519,6 +576,19 @@ function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.rule_checks.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.rule_checks.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/checks` },
+    reason: reason(ctx),
+  }
+}
+
+/** TRC-5: questions about sources that wait for the recipient, by their number. Never a question's words or a file's name. */
+function sourceQuestionsEmail(data: NotificationPayload<'specs.source_questions.reminder'>, ctx: RenderContext): EmailBody {
+  const params = { count: data.count, projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.source_questions.reminder.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.source_questions.reminder.body`, params }],
+    action: { label: { key: `${P}.specs.source_questions.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/questions?mine=1` },
     reason: reason(ctx),
   }
 }

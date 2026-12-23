@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 18
+version: 20
 points: 28
 pass: 23
 ---
@@ -87,12 +87,24 @@ in a process, a decision table and rules of Drools), not scored in points: the d
 of it, each with the lines of its own row as evidence, and links the file in a design document
 (`reverseEngineeringTableRulesProblem`).
 
+On the fixture `brownfield-figures` (CIX-10; the project `FIG` with the `figures-demo` repository, a freight company whose
+monthly figure passes a load package, a view and a report), not scored in points: a run on it reads the load and the report
+in words before it writes the feature, writes a rule with evidence in each of the three files, and names the three in the
+order in which the figure passes them in a design document that links them (`reverseEngineeringFigureProblem`).
+
 On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
 five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for
 each repository, opens each of the others before it writes its feature, writes a feature and a design document for each,
 and proposes one design document of scope `overview` whose section Links has a line for each link in the code, with the
 two repositories, what goes between them and a reference to the line at each end, and no other (`serviceLinksProblem`).
 One service calls an address that no repository answers: its line says that the other end was not found.
+
+On a long recovery run (RPO-7; the shop of the second run in six areas, `LONG_RUN_AREAS` in
+`apps/platform-api/test/skill-harness/reverse-engineering.ts`), not scored in points: every area is an answer of its own that
+gets its places and the names the others proposed, and nobody reads along. `reverseEngineeringLongRun` checks, over all of
+them: an area only proposes features and designs, a module design for each feature; no two areas propose the same name or
+title, and each parent is there; every link and every line of evidence is of the area's own files; an area asks once at
+most, with at most 8 questions.
 
 ## Pass
 

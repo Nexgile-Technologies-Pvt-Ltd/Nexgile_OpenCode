@@ -71,9 +71,10 @@
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
+ *   '<KEY>/scope'                        what a planned release or a spec takes, and what fits (SCP-11), `?release=<id>` or `?spec=<id>`
  *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
  *   '<KEY>/releases'                     the project's releases and baselines (SCP-4)
- *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
+ *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals|scope`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
  *   '<KEY>/changes'                      the project's change requests (SCP-3), `?state=in_review`
@@ -81,7 +82,9 @@
  *   '<KEY>/changes/CR-<n>'               one change request
  *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
+ *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
+ *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/programme'                    the projects of a programme (SGN-4)
@@ -200,6 +203,7 @@ export type SpecsRoute =
   | { page: 'openPoints'; key: string }
   /** TRC-2: the sources whose file or code changed since somebody looked. */
   | { page: 'sourcesToCheck'; key: string }
+  | { page: 'sourceQuestions'; key: string }
   /** RUL-3: the reader's own rules to check, and how far those that were sent are. */
   | { page: 'ruleChecks'; key: string }
   | { page: 'ruleCheckProgress'; key: string }
@@ -208,6 +212,8 @@ export type SpecsRoute =
   | { page: 'requirementsWithoutSource'; key: string }
   /** SCP-12: the topics of the project. */
   | { page: 'topics'; key: string }
+  /** SCP-11: value and effort of the requirements, and what fits; the query says of what. */
+  | { page: 'scope'; key: string }
   /** SCP-1: the project's lists of demands. */
   | { page: 'demands'; key: string }
   /** SCP-4: the releases, a frozen one (with the document that is open), and its comparison. */
@@ -221,8 +227,11 @@ export type SpecsRoute =
   | { page: 'parity'; key: string }
   /** RPL-5: the plans for a switch-over. */
   | { page: 'cutover'; key: string }
+  | { page: 'recovery'; key: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
+  /** RUL-7: the features whose code changed since their rules were last right. */
+  | { page: 'whatChanged'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
@@ -395,10 +404,14 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return third === 'progress' && fourth === undefined ? { page: 'ruleCheckProgress', key } : NOT_FOUND
   }
   if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
+  if (second === 'questions') return third === undefined ? { page: 'sourceQuestions', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
+  if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
+  if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
+  if (second === 'scope') return third === undefined ? { page: 'scope', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -775,10 +788,18 @@ export function sourcesToCheckPath(orgSlug: string, key: string, documentId: str
   return `${projectPath(orgSlug, key)}/sources-to-check${documentId ? `?document=${enc(documentId)}` : ''}`
 }
 
+/** The project's questions about sources that wait for an answer (TRC-5), or only those that wait for the reader. */
+export function sourceQuestionsPath(orgSlug: string, key: string, mine = false): string {
+  return `${projectPath(orgSlug, key)}/questions${mine ? '?mine=1' : ''}`
+}
+
 /** The project's requirements that nobody named a source for (TRC-7). */
 export function requirementsWithoutSourcePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/requirements-without-source`
 }
+
+/** A document's page with a comment thread open (SPC-05's `?thread=`). */
+export const threadHref = (documentHref: string, threadId: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}thread=${encodeURIComponent(threadId)}`
 
 /** A document's page with its Sources tab open at a place (TRC-2). */
 export const placeHref = (documentHref: string, anchor: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}place=${encodeURIComponent(anchor)}`
@@ -799,9 +820,19 @@ export function cutoverPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/switch-over`
 }
 
+/** The project's long recovery runs, or one of them (RPO-7.3); the emails and the agent's tool name the same address. */
+export function recoveryPath(orgSlug: string, key: string, runId?: string): string {
+  return `${projectPath(orgSlug, key)}/recovery${runId ? `?run=${enc(runId)}` : ''}`
+}
+
 /** Where each feature of the project is live (RPL-7). */
 export function placesPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/places`
+}
+
+/** The features whose code changed since their rules were last right (RUL-7). */
+export function whatChangedPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/what-changed`
 }
 
 /** What waits for a second person in one of the project's parity plans, as its notification opens it; the plans without a usable id. */
@@ -810,9 +841,19 @@ export function parityWaitingPath(orgSlug: string, key: string, planId: string |
   return `${parityPath(orgSlug, key)}${plan}`
 }
 
+/** Closing the old system of one of the project's parity plans (RPL-9), as its reminders and the closed project open it; the plans without a usable id. */
+export function closingPath(orgSlug: string, key: string, planId: string | null): string {
+  return `${parityPath(orgSlug, key)}${planId && UUID.test(planId) ? `?plan=${planId.toLowerCase()}&view=closing` : ''}`
+}
+
 /** The topics of the project: covered, missing and the rest (SCP-12). */
 export function topicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/topics`
+}
+
+/** The Scope board of a planned release or a spec (SCP-11); of neither: the page chooses. */
+export function scopePath(orgSlug: string, key: string, of: { type: 'spec' | 'release'; id: string } | null = null): string {
+  return `${projectPath(orgSlug, key)}/scope${of ? `?${of.type}=${encodeURIComponent(of.id)}` : ''}`
 }
 
 /** The project's lists of demands (SCP-1); `search` says which list, view and filters (`demands/model.ts`). */
@@ -826,7 +867,7 @@ export function releasesPath(orgSlug: string, key: string): string {
 }
 
 /** What a frozen release's page shows beside its documents (`?view=`). */
-export const RELEASE_VIEWS = ['documents', 'approvals', 'items', 'tests', 'points', 'controls'] as const
+export const RELEASE_VIEWS = ['documents', 'approvals', 'items', 'tests', 'points', 'controls', 'scope'] as const
 export type ReleaseView = (typeof RELEASE_VIEWS)[number]
 
 /** A frozen release (SCP-4), on one of its views; `item` marks a work item of it (`NEX-12`). */

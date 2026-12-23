@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_CONTROL_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_IMPACT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TOPIC_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CLOSING_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_IMPACT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_REPO_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_RULE_WHY_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCE_QUESTIONS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TOPIC_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_SCOPE_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -70,6 +70,8 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_FEATURE_RULE_ROUTES),
       ...Object.keys(SPECS_RULE_ID_ROUTES),
       ...Object.keys(SPECS_RULE_CHECK_ROUTES),
+      // TRC-5: questions about what a source says
+      ...Object.keys(SPECS_SOURCE_QUESTIONS_ROUTES),
       ...Object.keys(SPECS_RULE_WHY_ROUTES),
       ...Object.keys(SPECS_URGENT_FIX_ROUTES),
       ...Object.keys(SPECS_OVERLAP_ROUTES),
@@ -104,6 +106,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_DEMAND_ROUTES),
       ...Object.keys(SPECS_CONTROL_ROUTES),
       ...Object.keys(SPECS_TOPIC_ROUTES),
+      ...Object.keys(SPECS_SCOPE_ROUTES),
       ...Object.keys(SPECS_HOME_ROUTES),
       // GRN-1.3: a guided workflow's progress
       ...Object.keys(SPECS_WORKFLOW_ROUTES),
@@ -117,6 +120,9 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_RECOVERY_ROUTES),
       // RPL-6: what the old and the new system answered differently
       ...Object.keys(SPECS_PARITY_RUN_ROUTES),
+      ...Object.keys(SPECS_CLOSING_ROUTES),
+      // RUL-7: what changed since the rules were read
+      ...Object.keys(SPECS_RECHECK_ROUTES),
       // RPL-7: where each feature is live
       ...Object.keys(SPECS_PLACE_ROUTES),
       // DBR-1.2: databases whose definitions were imported
@@ -243,6 +249,7 @@ describe('the specs module sources', () => {
         'specs.featureRules.list specs.document.read spec_document',
         'specs.featureRules.unconfirm specs.document.read spec_document',
         'specs.impact.get specs.document.read spec',
+        'specs.impact.hold specs.workItem.write spec',
         'specs.impact.look specs.document.edit spec',
         'specs.impact.mark specs.document.edit spec',
         'specs.imports.apply specs.repo.import spec_import',
@@ -493,7 +500,11 @@ describe('the specs module sources', () => {
         'specs.specs.restore specs.spec.delete spec',
         'specs.specs.update specs.document.edit spec',
         // TRC-1: adding and removing ask for `specs.document.edit` in the handler unless the source belongs to a waiting suggestion
-        'specs.sources.codeFiles specs.document.read spec_document',
+        'specs.sourceQuestions.ask specs.document.comment spec_document',
+      'specs.sourceQuestions.get specs.document.comment spec_document',
+      'specs.sourceQuestions.list specs.project.view spec_project',
+      'specs.sourceQuestions.takeReply specs.document.edit spec_comment',
+      'specs.sources.codeFiles specs.document.read spec_document',
         'specs.sources.confirm specs.document.read spec_document_shared',
         'specs.sources.create specs.document.suggest spec_document_shared',
         'specs.sources.list specs.document.read spec_document_shared',
@@ -574,6 +585,7 @@ describe('the specs module sources', () => {
         // RPO-7 (#978): what a run may cost is for who manages the project
         'specs.recovery.list specs.document.read spec_project',
         'specs.recovery.create specs.document.edit spec_project',
+        'specs.recovery.documents specs.document.read spec_project',
         'specs.recovery.get specs.document.read spec_project',
         'specs.recovery.areas specs.document.read spec_project',
         'specs.recovery.setBudget specs.project.manage spec_project',
@@ -594,6 +606,30 @@ describe('the specs module sources', () => {
         'specs.parityRuns.changeRule specs.document.edit spec_project',
         'specs.parityRuns.deleteRule specs.document.edit spec_project',
         'specs.parityRuns.setGoal specs.document.edit spec_project',
+        // RPL-9 (#1045): a date years later is ticked by who could edit the project before it was closed itself (the service's own check)
+        'specs.closing.get specs.document.read spec_project',
+        'specs.closing.start specs.document.edit spec_project',
+        'specs.closing.addPoint specs.document.edit spec_project',
+        'specs.closing.updatePoint specs.document.edit spec_project',
+        'specs.closing.deletePoint specs.document.edit spec_project',
+        'specs.closing.prove specs.document.edit spec_project',
+        'specs.closing.confirm specs.document.edit spec_project',
+        'specs.closing.makeItems specs.document.edit spec_project',
+        'specs.closing.acceptProposal specs.document.edit spec_project',
+        'specs.closing.dropProposal specs.document.edit spec_project',
+        'specs.closing.close specs.project.manage spec_project',
+        'specs.closing.reopen specs.project.manage spec_project',
+        'specs.closing.addDate specs.document.edit spec_project',
+        'specs.closing.updateDate specs.document.read spec_project',
+        'specs.closing.deleteDate specs.document.read spec_project',
+        'specs.closing.doneDate specs.document.read spec_project',
+        'specs.closing.confirmDate specs.document.read spec_project',
+        'specs.rechecks.latest specs.document.read spec_project',
+        'specs.rechecks.create specs.document.edit spec_project',
+        'specs.rechecks.start specs.document.edit spec_project',
+        'specs.rechecks.stop specs.document.edit spec_project',
+        'specs.rechecks.settle specs.document.edit spec_project',
+        'specs.rechecks.takeLines specs.document.edit spec_project',
         // RPL-7 (#1043): the names of the places are only for people with a role of their own on the project (the service)
         'specs.places.get specs.document.read spec_project',
         'specs.places.add specs.document.edit spec_project',
@@ -689,6 +725,13 @@ describe('the specs module sources', () => {
         'specs.topics.exclude specs.document.edit spec_project',
         'specs.topics.include specs.document.edit spec_project',
         'specs.topics.setPoint specs.document.edit spec_project',
+        // SCP-11: what a requirement is worth and what fits
+        'specs.scope.get specs.document.read spec_project',
+        'specs.scope.set specs.document.edit spec_project',
+        'specs.scope.setPlan specs.document.edit spec_project',
+        'specs.scope.cut specs.document.edit spec_project',
+        'specs.scope.setSettings specs.project.manage spec_project',
+        'specs.scope.document specs.document.read spec_document',
         'specs.traceability.get specs.document.read spec',
         'specs.versions.compare specs.document.read spec_document_shared',
         'specs.versions.restore specs.version.restore spec_document_version',
