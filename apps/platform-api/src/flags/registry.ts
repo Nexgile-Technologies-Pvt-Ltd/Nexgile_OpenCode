@@ -817,6 +817,17 @@ export const FLAGS = [
     enforcedIn: "the two route gates above, specs/frames/routes.ts (both, and Figma's messages), specs/requirement-sources.ts (a new source of the kind frame), specs/frames/read.ts (the reading, per organisation) and specs/source-changes/switch.ts (what is shown as changed)",
   },
   {
+    key: 'specs.config_tables',
+    description:
+      'Configuration tables as evidence for rules (DBR-2): exports of small tables of a customer\'s database, whose cells rules rest on. While off, its routes answer 403 feature_disabled, no cell becomes a source, agents do not read the tables, and no source is shown as changed because its cell did. Tables, and sources that name a cell with the value it had, stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: SPECS_ROUTE_IDS.filter((id) => id.startsWith('specs.configTables.')) },
+    enforcedIn: 'the route gates above, specs/requirement-sources.ts (a new source of the kind config_row), mcp/tools/read-config-tables.ts and specs/source-changes/switch.ts (what is shown as changed), per organisation',
+  },
+  {
     key: 'specs.publishing',
     description:
       'Approved specs published as pages in Confluence or files in SharePoint (SRC-17): while off, nothing is written there, no place to publish to is added or checked, no project chooses one and no spec is published by hand (403 feature_disabled). The pages that are there stay as they are, a place can still be removed and a project can still turn publishing off. What is approved meanwhile is published when it is on again.',

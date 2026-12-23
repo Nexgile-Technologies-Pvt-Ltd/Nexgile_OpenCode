@@ -1,0 +1,200 @@
+/** DBR-2: the pure parts of configuration tables: reading a file, what may not be stored of it, keys, differences, candidates. */
+import { describe, expect, test } from 'bun:test'
+import { CONFIG_TABLE_LIMITS as L, ConfigTableCandidates, type PersonalDataPolicy } from '@nexgile/platform-client'
+import { candidatesAnswer, looksPrivate, selectOf } from '../candidates.ts'
+import { differenceOf, guessKey, keyProblem, sameValue, type TableContent } from '../compare.ts'
+import { ConfigTableRefused, readTableFile } from '../file.ts'
+import { judgeFile, namesSecret } from '../privacy.ts'
+import { bytesOf, csv, LIMITS, limitsWith, xlsx } from './made-up-tables.ts'
+
+const refusal = (read: () => unknown): [string, object] | null => {
+  try {
+    read()
+    return null
+  } catch (err) {
+    if (!(err instanceof ConfigTableRefused)) throw err
+    return [err.reason, err.at]
+  }
+}
+const read = (rows: ReadonlyArray<readonly unknown[]>) => readTableFile(bytesOf(csv(rows)))
+const tableOf = (rows: ReadonlyArray<readonly string[]>, key: string[]): TableContent => ({ columns: [...rows[0]!], key, rows: rows.slice(1).map((r) => [...r]) })
+const POLICY: PersonalDataPolicy = { person_name: 'ask', email: 'ask', phone: 'ask', address: 'ask', birth_date: 'ask', iban: 'ask', card: 'ask', national_id: 'ask', ip_address: 'allow' }
+
+describe('reading a file', () => {
+  test('CSV with either separator, a byte order mark, quotes, another encoding, empty rows and columns', () => {
+    const expected = { sheets: [], sheet: null, columns: ['CODE', 'TEXT'] }
+    expect(readTableFile(bytesOf('\ufeffCODE;TEXT\n1;"a ""b""; c"\n\n2;\n'))).toEqual({ ...expected, rows: [{ number: 2, cells: ['1', 'a "b"; c'] }, { number: 4, cells: ['2', ''] }] })
+    expect(readTableFile(bytesOf('CODE,TEXT,\r\n1,x,\r\n')).rows).toEqual([{ number: 2, cells: ['1', 'x'] }])
+    expect(readTableFile(new Uint8Array([...bytesOf('CODE;NAME\n1;Gr'), 0xfc, ...bytesOf('n\n')])).rows[0]!.cells).toEqual(['1', 'Grün'])
+    // a column with values and no heading is known by its letter
+    expect(readTableFile(bytesOf('CODE;;X\n1;7;2\n')).columns).toEqual(['CODE', 'B', 'X'])
+  })
+
+  test('Excel: the first sheet that holds something, or the one that is named; numbers as numbers', () => {
+    const file = xlsx({ Empty: [], Limits: [['CODE', 'MAX'], ['NEW', 5000]], Rates: [['ZONE', 'FEE'], ['EU', 4.9]] })
+    expect(readTableFile(file)).toEqual({ sheets: ['Limits', 'Rates'], sheet: 'Limits', columns: ['CODE', 'MAX'], rows: [{ number: 2, cells: ['NEW', '5000'] }] })
+    expect(readTableFile(file, 'Rates').rows[0]!.cells).toEqual(['EU', '4.9'])
+    expect(refusal(() => readTableFile(file, 'Taxes'))).toEqual(['no_sheet', {}])
+  })
+
+  test('a table with 5,001 rows is refused, and one with 5,000 is not', () => {
+    const rows = (count: number) => [['CODE', 'MAX'], ...Array.from({ length: count }, (_, i) => [`C${i}`, i])]
+    expect(readTableFile(bytesOf(csv(rows(5000)))).rows).toHaveLength(5000)
+    expect(refusal(() => readTableFile(bytesOf(csv(rows(5001)))))).toEqual(['too_many_rows', { count: 5001, max: 5000 }])
+    expect(refusal(() => readTableFile(xlsx({ Limits: rows(5001) })))).toEqual(['too_many_rows', { count: 5001, max: 5000 }])
+  })
+
+  test('every other file that is no table has its reason, and no value of the file in it', () => {
+    const wide = (count: number) => csv([Array.from({ length: count }, (_, i) => `C${i}`), Array.from({ length: count }, () => 1)])
+    expect(readTableFile(bytesOf(wide(100))).columns).toHaveLength(100)
+    for (const [bytes, reason] of [
+      [bytesOf(''), ['empty', {}]],
+      [bytesOf(' \n\n'), ['empty', {}]],
+      [bytesOf('CODE;MAX\n'), ['no_rows', {}]],
+      [bytesOf('just a sentence\nand another\n'), ['one_column', {}]],
+      [bytesOf(wide(101)), ['too_many_columns', { count: 101, max: 100 }]],
+      [bytesOf('Code;Max;CODE\n1;2;3\n'), ['column_twice', { column: 'CODE' }]],
+      [bytesOf(`CODE;MAX\n1;2\n3;${'x'.repeat(L.cellChars + 1)}\n`), ['cell_too_long', { row: 3, column: 'MAX', max: L.cellChars }]],
+      [new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1, 2]), ['old_excel', {}]],
+      [new Uint8Array([0x50, 0x4b, 3, 4, 9, 9]), ['unreadable', {}]],
+      [new Uint8Array([67, 0, 59, 0, 0, 1, 2]), ['unreadable', {}]],
+      [new Uint8Array(L.fileBytes + 1), ['too_large', {}]],
+    ] as const) expect(refusal(() => readTableFile(bytes)) as unknown).toEqual(reason)
+  })
+})
+
+describe('what may not be stored', () => {
+  const PEOPLE = [['CODE', 'MAX', 'Email', 'CONTACT'], ['NEW', '5', 'anna.kowalski@contoso-mail.com', 'x'], ['GOLD', '7', 'jan.novak@contoso-mail.com', 'call petra.berg@contoso-mail.com'], ['OLD', '8', 'eva.lang@contoso-mail.com', '']]
+
+  test('a column "Email" is found, and a single address in another column is hidden', () => {
+    const judged = judgeFile(read(PEOPLE), POLICY)
+    expect(judged.columns.map((c) => [c.found, c.mayKeep])).toEqual([[null, true], [null, true], [{ kind: 'email', rows: 3 }, true], [null, true]])
+    expect(judged.cell(1, 3)).toStartWith('call ')
+    expect(judged.cell(1, 3)).not.toContain('petra')
+    expect(judged.hidden([0, 1, 3])).toBe(1)
+    // the column's own values stay as they are for a person who keeps it with a reason
+    expect(judged.cell(0, 2)).toBe('anna.kowalski@contoso-mail.com')
+  })
+
+  test('the organisation\'s rule: only "ask" lets a person keep the column; "allow" does not look for it', () => {
+    const under = (email: PersonalDataPolicy['email']) => judgeFile(read(PEOPLE), { ...POLICY, email }).columns[2]!
+    expect(under('mask')).toEqual({ found: { kind: 'email', rows: 3 }, mayKeep: false })
+    expect(under('refuse')).toEqual({ found: { kind: 'email', rows: 3 }, mayKeep: false })
+    expect(under('allow')).toEqual({ found: null, mayKeep: true })
+    // the finder is switched off
+    expect(judgeFile(read(PEOPLE), null).columns[2]).toEqual({ found: null, mayKeep: true })
+  })
+
+  test('passwords and keys go whatever the rule: a column by its name, and a value beside a setting of such a name', () => {
+    const secret = 'Tr0ub4dor-and-3'
+    const byColumn = judgeFile(read([['SYSTEM', 'DB_PASSWORD', 'PASSWORD_MAX_AGE'], ['ERP', secret, '90'], ['CRM', 'hunter2-hunter2', '30']]), null)
+    expect(byColumn.columns.map((c) => [c.found?.kind ?? null, c.mayKeep])).toEqual([[null, true], ['secret', false], [null, true]])
+    const byName = judgeFile(read([['SETTING', 'VALUE'], ['SMTP_PASSWORD', secret], ['PASSWORD_MAX_AGE', '90'], ['SMTP_HOST', 'mail.intern'], ['API_TOKEN', '30']]), null)
+    expect(byName.columns.map((c) => c.found)).toEqual([null, null])
+    expect(byName.cell(0, 1)).not.toContain(secret)
+    expect([byName.cell(1, 1), byName.cell(2, 1), byName.cell(3, 1), byName.cell(0, 0)]).toEqual(['90', 'mail.intern', '30', 'SMTP_PASSWORD'])
+    expect(byName.hidden([0, 1])).toBe(1)
+  })
+
+  test('names that say so, and names that only look like it', () => {
+    for (const name of ['PASSWORD', 'smtpPassword', 'api-key', 'ACCESS_TOKEN', 'client_secret', 'DB_PWD_PROD', 'Passwort']) expect([name, namesSecret(name)]).toEqual([name, true])
+    for (const name of ['KEY', 'SETTING_KEY', 'TOKENS_PER_DAY', 'PASSWORD_MIN_LENGTH', 'AUTH_METHOD', 'MAX_AMOUNT', 'the password is kept somewhere']) expect([name, namesSecret(name)]).toEqual([name, false])
+  })
+})
+
+describe('which columns tell the rows apart', () => {
+  test('the first one, one that is named like a key, or several together; a number that happens to be there once is none', () => {
+    const guess = (rows: ReadonlyArray<readonly string[]>, usable = rows[0]!.map((_, i) => i)) => guessKey(rows[0]!, rows.slice(1), usable).map((at) => rows[0]![at])
+    expect(guess([['CODE', 'MAX'], ['A', '1'], ['B', '1']])).toEqual(['CODE'])
+    expect(guess(LIMITS)).toEqual(['CUSTOMER_TYPE', 'COUNTRY'])
+    expect(guess([['TEXT', 'MAX', 'LIMIT_ID'], ['x', '1', '7'], ['x', '2', '8']])).toEqual(['LIMIT_ID'])
+    expect(guess([['TEXT', 'MAX'], ['x', '1'], ['x', '1']])).toEqual([])
+    // never one that is left out
+    expect(guess([['ID', 'A', 'B'], ['1', 'x', '1'], ['2', 'x', '2']], [1, 2])).toEqual(['A', 'B'])
+  })
+
+  test('rows with one key, and rows without a value in it, are named', () => {
+    expect(keyProblem([['a', '1'], ['b', '2'], ['a', '3']], [0])).toEqual({ problem: 'twice', rows: [0, 2] })
+    expect(keyProblem([['a', '1'], ['', '2']], [0])).toEqual({ problem: 'empty', rows: [1] })
+    expect(keyProblem([['a', '1'], ['a', '2']], [0, 1])).toBeNull()
+    // two columns whose values run into each other are still two values
+    expect(keyProblem([['ab', 'c'], ['a', 'bc']], [0, 1])).toBeNull()
+  })
+})
+
+describe('what is different between two exports', () => {
+  const KEY = ['CUSTOMER_TYPE', 'COUNTRY']
+  test('by the key of several columns: changed, added and gone rows, whatever their order', () => {
+    const was = tableOf(limitsWith({}), KEY)
+    const now = tableOf([...limitsWith({ 'NEW DE': '6000' }, ['GOLD FR']), ['VIP', 'DE', '90000', '']], KEY)
+    expect(differenceOf(was, { ...now, rows: [...now.rows].reverse() })).toEqual({
+      added: 1, changed: 1, gone: 1,
+      changes: [
+        { what: 'added', key: ['VIP', 'DE'], cells: [] },
+        { what: 'changed', key: ['NEW', 'DE'], cells: [{ column: 'MAX_AMOUNT', was: '5000', now: '6000' }] },
+        { what: 'gone', key: ['GOLD', 'FR'], cells: [] },
+      ],
+    })
+    expect(differenceOf(was, was)).toEqual({ added: 0, changed: 0, gone: 0, changes: [] })
+  })
+
+  test('columns: another order or other capitals say nothing; a new one and one that is gone do', () => {
+    const was = tableOf([['CODE', 'MAX', 'OLD'], ['A', '1', 'x'], ['B', '2', '']], ['CODE'])
+    expect(differenceOf(was, tableOf([['Old', 'Max', 'Code'], ['x', '1', 'A'], ['', '2', 'B']], ['Code']))).toMatchObject({ added: 0, changed: 0, gone: 0 })
+    expect(differenceOf(was, tableOf([['CODE', 'MAX', 'NEW'], ['A', '1', 'n'], ['B', '2', '']], ['CODE'])).changes).toEqual([{ what: 'changed', key: ['A'], cells: [{ column: 'NEW', was: null, now: 'n' }, { column: 'OLD', was: 'x', now: null }] }])
+  })
+
+  test('5000 and 5000.00 are one value; 007 and 7, a date and a word are not', () => {
+    for (const [a, b] of [['5000', '5000.00'], ['0', '-0.0'], ['1.50', '1.5'], ['x', 'x']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, true])
+    for (const [a, b] of [['007', '7'], ['5000', '5001'], ['1,5', '1.5'], ['x', 'X'], ['', '0'], ['99999999999999999999', '99999999999999999998']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, false])
+  })
+
+  test('counts all, names the first 200', () => {
+    const rows = (from: number) => tableOf([['CODE', 'MAX'], ...Array.from({ length: 300 }, (_, i) => [`C${i}`, String(from + i)])], ['CODE'])
+    const found = differenceOf(rows(0), rows(1))
+    expect([found.changed, found.changes.length]).toEqual([300, L.changes])
+  })
+})
+
+describe('tables that the code makes look like settings', () => {
+  const commit = 'c'.repeat(40)
+  const LIMIT = { name: 't_limits', why: ['never_written', 'name'], file: 'db/tables.sql', line: 4, columns: ['customer_type', 'max_amount', 'contact_email', 'api_key'], readers: 2, readBy: [{ name: 'may_order', file: 'src/order.sql', line: 9 }] }
+  const answered = (candidates: unknown[], more = 0) => ({ state: 'answered', graph: { commit, builtAt: 1, files: 3, newer: false }, tables: 30, candidates, more })
+  const url = (file: string, line: number | null, at: string | null) => `https://git.example.test/${at?.slice(0, 4)}/${file}#L${line}`
+
+  test('each with where it is, a statement without private columns, and the project\'s table of that name', () => {
+    const answer = candidatesAnswer(answered([LIMIT, { ...LIMIT, name: 'BANK.T_RATES', file: null, line: null, columns: [] }]), { url, tables: [{ id: 'id-1', name: 'ERP.T_Limits' }] })
+    expect(answer).toEqual({
+      state: 'answered', commit, tables: 30, more: 0,
+      items: [
+        {
+          name: 't_limits', why: ['never_written', 'name'], made: { file: 'db/tables.sql', line: 4, url: 'https://git.example.test/cccc/db/tables.sql#L4' }, columns: LIMIT.columns, readers: 2,
+          readBy: [{ name: 'may_order', file: 'src/order.sql', line: 9, url: 'https://git.example.test/cccc/src/order.sql#L9' }],
+          select: 'select customer_type, max_amount\nfrom t_limits', without: ['contact_email', 'api_key'], tableId: 'id-1',
+        },
+        expect.objectContaining({ name: 'BANK.T_RATES', made: null, columns: [], select: 'select *\nfrom BANK.T_RATES', without: [], tableId: null }),
+      ],
+    } as never)
+    expect(ConfigTableCandidates.safeParse({ ...answer, items: [] }).success).toBe(true)
+  })
+
+  test('a name that is no plain one is written so that it stays a name', () => {
+    expect(selectOf('t; drop table x', ['a b', 'c"d', 'größe', 'x$1'])).toEqual({ select: 'select "a b", "c""d", größe, x$1\nfrom "t; drop table x"', without: [] })
+    expect(selectOf('erp.t-limits', []).select).toBe('select *\nfrom erp."t-limits"')
+    // only private ones: the person decides
+    expect(selectOf('t', ['email']).select).toBe('select *\nfrom t')
+    expect(['EMAIL', 'birth_date', 'smtp_password', 'max_amount', 'name'].map(looksPrivate)).toEqual([true, true, true, false, false])
+  })
+
+  test('nothing of the runner\'s answer is taken as it is', () => {
+    const source = { url, tables: [] }
+    const odd = [null, { ...LIMIT, why: ['because'] }, { ...LIMIT, file: '../../etc/passwd' }, { ...LIMIT, readers: -1 }, { ...LIMIT, name: ' ' }, { ...LIMIT, columns: 'all' }]
+    expect(candidatesAnswer(answered([...odd, LIMIT]), source)).toMatchObject({ items: [{ name: 't_limits' }] })
+    const many = candidatesAnswer(answered(Array.from({ length: 80 }, () => ({ ...LIMIT, columns: Array.from({ length: 300 }, (_, i) => `c${i}`), name: 'n'.repeat(5000) }))), source)
+    expect(many?.state === 'answered' && [many.items.length, many.items[0]!.columns.length, many.items[0]!.name.length]).toEqual([50, 100, 500])
+    for (const raw of [null, 'x', {}, { state: 'answered' }, { state: 'dreaming' }]) expect(candidatesAnswer(raw, source)).toBeNull()
+    expect(candidatesAnswer({ state: 'building', phase: 'parsing', current: 3, total: 9 }, source)).toEqual({ state: 'building', current: 3, total: 9 })
+    expect(candidatesAnswer({ state: 'failed', code: 'off' }, source)).toEqual({ state: 'no_graph', reason: 'off' })
+    expect(candidatesAnswer({ state: 'error', code: 'timeout' }, source)).toEqual({ state: 'unavailable', reason: 'timeout' })
+  })
+})

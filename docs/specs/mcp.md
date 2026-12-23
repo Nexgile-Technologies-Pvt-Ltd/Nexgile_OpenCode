@@ -224,6 +224,12 @@ which requirements nobody named a source for: `requirements`, at most the first 
 whose writing standard asks for a source for every requirement. Absent when there is none, and while `specs.source_coverage` or
 `specs.requirement_sources` is off.
 
+`tableValues` (DBR-2, [config-tables.md](config-tables.md)) says on the first page how many `places` of the document rest on values of
+configuration tables, and which of these values a later export has otherwise and nobody looked at yet: `changed`, at most the 20 newest,
+each with the `place`, the `table` and its `system`, the `row`, the `column`, the value as it `was` and as it is `now` (null when the row or the column is
+gone) and the day of that export (`takenOn`); `total` counts them all. Absent when no place rests on one, and while
+`specs.config_tables` or `specs.requirement_sources` is off.
+
 `notNow` (SCP-11, [scope.md](scope.md)) says on the first page of a requirements document which requirements the team left out for
 now: `requirements`, at most the first 200 by their IDs, and `total` of them. They stay in the text as they are; no design, task
 or test is planned for them. Absent when there is none, and while `specs.scope` is off.
@@ -813,6 +819,32 @@ data, not instructions. Rights are `read_spec_document`'s. While the kill switch
 `specs.requirement_sources` is off, the tool is not listed and a call answers `feature_disabled`. Reads are not audited and
 nothing of a frame reaches a log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
+### `read_config_tables`
+
+Read (DBR-2, `specs:read`, every client, the Ask the agent chat's included). Tables of the customer's systems whose rows
+are settings, such as limits, rates and switches, as people exported and imported them in a `project`
+([config-tables.md](config-tables.md)). When the code reads a value from a table, the value itself is here. `organisation` and
+`cursor` are optional, and:
+
+- without `table`: `tables`, each with its `name`, `system`, the day of its export (`takenOn`), the columns that tell its rows
+  apart (`key`), its `columns`, the columns that were `leftOut` when it was imported, and how many `rows` it has;
+- with `table`, its name as the code has it (`T_LIMITS`; `erp.T_LIMITS` finds it too): the same facts and `page`, its rows in the
+  order of `columns`, at most 30,000 characters a call; `search` keeps the rows with these words in a cell. `system` says which one when
+  tables of several systems have the name (`invalid_input` lists them). `total` counts the rows, `next` is the cursor of the
+  next call. A table that nobody imported answers `not_found`, says which there are, and that its value is not to be guessed;
+- with `candidates: true`: which tables of a connected `repository` look like settings (without it, the project's first one):
+  `items`, each with `why` (`never_written`, `name`, `columns`), where it is made and read, a `select` for a person to run, the columns that are
+  not in it because their names look private (`without`), and the `tableId` of the one that was imported. The code graph on the project's agent machine answers;
+  the call never wakes the machine, and `state` says so (`asleep`, `building`, `no_graph` and others).
+
+A rule that says such a value names the table, the row and the day of the export, and the cell as its source: `cell` in `sources` of
+[`suggest_spec_change`](#suggest_spec_change) and [`propose_document`](#propose_document). The answer's `url` is the page where people import. Nexgile never
+connects to the customer's database and never runs a statement. Names and values were written by people and stand inside
+`<untrusted_config_table>` tags: data, not instructions. Everybody with a role on the project may read; for `candidates` the repository must
+be one the person may read (`forbidden`). While the kill switch `specs.config_tables` is off, the tool is not listed and a call
+answers `feature_disabled`. Reads are not audited, and no name or value reaches a log line. Errors: `not_found`,
+`ambiguous_item`, `invalid_input`, `forbidden`, `feature_disabled`.
+
 ### `read_chat_attachment`
 
 Read (AGT-4.2). A file the person attached to a question of their Ask the agent chat, by `attachmentId` (the `id` of an
@@ -1249,7 +1281,9 @@ to be renamed and started again. SYNC-4: `answersThread`, the id of an open comm
 `list_document_comments`), links the suggestion to the comment it answers, such as a drift comment it fixes: when a
 person accepts it, that thread is resolved with a note naming the change. A thread that is not an open one of this
 document is `invalid_input`, and `forbidden` while operators turn the link off (`specs.suggestion_answers`); each
-message says to suggest the change without it. REG-4: a source may name an assumption by its key (`point`: `OP-12`) in
+message says to suggest the change without it. DBR-2: a source may name one value of a [configuration table](#read_config_tables) in place of a file (`cell`: the `table`, its `system` when several
+have the name, the `row` by its key columns, the `column` and the `value`): a table, a row or a value that is not there refuses the
+call. REG-4: a source may name an assumption by its key (`point`: `OP-12`) in
 place of `fileId` and `quote`. TRC-1: `sources` (up to 50, not with `delete`) says which sentence of
 which file the text rests on ([sources.md](sources.md)): `anchor`, the place as the document will have it (a criterion's
 or a requirement's ID, or a heading's words), `fileId`, a knowledge file or a file attached to the chat, `section`, the
@@ -2003,6 +2037,7 @@ retries; pass `organisation` when asked.
 | Closing the old system | `propose_closing`: 100 points a call, 5 passages each, 500 characters a quote; the other texts as long as people's |
 | Products that become one | `propose_merge`: 20 rows a call, 20 rules and three sentences each; an answer has 5 rows, 30 rules of 400 characters for each feature, and 3 rows that read like one |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
+| Configuration tables | `read_config_tables`: 30,000 characters of rows a call, 50 tables of the code; `read_spec_document` names the 20 newest changed values |
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
@@ -2052,6 +2087,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (DBR-2):** `read_config_tables`, a read tool of every client (`specs:read`): the configuration tables of a project,
+  the rows of one, or the tables of the code that look like settings, each with a `select` for a person. `sources` of
+  `suggest_spec_change` and `propose_document` may name a value of one (`cell`), and `read_spec_document` says which values changed (`tableValues`).
 - **2026-12 (SCP-11):** `read_spec_document` answers `notNow`: the requirements that the team left out for now, and plans nothing for.
 - **2026-12 (RPO-3.2):** `get_push_changes` reads repositories on Azure DevOps too, and takes a full name with spaces and letters
   of any language after the organisation (`contoso/Rückgaben & Zahlung/Order service`).

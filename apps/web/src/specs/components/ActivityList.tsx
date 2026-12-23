@@ -76,6 +76,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // DBR-1.2: a database's definitions as code (the entry names no database)
   'specs.code_import.version_added': 'specs.project.activity.databaseImported',
   'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',
+  // DBR-2: a configuration table (the entry names no table)
+  'specs.config_table.imported': 'specs.project.activity.configTableImported',
+  'specs.config_table.removed': 'specs.project.activity.configTableRemoved',
   // SCP-9: a repository a person makes on the host from one of the organisation's templates
   'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
   'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',

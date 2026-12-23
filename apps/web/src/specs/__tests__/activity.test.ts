@@ -103,6 +103,11 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.code_import.deleted', objectType: 'code_import' }))).toBe('Alice deleted the imported definitions of a database')
   })
 
+  test('configuration tables (DBR-2): the table is not named', () => {
+    expect(say(entry({ verb: 'specs.config_table.imported', objectType: 'config_table', data: { version: 2, rows: 3 } }))).toBe('Alice imported a configuration table')
+    expect(say(entry({ verb: 'specs.config_table.removed', objectType: 'config_table' }))).toBe('Alice removed a configuration table')
+  })
+
   test('urgent fixes (IMP-5), by a person and by the label of a pull request', () => {
     const fix = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.urgent_fix.${verb}`, objectType: 'urgent_fix', objectId: 'f', data: { project_id: 'p' }, ...over }))
     expect(['recorded', 'updated', 'draft_started', 'closed', 'reopened', 'settings_changed', 'exported'].map(v => fix(v))).toEqual([

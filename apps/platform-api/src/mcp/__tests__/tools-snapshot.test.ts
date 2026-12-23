@@ -103,6 +103,14 @@ describe('the tools clients see', () => {
     expect(asks(shortList({ tools: [tool(['item']), tool(['organisation'])] }, true).tools)).toHaveLength(1)
   })
 
+  test('a turn reads once in each tool that it takes no other argument, not again in each object inside', () => {
+    const inner = { type: 'object', properties: { additionalProperties: { type: 'string' } }, additionalProperties: false }
+    const tool = { name: 't', inputSchema: { type: 'object' as const, properties: { one: inner, many: { type: 'array', items: { anyOf: [inner] } }, open: { type: 'object', additionalProperties: { type: 'string' } } }, additionalProperties: false } }
+    const { additionalProperties: _, ...open } = inner
+    expect(shortList({ tools: [tool] }, true).tools[0]!.inputSchema).toEqual({ ...tool.inputSchema, properties: { one: open, many: { type: 'array', items: { anyOf: [open] } }, open: { type: 'object', additionalProperties: { type: 'string' } } } })
+    expect(shortList({ tools: [tool] }).tools[0]!.inputSchema).toEqual(tool.inputSchema)
+  })
+
   test("the chat's tools fit the room its runner keeps for them, also in a context of 128,000 tokens", async () => {
     // past a quarter of the context the runner puts them behind a search, and a skill's text names tools the model does
     // not see (packages/shared/src/mcp-config/tool-settings.ts): shorten descriptions before raising anything here

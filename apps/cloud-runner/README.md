@@ -856,9 +856,10 @@ repository's symbols and the links between them (`src/code-graph.ts`; the work i
   built (`building`), cannot be (`failed` with the code) or did not answer (`error`). `symbol` is 1 to 300 characters,
   `steps` 1 to 5, `limit` 1 to 200; anything else, or a repository that is not connected, is refused before the graph is
   asked. A question counts as one of the last 7 days. `codeGraph:reach` asks once for everything a change starts from (IMP-1,
-  the impact report of a spec): up to 200 names, line ranges and files, answered in the same way.
+  the impact report of a spec): up to 200 names, line ranges and files, answered in the same way. `codeGraph:settingTables` names
+  the tables that look like settings (DBR-2, the project's Configuration tables page).
 - **Off.** `cloud.code_graph` in the heartbeat's `disabledFeatures`, or the workspace's Settings → App: the tools are not
-  offered, `codeGraph:uses` and `codeGraph:reach` answer `failed` with `off`, and the graphs are deleted.
+  offered, `codeGraph:uses`, `codeGraph:reach` and `codeGraph:settingTables` answer `failed` with `off`, and the graphs are deleted.
 
 ## History of lines (DBR-3)
 

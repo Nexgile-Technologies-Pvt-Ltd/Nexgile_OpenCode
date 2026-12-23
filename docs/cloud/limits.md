@@ -362,6 +362,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.comments.reopen` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.reply` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.resolve` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/resolve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
+| `specs.configTables.candidates` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/candidates) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/imports) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.contractScope.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contractScope.mark` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope/marks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.compare` (GET /api/v1/orgs/:orgId/contracts/:documentId/compare) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1256,6 +1263,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.codeAreas.set` | request | 512 KiB | — | 413 `payload_too_large` | RPO-6 |
 | A request body of `specs.codeImports.git.fetch` | request | 1 MiB | — | 413 `payload_too_large` | DBR-1.2 |
+| A request body of `specs.configTables.check` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
+| A request body of `specs.configTables.create` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
+| A request body of `specs.configTables.import` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
 | A request body of `specs.contracts.create` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.contracts.replace` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.feedback.publicSubmit` | request | 128 KiB | — | 413 `payload_too_large` | SAG-05 |
@@ -1728,6 +1738,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there | place to publish to | 500 | — | the credential is refused (`too_many_places`) | SRC-17 |
 | A page that is published in Confluence | document | 5 MiB | — | it is not published, and the spec says so (`too_large`) | SRC-17 |
 | A PDF that is published in SharePoint | document | 250 MiB | — | it is not published, and the spec says so (`too_large`) | SRC-17 |
+| Configuration tables of a project | project | 200 | — | 422 `limit_reached` (`details.limit`: `config_tables_per_project`) | DBR-2 |
+| Rows, columns and size of the file of a configuration table | file | 5,000 rows, 100 columns and 5 MiB | — | 422 `config_table_refused` with the reason and the counts (a larger body is 413) | DBR-2 |
+| Characters of one cell, and of all cells of a configuration table | file | 1,000 and 4,000,000 | — | 422 `config_table_refused` with the reason | DBR-2 |
+| Imports of a configuration table that are kept, and of them the ones that name their changed rows | table | 100 and 10 | — | the oldest are deleted; an import names at most 200 changed rows and counts all | DBR-2 |
 | Files in Figma that a project reads frames of | project | 20 | — | 422 `limit_reached` (`details.limit`: `figma_files_per_project`) | DSI-5 |
 | Frames of one file in Figma that sources name | file in Figma | 200 | — | 422 `limit_reached` (`details.limit`: `figma_frames_per_file`) | DSI-5 |
 | How often a file in Figma is asked for that no webhook tells of | file in Figma | 1 | 1 day | the next is due a day later; **Ask now** does not wait | DSI-5 |

@@ -309,6 +309,7 @@ export const ERROR_CODES = {
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
   word_template_refused: { status: 422, i18nKey: 'specs.docFiles.template.errors.refused' },
   /** SGN-3.3: `details.reason` is one of `RETURNED_FILE_REFUSALS`. */
+  config_table_refused: { status: 422, i18nKey: 'specs.configTables.errors.refused' },
   word_file_refused: { status: 422, i18nKey: 'specs.docFiles.returned.errors.refused' },
   /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */
   step_not_open: { status: 409, i18nKey: 'specs.approvals.errors.stepNotOpenAny' },

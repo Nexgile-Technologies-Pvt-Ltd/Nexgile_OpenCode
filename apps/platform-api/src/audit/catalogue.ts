@@ -3895,6 +3895,19 @@ export const AUDIT_ACTIONS = {
     description: 'SRC-17: the approved versions of a spec were written to the place its project publishes to: `made` new pages or files, `changed` ones that were there. Actor: the system.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', documents: 3, made: 4, changed: 4 },
   },
+  // DBR-2: configuration tables (ids and counts; never a table's name, a column or a value).
+  'specs.config_table.imported': {
+    targetType: 'config_table',
+    details: z.strictObject({ project_id: Uuid, table_id: Uuid, version: Count, rows: Count, columns_left_out: Count, columns_kept_with_reason: Count, sources_changed: Count }),
+    description: 'DBR-2: an export of a configuration table was imported (`version` counts the imports of the table). `columns_kept_with_reason`: columns that hold personal data and stay, for which the person gave a reason. `sources_changed`: sources of requirements whose cell has another value now, or is gone.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', version: 2, rows: 24, columns_left_out: 1, columns_kept_with_reason: 0, sources_changed: 1 },
+  },
+  'specs.config_table.removed': {
+    targetType: 'config_table',
+    details: z.strictObject({ project_id: Uuid, table_id: Uuid, sources: Count }),
+    description: 'DBR-2: a configuration table was taken off a project, with its rows. The `sources` that name a cell of it keep the value they rest on.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 3 },
+  },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {
     targetType: 'spec_document',

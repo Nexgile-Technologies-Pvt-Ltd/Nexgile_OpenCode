@@ -365,11 +365,19 @@ export function shortDefinition<T>(value: T): T {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (saidTwice(k) ? [] : [[k, shortDefinition(v)]]))) as T
 }
 
+/** The arguments without `additionalProperties: false` in the objects inside them (450 tokens in the tools of one chat): the tool's own list says it once. */
+function closedOnce<T>(value: T, inside = false): T {
+  if (Array.isArray(value)) return value.map((v) => closedOnce(v, true)) as T
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (inside && k === 'additionalProperties' && v === false ? [] : [[k, closedOnce(v, true)]]))) as T
+}
+
 /**
  * A list as clients get it: short definitions, and arguments without `$schema`. Its address is 50 characters in each of
  * eighty tools and tells a model nothing; the keywords the arguments use mean the same in every draft (tools-snapshot.test.ts).
  * `oneOrganisation`: the caller's token sees one organisation only, as a turn of the agent does, so no tool asks for
- * `organisation` (1,500 tokens in fifty tools). A call that names it is answered as before.
+ * `organisation` (1,500 tokens in fifty tools). A call that names it is answered as before. The same turn reads once in
+ * each tool that no other argument is taken (`closedOnce`); an argument that a tool does not know is refused by name.
  */
 export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false): ListToolsResult {
   const short = (tool: ListToolsResult['tools'][number]) => {
@@ -378,7 +386,7 @@ export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation =
       const { organisation: _organisation, ...properties } = inputSchema.properties
       inputSchema.properties = properties
     }
-    return { ...shortDefinition(tool), inputSchema }
+    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? closedOnce(inputSchema) : inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
 }

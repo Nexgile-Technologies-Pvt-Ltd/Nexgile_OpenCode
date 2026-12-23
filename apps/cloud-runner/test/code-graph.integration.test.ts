@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writ
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
-import type { CodeReachAnswer, CodeUsesAnswer, CodeUsesRequest } from '@nexgile/shared/protocol'
+import type { CodeReachAnswer, CodeSettingsAnswer, CodeUsesAnswer, CodeUsesRequest } from '@nexgile/shared/protocol'
 import { detectSandboxBackend } from '@nexgile/shared/sandbox'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
@@ -102,7 +102,7 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     return llm.requests.slice(from).flatMap(request => toolResultTexts(request.body)).at(-1) ?? ''
   }
   /** Asks as platform-api does for a person. */
-  const asPlatform = async <T>(channel: 'codeGraph:uses' | 'codeGraph:reach', request: object): Promise<T> => {
+  const asPlatform = async <T>(channel: 'codeGraph:uses' | 'codeGraph:reach' | 'codeGraph:settingTables', request: object): Promise<T> => {
     const service = await connectRpc(runner.rpcUrl, await platform.mintPlatformCall({ service: 'code-index', actSub: randomUUID() }), { workspaceId: wsId })
     try {
       return await service.invoke<T>(channel, wsId, request)
@@ -231,6 +231,11 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     expect(JSON.stringify(reached)).not.toContain('total * 0.9')
     await expect(asPlatform('codeGraph:reach', { repository: REPO, starts: [] })).rejects.toThrow(/invalid_argument/)
     await expect(owner.invoke('codeGraph:reach', wsId, { repository: REPO, starts: [{ symbol: 'applyDiscount' }] })).rejects.toThrow()
+
+    // DBR-2: tables that look like settings; this repository has none
+    expect(await asPlatform<CodeSettingsAnswer>('codeGraph:settingTables', { repository: REPO })).toMatchObject({ state: 'answered', graph: { commit: expect.any(String) }, tables: 0, candidates: [], more: 0 })
+    await expect(asPlatform('codeGraph:settingTables', { repository: 'acme-dev/another' })).rejects.toThrow(/unknown_repository/)
+    await expect(owner.invoke('codeGraph:settingTables', wsId, { repository: REPO })).rejects.toThrow()
   }, 60_000)
 
   storyIt('answers a chat that works above the repositories, as Specs questions do', async () => {

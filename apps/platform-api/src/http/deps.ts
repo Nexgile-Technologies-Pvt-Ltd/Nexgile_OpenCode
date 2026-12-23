@@ -253,6 +253,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     sources: flags.isEnabled('specs.requirement_sources', { orgId }),
     code: flags.isEnabled('specs.rule_evidence', { orgId }),
     frames: flags.isEnabled('specs.figma_frames', { orgId }),
+    configRows: flags.isEnabled('specs.config_tables', { orgId }),
   }))
   const authorizer =
     overrides.authorizer ??

@@ -1,14 +1,16 @@
 /**
  * What a person can choose as a source in **Add source** (TRC-1.3): the knowledge files of the project and of the
- * organisation, the sentences of a chosen file, the project's work items, the comments of the document, and for the side
- * of an open point (REG-1) the project's documents with their sentences. The server
- * checks each choice again with the person's rights; a list here only helps to find it.
+ * organisation, the sentences of a chosen file, the project's configuration tables with their rows (DBR-2), its work
+ * items, the comments of the document, and for the side of an open point (REG-1) the project's documents with their
+ * sentences. The server checks each choice again with the person's rights; a list here only helps to find it.
  */
 import type { KnowledgeFile, SpecCommentThread } from '@nexgile/platform-client'
 import { documentPassages } from '@nexgile/spec-model/markdown-sections'
 import { quotePieces } from '@nexgile/spec-model/quote-pieces'
+import { formatNumber } from '../../format'
 import { plainSnippet } from '../comments/CommentsPanel'
 import { commentAuthor } from '../comments/model'
+import { dayWords, hasColumn, rowName, tableName } from '../config-tables/model'
 import { shortened } from './model'
 import type { SourcesClient } from './store'
 
@@ -35,6 +37,12 @@ export interface FileChoice extends Choice {
 export interface QuoteChoice extends Choice {
   version: number
   headingPath: string[]
+}
+
+/** A row of a configuration table: the values of its key, and the others, one of which is the source. */
+export interface RowChoice extends Choice {
+  key: string[]
+  cells: Array<{ column: string; value: string }>
 }
 
 const PER_LIST = 25
@@ -82,6 +90,30 @@ export async function quoteChoices(client: SourcesClient, orgId: string, fileId:
     more: answer.more,
     items: version === null ? [] : quoteItems(answer.items, version),
   }
+}
+
+/** The project's configuration tables whose name or system holds `query`. */
+export async function tableChoices(client: SourcesClient, at: { orgId: string; projectId: string }, query: string, t: Translate): Promise<Choices> {
+  const { items } = await client.call('specs.configTables.list', { params: at })
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = items.filter((table) => words.every((w) => tableName(table).toLowerCase().includes(w)))
+  return {
+    items: found.slice(0, PER_LIST * 2).map((table) => ({ id: table.id, text: tableName(table), note: `${t('specs.configTables.rows', { count: table.rows, rows: formatNumber(table.rows) })} · ${t('specs.configTables.exportOf', { day: dayWords(table.takenOn) })}` })),
+    more: found.length > PER_LIST * 2,
+  }
+}
+
+/** The rows of a table that hold `query` in one of their cells, in the order of the file. */
+export async function rowChoices(client: SourcesClient, at: { orgId: string; projectId: string; tableId: string }, query: string): Promise<Choices<RowChoice>> {
+  const search = query.trim().slice(0, 200)
+  const { table, rows, total } = await client.call('specs.configTables.get', { params: at, query: search ? { search } : {} })
+  const items = rows.map(({ cells }): RowChoice => {
+    const all = table.columns.map((column, i) => ({ column, value: cells[i]! }))
+    const key = table.key.map((name) => all.find((cell) => hasColumn([name], cell.column))!.value)
+    const others = all.filter((cell) => !hasColumn(table.key, cell.column))
+    return { id: JSON.stringify(key), text: rowName(key), note: shortened(others.map((cell) => `${cell.column}: ${cell.value}`).join(' · '), WORDS), key, cells: others }
+  })
+  return { items, more: total > items.length }
 }
 
 /** The project's work items that the search finds for `query`. */

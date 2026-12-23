@@ -674,7 +674,7 @@ describe('files and connections', () => {
     await nextDay()
     expect((await toCheck()).counts.all).toBe(2)
     jobs.on = false
-    useShownSourcesSwitch(() => ({ sources: true, code: true, frames: false }))
+    useShownSourcesSwitch(() => ({ sources: true, code: true, frames: false, configRows: true }))
     world.server.forget()
     expect(await nextDay()).toEqual({})
     expect((await toCheck()).counts.all).toBe(0)

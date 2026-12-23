@@ -166,6 +166,9 @@ export type SpecsRoute =
   | { page: 'databaseImport'; key: string; importId: string }
   /** DBR-4: what uses a table or a routine; the question is in the query. */
   | { page: 'codeUses'; key: string }
+  /** DBR-2: the project's configuration tables, and one of them by its id (a UUID). */
+  | { page: 'configTables'; key: string }
+  | { page: 'configTable'; key: string; tableId: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -365,6 +368,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'database') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'databaseImport', key, importId: third.toLowerCase() } : NOT_FOUND
   if (second === 'uses') return third === undefined ? { page: 'codeUses', key } : NOT_FOUND
+  if (second === 'config-tables') {
+    if (third === undefined) return { page: 'configTables', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'configTable', key, tableId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'skills') {
     if (third === undefined) return { page: 'skills', key }
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
@@ -589,6 +596,11 @@ export function databaseFilePath(orgSlug: string, key: string, importId: string,
   const query = new URLSearchParams({ file: path, ...(at.commit ? { commit: at.commit } : {}), ...(at.before ? { before: at.before } : {}) })
   const lines = at.lines ? `#L${at.lines.from}${at.lines.to > at.lines.from ? `-L${at.lines.to}` : ''}` : ''
   return `${databaseImportPath(orgSlug, key, importId)}?${query}${lines}`
+}
+
+/** DBR-2: the project's configuration tables, or one of them. */
+export function configTablesPath(orgSlug: string, key: string, tableId?: string): string {
+  return `${projectPath(orgSlug, key)}/config-tables${tableId ? `/${enc(tableId)}` : ''}`
 }
 
 /** DBR-4: what the Uses page is asked. Without a name it shows the form alone. */

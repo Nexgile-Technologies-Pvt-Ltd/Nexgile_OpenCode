@@ -204,6 +204,7 @@ END payroll_api;
     'hr/hire_api.pkg': 'CREATE OR REPLACE PACKAGE BODY hr.hire_api AS\n  PROCEDURE hire(p_id NUMBER) IS\n  BEGIN\n    INSERT INTO employees (employee_id) VALUES (p_id);\n  END;\nEND;\n/\n',
     'hr/employees_bi.trg': "CREATE OR REPLACE TRIGGER hr.employees_bi BEFORE INSERT ON hr.employees FOR EACH ROW\nBEGIN\n  INSERT INTO hr.audit_log (what) VALUES ('hired');\nEND;\n/\n",
     'hr/fire.prc': 'CREATE OR REPLACE PROCEDURE hr.fire(p_id NUMBER) AS\nBEGIN\n  DELETE FROM employees WHERE employee_id = p_id;\nEND;\n/\n',
+    'hr/t_tax_rates.tab': 'CREATE TABLE hr.t_tax_rates (\n  country CHAR(2),\n  rate NUMBER,\n  valid_from DATE\n);\n',
   }
 
   it('answers who writes a table with the packages, whatever ending their files have', async () => {
@@ -248,12 +249,17 @@ END payroll_api;
       const reached = await reach()
       expect(reached).toMatchObject({ state: 'answered', graph: { commit: 'c1' }, starts: [{ state: 'found', column: { name: 'salary' }, direct: 2 }, { state: 'found', things: [{ name: 'FIRE' }], direct: 0 }], groups: { code: { total: 2 }, tests: { total: 0 } } })
       expect(reached.state === 'answered' && reached.groups.code.entries.map(entry => `${entry.how} ${entry.name} ${entry.from}`)).toEqual(['writes RAISE_SALARY 0', 'reads NET_SALARY 0'])
-      writeFileSync(join(root.mountPath, '.nexgileignore'), 'hr/payroll_api.*\n')
+      // DBR-2: the one table that looks like settings
+      const settings = async () => await runner.settings({ repository: 'acme-dev/ledger' }, workspace)
+      expect(await settings()).toMatchObject({ state: 'answered', graph: { commit: 'c1' }, tables: 3, more: 0, candidates: [{ name: 'hr.t_tax_rates', why: ['name', 'columns'], file: 'hr/t_tax_rates.tab', line: 1, columns: ['country', 'rate', 'valid_from'], readers: 0 }] })
+      writeFileSync(join(root.mountPath, '.nexgileignore'), 'hr/payroll_api.*\nhr/t_tax*\n')
+      expect(await settings()).toMatchObject({ state: 'answered', tables: 2, candidates: [] })
       expect(await reach()).toMatchObject({ groups: { code: { total: 0 } }, places: [] })
       expect(named(await uses())).toEqual(['writes -.FIRE hr/fire.prc:3', 'writes HIRE_API.HIRE hr/hire_api.pkg:4', 'uses -.EMPLOYEES_BI hr/employees_bi.trg:1'])
       setDisabledFeatures([CODE_GRAPH_FEATURE])
       expect(await uses()).toEqual({ state: 'failed', code: 'off' })
       expect(await reach()).toEqual({ state: 'failed', code: 'off' })
+      expect(await settings()).toEqual({ state: 'failed', code: 'off' })
     } finally {
       resetDisabledFeatures()
       await runner.dispose()

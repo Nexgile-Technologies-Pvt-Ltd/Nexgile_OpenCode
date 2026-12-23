@@ -5023,6 +5023,39 @@ PDFs in one folder of SharePoint. It is the only code here that writes documents
 - **Tests**: `publishing/__tests__/places.test.ts` (the checks), `publishing.integration.ts` (routes, roles, the job, on the made-up systems of
   `test/fakes/`), `doc-files/__tests__/storage.test.ts` (the storage format), and in the browser `apps/web/e2e/specs/specs-publishing.e2e.ts`.
 
+## Configuration tables
+
+DBR-2 (#1009): `src/specs/config-tables`, migration `0289_config_tables.sql`. A cell of a small table that a person exported from
+a database can be the source of a requirement. Nexgile never opens a database. For people:
+[docs/specs/config-tables.md](../../docs/specs/config-tables.md).
+
+- **The file** (`file.ts`, pure): CSV or one sheet of a workbook, within `CONFIG_TABLE_LIMITS`. It is sent as base64 to `check`, which
+  stores nothing, and again to `create` and `import`. It is never kept, and what may not be stored is refused whatever the
+  person chose. That is why these tables are not knowledge files: a file of knowledge is stored first and looked through
+  afterwards, and its text would name a rule as soon as a row moved.
+- **Personal data and secrets** (`privacy.ts`): the finder of [knowledge files](#knowledge-files) by heading and values, and names that
+  sound like a password. A column goes, or stays with a reason where the organisation's rule is `ask`; a single value elsewhere
+  is hidden.
+- **The key** (`compare.ts`, pure): up to five columns that tell the rows apart; `guessKey` proposes the fewest. Key values are compared
+  as text (`007` is not `7`), other values are equal when they are the same plain number.
+- **Versions** (`store.ts`): only the rows of the newest import are kept. `followSources` compares each source with the value it rests on,
+  so a value that is back is no change; the source finds its row by the key values it was named with. Locks: the table, then the source.
+- **Import again** carries the `version` that was seen (409 `conflict`, `changed_meanwhile`). A day before the last export's is refused.
+- **Candidates** (`ask.ts`, `candidates.ts`): the runner's `codeGraph:settingTables` through the project's agent machine; the answer is checked like
+  that of `code-uses`. The `select` leaves out columns whose names sound private or secret. Nexgile never runs it.
+- **For agents** (`agent.ts`, `src/mcp/tools/read-config-tables.ts`): tables, rows by 30,000 characters, candidates and the changed values of a
+  document, inside `<untrusted_config_table>` tags. A suggestion's source with `cell` must have the value of the table.
+- **Routes** (`routes.ts`, `service.ts`): `specs.configTables.{list,check,create,candidates,get,import,remove}`; a source of the kind `config_row` goes
+  through `specs.sources.{add,confirm,remove}`. 422 `config_table_refused` with `details.reason`. Reading is for everyone with a role on
+  the project, importing and removing for who edits its documents.
+- **Removing** deletes the rows and keeps what sources rest on. A table of the same name and system that is imported later is
+  the same one again.
+- **Kill switch** `specs.config_tables` (default on): nothing is imported and nothing new can be named; sources stay as they are. Audit:
+  `specs.config_table.{imported,removed}` with counts only. No name of a column, value or statement is in a log line, an audit row or a label.
+- **Tests**: `__tests__/config-tables.test.ts` (files, keys, comparison, privacy), `config-tables.integration.ts` (routes, roles, sources),
+  `candidates.integration.ts`, `config-tables-agent.integration.ts`, `test/skill-harness` (a rule from code and row), and in the browser
+  `apps/web/e2e/specs/specs-config-tables.e2e.ts`.
+
 ## Search
 
 `src/specs/search/` is the search in Specs (SPC-14): one search over a project's or an organisation's spec documents,

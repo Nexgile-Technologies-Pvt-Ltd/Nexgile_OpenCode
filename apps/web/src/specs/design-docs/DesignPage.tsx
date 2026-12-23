@@ -32,7 +32,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { codeUsesPath, designComponentPath, designDocPath } from '../paths'
+import { codeUsesPath, configTablesPath, designComponentPath, designDocPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { useDriftOffer } from '../automations/drift-offer'
@@ -272,6 +272,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const mayCreate = projectAllows(project, 'spec.create')
   const hasDocuments = state.status === 'ready' && state.items.length > 0
   const usesOn = useFlag('cloud.code_graph', org.orgId)
+  const configTablesOn = useFlag('specs.config_tables', org.orgId)
   const recoveryOn = useFlag('specs.recovery_runs', org.orgId)
   const registry = useDesignRegistry(org.orgId, project.id, client)
   const integrations = registry?.filter(e => e.kind === 'integration') ?? null
@@ -366,6 +367,15 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
             <p className="text-label-sm text-foreground/70">{t('specs.codeUses.link.intro')}</p>
           </div>
           <ShellLink href={codeUsesPath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.codeUses.link.open')}</ShellLink>
+        </section>
+      )}
+      {configTablesOn && (
+        <section aria-labelledby="design-config-tables" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5`} data-design-config-tables="">
+          <div className="min-w-0">
+            <h2 id="design-config-tables" className="text-label-lg font-semibold">{t('specs.configTables.link.title')}</h2>
+            <p className="text-label-sm text-foreground/70">{t('specs.configTables.link.intro')}</p>
+          </div>
+          <ShellLink href={configTablesPath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.configTables.link.open')}</ShellLink>
         </section>
       )}
       <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />

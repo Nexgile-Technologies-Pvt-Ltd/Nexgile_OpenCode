@@ -9,8 +9,8 @@
  * organisation); any other is `"restricted": true` without them, as a file attached to somebody's chat always is.
  * Nobody's name is written. Lines of code (RUL-1) are named by repository, path, lines and commit: the code itself is
  * never written. A frame in Figma (DSI-5) is named by its address; what it showed is not written. An open point is not
- * written, nor is why the code of a rule was changed (DBR-3.2, `change`): others may read the repository. A ticket in Jira or a comment
- * of it (JSY-3) is named by its address, its key and the quoted words, as they were on the day it was named.
+ * written, nor is why the code of a rule was changed (DBR-3.2, `change`) or a cell of a configuration table (DBR-2): others
+ * may read the repository. A ticket in Jira or a comment of it (JSY-3) is named by its address, its key and the quoted words, as they were on the day it was named.
  *
  * The evidence and other sources of the feature documents are one file beside them, `.nexgile/features/sources.json`,
  * with the entries by feature (`featureSourcesJson`). It also says how far the rules can be relied on (RUL-2): why an
@@ -46,6 +46,10 @@ export const SOURCES_FILE_MAX_BYTES = 8 * 1024 * 1024
 const L = REQUIREMENT_SOURCE_LIMITS
 const DOCUMENT_KINDS = ['requirements', 'bugfix', 'design', 'tasks'] as const
 type DocumentKind = (typeof DOCUMENT_KINDS)[number]
+/** The kinds an export writes. Any other one stays here: `entryOf` has no entry for it, and one without a kind makes the whole file unreadable. */
+type WrittenKind = Exclude<NamedSourceKind, 'config_row'>
+const WRITTEN_KINDS = NAMED_SOURCE_KINDS.filter((kind): kind is WrittenKind => kind !== 'config_row')
+const WRITTEN_LIST = `{${WRITTEN_KINDS.join(',')}}`
 /** Most features one file names (a project has fewer). */
 const FEATURES_MAX = 2_000
 
@@ -59,7 +63,7 @@ export const SourcesFileEntry = z
     anchor: text(L.anchorChars),
     /** The words of the place when it was written. */
     anchorText: z.string().max(L.quoteChars).default(''),
-    kind: z.enum(NAMED_SOURCE_KINDS),
+    kind: z.enum(WRITTEN_KINDS),
     /** A knowledge file: the version the source was read from, and the SHA-256 of its bytes (absent: not known here). */
     file: z.object({ id: z.uuid().toLowerCase(), version: z.number().int().min(1).max(2_147_483_647).nullish(), sha256: Sha256.nullish(), name: text(L.labelChars).nullish() }).optional(),
     /** Not everyone who reads the document may open it: no name, no headings, no quote. */
@@ -140,7 +144,7 @@ export interface ExportSource {
   documentKind: string
   anchor: string
   anchorText: string
-  kind: NamedSourceKind
+  kind: WrittenKind
   fileId: string | null
   fileVersion: number | null
   fileSha256: string | null
@@ -225,8 +229,6 @@ export interface SourcesFileEnv {
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
-/** The kinds an export writes. Any other one stays here: `entryOf` has no entry for it, and one without a kind makes the whole file unreadable. */
-const WRITTEN_KINDS = `{${NAMED_SOURCE_KINDS.join(',')}}`
 
 /** The `sources.json` of each of these specs that has, or once had, a source, by the spec's id. */
 export async function loadSourcesFiles(tx: OrgTx, projectId: string, specIds: readonly string[]): Promise<Map<string, string>> {
@@ -267,7 +269,7 @@ async function exportRows(tx: OrgTx, projectId: string, which: ReturnType<OrgTx[
     left join knowledge_versions v on v.file_id = r.file_id and v.org_id = r.org_id and v.version = r.file_version
     left join requirement_source_code x on x.source_id = r.id and x.org_id = r.org_id
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${which} and r.activated_at is not null
-      and r.kind = any(${WRITTEN_KINDS}::text[])
+      and r.kind = any(${WRITTEN_LIST}::text[])
     order by r.id`)
 }
 
@@ -333,7 +335,7 @@ async function filesHere(tx: OrgTx, reader: SourceReader, projectId: string, ent
 async function checkedOf(entry: SourcesFileEntry, here: { fileId: string; version: number } | null, files: QuotedFiles, repositories: ReadonlyMap<string, CodeRepository>): Promise<{ checked: CheckedSource; missingFileId: string | null }> {
   const headingPath = (entry.headings ?? []).flatMap((h) => clean(h, L.headingChars) ?? [])
   const quote = clean(entry.quote, L.quoteChars)
-  const base: CheckedSource = { kind: entry.kind, fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null, code: null }
+  const base: CheckedSource = { kind: entry.kind, fileId: null, fileVersion: null, refId: null, url: null, label: null, headingPath: [], quote: null, code: null, cell: null }
   switch (entry.kind) {
     case 'knowledge': {
       if (!here) return { checked: { ...base, fileVersion: entry.file!.version ?? null, label: clean(entry.file!.name, L.labelChars), headingPath, quote }, missingFileId: entry.file!.id }

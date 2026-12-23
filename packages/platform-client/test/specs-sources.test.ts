@@ -45,6 +45,11 @@ describe('a new source', () => {
     expect(CreateRequirementSourceBody.safeParse({ anchor: ' ', target: { kind: 'comment', commentId: ID } }).success).toBe(false)
     expect(ok({ kind: 'comment', commentId: ID }, { createdBy: ID })).toBe(false)
   })
+  test('DBR-2: a cell by its table, the values of its key and its column; what it holds is read on the server', () => {
+    const cell = { kind: 'config_row', tableId: ID, key: ['NEW', 'DE'], column: 'MAX_AMOUNT' }
+    expect([ok(cell), ok({ ...cell, key: [''] })]).toEqual([true, true])
+    for (const wrong of [{ key: [] }, { key: Array(6).fill('A') }, { column: '' }, { column: 'x'.repeat(201) }, { key: ['x'.repeat(1_001)] }, { value: '5000' }, { tableId: 'T_LIMITS' }]) expect([wrong, ok({ ...cell, ...wrong })]).toEqual([wrong, false])
+  })
   test('DSI-5: a frame by its link alone; what the link names is read on the server', () => {
     const link = 'https://www.figma.com/design/AbC123/Shop?node-id=1-105'
     expect(ok({ kind: 'frame', link })).toBe(true)
@@ -107,7 +112,7 @@ describe('a new source', () => {
     const hidden = {
       id: ID, documentId: ID, anchor: '1.2', anchorText: 'Words of the document.', anchorGone: false, state: 'active', kind: 'knowledge', createdAt: '2026-12-22T10:00:00.000Z', readable: false,
       suggestionId: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, origin: null, changedAfterNamed: null, fileState: null, documentState: null,
-      createdBy: null, createdByName: null, source: null, sourceRef: null, code: null, frame: null, change: null, withdrawn: null, confirmed: null, passageRemovedAt: null,
+      createdBy: null, createdByName: null, source: null, sourceRef: null, code: null, frame: null, configRow: null, change: null, withdrawn: null, confirmed: null, passageRemovedAt: null,
     }
     expect(RequirementSource.parse(hidden)).toEqual(hidden as never)
     expect(RequirementSource.safeParse({ ...hidden, fileName: 'Refund policy.md' }).success).toBe(false)
@@ -117,6 +122,10 @@ describe('a new source', () => {
     const frame = { frameId: ID, fileName: 'Shop', fileState: 'waiting', state: 'waiting', ready: null, seen: null, now: null, changedAt: null, differences: [], differenceCount: 0, waitUntil: '2026-12-23T10:00:00.000Z' }
     expect(RequirementSource.parse({ ...hidden, kind: 'frame', readable: true, frame }).frame).toEqual(frame as never)
     expect(RequirementSource.safeParse({ ...hidden, kind: 'frame', readable: true, frame: { ...frame, state: 'moved' } }).success).toBe(false)
+    const seen = { value: '5000', takenOn: '2027-03-03', version: 1 }
+    const configRow = { tableId: ID, table: 'T_LIMITS', system: null, removed: false, key: [{ column: 'CUSTOMER_TYPE', value: 'NEW' }], column: 'MAX_AMOUNT', seen, state: 'same', now: null, lastTakenOn: '2027-03-03', changedAt: null }
+    expect(RequirementSource.parse({ ...hidden, kind: 'config_row', readable: true, configRow }).configRow).toEqual(configRow as never)
+    expect(RequirementSource.safeParse({ ...hidden, kind: 'config_row', readable: true, configRow: { ...configRow, state: 'moved' } }).success).toBe(false)
     // TRC-2: that its file changed is said, without a word of either version
     const change = { state: 'changed', changedAt: '2026-12-23T10:00:00.000Z', readBetter: false, was: null, now: null }
     expect(RequirementSource.parse({ ...hidden, change }).change).toEqual(change as never)

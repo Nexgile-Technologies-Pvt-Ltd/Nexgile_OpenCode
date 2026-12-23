@@ -80,6 +80,15 @@
   "code_imports": {
     "optional": true
   },
+  "config_table_rows": {
+    "optional": true
+  },
+  "config_table_versions": {
+    "optional": true
+  },
+  "config_tables": {
+    "optional": true
+  },
   "contract_scope_marks": {
     "optional": true
   },
@@ -598,6 +607,9 @@
     "optional": true
   },
   "requirement_source_code": {
+    "optional": true
+  },
+  "requirement_source_config_rows": {
     "optional": true
   },
   "requirement_source_files": {

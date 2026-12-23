@@ -9,6 +9,9 @@
  * While `specs.requirement_sources` or `specs.knowledge` is off, the text is taken without its sources, and the answer
  * says so.
  *
+ * DBR-2: in place of a file, a source may name one value of a configuration table (`cell`), as `read_config_tables` answered
+ * it: a table, a row or a value that is not there refuses the call in the same way.
+ *
  * RUL-1: `evidence` of the same two tools: the lines of code each rule rests on. The files are read from their host at
  * the commit and compared (specs/rule-evidence/check.ts) before the transaction that writes. Wrong lines refuse the call
  * as a wrong quote does, with the lines where the words stand (`details.evidence`); a host that does not answer refuses
@@ -58,7 +61,7 @@ export type NamedRuleState = NonNullable<SpecsMcpToolInput<'suggest_spec_change'
 
 /** What a call names for its text: sources first, then evidence, then conclusions, in the order `SuggestedSources.items` has them. */
 export interface NamedForText {
-  sources: ReadonlyArray<Pick<NamedSource, 'anchor' | 'quote'>>
+  sources: ReadonlyArray<Pick<NamedSource, 'anchor' | 'quote' | 'cell'>>
   evidence: readonly NamedEvidence[]
   concluded: readonly NamedConclusion[]
 }
@@ -109,7 +112,8 @@ export function sourcesRefusedText(named: NamedForText, refused: readonly Refuse
       return `evidence[${r.index - firstPiece}] (${one(piece.rule, 40)}, ${at}): ${problemText(r)}`
     }
     const source = named.sources[r.index]
-    const quote = source?.quote ? `, “${one(source.quote, QUOTE_CHARS)}”` : ''
+    const words = source?.cell ? `${source.cell.table}, ${source.cell.column}: ${source.cell.value}` : source?.quote
+    const quote = words ? `, “${one(words, QUOTE_CHARS)}”` : ''
     return `sources[${r.index}] (${one(source?.anchor ?? '', 40)}${quote}): ${problemText(r)}`
   })
   const concluded = refused.filter((r) => r.index >= firstConcluded).length
@@ -121,8 +125,10 @@ export function sourcesRefusedText(named: NamedForText, refused: readonly Refuse
     ...(concluded > 0 ? [concluded === 1 ? 'the state of a rule' : `the states of ${concluded} rules`] : []),
   ].join(' and ')
   const more = refused.length > NAMED_IN_TEXT ? `\nand ${refused.length - NAMED_IN_TEXT} more (${[...(sources > 0 ? ['details.sources'] : []), ...(pieces > 0 ? ['details.evidence'] : []), ...(concluded > 0 ? ['details.states'] : [])].join(' and ')}).` : ''
+  const cells = refused.filter((r) => named.sources[r.index]?.cell).length
   const todo = [
-    ...(sources > 0 ? ['Copy each quote word for word from the file as you read it, name each place as your text writes it, or leave the source out'] : []),
+    ...(cells > 0 ? ['Read the table with read_config_tables and name the value, the row and the column as it answers them, or leave the source out'] : []),
+    ...(sources > cells ? ['Copy each quote word for word from the file as you read it, name each place as your text writes it, or leave the source out'] : []),
     ...(pieces > 0 ? ['Read the file again at that commit, name the lines that decide the rule and copy them as they are, or leave the evidence out'] : []),
     ...(concluded > 0 ? ['Name each concluded rule by the id its line begins with in your text, or leave its state out'] : []),
   ].join('. ')

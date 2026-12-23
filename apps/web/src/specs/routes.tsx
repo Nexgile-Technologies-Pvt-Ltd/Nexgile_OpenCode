@@ -57,6 +57,8 @@ const ProductPage = lazy(() => import('./product-docs/ProductPage'))
 const ProjectDocPage = lazy(() => import('./product-docs/ProjectDocPage'))
 const DesignComponentPage = lazy(() => import('./design-docs/DesignComponentPage'))
 const CodeUsesPage = lazy(() => import('./code-uses/CodeUsesPage'))
+const ConfigTablePage = lazy(() => import('./config-tables/ConfigTablePage'))
+const ConfigTablesPage = lazy(() => import('./config-tables/ConfigTablesPage'))
 const DatabaseImportPage = lazy(() => import('./database/DatabaseImportPage'))
 const DesignPage = lazy(() => import('./design-docs/DesignPage'))
 const SkillsPage = lazy(() => import('./skills/SkillsPage'))
@@ -196,6 +198,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <DatabaseImportPage key={`${route.key}/database/${route.importId}`} projectKey={route.key} importId={route.importId} />
     case 'codeUses':
       return <CodeUsesPage key={`${route.key}/uses`} projectKey={route.key} />
+    case 'configTables':
+      return <ConfigTablesPage key={`${route.key}/config-tables`} projectKey={route.key} />
+    case 'configTable':
+      return <ConfigTablePage key={`${route.key}/config-tables/${route.tableId}`} projectKey={route.key} tableId={route.tableId} />
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':

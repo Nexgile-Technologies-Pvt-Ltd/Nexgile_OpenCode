@@ -90,6 +90,7 @@ export const FLAG_KEYS = [
   'specs.agent_tracker_items',
   'specs.figma_frames',
   'specs.publishing',
+  'specs.config_tables',
   'specs.done_work_items',
   'specs.data_migration',
   'specs.theme_cases',

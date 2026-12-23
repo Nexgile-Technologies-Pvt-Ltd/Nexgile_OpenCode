@@ -1,13 +1,13 @@
 /**
- * TRC-2: who is told that a knowledge file (or, DSI-5, frames of a file in Figma) changed under requirements, in the
- * transaction that stored what became of them:
+ * TRC-2: who is told that a knowledge file (or, DSI-5, frames of a file in Figma, or, DBR-2, a configuration table)
+ * changed under requirements, in the transaction that stored what became of them:
  *
  * - `specs.source.changed`, one entry of the project's activity for each document, so that open pages read it again;
  * - the notification of that name to who looks after each spec and the people who may approve the document, one for a file
  *   and day, with a count. Never the passage or the file's name: an email has no rights check.
  *
- * Each change is told once (`told_at` of `requirement_source_files` and `requirement_source_frames`). A text that was only
- * read better is told to nobody. What withdrawn.ts tells of (TRC-3) and ending.ts (TRC-4) goes the same way.
+ * Each change is told once (`told_at` of `requirement_source_files`, `requirement_source_frames` and
+ * `requirement_source_config_rows`). A text that was only read better is told to nobody. What withdrawn.ts tells of (TRC-3) and ending.ts (TRC-4) goes the same way.
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPEC_PHASES, type SourceValidityStep } from '@nexgile/platform-client'
@@ -40,8 +40,11 @@ export interface Told {
   news: number
 }
 
-/** What changed: a knowledge file, or a file in Figma, by its row here. */
-export type ChangedFile = { fileId: string } | { figmaFileId: string }
+/** What changed: a knowledge file, a file in Figma, by its row here, or a configuration table. */
+export type ChangedFile = { fileId: string } | { figmaFileId: string } | { configTableId: string }
+
+/** Its id, for one notification a day. */
+const idOf = (of: ChangedFile) => ('fileId' in of ? of.fileId : 'figmaFileId' in of ? of.figmaFileId : of.configTableId)
 
 const toldOf = (tx: OrgTx, of: ChangedFile) =>
   'fileId' in of
@@ -50,7 +53,13 @@ const toldOf = (tx: OrgTx, of: ChangedFile) =>
       where s.org_id = ${tx.orgId} and s.file_id = ${of.fileId} and s.state <> 'same' and s.told_at is null
         and r.id = s.source_id and r.org_id = s.org_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
       returning r.id, r.document_id, s.read_better`
-    : tx.fragment`
+    : 'configTableId' in of
+      ? tx.fragment`
+      update requirement_source_config_rows s set told_at = now() from requirement_sources r
+      where s.org_id = ${tx.orgId} and s.table_id = ${of.configTableId} and s.state <> 'same' and s.told_at is null
+        and r.id = s.source_id and r.org_id = s.org_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
+      returning r.id, r.document_id, false as read_better`
+      : tx.fragment`
       update requirement_source_frames s set told_at = now() from requirement_sources r, figma_frames f
       where s.org_id = ${tx.orgId} and f.id = s.frame_id and f.org_id = s.org_id and f.file_id = ${of.figmaFileId} and s.state <> 'same' and s.told_at is null
         and r.id = s.source_id and r.org_id = s.org_id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null
@@ -62,8 +71,8 @@ export async function tellOfChanges(tx: OrgTx, env: TellEnv, of: ChangedFile): P
     with sources as (${toldOf(tx, of)}
     )
     ${toldDocuments(tx)}`
-  await recordTold(tx, env, 'specs.source.changed', documents, 'fileId' in of ? undefined : 'specs.figma.read')
-  await notifyPeople(tx, env, documents.filter((d) => d.news > 0), { key: `source-changed:${'fileId' in of ? of.fileId : of.figmaFileId}` })
+  await recordTold(tx, env, 'specs.source.changed', documents, 'fileId' in of ? undefined : 'figmaFileId' in of ? 'specs.figma.read' : 'specs.config_tables')
+  await notifyPeople(tx, env, documents.filter((d) => d.news > 0), { key: `source-changed:${idOf(of)}` })
   return documents.reduce((n, d) => n + d.count, 0)
 }
 
@@ -76,7 +85,7 @@ export const toldDocuments = (tx: OrgTx) => tx.fragment`
   where d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and p.archived_at is null
   group by d.id, p.key, s.id order by d.id`
 
-/** One entry of the activity for each document, by the job `by`. */
+/** One entry of the activity for each document, by the system part `by`. */
 export async function recordTold(tx: OrgTx, env: TellEnv, verb: 'specs.source.changed' | 'specs.source.withdrawn' | 'specs.source.returned' | 'specs.source.ending' | 'specs.source.ended', documents: readonly Told[], by = 'knowledge.source_changed'): Promise<void> {
   if (!env.events) return
   for (const d of documents) {

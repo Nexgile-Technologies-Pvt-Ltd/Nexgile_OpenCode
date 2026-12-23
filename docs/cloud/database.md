@@ -1231,6 +1231,13 @@ The base tables:
   `spec_release_records` that `0284_requirement_scope.sql` set had left out the two sections of `0276_control_matrix.sql`.
 - `0288_second_look_index.sql` (RUL-6, [../specs/second-look.md](../specs/second-look.md)) builds, concurrently, the index that
   finds the newest second look at a feature. What it found is in `agent_jobs.result`.
+- `0289_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
+  convention for tables of a customer's system that people import as evidence. `config_tables`: the table, and which
+  columns tell its rows apart; one name of one system is one table of a project. `config_table_versions`: each import,
+  and which rows it changed. `config_table_rows`: the rows of the newest import, found again by a digest of their key.
+  `requirement_source_config_rows`: the cell a source rests on, and what is there since. `requirement_sources.kind` may be
+  `config_row`, whose digest names the cell, also of an empty one; both checks are added `not valid` and then validated.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

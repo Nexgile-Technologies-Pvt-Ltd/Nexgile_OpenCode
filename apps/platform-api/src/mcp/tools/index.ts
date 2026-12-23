@@ -30,6 +30,7 @@
  * while `specs.feedback_agent` is off; feedback-writes.ts).
  * GRN-7: in a Plan first turn (its token reads only), a write tool the chat's client would have with `specs:write`
  * answers `insufficient_scope` with why, rather than `forbidden`.
+ * DBR-2 added the read tool `read_config_tables` (configuration tables and their rows, and which tables look like such), for every client;
  * DSI-5 added the read tool `read_frames` (what the frames in Figma beside a document's places show), for every client;
  * UX-3 added the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), for every client;
  * a call answers `feature_disabled` while `specs.agent_wireframes` is off.
@@ -127,6 +128,7 @@ import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
 import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
 import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
+import { CONFIG_TABLES_OFF, configTablesToolOn, readConfigTablesTool } from './read-config-tables.ts'
 import { FRAMES_OFF, framesToolOn, readFramesTool } from './read-frames.ts'
 import { readCodeFileAsRulesTool, RULE_FILES_OFF, ruleFilesOn } from './read-code-file-as-rules.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
@@ -175,6 +177,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   viewKnowledgeImageTool,
   readWireframeTool,
   readFramesTool,
+  readConfigTablesTool,
   readChatAttachmentTool,
   listSkillsTool,
   listTermsTool,
@@ -308,6 +311,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const ticketOff = (name: string) => (name === 'read_tracker_item' || name === 'read_ticket_file') && !ticketToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // DSI-5: the frames in Figma only while their kill switch is on
   const framesOff = (name: string) => name === 'read_frames' && !framesToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // DBR-2: configuration tables only while their kill switch is on
+  const configTablesOff = (name: string) => name === 'read_config_tables' && !configTablesToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-1: the demands of a tender only while their kill switch is on
   const demandsOff = (name: string) => isDemandTool(name) && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-12: the topics to check only while their kill switch is on
@@ -332,7 +337,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const programmesOff = (name: string) => isProgrammeTool(name) && !programmeToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // CIX-8: processes and decision tables in words only while their kill switch is on
   const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -379,6 +384,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? TICKET_COMMENTS_OFF
                                 : framesOff(name)
                                 ? FRAMES_OFF
+                                : configTablesOff(name)
+                                ? CONFIG_TABLES_OFF
                                 : parityOff(name)
                                 ? PARITY_OFF
                                 : runsOff(name)

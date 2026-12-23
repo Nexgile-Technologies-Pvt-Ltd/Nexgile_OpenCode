@@ -216,6 +216,7 @@ const EXPECTED_CHANNELS: string[] = [
   'cloudSpecs:signOut',
   'cloudSpecs:signOutAccount',
   'codeGraph:reach',
+  'codeGraph:settingTables',
   'codeGraph:uses',
   'codeHistory:lines',
   'codeReading:open',

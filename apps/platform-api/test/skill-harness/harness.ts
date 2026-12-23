@@ -75,7 +75,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -138,6 +138,10 @@ import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { framesAnswer, FRAMES_OFF } from '../../src/mcp/tools/read-frames.ts'
+import { CONFIG_TABLES_OFF } from '../../src/mcp/tools/read-config-tables.ts'
+import { rowsShown, tableFacts, tablesShown } from '../../src/specs/config-tables/agent.ts'
+import { cellIn } from '../../src/specs/config-tables/service.ts'
+import { tablesNamed, type TableRow } from '../../src/specs/config-tables/store.ts'
 import { RULE_POINTS_OFF, RULE_PROBLEMS } from '../../src/mcp/tools/propose-open-point.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
@@ -255,6 +259,19 @@ export interface SkillChatSwitches {
   ticketComments?: boolean
   /** DSI-5: `specs.figma_frames`, `read_frames` (absent: on). */
   frames?: boolean
+  /** DBR-2: `specs.config_tables`, `read_config_tables` (absent: on). */
+  configTables?: boolean
+}
+
+/** DBR-2: a configuration table that somebody imported in the fixture's project. */
+export interface SkillConfigTable {
+  name: string
+  system?: string
+  /** The day of its export. */
+  takenOn: string
+  key: string[]
+  columns: string[]
+  rows: string[][]
 }
 
 export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, evidence: true, points: true, ruleDecisions: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
@@ -542,6 +559,8 @@ export interface SkillChatOptions {
   wireframes?: readonly SkillDocumentWireframe[]
   /** DSI-5: the frames in Figma that places of the project's documents rest on, which `read_frames` reads; default none. */
   frames?: ReadonlyArray<FrameBeside & { documentId: string }>
+  /** DBR-2: the project's configuration tables with their rows, and what the code graph says of the tables of its repository; default none. */
+  configTables?: { imported?: readonly SkillConfigTable[]; candidates?: ConfigTableCandidates }
   /** DSI-4: the project's agreed terms (`spec_terms`); default none. */
   terms?: readonly Term[]
   /** DBR-4.2: the code graph of the fixture's repository; without one the turn has no `nxgraph_*` tool. */
@@ -935,6 +954,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const opened: FixtureRepository[] = []
   const connectedNamed = (ref: string) => repositoryNamed(repositories.map((r) => ({ ...r, agentReads: null })), ref)
   const allNotes = () => [...fixture.knowledge, ...store.notes]
+  const configTables = (options.configTables?.imported ?? []).map((t) => ({
+    rows: t.rows,
+    table: {
+      id: fixtureId(fixture.folder, 'config-table', t.system ?? '', t.name), name: t.name, system: t.system ?? null, key: t.key, version: 1, takenOn: t.takenOn, columns: t.columns, leftOut: [], kept: [], keepReason: null,
+      rowCount: t.rows.length, importedAt: new Date(SKILL_CHAT_NOW), importedBy: FIXTURE_PERSON.id, importedByName: FIXTURE_PERSON.name, removedAt: null, sources: 0, toCheck: 0,
+    } satisfies TableRow,
+  }))
   /** BRN-7: a fixture's knowledge folder, by name (one level). */
   const noteFolderId = (name: string) => fixtureId(fixture.folder, 'knowledge-folder', name)
   // KB-4's fixture items (`todo` as Ready), then those given, then those made here; WI-2: with their plan
@@ -2198,6 +2224,25 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (switches.frames === false) throw new Refusal('feature_disabled', FRAMES_OFF)
         return framesAnswer((options.frames ?? []).flatMap(({ documentId, ...f }) => (documentId === doc.id ? [f] : [])), { place: str('place'), cursor: str('cursor') }).result
       }
+      case 'read_config_tables': {
+        // DBR-2 (mcp/tools/read-config-tables.ts): the project's configuration tables, the rows of one, or what looks like one in the code
+        project(str('project'))
+        if (switches.configTables === false) throw new Refusal('feature_disabled', CONFIG_TABLES_OFF)
+        const head = { project: fixture.key, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/config-tables` }
+        const from = Number(str('cursor') ?? 0)
+        if (input.candidates === true) {
+          const candidates = options.configTables?.candidates ?? { state: 'no_graph' as const, reason: 'not_available' as const }
+          return { ...head, candidates, total: candidates.state === 'answered' ? candidates.items.length + candidates.more : 0, next: null }
+        }
+        if (str('table') === undefined) return { ...head, ...tablesShown(configTables.map((t) => t.table), from), total: configTables.length }
+        const [table, second] = tablesNamed(configTables.map((t) => t.table), str('table')!, str('system'))
+        if (!table) throw new Refusal('not_found', `No table \`${str('table')}\` was imported in ${fixture.key}. What stands in it is not known: say so, never guess a value, and ask the person to export and import it (${head.url}).`)
+        if (second) throw new Refusal('invalid_input', `Tables of several systems have the name \`${str('table')}\`.`)
+        const words = str('search')?.toLowerCase()
+        const rows = configTables.find((t) => t.table === table)!.rows.filter((r) => words === undefined || r.some((c) => c.toLowerCase().includes(words)))
+        const { page, next } = rowsShown(rows.slice(from), from, rows.length)
+        return { ...head, table: { ...tableFacts(table), page }, total: rows.length, next }
+      }
       case 'read_chat_attachment': {
         // AGT-4.2: a file a question of this chat attached
         const file = messages.flatMap((m) => (m.role === 'person' ? m.attachments : [])).find((a) => a.id === str('attachmentId'))
@@ -2903,6 +2948,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     }
     refusedAs((s) => {
       // REG-4: an assumption the agent proposed or read
+      if (s.cell) {
+        // DBR-2: a value of a configuration table
+        const found = switches.configTables === false ? [] : tablesNamed(configTables.map((t) => t.table), s.cell.table, s.cell.system)
+        const cell = found.length === 1 ? cellIn(found[0]!, configTables.find((t) => t.table === found[0])!.rows, s.cell) : { refused: 'config_table_not_found' as const }
+        return 'refused' in cell ? cell.refused : null
+      }
       if (s.point !== undefined) return store.points.some((p) => `OP-${p.number}` === s.point && p.state !== 'wrong' && p.state !== 'dismissed') ? null : 'not_found'
       if (s.ticket !== undefined) {
         const said = switches.ticketComments === false ? undefined : copiedWords(fixture, s.ticket, s.comment)
@@ -3237,7 +3288,8 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.security !== false || t !== 'report_security_finding') &&
       (switches.trackerItems !== false || t !== 'list_tracker_items') &&
       ((switches.trackerItems !== false && switches.ticketComments !== false) || (t !== 'read_tracker_item' && t !== 'read_ticket_file')) &&
-      (switches.frames !== false || t !== 'read_frames'),
+      (switches.frames !== false || t !== 'read_frames') &&
+      (switches.configTables !== false || t !== 'read_config_tables'),
   )
 }
 
