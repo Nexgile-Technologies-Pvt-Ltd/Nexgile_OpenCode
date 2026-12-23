@@ -135,6 +135,24 @@ describe('a question', () => {
     expect(gone.store.getSnapshot()).toMatchObject({ answer: null, problem: { key: 'specs.codeUses.errors.disconnected' } })
     expect(gone.timers).toHaveLength(0)
   })
+  test('a machine that has just started may answer too late three times in a row before the page says so', async () => {
+    const late: CodeUsesAnswer = { state: 'unavailable', reason: 'timeout' }
+    const slow = setup([{ state: 'starting' }, late, late, { state: 'building', current: 1, total: 9 }, late, late, late, answered()])
+    await slow.store.ask()
+    for (const state of ['starting', 'starting', 'building', 'building', 'building', 'building', 'answered']) {
+      await slow.wait()
+      expect(slow.store.getSnapshot().answer?.state).toBe(state as never)
+    }
+    const stuck = setup([{ state: 'starting' }, late])
+    await stuck.store.ask()
+    for (let i = 0; i < 4; i++) await stuck.wait()
+    expect(stuck.store.getSnapshot().answer).toEqual(late)
+    expect(stuck.timers).toHaveLength(0)
+    // asked by a person, it says so at once
+    const pressed = setup([late])
+    await pressed.store.ask()
+    expect(pressed.store.getSnapshot().answer).toEqual(late)
+  })
   test('closed: nothing more is asked, and an answer on its way is dropped', async () => {
     let done = (_: CodeUsesAnswer) => {}
     const { store, timers } = setup([new Promise<CodeUsesAnswer>((resolve) => (done = resolve))])

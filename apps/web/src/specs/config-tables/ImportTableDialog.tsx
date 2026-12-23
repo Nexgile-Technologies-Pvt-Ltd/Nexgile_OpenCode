@@ -6,7 +6,7 @@
  * The file is read again with the import and is not kept. When something else than the person's choice stands in the way,
  * the dialog stays open with everything as it was.
  */
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
 import { CONFIG_TABLE_LIMITS, PERSONAL_DATA_REASON_MAX_CHARS, type CheckedConfigColumn, type CheckedConfigTable, type ConfigTableFile, type ConfigTableImported } from '@nexgile/platform-client'
@@ -70,6 +70,12 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
   )
   const faults = read ? importFaults(form, read.checked, before, today) : {}
   const shown = (field: ImportField): string | null => (pressed && faults[field] ? t(faults[field].key, faults[field].values) : null)
+
+  // below the columns, which can be a hundred
+  const said = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (problem) said.current?.scrollIntoView({ block: 'nearest' })
+  }, [problem])
 
   const change = (next: ImportForm) => {
     setForm(next)
@@ -181,7 +187,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
               </select>
             </div>
           )}
-          <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
             {!before && (
               <>
                 <TextField id={`${id}-name`} label={t('specs.configTables.import.name')} hint={t('specs.configTables.import.nameHint')} error={shown('name')} value={form.name} maxLength={L.nameChars} disabled={off} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(event) => change({ ...form, name: event.target.value })} data-config-name="" />
@@ -197,7 +203,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, name = '',
           {read.checked.hidden > 0 && <Notice tone="info">{t('specs.configTables.import.hidden', { count: read.checked.hidden, values: formatNumber(read.checked.hidden) })}</Notice>}
         </>
       )}
-      <div data-config-import-problem={problem?.key}>
+      <div ref={said} data-config-import-problem={problem?.key}>
         <SpecsProblemNotice problem={problem} />
         {problem?.tableId && <ShellLink href={tablePath(problem.tableId)} className={`mt-2 inline-block text-label-sm ${USES_LINK}`} data-config-taken="">{t('specs.configTables.import.openTaken')}</ShellLink>}
       </div>
@@ -235,7 +241,7 @@ export function Columns({ id, checked, form, again, disabled, faults, onChange }
           const stored = form.stored.includes(c.name)
           const key = hasColumn(form.key, c.name)
           return (
-            <li key={c.name} className="grid min-w-0 gap-x-4 gap-y-1 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" data-config-column={c.name} data-config-found={c.found?.kind}>
+            <li key={c.name} className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-1 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" data-config-column={c.name} data-config-found={c.found?.kind}>
               <div className="min-w-0">
                 <p className="font-mono text-label-sm font-medium wrap-anywhere"><bdi>{c.name}</bdi></p>
                 <p className="text-label-sm text-foreground/70">{t('specs.configTables.import.filled', { count: c.filled, rows: formatNumber(c.filled) })}</p>

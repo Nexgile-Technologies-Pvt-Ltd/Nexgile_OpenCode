@@ -26,6 +26,8 @@ export const ASK_AGAIN_LATER_MS = 15_000
 export const ASK_AGAIN_SOON = 24
 /** A machine that was just asked to start may still read as stopped for a moment. */
 const STARTED_FOR_MS = 60_000
+/** A machine that has just started is busy: so many answers in a row may come too late before the page says so. */
+const LATE_ANSWERS = 3
 
 export interface UsesClock {
   now(): number
@@ -49,6 +51,7 @@ export abstract class GraphQuestion<A extends GraphAnswer, S extends GraphSnapsh
   /** Counts the questions: an answer to an older one is dropped. */
   protected round = 0
   private again = 0
+  private late = 0
   private startedAt: number | null = null
   private cancel: (() => void) | null = null
 
@@ -83,6 +86,8 @@ export abstract class GraphQuestion<A extends GraphAnswer, S extends GraphSnapsh
     try {
       const answer = this.after(await this.get())
       if (mine !== this.round) return
+      this.late = quiet && answer.state === 'unavailable' && answer.reason === 'timeout' ? this.late + 1 : 0
+      if (this.late > 0 && this.late <= LATE_ANSWERS) return this.waitFor()
       this.set({ asking: false, problem: null }, this.shown(answer))
       if (answer.state === 'starting' || answer.state === 'building') this.waitFor()
     } catch (error) {

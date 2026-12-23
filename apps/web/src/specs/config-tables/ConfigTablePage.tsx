@@ -220,7 +220,7 @@ function Rows({ detail, read, onNewer }: { detail: ConfigTableDetail; read(query
           <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('specs.configTables.rowsOf.search')}</label>
           <input id={`${id}-search`} type="search" value={typed} maxLength={L.searchChars} autoComplete="off" spellCheck={false} onChange={(event) => setTyped(event.target.value)} className={SPECS_FIELD} data-config-search="" />
         </div>
-        <SecondaryButton type="submit">{t('specs.configTables.rowsOf.find')}</SecondaryButton>
+        <SecondaryButton type="submit" className="min-h-11">{t('specs.configTables.rowsOf.find')}</SecondaryButton>
       </form>
       <SpecsProblemNotice problem={problem} />
       <p ref={count} role="status" tabIndex={-1} className="text-label-sm text-foreground/70 outline-none" data-config-shown="">
