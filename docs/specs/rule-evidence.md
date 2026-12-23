@@ -45,7 +45,8 @@ moved or renumbered, waits with a suggestion until a person accepts it, and is k
 
 ### Checked before it is kept
 
-The server reads the file at the commit from GitHub or GitLab and compares: spaces, tabs and line ends do not count,
+The server reads the file at the commit from GitHub or GitLab, or from an
+[imported database](../cloud/database-export.md#import-it), and compares: spaces, tabs and line ends do not count,
 every other sign does. What it keeps are the file's own lines, with credentials masked. Each file is read once a call,
 whatever number of pieces name it.
 

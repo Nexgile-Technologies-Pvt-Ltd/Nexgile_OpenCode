@@ -331,6 +331,11 @@ The API: `GET` and `PUT …/spec-projects/:projectId/repositories/:repositoryId/
 with the kind of the choice and never the folder's name. The switch `specs.code_rules` turns the rules and the choices
 off ([kill switches](../runbooks/kill-switches.md#specscode_rules)).
 
+### Databases
+
+The definitions of a database can be imported as a repository of the project that nobody pushes to: **Database definitions**
+on the same tab. It has its own guide, [Exporting the definitions of a database](../cloud/database-export.md#import-it).
+
 **The export dialog** picks the repository, this spec or all the project's specs, whether to include the product and
 steering documents, the base branch and the pull request's title, and follows the export until it opens or updates
 the pull request ("Pull request #12 is open", with its link). When the repository changed since the last sync, it
