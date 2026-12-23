@@ -51,8 +51,9 @@ import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
 /**
  * What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a
- * comment, what a person said, lines of code, a frame in Figma, or a cell of a configuration table (`config_row`). `conclusion` (RUL-2) is named by agents only: why one concluded a rule
- * that no line of code says, in one sentence (`quote`).
+ * comment, what a person said, lines of code, a frame in Figma, or a cell of a configuration table (`config_row`).
+ * `conclusion` (RUL-2) is named by agents only: why one concluded a rule that no line of code says, in one sentence
+ * (`quote`).
  */
 export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion', 'frame', 'config_row'] as const
 export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]

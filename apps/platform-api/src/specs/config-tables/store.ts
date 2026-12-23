@@ -157,9 +157,9 @@ export async function rowsPage(tx: OrgTx, table: Pick<TableRow, 'id' | 'columns'
   let total = found[0]?.total ?? 0
   if (found.length === 0 && offset > 0) total = (await rowsPage(tx, table, search, 0, 1)).total
   const named = await tx.named('specs.config_tables.named_rows')<{ key: Array<{ column: string; value: string }>; places: number }>`
-    select s.key, count(distinct (r.document_id, r.anchor))::int as places from config_tables t cross join lateral (select 1) one, requirement_source_config_rows s join requirement_sources r on r.id = s.source_id and r.org_id = s.org_id
+    select s.key, count(distinct (r.document_id, r.anchor))::int as places from requirement_source_config_rows s join requirement_sources r on r.id = s.source_id and r.org_id = s.org_id
       join spec_documents d on d.id = r.document_id and d.org_id = r.org_id
-    where t.org_id = ${tx.orgId} and t.id = ${table.id} and s.org_id = t.org_id and s.table_id = t.id and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and d.deleted_at is null group by s.key`
+    where s.org_id = ${tx.orgId} and s.table_id = ${table.id} and r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and d.deleted_at is null group by s.key`
   const isRow = (cells: readonly string[], key: ReadonlyArray<{ column: string; value: string }>) => key.every(({ column, value }) => cells[columnAt(table.columns, column)] === value)
   return { rows: found.map(({ cells }) => ({ cells, sources: named.reduce((n, s) => n + (isRow(cells, s.key) ? s.places : 0), 0) })), total }
 }

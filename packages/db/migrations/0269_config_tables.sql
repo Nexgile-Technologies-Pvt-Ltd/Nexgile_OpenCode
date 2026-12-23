@@ -126,3 +126,9 @@ alter table requirement_sources drop constraint requirement_sources_kind_check;
 alter table requirement_sources add constraint requirement_sources_kind_check
   check (kind in ('knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'open_point', 'conclusion', 'frame', 'change', 'config_row')) not valid;
 alter table requirement_sources validate constraint requirement_sources_kind_check;
+
+-- What two sources of the same cell have in common is kept as their `quote_sha256`, also of an empty cell.
+alter table requirement_sources drop constraint requirement_sources_quote_sha256_with_quote;
+alter table requirement_sources add constraint requirement_sources_quote_sha256_with_quote
+  check (kind in ('code', 'config_row') or (quote is null) = (quote_sha256 is null)) not valid;
+alter table requirement_sources validate constraint requirement_sources_quote_sha256_with_quote;
