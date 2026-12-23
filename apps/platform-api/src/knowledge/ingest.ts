@@ -85,6 +85,7 @@ import { KNOWLEDGE_CONVERTER_VERSION } from './reading-report.ts'
 import { refuseForSecret, type SecretFinding } from './refuse.ts'
 import { provenVersions } from './proofs.ts'
 import { storeReadingReport } from './report-store.ts'
+import { forgetEarlier } from './threads/store.ts'
 import { keepText, replacedDue, sourcesDue, tellChanged } from './version-texts.ts'
 
 export { readAll } from './bytes.ts'
@@ -540,7 +541,10 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
     /** Before the transaction that ends the ingest: null when the file is no longer this run's. What was kept of its parts goes. */
     async function settle(tx: OrgTx): Promise<{ projectId: string | null } | null> {
       const now = await stillProcessing(tx, fileId, version)
-      if (now) await forgetParts(tx, fileId)
+      if (!now) return null
+      await forgetParts(tx, fileId)
+      // SRC-13: of a thread from a chat no earlier version stays
+      await forgetEarlier(tx, d.objects, { fileId, version })
       return now
     }
 

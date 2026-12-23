@@ -9,18 +9,20 @@ import { folderPicker, type PlaceRules } from './folder-picker.ts'
 import { drivePlaces, GoogleDriveConnector } from './google-drive.ts'
 import { NotionConnector, notionPlaces } from './notion.ts'
 import { SharePointConnector, sharepointPlaces } from './sharepoint.ts'
+import { SlackConnector } from '../threads/slack/connector.ts'
 
 export function connectorsFor(connections: ConnectionDeps): ConnectorRegistry {
   const registry = new ConnectorRegistry()
   registry.register(new SharePointConnector(connections))
   registry.register(new GoogleDriveConnector(connections))
   registry.register(new NotionConnector(connections))
+  registry.register(new SlackConnector(connections))
   registry.register(new ConfluenceConnector('confluence_cloud', connections))
   registry.register(new ConfluenceConnector('confluence_datacenter', connections))
   return registry
 }
 
-/** Null for a kind whose places cannot be chosen yet (`KNOWLEDGE_CHOOSABLE_KINDS`). */
+/** Null for a kind whose places are not chosen here (`KNOWLEDGE_CHOOSABLE_KINDS`). */
 export function pickerOf(kind: KnowledgeConnectionKind, calls: PickerCalls): SourcePicker | null {
   if (kind === 'sharepoint') return folderPicker(calls, new SharePointConnector(calls.connections))
   if (kind === 'google_drive') return folderPicker(calls, new GoogleDriveConnector(calls.connections))

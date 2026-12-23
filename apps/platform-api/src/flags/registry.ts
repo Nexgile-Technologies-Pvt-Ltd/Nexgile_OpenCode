@@ -640,6 +640,17 @@ export const FLAGS = [
     gates: { routes: ['specs.knowledgeMail.make'] },
   },
   {
+    key: 'specs.knowledge_threads',
+    description:
+      'Threads that people send from Slack with Save to Specs (SRC-13): while on for an organisation, an Owner or Admin can connect a Slack workspace, and an Editor or above of a project can send a thread there. Off by default until it was tried with a real workspace (#1104). Off again: no workspace is connected, and who chooses Save to Specs is told that it is turned off; the threads that came stay, and are kept as they are in Slack while specs.knowledge_connections is on.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from Slack, and connecting a workspace in knowledge/connections/routes.ts), per organisation',
+  },
+  {
     key: 'specs.knowledge_left_out',
     description:
       'Taking out of a knowledge file what speaks to an AI and what nobody who opens the file sees (SRC-16): while off, a file that is read keeps these words in the text the agent gets, without a note. What was taken out before stays out until the file is read again.',
