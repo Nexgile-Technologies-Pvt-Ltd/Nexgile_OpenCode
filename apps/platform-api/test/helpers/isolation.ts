@@ -67,6 +67,7 @@ export function requestFor(route: AnyRouteDef, req: FixtureRequest): { method: s
  * Spec documents and their versions count by id and `xmin` instead of their text: any write to a row, even one of the
  * same values, gives it a new `xmin`, and their Markdown is most of A's data (every project starts with the three
  * writing-rules skills, SSK-2), which reading twice a call for thousands of fixture projects made the suite overrun.
+ * The audit log and the activity count the same way: thousands of rows that nothing ever changes once they are written.
  *
  * The rows are hashed without an order (#832): the count, and the XOR of each row's 64-bit `hashtextextended`. It
  * hashes the same rows and the same text as an md5 of the sorted rows did, and any change to one of them still changes
@@ -81,7 +82,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'm' || row_to_json(m)::text from memberships m where org_id = ${a}
       union all select 'i' || row_to_json(i)::text from invitations i where org_id = ${a}
       union all select 's' || row_to_json(s)::text from org_slugs s where org_id = ${a}
-      union all select 'a' || row_to_json(e)::text from audit_events e where org_id = ${a} and action <> 'authz.denied'
+      union all select 'a' || e.id::text || ':' || e.xmin::text from audit_events e where org_id = ${a} and action <> 'authz.denied'
       union all select 'j' || row_to_json(j)::text from jobs j where org_id = ${a}
       union all select 'k' || row_to_json(k)::text from org_keys k where org_id = ${a}
       union all select 'c' || row_to_json(c)::text from secrets c where org_id = ${a}
@@ -125,7 +126,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'op2' || row_to_json(t)::text from open_point_sides t where org_id = ${a}
       union all select 'op3' || row_to_json(t)::text from open_point_links t where org_id = ${a}
       union all select 'op4' || row_to_json(t)::text from open_point_events t where org_id = ${a}
-      union all select 'sa' || row_to_json(t)::text from spec_activity t where org_id = ${a}
+      union all select 'sa' || t.id::text || ':' || t.xmin::text from spec_activity t where org_id = ${a}
       union all select 'gu1' || (to_jsonb(t) - 'last_seen_at')::text from org_guests t where org_id = ${a}
       union all select 'gu2' || row_to_json(t)::text from org_guest_grants t where org_id = ${a}
       union all select 'gu3' || row_to_json(t)::text from guest_invitations t where org_id = ${a}
@@ -169,7 +170,7 @@ export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
       union all select slug from specs where org_id = ${a}
       union all select title from specs where org_id = ${a}
       union all select id::text from spec_documents where org_id = ${a}
-      union all select markdown_sha256 from spec_documents where org_id = ${a}
+      union all select distinct markdown_sha256 from spec_documents where org_id = ${a}
     ) v where v is not null and length(v) >= 6`) as Array<{ v: string }>
   return [...new Set(rows.map((r) => r.v.toLowerCase()))]
 }

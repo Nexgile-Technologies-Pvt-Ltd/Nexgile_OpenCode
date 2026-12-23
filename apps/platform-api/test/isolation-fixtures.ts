@@ -347,9 +347,10 @@ interface ASpecProject {
  * organisation and owned by A's owner, with a feature spec (its three documents), and, when asked, a connected
  * repository and A's viewer as a commenter. A's admin acts as the project's admin and A's editor and viewer as
  * viewers, so the role matrix sees their refusals (403). The fixture context has no project limit (the suite makes
- * hundreds of projects in A).
+ * thousands of projects in A), and its projects have copies of the built-in skills only when
+ * asked: 43 documents each, the same in every organisation, which the suite reads before and after each call.
  */
-async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; member?: boolean; archived?: boolean } = {}): Promise<ASpecProject> {
+async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; member?: boolean; archived?: boolean; builtinSkills?: boolean } = {}): Promise<ASpecProject> {
   const owner = ctx.members.A.owner.userId
   const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => ctx.world.clock.now }
   const actor = { userId: owner, source: 'person' as const }
@@ -359,7 +360,7 @@ async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; me
   return ctx.world.t.db.withOrg(
     ctx.orgA.id,
     async (tx) => {
-      const project = await createProject(tx, sctx, actor, { name, key, description: 'Only for A', visibility: 'organisation' })
+      const project = await createProject(tx, sctx, actor, { name, key, description: 'Only for A', visibility: 'organisation' }, { builtinSkills: opts.builtinSkills === true })
       const { spec, documents } = await createSpec(tx, sctx, actor, project.id, { name: `A secret spec ${key}`, type: 'feature', description: 'A secret' })
       const connection = inst ? await connectRepository(tx, sctx, actor, project.id, { gitRepositoryId: inst.repoId }) : null
       if (opts.member) await putMember(tx, sctx, actor, project.id, ctx.members.A.viewer.userId, 'commenter')
@@ -589,7 +590,7 @@ function skillFixture(make: (skill: { id: string; projectId: string }, ctx: TwoO
 function builtinCopyFixture(make: (skill: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
-      const p = await aSpecProject(ctx)
+      const p = await aSpecProject(ctx, { builtinSkills: true })
       const [row] = (await ctx.world.t.admin`select id from spec_documents where project_id = ${p.projectId} and skill_source = 'writing-rules/design'`) as Array<{ id: string }>
       const input = make({ id: row!.id, projectId: p.projectId }, ctx)
       return { input, ids: [...p.ids, row!.id], mixed: underB(ctx, input) }
