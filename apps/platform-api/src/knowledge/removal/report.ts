@@ -121,7 +121,10 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   test_case: (tx, ids) => tx.named('knowledge.removals.cases')<Named>`select id::text as id, title, 'tests/cases/' || number as path, deleted_at is not null as gone from test_cases where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   test_run: (tx, ids) => tx.named('knowledge.removals.runs')<Named>`select id::text as id, name as title, 'tests/runs/' || id as path, deleted_at is not null as gone from test_runs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   test_bug: (tx, ids) => tx.named('knowledge.removals.bugs')<Named>`select id::text as id, title, 'tests/bugs/' || number as path, deleted_at is not null as gone from test_bugs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
-  demand_list: (tx, ids) => tx.named('knowledge.removals.demands')<Named>`select id::text as id, name as title, 'demands?list=' || id as path from demand_lists where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  // SCP-2: a list for named people, and a file of it, say only that they are there to who is not one of them
+  demand_list: (tx, ids) => tx.named('knowledge.removals.demands')<Named>`
+    select id::text as id, name as title, 'demands?list=' || id as path from demand_lists where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])
+    union all select id::text, null, null from unnest(hidden_demand_lists()) as h(id) where id = any(${uuids(ids)}::uuid[])`,
   open_point: async (tx, ids) =>
     (await tx.named('knowledge.removals.points')<{ id: string; title: string; number: number }>`select id::text as id, title, number from open_points where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`).map((r) => ({ id: r.id, title: r.title, path: `open-points/${openPointKey(Number(r.number))}` })),
   feedback_item: async (tx, ids) =>
@@ -144,7 +147,8 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   skill: (tx, ids) => tx.named('knowledge.removals.skills')<Named>`select id::text as id, name as title, '/specs/skills-library/' || id as path from library_skills where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   quality_question: (tx, ids) => tx.named('knowledge.removals.quality')<Named>`select entry_id as id, null as title, '/specs/quality-questions' as path from quality_entries where org_id = ${tx.orgId} and entry_id in (select jsonb_array_elements_text((${{ ids }}::jsonb) -> 'ids'))`,
   knowledge_file: (tx, ids) => tx.named('knowledge.removals.files')<Named>`
-    select id::text as id, case when status <> 'deleted' then name end as title, case when project_id is null then '/settings/knowledge' else 'knowledge' end as path, status = 'deleted' as gone from knowledge_files where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+    select id::text as id, case when status <> 'deleted' then name end as title, case when project_id is null then '/settings/knowledge' else 'knowledge' end as path, status = 'deleted' as gone from knowledge_files where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])
+    union all select id::text, null, null, false from unnest(hidden_knowledge_files()) as h(id) where id = any(${uuids(ids)}::uuid[])`,
 }
 
 interface DocumentPlace {

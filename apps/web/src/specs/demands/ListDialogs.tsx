@@ -1,16 +1,18 @@
 /**
  * The dialogs about a list of demands (SCP-1): make one from files, change its name and kind, read a newer version of
- * its source, delete it with its answers, and add a demand by hand.
+ * its source, delete it with its answers, and add a demand by hand. Who may open it: `ListPeople.tsx`.
  */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, DEMAND_LIMITS, DEMAND_LIST_KINDS, type CreateDemandBody, type CreateDemandListBody, type DemandList, type DemandListKind, type DemandSection, type NewDemandEditionBody } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
 import { Submitter } from '../submission'
 import { FilePicker, type ChosenFile } from './FilePicker'
+import { PeopleField, type ListPerson } from './ListPeople'
 import { characters, demandsProblem, KIND_KEYS, LIST_KIND_KEYS, type DemandKind } from './model'
 import { describedBy, FIELD, Labelled, SELECT, type DemandsClient } from './parts'
 
@@ -51,7 +53,8 @@ const nameFault = (name: string): { key: string; max: number } | null => {
   return characters(text) > L.nameChars ? { key: 'specs.demands.list.nameTooLong', max: L.nameChars } : null
 }
 
-export function NewListDialog({ client, orgId, projectId, onClose, onMade }: DialogProps & { onMade(list: DemandList): Promise<void> }) {
+/** `me`: who makes the list is on it, also when it is for named people. */
+export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }: DialogProps & { me: ListPerson; onMade(list: DemandList): Promise<void> }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useOneAction(demandsProblem)
@@ -60,6 +63,8 @@ export function NewListDialog({ client, orgId, projectId, onClose, onMade }: Dia
   const [isNamed, setNamed] = useState(false)
   const [kind, setKind] = useState<DemandListKind>('tender')
   const [files, setFiles] = useState<ChosenFile[]>([])
+  const [people, setPeople] = useState<ListPerson[] | null>(null)
+  const mayLimit = useFlag('specs.contract_scope', orgId)
   const [tried, setTried] = useState(false)
   const submitter = useMemo(() => new Submitter((body: CreateDemandListBody, idempotencyKey) => client.call('specs.demandLists.create', { params: { orgId, projectId }, body }, { idempotencyKey })), [client, orgId, projectId])
   const shownName = isNamed || files.length === 0 ? name : Array.from(files[0]!.name.replace(/\.[A-Za-z0-9]{1,5}$/, '')).slice(0, L.nameChars).join('')
@@ -80,7 +85,7 @@ export function NewListDialog({ client, orgId, projectId, onClose, onMade }: Dia
         if (files.length === 0) return void document.querySelector<HTMLElement>('[data-settings-dialog="new-demand-list"] [data-add-field="file"]')?.focus()
         if (wrongName) return focus(`${id}-name`)
         void run(async () => {
-          const outcome = await submitter.submit({ name: shownName.trim(), kind, fileIds: files.map((f) => f.id) })
+          const outcome = await submitter.submit({ name: shownName.trim(), kind, fileIds: files.map((f) => f.id), people: people === null ? null : [me.userId, ...people.map((p) => p.userId)] })
           if (outcome.kind === 'failed') throw outcome.error
           if (outcome.kind === 'done') await onMade(outcome.value)
         })
@@ -104,6 +109,7 @@ export function NewListDialog({ client, orgId, projectId, onClose, onMade }: Dia
         }}
       />
       <KindField id={`${id}-kind`} value={kind} busy={busy} onChange={setKind} />
+      {mayLimit && <PeopleField client={client} orgId={orgId} value={people} fixed={me} busy={busy} fault={null} onChange={setPeople} />}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -189,7 +195,7 @@ export function DeleteListDialog({ client, orgId, projectId, list, onClose, onDe
     <SettingsDialog
       name="delete-demand-list"
       title={t('specs.demands.delete.title', { name: list.name })}
-      description={<p>{t('specs.demands.delete.intro', { count: list.counts.listed, answered })}</p>}
+      description={<p>{t('specs.demands.delete.intro', { count: list.counts.listed, answered })}{list.people !== null && ` ${t('specs.demands.delete.opens')}`}</p>}
       busy={busy}
       wide
       onClose={onClose}

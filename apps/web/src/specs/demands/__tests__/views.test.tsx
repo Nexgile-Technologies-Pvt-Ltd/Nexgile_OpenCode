@@ -1,26 +1,30 @@
 /**
  * SCP-1's page of demands without a browser: the project's lists, what is read and what waits, a demand in the list and
  * one to decide, the filters, a change of many, and the sections; for people who change demands and for those who read.
- * The clicks are checked in a browser (`e2e/specs/specs-demands.e2e.ts`).
+ * SCP-2: clauses of a contract with how far they are, lists for named people, and what stands outside the contract.
+ * The clicks are checked in a browser (`e2e/specs/specs-demands.e2e.ts`, `specs-contract-scope.e2e.ts`).
  */
 import { describe, expect, test } from 'bun:test'
-import { DEMAND_STATES } from '@nexgile/platform-client'
+import { CLAUSE_DELIVERIES, DEMAND_LIMITS, DEMAND_STATES } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { ClauseFacts, ClauseFields, clauseFormOf, ClauseLine, DeliveryCounts, DeliveryState } from '../clause'
 import { DemandSourceLine } from '../DemandDialog'
 import { BulkBar, DemandFilterBar, DemandRow, StateCounts } from '../DemandRows'
 import { AllLists, ListProgress, type ListHeadProps } from '../ListOverview'
-import { NO_FILTERS } from '../model'
+import { LimitedLists, PeopleField } from '../ListPeople'
+import { NO_FILTERS, todayOf } from '../model'
+import { MarkBar, OutsideCounts, OutsideRow } from '../OutsideView'
 import { Quote, RequirementName, StateBadge, type DemandsClient } from '../parts'
 import { SectionsView } from '../SectionsView'
 import { WaitingRow } from '../WaitingRow'
-import { demand, EDDIE, id, list, ORG, PROJECT, requirement, section } from './fixtures'
+import { AT, clause, demand, EDDIE, id, list, ORG, outside, PROJECT, requirement, section } from './fixtures'
 
 const noop = () => undefined
 const client = { call: () => Promise.reject(new Error('no request here')), download: () => Promise.reject(new Error('no request here')) } as unknown as DemandsClient
 const has = (markup: string, attribute: string) => markup.includes(attribute)
 
 describe('the lists of a project', () => {
-  const lists = (items: ReturnType<typeof list>[], mayEdit = true) => render(<AllLists lists={items} orgSlug="acme-dev" projectKey="NEX" titleId="t" mayEdit={mayEdit} />)
+  const lists = (items: ReturnType<typeof list>[], mayEdit = true, hasOthers = false) => render(<AllLists lists={items} hasOthers={hasOthers} orgSlug="acme-dev" projectKey="NEX" titleId="t" mayEdit={mayEdit} />)
   test('each with its name, kind, numbers and what is left to do', () => {
     const markup = lists([list(), list({ id: id(30), name: '<b>Contract</b>', kind: 'contract', edition: 2, sections: { total: 9, read: 4 }, counts: { ...list().counts, listed: 1, open: 1, met: 0, refused: 0, waiting: 7 } })])
     const text = textOf(markup)
@@ -35,6 +39,8 @@ describe('the lists of a project', () => {
   test('none yet: a person who may make one is told how', () => {
     expect(textOf(lists([]))).toContain(en('specs.demands.emptyWriter'))
     expect(textOf(lists([], false))).toBe(en('specs.demands.empty'))
+    // SCP-2: there are some, for others
+    expect(textOf(lists([], true, true))).toBe(en('specs.demands.emptyLimited'))
   })
 })
 
@@ -155,6 +161,94 @@ describe('filters and a change of many', () => {
     expect(bar(0)).toMatch(/<button[^>]*disabled=""[^>]*data-bulk-apply/)
     expect(textOf(bar(0))).toContain(en('specs.demands.bulk.apply_other', { count: 50 }))
     expect([bar(0), bar(3)].map((m) => (m.match(/data-bulk-links/g) ?? []).length)).toEqual([0, 2])
+  })
+})
+
+describe('a clause of a contract (SCP-2)', () => {
+  test('its row says what is handed over, how far that is, and when it is overdue', () => {
+    const line = (over: Parameters<typeof clause>[0], dueOn: string | null = null) => render(<ClauseLine demand={demand({ dueOn, clause: clause(over) })} today="2026-12-23" />)
+    const late = line({ delivery: 'in_work', hasPenalty: true, deliverable: '<i>Archive</i>' }, '2026-12-22')
+    expect([has(late, 'data-clause-overdue'), has(late, 'data-clause-penalty'), has(late, 'data-clause-delivery="in_work"'), has(late, '<i>')]).toEqual([true, true, true, false])
+    expect([line({}, '2026-12-23'), line({ delivery: 'done' }, '2026-12-22')].map((m) => has(m, 'data-clause-overdue'))).toEqual([false, false])
+    expect(textOf(line({ delivery: 'accepted', accepted: { on: '2026-12-01', proof: 'Record 12', byName: null } }))).toMatch(/Accepted on .*2026/)
+    // one that only says something, and a demand of a tender
+    expect(line({ deliverable: null })).toBe('')
+    expect(render(<ClauseLine demand={demand()} today={todayOf()} />)).toBe('')
+  })
+  test('the numbers above the list are buttons; none when no clause names a deliverable', () => {
+    const counts = { total: 5, not_started: 2, in_work: 1, done: 1, accepted: 1 }
+    const markup = render(<DeliveryCounts counts={counts} chosen="done" onChoose={noop} />)
+    expect([...markup.matchAll(/aria-pressed="(true|false)"[^>]*data-delivery-count="([a-z_]+)"/g)].map((m) => [m[2], m[1]])).toEqual([['named', 'false'], ...CLAUSE_DELIVERIES.map((d) => [d, String(d === 'done')])])
+    expect([...markup.matchAll(/data-count="(\d)"/g)].map((m) => Number(m[1]))).toEqual([5, 2, 1, 1, 1])
+    expect(render(<DeliveryCounts counts={{ total: 0, not_started: 0, in_work: 0, done: 0, accepted: 0 }} chosen={null} onChoose={noop} />)).toBe('')
+  })
+  test('a clause that waits is decided with its day, deliverable, acceptance and penalty', () => {
+    const facts = (over: Parameters<typeof clause>[0] | null, isWaiting = true) => render(<ClauseFacts demand={demand({ dueOn: '2027-01-31', clause: over && clause(over) })} isWaiting={isWaiting} />)
+    const names = (markup: string) => [...markup.matchAll(/data-clause-fact="([a-z]+)"/g)].map((m) => m[1])
+    expect(names(facts({ acceptance: 'By a test', hasPenalty: false }))).toEqual(['deliverable', 'due', 'acceptance', 'penalty'])
+    expect(names(facts({}, false))).toEqual(['deliverable'])
+    expect(facts(null)).toBe('')
+    expect(textOf(facts({ deliverable: null }, false))).toBe(en('specs.demands.clause.none'))
+  })
+  test('how far the work is, and who recorded the acceptance; nobody is named who left', () => {
+    const state = (over: Parameters<typeof clause>[0]) => textOf(render(<DeliveryState clause={clause(over)} />))
+    expect(state({})).toContain(en('specs.demands.delivery.noWork'))
+    expect(state({ delivery: 'in_work', work: { total: 3, done: 1 } })).toContain(en('specs.demands.delivery.work_other', { count: 3, done: 1 }))
+    expect(state({ accepted: { on: '2026-12-01', proof: 'Record 12', byName: EDDIE.name } })).toMatch(/recorded by Eddie Editor: +Record 12/)
+    expect(state({ accepted: { on: '2026-12-01', proof: 'Record 12', byName: null } })).toMatch(/2026 Record 12/)
+  })
+  test('the fields of its dialog say what is missing only once the person saves', () => {
+    const fields = (tried: boolean) => render(<ClauseFields id="d" form={{ ...clauseFormOf(clause()), acceptedOn: '2026-12-01' }} busy={false} tried={tried} onChange={noop} />)
+    expect([...fields(true).matchAll(/data-clause-field="([A-Za-z]+)"/g)].map((m) => m[1])).toEqual(['deliverable', 'acceptance', 'penalty', 'acceptedOn', 'proof'])
+    expect([fields(false), fields(true)].map((m) => textOf(m).includes(en('specs.demands.clause.proofMissing')))).toEqual([false, true])
+    expect(fields(true)).toMatch(/id="d-proof"[^>]*aria-invalid="true"/)
+  })
+})
+
+describe('a list for named people (SCP-2)', () => {
+  const people = [EDDIE, { userId: id(8), name: null }]
+  test('is marked, and names its people; who manages the project sees that others are there and not what is in them', () => {
+    const open = render(<AllLists lists={[list({ people }), list({ id: id(31), kind: 'contract', delivery: { total: 4, not_started: 1, in_work: 1, done: 1, accepted: 1 } })]} hasOthers={false} orgSlug="acme-dev" projectKey="NEX" titleId="t" mayEdit />)
+    expect(open.match(/data-list-limited/g)).toHaveLength(1)
+    expect(textOf(open)).toContain(`Eddie Editor and ${en('specs.demands.owner.former')}`)
+    expect(textOf(open)).toContain(en('specs.demands.delivery.summary_other', { count: 4, done: 2, accepted: 1 }))
+    const others = (mayEdit: boolean) => render(<LimitedLists lists={[{ id: id(32), name: 'Contract', kind: 'contract', people, revision: 1 }]} mayEdit={mayEdit} onPeople={noop} />)
+    expect(others(true)).not.toContain('<a ')
+    expect([has(others(true), 'data-limited-list-people'), has(others(false), 'data-limited-list-people')]).toEqual([true, false])
+    expect(render(<LimitedLists lists={[]} mayEdit onPeople={noop} />)).toBe('')
+  })
+  test('who makes it is on it and cannot be taken off there; a full list takes nobody more', () => {
+    const field = (value: Array<{ userId: string; name: string | null }> | null, fixed: typeof EDDIE | null = EDDIE) => render(<PeopleField client={client} orgId={ORG} value={value} fixed={fixed} busy={false} fault={null} onChange={noop} />)
+    expect(field(null)).not.toContain('data-list-person=')
+    const two = field([{ userId: id(8), name: 'Mia Member' }, EDDIE])
+    expect([...two.matchAll(/data-list-person="([^"]+)"/g)].map((m) => m[1])).toEqual([EDDIE.userId, id(8)])
+    expect(two.match(/data-list-person-remove/g)).toHaveLength(1)
+    const full = field(Array.from({ length: DEMAND_LIMITS.peoplePerList - 1 }, (_, i) => ({ userId: id(200 + i), name: `Person ${i}` })))
+    expect(textOf(full)).toContain(en('specs.demands.people.full', { max: DEMAND_LIMITS.peoplePerList }))
+    expect(full).not.toContain('data-person-add')
+  })
+})
+
+describe('outside the contract (SCP-2)', () => {
+  const row = (over: Parameters<typeof outside>[0], onTick: ((on: boolean) => void) | null = noop) => render(<ul><OutsideRow item={outside(over)} orgSlug="acme-dev" projectKey="NEX" ticked={false} onTick={onTick} /></ul>)
+  test('each with its kind, a link, its open work, and who marked it for which change request', () => {
+    const markup = row({ title: '<b>Dark</b>', openItems: 2, mark: { kind: 'change_request', changeRequest: { number: 4, title: 'Dark mode' }, byName: EDDIE.name, at: AT } })
+    expect([has(markup, '<b>'), has(markup, '/o/acme-dev/specs/NEX/s/dark-mode'), has(markup, '/changes/CR-4')]).toEqual([false, true, true])
+    for (const words of [en('specs.demands.outside.type.spec'), en('specs.demands.outside.openItems_other', { count: 2 }), EDDIE.name, 'CR-4 Dark mode']) expect(textOf(markup)).toContain(words)
+    expect(textOf(row({ type: 'work_item', ref: 'NEX-7', title: 'Fix' }))).toMatch(/NEX-7 ?Fix/)
+    expect(textOf(row({ mark: { kind: 'internal', changeRequest: null, byName: null, at: AT } }))).toMatch(/Marked .*2026/)
+    expect(row({}, null)).not.toContain('checkbox')
+  })
+  test('the four views with their numbers, and the one that is shown', () => {
+    const markup = render(<OutsideCounts counts={{ open: 3, goodwill: 1, change_request: 0, internal: 2 }} view="goodwill" hrefOf={(v) => `/x?outside=${v}`} />)
+    expect([...markup.matchAll(/data-count="(\d)"/g)].map((m) => Number(m[1]))).toEqual([3, 1, 0, 2])
+    expect(markup.match(/aria-current="page"/g)).toHaveLength(1)
+    expect(markup).toMatch(/aria-current="page"[^>]*data-outside-view="goodwill"|data-outside-view="goodwill"[^>]*aria-current="page"/)
+  })
+  test('a mark can be taken away only where there is one', () => {
+    const bar = (view: 'open' | 'internal') => render(<MarkBar count={2} view={view} requests={null} busy={false} onMark={noop} />)
+    expect([has(bar('open'), 'data-outside-mark-clear'), has(bar('internal'), 'data-outside-mark-clear')]).toEqual([false, true])
+    expect(bar('open')).not.toContain('data-outside-request-choice')
   })
 })
 

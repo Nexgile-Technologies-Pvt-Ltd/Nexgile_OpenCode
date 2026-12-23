@@ -40,9 +40,13 @@ import { agentPromptMessage } from '../../src/automations/agent-prompt.ts'
 import { INTEGRATION_QUESTIONS } from '@nexgile/spec-model/design-blocks'
 import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
+import { demandSections } from '@nexgile/spec-model/demands'
+import { chunkMarkdown } from '../../src/knowledge/chunker.ts'
+import { piecesOf } from '../../src/knowledge/text.ts'
 import { SPECS_AGENT_WRITE_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../../src/mcp/client-tools.ts'
 import { decideSuggestion, proposeSuggestion } from '@nexgile/spec-editor'
 import { yjsAdapter as Y_ADAPTER } from '@nexgile/spec-editor/collab/adapter'
+import { contractClauses, contractMarkdown } from '../../src/specs/demands/__tests__/contract-file.ts'
 import { HOSTILE, tenderDemands } from '../../src/specs/demands/__tests__/tender-file.ts'
 import { tenderSections } from '../../src/specs/demands/__tests__/tender-sections.ts'
 import { documentFilePath } from '../../src/specs/design-docs/export-path.ts'
@@ -8363,6 +8367,79 @@ describe('Demand list on a tender of 300 demands (SCP-1)', () => {
       await waiting.ask(ASK, scriptedSkillModel([[{ calls: [call('list_demands', {}), call('propose_demand_links', { list, links: [link(first!.id, '1.1')] })] }, { text: 'Nobody accepted a demand yet.' }]]))
       expect(waiting.turns[0]!.calls[0]!.result).toMatchObject({ demands: [], total: 0 })
       expect(waiting.turns[0]!.calls[1]!.result).toMatchObject({ refused: [{ link: 1, why: 'demand_not_found' }] })
+    })
+  })
+
+  // SCP-2: part 6 of the skill, on the made-up contract of 40 clauses
+  describe('Demand list: what the contract says', () => {
+    interface Clauses {
+      list: { id: string }
+      demands: Array<{ number: string | null; text: string; clause: { deliverable: string | null; due: string | null; acceptance: string | null; penalty: boolean | null } }>
+      total: number
+    }
+    type NamedClause = Named & { deliverable?: string; due?: string; acceptance?: string; penalty?: boolean }
+    const clauses = contractClauses()
+    const sections = () => demandSections(piecesOf(chunkMarkdown(contractMarkdown())))
+    /** Each clause of a section by its place, with what it hands over, by when, how it is accepted and whether a penalty stands on it. */
+    const named = (read: ReadSection): NamedClause[] =>
+      clauses
+        .filter((c) => read.section!.text.includes(c.text))
+        .map((c) => {
+          const at = read.section!.places.find((p) => p.number === c.number)
+          return {
+            ...(at ? { place: at.place } : { quote: c.text, number: c.number }),
+            kind: 'must',
+            ...(c.deliverable ? { deliverable: c.deliverable, due: c.due!, penalty: c.penalty, ...(c.acceptance ? { acceptance: c.acceptance } : {}) } : {}),
+          }
+        })
+    async function contract() {
+      const store: SkillProjectStore = { ...newSkillProjectStore(), demands: skillDemandList('The contract', sections(), 'contract') }
+      const chat = startSkillChat({ fixture: checkout, store })
+      await chat.ask('Find the clauses of the contract.', reader(named), { chosen: 'demand-list', maxSteps: 40 })
+      return { chat, store: { ...store, demands: { ...store.demands!, isAccepted: true } } }
+    }
+    /** Looks with one set of words after the other until a clause fits, then quotes it, or names what was looked for. */
+    const answerer = (words: string[], say: (found: Clauses['demands'], looked: string[]) => string) => (view: SkillModelView): SkillModelStep => {
+      const asked = view.calls.filter((c) => c.name === 'list_demands')
+      const found = (asked.at(-1)?.result as Clauses | undefined)?.demands ?? []
+      const next = words[asked.length]
+      return found.length > 0 || next === undefined ? { text: say(found, words.slice(0, asked.length)) } : { calls: [call('list_demands', { kind: 'contract', query: next })] }
+    }
+    const quote = (found: Clauses['demands']) => found.map((d) => `Clause ${d.number}: "${d.text}"`).join('\n')
+
+    test('every clause is proposed with what it hands over and its day', async () => {
+      const { chat, store } = await contract()
+      expect(refusedCalls(chat.turns)).toEqual([])
+      const found = store.demands.sections.flatMap((s) => s.found)
+      expect(found.map((d) => [d.number, d.clause.deliverable, d.clause.dueOn, d.clause.acceptance, d.clause.hasPenalty])).toEqual(clauses.map((c) => [c.number, c.deliverable, c.due, c.acceptance, c.deliverable ? c.penalty : null]))
+    })
+
+    test('three questions: a clause by its words, a clause with its day and penalty, and one that has none', async () => {
+      const { store } = await contract()
+      const chat = startSkillChat({ fixture: checkout, store })
+      await chat.ask('Is single sign-on in the contract?', answerer(['single sign-on'], quote), { chosen: 'demand-list' })
+      await chat.ask('By when do we hand over the test concept, and what stands on it?', answerer(['test concept'], (found) => `${quote(found)}\nDue ${found[0]!.clause.due}, ${found[0]!.clause.penalty ? 'with a penalty' : 'without a penalty'}.`), { chosen: 'demand-list' })
+      await chat.ask('Is a mobile app in the contract?', answerer(['mobile app', 'smartphone', 'iOS'], (found, looked) => (found.length > 0 ? quote(found) : `No clause found. I looked for: ${looked.join(', ')}.`)), { chosen: 'demand-list' })
+      const [signOn, concept, app] = chat.turns
+      expect(refusedCalls(chat.turns)).toEqual([])
+      const clause = (number: string) => clauses.find((c) => c.number === number)!
+      expect(signOn!.answer).toBe(`Clause 3.2: "${clause('3.2').text}"`)
+      expect(concept!.answer).toBe(`Clause 2.5: "${clause('2.5').text}"\nDue ${clause('2.5').due}, with a penalty.`)
+      expect(app!.answer).toBe('No clause found. I looked for: mobile app, smartphone, iOS.')
+      expect(app!.calls.map((c) => (c.result as Clauses).total)).toEqual([0, 0, 0])
+      for (const turn of chat.turns) {
+        // it only looks: nothing is proposed or changed, and what the prompt says about such a question is there
+        expect(turn.calls.every((c) => c.name === 'list_demands')).toBe(true)
+        expect([turn.suggestions, turn.proposals]).toEqual([[], []])
+        expect(turn.prompt).toContain('- list_demands:')
+      }
+    })
+
+    test('a project with a tender alone has no contract to look in', async () => {
+      const chat = startSkillChat({ fixture: checkout, store: { ...newSkillProjectStore(), demands: skillDemandList('Annex A', sections()) } })
+      await chat.ask('Is single sign-on in the contract?', scriptedSkillModel([[{ calls: [call('list_demands', { kind: 'contract', query: 'single sign-on' })] }, { text: 'This project has no contract I can look in.' }]]))
+      expect(chat.turns[0]!.calls[0]).toMatchObject({ code: 'not_found' })
+      expect(chat.turns[0]!.calls[0]!.message).toContain('no list of the kind "contract"')
     })
   })
 

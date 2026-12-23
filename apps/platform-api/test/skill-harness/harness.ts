@@ -65,7 +65,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping, type Transition } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type TrackerMapping, type Transition } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -109,9 +109,9 @@ import { passageOf } from '../../src/specs/open-points/service.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
-import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
+import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, noListOf, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
-import { matchFound, type KnownDemand } from '../../src/specs/demands/finds.ts'
+import { matchFound, type FoundClause, type KnownDemand } from '../../src/specs/demands/finds.ts'
 import { requirementsOf, type LinkResult } from '../../src/specs/demands/links.ts'
 import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
@@ -280,7 +280,8 @@ export interface SkillOpenPoint {
 export interface SkillDemandList {
   id: string
   name: string
-  sections: Array<{ id: string; position: number; source: SourceSection; found: Array<KnownDemand & { kind: string }>; isRead: boolean }>
+  kind: DemandListKind
+  sections: Array<{ id: string; position: number; source: SourceSection; found: Array<KnownDemand & { kind: string; clause: FoundClause }>; isRead: boolean }>
   /** What the chats proposed, and how many of those were refused. */
   proposed: number
   refused: number
@@ -299,11 +300,12 @@ export interface SkillDemandLink {
 }
 
 /** A list of demands as a person makes it from the sections of a file. */
-export function skillDemandList(name: string, sections: readonly DemandSection[]): SkillDemandList {
+export function skillDemandList(name: string, sections: readonly DemandSection[], kind: DemandListKind = 'tender'): SkillDemandList {
   const id = (what: string) => fixtureId('demands', name, what)
   return {
     id: id('list'),
     name,
+    kind,
     sections: sections.map((s, i) => ({ id: id(`section ${i}`), position: i, source: { ...s, fileId: id('file'), fileVersion: 1, hash: sha256(s.text) }, found: [], isRead: false })),
     proposed: 0,
     refused: 0,
@@ -1372,7 +1374,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // SCP-1 (mcp/tools/demands.ts): the next section nobody read, with the tool's own text
         const list = demandListOf(str('list'))
         const at = str('section') === undefined ? list.sections.find((s) => !s.isRead) : list.sections.find((s) => s.id === str('section'))
-        const about = { id: list.id, name: list.name, kind: 'tender', edition: 1 }
+        const about = { id: list.id, name: list.name, kind: list.kind, edition: 1 }
         const progress = demandProgressOf(list)
         if (!at) return { list: about, section: null, progress }
         return { list: about, section: sectionAnswer({ listId: list.id, id: at.id, position: at.position, found: at.found.length }, at.source, missedIn(at), progress).section, progress }
@@ -1386,7 +1388,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const named = namedDemands(input.demands as Parameters<typeof namedDemands>[0], at.source)
         const known = named.filter((d) => d !== null)
         const { results, added } = matchFound(at.source, at.found, known, at.position, DEMAND_LIMITS.perList - list.sections.reduce((n, s) => n + s.found.length, 0))
-        at.found.push(...added.map((d) => ({ id: d.id, number: d.number, numberKey: d.number_key, body: d.body, textKey: d.text_key, position: d.position, kind: d.kind })))
+        at.found.push(...added.map((d) => ({ id: d.id, number: d.number, numberKey: d.number_key, body: d.body, textKey: d.text_key, position: d.position, kind: d.kind, clause: d.clause })))
         at.isRead ||= known.length === named.length && results.every((r) => r.result === 'added' || r.result === 'exists')
         const { result } = proposedAnswer(named, results, at.source, missedIn(at), demandProgressOf(list))
         list.proposed += named.length
@@ -1396,16 +1398,19 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       case 'list_demands': {
         // SCP-1: the demands a person accepted, a page at a time, with the tool's own answer
         const list = store.demands
+        const kind = str('kind') as DemandListKind | undefined
+        if (str('list') === undefined && kind && list?.kind !== kind) throw new Refusal('not_found', noListOf(kind, false))
         if (!list || (str('list') !== undefined && str('list') !== list.id)) throw new Refusal('not_found', NO_DEMAND_LISTS)
+        const words = (str('query') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
         const listed = list.isAccepted ? list.sections.flatMap((s) => s.found) : []
         const requirementsOfDemand = (id: string) =>
           list.links.filter((l) => l.demand === id).map((l) => ({ id: l.place, documentId: l.document, documentKind: 'requirements' as const, title: documentOf(l.document).title, specSlug: null, documentName: null, anchor: l.place, text: l.text, status: 'proposed' as const, reason: l.reason, source: 'agent' as const, isGone: false }))
-        const wanted = listed.filter((d) => (input.requirement === 'none' ? requirementsOfDemand(d.id).length === 0 : input.requirement === 'proposed' ? requirementsOfDemand(d.id).length > 0 : input.requirement !== 'linked') && (str('query') === undefined || `${d.number} ${d.body}`.toLowerCase().includes(str('query')!.toLowerCase())))
+        const wanted = listed.filter((d) => (input.requirement === 'none' ? requirementsOfDemand(d.id).length === 0 : input.requirement === 'proposed' ? requirementsOfDemand(d.id).length > 0 : input.requirement !== 'linked') && words.every((w) => `${d.number} ${d.body} ${d.clause.deliverable ?? ''}`.toLowerCase().includes(w)))
         const from = Number(str('cursor') ?? 0)
         const to = from + SPECS_MCP_LIMITS.demandsRead
         const counts = { listed: listed.length, waiting: 0, open: listed.length, met: 0, partly_met: 0, refused: 0, not_a_demand: 0, linked: 0, proposed: list.links.length }
-        const items = wanted.slice(from, to).map((d) => ({ id: d.id, number: d.number, text: d.body, kind: d.kind as DemandKind, state: 'open' as const, requirements: requirementsOfDemand(d.id) }))
-        return demandsAnswer({ id: list.id, name: list.name, kind: 'tender', edition: 1, counts }, { items, total: wanted.length, nextCursor: to < wanted.length ? String(to) : null }, `https://app.test/demands?list=${list.id}`).result
+        const items = wanted.slice(from, to).map((d) => ({ id: d.id, number: d.number, text: d.body, kind: d.kind as DemandKind, state: 'open' as const, dueOn: d.clause.dueOn, clause: list.kind === 'contract' ? { ...d.clause, delivery: 'not_started' as const, work: { total: 0, done: 0 }, accepted: null } : null, requirements: requirementsOfDemand(d.id) }))
+        return demandsAnswer({ id: list.id, name: list.name, kind: list.kind, edition: 1, counts }, { items, total: wanted.length, nextCursor: to < wanted.length ? String(to) : null }, `https://app.test/demands?list=${list.id}`, { query: str('query'), progress: { ...demandProgressOf(list), waiting: list.isAccepted ? 0 : demandProgressOf(list).waiting } }).result
       }
       case 'propose_demand_links': {
         // SCP-1: each place is looked up in its document, as specs/demands/links.ts does

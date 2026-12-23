@@ -1459,7 +1459,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_TERM_ROUTES) &&
             // SCP-5: the organisation's entries of the quality targets, with their own (src/specs/__tests__/quality.integration.ts)
             !(id in SPECS_QUALITY_ROUTES) &&
-            // SCP-1: the lists of demands, with their own (src/specs/demands/__tests__/demands.integration.ts)
+            // SCP-1: the lists of demands, with their own (src/specs/demands/__tests__/demands.integration.ts);
+            // SCP-2: who a list is for, and what stands outside a contract (contract-scope.integration.ts beside it)
             !(id in SPECS_DEMAND_ROUTES) &&
             // DSI-2: the company's standards, whose rules belong to people of the organisation (src/standards/__tests__/standards.integration.ts)
             !(id in SPECS_STANDARDS_ROUTES) &&

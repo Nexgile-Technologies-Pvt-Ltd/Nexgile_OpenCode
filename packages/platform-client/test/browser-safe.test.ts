@@ -700,6 +700,11 @@
  * their answers, what a source says of its frame and what differs in it, and the reader of a frame's link) add 4,922
  * bytes minified and 1,585 gzip (718,183 and 167,465 on Linux before them, with RPO-11; 723,105 and 169,050 with them),
  * past 702 KB by 4,257 bytes and past 164 KB gzip by 1,114. The budget is now 707 KB minified and 166 KB gzip.
+ *
+ * SCP-2 (2026-12-23): what a contract says (the fields and the delivery of a clause, who a list is for, what stands outside the
+ * contract with its marks, the clauses on a project's home, three routes and the kill switch's key), which the pages Demands and
+ * the project's home read, add 3,716 bytes minified and 845 gzip (723,105 and 169,050 on Linux before them, with DSI-5; 726,821 and
+ * 169,895 with them). The budget is now 711 KB minified and 167 KB gzip (707 and 166 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -715,7 +720,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 707 * 1024, gzipBytes: 166 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 711 * 1024, gzipBytes: 167 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

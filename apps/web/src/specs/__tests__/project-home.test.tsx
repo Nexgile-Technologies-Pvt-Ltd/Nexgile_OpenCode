@@ -55,7 +55,7 @@ const refusing = {
 
 function home(overrides: Partial<ProjectHome['needsAttention']> = {}, prompts: ProjectHome['prompts'] = []): ProjectHome {
   const none = { count: 0, items: [] }
-  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, urgentFixes: none, ruleChecks: none, ...overrides }, prompts, checklist: [], areas: null, rules: null, sources: null }
+  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, urgentFixes: none, ruleChecks: none, contractClauses: none, ...overrides }, prompts, checklist: [], areas: null, rules: null, sources: null }
 }
 
 describe('this browser\'s list of what the person opened', () => {
@@ -318,6 +318,22 @@ describe('the blocks as they render', () => {
     const text = textOf(html)
     expect(text).toContain(en('specs.project.attention.rulesWaiting', { count: 40 }))
     expect(text).toContain(en('specs.project.attention.askedBy', { name: 'Eddie Editor', when: '1 hour ago' }))
+  })
+
+  test('SCP-2: clauses of a contract that are due, with their day, state and list, linked to the clause and counted', () => {
+    const clause = (n: number, dueOn: string, number: string | null) => ({ demandId: ID(n), listId: ID(80), listName: 'Contract 2026', number, text: '<b>Archive</b> of invoices', dueOn, delivery: 'in_work' as const })
+    const day = new Date(NOW).toISOString().slice(0, 10)
+    const snapshot = { status: 'ready' as const, error: null, home: home({ contractClauses: { count: 2, items: [clause(70, '2020-01-31', '4.2'), clause(71, day, null)] } }) }
+    expect(attentionTotal(snapshot.home)).toBe(2)
+    const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
+    expect([...html.matchAll(/data-attention="(\w+)"/g)].map(m => m[1])).toEqual(['contractClauses'])
+    expect(html).toContain(`href="/o/acme/specs/NEX/demands?list=${ID(80)}&amp;demand=${ID(70)}"`)
+    expect(html).not.toContain('<b>Archive')
+    const text = textOf(html)
+    expect(text).toContain(en('specs.project.attention.clauseOverdue', { date: 'Jan 31, 2020' }))
+    // the day itself is not over yet
+    expect(text.match(/Overdue/g)).toHaveLength(1)
+    expect(text).toContain('In work · Contract 2026')
   })
 
   test('IMP-5: an urgent fix whose spec is overdue: its bug and line, who owes it until when, linked to its page and counted', () => {

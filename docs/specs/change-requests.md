@@ -38,6 +38,7 @@ shows it before the request is sent:
 - **Specs** of those documents, with the approved phases that have to be opened again: the document's own and every later
   one. Specs that are linked to a touched [feature](features.md) are named too, and nothing of them is reopened.
 - **Work items**, **tests**, and **demands and clauses** ([demands.md](demands.md)) linked to a touched requirement or criterion.
+  Those of a [list for named people](demands.md#lists-for-named-people) are counted for everybody and shown to these people only.
 
 A document as a whole, a design, a task list and an API contract touch everything of their spec, since nothing says which
 part. Up to 300 entries of each kind are listed; the numbers count all of them.

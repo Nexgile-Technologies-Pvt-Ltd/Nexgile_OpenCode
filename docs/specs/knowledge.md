@@ -399,10 +399,22 @@ Whoever may not see the file gets the page for an address that does not exist. A
   Words that the file does not have are never shown as if it had them.
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
-  listed, found, quoted or linked for them.
+  listed, found, quoted or linked for them. The same holds for a [file for named people](#files-for-named-people) and
+  everybody who is not one of them.
 
 A file of the organisation with numbered rules can be marked as **Standards** ([standards.md](standards.md)): the agent
 then checks the designs of every project against its rules.
+
+## Files for named people
+
+A [list of demands for named people](demands.md#lists-for-named-people) (SCP-2), such as one of a contract, keeps the files it was
+read from to the same people, with every version of them and the files taken out of them. For everybody else, whatever their role,
+such a file is not there: not in the list or its folder, not in the search, not by its address, not for the agent or a coding
+agent, and a document that quotes it does not name it. The
+[sources file](sources.md) in a repository leaves it out for everybody, since more people read the repository.
+
+What was indexed, quoted or copied into a document before stays where it is. The files are open again when the list is opened
+to everybody or deleted.
 
 ## Notes the agent writes
 

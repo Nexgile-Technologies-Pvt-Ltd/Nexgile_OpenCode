@@ -7,7 +7,7 @@ import { createElement } from 'react'
 import { flagsStore } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { registerSpecSidePanel } from '../editor/registries'
-import { documentDemandsFor, resetDocumentDemands } from './document-demands'
+import { documentDemandsFor, placed, resetDocumentDemands } from './document-demands'
 import { DocumentDemandsPanel } from './DocumentDemandsPanel'
 import { answersDemands, DEMANDS_PANEL_ID } from './useDocumentDemands'
 
@@ -18,7 +18,7 @@ if (typeof window !== 'undefined') {
     // after the Sources
     order: 117,
     component: ({ ctx }) => createElement(DocumentDemandsPanel, { ctx }),
-    visible: (ctx) => ctx.shared !== true && answersDemands(ctx.kind) && flagsStore.isOn(ctx.orgId, 'specs.demands') && documentDemandsFor(platform, ctx.orgId, ctx.documentId).snapshot().demands.length > 0,
+    visible: (ctx) => ctx.shared !== true && answersDemands(ctx.kind) && flagsStore.isOn(ctx.orgId, 'specs.demands') && placed(documentDemandsFor(platform, ctx.orgId, ctx.documentId).snapshot()).length > 0,
   })
   if (import.meta.hot)
     import.meta.hot.dispose(() => {

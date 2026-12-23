@@ -343,6 +343,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.comments.reopen` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.reply` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.resolve` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/resolve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
+| `specs.contractScope.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.contractScope.mark` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope/marks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.compare` (GET /api/v1/orgs/:orgId/contracts/:documentId/compare) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.create` (POST /api/v1/orgs/:orgId/specs/:specId/contracts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.delete` (DELETE /api/v1/orgs/:orgId/contracts/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -373,6 +375,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.demandLists.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.newEdition` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/editions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.setPeople` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.workbook` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/workbook) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandRequirements.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |

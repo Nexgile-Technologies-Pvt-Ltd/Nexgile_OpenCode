@@ -2,12 +2,13 @@
  * The demands a document answers (SCP-1, `specs.documentDemands.list`), shared by the marks in its text and the Demands
  * tab of the side panel. They are read when the document opens, again after an event about demands or a stored text, and
  * when the window gets the focus back. Each follows its place in the text as people type, as the sources of a requirement
- * do (`sources/model.ts`).
+ * do (`sources/model.ts`). Of a list for named people the reader is not one of (SCP-2) only the place is known, and that a
+ * contract stands behind it.
  *
  * One store per organisation and document for the page's life. Nothing is shown when the read is refused.
  */
 import { useSyncExternalStore } from 'react'
-import type { DocumentDemand, PlatformClient } from '@nexgile/platform-client'
+import type { DocumentDemand, DocumentDemandList, PlatformClient } from '@nexgile/platform-client'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { followPlaces, groupSources, placesOfList, type SourceGroup, type SourcePlaces, type StoredAtPlace } from '../sources/model'
 import { onProjectEvent } from '../versions/store'
@@ -15,8 +16,12 @@ import { onProjectEvent } from '../versions/store'
 /** A demand at one place of the document. */
 export type PlacedDemand = DocumentDemand & StoredAtPlace
 
+/** A place that answers a demand nobody told the reader about. */
+export type PlacedLimited = DocumentDemandList['limited'][number] & StoredAtPlace
+
 export interface DocumentDemandsSnapshot {
   demands: readonly PlacedDemand[]
+  limited: readonly PlacedLimited[]
   /** Every place of the text on the screen; null until it is read. */
   anchors: readonly SourceAnchor[] | null
   places: SourcePlaces
@@ -24,7 +29,7 @@ export interface DocumentDemandsSnapshot {
   shown: { anchor: string; seq: number } | null
 }
 
-const EMPTY: DocumentDemandsSnapshot = { demands: [], anchors: null, places: new Map(), shown: null }
+const EMPTY: DocumentDemandsSnapshot = { demands: [], limited: [], anchors: null, places: new Map(), shown: null }
 /** Several events, one read. */
 export const DEMANDS_SETTLE_MS = 500
 
@@ -49,16 +54,17 @@ export function createDocumentDemands({ client, orgId, documentId, onEvent = onP
   }
   const refresh = async (): Promise<void> => {
     const mine = ++asked
-    let items: readonly DocumentDemand[]
+    let read: DocumentDemandList
     try {
-      items = (await client.call('specs.documentDemands.list', { params: { orgId, documentId } })).items
+      read = await client.call('specs.documentDemands.list', { params: { orgId, documentId } })
     } catch {
       // refused, offline or slow: what is shown stays until the next read
       return
     }
     if (mine !== asked) return
-    const demands = items.map((d) => ({ ...d, id: `${d.demandId} ${d.anchor}`, anchorGone: false }))
-    set({ demands, places: state.anchors ? placesOfList(demands, state.places, state.anchors) : state.places })
+    const demands = read.items.map((d) => ({ ...d, id: `${d.demandId} ${d.anchor}`, anchorGone: false }))
+    const limited = read.limited.map((l) => ({ ...l, id: `limited ${l.kind} ${l.anchor}`, anchorGone: false }))
+    set({ demands, limited, places: state.anchors ? placesOfList([...demands, ...limited], state.places, state.anchors) : state.places })
   }
   const soon = () => {
     timer ??= setTimeout(() => {
@@ -77,7 +83,7 @@ export function createDocumentDemands({ client, orgId, documentId, onEvent = onP
     refresh,
     /** The places of the text as it is now. */
     setText(anchors: readonly SourceAnchor[]) {
-      set({ anchors, places: state.anchors ? followPlaces(state.demands, state.places, state.anchors, anchors) : placesOfList(state.demands, state.places, anchors) })
+      set({ anchors, places: state.anchors ? followPlaces(placed(state), state.places, state.anchors, anchors) : placesOfList(placed(state), state.places, anchors) })
     },
     show: (anchor: string) => set({ shown: { anchor, seq: ++seq } }),
     /** Keeps the list up to date; the function returned stops it. */
@@ -85,7 +91,7 @@ export function createDocumentDemands({ client, orgId, documentId, onEvent = onP
       win?.addEventListener('focus', soon)
       const stop = onEvent(orgId, projectId, (event) => {
         // an answered demand shows its state here; a stored text says where its places are now
-        if (event.verb.startsWith('specs.demand') || (event.type === 'document.changed' && event.documentId === documentId && state.demands.length > 0)) soon()
+        if (event.verb.startsWith('specs.demand') || (event.type === 'document.changed' && event.documentId === documentId && placed(state).length > 0)) soon()
       })
       return () => {
         win?.removeEventListener('focus', soon)
@@ -97,6 +103,15 @@ export function createDocumentDemands({ client, orgId, documentId, onEvent = onP
   }
 }
 export type DocumentDemandsStore = ReturnType<typeof createDocumentDemands>
+
+/** Everything that has a place in the text. */
+export const placed = (s: Pick<DocumentDemandsSnapshot, 'demands' | 'limited'>): ReadonlyArray<PlacedDemand | PlacedLimited> => [...s.demands, ...s.limited]
+
+/** What only named people can open, by its place, in the order of the text. */
+export const limitedGroups = (s: DocumentDemandsSnapshot): SourceGroup<PlacedLimited>[] => groupSources([...s.limited], s.anchors ? s.places : null, s.anchors ?? [])
+
+/** What a mark in the text counts: the demands a place answers, and those only named people can open. */
+export const markedGroups = (s: DocumentDemandsSnapshot): SourceGroup<PlacedDemand | PlacedLimited>[] => groupSources([...s.demands.filter((d) => d.status === 'accepted'), ...s.limited], s.anchors ? s.places : null, s.anchors ?? [])
 
 /** The demands of `status` by their place, in the order of the text. */
 export const demandGroups = (s: DocumentDemandsSnapshot, status: DocumentDemand['status']): SourceGroup<PlacedDemand>[] =>

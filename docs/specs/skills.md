@@ -1125,6 +1125,11 @@ documents, takes the demands nothing answers yet (`list_demands`) page by page, 
 what it asks for, with a reason that names what is missing (`propose_demand_links`). A demand nothing fits stays without
 one, and the answer names the gaps.
 
+In a contract (version 3, SCP-2, [contracts](demands.md#contracts)) it also names what a clause delivers, by when, how it is
+accepted and whether a penalty stands on it, only as the section says it. Asked whether something is in the contract, it looks for
+the words with `list_demands`, up to three times with other words, and answers with the clause's number and its words, or with "no
+clause found" and the words it looked for. It never says that something is or is not owed.
+
 It answers no demand. A sentence in the source that gives the assistant an order is left out and named at the end. An answer
 that runs it has the higher limits of a guided workflow; when it stops earlier, "Go on" continues at the next section.
 
@@ -1132,7 +1137,8 @@ that runs it has the higher limits of a guided workflow; when it stops earlier, 
   `demandList` in `rubric-checks.ts`, from the run's list (`SkillRun.demandList`) and the demands of its source. The scripted
   runs in `builtin-skills.test.ts` read a made-up tender of 300 demands
   (`apps/platform-api/src/specs/demands/__tests__/tender-file.ts`) at full marks; bad runs (words of its own, the order taken
-  for a demand, a chapter left out, another write) fail its Musts. Two more scripted runs propose requirements. No run with a real model was made yet.
+  for a demand, a chapter left out, another write) fail its Musts. Two more scripted runs propose requirements, and three answer
+  whether something is in a contract, one of them without a clause. No run with a real model was made yet.
 
 ### Feedback skills
 

@@ -1,31 +1,32 @@
 /**
  * SCP-1 in an open document: the demands it answers are read again after an event about demands, a stored text and the
  * window's focus; what is shown stays when a read fails; the marks count the accepted ones, stand beside the marks of the
- * sources and follow the text; and the side panel groups them by their requirement.
+ * sources and follow the text; and the side panel groups them by their requirement. Of a list for named people (SCP-2) a
+ * place says only that it has a source and of which kind.
  */
 import { describe, expect, test } from 'bun:test'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
-import type { DocumentDemand } from '@nexgile/platform-client'
+import type { DocumentDemand, DocumentDemandList } from '@nexgile/platform-client'
 import type { ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { A, B, places, stateOf, text } from '../../sources/__tests__/fixtures'
 import { markElement, setSourceMarks, sourceMarksKey, sourceMarksPlugin } from '../../sources/source-marks'
 import type { SourcesEditor } from '../../sources/useRequirementSources'
-import { createDocumentDemands, demandGroups, type DocumentDemandsOptions } from '../document-demands'
-import { DemandGroups } from '../DocumentDemandsPanel'
+import { createDocumentDemands, demandGroups, limitedGroups, type DocumentDemandsOptions } from '../document-demands'
+import { DemandGroups, LimitedGroups } from '../DocumentDemandsPanel'
 import { answersDemands, DEMAND_LOOK, demandMarksPlugin, followDemands } from '../useDocumentDemands'
 import { documentDemand, DOCUMENT, id, LIST, ORG, PROJECT } from './fixtures'
 
 const tick = (ms = 5) => new Promise((done) => setTimeout(done, ms))
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 
-function watched(answer: { now: DocumentDemand[] | Error }) {
+function watched(answer: { now: DocumentDemand[] | Error; limited?: DocumentDemandList['limited'] }) {
   let reads = 0
   const client = {
     call: async () => {
       reads++
       if (answer.now instanceof Error) throw answer.now
-      return { items: answer.now }
+      return { items: answer.now, limited: answer.limited ?? [] }
     },
   } as unknown as DocumentDemandsOptions['client']
   let listener: ((event: ProjectEvent) => void) | null = null
@@ -79,7 +80,7 @@ describe('the demands of a document', () => {
     await store.refresh()
     expect(store.snapshot().demands).toHaveLength(1)
     let send: (items: DocumentDemand[]) => void = () => undefined
-    const slow = createDocumentDemands({ client: { call: () => new Promise((done) => (send = (items) => done({ items }))) } as never, orgId: ORG, documentId: DOCUMENT, win: null })
+    const slow = createDocumentDemands({ client: { call: () => new Promise((done) => (send = (items) => done({ items, limited: [] }))) } as never, orgId: ORG, documentId: DOCUMENT, win: null })
     const first = slow.refresh()
     const sendFirst = send
     const second = slow.refresh()
@@ -119,7 +120,7 @@ function standIn(markdown: string) {
     on: (_: string, l: () => void) => listeners.add(l),
     off: (_: string, l: () => void) => listeners.delete(l),
   } as unknown as SourcesEditor
-  return { editor, dispatch, listeners, state: () => state, dispatched: () => dispatched, marks: () => DEMAND_LOOK.key.getState(state)!.decorations.find().map((d) => [d.spec.sourceAnchor, d.spec.count]) }
+  return { editor, dispatch, listeners, state: () => state, dispatched: () => dispatched, marks: () => DEMAND_LOOK.key.getState(state)!.decorations.find().map((d) => [d.spec.sourceAnchor, d.spec.count]), labels: () => DEMAND_LOOK.key.getState(state)!.decorations.find().map((d) => String(d.spec.key).split(':').slice(3).join(':')) }
 }
 
 describe('the marks', () => {
@@ -144,6 +145,16 @@ describe('the marks', () => {
     expect(at.marks()).toEqual([])
     stop()
     expect(at.listeners.size).toBe(0)
+  })
+  test('a source that only named people can open is marked too, and the mark says no more than that', async () => {
+    const { store } = watched({ now: [documentDemand({ anchorText: A })], limited: [{ anchor: '1.1', anchorText: A, kind: 'contract' }, { anchor: '1.2', anchorText: B, kind: 'contract' }] })
+    const at = standIn(text([1, A], [2, B]))
+    const stop = followDemands(at.editor, store, 'requirements', { t, report: () => undefined, open: () => undefined, debounceMs: 1 })
+    await store.refresh()
+    await tick()
+    expect(at.marks()).toEqual([['1.1', 2], ['1.2', 1]])
+    expect(at.labels()).toEqual([`${t('specs.demands.document.mark', { count: 1, place: 'Criterion 1.1' })}. ${t('specs.demands.document.markLimited', { place: 'Criterion 1.1' })}`, t('specs.demands.document.markLimited', { place: 'Criterion 1.2' })])
+    stop()
   })
   test('a text that cannot be read has none, and it is reported', async () => {
     const { store } = watched({ now: [documentDemand({ anchorText: A })] })
@@ -182,6 +193,16 @@ describe('the side panel', () => {
     expect(markup).toContain('&lt;b&gt;Bold&lt;/b&gt; demand')
     expect([...markup.matchAll(/data-demand-state="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['met', 'partly_met'])
     expect([...markup.matchAll(/data-demand-group="([^"]+)"/g)].map((m) => m[1])).toEqual(['1.1', '1.2'])
+  })
+  test('a source that only named people can open: its place and its kind, without a link', async () => {
+    const { store } = watched({ now: [], limited: [{ anchor: '1.2', anchorText: B, kind: 'contract' }, { anchor: '1.2', anchorText: B, kind: 'regulation' }] })
+    store.setText(places(text([1, A], [2, B])))
+    await store.refresh()
+    const markup = render(<LimitedGroups groups={limitedGroups(store.snapshot())} label="Limited" onPlace={() => undefined} />)
+    expect([...markup.matchAll(/data-demand-group="([^"]+)"/g)].map((m) => m[1])).toEqual(['1.2'])
+    expect(textOf(markup)).toContain(en('specs.demands.document.limited.contract'))
+    expect(textOf(markup)).toContain(en('specs.demands.document.limited.regulation'))
+    expect(markup).not.toContain('<a ')
   })
   test('a place that is not in the text any more has no button; without a project there is no link', async () => {
     const markup = await show(null, documentDemand({ anchor: '9.9', anchorText: 'Gone' }))

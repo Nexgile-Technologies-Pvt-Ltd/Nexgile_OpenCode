@@ -94,7 +94,8 @@ export function DocumentName({ document, at, hrefOf }: { document: OpenPointDocu
 export const SHOWN = 10
 
 /** A part of the effect: its heading with how many there are, and the first of them. */
-function EffectList<T>({ name, title, total, items, children }: { name: string; title: string; total: number; items: readonly T[]; children(item: T): ReactNode }) {
+/** `rest`: what is counted and not in `items`; without any items it is what only named people can open (SCP-2). */
+function EffectList<T>({ name, title, total, items, rest = total - items.length, children }: { name: string; title: string; total: number; items: readonly T[]; rest?: number; children(item: T): ReactNode }) {
   const { t } = useTranslation()
   const [all, setAll] = useState(false)
   if (total === 0) return null
@@ -102,9 +103,9 @@ function EffectList<T>({ name, title, total, items, children }: { name: string; 
   return (
     <section className="flex min-w-0 flex-col gap-1.5" data-effect-list={name} data-total={total}>
       <h4 className="text-label-sm font-semibold">{title}</h4>
-      <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm">{shown.map(children)}</ul>
+      {shown.length > 0 && <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm">{shown.map(children)}</ul>}
       {items.length > shown.length && <SecondaryButton className="h-8 w-fit px-3 text-label-sm" onClick={() => setAll(true)} data-effect-all={name}>{t('specs.changes.effect.showAll', { count: items.length })}</SecondaryButton>}
-      {all && total > items.length && <p className="text-label-sm text-foreground/70">{t('specs.changes.effect.more', { count: total - items.length })}</p>}
+      {shown.length === items.length && rest > 0 && <p className="text-label-sm text-foreground/70" data-effect-rest={rest}>{t(items.length === 0 ? 'specs.changes.effect.limited' : 'specs.changes.effect.more', { count: rest })}</p>}
     </section>
   )
 }
@@ -155,7 +156,7 @@ export function EffectView({ effect: e, at, hidden = 0, hrefOf }: EffectViewProp
     <div className="flex min-w-0 flex-col gap-4" data-change-effect="">
       <p className="text-label-sm font-medium" data-effect-counts="">{counts.length > 0 ? t('specs.changes.effect.touches', { list: counts.join(', ') }) : t('specs.changes.effect.nothingLinked')}</p>
       {e.baseline && <p className="text-label-sm text-foreground/70" data-effect-against="">{t('specs.changes.effect.against', { name: e.baseline.name, time: dateTime(e.baseline.frozenAt) })}</p>}
-      <EffectList name="documents" title={t('specs.changes.effect.documents')} total={e.documents.length + hidden} items={e.documents}>
+      <EffectList name="documents" title={t('specs.changes.effect.documents')} total={e.documents.length + hidden} items={e.documents} rest={0}>
         {(d) => (
           <li key={d.document.id} className="flex min-w-0 flex-col gap-1" data-effect-document={d.document.id}>
             <span className="font-medium"><DocumentName document={d.document} at={at} hrefOf={hrefOf} /></span>

@@ -1512,6 +1512,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/demands.md](../specs/demands.md).
 
+### specs.contract_scope
+
+- **When**: what a contract says and what is delivered (SCP-2) misbehaves: how far a clause is, or what stands outside the contract,
+  is wrong or loads the database, or a project's home is slow. When somebody reads a list or a file that is for named people
+  only, no switch helps: tell the security contact at once.
+- **What stops**: nobody says who can open a list of demands, makes one for named people, says what a clause delivers, by when, how
+  it is accepted or that the customer accepted it, and nobody marks what stands outside the contract (403 `feature_disabled`). No
+  clause stands under **Needs attention** on its owner's home.
+- **What stays**: **a list for named people and its files stay closed to everybody else**; the database keeps to it, whatever a switch
+  says. Clauses, how far they are, what stands outside the contract and its marks can be read. Lists of demands work as before.
+- **Command and back on**: `kill specs.contract_scope`, then `set specs.contract_scope --enabled true`; a page shows the change when it
+  is loaded again. Guide: [../specs/demands.md](../specs/demands.md#contracts).
+
 ### specs.change_requests
 
 - **When**: change requests (SCP-3) misbehave: people cannot reopen a phase they must reopen, the effect of a request loads the

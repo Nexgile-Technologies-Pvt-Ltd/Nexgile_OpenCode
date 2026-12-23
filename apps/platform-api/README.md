@@ -3228,7 +3228,8 @@ push is `ignored` and nothing is looked at. Logs `git.pushes.sweep`, `git.pushes
 
 ### Demands
 
-`src/specs/demands/` (SCP-1, #1047 and #1048; migrations `0201_demands.sql` and `0216_demand_requirements.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
+`src/specs/demands/` (SCP-1, #1047 and #1048; SCP-2, #1049; migrations `0201_demands.sql`, `0216_demand_requirements.sql` and
+`0257_contract_scope.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
 what a tender, a contract or a regulation asks for, quoted from its knowledge files, with the project's answers.
 `source.ts` cuts the files into sections (`@nexgile/spec-model/demands`, pure) and reads a stored section again by the hash of
 its text, for somebody who may open the file. `finds.ts` looks what the agent or a person names up in the section, stores it as
@@ -3236,7 +3237,8 @@ its text, for somebody who may open the file. `finds.ts` looks what the agent or
 versions, `answers.ts` what people decide and answer, `store.ts` the reads. `links.ts` has the requirements that answer a
 demand and what follows a document's new text, in the transaction that stores it (`link-rows.ts`). `export.ts` writes the CSV;
 `workbook.ts` finds the columns of the customer's Excel file, and `fill-sheet.ts` replaces single cells in its XML and copies
-every other byte.
+every other byte. `delivery.ts` works out how far the clauses of a contract are from the work items and tasks that name their
+requirements; `scope.ts` has what no clause asks for, with its marks (`contract_scope_marks`); `people.ts` who a list is for.
 
 | Route | Who | |
 | --- | --- | --- |
@@ -3248,13 +3250,22 @@ every other byte.
 | `POST …/:listId/changes` | `specs.document.edit` | Up to 200 answers in one transaction; `changed` in its answer, sent back with `isUndo`, takes it back |
 | `POST …/demands/:demandId/requirements`, `DELETE …/requirements/:linkId`, `POST …/requirements/decisions` | `specs.document.edit` | Link a requirement, take it away, decide proposed ones |
 | `GET …/:listId/export.csv`, `GET`, `POST …/:listId/workbook` | `specs.document.read` | The exports; 10 a minute a person |
+| `PUT …/:listId/people` | `specs.document.edit` | Named people or everybody; who has `specs.project.manage` also for a list they cannot open |
+| `GET …/contract-scope`, `PUT …/contract-scope/marks` | `specs.document.read`, `specs.document.edit` | What stands outside the contract; up to 200 marks in one transaction |
 | `GET …/demand-requirements`, `GET …/documents/:documentId/demands` | `specs.document.read` | Requirements to link; the demands a document answers |
 | `DELETE …/:listId` | `specs.project.manage` | With its answers |
 
 Nobody's words count unless they stand in the section: a quote that is not there is refused (422 `demands_refused`, and
 `refused` in the tool `propose_demands`), and the section stays unread. The same section read twice gives no doubles
 (`demands_section_key_idx`). At most 50 lists a project (`demand_lists_per_project`) and 2,000 demands a version
-(`demands_per_list`); a source with more places is refused before anything is read. Kill switch `specs.demands`.
+(`demands_per_list`); a source with more places is refused before anything is read. Kill switches `specs.demands` and
+`specs.contract_scope`.
+
+**A list for named people** and its files are kept to them by the database (policy `limited_people` on `demand_lists` and
+`knowledge_files`), for the person of the transaction (`app.user_id`). So a query of `demands`, `demand_sections`,
+`knowledge_chunks` or another table below them that answers a person has to join one of the two. A job without a person sees every
+row: what it tells somebody is checked with `hidden_knowledge_files_of` or `hidden_demand_lists_of`. Names and kinds of all lists
+of a project come from `demand_list_heads`. Tests: `contract-scope.integration.ts` goes through every way in.
 
 ### Change requests
 
