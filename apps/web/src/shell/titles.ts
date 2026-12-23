@@ -32,6 +32,9 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   guestDocument: 'web.titles.sharedDocument',
   // The request's own title, once it is read: GuestChangePage
   guestChangeRequest: 'web.titles.sharedChange',
+  // The title of the questions, once they are read: AnswerSheet
+  guestQuestions: 'web.titles.questions',
+  answerQuestions: 'web.titles.answerQuestions',
   // The tab's name: AccountLayout
   account: null,
   accountTab: null,

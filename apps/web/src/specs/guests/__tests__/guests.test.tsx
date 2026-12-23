@@ -15,7 +15,7 @@ const AT = '2026-12-23T10:00:00.000Z'
 const NOW = Date.parse(AT)
 
 const grant = (n: number, extra: Partial<GuestGrant> = {}): GuestGrant => ({
-  id: id(n), projectId: id(80), projectName: 'Next', spec: null, document: { id: id(3), title: 'Requirements', kind: 'requirements', specTitle: 'Billing' }, role: 'approver', endsOn: '2027-03-23', over: false, ...extra,
+  id: id(n), projectId: id(80), projectName: 'Next', spec: null, document: { id: id(3), title: 'Requirements', kind: 'requirements', specTitle: 'Billing' }, questions: null, role: 'approver', endsOn: '2027-03-23', over: false, ...extra,
 })
 const entry = (n: number, extra: Partial<GuestEntry> = {}): GuestEntry =>
   GuestEntry.parse({ id: id(n), state: 'active', userId: id(70 + n), name: 'Gina Customer', email: 'gina@client.test', domain: 'client.test', invitedBy: { userId: id(60), name: 'Lena Lead' }, since: AT, invitationExpiresAt: null, lastSeenAt: null, endedAt: null, end: null, grants: [grant(40 + n)], ...extra })
@@ -83,7 +83,8 @@ describe('the list', () => {
 
   test('what somebody is called, what an access is to, and what is still an invitation', () => {
     expect([guestName({ name: null, email: 'a@client.test', domain: 'client.test' }), guestName({ name: null, email: null, domain: 'client.test' })]).toEqual(['a@client.test', 'client.test'])
-    expect(grantTitle(en, { spec: null, document: { id: id(3), title: 'Product', kind: 'product', specTitle: null } })).toBe('Product')
+    expect(grantTitle(en, { spec: null, document: { id: id(3), title: 'Product', kind: 'product', specTitle: null }, questions: null })).toBe('Product')
+    expect(grantTitle(en, { spec: null, document: null, questions: { setId: id(9), title: 'Dispatch' } })).toBe('Questions: Dispatch')
     expect((['invited', 'invitation_over', 'active', 'ended'] as const).map(state => isInvitation({ state }))).toEqual([true, true, false, false])
   })
 })

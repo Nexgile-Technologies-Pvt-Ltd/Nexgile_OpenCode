@@ -73,6 +73,7 @@ import type {
   SPECS_CONTROL_ROUTES,
   SPECS_DEMAND_ROUTES,
   SPECS_TOPIC_ROUTES,
+  SPECS_QUESTION_SET_ROUTES,
   SPECS_SCOPE_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
@@ -159,6 +160,7 @@ import { qualityHandlers } from './quality.ts'
 import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
 import { topicHandlers } from './topics/routes.ts'
+import { questionSetHandlers } from './question-sets/routes.ts'
 import { scopeHandlers } from './scope/routes.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
@@ -228,6 +230,7 @@ export function specsHandlers(
     typeof SPECS_CONTROL_ROUTES &
     typeof SPECS_TOPIC_ROUTES &
     typeof SPECS_SCOPE_ROUTES &
+    typeof SPECS_QUESTION_SET_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_AREA_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
@@ -312,6 +315,7 @@ export function specsHandlers(
     ...controlHandlers(deps),
     ...topicHandlers(deps),
     ...scopeHandlers(deps),
+    ...questionSetHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),

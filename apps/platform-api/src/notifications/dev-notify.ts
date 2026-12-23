@@ -15,6 +15,7 @@ import type { Notifier, NotifyResult } from './notify.ts'
 /** Types the script cannot send: the invitation goes to an address with a link only PLT-04 makes. */
 export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, string>>> = {
   'guest.invitation_received': 'it is sent to an email address with an invitation link; invite a guest from a document or a spec',
+  'guest.questions': 'it is sent to the email address of a guest who is asked questions; ask one from a question set of a project',
   'invitation.received': 'it is sent to an email address with an invitation link; invite through the Members page or the invitations route',
 }
 
@@ -142,6 +143,11 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', interviewId: crypto.randomUUID(), count: 12, actorName: 'A development expert' }
     case 'specs.rule_checks.reminder':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12 }
+    case 'specs.question_set.sent':
+    case 'specs.question_set.reminder':
+      return { setId: crypto.randomUUID(), count: 6, dueOn: '2027-01-15', actorName: 'A development owner' }
+    case 'specs.question_set.done':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', setId: crypto.randomUUID(), reason: 'closed', missing: 2 }
     case 'specs.source_questions.reminder':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 2 }
     case 'specs.controls.went_back':

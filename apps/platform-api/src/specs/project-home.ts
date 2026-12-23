@@ -1,7 +1,7 @@
 /**
  * The project home (ACC-3 step 1 and 2): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/home`
  * (`specs.projects.home`, `specs.project.view`, session only). One answer with
- * - `needsAttention`: nine lists, each one query on the existing tables with the person's rights on the project
+ * - `needsAttention`: ten lists, each one query on the existing tables with the person's rights on the project
  *   applied (their effective role and organisation role, as `allowedSpecsActions` gives them), each its count and its
  *   first `PROJECT_HOME_LIMITS.items` entries, newest first:
  *   - `approvals`: open review requests (SPC-07) that name the person, one per spec and phase, while the phase is the
@@ -21,7 +21,9 @@
  *   - `ruleChecks` (RUL-3, people with `document.suggest`, while `specs.rule_checks` is on): one entry for the rules
  *     that wait for the person's word, with how many;
  *   - `contractClauses` (SCP-2, while `specs.contract_scope` is on): clauses of the project's contracts that the person
- *     answers for, due within `DEMAND_LIMITS.dueSoonDays` days or overdue, whose work is not done; the earliest first.
+ *     answers for, due within `DEMAND_LIMITS.dueSoonDays` days or overdue, whose work is not done; the earliest first;
+ *   - `questionSets` (SCP-6, while `specs.question_sets` is on): open sets of questions of this project that ask the
+ *     person, with how many wait for them, the first last day first.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
  *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
@@ -52,7 +54,7 @@
  * opened last is kept by their browser (step 3).
  */
 import type { OrgTx } from '@nexgile/db'
-import { DEMAND_LIMITS, PROJECT_HOME_LIMITS, type ApprovalPolicy, type ProjectHome, type ProjectHomeApproval, type ProjectHomeContractClause, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, PROJECT_HOME_LIMITS, type ApprovalPolicy, type ProjectHome, type ProjectHomeApproval, type ProjectHomeContractClause, type ProjectHomePrompt, type ProjectHomeQuestionSet, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
@@ -80,6 +82,7 @@ import { actorOf, projectResource, READS } from './http.ts'
 import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
 import { expertInterviewsOn } from './expert-interviews/env.ts'
 import { mineJson } from './expert-interviews/read.ts'
+import { questionSetsOn } from './question-sets/flag.ts'
 import { ruleChecksOn } from './rule-checks/service.ts'
 import { queueOf } from './rule-checks/store.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
@@ -328,6 +331,20 @@ export async function contractClausesFor(tx: OrgTx, projectId: string, userId: s
   return { count: open.length, items: open.slice(0, ITEMS) }
 }
 
+/** SCP-6: open sets of questions of the project that wait for answers of `userId`. */
+export async function questionSetsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['questionSets']> {
+  const rows = await tx.named('specs.home.question_sets')<ProjectHomeQuestionSet & Counted>`
+    select s.id as "setId", s.title, count(*)::int as waiting, s.due_on::text as "dueOn", count(*) over ()::int as total
+    from question_set_people p
+    join question_sets s on s.org_id = p.org_id and s.id = p.set_id and s.state = 'open'
+    join question_asks a on a.org_id = p.org_id and a.person_id = p.id and a.state = 'waiting'
+    where p.org_id = ${tx.orgId} and p.user_id = ${userId}::uuid and p.ended_at is null and s.project_id = ${projectId}
+    group by s.id, s.title, s.due_on
+    order by s.due_on, s.id
+    limit ${ITEMS}`
+  return listOf(rows)
+}
+
 // ---- prompts ----
 
 /** Whether none of the project's product and steering documents holds text of its own (none at all counts). */
@@ -535,6 +552,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await ruleChecksFor(tx, project.id, actor.userId) : EMPTY,
             expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await expertQuestionsFor(tx, project.id, actor.userId) : EMPTY,
             contractClauses: contractScopeOn(deps.flags, tx.orgId, actor.userId) ? await contractClausesFor(tx, project.id, actor.userId, dayOf(deps.now())) : EMPTY,
+            questionSets: questionSetsOn(deps.flags, tx.orgId, actor.userId) ? await questionSetsFor(tx, project.id, actor.userId) : EMPTY,
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],

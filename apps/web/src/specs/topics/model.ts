@@ -32,8 +32,10 @@ export interface TopicRights {
   points: boolean
   /** The agent may be asked and may suggest. */
   agent: boolean
+  /** Questions can be put to people (SCP-6). */
+  people: boolean
 }
-export type TopicAction = 'point' | 'ask' | 'exclude' | 'include'
+export type TopicAction = 'point' | 'people' | 'ask' | 'exclude' | 'include'
 
 /**
  * Nothing is left to do about a covered topic, and before anybody looked there is no text to ask for. A dismissed open
@@ -44,6 +46,7 @@ export function actionsOf(topic: Pick<ProjectTopic, 'state' | 'point'>, rights: 
   if (topic.state === 'not_relevant') return ['include']
   return [
     ...(rights.points && (topic.point === null || topic.point.state === 'dismissed') ? (['point'] as const) : []),
+    ...(rights.people ? (['people'] as const) : []),
     ...(rights.agent && topic.state !== 'unchecked' ? (['ask'] as const) : []),
     'exclude' as const,
   ]
