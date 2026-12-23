@@ -179,6 +179,8 @@ import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/recon
 import { PLACE_REQUESTS_PER_ORG_HOUR, PREVIEWS_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/choose.ts'
 import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
+import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
+import { LIST_ROWS_MAX, ROWS_PER_FILE } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-lists.ts'
 import { SEARCH_RANKED_PASSAGES } from '../../apps/platform-api/src/knowledge/retrieve.ts'
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { ASKED_AT_ONCE, ASKED_FILES, ASKED_MS } from '../../apps/platform-api/src/knowledge/withdrawals/ask-source.ts'
@@ -1400,6 +1402,10 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Sections named of the passages of a file that a search did not show', key: 'file of an answer', limit: num(SPECS_MCP_LIMITS.knowledgeMoreSections), window: '—', over: 'the others are counted', owner: 'TRC-8' },
     { what: 'Chapters of a long knowledge file that an agent describes in one sentence', key: 'agent job', limit: `${num(DESCRIBE_CHAPTERS_MAX)}, of a file above ${num(DESCRIBED_FROM_CHARS)} characters, from at most ${num(DESCRIBE_CHAPTERS_TEXT_CHARS)} characters of it`, window: '1 reading of the file', over: 'the others stand in the outline with their headings alone', owner: 'TRC-8' },
     { what: 'Long files an answer names as read in part, and chapters it names of each', key: 'answer', limit: `${num(KNOWLEDGE_READ_FILES_MAX)}, ${num(KNOWLEDGE_READ_NAMED_MAX)}`, window: '—', over: 'the other chapters are counted', owner: 'TRC-8' },
+    { what: 'Rows of a SharePoint list that is copied', key: 'list', limit: num(LIST_ROWS_MAX), window: '—', over: 'the list is left out, with this as its reason; a copy that is here stays as it is', owner: 'SRC-14' },
+    { what: 'Rows of a SharePoint list in one file', key: 'file', limit: num(ROWS_PER_FILE), window: '—', over: 'the next rows, by their IDs, are another file', owner: 'SRC-14' },
+    { what: 'Columns of a SharePoint list that are copied, and of them the ones that look up people, terms or other lists', key: 'list', limit: `${num(COLUMNS_MAX)} and ${num(LOOKUP_COLUMNS_MAX)}`, window: '—', over: 'the file names the ones that are missing', owner: 'SRC-14' },
+    { what: 'A value of a SharePoint list', key: 'row and column', limit: `${num(CELL_MAX_CHARS)} characters`, window: '—', over: 'the rest is cut, and the value says so', owner: 'SRC-14' },
     { what: 'Passages ranked for one search of Knowledge, for each language it is read in', key: 'search', limit: num(SEARCH_RANKED_PASSAGES), window: '—', over: 'only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files', owner: 'SRC-3.2' },
     { what: 'Changes that wait for a Jira, and what it refused, that the page lists', key: 'Jira project', limit: `${num(TRACKER_SENDING_LIMITS.shown)} each`, window: '—', over: 'the page says that there are more; all are sent', owner: 'JSY-2' },
     { what: 'How often one field of a ticket is put right that something in Jira changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from Jira stays, and the work item says so', owner: 'JSY-2' },

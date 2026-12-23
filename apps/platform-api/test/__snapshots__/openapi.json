@@ -4529,6 +4529,9 @@
                               }
                             ]
                           },
+                          "filterable": {
+                            "type": "boolean"
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -4564,6 +4567,7 @@
                           "connectionName",
                           "sync",
                           "deleteAfterDays",
+                          "filterable",
                           "createdBy",
                           "createdAt",
                           "updatedAt"
@@ -4953,6 +4957,9 @@
                             }
                           ]
                         },
+                        "filterable": {
+                          "type": "boolean"
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -4988,6 +4995,7 @@
                         "connectionName",
                         "sync",
                         "deleteAfterDays",
+                        "filterable",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -5482,6 +5490,9 @@
                             }
                           ]
                         },
+                        "filterable": {
+                          "type": "boolean"
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -5517,6 +5528,7 @@
                         "connectionName",
                         "sync",
                         "deleteAfterDays",
+                        "filterable",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -6187,6 +6199,9 @@
                             }
                           ]
                         },
+                        "filterable": {
+                          "type": "boolean"
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -6222,6 +6237,7 @@
                         "connectionName",
                         "sync",
                         "deleteAfterDays",
+                        "filterable",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -6622,6 +6638,9 @@
                             }
                           ]
                         },
+                        "filterable": {
+                          "type": "boolean"
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -6657,6 +6676,7 @@
                         "connectionName",
                         "sync",
                         "deleteAfterDays",
+                        "filterable",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -7100,6 +7120,9 @@
                             }
                           ]
                         },
+                        "filterable": {
+                          "type": "boolean"
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -7135,6 +7158,7 @@
                         "connectionName",
                         "sync",
                         "deleteAfterDays",
+                        "filterable",
                         "createdBy",
                         "createdAt",
                         "updatedAt"
@@ -16385,6 +16409,9 @@
                               }
                             ]
                           },
+                          "filterable": {
+                            "type": "boolean"
+                          },
                           "createdBy": {
                             "anyOf": [
                               {
@@ -16420,6 +16447,7 @@
                           "connectionName",
                           "sync",
                           "deleteAfterDays",
+                          "filterable",
                           "createdBy",
                           "createdAt",
                           "updatedAt"
@@ -16819,6 +16847,9 @@
                             }
                           ]
                         },
+                        "filterable": {
+                          "type": "boolean"
+                        },
                         "createdBy": {
                           "anyOf": [
                             {
@@ -16854,6 +16885,7 @@
                         "connectionName",
                         "sync",
                         "deleteAfterDays",
+                        "filterable",
                         "createdBy",
                         "createdAt",
                         "updatedAt"

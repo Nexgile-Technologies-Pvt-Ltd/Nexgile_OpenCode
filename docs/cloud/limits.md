@@ -1599,6 +1599,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sections named of the passages of a file that a search did not show | file of an answer | 20 | — | the others are counted | TRC-8 |
 | Chapters of a long knowledge file that an agent describes in one sentence | agent job | 200, of a file above 100,000 characters, from at most 90,000 characters of it | 1 reading of the file | the others stand in the outline with their headings alone | TRC-8 |
 | Long files an answer names as read in part, and chapters it names of each | answer | 10, 12 | — | the other chapters are counted | TRC-8 |
+| Rows of a SharePoint list that is copied | list | 20,000 | — | the list is left out, with this as its reason; a copy that is here stays as it is | SRC-14 |
+| Rows of a SharePoint list in one file | file | 2,000 | — | the next rows, by their IDs, are another file | SRC-14 |
+| Columns of a SharePoint list that are copied, and of them the ones that look up people, terms or other lists | list | 60 and 12 | — | the file names the ones that are missing | SRC-14 |
+| A value of a SharePoint list | row and column | 10,000 characters | — | the rest is cut, and the value says so | SRC-14 |
 | Passages ranked for one search of Knowledge, for each language it is read in | search | 10,000 | — | only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files | SRC-3.2 |
 | Changes that wait for a Jira, and what it refused, that the page lists | Jira project | 100 each | — | the page says that there are more; all are sent | JSY-2 |
 | How often one field of a ticket is put right that something in Jira changes back | field of a ticket | 5 | 1 hour | the value from Jira stays, and the work item says so | JSY-2 |

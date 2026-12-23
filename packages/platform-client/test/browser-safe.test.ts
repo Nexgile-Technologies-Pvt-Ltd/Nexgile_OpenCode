@@ -751,6 +751,10 @@
  * the kinds of differences with their patterns, the rules and the decisions) and the tool `propose_difference_reasons` add
  * 8,954 bytes minified and 2,019 gzip (750,005 and 174,829 on Linux before them; 758,959 and 176,848 with them).
  * The budget is now 743 KB minified and 174 KB gzip (733 and 171 before).
+ *
+ * SRC-14 (2026-12-23): lists and the pages of a site as places of a connection, and whether the files of a source can
+ * be chosen again add 150 bytes minified and 9 gzip (758,959 and 176,848 on Linux before them, with RPL-6; 759,109
+ * and 176,857 with them), within the 743 KB minified and 174 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

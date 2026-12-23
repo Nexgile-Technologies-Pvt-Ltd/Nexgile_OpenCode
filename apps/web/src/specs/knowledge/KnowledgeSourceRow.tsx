@@ -230,7 +230,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
         </div>
       )}
       {!isLetGo(source) && <SourceDeletion source={source} locale={locale} canDecide={p.canDecide} on={p.canDelete ?? false} busy={p.busy} onSet={(days) => p.onDeleteAfter?.(days)} />}
-      {p.canConnect && source.kind === 'sharepoint' && !isLetGo(source) && (
+      {p.canConnect && source.filterable && !isLetGo(source) && (
         <div>
           {/* Two buttons, not one with other words: the focus of one does not stay on the other */}
           {counts ? (

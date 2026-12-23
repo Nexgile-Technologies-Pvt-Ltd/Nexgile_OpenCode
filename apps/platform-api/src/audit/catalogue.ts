@@ -4027,7 +4027,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.source_counted': {
     targetType: 'knowledge_source',
     details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, of: Code }),
-    description: 'SRC-4: somebody chose what a new source of a connection shall read, and had it counted: a `space`, a `page` with everything below it, a `label`, a `library` or a `folder`; or `filters`, other filters of a source that is copied already. Nothing is copied before the source is made (`source_created`) or its filters are changed (`source_filters_changed`). No name, title or key is recorded.',
+    description: 'SRC-4: somebody chose what a new source of a connection shall read, and had it counted: a `space`, a `page` with everything below it, a `label`, a `library`, a `folder`, a `list` or the `pages` of a site; or `filters`, other filters of a source that is copied already. Nothing is copied before the source is made (`source_created`) or its filters are changed (`source_filters_changed`). No name, title or key is recorded.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', of: 'space' },
   },
   'specs.knowledge.source_renamed': {

@@ -14,6 +14,7 @@
  *   that changed while the list is read comes again. `library.expireMarkers()` makes the markers given so far answer
  *   410 with a new start address.
  * - **What is no file:** a notebook of OneNote (`addNotebook`) and a shortcut to another library (`addShortcut`).
+ * - **Lists and site pages** (`site.list`, `site.page`): `fake-graph-lists.ts`.
  * - **OneDrive for work:** `site('/personal/mia_fabrikam_test', …)` is a person's own, at the tenant's second host.
  * - **Permissions** of an item, inherited or its own: people, Entra groups, groups of the site, links, and "Everyone
  *   except external users". Only an app with full control of the site gets all of them; another one gets none.
@@ -29,6 +30,7 @@
  */
 import { createHash, createHmac } from 'node:crypto'
 import { assertionHolds } from './certificate.ts'
+import { siteContent, type SiteContent } from './fake-graph-lists.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 const LOGIN_HOST = 'login.microsoftonline.com'
@@ -178,7 +180,7 @@ export interface FakeLibrary {
   expireMarkers(code?: 'resyncChangesApplyDifferences' | 'resyncChangesUploadDifferences'): void
 }
 
-export interface FakeSite {
+export interface FakeSite extends Pick<SiteContent, 'list' | 'page' | 'closePages'> {
   readonly id: string
   readonly path: string
   readonly name: string
@@ -288,6 +290,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
   interface SiteState extends FakeSite {
     grants: Map<string, SiteRole>
     libs: LibraryState[]
+    content: SiteContent
     siteGroups: FakeSiteGroup[]
     createdAt: number
   }
@@ -481,9 +484,11 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const known = sites.get(clean.toLowerCase())
     if (known) return known
     const at = hostOf(clean)
+    const id = `${at},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`
+    const address = `https://${at}${clean === '/' ? '' : clean}`
+    const content = siteContent({ id, address }, { now, graph: GRAPH, iso, guidOf, system, identity, error: (status, code, message, headers) => graphError(status, code, message, now(), headers), listOf })
     const site: SiteState = {
-      id: `${at},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`,
-      path: clean, name, address: `https://${at}${clean === '/' ? '' : clean}`, grants: new Map(), libs: [], siteGroups: [], createdAt: now(),
+      id, path: clean, name, address, content, list: content.list, page: content.page, closePages: content.closePages, grants: new Map(), libs: [], siteGroups: [], createdAt: now(),
       grant(clientId, role) {
         if (role) site.grants.set(clientId, role)
         else site.grants.delete(clientId)
@@ -894,7 +899,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       const grantOf = ([clientId, r]: [string, SiteRole]) => ({ id: b64(`site:${clientId}`), roles: [r], grantedToIdentitiesV2: [{ application: { id: clientId, displayName: apps.get(clientId.toLowerCase())?.name ?? 'Test app' } }], grantedToIdentities: [{ application: { id: clientId, displayName: apps.get(clientId.toLowerCase())?.name ?? 'Test app' } }] })
       return listOf(request, 'permissions', [...site.grants].map(grantOf))
     }
-    return notFound()
+    return site.content.answer(request, after) ?? notFound()
   }
 
   const personJson = (p: FakePerson) => ({ '@odata.type': '#microsoft.graph.user', id: p.id, displayName: p.name, mail: p.email, userPrincipalName: p.signInName, userType: p.guest ? 'Guest' : 'Member' })

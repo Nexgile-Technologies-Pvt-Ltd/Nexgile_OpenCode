@@ -299,15 +299,20 @@ export const KnowledgePlacesQuery = z
   .refine((q) => q.kind !== 'page' || q.in !== undefined, { message: 'names the space', path: ['in'] })
 export type KnowledgePlacesQuery = z.infer<typeof KnowledgePlacesQuery>
 
+/** What of a SharePoint site can be chosen. */
+const SHAREPOINT_CHOICES = ['library', 'folder', 'list', 'pages'] as const
+
 export const KnowledgePlace = z.strictObject({
-  /** A `site` is only opened; a `library` or a `folder` can be chosen or opened. */
-  kind: z.enum(['space', 'page', 'site', 'library', 'folder']),
+  /** A `site` is only opened; a `library` or a `folder` can be chosen or opened; a `list`, or the `pages` of a site, is only chosen. */
+  kind: z.enum(['space', 'page', 'site', ...SHAREPOINT_CHOICES]),
   /** What `in` and a choice take: a space's key, a page's number, an id in SharePoint. */
   id: PlaceId,
   name: PlaceName,
   url: PlaceUrl,
   /** Null: nothing is in its way. */
   reason: z.enum(KNOWLEDGE_PLACE_REASONS).nullable(),
+  /** The rows of a `list`, or how many `pages` there are; `more`: at least so many. Absent: not counted. */
+  holds: z.strictObject({ count: z.number().int().min(0), more: z.boolean() }).optional(),
 })
 export type KnowledgePlace = z.infer<typeof KnowledgePlace>
 
@@ -335,12 +340,12 @@ export const ConfluenceChoice = z
   .refine((c) => c.page === undefined || c.label === undefined, { message: 'a page or a label', path: ['label'] })
 export type ConfluenceChoice = z.infer<typeof ConfluenceChoice>
 
-/** A library, or a folder with everything below it. */
+/** A library, a folder with everything below it, a list, or the pages of a site. */
 export const SharePointChoice = z.strictObject({ place: PlaceId })
 export type SharePointChoice = z.infer<typeof SharePointChoice>
 
 const MaxBytes = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
-/** What is left out, in SharePoint only. Nothing in it: every file that can be read is copied. */
+/** What is left out, of a library or a folder in SharePoint only. Nothing in it: every file that can be read is copied. */
 export const KnowledgeSourceFilters = z.strictObject({
   /** Only these types; absent: all. */
   types: z.array(KnowledgeContentTypeSchema).min(1).max(KNOWLEDGE_CONTENT_TYPES.length).optional(),
@@ -372,8 +377,8 @@ const Chosen = z.union([
     page: z.strictObject({ id: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS), name: PlaceName }).nullable(),
     label: z.string().max(KNOWLEDGE_PLACE_LIMITS.labelChars).nullable(),
   }),
-  /** `names`: from the site down. */
-  z.strictObject({ place: z.strictObject({ id: PlaceId, names: z.array(PlaceName).min(1).max(50), url: PlaceUrl }) }),
+  /** `names`: from the site down. Only of a library or a folder something can be left out (`KnowledgeSourceFilters`). */
+  z.strictObject({ place: z.strictObject({ id: PlaceId, kind: z.enum(SHAREPOINT_CHOICES), names: z.array(PlaceName).min(1).max(50), url: PlaceUrl }) }),
 ])
 export type KnowledgeChosen = z.infer<typeof Chosen>
 

@@ -83,7 +83,7 @@ export function tailOf(piece: string, overlap: number): string {
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
 
 /** The line a Markdown table's heading row is on, or -1. Lines inside fenced code are no table. */
-function tableStart(lines: readonly string[]): number {
+export function tableStart(lines: readonly string[]): number {
   if (/^\s{0,3}(`{3}|~{3})/.test(lines[0] ?? '')) return -1
   return lines.findIndex((line, i) => line.includes('|') && (lines[i + 1] ?? '').includes('|') && TABLE_RULE.test(lines[i + 1]!))
 }

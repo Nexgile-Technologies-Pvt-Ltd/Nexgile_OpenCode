@@ -701,6 +701,8 @@ export const KnowledgeSource = z.strictObject({
   sync: KnowledgeSync.nullable(),
   /** SRC-19: a file that is gone at the source is deleted here that many days later; null: the copy stays, marked as withdrawn. */
   deleteAfterDays: z.number().int().min(0).max(KNOWLEDGE_DELETE_AFTER_DAYS_MAX).nullable(),
+  /** SRC-14: something of it can be left out (`KnowledgeSourceFilters`): it is a library or a folder in SharePoint. */
+  filterable: z.boolean(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,

@@ -3,7 +3,8 @@
  * everything, one page with everything below it, or the pages with a label. Then the files are counted, and only when the
  * person has seen the numbers and presses **Start copying** is anything copied.
  *
- * In SharePoint (SRC-3.2, #899) it is a library or a folder (`SiteBrowser`), and what is left out of it (`FiltersFields`).
+ * In SharePoint (SRC-3.2, #899) it is a library or a folder (`SiteBrowser`), and what is left out of it (`FiltersFields`);
+ * or a list, or the pages of a site (SRC-14, #917), of which nothing is left out: how it becomes files is said instead.
  * `change` opens the same fields for a source that is copied already: its files are counted with the other filters, and
  * until the person confirms the new numbers everything stays as it is.
  *
@@ -22,7 +23,7 @@ import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { Choice } from '../../settings/components/form-fields'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { byName, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, systemKey, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
+import { byName, canLeaveOut, choiceAgain, choiceOf, choosable, chooseProblem, COUNT_POLL_MS, countErrorKey, labelFault, LOOK_AFTER_MS, matching, PAGE_PARTS, pageStatus, SHOWN_PLACES, spaceStatus, systemKey, type ChooseProblem, type Part, type Trail, type Words } from './choose-model'
 import { countSentence } from './counted-model'
 import { CountedFiles } from './CountedFiles'
 import { EVERYTHING, filtersOf, formOf, formProblems, type FiltersForm } from './filters-model'
@@ -54,9 +55,10 @@ export interface ChoosePlaceDialogProps {
 
 type Connections = { status: 'loading' } | { status: 'failed'; problem: ChooseProblem } | { status: 'ready'; items: KnowledgeConnection[] }
 type Field = 'connection' | 'space' | 'page' | 'label' | 'place' | 'name'
-/** What is copied of SharePoint: a library or a folder by its id and its names from the site down; `trail` where it was opened here. */
+/** What is copied of SharePoint, by its id and its names from the site down; `trail` where it was opened here. */
 interface ChosenPlace {
   id: string
+  kind: string
   names: readonly string[]
   trail: Trail
 }
@@ -304,9 +306,9 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
     onChanged()
   }
   /** The fields of a place in SharePoint as they are now, of a source or of a count. */
-  function takeUp(from: string, chosen: { id: string; names: readonly string[] }, filters: KnowledgeStoredFilters) {
+  function takeUp(from: string, chosen: Omit<ChosenPlace, 'trail'>, filters: KnowledgeStoredFilters) {
     setConnectionId(from)
-    setPlace((had) => (had?.id === chosen.id ? had : { id: chosen.id, names: chosen.names, trail: NOWHERE }))
+    setPlace((had) => (had?.id === chosen.id ? had : { id: chosen.id, kind: chosen.kind, names: chosen.names, trail: NOWHERE }))
     setForm(formOf(filters))
     setAsked(false)
   }
@@ -418,7 +420,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
             <SecondaryButton onClick={() => void giveUp()} disabled={busy !== null} data-choose-back="">
               {t(keeps ? 'specs.knowledge.choose.keepOld' : 'specs.knowledge.choose.another')}
             </SecondaryButton>
-            {shownPreview && 'place' in shownPreview.choice && shownPreview.state !== 'counting' && (
+            {shownPreview && 'place' in shownPreview.choice && canLeaveOut(shownPreview.choice.place.kind) && shownPreview.state !== 'counting' && (
               <SecondaryButton key="filters" onClick={() => changeFilters(shownPreview)} disabled={busy !== null} data-choose-filters="">
                 {t('specs.knowledge.choose.changeFilters')}
               </SecondaryButton>
@@ -487,7 +489,7 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 error={words('place')}
                 onChoose={(trail) => {
                   const chosen = trail[trail.length - 1]!
-                  setPlace({ id: chosen.id, names: trail.map((p) => p.name), trail })
+                  setPlace({ id: chosen.id, kind: chosen.kind, names: trail.map((p) => p.name), trail })
                   setForm(EVERYTHING)
                   setAsked(false)
                   setProblem(null)
@@ -598,6 +600,11 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                   </p>
                 )}
                 {changing && <p className="text-label-sm">{t('specs.knowledge.choose.changeHelp')}</p>}
+                {!canLeaveOut(place.kind) && (
+                  <p className="text-label-sm" data-place-help={place.kind}>
+                    {t(place.kind === 'list' ? 'specs.knowledge.choose.place.listHelp' : 'specs.knowledge.choose.place.pagesHelp')}
+                  </p>
+                )}
               </div>
               {!changing && (
                 <SecondaryButton
@@ -614,18 +621,20 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
                 </SecondaryButton>
               )}
             </div>
-            <FiltersFields
-              id={id}
-              form={form}
-              problems={asked ? leftOutFaults : {}}
-              busy={busy !== null}
-              now={Date.now()}
-              onChange={(next) => {
-                setForm(next)
-                if (problem?.about === 'leaveOut') setProblem(null)
-              }}
-              folders={{ client, orgId, connectionId, within: place.id }}
-            />
+            {canLeaveOut(place.kind) && (
+              <FiltersFields
+                id={id}
+                form={form}
+                problems={asked ? leftOutFaults : {}}
+                busy={busy !== null}
+                now={Date.now()}
+                onChange={(next) => {
+                  setForm(next)
+                  if (problem?.about === 'leaveOut') setProblem(null)
+                }}
+                folders={{ client, orgId, connectionId, within: place.id }}
+              />
+            )}
           </>
         )}
         {!choosing && (

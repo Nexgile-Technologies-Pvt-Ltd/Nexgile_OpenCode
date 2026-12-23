@@ -1,7 +1,8 @@
 /**
  * Choosing where files are copied from in SharePoint (SRC-3.2, #899): the sites of a connection, their libraries and
  * folders, each a button that opens it. A library or a folder is chosen as a whole; what is left out of it comes after
- * (`FiltersFields`).
+ * (`FiltersFields`). A list of a site, or its pages, is chosen too (SRC-14, #917): there is nothing in it to open, so its
+ * name is text, with how many rows or pages there are.
  *
  * A site the app may not read is in the list and cannot be opened: it says which right is missing, what the customer's
  * administrator does about it, with the guide, and **Check again**. A site that is not in the list is looked up by its
@@ -18,7 +19,7 @@ import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { chooseProblem, placeKindKey, type ChooseProblem, type Trail } from './choose-model'
+import { canOpen, chooseProblem, placeWords, type ChooseProblem, type Trail } from './choose-model'
 import { usePlaces, type PlacesAnswer } from './use-places'
 
 /** Parts of a list that are read one after the other until one has a folder in it. */
@@ -49,6 +50,11 @@ function withFound(sites: readonly KnowledgePlace[], found: readonly KnowledgePl
 export function SiteBrowser({ id, orgId, connection, client, start, error, onChoose }: SiteBrowserProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
+  const number = (n: number) => formatNumber(n, { locale })
+  const whatOf = (place: KnowledgePlace) => {
+    const words = placeWords(place, number)
+    return t(words.key, words.values)
+  }
   const [trail, setTrail] = useState<Trail>(start)
   const here = trail[trail.length - 1] ?? null
   const inHere = here?.id
@@ -132,7 +138,7 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
         </p>
       )}
       <p role="status" className="sr-only" data-place-said="">
-        {isListed && state !== 'failed' ? t('specs.knowledge.places.found', { count: places.length, number: formatNumber(places.length, { locale }), where: here?.name ?? connection.name }) : ''} {opened}
+        {isListed && state !== 'failed' ? t('specs.knowledge.places.found', { count: places.length, number: number(places.length), where: here?.name ?? connection.name }) : ''} {opened}
       </p>
       {!isListed && <SkeletonRows rows={4} label={t('specs.knowledge.places.loading')} />}
       {(state === 'done' || state === 'more') && places.length === 0 && (
@@ -147,12 +153,16 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
               <ClosedPlace key={place.id} orgId={orgId} connection={connection} place={place} client={client} onChecked={onChecked} />
             ) : (
               <li key={place.id} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2 text-label-sm" data-place={place.kind}>
-                <button type="button" className={`${LINK} min-w-0 flex-1 basis-40 text-left`} onClick={() => go([...trail, place])} data-place-open={place.id}>
-                  <span className="min-w-0 wrap-anywhere">{place.name}</span>
-                  <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
-                </button>
+                {canOpen(place) ? (
+                  <button type="button" className={`${LINK} min-w-0 flex-1 basis-40 text-left`} onClick={() => go([...trail, place])} data-place-open={place.id}>
+                    <span className="min-w-0 wrap-anywhere">{place.name}</span>
+                    <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+                  </button>
+                ) : (
+                  <span className="min-w-0 flex-1 basis-40 font-medium wrap-anywhere">{place.name}</span>
+                )}
                 <span className="flex shrink-0 items-center gap-3">
-                  <span className="text-foreground/70">{t(placeKindKey(place.kind))}</span>
+                  <span className="text-foreground/70 tabular-nums">{whatOf(place)}</span>
                   {canChoose(place) && (
                     <SecondaryButton className="min-h-8 !px-3 !text-label-sm" aria-label={t('specs.knowledge.places.chooseOf', { name: place.name })} onClick={() => onChoose([...trail, place])} data-place-choose={place.id}>
                       {t('specs.knowledge.places.choose')}

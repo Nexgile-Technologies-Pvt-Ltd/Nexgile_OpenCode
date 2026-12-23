@@ -737,6 +737,10 @@ curl http://127.0.0.1:4140/_dev                                    # what is the
 # a library of 4,000 files, and a tree of pages six levels deep
 curl -d '{"site":"/sites/handbook","library":"Big","files":4000}' http://127.0.0.1:4140/_dev/library
 curl -d '{"product":"cloud","space":"SHOP","pages":300,"levels":6}' http://127.0.0.1:4140/_dev/space
+# a SharePoint list of 3,000 rows, one row of it changed, and a page of the site
+curl -d '{"site":"/sites/handbook","list":"Suppliers","columns":["Title","City"],"rows":3000}' http://127.0.0.1:4140/_dev/list
+curl -d '{"site":"/sites/handbook","list":"Suppliers","change":{"id":7,"City":"Graz"}}' http://127.0.0.1:4140/_dev/list
+curl -d '{"site":"/sites/handbook","page":"Parking","html":"<p>Behind the shop.</p>"}' http://127.0.0.1:4140/_dev/sitepage
 # a Jira project of 5,000 tickets, and a change of one
 curl -d '{"product":"cloud","project":"BIG","tickets":5000}' http://127.0.0.1:4140/_dev/jira
 curl -d '{"product":"cloud","key":"SHOP-3","status":"To Do"}' http://127.0.0.1:4140/_dev/ticket
