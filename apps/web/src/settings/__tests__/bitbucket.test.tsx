@@ -14,6 +14,7 @@ import { en, render } from '../../specs/__tests__/fixtures'
 import { bitbucketForm, bitbucketProblemKey, bitbucketProblems, bitbucketRefusal, connectBody, FIELD_LABELS, placeName, tokenBody, withoutToken, type BitbucketForm } from '../pages/bitbucket-model'
 import { ConnectionFunctions } from '../pages/ConnectionFunctions'
 import { bitbucketFunctions } from '../pages/git-model'
+import { HookValues } from '../pages/HostHooksDialog'
 
 const REPO = resolve(import.meta.dir, '../../../../..')
 const NOW = new Date(2026, 11, 23, 12)
@@ -111,22 +112,37 @@ describe('a refusal', () => {
 })
 
 describe('what works with a token', () => {
-  const states = (o: Partial<Pick<GitConnection, 'canPush' | 'scopes' | 'credentialState'>>) => Object.fromEntries(bitbucketFunctions({ canPush: true, scopes: ['repository', 'repository:write', 'pullrequest', 'pullrequest:write'], credentialState: 'valid', ...o }).map((f) => [f.key.split('.').at(-1)!, f.state]))
+  const states = (o: Partial<Pick<GitConnection, 'canPush' | 'scopes' | 'webhook' | 'credentialState'>>) => Object.fromEntries(bitbucketFunctions({ canPush: true, scopes: ['repository', 'repository:write', 'pullrequest', 'pullrequest:write'], webhook: true, credentialState: 'valid', ...o }).map((f) => [f.key.split('.').at(-1)!, f.state]))
+  const all = { clone: 'works', push: 'works', code: 'works', pushes: 'works', export: 'works', drift: 'works' }
 
-  test('exports by both permissions to write; a token whose scopes Bitbucket does not tell is taken as it is', () => {
-    expect(states({})).toEqual({ code: 'works', export: 'works' })
-    expect(states({ scopes: [] })).toEqual({ code: 'works', export: 'works' })
-    expect(states({ scopes: ['repository', 'pullrequest'], canPush: false })).toEqual({ code: 'works', export: 'scope' })
-    expect(states({ scopes: ['repository', 'repository:write'] })).toEqual({ code: 'works', export: 'scope' })
-    for (const credentialState of ['invalid', 'expired'] as const) expect(states({ credentialState })).toEqual({ code: 'token', export: 'token' })
+  test('what writes needs both permissions to write, a drift check the one to read pull requests and the webhook; a token whose scopes Bitbucket does not tell is taken as it is', () => {
+    expect(states({})).toEqual(all)
+    expect(states({ scopes: [] })).toEqual(all)
+    expect(states({ webhook: false })).toEqual({ ...all, pushes: 'later', drift: 'webhook' })
+    expect(states({ scopes: ['repository', 'pullrequest'], canPush: false })).toEqual({ ...all, push: 'scope', export: 'scope' })
+    expect(states({ scopes: ['repository', 'repository:write'] })).toEqual({ ...all, push: 'scope', export: 'scope', drift: 'scope' })
+    expect(states({ scopes: ['repository'], canPush: false, webhook: false })).toEqual({ ...all, push: 'scope', pushes: 'later', export: 'scope', drift: 'both' })
+    for (const credentialState of ['invalid', 'expired'] as const) expect(new Set(Object.values(states({ credentialState })))).toEqual(new Set(['token']))
   })
 
-  test('in the words of Bitbucket: pull requests, and what the token may write', () => {
-    const shown = (canPush: boolean, credentialState: 'valid' | 'expired' = 'valid') => render(createElement(ConnectionFunctions, { provider: 'bitbucket', connection: { scopes: [], canPush, webhook: false, credentialState } }))
-    expect(shown(true)).toContain(en('web.settings.git.azure.functions.export'))
-    expect(shown(false)).toContain(en('web.settings.git.bitbucket.functions.needsWrite'))
-    expect(shown(true, 'expired')).toContain(en('web.settings.git.functions.needsToken'))
-    for (const html of [shown(true), shown(false), shown(true, 'expired')]) expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\{\{|merge request|GitLab|GitHub|Azure/i)
+  test('in the words of Bitbucket: pull requests, the webhook, and what the token may do', () => {
+    const shown = (o: Partial<Pick<GitConnection, 'canPush' | 'scopes' | 'webhook' | 'credentialState'>>) => render(createElement(ConnectionFunctions, { provider: 'bitbucket', connection: { scopes: [], canPush: true, webhook: false, credentialState: 'valid', ...o } }))
+    const words = (key: string) => en(`web.settings.git.${key}`)
+    const cases = [shown({}), shown({ canPush: false }), shown({ credentialState: 'expired' }), shown({ scopes: ['repository'], canPush: false }), shown({ scopes: ['repository'], canPush: false, webhook: true })]
+    for (const key of ['azure.functions.export', 'functions.worksLater', 'functions.needsWebhook']) expect(cases[0]).toContain(words(key))
+    expect(cases[1]).toContain(words('bitbucket.functions.needsWrite'))
+    expect(cases[2]).toContain(words('functions.needsToken'))
+    expect(cases[3]).toContain(words('bitbucket.functions.needsRequestsAndWebhook'))
+    expect(cases[4]).toContain(words('bitbucket.functions.needsRequests'))
+    for (const html of cases) expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\{\{|merge request|service hook|GitLab|GitHub|Azure/i)
+  })
+
+  test('the values for the webhook, named as the form in Bitbucket names them, with what to do there and no user name', () => {
+    const html = render(createElement(HookValues, { host: 'bitbucket', made: { url: 'https://nexgile.example.test/api/v1/webhooks/bitbucket/1', secretToken: 'made-up-<secret>' } }))
+    for (const text of ['https://nexgile.example.test/api/v1/webhooks/bitbucket/1', 'made-up-&lt;secret&gt;', 'data-told="url"', 'data-told="secret"', en('web.settings.git.bitbucket.hooks.once'), 'href="/guides/connect-bitbucket"']) expect(html).toContain(text)
+    expect(html).not.toContain('data-told="username"')
+    expect(html.match(/<li>/g)).toHaveLength(4)
+    expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\{\{|service hook|Azure|password/i)
   })
 })
 
@@ -134,7 +150,7 @@ test('the guide names what the form asks for, the scopes that the server reads, 
   const source = readFileSync(join(REPO, GUIDE_FILES['connect-bitbucket']), 'utf8')
   expect(guideProblems(source)).toEqual([])
   const headings = readGuide(source)!.blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
-  expect(headings).toEqual(expect.arrayContaining(['Make the token', 'Connect it in Nexgile', 'How to stop it', 'For your firewall and your logs']))
-  for (const label of ['Settings', 'Git', en('web.settings.git.bitbucket.connect'), en('web.settings.connections.replaceCredential'), ...Object.values(FIELD_LABELS).map((key) => en(key))]) expect(source, label).toContain(`**${label}**`)
+  expect(headings).toEqual(expect.arrayContaining(['Make the token', 'Connect it in Nexgile', 'Let Bitbucket tell Nexgile what happens', 'How to stop it', 'For your firewall and your logs']))
+  for (const label of ['Settings', 'Git', en('web.settings.git.bitbucket.connect'), en('web.settings.git.bitbucket.hooks.open'), en('web.settings.git.bitbucket.hooks.make'), en('web.settings.git.hooks.url'), en('web.settings.git.bitbucket.hooks.secret'), en('web.settings.connections.replaceCredential'), ...Object.values(FIELD_LABELS).map((key) => en(key))]) expect(source, label).toContain(`**${label}**`)
   for (const scope of ['repository', 'pullrequest', 'repository:write', 'pullrequest:write', 'write:repository:bitbucket']) expect(source).toContain(`\`${scope}\``)
 })

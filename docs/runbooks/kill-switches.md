@@ -193,6 +193,23 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   pushed to the default branches meanwhile, as one push each; workspaces get their token at their next question. Pushes to
   other branches and pull requests of that time are not made up for.
 
+### cloud.bitbucket
+
+- **When**: Bitbucket connections (RPO-4) go wrong: Bitbucket slows us down or blocks us
+  (`specs_link_check_bitbucket_calls_total{result}`, the runners' `bitbucket.request` lines), its events start work that nobody
+  expects (`git_webhooks_total{provider="bitbucket"}`), or an access token may have leaked. The other hosts are not concerned.
+- **Command**: `bun run admin flags kill cloud.bitbucket …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: connecting, a new token, branches, exports, imports and the path search of these repositories answer
+  403 `feature_disabled`; the page **Git connections** offers no new one; link checks, the coverage and drift checks say that
+  they are paused; a push or pull request there starts nothing; a workspace that starts says "Bitbucket is turned off for
+  now." on these repositories.
+- **What a running workspace keeps**: it has Bitbucket's own access token, which works until its last day whatever Nexgile
+  does. If a token has leaked, a person must revoke it at Bitbucket as well.
+- **What keeps working**: the list of connections, removing one, the repositories in projects, the files that a workspace
+  already has, and every repository of another host. Events that come are answered and end `ignored`.
+- **Back on**: `bun run admin flags set cloud.bitbucket --enabled true …`. The next look (15 minutes) finds what was pushed to
+  the default branches meanwhile, as one push each. Pushes to other branches and pull requests of that time are not made up for.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.

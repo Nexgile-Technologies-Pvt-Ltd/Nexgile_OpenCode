@@ -13,7 +13,7 @@ import { createElement } from 'react'
 import { GUIDE_FILES, readGuide } from '../../guides/guides'
 import { inlineText } from '../../legal/markdown'
 import { en, render } from '../../specs/__tests__/fixtures'
-import { HookValues } from '../pages/AzureDevOpsHooksDialog'
+import { HookValues } from '../pages/HostHooksDialog'
 import { azureForm, azureProblemKey, azureProblems, azureRefusal, connectBody, FIELD_LABELS, METHOD_KEYS, organisationName, SIGN_IN_METHODS, signInOf, withoutSignIn, type AzureForm } from '../pages/azure-devops-model'
 import { ConnectionCredential } from '../pages/ConnectionCredential'
 import { ConnectionFunctions } from '../pages/ConnectionFunctions'
@@ -197,8 +197,8 @@ describe('RPO-3.3: what works with a connection', () => {
   })
 
   test('the values for the service hooks, each named as the form in Azure DevOps names it, as text', () => {
-    const html = render(createElement(HookValues, { made: { url: 'https://nexgile.example.test/api/v1/webhooks/azure-devops/1', username: 'nexgile', secretToken: 'made-up-<password>' } }))
-    expect([...html.matchAll(/data-told="(\w+)"/g)].map((m) => m[1])).toEqual(['url', 'username', 'password'])
+    const html = render(createElement(HookValues, { host: 'azure_devops', made: { url: 'https://nexgile.example.test/api/v1/webhooks/azure-devops/1', username: 'nexgile', secretToken: 'made-up-<password>' } }))
+    expect([...html.matchAll(/data-told="(\w+)"/g)].map((m) => m[1])).toEqual(['url', 'username', 'secret'])
     expect(html).toContain('made-up-&lt;password&gt;')
     for (const label of ['URL', 'Basic authentication username', 'Basic authentication password']) expect(html).toContain(`aria-label="Copy: ${label}"`)
     for (const event of ['Code pushed', 'Pull request created', 'Pull request updated']) expect(html).toContain(event)
@@ -212,6 +212,6 @@ test('the guide names what the form asks for, and the order of the ways is the f
   expect(headings.filter((h) => h.startsWith('With '))).toEqual(['With a certificate', 'With a client secret', 'With a personal access token'])
   for (const label of ['Application (client) ID', 'Directory (tenant) ID', 'Settings', 'Git', en('web.settings.git.azure.connect'), en('web.settings.connections.replaceCredential'), 'Basic', 'Contributors', 'Stakeholder']) expect(source).toContain(label)
   // the service hooks: the button here, and what the form in Azure DevOps asks for
-  for (const label of [en('web.settings.git.azure.hooks.open'), en('web.settings.git.azure.hooks.make'), en('web.settings.git.azure.hooks.url'), en('web.settings.git.azure.hooks.username'), en('web.settings.git.azure.hooks.password'), 'Code pushed', 'Pull request created', 'Pull request updated', 'Resource details to send']) expect(source).toContain(`**${label}**`)
+  for (const label of [en('web.settings.git.azure.hooks.open'), en('web.settings.git.azure.hooks.make'), en('web.settings.git.hooks.url'), en('web.settings.git.azure.hooks.username'), en('web.settings.git.azure.hooks.password'), 'Code pushed', 'Pull request created', 'Pull request updated', 'Resource details to send']) expect(source).toContain(`**${label}**`)
   expect(Object.values(FIELD_LABELS).map((key) => en(key)).every((label) => !label.startsWith('web.'))).toBe(true)
 })

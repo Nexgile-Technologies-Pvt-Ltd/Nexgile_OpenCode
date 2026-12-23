@@ -272,15 +272,15 @@ test('Service hooks: what works says that they are missing; a password is made a
   await expect(mine).toContainText(words('functions.needsHooks'))
   await expect(mine).not.toContainText(/GitLab|merge request/i)
 
-  const hooks = page.locator('dialog[data-settings-dialog="azure-devops-hooks"]')
+  const hooks = page.locator('dialog[data-settings-dialog="host-hooks"]')
   const open = mine.getByRole('button', { name: words('hooks.title', { name: own.organisation }) })
   const told = (name: string) => hooks.locator(`[data-told="${name}"] dd`).first().innerText()
   const make = async () => {
     await open.click()
     await expect(hooks).toContainText(words('hooks.help'))
-    await hooks.locator('[data-azure-hooks-make]').click()
-    await expect(hooks.locator('[data-azure-hooks-made]')).toBeFocused()
-    return { url: await told('url'), username: await told('username'), password: await told('password') }
+    await hooks.locator('[data-hooks-make]').click()
+    await expect(hooks.locator('[data-hooks-made]')).toBeFocused()
+    return { url: await told('url'), username: await told('username'), password: await told('secret') }
   }
   /** What Azure DevOps' own button "Test" sends: a push to a repository that is not there. */
   const send = async (at: { url: string; username: string; password: string } | null, url = at!.url) => {
@@ -291,7 +291,7 @@ test('Service hooks: what works says that they are missing; a password is made a
 
   // closing it before a password is made changes nothing
   await open.click()
-  await expect(hooks.locator('[data-azure-hooks-again]')).toHaveCount(0)
+  await expect(hooks.locator('[data-hooks-again]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
   await page.keyboard.press('Escape')
   await expect(hooks).toHaveCount(0)
@@ -306,7 +306,7 @@ test('Service hooks: what works says that they are missing; a password is made a
   await page.screenshot({ path: test.info().outputPath('azure-service-hooks.png') })
   await hooks.getByRole('button', { name: en('web.common.copyValueOf', { name: words('hooks.password') }) }).click()
   if (browserName === 'chromium') {
-    await expect(hooks.locator('[data-told="password"]')).toContainText(en('web.common.valueCopied'))
+    await expect(hooks.locator('[data-told="secret"]')).toContainText(en('web.common.valueCopied'))
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first.password)
   }
   expect(await send(first)).toBe(202)
@@ -314,7 +314,7 @@ test('Service hooks: what works says that they are missing; a password is made a
   expect(await send({ ...first, password: `${first.password}x` })).toBe(401)
   expect(await send(null, first.url)).toBe(401)
   expect(await send(first, `${stack.api}/api/v1/webhooks/azure-devops/${randomUUID()}`)).toBe(401)
-  await hooks.locator('[data-azure-hooks-done]').click()
+  await hooks.locator('[data-hooks-done]').click()
   await expect(hooks).toHaveCount(0)
   await expect(open).toBeFocused()
   expect(await states()).toEqual(['clone works', 'push works', 'code works', 'pushes works', 'export works', 'drift works'])
@@ -329,12 +329,12 @@ test('Service hooks: what works says that they are missing; a password is made a
   await page.setViewportSize({ width: 320, height: 720 })
   await open.focus()
   await page.keyboard.press('Enter')
-  await expect(hooks.locator('[data-azure-hooks-again]')).toHaveText(words('hooks.again'))
+  await expect(hooks.locator('[data-hooks-again]')).toHaveText(words('hooks.again'))
   await expectNoSeriousViolations(page)
-  await hooks.locator('[data-azure-hooks-make]').focus()
+  await hooks.locator('[data-hooks-make]').focus()
   await page.keyboard.press('Enter')
-  await expect(hooks.locator('[data-azure-hooks-made]')).toBeFocused()
-  const second = { url: await told('url'), username: await told('username'), password: await told('password') }
+  await expect(hooks.locator('[data-hooks-made]')).toBeFocused()
+  const second = { url: await told('url'), username: await told('username'), password: await told('secret') }
   expect(second.url).toBe(first.url)
   expect(second.password).not.toBe(first.password)
   expect(await hooks.evaluate(el => [...el.querySelectorAll('dd, li, button')].every(e => e.getBoundingClientRect().right <= el.getBoundingClientRect().right))).toBe(true)
