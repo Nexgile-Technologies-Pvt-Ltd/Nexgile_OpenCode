@@ -892,6 +892,11 @@
  * release branches of a code push trigger, a notice, six audit actions and the kill switch's key), which the Releases
  * page and the automations read, add 3,034 bytes minified and 861 gzip (856,500 and 200,304 on Linux before
  * them; 859,534 and 201,165 with them). The budget is now 840 KB minified and 198 KB gzip (837 and 197 before).
+ *
+ * JSY-4 (2026-12-23): Azure DevOps as a connection and as a tracker (its kind, its credential of an app or of a person,
+ * the ready mappings of its four processes, the app that writes), which the Connections page and a project's Tickets
+ * page read, add 2,030 bytes minified and 606 gzip (859,534 and 201,165 on Linux before them, with RPO-14; 861,564 and
+ * 201,771 with them), past 840 KB by 1,404 bytes. The budget is now 842 KB minified and 198 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -907,7 +912,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 840 * 1024, gzipBytes: 198 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 842 * 1024, gzipBytes: 198 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

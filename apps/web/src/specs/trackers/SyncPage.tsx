@@ -1,15 +1,13 @@
 /**
- * **Work items and tickets in step** (JSY-2, docs/specs/jira.md): the page of one copied Jira project on the tab **Jira
- * tickets**, at `?sync=<its id>`, so that Back, a reload and a link lead where they say.
+ * **Work items and tickets in step** (JSY-2, docs/specs/jira.md): the page of one copied project on the tab **Tickets**, at `?sync=<its id>`, so that Back, a reload and a link lead where they say.
  *
  * - Everyone who sees the project reads it; Owners and Admins of the organisation (`knowledge.connect`) change it.
  * - Turning it on asks first, because the work items that link a ticket get its values at once. It saves what was chosen
  *   on the page too. Turning it off gives every field back.
- * - What is sent the other way round, to Jira, is started and stopped on its own (`SyncSending.tsx`).
+ * - What is sent the other way round, to the tracker, is started and stopped on its own (`SyncSending.tsx`).
  * - What somebody chose and did not save stays while the browser tab is open, also when they look at another page.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type Tracker, type TrackerSendingBody, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
@@ -30,10 +28,11 @@ import { SyncForm } from './SyncForm'
 import { bodyOf, differs, draftOf, labelsProblem, syncProblem, type Member, type SyncDraft } from './sync-model'
 import { StartSendingDialog, SyncSending } from './SyncSending'
 import { SyncWebhook } from './SyncWebhook'
+import { useTrackerWords } from './words'
 
-/** What was chosen and not saved, by the Jira project's id. */
+/** What was chosen and not saved, by the tracker project's id. */
 const drafts = new Map<string, SyncDraft>()
-/** So long after a change the page is read more often: work items take over their tickets, and Jira tries the webhook. */
+/** So long after a change the page is read more often: work items take over their tickets, and the tracker tries the webhook. */
 const FOLLOW_MS = 2 * 60_000
 /** Pages of members that are read: 2,000 people. */
 const MEMBER_PAGES = 20
@@ -41,9 +40,10 @@ const MEMBER_PAGES = 20
 type Doing = 'save' | 'on' | 'off' | 'webhook' | 'sending'
 
 export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, onNotAllowed }: { orgId: string; orgSlug: string; project: SpecProjectDetail; trackerId: string; tracker: Tracker | null; client: SpecsClient; onNotAllowed(): void }) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language || 'en'
   const [view, setView] = useState<TrackerSync | null>(null)
+  const kind = (view?.tracker ?? tracker)?.kind
+  const { t, i18n } = useTrackerWords(kind ?? '')
+  const locale = i18n.language || 'en'
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [draft, setDraft] = useState<SyncDraft | null>(null)
   const [members, setMembers] = useState<readonly Member[]>([])
@@ -145,7 +145,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
       setFollowUntil(Date.now() + FOLLOW_MS)
       setAsking(false)
     } catch (error) {
-      const words = syncProblem(error)
+      const words = syncProblem(error, kind)
       setProblem({ of, words })
       if (words.notAllowed) onNotAllowed()
     } finally {

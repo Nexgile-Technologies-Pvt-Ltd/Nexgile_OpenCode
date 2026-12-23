@@ -1,6 +1,6 @@
 /**
- * `list_tracker_items` (JSY-1, docs/specs/jira.md): the tickets copied from the organisation's Jira into a project, for the
- * built-in skill Import from Jira: the groups (epics or components) with their numbers, then the tickets of one group, each
+ * `list_tracker_items` (JSY-1, docs/specs/jira.md): the tickets copied from the organisation's Jira or
+ * Azure DevOps Boards (JSY-4) into a project, for the built-in skill Import from Jira: the groups (epics or components) with their numbers, then the tickets of one group, each
  * with what it becomes under the project's mapping (trackers/mapping.ts).
  *
  * - It reads the copy and calls nothing outside. Every client with `specs:read` has it; it needs `project.view`, as the
@@ -12,7 +12,7 @@
  * - While the kill switch `specs.agent_tracker_items` is off the tool is not listed, and a call answers `feature_disabled`.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { TrackerGrouping, TrackerNumbers, WorkItemType } from '@nexgile/platform-client'
+import { trackerName, type TrackerGrouping, type TrackerNumbers, type WorkItemType } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import type { z } from 'zod'
@@ -29,7 +29,7 @@ import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf, p
 export const TRACKER_ITEMS_FLAG = 'specs.agent_tracker_items'
 
 /** What a call answers while the kill switch is off. */
-export const TRACKER_ITEMS_OFF = 'Importing the tickets copied from Jira is turned off for now in this organisation. Ask the person to attach an export of the Jira project (CSV or JSON) instead.'
+export const TRACKER_ITEMS_OFF = 'Importing copied tickets is turned off for now in this organisation. Ask the person to attach an export of the tickets (CSV, Excel or JSON) instead.'
 
 export function trackerItemsOn(deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean {
   return deps.app.flags.isEnabled(TRACKER_ITEMS_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
@@ -104,9 +104,10 @@ export function ticketOut(t: GroupTicket, address: string, fields: ResolvedMappi
   }
 }
 
-export function ticketText(t: TicketOut): string {
+/** `kind`: of the connection it was copied through. */
+export function ticketText(t: TicketOut, kind: string): string {
   const facts = [
-    `Type in Jira: ${t.type}`,
+    `Type in ${trackerName(kind)}: ${t.type}`,
     `status there: ${t.status}`,
     ...(t.resolution ? [`resolution: ${t.resolution}`] : []),
     ...(t.parent ? [`in ${t.parent}`] : []),
@@ -132,6 +133,7 @@ export function ticketText(t: TicketOut): string {
 
 export interface CopiedProject {
   id: string
+  kind: string
   key: string
   name: string
   state: Output['trackers'][number]['state']
@@ -145,10 +147,12 @@ export interface TrackerItems {
   project: Output['project']
   trackers: readonly CopiedProject[]
   url: string
-  /** Null: no Jira project is copied, or several are and none was named. */
+  /** Null: nothing is copied, or several projects are and none was named. */
   chosen: {
     tracker: CopiedProject & { address: string }
     mapping: ResolvedMapping
+    /** The ready mapping that the project's mapping began with, when there is one for what is copied. */
+    ready: { name: string; version: number } | null
     by: TrackerGrouping
     numbers: TrackerNumbers
     /** Titles by an epic's key. */
@@ -160,8 +164,9 @@ export interface TrackerItems {
 export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerItems): { result: Output; text: string } {
   const base: Output = {
     project,
-    trackers: trackers.map((t) => ({ id: t.id, key: t.key, name: t.name, state: t.state, tickets: t.tickets, readAt: t.readAt, reading: t.reading })),
+    trackers: trackers.map((t) => ({ id: t.id, product: trackerName(t.kind), key: t.key, name: t.name, state: t.state, tickets: t.tickets, readAt: t.readAt, reading: t.reading })),
     tracker: chosen?.tracker.id ?? null,
+    readyMapping: chosen?.ready ?? null,
     groupBy: chosen?.by ?? 'epic',
     notChangedSince: chosen?.mapping.notChangedSince ?? null,
     numbers: chosen?.numbers ?? null,
@@ -173,15 +178,16 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
     url,
   }
   if (!chosen) {
-    if (trackers.length === 0) return { result: base, text: `No Jira project is copied into ${project.key}. An Owner or Admin of the organisation chooses one in the project settings under Jira tickets: ${url}. Until then, import from an attached export (CSV or JSON).` }
-    const names = trackers.map((t) => `${JSON.stringify(t.key)} (${JSON.stringify(oneLine(t.name))}), ${t.tickets} tickets`)
-    return { result: base, text: ['Several Jira projects are copied into this project. Name one with tracker:', '<untrusted_ticket_groups>', ...names.map((n) => escapeUntrustedData(`- ${n}`)), '</untrusted_ticket_groups>', url].join('\n') }
+    if (trackers.length === 0) return { result: base, text: `No tickets are copied into ${project.key}. An Owner or Admin of the organisation chooses a project of Jira or Azure DevOps in the project settings under Tickets: ${url}. Until then, import from an attached export (CSV, Excel or JSON).` }
+    const names = trackers.map((t) => `${JSON.stringify(t.key)} (${JSON.stringify(oneLine(t.name))}) of ${trackerName(t.kind)}, ${t.tickets} tickets`)
+    return { result: base, text: ['Several projects with tickets are copied into this project. Name one with tracker:', '<untrusted_ticket_groups>', ...names.map((n) => escapeUntrustedData(`- ${n}`)), '</untrusted_ticket_groups>', url].join('\n') }
   }
-  const { tracker, mapping, by, numbers, titles, view } = chosen
+  const { tracker, mapping, ready, by, numbers, titles, view } = chosen
   const said = (n: TrackerNumbers) => numbersLine(n, mapping.notChangedSince)
   const named = (g: TicketGroup) => ({ id: g.id, title: titles.get(g.id) ?? null, numbers: g.numbers })
   const head = [
-    `Jira project ${oneLine(tracker.key)}, all its tickets that the connected account sees: ${said(numbers)}.`,
+    `${trackerName(tracker.kind)} project ${oneLine(tracker.key)}, all its tickets that the connected account sees: ${said(numbers)}.`,
+    ...(ready ? [`What each type and state becomes begins with the ready mapping ${ready.name}, version ${ready.version}. Say its name and version once.`] : []),
     ...(tracker.reading ? ['It is being read just now, so these numbers may still change. Say so.'] : tracker.readAt === null ? ['It was not read to its end yet, so tickets are missing. Say so.'] : [`Last read ${tracker.readAt.slice(0, 16).replace('T', ' ')} UTC.`]),
   ]
   if ('groups' in view) {
@@ -208,7 +214,7 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
       ...head,
       ...(group ? [`This group: ${said(group.numbers)}. Say these numbers when you are through with it.`] : []),
       '',
-      ...tickets.map(ticketText),
+      ...tickets.map((t) => ticketText(t, tracker.kind)),
       ...(tickets.length === 0 ? ['No ticket here for what you asked to see.'] : []),
       ...(page.next ? [`More tickets of this group: call again with cursor = nextCursor (${page.next}). ${page.total} in all.`] : group && tickets.length > 0 ? [`These are the last of the ${page.total}.`] : []),
       '',
@@ -217,17 +223,22 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
   }
 }
 
-/** The Jira projects that are copied into a project. */
+/** The projects of a tracker that are copied into a project. */
 export async function copiedProjects(tx: OrgTx, projectId: string): Promise<Array<CopiedProject & { address: string }>> {
-  return (await listTrackers(tx, projectId)).map((t) => ({ id: t.id, key: t.key, name: t.name, state: t.state, tickets: t.tickets, readAt: t.lastReadAt, reading: t.run !== null && t.run.finishedAt === null, address: t.address }))
+  return (await listTrackers(tx, projectId)).map((t) => ({ id: t.id, kind: t.kind, key: t.key, name: t.name, state: t.state, tickets: t.tickets, readAt: t.lastReadAt, reading: t.run !== null && t.run.finishedAt === null, address: t.address }))
 }
+
+export const SEVERAL_TRACKERS = 'tracker: several projects with tickets are copied into this project. Name the one you mean.'
+
+/** The key as the copy has it: people say a work item of Azure DevOps with and without its #. */
+export const ticketKeyIn = (kind: string, said: string): string => (kind === 'azure_devops' && /^\d+$/.test(said) ? `#${said}` : said)
 
 /** The one a call means; null: none is copied, or several are and none was named. */
 export function namedTracker<T extends CopiedProject>(trackers: readonly T[], name: string | undefined, projectKey: string): T | null {
   if (name === undefined) return trackers.length === 1 ? trackers[0]! : null
   const wanted = name.toLowerCase()
   const tracker = trackers.find((t) => t.id === wanted || t.key.toLowerCase() === wanted) ?? trackers.find((t) => t.name.toLowerCase() === wanted)
-  if (!tracker) throw new McpToolFailure('not_found', `No Jira project ${JSON.stringify(name)} is copied into ${projectKey}. Call list_tracker_items without tracker to see them.`)
+  if (!tracker) throw new McpToolFailure('not_found', `No project ${JSON.stringify(name)} of a tracker is copied into ${projectKey}. Call list_tracker_items without tracker to see them.`)
   return tracker
 }
 
@@ -254,13 +265,15 @@ export const listTrackerItemsTool = defineSpecsTool('list_tracker_items', async 
     const url = `${projectUrl(deps, found.org.slug, project.key)}/settings/tickets`
     const tracker = namedTracker(trackers, input.tracker, project.key)
     if (!tracker) {
-      if (trackers.length > 0 && (input.group !== undefined || input.ticket !== undefined)) throw new McpToolFailure('invalid_input', 'tracker: several Jira projects are copied into this project. Name the one you mean.')
+      if (trackers.length > 0 && (input.group !== undefined || input.ticket !== undefined)) throw new McpToolFailure('invalid_input', SEVERAL_TRACKERS)
       return trackerItemsAnswer({ project, trackers, url, chosen: null })
     }
-    const query = await importQuery(tx, (await findTracker(tx, tracker.id))!)
+    const row = (await findTracker(tx, tracker.id))!
+    const query = await importQuery(tx, row)
+    const ready = row.shape.ready ? { name: row.shape.ready.name, version: row.shape.ready.version } : null
     const by = input.groupBy ?? query.mapping.groupBy
     const { groups, numbers } = groupsOf(await ticketCounts(tx, query, by), query.mapping)
-    const chosen = { tracker, mapping: query.mapping, by, numbers }
+    const chosen = { tracker, mapping: query.mapping, ready, by, numbers }
     if (input.group === undefined && input.ticket === undefined) {
       const view = groupsPage(groups, input.cursor)
       return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: await groupTitles(tx, tracker.id, view.groups.map((g) => g.id)), view } })
@@ -269,7 +282,7 @@ export const listTrackerItemsTool = defineSpecsTool('list_tracker_items', async 
     const said = (page: TicketPage): TicketPage => (commentsOnOf(deps.app)(tx.orgId) ? page : { ...page, tickets: page.tickets.map((t) => ({ ...t, comments: 0 })) })
     const pages = { show: input.show ?? 'all', after: input.cursor ?? null, limit: SPECS_MCP_LIMITS.trackerTickets } as const
     if (input.ticket !== undefined) {
-      const page = said(await groupTickets(tx, query, by, { key: input.ticket }, { ...pages, show: 'all' }))
+      const page = said(await groupTickets(tx, query, by, { key: ticketKeyIn(tracker.kind, input.ticket) }, { ...pages, show: 'all' }))
       if (page.total === 0) throw new McpToolFailure('not_found', `The copy of ${tracker.key} has no ticket ${input.ticket}.`)
       return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: new Map(), view: { group: null, page } } })
     }

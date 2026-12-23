@@ -1,10 +1,12 @@
 /**
- * JSY-2.1 (#1090): the messages of Jira's webhook, `POST /api/v1/webhooks/jira/:hookId`, in this order: the route's limit
- * of 5 MiB (413) → the webhook with this id (401 for none, like for a wrong signature) → `X-Hub-Signature`, the HMAC of the
- * raw body with the webhook's secret (401; an audit entry at most once a minute, and the page says so) → at most 50 a
- * second for one webhook (more are dropped and still answered 202) → the ticket's id out of the body → 202.
+ * JSY-2.1 (#1090): the messages of a tracker's webhook, `POST /api/v1/webhooks/jira/:hookId` and, for Azure DevOps (JSY-4),
+ * `POST /api/v1/webhooks/azure-boards/:hookId`, in this order: the route's limit of 5 MiB (413) → the webhook with this id
+ * (401 for none, and for one of the other tracker, like for a wrong signature) → the proof: `X-Hub-Signature`, the HMAC of
+ * the raw body with the webhook's secret, from Jira, and the secret itself in `X-Nexgile-Secret` from Azure DevOps, which
+ * signs nothing (401; an audit entry at most once a minute, and the page says so) → at most 50 a second for one webhook
+ * (more are dropped and still answered 202) → the ticket's id out of the body → 202.
  *
- * **What a message says is not used, only which ticket it is about.** The ticket is then read from Jira, once for all
+ * **What a message says is not used, only which ticket it is about.** The ticket is then read from the tracker, once for all
  * messages that came meanwhile (hear.ts), so a message that comes twice, late or in another order changes nothing, and one
  * that is lost is found by the next question what changed. The id is kept until then, the message is not.
  */
@@ -15,6 +17,7 @@ import { checkSignature } from '../../modules/git/github/signature.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
+import { holdsSecret, SECRET_HEADER, workItemOf } from '../azure/webhooks.ts'
 import { isObject, numberIdOf } from '../jira/fields.ts'
 import { enqueueHear } from './queue.ts'
 import { hear } from './store.ts'
@@ -25,6 +28,18 @@ export const HOOK_SECRET_LABEL = 'tracker-webhook-secret'
 /** The last three are for a comment (JSY-3): Jira does not count each of them as a change of the ticket. */
 const EVENTS = /^(?:jira:issue|comment)_(?:created|updated|deleted)$/
 const utf8 = new TextDecoder('utf-8', { fatal: true })
+
+/** Who sends a message: how it proves it, in which header, and which ticket it is about. */
+export const WEBHOOK_SENDERS = {
+  jira: {
+    header: 'X-Hub-Signature',
+    check: (body: Uint8Array, proof: string | null, secret: string) => checkSignature(body, proof, [secret]),
+    ticketOf: (body: unknown) => (isObject(body) && typeof body.webhookEvent === 'string' && EVENTS.test(body.webhookEvent) && isObject(body.issue) ? numberIdOf(body.issue.id) : null),
+  },
+  azure_devops: { header: SECRET_HEADER, check: (_body: Uint8Array, proof: string | null, secret: string) => holdsSecret(proof, secret), ticketOf: workItemOf },
+} as const
+export type WebhookSender = keyof typeof WEBHOOK_SENDERS
+const senderOf = (kind: string): WebhookSender => (kind === 'azure_devops' ? 'azure_devops' : 'jira')
 
 export interface WebhookDeps {
   db: Db
@@ -37,9 +52,11 @@ export interface WebhookDeps {
 }
 
 export interface WebhookMessage {
+  from: WebhookSender
   hookId: string
   body: Uint8Array
-  signature: string | null
+  /** What the header of the sender says; null without it. */
+  proof: string | null
   log: Logger
   /** Counts one more message of the webhook; true when it is over the limit. */
   overLimit(hookId: string): Promise<boolean>
@@ -55,21 +72,22 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
   const answer = (result: WebhookResult, fields: Record<string, unknown> = {}): WebhookResult => {
     deps.webhooks?.inc({ result })
     const refused = result === 'refused' || result === 'not_json' || result === 'dropped'
-    log[refused ? 'warn' : 'debug']('Message of a Jira webhook', { event: 'trackers.webhook', result, ...fields })
+    log[refused ? 'warn' : 'debug']('Message of a tracker webhook', { event: 'trackers.webhook', from: message.from, result, ...fields })
     return result
   }
   const [hook] = await deps.db.system(
     'webhook.route',
-    (tx) => tx.named('trackers.hook.find')<{ orgId: string; trackerId: string; secret: Uint8Array; on: boolean }>`
-      select s.org_id as "orgId", s.tracker_id as "trackerId", s.hook_secret as secret, s.state = 'on' and p.state = 'active' as on
+    (tx) => tx.named('trackers.hook.find')<{ orgId: string; trackerId: string; kind: string; secret: Uint8Array; on: boolean }>`
+      select s.org_id as "orgId", s.tracker_id as "trackerId", p.kind, s.hook_secret as secret, s.state = 'on' and p.state = 'active' as on
       from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id join organizations o on o.id = s.org_id
       where s.hook_id = ${message.hookId} and o.deleted_at is null and o.suspended_at is null`,
     { name: 'trackers.webhook' },
   )
-  if (!hook) return answer('refused', { reason: 'unknown' })
+  const sender = WEBHOOK_SENDERS[message.from]
+  if (!hook || senderOf(hook.kind) !== message.from) return answer('refused', { reason: 'unknown' })
   const { orgId, trackerId } = hook
   const secret = new TextDecoder().decode(await deps.db.withOrg(orgId, (tx) => deps.decryptForOrg(tx, { label: HOOK_SECRET_LABEL, id: message.hookId }, unpackEncrypted(new Uint8Array(hook.secret))), { name: 'trackers.webhook_secret' }))
-  const check = checkSignature(message.body, message.signature, [secret])
+  const check = sender.check(message.body, message.proof, secret)
   if (check !== 'valid') {
     if (await message.mayNote(message.hookId)) {
       await deps.db.withOrg(
@@ -77,7 +95,7 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
         async (tx) => {
           await tx.named('trackers.hook.wrong')`update tracker_sync set hook_problem = 'signature_wrong' where org_id = ${orgId} and tracker_id = ${trackerId} and hook_id = ${message.hookId}`
           await deps.auditSink.record(
-            { action: 'specs.tracker.webhook_refused', orgId, actor: { type: 'webhook', id: `jira:${message.hookId}` }, target: { type: 'tracker_project', id: trackerId }, outcome: 'failure', details: { reason: check } },
+            { action: 'specs.tracker.webhook_refused', orgId, actor: { type: 'webhook', id: `${message.from}:${message.hookId}` }, target: { type: 'tracker_project', id: trackerId }, outcome: 'failure', details: { reason: check } },
             tx,
           )
         },
@@ -94,8 +112,7 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
   } catch {
     return answer('not_json', { org_id: orgId, tracker_id: trackerId })
   }
-  const issue = isObject(body) && typeof body.webhookEvent === 'string' && EVENTS.test(body.webhookEvent) && isObject(body.issue) ? numberIdOf(body.issue.id) : null
-  const ticket = hook.on && deps.enabled(orgId) ? issue : null
+  const ticket = hook.on && deps.enabled(orgId) ? sender.ticketOf(body) : null
   await deps.db.withOrg(
     orgId,
     async (tx) => {

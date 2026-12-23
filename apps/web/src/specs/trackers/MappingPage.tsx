@@ -1,6 +1,5 @@
 /**
- * **What the tickets become** (JSY-1.2, docs/specs/jira.md): the page of one copied Jira project on the tab **Jira
- * tickets**, at `?mapping=<its id>`, so that Back, a reload and a link lead where they say.
+ * **What the tickets become** (JSY-1.2, docs/specs/jira.md): the page of one copied project on the tab **Tickets**, at `?mapping=<its id>`, so that Back, a reload and a link lead where they say.
  *
  * - Everyone who sees the project reads it; who manages the project changes it.
  * - What somebody chose and did not save stays while the browser tab is open (`drafts`), also when they look at another
@@ -24,7 +23,7 @@ import { ImportButton } from './ImportButton'
 import { differ, draftOf, mappingOf, mappingProblem, type MappingDraft } from './mapping-model'
 import { MappingForm } from './MappingForm'
 
-/** What was chosen and not saved, by the Jira project's id. */
+/** What was chosen and not saved, by the tracker project's id. */
 const drafts = new Map<string, MappingDraft>()
 
 /** Today where the person is, as a date field has it. */
@@ -136,6 +135,7 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
       {view && draft && ready && (
         <>
           {view.savedAt === null && <Notice tone="info">{t('specs.trackers.mapping.proposal')}</Notice>}
+          {view.ready && <p className="text-label-sm wrap-anywhere" data-mapping-ready={view.ready.version}>{t('specs.trackers.mapping.ready', { name: view.ready.name, version: view.ready.version })}</p>}
           {!view.canManage && <Notice tone="info">{t('specs.trackers.mapping.readOnly')}</Notice>}
           {view.canManage && view.sets.length > 0 && (
             <section aria-labelledby={`${id}-sets`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-mapping-section="sets">

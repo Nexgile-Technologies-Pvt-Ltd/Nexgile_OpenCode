@@ -10,9 +10,11 @@ import { ApiError } from '../../../http/errors.ts'
 import { SafeFetchError } from '../../../http/safe-fetch.ts'
 import type { GitHubRepoInput } from '../github/store.ts'
 import { ConnectionInputError, HostUnavailableError, hostProblem, type FetchRules } from '../gitlab.ts'
-import { AZURE_DEVOPS_ENTITLEMENTS_HOST, AZURE_DEVOPS_HOST, AzureBusyError, AzureDevOpsApi, AzurePace, AzureRefusedError, type AzureShared } from './api.ts'
+import { AZURE_DEVOPS_ENTITLEMENTS_HOST, AzureBusyError, AzureDevOpsApi, AzureRefusedError, type AzureShared } from './api.ts'
 import { AzureSignInError, EntraTokens, type AzureCredential } from './entra.ts'
-import { AzureOrganisationError, organisationOf, repositoryAddress, type AzureRepository } from './organisation.ts'
+import { AZURE_DEVOPS_HOST, organisationOf } from './names.ts'
+import { AzureOrganisationError, repositoryAddress, type AzureRepository } from './organisation.ts'
+import { AzurePace } from './pace.ts'
 
 export const AZURE_DEVOPS_FLAG = 'cloud.azure_devops'
 /** The hosts a fake answers for in development (`AZURE_DEVOPS_FAKE_URL`). */

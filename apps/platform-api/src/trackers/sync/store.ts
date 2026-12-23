@@ -5,6 +5,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { TRACKER_SYNC_LIMITS, TrackerNewTickets, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, type KnowledgeConnectionProblem, type TrackerOwners, type TrackerSync, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus, type WorkItemTicket, type WorkItemTicketField } from '@nexgile/platform-client'
+import type { ReadyMapping } from '../client.ts'
 import { nameKey, priorityProposal } from '../mapping.ts'
 import type { TrackerRow } from '../store.ts'
 import { ownersOf, type Known } from './rules.ts'
@@ -73,13 +74,14 @@ export async function saveSync(tx: OrgTx, trackerId: string, sync: Pick<SyncRow,
       new_since = excluded.new_since, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
 }
 
-export const meaningOfPriority = (said: SyncRow['priorities']) => {
-  const byName = new Map(said.map((p) => [nameKey(p.name), p.to]))
+/** What a priority's name means: as a person said it, else as the ready mapping of the project has it, else by its word. */
+export const meaningOfPriority = (said: SyncRow['priorities'], ready?: Pick<ReadyMapping, 'priorities'>) => {
+  const byName = new Map([...Object.entries(ready?.priorities ?? {}), ...said.map((p) => [p.name, p.to] as const)].map(([name, to]) => [nameKey(name), to]))
   return (name: string): WorkItemPriority | null => byName.get(nameKey(name)) ?? priorityProposal(name)
 }
 
 /** What the tickets of the copy have: the names of their priorities and the accounts they are assigned to, the most used first. */
-export async function wordsOf(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'address'>, said: SyncRow['priorities']): Promise<Pick<TrackerSync, 'priorities' | 'people'>> {
+export async function wordsOf(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'address' | 'shape'>, said: SyncRow['priorities']): Promise<Pick<TrackerSync, 'priorities' | 'people'>> {
   const priorities = await tx.named('trackers.sync.priorities')<{ name: string; tickets: number }>`
     select facts->>'priority' as name, count(*)::int as tickets from tracker_items
     where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here' and facts ? 'priority' group by 1 order by 2 desc, 1 limit ${TRACKER_SYNC_LIMITS.priorities}`
@@ -89,7 +91,7 @@ export async function wordsOf(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'addre
           where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here' and facts ? 'assigneeId' group by 1) t
     left join tracker_people p on p.org_id = ${tx.orgId} and p.address = ${tracker.address} and p.account_id = t.account_id left join users u on u.id = p.user_id
     order by t.tickets desc, lower(t.name), t.account_id limit ${TRACKER_SYNC_LIMITS.people}`
-  const [means, decided] = [meaningOfPriority(said), new Set(said.map((p) => nameKey(p.name)))]
+  const [means, decided] = [meaningOfPriority(said, tracker.shape.ready), new Set(said.map((p) => nameKey(p.name)))]
   return {
     priorities: priorities.map((p) => ({ ...p, to: means(p.name), decided: decided.has(nameKey(p.name)) })),
     people: people.map(({ userId, displayName, ...p }) => ({ ...p, user: userId ? { userId, displayName } : null })),
@@ -151,7 +153,7 @@ export async function linksWithoutPair(tx: OrgTx, tracker: Pick<TrackerRow, 'pro
   return tx.named('trackers.pairs.missing')<{ id: string; itemId: string; url: string }>`
     select l.id, l.item_id as "itemId", l.ref->>'url' as url
     from work_item_links l join work_items w on w.id = l.item_id and w.org_id = l.org_id
-    where l.org_id = ${tx.orgId} and l.project_id = ${tracker.projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(l.ref->>'url', ${start}) and w.status <> 'canceled'
+    where l.org_id = ${tx.orgId} and l.project_id = ${tracker.projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(lower(l.ref->>'url'), ${start}) and w.status <> 'canceled'
       and not exists (select 1 from tracker_links t where t.org_id = l.org_id and t.item_id = l.item_id)
     order by w.number, l.created_at, l.id`
 }

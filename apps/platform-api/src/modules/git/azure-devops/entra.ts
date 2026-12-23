@@ -14,9 +14,9 @@ import { MICROSOFT_LOGIN_HOST } from '../../../knowledge/connections/kinds.ts'
 import { ConnectionProblem } from '../../../knowledge/connections/kinds.ts'
 import { assertionOf, readCertificate, signInProblem } from '../../../knowledge/connections/session.ts'
 import type { FetchRules } from '../gitlab.ts'
+import { AZURE_DEVOPS_SCOPE } from './names.ts'
+import { retryAfterSecondsOf } from './pace.ts'
 
-/** Azure DevOps as Entra knows it (https://learn.microsoft.com/en-us/azure/devops/integrate/get-started/authentication/service-principal-managed-identity). */
-export const AZURE_DEVOPS_SCOPE = 'https://app.vssps.visualstudio.com/.default'
 /** Entra takes RSA keys from this size on for an application. */
 export const CERTIFICATE_KEY_BITS_MIN = 2048
 const TOKEN_EARLY_MS = 5 * 60_000
@@ -71,15 +71,6 @@ const jsonOf = (res: SafeResponse): Record<string, unknown> => {
   } catch {
     return {}
   }
-}
-
-/** Seconds to wait from a `Retry-After` header (seconds or a date), or null. */
-export function retryAfterSecondsOf(value: string | null, now: number): number | null {
-  if (value === null) return null
-  const text = value.trim()
-  if (/^\d{1,9}(?:\.\d+)?$/.test(text)) return Math.max(0, Math.ceil(Number(text)))
-  const at = Date.parse(text)
-  return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - now) / 1000))
 }
 
 function problemOf(credentialField: SignInField, err: ConnectionProblem): AzureSignInError {

@@ -458,3 +458,53 @@ export const NOTION_ANSWERS = {
   error: { name: 'an error of a request', source: `${NOTION}/status-codes`, example: { object: 'error', status: 404, code: 'object_not_found', message: 'Could not find page.' } },
   tooMany: { name: 'too many requests', source: `${NOTION}/request-limits`, example: { object: 'error', status: 429, code: 'rate_limited', message: 'You have been rate limited.' } },
 } satisfies Record<string, Documented>
+
+const DEVOPS = 'https://learn.microsoft.com/en-us/rest/api/azure/devops'
+const WORK_ITEM = `${DEVOPS}/wit/work-items/get-work-item?view=azure-devops-rest-7.1`
+const TYPE_PAGE = `${DEVOPS}/wit/work-item-types/list?view=azure-devops-rest-7.1`
+const COMMENTS_PAGE = `${DEVOPS}/wit/comments/get-comments?view=azure-devops-rest-7.1`
+const EVENTS_PAGE = 'https://learn.microsoft.com/en-us/azure/devops/service-hooks/events?view=azure-devops'
+const devOpsPerson = { displayName: 'Mia Member', url: 'https://…', _links: { avatar: { href: 'https://…' } }, id: '00ca946b-2fe9-4f2a-ae2f-40d5c48001bc', uniqueName: 'mia@fabrikam.test', imageUrl: 'https://…', descriptor: 'aad.YTkz…' }
+/** Of a field only its kind counts: each type has its own. */
+const workItem = { id: 131489, rev: 1, fields: { 'System.TeamProject': 'Shop', 'System.WorkItemType': 'Task', 'System.State': 'New', 'System.CreatedDate': '2026-10-06T01:04:51.57Z', 'System.CreatedBy': devOpsPerson, 'System.Title': 'Sample task', 'Microsoft.VSTS.Common.Priority': 2 }, url: 'https://…' }
+const typeField = { alwaysRequired: false, referenceName: 'System.IterationPath', name: 'Iteration Path', url: 'https://…' }
+
+/** Azure DevOps Boards (JSY-4), read on 23 December 2026. */
+export const BOARDS_ANSWERS = {
+  types: {
+    name: "a project's types of work items", source: TYPE_PAGE, also: from(TYPE_PAGE, 'value.states'),
+    example: { count: 15, value: [{ name: 'Bug', referenceName: 'Microsoft.VSTS.WorkItemTypes.Bug', description: 'Describes a divergence', color: 'CC293D', icon: { id: 'icon_insect', url: 'https://…' }, isDisabled: false, xmlForm: '<FORM>', fields: [typeField], fieldInstances: [typeField], transitions: { Active: [{ to: 'Active', actions: null }], Closed: [{ to: 'Closed', actions: null }], New: [{ to: 'New', actions: null }], Resolved: [{ to: 'Resolved', actions: null }], '': [{ to: 'New', actions: null }] }, url: 'https://…' }] },
+  },
+  states: { name: 'the states of a type', source: `${DEVOPS}/wit/work-item-type-states/list?view=azure-devops-rest-7.1`, example: { count: 4, value: [{ name: 'New', color: 'b2b2b2', category: 'Proposed' }] } },
+  categories: {
+    name: 'the categories of types', source: `${DEVOPS}/wit/work-item-type-categories/list?view=azure-devops-rest-7.1`,
+    example: { count: 14, value: [{ name: 'Bug Category', referenceName: 'Microsoft.BugCategory', defaultWorkItemType: { name: 'Bug', url: 'https://…' }, workItemTypes: [{ name: 'Bug', url: 'https://…' }], url: 'https://…' }] },
+  },
+  query: {
+    name: 'the ids that a query finds', source: `${DEVOPS}/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1`, also: from(`${DEVOPS}/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1`, 'queryResultType'),
+    example: { queryType: 'flat', asOf: '2026-12-29T20:49:34.617Z', columns: [{ referenceName: 'System.Id', name: 'ID', url: 'https://…' }], sortColumns: [{ field: { referenceName: 'System.Id', name: 'ID', url: 'https://…' }, descending: false }], workItems: [{ id: 300, url: 'https://…' }] },
+  },
+  batch: {
+    name: 'work items by their ids', source: `${DEVOPS}/wit/work-items/get-work-items-batch?view=azure-devops-rest-7.1`, also: from(WORK_ITEM, 'value.fields', 'value.relations', 'value.multilineFieldsFormat', 'value._links'),
+    example: { count: 3, value: [workItem] },
+  },
+  updates: {
+    name: 'the changes of a work item', source: `${DEVOPS}/wit/updates/list?view=azure-devops-rest-7.1`, also: from(`${DEVOPS}/wit/updates/list?view=azure-devops-rest-7.1`, 'value.fields'),
+    example: { count: 2, value: [{ id: 1, workItemId: 1, rev: 1, revisedBy: devOpsPerson, revisedDate: '2026-09-04T02:28:56.253Z', fields: {}, url: 'https://…' }] },
+  },
+  /** Its example says `commentId`, its list of fields `id`. */
+  comments: {
+    name: 'the comments of a work item, with another page', source: COMMENTS_PAGE, also: from(COMMENTS_PAGE, 'comments.format', 'comments.renderedText', 'comments.isDeleted'),
+    example: { totalCount: 10, count: 1, comments: [{ workItemId: 299, id: 45, version: 1, text: 'Johnnie does it', createdBy: devOpsPerson, createdDate: '2026-01-21T20:12:14.683Z', modifiedBy: devOpsPerson, modifiedDate: '2026-01-21T20:12:14.683Z', url: 'https://…' }], nextPage: 'https://…', continuationToken: 'DFkODYt' },
+  },
+  made: { name: 'a new work item', source: `${DEVOPS}/wit/work-items/create?view=azure-devops-rest-7.1`, also: from(WORK_ITEM, 'fields', 'multilineFieldsFormat', '_links'), example: workItem },
+  subscription: {
+    name: 'a service hook', source: `${DEVOPS}/hooks/subscriptions/create?view=azure-devops-rest-7.1`, also: from(`${DEVOPS}/hooks/subscriptions/create?view=azure-devops-rest-7.1`, 'status', 'publisherInputs', 'consumerInputs'),
+    example: { id: 'fd672255-8b6b-4769-9260-beea83d752ce', url: 'https://…', publisherId: 'tfs', eventType: 'workitem.created', resourceVersion: '1.0', eventDescription: 'Any', consumerId: 'webHooks', consumerActionId: 'httpRequest', actionDescription: 'To host myservice', publisherInputs: { projectId: '6ce954b1-ce1f-45d1-b94d-e6bf2464ba2c' }, consumerInputs: { url: 'https://…' } },
+  },
+  /** With every detail and message, as a hook has them that nobody set to fewer. */
+  message: {
+    name: 'a message of a service hook', source: EVENTS_PAGE, also: from(EVENTS_PAGE, 'subscriptionId', 'notificationId', 'resource.fields', 'resource._links'),
+    example: { id: 'a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1', eventType: 'workitem.created', publisherId: 'tfs', message: { text: 'Bug #5', html: 'Bug #5', markdown: 'Bug #5' }, detailedMessage: { text: 'Bug #5', html: 'Bug #5', markdown: 'Bug #5' }, resource: { id: 5, rev: 1, fields: {}, url: 'https://…' }, resourceVersion: '1.0', resourceContainers: { collection: { id: 'b1b1b1b1', baseUrl: 'https://…' }, account: { id: 'bbbb1b1b', baseUrl: 'https://…' }, project: { id: '00aa00aa', baseUrl: 'https://…' } }, createdDate: '2026-09-19T13:03:29.23Z' },
+  },
+} satisfies Record<string, Documented>

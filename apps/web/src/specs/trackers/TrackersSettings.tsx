@@ -1,6 +1,6 @@
 /**
- * **Jira tickets**, a tab of a project's settings (JSY-1.1, docs/specs/jira.md), while the kill switch `specs.trackers` is
- * on: the Jira projects whose tickets are copied here. Everyone who can see the project reads what each is doing; Owners
+ * **Tickets**, a tab of a project's settings (JSY-1.1, docs/specs/jira.md; JSY-4, docs/specs/azure-boards.md), while the kill switch
+ * `specs.trackers` is on: the projects of Jira and Azure DevOps whose tickets are copied here. Everyone who can see the project reads what each is doing; Owners
  * and Admins of the organisation (`knowledge.connect`) add, read now, pause, choose own fields and which comments are read (JSY-3), and remove.
  *
  * With `?mapping=<id>` it is the page **What the tickets become** of one of them (JSY-1.2, `MappingPage.tsx`), with

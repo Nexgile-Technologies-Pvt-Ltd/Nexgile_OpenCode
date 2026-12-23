@@ -1,0 +1,12 @@
+Formatted ID,Name,Schedule State,Resolution,Plan Estimate,Feature,Blocked,Acceptance Criteria,Description,Tags,Last Update Date
+US101,Track a parcel,Accepted,,3,Delivery,No,The parcel's place is shown on a map.,A customer opens the order and sees where the parcel is.,tracking,2026-03-10
+US102,Choose a delivery day,In-Progress,,5,Delivery,No,Days without delivery cannot be chosen.,The customer picks one of the next ten working days.,delivery,2026-12-02
+US103,Deliver to a parcel shop,Defined,,8,Delivery,No,The nearest five shops are shown.,A customer has the parcel sent to a shop nearby.,delivery,2026-11-19
+US104,Deliver by drone,Defined,Duplicate,,Delivery,No,,The same as US119 of last year.,delivery,2026-06-30
+DE201,The delivery fee is charged twice,Completed,,2,Delivery,No,The fee is on the invoice once.,Two parcels of one order: the fee is on the invoice twice.,fee,2026-12-08
+DE202,The map is empty in Firefox,Accepted,Code Change,1,Delivery,No,,The map of the parcel did not load.,tracking,2026-05-04
+TA301,Ask the carrier for its opening days,Completed,,,Delivery,No,,The list comes once a year.,delivery,2026-09-14
+US105,Return a parcel,Released,,5,Returns,No,The label can be printed at home.,"A customer sends back what they do not want, within 30 days.",returns,2026-04-27
+US106,Return without a printer,Idea,,,Returns,Yes,,The shop prints the label from a code on the phone. Waits for the carrier.,returns,2026-10-21
+US107,See the state of a refund,In-Progress,,3,Returns,No,Each step has its date.,A customer sees whether the money is on its way.,returns,2026-12-10
+TC401,Print the label on A4,Accepted,,,Returns,No,,Checks the size of the label.,returns,2026-04-20

@@ -11,6 +11,8 @@
  * - An image larger than `SPECS_MCP_LIMITS.imageModelBytes` or `imageModelPixels` on a side answers its facts with
  *   `shown: false` and why. The bytes are checked again against the type's signature before they are sent.
  * - DRD-1: a document whose reading left something out says so (`readingNotes`), on its first page's text too.
+ * - JSY-4: a list of tickets that ServiceNow or Rally exported says which column holds what (`ticketExport`), on its first
+ *   page's text too.
  * - The tool's audit event and logs carry ids and codes, never the file, its text or its name.
  */
 import { SPECS_MCP_LIMITS, type CHAT_ATTACHMENT_IMAGE_NOT_SHOWN } from '@nexgile/platform-client/mcp-tools'
@@ -18,6 +20,7 @@ import { isKnowledgeImageType, type KnowledgeContentType } from '@nexgile/platfo
 import { humanBytes, imageInfo } from '../../knowledge/image-info.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { readableAttachment } from '../../specs/agent-chat/attachments.ts'
+import { ticketExportLine, ticketExportOf } from '../../trackers/exports.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { findOne, organisationsOf, requireScope } from './lookup.ts'
@@ -73,8 +76,10 @@ export const readChatAttachmentTool = defineSpecsTool('read_chat_attachment', as
     if (page.markdown && next) text = `${text}\n\n_(${page.total - end} more characters: call again with cursor ${next}.)_`
     const readingNotes = readingNoteTexts(file.readingReport)
     if (page.offset === 0 && readingNotes.length > 0) text = `_Found while this file was read: ${readingNotes.join(' ')}_\n\n${text}`
+    const ticketExport = page.offset === 0 ? ticketExportOf(file.text ?? '') : null
+    if (ticketExport) text = `${ticketExportLine(ticketExport)}\n\n${text}`
     return {
-      result: { ...facts, width: null, height: null, text: page.markdown, total: page.total, next, shown: false, notShown: null, ...(readingNotes.length > 0 ? { readingNotes } : {}) },
+      result: { ...facts, width: null, height: null, text: page.markdown, total: page.total, next, shown: false, notShown: null, ...(readingNotes.length > 0 ? { readingNotes } : {}), ...(ticketExport ? { ticketExport } : {}) },
       text,
     }
   }

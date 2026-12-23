@@ -49,7 +49,7 @@
  * RPL-8 adds the turn's `propose_merge` (chat-only), not listed while `specs.product_merge` is off.
  * RPL-7 added the read tool `list_live_features` (what is live in one country, at one customer or site), for every client.
  * SGN-4.2 adds `read_programme_state` and `write_programme_week` (agent-only), not listed while `specs.programmes` is off.
- * JSY-1 added the read tool `list_tracker_items` (the tickets copied from Jira, for an import), for every client, not
+ * JSY-1 added the read tool `list_tracker_items` (the tickets copied from a tracker, for an import), for every client, not
  * listed while `specs.agent_tracker_items` is off. JSY-3 added the read tool `read_tracker_item` (one of them with its
  * comments) and the write tool `read_ticket_file` (a file attached to one becomes a knowledge file), for every client,
  * neither listed while `specs.tracker_comments` or `specs.agent_tracker_items` is off.
@@ -322,7 +322,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const measurementsOff = (name: string) => (name === 'list_measurements' || name === 'suggest_measured_targets') && !measurementToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-9: the repository templates only while their kill switch is on
   const templatesOff = (name: string) => name === 'list_repository_templates' && !repositoryTemplatesOn(deps, ctx, ctx.agentTurn?.orgId)
-  // JSY-1: the tickets copied from Jira only while their kill switch is on
+  // JSY-1: the tickets copied from a tracker only while their kill switch is on
   const trackerItemsOff = (name: string) => name === 'list_tracker_items' && !trackerItemsOn(deps, ctx, ctx.agentTurn?.orgId)
   // JSY-3: a ticket with its comments and its files only while their kill switch is on too
   const ticketOff = (name: string) => (name === 'read_tracker_item' || name === 'read_ticket_file') && !ticketToolsOn(deps, ctx, ctx.agentTurn?.orgId)

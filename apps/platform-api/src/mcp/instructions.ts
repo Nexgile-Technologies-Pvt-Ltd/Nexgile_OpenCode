@@ -16,7 +16,7 @@ export const SPECS_MCP_INSTRUCTIONS = [
   '- Ask with add_comment on an item, or comment_on_document on a passage. Never write credentials.',
   '- Propose spec changes with suggest_spec_change, never by editing spec files in the repository: a person accepts them.',
   '- Record unplanned work with create_work_item; correct an item with update_work_item.',
-  "- Keep what you learned with create_knowledge_note or suggest_knowledge_change; read_ticket_file adds a Jira ticket's file.",
+  "- Keep what you learned with create_knowledge_note or suggest_knowledge_change; read_ticket_file adds a ticket's file.",
   '- Report product bugs with submit_feedback. list_feedback_themes shows what users asked for; create_feedback_theme groups it.',
   '- Write tools take a requestId: reuse it on a retry.',
   '- Keys can exist in several of your organisations: pass organisation (a slug from whoami) when asked.',

@@ -42,4 +42,5 @@ test('isOwnAccount: an app and a service account are of nobody, a token of Figma
   expect(isOwnAccount('jira_cloud', { ...token, email: 'ada@serviceaccount.atlassian.com.fabrikam.test' })).toBe(true)
   expect(isOwnAccount('confluence_datacenter', token)).toBeNull()
   expect(isOwnAccount('jira_datacenter', token)).toBeNull()
+  expect([isOwnAccount('azure_devops', { secret: 'made-up' }), isOwnAccount('azure_devops', token)]).toEqual([false, null])
 })

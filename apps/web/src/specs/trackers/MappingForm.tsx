@@ -1,5 +1,5 @@
 /**
- * What the tickets of one copied Jira project become (JSY-1.2): its types, statuses and ways of being closed with a choice
+ * What the tickets of one copied project become (JSY-1.2): its types, statuses and ways of being closed with a choice
  * each, the own fields, the day and the order of the import, and what that makes of the tickets in numbers. The sets of the
  * organisation and the buttons are the page's (`MappingPage.tsx`).
  *
@@ -13,6 +13,7 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import { byUse, FIELD_NAMES, GROUPING_KEYS, MAPPED_FIELD_KEYS, numberRows, STATUS_TARGET_KEYS, TYPE_TARGET_KEYS, type MappingDraft } from './mapping-model'
 import { CATEGORY_KEYS } from './model'
 import { Row, Section } from './parts'
+import { useTrackerWords } from './words'
 
 const LINK = 'inline-flex min-h-9 w-fit items-center rounded text-label-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -29,7 +30,7 @@ export interface MappingFormProps {
 }
 
 export function MappingForm({ view, draft, changed, busy, locale, today, onChange }: MappingFormProps) {
-  const { t } = useTranslation()
+  const { t } = useTrackerWords(view.tracker.kind)
   const id = useId()
   const editable = view.canManage
   const number = (n: number) => formatNumber(n, { locale })
@@ -149,7 +150,7 @@ interface RowParts {
   choice: ReactNode
 }
 
-/** Those that no ticket has stay behind a button: a Jira often has a hundred statuses, and a project uses five. */
+/** Those that no ticket has stay behind a button: a tracker often has a hundred statuses, and a project uses five. */
 function Rows<T extends { tickets: number }>({ name, rows, locale, row }: { name: string; rows: readonly T[]; locale: string; row(one: T): RowParts }) {
   const { t } = useTranslation()
   const id = useId()

@@ -18,7 +18,7 @@ const REPO = resolve(import.meta.dir, '../../../../..')
 const source = (id: GuideId) => readFileSync(join(REPO, GUIDE_FILES[id]), 'utf8').replace(/\r\n/g, '\n')
 const guide = (id: GuideId) => readGuide(source(id))!
 
-/** The guides of the document systems and trackers, whose rights the code compares with (SRC-2, JSY-1); the one of Azure DevOps is a Git host's (RPO-3). */
+/** The guides of the document systems and trackers, whose rights the code compares with (SRC-2, JSY-1); the one of Azure DevOps' repositories is a Git host's (RPO-3). */
 const SYSTEMS = [...new Set(Object.values(CONNECTION_GUIDES))]
 
 /** What the tables of a guide list under "Permission". */
@@ -31,7 +31,7 @@ describe('the rights in the code, the form and the guides', () => {
   test('each guide names every right the code asks for, and none that it does not ask for', () => {
     for (const id of SYSTEMS) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
     // the comparison sees something: each guide has its table
-    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 4, 3])
+    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 4, 3, 3])
   })
 
   test('what only copied permissions need stands apart, in the guides and in the form (SRC-6.3)', () => {
@@ -50,6 +50,18 @@ describe('the rights in the code, the form and the guides', () => {
     const asksFor = [...list!.matchAll(/'([A-Z_]+)'/g)].map(([, name]) => name!.replaceAll('_', ' ').toLowerCase())
     const tables = guide(CONNECTION_GUIDES.jira_cloud).blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Right' ? [block] : []))
     expect(tables.flatMap((table) => table.rows.map((row) => inlineText(row[0]!).toLowerCase())).sort()).toEqual(asksFor.sort())
+  })
+
+  test('the second one of Azure DevOps, which may write, is given the right and the scope that the code asks for (JSY-4)', () => {
+    const code = readFileSync(join(REPO, 'apps/platform-api/src/trackers/azure/writer.ts'), 'utf8')
+    const asksFor = ['AZURE_WRITER_PERMISSION', 'AZURE_WRITER_SCOPE'].map((name) => new RegExp(`${name} = '([^']+)'`).exec(code)![1]!)
+    const tables = guide(CONNECTION_GUIDES.azure_devops).blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Right' ? [block] : []))
+    expect(tables.flatMap((table) => table.rows.map((row) => inlineText(row[0]!)))).toEqual(asksFor)
+    // the header of the service hooks, and their events
+    const hooks = readFileSync(join(REPO, 'apps/platform-api/src/trackers/azure/webhooks.ts'), 'utf8')
+    const text = source(CONNECTION_GUIDES.azure_devops).replace(/\s+/g, ' ')
+    expect(text).toContain(`\`${/SECRET_HEADER = '([^']+)'/.exec(hooks)![1]}:\``)
+    for (const [, event] of hooks.matchAll(/'workitem\.([a-z]+)'/g)) expect([event, text.includes(`**Work item ${event}`)]).toEqual([event, true])
   })
 
   test('the account that publishes approved specs is given the rights that the code asks for, in the words of the form (SRC-17)', () => {
@@ -113,7 +125,7 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of GUIDES) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Figma) to Nexgile Specs|Azure DevOps to Nexgile)$/)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma) to Nexgile Specs|Azure DevOps to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)

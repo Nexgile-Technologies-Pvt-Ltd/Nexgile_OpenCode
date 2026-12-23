@@ -3,7 +3,12 @@ owner: JSY-2
 last_reviewed: 2026-12-23
 alerts: [SpecsTrackerWebhooksNotRenewed, SpecsTrackerChangesNotSent, SpecsTrackerJobsDead]
 ---
-# Work items and their Jira tickets are not in step
+# Work items and their tickets are not in step
+
+This page says Jira. For a project of **Azure DevOps Boards** (JSY-4, `tracker_projects.kind = 'azure_devops'`) everything is the same: its
+webhooks are the five service hooks of the project, its status page is [status.dev.azure.com](https://status.dev.azure.com), and the
+messages come to `/api/v1/webhooks/azure-boards/:hookId`. What is different is in
+[docs/specs/azure-boards.md](../specs/azure-boards.md).
 
 Status: Proposed with JSY-2 (#1089). Alerts: `SpecsTrackerWebhooksNotRenewed`, `SpecsTrackerChangesNotSent` and
 `SpecsTrackerJobsDead` (all ticket), in `infra/observability/alerts/specs-trackers.yaml`. Kill switches: `specs.tracker_sending`

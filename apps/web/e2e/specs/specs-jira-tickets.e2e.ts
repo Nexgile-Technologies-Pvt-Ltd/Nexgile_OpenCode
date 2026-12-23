@@ -24,7 +24,7 @@ import { addProjectMember, clientOf, createProject, expect, openShown, reloadSho
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
-const w = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.${key}`, values)
+const w = (key: string, values?: Record<string, string | number>) => en(`specs.trackers.${key}`, { tracker: 'Jira', ...values })
 const c = (key: string, values?: Record<string, string | number>) => en(`web.settings.connections.${key}`, values)
 
 const tab = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/settings/tickets`
