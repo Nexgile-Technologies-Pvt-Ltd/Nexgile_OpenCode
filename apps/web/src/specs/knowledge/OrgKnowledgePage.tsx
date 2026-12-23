@@ -31,7 +31,7 @@ export default function OrgKnowledgePage() {
       <p className="text-label-sm">
         {t('specs.standards.fromKnowledge')} <ShellLink href={standardsPath(org.slug)} className="underline underline-offset-2" data-standards-link="">{t('specs.standards.title')}</ShellLink>
       </p>
-      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} client={platform} />
+      <KnowledgeSources key={`${org.orgId}:sources`} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} canDecide={canDecideKnowledge({ orgRole: org.role })} canConnect={roleAllows(org.role, 'knowledge.connect')} orgSlug={org.slug} client={platform} />
       <KnowledgePanel key={org.orgId} scope={{ orgId: org.orgId, projectId: null }} canManage={canManageKnowledge({ orgRole: org.role })} client={platform} orgSlug={org.slug} />
       <SettingsCard icon={ShieldAlert} id="settings-knowledge-personal-data" title={t('specs.personalData.policy.title')}>
         <PersonalDataPanel key={org.orgId} canEdit={roleAllows(org.role, 'org.update')} />

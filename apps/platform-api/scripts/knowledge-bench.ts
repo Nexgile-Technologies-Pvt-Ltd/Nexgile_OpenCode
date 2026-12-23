@@ -19,9 +19,13 @@
  *   docker run -d --name kbench --cpus 2 --memory 4g --shm-size 1g -e POSTGRES_PASSWORD=<any> -p 127.0.0.1:5473:5432 pgvector/pgvector:1.0.0-pg16-trixie
  *   TEST_DATABASE_URL=postgres://postgres:<any>@127.0.0.1:5473/postgres bun apps/platform-api/scripts/knowledge-bench.ts --meaning --files 4000 --chunks 200000 --budget-ms 500
  *
- * The search runs in the `knowledge_search` function (migration 0072), as its owner, so the GIN index serves `@@`;
- * `--explain` prints the plan of its statement for one query (with `--meaning`, those of both functions go to the server's
- * log). The rows are written with set-based SQL; their shape is the ingest job's: heading paths, about 1,000 characters of
+ * SRC-3.2 (#899) asks for a p95 of at most 300 ms over a million chunks, by words:
+ *
+ *   … --files 50000 --chunks 1000000 --queries 200 --budget-ms 300
+ *
+ * The search runs in the `knowledge_search_languages` function (migrations 0160, 0209, 0217_knowledge_search_many), as its owner, so the GIN index serves
+ * `@@`; `--explain` writes the plans of the statements in it for one query, and with `--meaning` those of the other function,
+ * to the server's log. The rows are written with set-based SQL; their shape is the ingest job's: heading paths, about 1,000 characters of
  * text per chunk drawn from a fixed vocabulary of 1,100 words, the generated `tsv` column. The queries use the 100
  * common words: half are two words, half four (the REST search needs every word, as people type them); a tenth use
  * `match: 'any'`, as the agent jobs do.
@@ -152,35 +156,16 @@ try {
   const [{ files, chunks }] = (await sql`
     select (select count(*)::int from knowledge_files where org_id = ${orgId}) as files, (select count(*)::int from knowledge_chunks where org_id = ${orgId}) as chunks`) as [{ files: number; chunks: number }]
 
-  if (process.argv.includes('--explain') && embedder) {
-    // the statements inside both functions, as they run: auto_explain writes their plans to the server's log
-    const [vector] = await embedder.embed('question', ['How does the refund of an invoice work?'])
+  if (process.argv.includes('--explain')) {
+    // the statements inside the functions, as they run: auto_explain writes their plans to the server's log
+    const [vector] = embedder ? await embedder.embed('question', ['How does the refund of an invoice work?']) : []
     await sql.begin(async (tx) => {
       await tx.unsafe(`load 'auto_explain'; set local auto_explain.log_min_duration = 0; set local auto_explain.log_analyze = on; set local auto_explain.log_nested_statements = on`)
       await tx`select set_config('app.org_id', ${orgId}, true)`
-      await tx`select count(*) from knowledge_search_languages('refund & invoice'::tsquery, null, null, true, ${projectId}::uuid, '{}', 2, ${NEAREST})`
-      await tx`select count(*) from knowledge_search_meaning(${embedder.model}, ${vectorLiteral(vector!)}::real[], true, ${projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real)`
+      await tx`select count(*) from knowledge_search_languages('refund & invoic'::tsquery, null, null, true, ${projectId}::uuid, '{}', 2, ${NEAREST})`
+      if (embedder && vector) await tx`select count(*) from knowledge_search_meaning(${embedder.model}, ${vectorLiteral(vector)}::real[], true, ${projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real)`
     })
-    console.log("the plans of both functions are in the database server's log")
-  } else if (process.argv.includes('--explain')) {
-    // The plan of one two-word query as `knowledge_search` (migration 0072) runs it: its statement, as its owner (the
-    // test database's superuser here, like the migrating role not held back by row-level security), in the
-    // organisation's transaction. Under row-level security the same statement reads every chunk (no GIN index).
-    const plan = await sql.begin(async (tx) => {
-      await tx`select set_config('app.org_id', ${orgId}, true)`
-      return tx`
-        explain (analyze, buffers)
-        with ranked as (
-          select c.file_id, c.version, c.heading_path, c.text, ts_rank_cd(c.tsv, q) as score,
-            row_number() over (partition by c.file_id order by ts_rank_cd(c.tsv, q) desc, c.ordinal) as n
-          from knowledge_chunks c, websearch_to_tsquery('english', ${`${COMMON[0]} ${COMMON[1]}`}) q
-          where c.org_id = nullif(current_setting('app.org_id', true), '')::uuid and c.tsv @@ q
-            and ((true and c.project_id is null) or c.project_id = ${projectId}::uuid)
-        )
-        select r.file_id from ranked r join knowledge_files f on f.id = r.file_id and f.org_id = nullif(current_setting('app.org_id', true), '')::uuid
-        where r.n <= 2 and f.status in ('ready', 'uploading', 'processing') order by r.score desc limit 8`
-    })
-    for (const line of plan as Array<Record<string, string>>) console.log(Object.values(line)[0])
+    console.log("the plans are in the database server's log")
   }
 
   // ---- measure ----

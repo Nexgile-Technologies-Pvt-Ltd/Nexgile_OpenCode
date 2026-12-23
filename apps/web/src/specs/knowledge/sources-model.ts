@@ -47,7 +47,12 @@ export function waitingUntil(source: ConnectedSource, now: number): string | nul
   return until !== null && Date.parse(until) > now ? until : null
 }
 
-export type SourcePhase = 'first' | 'listing' | 'copying' | 'waiting' | 'question' | 'failed' | 'paused' | 'synced' | 'disconnected' | 'removing'
+export type SourcePhase = 'first' | 'listing' | 'copying' | 'waiting' | 'question' | 'failed' | 'paused' | 'synced' | 'disconnected' | 'removing' | 'counting' | 'counted' | 'countEnded'
+
+/** SRC-3: a person chose the source and has not confirmed yet what is copied. */
+export const isUnconfirmed = (source: Pick<KnowledgeSource, 'state'>): boolean => source.state === 'preview'
+/** SRC-3: its files are counted, or the numbers wait for an answer: nothing is synced meanwhile. */
+export const isCounting = (source: ConnectedSource): boolean => ['counting', 'counted'].includes(openRun(source)?.state ?? '')
 
 /** SRC-2: the connection of the source was removed, and its copies stay (`disconnected`) or are being deleted (`removing`). */
 const LET_GO: readonly string[] = ['disconnected', 'removing'] satisfies SourcePhase[]
@@ -56,6 +61,13 @@ export const isLetGo = (source: Pick<KnowledgeSource, 'state'>): boolean => LET_
 /** What a source is doing now, the most pressing thing first. */
 export function phaseOf(source: ConnectedSource, now: number): SourcePhase {
   if (isLetGo(source)) return source.state as SourcePhase
+  if (isUnconfirmed(source) || isCounting(source)) {
+    const state = openRun(source)?.state
+    if (state === 'counted') return 'counted'
+    // failed, or nobody answered in time; there is no run while a new count is being set up
+    if (state === undefined && source.sync.run !== null) return 'countEnded'
+    return waitingUntil(source, now) ? 'waiting' : 'counting'
+  }
   // paused by itself, or with its connection (SRC-2)
   if (source.state !== 'active') return 'paused'
   const open = openRun(source)
@@ -76,6 +88,9 @@ const PHASES: Readonly<Record<SourcePhase, { key: string; tone: StatusTone }>> =
   synced: { key: 'specs.knowledge.sources.status.synced', tone: 'good' },
   disconnected: { key: 'specs.knowledge.sources.status.disconnected', tone: 'neutral' },
   removing: { key: 'specs.knowledge.sources.status.removing', tone: 'busy' },
+  counting: { key: 'specs.knowledge.sources.status.counting', tone: 'busy' },
+  counted: { key: 'specs.knowledge.sources.status.counted', tone: 'neutral' },
+  countEnded: { key: 'specs.knowledge.sources.status.countEnded', tone: 'bad' },
 }
 
 export const phaseWords = (phase: SourcePhase) => PHASES[phase]
@@ -102,6 +117,8 @@ const RUN_ERRORS: Readonly<Record<string, string>> = {
   lost: 'specs.knowledge.sources.failed.lost',
   connector_missing: 'specs.knowledge.sources.failed.kindOff',
   place_gone: 'specs.knowledge.sources.failed.placeGone',
+  source_max_files: 'specs.knowledge.sources.failed.maxFiles',
+  source_max_bytes: 'specs.knowledge.sources.failed.maxBytes',
 }
 
 export function runErrorKey(code: string | null): string {

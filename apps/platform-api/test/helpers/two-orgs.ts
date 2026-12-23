@@ -115,7 +115,7 @@ async function firstEvents(res: Response): Promise<string> {
   return text
 }
 
-export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = {}): Promise<OrgsWorld> {
+export async function orgsWorld(options: { config?: Partial<PlatformConfig>; deps?: Partial<AppDeps> } = {}): Promise<OrgsWorld> {
   const t = await platformTestDb()
   const clock = { now: Date.now() }
   const oidc = await startFakeOidcServer({ clientId: 'nexgile-web-orgs', clientSecret: CLIENT_SECRET, users: [], license: null, now: () => clock.now })
@@ -190,6 +190,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
           guestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.guests', { orgId, userId }),
           onGuest: guestVisits({ db: t.db, now: () => clock.now, audit: createAuditSink({ db: t.db, env: 'test' }) }),
         }),
+        ...options.deps,
         ...o.deps,
       },
       ...(o.routes ? { routes: o.routes as never } : {}),

@@ -472,6 +472,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.resume` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/resume) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.setCredential` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/credential) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.update` (PATCH /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgePlaces.cancel` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgePlaces.change` (PUT /api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgePlaces.confirm` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice/confirm) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgePlaces.connect` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgePlaces.find` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgePlaces.get` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgePlaces.leave` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/place) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgePlaces.list` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

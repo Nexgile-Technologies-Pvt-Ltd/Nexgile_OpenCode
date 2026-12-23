@@ -3487,6 +3487,13 @@ export const AUDIT_ACTIONS = {
     description: 'SRC-5: a person started a sync of a connected source (Sync now).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
+  'specs.knowledge.source_confirmed': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), kind: Code, first: z.boolean(), files: Count, bytes: Bytes, left_out: Count, gone: Count, filters: z.array(Code).max(10) }),
+    description:
+      'SRC-3: an Owner or Admin confirmed what is copied from a chosen place, after they saw its numbers: `files` files with `bytes` bytes, `left_out` that are not, and `gone` that were here and are marked as gone. `first`: nothing was copied from it before. `filters`: which ones are set, never their values.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'sharepoint', first: true, files: 3880, bytes: 1503238553, left_out: 120, gone: 0, filters: ['max_bytes'] },
+  },
   'specs.knowledge.source_sync_set': {
     targetType: 'knowledge_source',
     details: z.strictObject({ project_id: Uuid.nullable(), every_minutes: Count }),

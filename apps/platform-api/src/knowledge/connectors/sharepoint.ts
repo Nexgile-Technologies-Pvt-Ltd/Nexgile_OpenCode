@@ -268,14 +268,25 @@ export class SharePointConnector implements KnowledgeConnector {
     }
   }
 
+  top(place: StoredPlace): ConnectorPlace {
+    const open = place.access === 'read' && place.id !== null
+    return { id: placeIdOf('site', place.id ?? place.ref), kind: 'site', name: place.name ?? place.ref, url: place.ref, access: open ? 'read' : 'none', canChoose: false, canOpen: open }
+  }
+
+  readonly folderIds = {
+    listedIdOf(placeId: string, settings: unknown): string | null {
+      const [at, chosen] = [readPlaceId(placeId), placeOf(settings)]
+      return at?.kind === 'folder' && chosen && at.siteId === chosen.siteId && at.driveId === chosen.driveId ? at.folderId : null
+    },
+    placeIdOf(listedId: string, settings: unknown): string | null {
+      const chosen = placeOf(settings)
+      return chosen && placeIdOf('folder', chosen.siteId, chosen.driveId, listedId)
+    },
+  }
+
   async places(connection: ConnectorConnection, within: string | null, page: string | null, { signal }: CallOptions): Promise<ConnectorPlaces> {
     const library = await Library.open(this.deps, connection)
-    if (within === null) {
-      return {
-        places: library.places.map((p) => ({ id: placeIdOf('site', p.id ?? p.ref), kind: 'site', name: p.name ?? p.ref, url: p.ref, access: p.access === 'read' && p.id ? 'read' : 'none', canChoose: false, canOpen: p.access === 'read' && p.id !== null })),
-        next: null,
-      }
-    }
+    if (within === null) return { places: library.places.map((p) => this.top(p)), next: null }
     const at = await this.placeAt(library, within, signal)
     const { siteId } = at
     if (at.kind === 'site') {

@@ -1948,6 +1948,21 @@ function documentConnectionFixture(more: { query?: Record<string, string>; body?
   }
 }
 
+/** SRC-3.2: a source of A's connection, with a chosen place, a filter and numbers that wait to be confirmed, all secret. */
+function countedSourceFixture(more: { query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aDocumentConnection(ctx)
+      const [placeId, name, folder, runId] = [`a-secret-place-${++n}`, `A secret library ${n}`, `a-secret-folder-id-${n}`, Bun.randomUUIDv7()]
+      const sourceId = ((await ctx.world.t.admin`
+        update knowledge_sources set place = ${JSON.stringify({ id: placeId, names: [name], url: null })}::text::jsonb, filters = ${JSON.stringify({ leaveOut: [folder] })}::text::jsonb
+        where connection_id = ${c.id} returning id`) as Array<{ id: string }>)[0]!.id
+      await ctx.world.t.admin`insert into knowledge_sync_runs (id, org_id, source_id, kind, state, started_at, next_step_at, preview, filters, counted_at) values (${runId}, ${A(ctx)}, ${sourceId}, 'full', 'counted', now(), now(), true, '{}'::jsonb, now())`
+      return { input: { params: { orgId: A(ctx), sourceId }, ...more }, ids: [...c.ids, placeId, name, folder, runId], mixed: { params: { orgId: B(ctx), sourceId }, ...more } }
+    },
+  }
+}
+
 /** JSY-1.1: a Jira project of A's private Specs project, with a ticket. */
 async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; connectionId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -3232,6 +3247,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.setCredential': documentConnectionFixture({ body: { credential: { secret: 'intruder-secret' } } }),
   'specs.knowledgeConnections.pause': documentConnectionFixture(),
   'specs.knowledgeConnections.resume': documentConnectionFixture(),
+  'specs.knowledgePlaces.list': documentConnectionFixture({ query: { within: 'a-secret-place' } }),
+  'specs.knowledgePlaces.find': documentConnectionFixture({ body: { address: 'https://a-secret-tenant.sharepoint.test/sites/taken' } }),
+  'specs.knowledgePlaces.connect': documentConnectionFixture({ body: { projectId: null, placeId: 'taken', name: 'Taken over', filters: {} } }),
+  'specs.knowledgePlaces.get': countedSourceFixture(),
+  'specs.knowledgePlaces.change': countedSourceFixture({ body: { filters: { maxBytes: 1024 } } }),
+  'specs.knowledgePlaces.confirm': countedSourceFixture({ body: { countId: Bun.randomUUIDv7() } }),
+  'specs.knowledgePlaces.cancel': countedSourceFixture(),
+  'specs.knowledgePlaces.leave': countedSourceFixture({ query: { copies: 'delete' } }),
   'specs.knowledge.sources.sync': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.notCopied': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.retry': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),

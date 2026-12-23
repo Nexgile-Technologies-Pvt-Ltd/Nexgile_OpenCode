@@ -1344,6 +1344,8 @@ describe('the permission matrix over HTTP', () => {
             !id.includes('.copies.') &&
             // SRC-2: connections are of the organisation's Owners and Admins (src/knowledge/__tests__/knowledge-connections.integration.ts)
             !id.startsWith('specs.knowledgeConnections.') &&
+            // SRC-3: and so are the places copied from them (src/knowledge/__tests__/knowledge-places.integration.ts)
+            !id.startsWith('specs.knowledgePlaces.') &&
             // JSY-1.1: Jira projects are chosen by the organisation's Owners and Admins, with its own (src/trackers/__tests__/trackers.integration.ts)
             !id.startsWith('specs.trackers.') &&
             !(id in SPECS_FEEDBACK_ROUTES) &&

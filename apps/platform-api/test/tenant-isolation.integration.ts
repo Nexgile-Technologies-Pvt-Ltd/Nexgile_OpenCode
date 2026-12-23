@@ -24,6 +24,9 @@ import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invit
 import { ISOLATION_FIXTURES, type IsolationFixture } from './isolation-fixtures.ts'
 import { unreachableGitHubConfig } from './helpers/github.ts'
 import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, snapshotA, tokenPass, type PassInput, type PassResult } from './helpers/isolation.ts'
+import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
+import { FLAGS } from '../src/flags/registry.ts'
+import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../src/specs/store.ts'
 import { API_TOKEN_SCOPE_NAMES } from '@nexgile/platform-client'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
@@ -32,14 +35,20 @@ import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoO
 let w: OrgsWorld
 let ctx: TwoOrgContext
 let handlers: Record<string, unknown>
+let flags: FlagService
 beforeAll(async () => {
+  // A route behind a rollout that is off by default would answer 403 before it looked at an id: on for everyone here
+  const rollouts = FLAGS.filter((f) => !f.defaultOn && 'gates' in f).map((f) => [f.key, { enabled: true, percent: 100 }] as const)
+  flags = new FlagService({ env: 'test', source: staticFlagSource(new Map(rollouts)), logger: createCapturingLogger({ env: 'test', version: 'test' }).logger })
+  await flags.start()
   // The GitHub routes need the App to be configured; none of them reaches GitHub for a member of B. Operator routes are
   // bound only with an operator token, so the signed-out pass reaches them.
-  w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'isolation-operator-token' } })
+  w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'isolation-operator-token' }, deps: { flags } })
   ctx = await twoOrgs(w, 'iso')
   handlers = createHandlers(w.deps) as unknown as Record<string, unknown>
 })
 afterAll(async () => {
+  await flags?.stop()
   await w?.close()
 })
 
