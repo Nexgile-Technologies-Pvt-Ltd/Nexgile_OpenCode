@@ -82,7 +82,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -273,8 +273,9 @@ export interface AgentJobBuildContext {
   /**
    * IMP-3: a draft of requirements lists the rules of the features the spec changes and asks which of them it changes,
    * and a feature update keeps to the rules people linked; null while `specs.rule_states` is off. `at`: the job's time.
+   * RUL-2: with `certainty` (`specs.rule_certainty`), the ones an agent concluded are called uncertain.
    */
-  ruleStates?: { at: Date } | null
+  ruleStates?: { at: Date; certainty: boolean } | null
 }
 
 /**

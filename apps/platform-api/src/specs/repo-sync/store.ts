@@ -129,7 +129,7 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     project,
     specs: specs.map((s) => ({ ...s, sources: sources?.get(s.id) ?? null, documents: docs.filter((d) => d.specId === s.id).map(({ specId: _s, ...d }) => d) })),
     projectDocs: docs.filter((d) => d.specId === null).map(({ specId: _s, ...d }) => d),
-    featureSources: withSources && opts.projectDocuments ? await loadFeatureSources(tx, projectId) : null,
+    featureSources: withSources && opts.projectDocuments ? await loadFeatureSources(tx, projectId, opts.sources?.confirmations?.keys[0] ?? null) : null,
     glossary: opts.projectDocuments && opts.terms ? glossaryMarkdown(await usableTerms(tx, opts.terms, projectId)) : null,
   }
 }

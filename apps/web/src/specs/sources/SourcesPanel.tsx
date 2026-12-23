@@ -25,7 +25,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { ADD_KINDS, SHARED_ADD_KINDS } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
 import { EvidenceFiles } from './EvidenceFiles'
-import { groupSources, groupsToCheck, placeName, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
+import { groupSources, groupsToCheck, isSource, placeName, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
 import { SourceGroups, nameOf, type SourceItemProps } from './SourceList'
 import { sourcesStoreFor, useSourcesSnapshot, type SourcesClient } from './store'
 import { goToPlace, startAddingSource } from './useRequirementSources'
@@ -63,7 +63,7 @@ export interface SourcesPanelViewProps extends Omit<SourceItemProps, 'source'> {
 export function SourcesPanelView(props: SourcesPanelViewProps) {
   const { t } = useTranslation()
   const { groups, waiting, versionName, onAdd, onPlace, onRetry, status, problem, mayEdit, locked, notice, onRemove, onlyToCheck = false, onOnlyToCheck, ...item } = props
-  const count = groups.reduce((n, g) => n + g.sources.length, 0)
+  const count = groups.reduce((n, g) => n + g.sources.filter(isSource).length, 0)
   const checks = groups.reduce((n, g) => n + g.sources.filter(toCheck).length, 0)
   const only = onlyToCheck && checks > 0
   return (
@@ -95,7 +95,7 @@ export function SourcesPanelView(props: SourcesPanelViewProps) {
       </p>
       {status === 'loading' && <SkeletonRows rows={2} label={t('specs.sources.panel.loading')} />}
       {status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
-      {status === 'ready' && count === 0 && waiting.length === 0 && (
+      {status === 'ready' && groups.length === 0 && waiting.length === 0 && (
         <p className="text-label-sm text-foreground/70" data-sources-empty="">
           {versionName !== null ? t('specs.sources.panel.emptyVersion') : t('specs.sources.panel.empty')}
         </p>

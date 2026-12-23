@@ -157,7 +157,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
 | Demand list | SCP-1 (#1046) | Yes, version 2 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 11 (RUL-1.3, #995: each rule names the lines of code that decide it) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 2 (JSY-1, #1088: from the connection, group by group) |
@@ -1261,12 +1261,15 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    `#[[file:]]` and `#[[folder:]]` links point at the code, and a sheet (scope Service, an
    [`integration` block](design-documents.md#integrations)) for each outside system the code calls, with a link to the
    line that calls it (DSI-3, version 7); every rule of a feature document begins with an id and names the lines that
-   decide it in `evidence`, or is listed in the answer under **Rules without evidence** (RUL-1.3, version 11);
+   decide it in `evidence` (RUL-1.3, version 11), or, when no line says it, is called concluded in `states` with the
+   reason (RUL-2, version 13) and listed in the answer under **Rules without evidence**
+   ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed));
 5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
    document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note
-   "Reverse engineering report <date>, <area>" with the documents, the comments, the coverage counts, what is not
-   covered by name (BRN-2.2) and, per repository, whether **Detect code drift** keeps the documents in step (RPO-13,
+   "Reverse engineering report <date>, <area>" with the documents, the comments, the coverage counts, how
+   many rules were read, concluded and confirmed (RUL-2, the numbers of `get_code_coverage`), what is not covered by
+   name (BRN-2.2) and, per repository, whether **Detect code drift** keeps the documents in step (RPO-13,
    version 10); it never turns that on: only a person does, and the answer that ends the run offers it.
 
 - It never accepts a suggestion, creates a document or approves anything: a person presses **Create** on each
@@ -1277,8 +1280,8 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   spec"); its checks are `RUBRIC_CHECKS['builtin/reverse-engineering']` (criterion 11, the report, is
   `reverseEngineeringReport`; criterion 8 reads the design documents' links of both runs as the platform does, never
   in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers; criterion 13,
-  RUL-1.3, wants evidence for at least 95 % of the rules and the others named, `proposedRules`, and takes a comment
-  alone for none); on the fixture `brownfield-desk` (CIX-3)
+  RUL-1.3 and RUL-2, wants evidence for at least 95 % of the rules that were not concluded and for 75 % of all, and the
+  others concluded with a reason or named, `proposedRules`, and takes a comment alone for none); on the fixture `brownfield-desk` (CIX-3)
   `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
   which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
 

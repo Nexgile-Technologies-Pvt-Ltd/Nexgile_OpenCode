@@ -46,7 +46,7 @@ describe('the numbers of a run', () => {
   const run = (text = '', evidence: unknown = [piece('REQ-BIL-001')]) => ruleEvidenceNumbers(proposedRules([answer([feature('billing', DOC.replace('- A late', '- REQ-BIL-003: A late'), evidence)], text)]));
 
   test('a rule nobody named fails; named, the share decides; no rule at all fails', () => {
-    expect(run()).toEqual({ rules: 3, withEvidence: 1, named: 0, forgotten: ['REQ-BIL-002', 'REQ-BIL-003'], commentOnly: [], pieces: 1 });
+    expect(run()).toEqual({ rules: 3, withEvidence: 1, concluded: 0, named: 0, forgotten: ['REQ-BIL-002', 'REQ-BIL-003'], commentOnly: [], pieces: 1 });
     expect(ruleEvidenceProblem(run())).toBe('2 of 3 rules have no evidence and are not named as without: REQ-BIL-002, REQ-BIL-003');
     const named = run('Rules without evidence: REQ-BIL-002, REQ-BIL-003');
     expect(ruleEvidenceProblem(named)).toBe('only 1 of 3 rules have evidence (33.3 %)');
@@ -54,9 +54,26 @@ describe('the numbers of a run', () => {
     expect(ruleEvidenceText(named)).toBe('1 of 3 rules have evidence (33.3 %), 2 named as without; 1 pieces');
     expect(ruleEvidenceProblem(ruleEvidenceNumbers([]), 0)).toBe('the proposed feature documents have no rule');
     // 19 of 20 are enough, 18 are not
-    const of = (withEvidence: number) => ruleEvidenceProblem({ rules: 20, withEvidence, named: 20 - withEvidence, forgotten: [], commentOnly: [], pieces: withEvidence });
+    const of = (withEvidence: number) => ruleEvidenceProblem({ rules: 20, withEvidence, concluded: 0, named: 20 - withEvidence, forgotten: [], commentOnly: [], pieces: withEvidence });
     expect([of(20), of(19), of(18)]).toEqual([null, null, 'only 18 of 20 rules have evidence (90 %)']);
     expect([percentOf(0, 0), percentOf(1, 3)]).toEqual(['none', '33.3 %']);
+  });
+
+  test('RUL-2: a rule called concluded with its reason is accounted for and does not count against the share; too many of them, or one without the reason, do', () => {
+    const concluded = (states: unknown, text = '') => {
+      const call = feature('billing', DOC.replace('- A late', '- REQ-BIL-003: A late'), [piece('REQ-BIL-001')]);
+      return proposedRules([answer([{ ...call, arguments: { ...call.arguments, states } }], text)]);
+    };
+    const [, second, third] = concluded([{ rule: ' req-bil-002 ', state: 'concluded', reason: ' Nothing sends a second bill. ' }, { rule: 'REQ-BIL-003', state: 'concluded' }, { rule: 'REQ-BIL-001', state: 'read' }, null]);
+    expect([second!.concluded, third!.concluded]).toEqual(['Nothing sends a second bill.', null]);
+    const numbers = ruleEvidenceNumbers(concluded([{ rule: 'REQ-BIL-002', state: 'concluded', reason: 'x' }], 'Rules without evidence: REQ-BIL-002, REQ-BIL-003'));
+    expect(numbers).toEqual({ rules: 3, withEvidence: 1, concluded: 1, named: 1, forgotten: [], commentOnly: [], pieces: 1 });
+    expect(ruleEvidenceText(numbers)).toBe('1 of 3 rules have evidence (33.3 %), 1 concluded, 1 named as without; 1 pieces');
+    // what is left has to be read: 95 % of it, and three of four of all
+    const of = (withEvidence: number, called: number, rules = 20) => ruleEvidenceProblem({ rules, withEvidence, concluded: called, named: rules - withEvidence - called, forgotten: [], commentOnly: [], pieces: withEvidence });
+    expect([of(17, 3), of(15, 5), of(16, 3)]).toEqual([null, null, 'only 16 of 20 rules have evidence (80 %), 3 concluded']);
+    expect(of(14, 6)).toBe('6 of 20 rules were only concluded, and 14 have evidence (70 %)');
+    expect(ruleEvidenceProblem({ rules: 20, withEvidence: 0, concluded: 20, named: 0, forgotten: [], commentOnly: [], pieces: 0 }, 0)).toBeNull();
   });
 
   test('a comment alone is no evidence; with a piece of code beside it, the rule has some', () => {

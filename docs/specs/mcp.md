@@ -200,7 +200,14 @@ document, `rules` has each rule that a spec changes: `today` (what holds now), `
 `in_work`, or `finished` when the document does not say it yet), `action`, `criterionId` and `wording` (the words the
 spec gives it). For a document of a spec that is planned or in work, `spec` says so, and `rules` are the ones its
 criteria change. At most 100 rules of at most 600 characters, and `total` with all of them. Asked what holds today, answer
-with `today`. Absent when there is nothing to say, on later pages, and while the kill switch `specs.rule_states` is off.
+with `today`. A rule that an agent only concluded has `concluded`, the reason. Absent when there is nothing to say, on
+later pages, and while the kill switch `specs.rule_states` is off.
+
+`ruleCertainty` (RUL-2, [rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)) says on the first page of a
+feature document how far its rules can be relied on: `counts` (`read`, `concluded`, `confirmed`, `withoutEvidence`), and
+`rules`, at most 200, those that were not read in the code: `ref` or the first `words`, the `state`, and for a concluded
+one the `reason`; `total` counts them all. Absent while nobody said anything of the feature's rules, and while
+`specs.rule_certainty` is off.
 
 With `release`, the name (in any case) of a frozen release or baseline of the document's project (SCP-4,
 [releases.md](releases.md)), the answer is the document as that release holds it, also when it was renamed or deleted
@@ -698,6 +705,10 @@ last commit at the default branch head that touched it was made. `changedAt` is 
 repository could not be read, or its host does not say), and `repository` is null too when no repository that is read has
 the path. The text lists the days after the coverage.
 
+`rules` (RUL-2) has how far the rules of the project's feature documents can be relied on: the number of `features` that
+have rules and the `counts`, the same as on the project's home and, for one feature, as above its text. The text says
+"Rules of 5 feature documents: 42 rules: 30 read, 9 concluded, 3 confirmed." Absent as `ruleCertainty` is.
+
 ### `get_code_index_status`
 
 Read (BRN-1.1). Whether the code of a `project`'s connected repositories (key or id, with `organisation` optional) can
@@ -877,7 +888,11 @@ begins with, `path`, `lineFrom`, `lineTo`, `quote`, the lines as they are in the
 source does (`details.evidence`: `index`, `problem`, and `places`, the lines where the words stand). A text for a
 feature may begin a line only with the id of that rule or with one that was never given, and keeps the id of a rule that
 stays: else it is `invalid_input`, and the message names the next free id or the one left out. The answer counts the evidence that is not checked yet and the rules that have
-none (`specs.rule_evidence` turns both off). The answer is the suggestion's
+none (`specs.rule_evidence` turns both off). RUL-2: `states` (up to 200, for a feature, not with `delete`) says which rules
+the agent read and which it concluded ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): `rule`, its
+id, `state`, `read` or `concluded`, and with `concluded` a `reason` of one sentence, at most 300 characters. `read`
+needs `evidence` for the rule in the same call. `confirmed` is refused: only a person confirms a rule. While
+`specs.rule_certainty` is off they are left out, which the answer says. The answer is the suggestion's
 `id`, `status` and `url`. Errors: `not_found`, `forbidden`, `invalid_input`, `anchor_not_found`, `anchor_ambiguous`,
 `source_refused`, `secret_found`, `too_large`, `rate_limited`, `request_id_reused`.
 
@@ -1615,6 +1630,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SCP-1):** new chat-only tools `read_demand_section` (the next section of a tender, a contract or a
   regulation that nobody read, with the places that look like a demand) and `propose_demands` (what it asks for, by place
   or in its exact words; each demand waits for a person).
+- **2026-12 (RUL-2):** `suggest_spec_change` and `propose_document` take `states`: which rules of a feature the agent
+  concluded, with the reason; `confirmed` is refused. `read_spec_document` answers `ruleCertainty`, `get_code_coverage`
+  answers `rules`, and `concluded` stands with a rule of `ruleStates`. Their descriptions say so.
 - **2026-12 (RUL-1.2):** `list_linked_documents` with `paths` names the `rules` of each document whose code lies in the
   given files, with their `ruleCount`, and lists documents that only such a rule ties to the files. Its description says
   so.

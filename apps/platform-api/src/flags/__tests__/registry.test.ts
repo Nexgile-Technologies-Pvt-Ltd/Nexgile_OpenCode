@@ -82,6 +82,9 @@ describe('the registry', () => {
       'specs.knowledge.folders.delete': 'specs.knowledge_folders',
       // IMP-3: the rules of a feature and what a spec's criteria do to them
       'specs.featureRules.list': 'specs.rule_states',
+      // RUL-2: a person says that a rule is right
+      'specs.featureRules.confirm': 'specs.rule_certainty',
+      'specs.featureRules.unconfirm': 'specs.rule_certainty',
       'specs.ruleChanges.list': 'specs.rule_states',
       'specs.ruleChanges.create': 'specs.rule_states',
       'specs.ruleChanges.update': 'specs.rule_states',

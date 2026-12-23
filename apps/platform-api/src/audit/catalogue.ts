@@ -1419,6 +1419,18 @@ export const AUDIT_ACTIONS = {
     description: "A criterion no longer changes a rule, or the agent's proposal was dismissed (IMP-3).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', action: 'change' },
   },
+  'specs.rule.confirmed': {
+    targetType: 'feature_rule',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, imported: z.literal(true).optional() }),
+    description: "A person said that a rule of a feature document is right (RUL-2); `imported`: an import of the repository brought the confirmation back. Never the rule's words.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.rule.unconfirmed': {
+    targetType: 'feature_rule',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid }),
+    description: 'A person took back the confirmation of a rule of a feature document (RUL-2).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
   'specs.urgent_fix.recorded': {
     targetType: 'urgent_fix',
     details: z.strictObject({ project_id: Uuid, work_item_id: Uuid, origin: z.enum(['person', 'label']), owner_id: Uuid, due_on: z.iso.date(), has_pull_request: z.boolean() }),

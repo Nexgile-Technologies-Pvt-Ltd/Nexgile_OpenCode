@@ -83,6 +83,7 @@ import {
 } from '@nexgile/platform-client'
 import { documentMaxBytes } from '@nexgile/spec-editor'
 import { isContractName, MAX_CONTRACT_BYTES, MAX_CONTRACTS_PER_SPEC } from '@nexgile/spec-model/contracts/files'
+import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { flowPhases, isPhaseApproved, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { FEATURES_ROOT, featureTitleOf } from '@nexgile/spec-model/features'
@@ -103,6 +104,7 @@ import { textOfBytes } from '../contracts/repository.ts'
 import { createContract } from '../contracts/store.ts'
 import { categoryIdByName } from '../design-docs/categories.ts'
 import { createProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
+import { countImportable, importConfirmations } from '../rule-confirmations.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { refusalOf, repoRefOf } from './export.ts'
 import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, toAddedAssets } from './assets.ts'
@@ -496,7 +498,7 @@ export interface PlanTargets {
   /** TRC-1: what the `sources.json` of each spec here would do, by the spec's slug. */
   sources?: ReadonlyMap<string, SourcesTarget>
   /** RUL-1: how many sources of the features' `sources.json` the features here do not have. */
-  featureSources?: number
+  featureSources?: FeatureSourcesTarget
 }
 
 /** How many sources of a file are not here yet (or find their file now), and whether one of them is of an approved document. */
@@ -735,8 +737,9 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
     if (!file) out.push(refusedFile(f.path, 'invalid_sources', { kind: 'sources', blobSha }))
     else {
       const made = [...listing.features].filter(([name, l]) => !featureTarget(l.path, name, targets) && out.some((o) => o.path === l.path && o.status === 'new'))
-      const sources = (targets.featureSources ?? 0) + made.reduce((sum, [name]) => sum + (featureEntries(file, name)?.length ?? 0), 0)
-      out.push({ ...refusedFile(f.path, 'invalid_sources'), status: sources > 0 ? 'fast_forward' : 'unchanged', reason: null, kind: 'sources', blobSha, sources })
+      const sources = (targets.featureSources?.sources ?? 0) + made.reduce((sum, [name]) => sum + (featureEntries(file, name)?.length ?? 0), 0)
+      const confirmations = targets.featureSources?.confirmations ?? 0
+      out.push({ ...refusedFile(f.path, 'invalid_sources'), status: sources + confirmations > 0 ? 'fast_forward' : 'unchanged', reason: null, kind: 'sources', blobSha, sources, ...(confirmations > 0 ? { confirmations } : {}) })
     }
   }
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
@@ -770,25 +773,42 @@ function leaveSourcesOut(listing: Listing): void {
 
 /** RUL-1: the entries of the feature `name` in the features' `sources.json`. */
 const featureEntries = (file: FeatureSources, name: string) => (Object.hasOwn(file.features, name) ? file.features[name] : undefined)
+/** RUL-2: the rules of the feature `name` that a person confirmed, as the file has them. */
+const confirmedEntries = (file: FeatureSources, name: string) => (file.confirmed && Object.hasOwn(file.confirmed, name) ? file.confirmed[name]! : [])
+
+/** What the features' `sources.json` would add: sources, and rules a person confirmed (RUL-2). */
+interface FeatureSourcesTarget {
+  sources: number
+  confirmations: number
+}
 
 /** RUL-1: the project's features that the file names, each with the entries that are its. */
 async function featureDocuments(tx: OrgTx, projectId: string, file: FeatureSources): Promise<Array<{ document: SourcesDocument; name: string }>> {
   const rows = await tx.named('specs.repo_sync.sources.features')<{ id: string; name: string; markdown: string }>`
     select id, name, markdown from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and name is not null order by id`
-  return rows.filter((r) => featureEntries(file, r.name)).map((r) => ({ name: r.name, document: { id: r.id, kind: 'feature', markdown: r.markdown, locked: false } }))
+  return rows.filter((r) => featureEntries(file, r.name) || confirmedEntries(file, r.name).length > 0).map((r) => ({ name: r.name, document: { id: r.id, kind: 'feature', markdown: r.markdown, locked: false } }))
 }
 
 /** What the features' `sources.json` would add, read against the repository's text of the features. */
-async function featureSourcesTarget(tx: OrgTx, input: PreviewImport, listing: Listing, texts: ReadonlyMap<string, string | null>): Promise<number> {
+async function featureSourcesTarget(tx: OrgTx, input: PreviewImport, listing: Listing, texts: ReadonlyMap<string, string | null>, env: SourcesFileEnv | undefined): Promise<FeatureSourcesTarget> {
   const file = listing.featureSources ? parseFeatureSources(texts.get(listing.featureSources.path)) : null
-  if (!file || !input.actor.userId) return 0
+  if (!file || !input.actor.userId) return { sources: 0, confirmations: 0 }
   const documents = (await featureDocuments(tx, input.projectId, file)).map(({ document, name }) => {
     const theirs = listing.features.get(name)
     return { name, document: { ...document, markdown: (theirs && texts.get(theirs.path)) ?? document.markdown } }
   })
   const names = new Map(documents.map((d) => [d.document.id, d.name]))
   const plan = await planSources(tx, { userId: input.actor.userId }, input.projectId, documents.map((d) => d.document), (d) => featureEntries(file, names.get(d.id)!) ?? [])
-  return plan.add.length + plan.found.length
+  let confirmations = 0
+  if (file.confirmed && env?.confirmations?.taken({ orgId: input.orgId, userId: input.actor.userId })) {
+    const ids = new Map(documents.map((d) => [d.name, d.document.id]))
+    for (const [name, entries] of Object.entries(file.confirmed)) {
+      const theirs = listing.features.get(name)
+      const markdown = (theirs && texts.get(theirs.path)) ?? documents.find((d) => d.name === name)?.document.markdown
+      if (markdown) confirmations += await countImportable(tx, env.confirmations.keys, { id: ids.get(name) ?? null, name }, parseFeatureRules(markdown), entries)
+    }
+  }
+  return { sources: plan.add.length + plan.found.length, confirmations }
 }
 
 const sourcesDocument = (d: ImportTargetDocument): SourcesDocument => ({ id: d.id, kind: d.kind, markdown: d.markdown, locked: d.lock === 'approved' })
@@ -851,7 +871,7 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
       async (tx) => {
         const found = await importTargets(tx, input.projectId, [...listing.specs.keys()])
         const documentIds = [...found.specs.values()].flatMap((s) => s.documents.map((d) => d.id))
-        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), sources: await sourcesTargets(tx, input, listing, read, found.specs), featureSources: await featureSourcesTarget(tx, input, listing, read) }
+        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), sources: await sourcesTargets(tx, input, listing, read, found.specs), featureSources: await featureSourcesTarget(tx, input, listing, read, env.sources) }
       },
       { userId: input.actor.userId, name: 'specs.repo_sync.import.targets' },
     )
@@ -1183,8 +1203,12 @@ async function applySources(c: ApplyContext, f: SpecImportFile): Promise<void> {
       if (f.spec === null) {
         const file = parseFeatureSources(c.texts.get(f.path))
         if (!file || !c.actor.userId) return
+        const confirmations = c.env.sources?.confirmations
+        const taken = confirmations?.taken({ orgId: c.row.orgId, userId: c.actor.userId }) === true
         for (const { document, name } of await featureDocuments(tx, c.row.projectId, file)) {
-          await importSources(tx, c.env.specs, c.actor, { userId: c.actor.userId }, { specId: null, projectId: c.row.projectId }, [document], () => featureEntries(file, name) ?? [], new Date(c.env.now()))
+          const now = new Date(c.env.now())
+          await importSources(tx, c.env.specs, c.actor, { userId: c.actor.userId }, { specId: null, projectId: c.row.projectId }, [document], () => featureEntries(file, name) ?? [], now)
+          if (taken) await importConfirmations(tx, c.env.specs, confirmations!.keys, c.actor, { id: document.id, name }, confirmedEntries(file, name), now)
         }
         c.applied.push(f.path)
         await updateImport(tx, c.row.id, { applied: c.applied })

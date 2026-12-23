@@ -81,7 +81,7 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
         <ShellLink href={page} className={`${LINK} font-medium`} data-source-name="">
           {name}
         </ShellLink>
-      ) : source.kind !== 'statement' ? (
+      ) : source.kind !== 'statement' && source.kind !== 'conclusion' ? (
         <p className={`min-w-0 font-medium ${source.code ? 'break-all font-mono' : 'break-words'}`} dir="auto" data-source-name="">
           {name}
         </p>

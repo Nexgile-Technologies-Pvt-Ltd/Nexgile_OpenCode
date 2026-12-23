@@ -35,6 +35,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
+import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 
 export const PROJECT_HOME_LIMITS = {
   /** Entries of each needs-attention list (the count says how many there are). */
@@ -230,6 +231,8 @@ export const ProjectHome = z.strictObject({
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
   checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),
   areas: ProjectAreas.nullable(),
+  /** RUL-2: how far the rules of the project's features can be relied on: the sum of what their documents say. Null while nobody said anything of them. */
+  rules: z.strictObject({ features: z.number().int().min(0), counts: RuleCertaintyCounts }).nullable(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']

@@ -379,7 +379,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.events.stream` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/events) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
 | `specs.exports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.exports.get` (GET /api/v1/orgs/:orgId/spec-exports/:exportId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.featureRules.confirm` (PUT /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-2 |
 | `specs.featureRules.list` (GET /api/v1/orgs/:orgId/documents/:documentId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
+| `specs.featureRules.unconfirm` (DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-2 |
 | `specs.features.changes` (GET /api/v1/orgs/:orgId/documents/:documentId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-1 |
 | `specs.features.connected` (GET /api/v1/orgs/:orgId/documents/:documentId/connected) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-6 |
 | `specs.features.move` (PATCH /api/v1/orgs/:orgId/documents/:documentId/position) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-2 |
@@ -1228,6 +1230,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Folders or files one `get_code_coverage` call asks the last change of | call | 15 | — | `invalid_input` | RPL-4 |
 | Sources one suggestion or proposed document of an agent names | call | 50 | — | `invalid_input`; nothing is written | TRC-1 |
 | Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all | call | 200; 200,000 | — | `invalid_input`; nothing is written | RUL-1 |
+| Rules one suggestion or proposed document of an agent gives a state, and the reason of one it concluded | call | 200; 300 characters | — | `invalid_input`; nothing is written | RUL-2 |
+| Rules that were not read in the code `read_spec_document` names | answer | 200 | — | the first are named, `total` counts all | RUL-2 |
 | An Ask the agent answer's model cost (reserved in the day's agent cost while it streams) | answer | 0.50 USD (`SPECS_AGENT_CHAT_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit` | SAG-09 |
 | An Ask the agent answer | answer | 3 min (`SPECS_AGENT_CHAT_TIMEOUT_MS`) | — | the answer ends `failed` / `timeout` | SAG-09 |
 | An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering, Demand list): its model cost, reserved the same way | answer | 5.00 USD (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`) | — | the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above | BRN-1 |

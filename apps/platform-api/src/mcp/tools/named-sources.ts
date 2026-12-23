@@ -13,12 +13,16 @@
  * the commit and compared (specs/rule-evidence/check.ts) before the transaction that writes. Wrong lines refuse the call
  * as a wrong quote does, with the lines where the words stand (`details.evidence`); a host that does not answer refuses
  * nothing: the piece is kept as not checked yet, and the answer says so. Kill switch `specs.rule_evidence`.
+ *
+ * RUL-2: `states` of the same two tools: which rules the agent read and which it concluded, with the reason. A
+ * conclusion is kept as a source of its own kind; `read` is nothing to keep, for the lines say it. Kill switch
+ * `specs.rule_certainty`.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
-import { checkNamedSources, codeSource, problemText, SourcesRefused, type CheckedSource, type InsertedSource, type NamedSource, type RefusedSource } from '../../specs/requirement-sources.ts'
+import { checkNamedSources, codeSource, conclusionSource, problemText, SourcesRefused, type CheckedSource, type InsertedSource, type NamedSource, type RefusedSource, type SuggestedSources } from '../../specs/requirement-sources.ts'
 import { checkCodeSources } from '../../specs/rule-evidence/check.ts'
 import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -41,11 +45,44 @@ export const SOURCES_OFF_NOTE = ' Its sources were not kept: sources of requirem
 /** A piece of code as an agent names it for a rule. */
 export type NamedEvidence = NonNullable<SpecsMcpToolInput<'suggest_spec_change'>['evidence']>[number]
 
-/** What a call names for its text: sources first, then evidence, in the order `SuggestedSources.items` has them. */
+/** A rule that no line of code says, as an agent names it, with why it is so sure. */
+export interface NamedConclusion {
+  rule: string
+  reason: string
+  /** Where it stands in the call's `states`. */
+  index: number
+}
+
+/** How far a rule can be relied on, as an agent names it. */
+export type NamedRuleState = NonNullable<SpecsMcpToolInput<'suggest_spec_change'>['states']>[number]
+
+/** What a call names for its text: sources first, then evidence, then conclusions, in the order `SuggestedSources.items` has them. */
 export interface NamedForText {
   sources: ReadonlyArray<Pick<NamedSource, 'anchor' | 'quote'>>
   evidence: readonly NamedEvidence[]
+  concluded: readonly NamedConclusion[]
 }
+
+export const STATES_OFF_NOTE = ' The states of its rules were not kept: they are turned off for now.'
+
+/**
+ * The rules a call says it concluded (`states`); `kept`: whether they are kept, which is never a reason to refuse the
+ * text while the switch is off. Only a feature document has rules with a state.
+ */
+export function namedConclusions(deps: McpToolDeps, ctx: McpToolContext, orgId: string, states: SpecsMcpToolInput<'suggest_spec_change'>['states'], feature: boolean): { concluded: NamedConclusion[]; kept: boolean } {
+  if (!states?.length) return { concluded: [], kept: true }
+  if (!feature) throw new McpToolFailure('invalid_input', 'states: only the rules of a feature document have one. Leave states out.')
+  const who = { orgId, userId: ctx.principal.userId }
+  const kept = deps.app.flags.isEnabled('specs.requirement_sources', who) && deps.app.flags.isEnabled('specs.rule_certainty', who)
+  return { concluded: kept ? states.flatMap((s, index) => (s.state === 'concluded' ? [{ rule: s.rule, reason: s.reason!, index }] : [])) : [], kept }
+}
+
+/** What goes with a suggestion's text, in the order `NamedForText` counts them. */
+export const namedItems = (named: NamedForText, sources: readonly CheckedSource[], evidence: readonly CheckedSource[]): SuggestedSources['items'] => [
+  ...sources.map((checked, i) => ({ anchor: named.sources[i]!.anchor, checked })),
+  ...evidence.map((checked, i) => ({ anchor: named.evidence[i]!.rule, checked })),
+  ...named.concluded.map((c) => ({ anchor: c.rule, checked: conclusionSource(c.reason) })),
+]
 
 /** Whether a call's evidence is kept: like sources, never a reason to refuse the text while the switch is off. */
 export function evidenceOn(deps: McpToolDeps, ctx: McpToolContext, orgId: string): boolean {
@@ -62,39 +99,49 @@ export function sourcesRefusedText(named: NamedForText, refused: readonly Refuse
     const chars = Array.from(line)
     return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : line
   }
+  const [firstPiece, firstConcluded] = [named.sources.length, named.sources.length + named.evidence.length]
   const lines = refused.slice(0, NAMED_IN_TEXT).map((r) => {
-    const piece = named.evidence[r.index - named.sources.length]
+    const conclusion = named.concluded[r.index - firstConcluded]
+    if (conclusion) return `states[${conclusion.index}] (${one(conclusion.rule, 40)}): ${problemText(r)}`
+    const piece = named.evidence[r.index - firstPiece]
     if (piece) {
       const at = one(`${piece.path}:${piece.lineFrom}${piece.lineTo && piece.lineTo !== piece.lineFrom ? `-${piece.lineTo}` : ''}`, 120)
-      return `evidence[${r.index - named.sources.length}] (${one(piece.rule, 40)}, ${at}): ${problemText(r)}`
+      return `evidence[${r.index - firstPiece}] (${one(piece.rule, 40)}, ${at}): ${problemText(r)}`
     }
     const source = named.sources[r.index]
     const quote = source?.quote ? `, “${one(source.quote, QUOTE_CHARS)}”` : ''
     return `sources[${r.index}] (${one(source?.anchor ?? '', 40)}${quote}): ${problemText(r)}`
   })
-  const pieces = refused.filter((r) => r.index >= named.sources.length).length
-  const sources = refused.length - pieces
-  const what = [...(sources > 0 ? [sources === 1 ? 'a source' : `${sources} sources`] : []), ...(pieces > 0 ? [pieces === 1 ? 'a piece of evidence' : `${pieces} pieces of evidence`] : [])].join(' and ')
-  const more = refused.length > NAMED_IN_TEXT ? `\nand ${refused.length - NAMED_IN_TEXT} more (${[...(sources > 0 ? ['details.sources'] : []), ...(pieces > 0 ? ['details.evidence'] : [])].join(' and ')}).` : ''
+  const concluded = refused.filter((r) => r.index >= firstConcluded).length
+  const pieces = refused.filter((r) => r.index >= firstPiece).length - concluded
+  const sources = refused.length - pieces - concluded
+  const what = [
+    ...(sources > 0 ? [sources === 1 ? 'a source' : `${sources} sources`] : []),
+    ...(pieces > 0 ? [pieces === 1 ? 'a piece of evidence' : `${pieces} pieces of evidence`] : []),
+    ...(concluded > 0 ? [concluded === 1 ? 'the state of a rule' : `the states of ${concluded} rules`] : []),
+  ].join(' and ')
+  const more = refused.length > NAMED_IN_TEXT ? `\nand ${refused.length - NAMED_IN_TEXT} more (${[...(sources > 0 ? ['details.sources'] : []), ...(pieces > 0 ? ['details.evidence'] : []), ...(concluded > 0 ? ['details.states'] : [])].join(' and ')}).` : ''
   const todo = [
     ...(sources > 0 ? ['Copy each quote word for word from the file as you read it, name each place as your text writes it, or leave the source out'] : []),
     ...(pieces > 0 ? ['Read the file again at that commit, name the lines that decide the rule and copy them as they are, or leave the evidence out'] : []),
+    ...(concluded > 0 ? ['Name each concluded rule by the id its line begins with in your text, or leave its state out'] : []),
   ].join('. ')
   return `Nothing was written: ${what} ${refused.length === 1 ? 'was' : 'were'} refused.\n${lines.join('\n')}${more}\n${todo}; then call again.`
 }
 
 export function sourcesRefused(named: NamedForText, refused: readonly RefusedSource[]): McpToolFailure {
-  const first = named.sources.length
-  const sources = refused.filter((r) => r.index < first).map((r) => ({ index: r.index, problem: r.problem }))
-  const evidence = refused.filter((r) => r.index >= first).map(({ index, ...why }) => ({ index: index - first, ...why }))
-  return new McpToolFailure('source_refused', sourcesRefusedText(named, refused), { ...(sources.length > 0 ? { sources } : {}), ...(evidence.length > 0 ? { evidence } : {}) })
+  const [firstPiece, firstConcluded] = [named.sources.length, named.sources.length + named.evidence.length]
+  const sources = refused.filter((r) => r.index < firstPiece).map((r) => ({ index: r.index, problem: r.problem }))
+  const evidence = refused.filter((r) => r.index >= firstPiece && r.index < firstConcluded).map(({ index, ...why }) => ({ index: index - firstPiece, ...why }))
+  const states = refused.filter((r) => r.index >= firstConcluded).map((r) => ({ index: named.concluded[r.index - firstConcluded]!.index, problem: r.problem }))
+  return new McpToolFailure('source_refused', sourcesRefusedText(named, refused), { ...(sources.length > 0 ? { sources } : {}), ...(evidence.length > 0 ? { evidence } : {}), ...(states.length > 0 ? { states } : {}) })
 }
 
 /** The files and words of a call's sources, checked as the person; refuses the call when one is not what it says. */
 export async function checkedNamedSources(tx: OrgTx, ctx: McpToolContext, projectId: string, named: readonly NamedSource[]): Promise<CheckedSource[]> {
   requireScope(ctx, 'document.read')
   const { checked, refused } = await checkNamedSources(tx, { userId: ctx.principal.userId }, projectId, named)
-  if (refused.length > 0) throw sourcesRefused({ sources: named, evidence: [] }, refused)
+  if (refused.length > 0) throw sourcesRefused({ sources: named, evidence: [], concluded: [] }, refused)
   return checked as CheckedSource[]
 }
 
@@ -107,7 +154,7 @@ export async function checkedEvidence(deps: McpToolDeps, ctx: McpToolContext, wh
   requireScope(ctx, 'document.read')
   const outcomes = await checkCodeSources(codeCheckEnv(deps.app), { ...where, userId: ctx.principal.userId }, evidence.map((e) => ({ ...e, lineTo: e.lineTo ?? e.lineFrom })))
   const refused = outcomes.flatMap((o, index) => ('refused' in o ? [{ index, ...o.refused }] : []))
-  if (refused.length > 0) throw sourcesRefused({ sources: [], evidence }, refused)
+  if (refused.length > 0) throw sourcesRefused({ sources: [], evidence, concluded: [] }, refused)
   const checked = outcomes.flatMap((o) => ('code' in o ? [codeSource(o.code)] : []))
   return { checked, unchecked: checked.filter((c) => c.code?.state === 'unchecked').length }
 }
@@ -120,13 +167,14 @@ const WITHOUT_NAMED = 10
 
 /**
  * What the answer says of the rules of a feature document that go without evidence, once some of its rules have any: a
- * rule nobody found code for is allowed, and one that was forgotten can still be given its lines.
+ * rule nobody found code for is allowed, and one that was forgotten can still be given its lines. `accounted`: the ids
+ * of rules with evidence, and of those the agent says it concluded.
  */
-export function withoutEvidenceNote(markdown: string, withEvidence: ReadonlySet<string>): string {
-  if (withEvidence.size === 0) return ''
+export function withoutEvidenceNote(markdown: string, accounted: ReadonlySet<string>): string {
+  if (accounted.size === 0) return ''
   const rules = parseFeatureRules(markdown)
   const unnumbered = rules.filter((r) => r.ref === null).length
-  const without = ruleIdsOf(markdown).filter((id) => !withEvidence.has(id))
+  const without = ruleIdsOf(markdown).filter((id) => !accounted.has(id))
   const count = without.length + unnumbered
   if (count === 0) return ''
   const named = without.slice(0, WITHOUT_NAMED).join(', ')
@@ -145,11 +193,16 @@ export async function refusingSources<T>(named: NamedForText, write: () => Promi
   }
 }
 
-/** What the answer says of the sources and the evidence that went with a suggestion (`made`: the `sources` first ones are sources). */
-export function sourcesNote(made: readonly InsertedSource[], sources: number = made.length): string {
+/** RUL-2: what an answer says of the rules it called concluded. */
+export const concludedNote = (n: number): string => (n === 0 ? '' : n === 1 ? ' One rule is marked as concluded, with your reason.' : ` ${n} rules are marked as concluded, with your reasons.`)
+
+/** What the answer says of the sources, the evidence and the conclusions that went with a suggestion (`made`: in the order of `named`). */
+export function sourcesNote(made: readonly InsertedSource[], named?: NamedForText): string {
   const kept = (list: readonly InsertedSource[]) => list.filter((m) => 'id' in m || m.problem === 'already_there').length
-  const keptSources = kept(made.slice(0, sources))
-  const keptEvidence = kept(made.slice(sources))
+  const [firstPiece, firstConcluded] = named ? [named.sources.length, named.sources.length + named.evidence.length] : [made.length, made.length]
+  const keptSources = kept(made.slice(0, firstPiece))
+  const keptEvidence = kept(made.slice(firstPiece, firstConcluded))
+  const keptConcluded = kept(made.slice(firstConcluded))
   const limit = made.find((m) => 'problem' in m && m.problem === 'limit')
   const gone = made.filter((m) => 'problem' in m && m.problem === 'not_found').length
   const parts: string[] = []
@@ -158,6 +211,7 @@ export function sourcesNote(made: readonly InsertedSource[], sources: number = m
     ...(keptEvidence > 0 ? [keptEvidence === 1 ? 'its piece of evidence' : `its ${keptEvidence} pieces of evidence`] : []),
   ].join(' and ')
   if (has) parts.push(` It has ${has}, which ${keptSources + keptEvidence === 1 ? 'counts' : 'count'} once it is accepted.`)
+  parts.push(concludedNote(keptConcluded))
   if (limit && 'max' in limit) parts.push(` ${made.filter((m) => 'problem' in m && m.problem === 'limit').length} of its sources were not kept: the document or the place has as many as it may (${limit.max}).`)
   if (gone > 0) parts.push(` ${gone} of its sources ${gone === 1 ? 'was' : 'were'} not kept: the file was deleted meanwhile.`)
   return parts.join('')

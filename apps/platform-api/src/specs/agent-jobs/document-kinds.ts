@@ -285,7 +285,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.terms ? { terms: await ctx.terms({ specId: spec?.id ?? null, texts: [doc.markdown, job.instruction ?? '', spec?.title ?? '', ...documents.map((d) => d.markdown)] }) } : {}),
       }
       // IMP-3: the rules of today of the features the spec changes; the agent says which of them its criteria change
-      const rules = ctx.ruleStates && spec && !job.selection && (job.target === 'requirements' || job.target === 'bugfix') ? await rulesForDrafting(tx, spec.id, ctx.ruleStates.at, RULE_CHANGES_PROMPT_RULES) : []
+      const rules = ctx.ruleStates && spec && !job.selection && (job.target === 'requirements' || job.target === 'bugfix') ? await rulesForDrafting(tx, spec.id, ctx.ruleStates.at, RULE_CHANGES_PROMPT_RULES, { certainty: ctx.ruleStates.certainty }) : []
       if (rules.length > 0) input.featureRules = rules
       const prompt = buildSpecAgentJobPrompt(input)
       const sourceTitles = ctx.sources?.sources.map((source) => source.title) ?? []

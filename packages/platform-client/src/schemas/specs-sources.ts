@@ -25,8 +25,12 @@ import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
-/** What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a comment, what a person said, or lines of code. */
-export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code'] as const
+/**
+ * What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a
+ * comment, what a person said, or lines of code. `conclusion` (RUL-2) is named by agents only: why one concluded a rule
+ * that no line of code says, in one sentence (`quote`).
+ */
+export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion'] as const
 export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
 /**
  * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
@@ -260,7 +264,7 @@ export const RequirementSource = z.strictObject({
   refId: Id.nullable(),
   url: z.string().max(L.urlChars).nullable(),
   headingPath: z.array(z.string().max(L.headingChars)).max(L.headings).nullable(),
-  /** The words it rests on; what a person said; the comment as it is now (its start). */
+  /** The words it rests on; what a person said; the comment as it is now (its start); why a rule was concluded. */
   quote: z.string().max(L.quoteChars).nullable(),
   origin: z.enum(REQUIREMENT_SOURCE_ORIGINS).nullable(),
   /** The suggestion's words were changed after the source was named and before it was accepted. */

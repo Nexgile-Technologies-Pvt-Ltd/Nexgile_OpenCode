@@ -904,6 +904,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   with at the next push to the repository. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md).
 
+### specs.rule_certainty
+
+- **When**: the states of a feature's rules (RUL-2: read, concluded, confirmed, no evidence) are wrong or mislead people,
+  confirming fails, or counting them makes feature documents or the project's home slow.
+- **What people see**: no marks of a state in the text, no line with the numbers above it, none on the project's home;
+  the Rules tab lists the rules without a state and without **Confirm** (`PUT` and `DELETE
+  .../documents/:id/rules/:ruleId/confirmation` answer 403 `feature_disabled`). What agents say they concluded is left
+  out, which their answer says, and drafting prompts call no rule uncertain. An import takes over no confirmation.
+  **Keeps working**: the rules, their ids, evidence and pushes; confirmations and reasons that are stored stay, and an
+  export still writes them.
+- **Command and back on**: `kill specs.rule_certainty`, then `set specs.rule_certainty --enabled true`; the states are
+  worked out from what is stored at the next look. Per organisation with a rule. Guide:
+  [rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too

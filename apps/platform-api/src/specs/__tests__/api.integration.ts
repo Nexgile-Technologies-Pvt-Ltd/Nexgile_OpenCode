@@ -714,6 +714,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
   // IMP-3: a feature's rules and what a spec does to them (the rest of their cases: feature-rules.integration.ts)
   'specs.featureRules.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules`) },
+  // RUL-2: a person says that a rule is right (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
+  'specs.featureRules.confirm': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/confirmation`, { text: 'The system shall take cards up to 100 euros.' }) },
+  'specs.featureRules.unconfirm': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/confirmation`) },
   // RUL-1: ids for the rules of a feature (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
   'specs.ruleIds.create': { action: 'document.suggest', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rule-ids`) },
   'specs.ruleChanges.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/rule-changes`) },

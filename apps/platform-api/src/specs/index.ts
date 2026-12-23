@@ -78,6 +78,7 @@ import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
+import { ruleConfirmationHandlers } from './rule-confirmations.ts'
 import { standardsHandlers } from '../standards/routes.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
@@ -179,6 +180,7 @@ export function specsHandlers(
     ...featureHandlers(deps),
     ...contractHandlers(deps),
     ...featureRuleHandlers(deps),
+    ...ruleConfirmationHandlers(deps),
     ...ruleIdHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),

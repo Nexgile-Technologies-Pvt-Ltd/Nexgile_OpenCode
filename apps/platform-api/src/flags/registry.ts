@@ -726,6 +726,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/requirement-sources.ts (addSource), the Specs MCP tools propose_document and suggest_spec_change, specs/agent-jobs (feature_update), specs/rule-evidence/jobs.ts and specs/rule-evidence/pushes.ts, per organisation',
   },
   {
+    key: 'specs.rule_certainty',
+    description:
+      'How far a rule can be relied on (RUL-2): each rule of a feature says whether it was read in the code, concluded by the agent or confirmed by a person, with the numbers on the document, the project home and in the answers of the Specs MCP server. While off, the routes that confirm a rule and take that back answer 403 feature_disabled, the pages show no states, agents are told none and what they conclude is left out, and an import takes over no confirmations. Conclusions and confirmations are kept, follow their rules and are exported.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.featureRules.confirm', 'specs.featureRules.unconfirm'] },
+    enforcedIn: 'also specs/feature-rules.ts (the list of rules), specs/project-home.ts, specs/agent-chat (proposals), specs/agent-jobs (prompts), specs/repo-sync (import) and the Specs MCP tools, per organisation',
+  },
+  {
     key: 'specs.urgent_fixes',
     description:
       "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",

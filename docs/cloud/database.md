@@ -966,6 +966,11 @@ The base tables:
   `knowledge.source_changed` has to look at a file; the migration sets it for the files that requirements quote already.
   `knowledge_versions.change_untold` holds what added a new version until automations were told of it, and
   `automations_trigger_check` accepts `knowledge_file_changed`. Expand only.
+- `0224_rule_certainty.sql` (RUL-2, [../specs/rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed)) adds
+  to `feature_rules` the key of a rule's words (`text_key`) and its last confirmation (`confirmed_at`, `confirmed_by`,
+  `confirmed_text`, `confirmed_key`, `unconfirmed_at`), and to `requirement_sources` the words a source was named for
+  (`wording_key`) and the kind `conclusion`. The state of a rule is stored nowhere: `specs/rule-certainty.ts` works it out.
+  `0225_rule_certainty_index.sql` indexes `confirmed_by` for the deletion of an account. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

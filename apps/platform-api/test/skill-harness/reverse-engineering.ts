@@ -6,9 +6,10 @@
 import { idPrefixFromName } from '@nexgile/spec-model/requirement-ids'
 import { repositoryFileText, type SkillFixture } from './fixtures.ts'
 
-/** RUL-1.3: a rule of a feature with the lines of the fixture's repository that decide it. */
+/** RUL-1.3: a rule of a feature with the lines of the fixture's repository that decide it; RUL-2: or what it was concluded from. */
 export interface ReRule {
   says: string
+  concluded?: string
   code: Array<{ file: string; from: number; to?: number; part?: string }>
 }
 
@@ -86,6 +87,18 @@ export const SHOP_FEATURES: ReFeature[] = [
   },
 ]
 
+/** RUL-2: what is true of the shop and stands in no line of it: it follows from several places, or from what is missing. */
+const SHOP_CONCLUSIONS: Record<string, ReRule> = {
+  checkout: { says: 'A cart reserves nothing: a product can sell out while it is in the cart.', concluded: 'Only placing an order takes a product out of stock, and nothing in the cart does.', code: [] },
+  accounts: { says: 'Everybody with an account is a customer: there are no staff accounts.', concluded: 'An account holds an address and a password only, and no file names a role.', code: [] },
+  sessions: { says: 'A customer can be signed in on several devices at once.', concluded: 'Each sign-in makes a session of its own, and nothing looks for an earlier one.', code: [] },
+}
+/** RUL-2: the shop with three more rules that can only be concluded. */
+export const SHOP_FEATURES_WITH_CONCLUSIONS: ReFeature[] = SHOP_FEATURES.map((f) => {
+  const rule = SHOP_CONCLUSIONS[f.name]
+  return rule ? { ...f, behaviour: [...(f.behaviour ?? []), rule] } : f
+})
+
 /** The ids of a feature's rules (`REQ-CHK-001`): its name's letters, counted through both sections. */
 export const ruleIdsFor = (f: ReFeature) => [...f.requirements, ...(f.behaviour ?? [])].map((rule, i) => ({ rule, id: `REQ-${idPrefixFromName(f.title)}-${String(i + 1).padStart(3, '0')}` }))
 
@@ -101,6 +114,9 @@ export const evidenceFor = (fixture: SkillFixture, f: ReFeature) =>
       quote: repositoryFileText(fixture, fixture.repository!, c.file)!.split('\n').slice(c.from - 1, c.to ?? c.from).join('\n'),
     })),
   )
+
+/** RUL-2: the state of each rule that was only concluded. */
+export const statesFor = (f: ReFeature) => ruleIdsFor(f).flatMap(({ rule, id }) => (rule.concluded ? [{ rule: id, state: 'concluded' as const, reason: rule.concluded }] : []))
 
 export const featureMarkdown = (f: ReFeature) =>
   [

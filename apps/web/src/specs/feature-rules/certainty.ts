@@ -1,0 +1,45 @@
+/**
+ * RUL-2: how far a rule can be relied on, as the pages say it: always a word and a symbol, never a colour alone. The
+ * states and their numbers come from the server (`specs.featureRules.list`); nothing is worked out again here.
+ */
+import type { FeatureRuleCertainty, FeatureRuleList, FeatureRuleView, RuleCertaintyCounts } from '@nexgile/platform-client'
+import { isMarked, rulesIn, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
+import type { Words } from './model'
+
+export interface CertaintyWords {
+  /** Filled, about equal, a check, empty: told apart without a colour. */
+  symbol: string
+  /** One word: the mark in the text. */
+  word: string
+  /** The state in the Rules tab, and what a screen reader hears at the mark. */
+  sentence: string
+}
+
+export const CERTAINTY_WORDS: Readonly<Record<RuleCertainty, CertaintyWords>> = {
+  read: { symbol: '●', word: 'specs.rules.certainty.read', sentence: 'specs.rules.certainty.readSentence' },
+  concluded: { symbol: '≈', word: 'specs.rules.certainty.concluded', sentence: 'specs.rules.certainty.concludedSentence' },
+  confirmed: { symbol: '✓', word: 'specs.rules.certainty.confirmed', sentence: 'specs.rules.certainty.confirmedSentence' },
+  without_evidence: { symbol: '○', word: 'specs.rules.certainty.without', sentence: 'specs.rules.certainty.withoutSentence' },
+}
+
+/** "42 rules: 30 read, 9 concluded, 3 confirmed", and how many have nothing to show, when there are any. */
+export const countsWords = (c: RuleCertaintyCounts): Words => ({
+  key: c.withoutEvidence > 0 ? 'specs.rules.certainty.countsWithout' : 'specs.rules.certainty.counts',
+  values: { count: rulesIn(c), read: c.read, concluded: c.concluded, confirmed: c.confirmed, without: c.withoutEvidence },
+})
+
+/** The numbers of a list, once anybody said anything of its rules; null for a feature written by hand and while the switch is off. */
+export const markedCounts = (list: Pick<FeatureRuleList, 'certainty'>): RuleCertaintyCounts | null => (list.certainty && isMarked(list.certainty) ? list.certainty : null)
+
+/** The rules of the text that no person has confirmed in the words they have now. */
+export const notConfirmed = (rules: readonly FeatureRuleView[]): FeatureRuleView[] => rules.filter((r) => r.inText && r.certainty !== null && r.certainty.state !== 'confirmed')
+
+/** What a reader should know of a rule's evidence beside its state. */
+export function evidenceNotes({ state, evidence }: FeatureRuleCertainty): Words[] {
+  return [
+    ...(evidence.changed > 0 ? [{ key: 'specs.rules.certainty.codeChanged', values: { count: evidence.changed } }] : []),
+    ...(evidence.unchecked > 0 ? [{ key: 'specs.rules.certainty.unchecked', values: { count: evidence.unchecked } }] : []),
+    // of a rule that a person confirmed since, the old lines are no question any more
+    ...(evidence.earlierWording > 0 && state !== 'confirmed' ? [{ key: 'specs.rules.certainty.earlierEvidence', values: { count: evidence.earlierWording } }] : []),
+  ]
+}

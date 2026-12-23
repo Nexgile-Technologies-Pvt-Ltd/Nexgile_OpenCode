@@ -930,6 +930,32 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs.rule_evidence`. Tests: `rule-evidence/__tests__/`, `feature-rules.integration.ts` (the feature update),
   `repo-sync/__tests__/sources-file.integration.ts`.
 
+**Read, concluded, confirmed (RUL-2, `src/specs/rule-certainty.ts`, `src/specs/rule-confirmations.ts`, migrations
+`0224_rule_certainty.sql`, `0225_rule_certainty_index.sql`).** What people read about it:
+[docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md#read-concluded-or-confirmed).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `PUT /documents/:documentId/rules/:ruleId/confirmation` | `specs.featureRules.confirm` | `specs.document.edit`, or on an approved document `specs.suggestion.decide` |
+| `DELETE /documents/:documentId/rules/:ruleId/confirmation` | `specs.featureRules.unconfirm` | the same |
+
+- **One place says the state.** `rulesOfFeature` and `certaintyOf` (`rule-certainty.ts`) work it out from the evidence, the
+  conclusions and the confirmation; it is stored nowhere. The document, the Rules tab, the project's home
+  (`markedRules`), `read_spec_document`, `get_code_coverage` and the drafting prompts read it there.
+- **Of which words.** `wordingKey` is the hash of a rule's words where neither spaces nor case count. `feature_rules.text_key`
+  is that of the words now; evidence and conclusions (`requirement_sources.wording_key`) and the confirmation
+  (`confirmed_key`) have that of the words they were said of, and count only while both are equal. Evidence from before
+  0224 gets the key of its rule's words the first time the rules are read (`keyOldEvidence`).
+- **Only a person confirms.** The routes are `auth: 'session'`, `confirmRule` refuses every actor whose `source` is not
+  `person`, and `states` of the agents' tools has no word for it.
+- **In a repository** `sealConfirmation` signs each confirmation for the organisation, the feature's name and the words
+  with the key of the unsubscribe links (`config.notifications`); `importConfirmations` takes over only what the seal shows was confirmed here, for the words the
+  rule has, unless `unconfirmed_at` is later.
+- **Events** `specs.rule.confirmed` (`imported` for one from an import), `specs.rule.unconfirmed`: ids only. Kill switch
+  `specs.rule_certainty`. Tests: "RUL-2" in `rule-evidence/__tests__/rule-evidence.integration.ts`,
+  `specs/__tests__/rule-confirmations.test.ts`, `specs/__tests__/feature-rules.integration.ts` and
+  `repo-sync/__tests__/sources-file.integration.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and

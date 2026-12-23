@@ -77,6 +77,7 @@ export const sourceKindWord = (kind: RequirementSourceKind, t: Translate): strin
     comment: t('specs.docFiles.file.sourceKind.comment'),
     statement: t('specs.docFiles.file.sourceKind.statement'),
     code: t('specs.docFiles.file.sourceKind.code'),
+    conclusion: t('specs.docFiles.file.sourceKind.conclusion'),
     open_point: t('specs.docFiles.file.sourceKind.openPoint'),
   })[kind]
 

@@ -141,8 +141,10 @@ document or approves anything.
   before it takes the proposal ([rule-evidence.md](rule-evidence.md)). Once you accept a section, the **Sources** tab
   shows the lines beside each rule, and a later push that changes them marks the rule to be checked again. The agent
   names the condition, the limit or the calculation, not the comment above it. When no lines say a rule, because it
-  follows from something missing or from several parts together, the answer lists it under **Rules without evidence**
-  with the reason: read those first.
+  follows from something missing or from several parts together, the agent calls it **concluded** and says from what
+  (RUL-2, skill version 13): the document marks it so until a person confirms it
+  ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)), and the answer lists it under **Rules without
+  evidence**. Read those first.
 - **One design document per feature**: a system design document of scope Module, titled "<feature> design", that names
   the feature document it designs and links the code that implements it with `#[[file:<path>]]` and
   `#[[folder:<path>]]`, paths from the repository's root on its default branch (BRN-3's link format,

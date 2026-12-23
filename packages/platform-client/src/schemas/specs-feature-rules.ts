@@ -4,6 +4,8 @@
  * open spec, or retired. A criterion of a spec can say which rule of a feature it changes, replaces or removes.
  *
  * GET    /api/v1/orgs/:orgId/documents/:documentId/rules            specs.featureRules.list   specs.document.read
+ * PUT    /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation   specs.featureRules.confirm     specs.document.edit, or who could edit the document were it not approved
+ * DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation   specs.featureRules.unconfirm   the same
  * GET    /api/v1/orgs/:orgId/specs/:specId/rule-changes             specs.ruleChanges.list    specs.document.read
  * POST   /api/v1/orgs/:orgId/specs/:specId/rule-changes             specs.ruleChanges.create  specs.document.edit
  * PATCH  /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId   specs.ruleChanges.update  specs.document.edit
@@ -17,15 +19,27 @@
  * otherwise); the same criterion and rule again answers the link there is. The agent's links are `proposed` until a
  * person accepts them (PATCH `status: 'active'`) and count for nothing before. While the kill switch
  * `specs.rule_states` is off, every route here answers 403 `feature_disabled`.
+ *
+ * RUL-2: each rule in the text also says how far it can be relied on (`certainty`): read in the code, concluded by the
+ * agent, confirmed by a person, or without evidence, and the list counts them. Only a signed-in person confirms a rule:
+ * no API token (these routes take none), no automation and no agent does. A confirmation is of the words the person saw
+ * (`text`): 409 `conflict` with `details.reason` `reworded` when the rule has others by now, `not_in_text` when its line
+ * left the document. While the kill switch `specs.rule_certainty` is off, `certainty` is null everywhere and the two
+ * routes answer 403 `feature_disabled`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { REQUIREMENT_SOURCE_LIMITS } from './specs-sources.ts'
 
 /** The two sections whose lines are rules, what a criterion does to one, and where a spec stands (`@nexgile/spec-model/feature-rules`; a test keeps them equal). */
 export const FEATURE_RULE_SECTIONS = ['requirements', 'behaviour'] as const
 export const RULE_CHANGE_ACTIONS = ['change', 'replace', 'remove'] as const
 export const SPEC_RULE_STATES = ['planned', 'in_work', 'finished', 'canceled'] as const
+/** RUL-2: how far a rule can be relied on (`@nexgile/spec-model/rule-certainty`; the same test). */
+export const RULE_CERTAINTIES = ['read', 'concluded', 'confirmed', 'without_evidence'] as const
+/** The states an agent gives a rule: only a person confirms one. */
+export const AGENT_RULE_CERTAINTIES = ['read', 'concluded'] as const
 
 export const FEATURE_RULE_LIMITS = {
   /** Rules read of one feature document (`MAX_FEATURE_RULES`). */
@@ -37,6 +51,8 @@ export const FEATURE_RULE_LIMITS = {
   /** Links from the criteria of one spec to rules (422 `limit_reached`, `rule_changes_per_spec`). */
   changesPerSpec: 200,
   reasonChars: 1_000,
+  /** RUL-2: the sentence that says why the agent concluded a rule (`RULE_REASON_MAX_CHARS`). */
+  conclusionChars: 300,
 } as const
 
 export const FeatureRuleSectionSchema = z.enum(FEATURE_RULE_SECTIONS)
@@ -64,6 +80,45 @@ export const FeatureRuleChange = z.strictObject({
 
 export const FEATURE_RULE_STATES = ['live', 'changing', 'retired'] as const
 
+/** RUL-2: a person said that a rule is right. */
+export const RuleConfirmation = z.strictObject({
+  at: Timestamp,
+  /** Who; null once their account was deleted, and for somebody of another organisation (an import). */
+  by: Id.nullable(),
+  byName: z.string().max(200).nullable(),
+  /** The words they confirmed. */
+  text: RuleText,
+  /** Whether the rule still has these words (spaces and case do not count): only then it is `confirmed`. */
+  current: z.boolean(),
+})
+
+/** RUL-2: how far a rule can be relied on, and why. */
+export const FeatureRuleCertainty = z.strictObject({
+  state: z.enum(RULE_CERTAINTIES),
+  /** For `concluded`: why, in the agent's words. */
+  reason: z.string().max(REQUIREMENT_SOURCE_LIMITS.quoteChars).nullable(),
+  confirmation: RuleConfirmation.nullable(),
+  /** The lines of code named for the rule. */
+  evidence: z.strictObject({
+    /** All of them. */
+    pieces: z.number().int().min(0),
+    /** Not compared with the file yet: the host did not answer. Until then they show nothing. */
+    unchecked: z.number().int().min(0),
+    /** A push changed them or took them away since they were read. */
+    changed: z.number().int().min(0),
+    /** Named for other words than the rule has now: they show nothing of these. */
+    earlierWording: z.number().int().min(0),
+  }),
+})
+
+/** RUL-2: how many rules are in each state. */
+export const RuleCertaintyCounts = z.strictObject({
+  read: z.number().int().min(0),
+  concluded: z.number().int().min(0),
+  confirmed: z.number().int().min(0),
+  withoutEvidence: z.number().int().min(0),
+})
+
 export const FeatureRuleView = z.strictObject({
   id: Id,
   /** Its stable id when its line has one (`REQ-BIL-014`). */
@@ -74,6 +129,8 @@ export const FeatureRuleView = z.strictObject({
   state: z.enum(FEATURE_RULE_STATES),
   /** Whether its line is in the document's text now. */
   inText: z.boolean(),
+  /** RUL-2: null for a rule that is not in the text, and while `specs.rule_certainty` is off. */
+  certainty: FeatureRuleCertainty.nullable(),
   /** When the finished spec that gave it these words was finished; null for a rule no spec changed. */
   liveSince: Timestamp.nullable(),
   /** That spec; null as well once it was deleted. */
@@ -96,7 +153,15 @@ export const FeatureRuleList = z.strictObject({
   /** The rules in the text, in its order, then those that left it: changing ones, then retired ones, newest first. */
   items: z.array(FeatureRuleView).max(FEATURE_RULE_LIMITS.perFeature + FEATURE_RULE_LIMITS.retiredListed * 2),
   counts: z.strictObject({ live: z.number().int().min(0), changing: z.number().int().min(0), retired: z.number().int().min(0) }),
+  /** RUL-2: of the rules in the text; null while `specs.rule_certainty` is off. */
+  certainty: RuleCertaintyCounts.nullable(),
 })
+
+/** RUL-2: the rule's words as the person saw them when they said that it is right. */
+export const ConfirmRuleBody = z.strictObject({ text: RuleText })
+
+/** What a confirmation, or taking one back, came to. */
+export const ConfirmedRule = z.strictObject({ ruleId: Id, certainty: FeatureRuleCertainty, counts: RuleCertaintyCounts })
 
 export const RULE_CHANGE_STATUSES = ['proposed', 'active'] as const
 
@@ -163,10 +228,16 @@ export type SpecRuleChange = z.infer<typeof SpecRuleChange>
 export type SpecRuleChangeList = z.infer<typeof SpecRuleChangeList>
 export type CreateRuleChangeBody = z.infer<typeof CreateRuleChangeBody>
 export type UpdateRuleChangeBody = z.infer<typeof UpdateRuleChangeBody>
+export type RuleConfirmation = z.infer<typeof RuleConfirmation>
+export type FeatureRuleCertainty = z.infer<typeof FeatureRuleCertainty>
+export type RuleCertaintyCounts = z.infer<typeof RuleCertaintyCounts>
+export type ConfirmRuleBody = z.infer<typeof ConfirmRuleBody>
+export type ConfirmedRule = z.infer<typeof ConfirmedRule>
 
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const ChangeParams = z.strictObject({ orgId: Id, specId: Id, changeId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+const RuleParams = z.strictObject({ orgId: Id, documentId: Id, ruleId: Id })
 
 export const SPECS_FEATURE_RULE_ROUTES = {
   'specs.featureRules.list': defineRoute({
@@ -175,6 +246,25 @@ export const SPECS_FEATURE_RULE_ROUTES = {
     path: '/api/v1/orgs/:orgId/documents/:documentId/rules',
     params: DocumentParams,
     response: FeatureRuleList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.featureRules.confirm': defineRoute({
+    id: 'specs.featureRules.confirm',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation',
+    params: RuleParams,
+    body: ConfirmRuleBody,
+    response: ConfirmedRule,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.featureRules.unconfirm': defineRoute({
+    id: 'specs.featureRules.unconfirm',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation',
+    params: RuleParams,
+    response: ConfirmedRule,
     auth: 'session',
     scope: 'org',
   }),

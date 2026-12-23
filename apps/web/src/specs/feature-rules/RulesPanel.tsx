@@ -6,9 +6,12 @@
  *
  * A mark in the text ("Will change with …") opens its rule here (`selected-rule.ts`), and **Show in the text** goes back
  * to the mark: in a long feature the two are screens apart. The list is read again when the
- * project changes. Everyone who may read the feature sees the tab; it changes nothing (a spec's **Rule changes** tab
- * says which criterion changes which rule), except that **Number the rules** suggests ids for rules without one
- * (NumberRules.tsx).
+ * project changes. Everyone who may read the feature sees the tab. It changes no text (a spec's **Rule changes** tab
+ * says which criterion changes which rule): **Number the rules** suggests ids for rules without one (NumberRules.tsx),
+ * and **Confirm** says that a rule is right (RuleCertainty.tsx).
+ *
+ * RUL-2: each rule says how far it can be relied on, the numbers stand above the list, and **Show what is not confirmed**
+ * leaves the rules of the text that no person has confirmed.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,8 +28,11 @@ import { projectKeyOfPage } from '../features/ChangesPanel'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
+import { countsWords, markedCounts, notConfirmed } from './certainty'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
 import { NumberRules } from './NumberRules'
+import { ConfirmProblem, ConfirmRuleButton, mayConfirmRules, RuleCertaintyState, useConfirmRule, type ConfirmState } from './RuleCertainty'
+import { rulesChanged } from './rule-list'
 import { useSelectedRule } from './selected-rule'
 import { useQuietRead, type ReadState } from './useQuietRead'
 
@@ -81,7 +87,13 @@ function RuleChange({ change, hrefOf }: { change: FeatureRuleChange; hrefOf: Hre
   )
 }
 
-function RuleItem({ rule, filter, selected, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
+/** What the presses of **Confirm** need; null for people who may not confirm. */
+export interface ConfirmProps {
+  state: ConfirmState
+  onPress(rule: FeatureRuleView): void
+}
+
+function RuleItem({ rule, filter, selected, marked, confirm, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; confirm: ConfirmProps | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
   const plans = filter !== 'today' && rule.changes.length > 0
@@ -104,15 +116,21 @@ function RuleItem({ rule, filter, selected, hrefOf, date, onShow }: { rule: Feat
           {rule.changes.map((change) => (
             <RuleChange key={change.id} change={change} hrefOf={hrefOf} />
           ))}
-          {rule.inText && (
-            <div>
-              <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onShow(rule.id)} aria-label={t('specs.rules.rule.showLabel', { rule: ruleLabel(rule, 60) })} data-rule-show="">
-                {t('specs.rules.rule.show')}
-              </button>
-            </div>
-          )}
         </>
       )}
+      {rule.certainty && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
+      {rule.inText && ((rule.certainty && (marked || confirm)) || plans) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          {confirm && <ConfirmRuleButton rule={rule} state={confirm.state} onPress={confirm.onPress} />}
+          {/* only a rule with a mark in the text has a place to go to */}
+          {(plans || (marked && rule.certainty)) && (
+            <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onShow(rule.id)} aria-label={t('specs.rules.rule.showLabel', { rule: ruleLabel(rule, 60) })} data-rule-show="">
+              {t('specs.rules.rule.show')}
+            </button>
+          )}
+        </div>
+      )}
+      {confirm && <ConfirmProblem rule={rule} state={confirm.state} />}
       {rule.state !== 'retired' && rule.liveSince && (
         <p className="flex flex-wrap items-baseline gap-x-1.5 text-foreground/70" data-rule-live-since="">
           <span>{t('specs.rules.rule.liveSince', { date: date(rule.liveSince) })}</span>
@@ -141,13 +159,17 @@ export interface RulesListProps {
   locale: string
   hrefOf: HrefOf
   onFilter(filter: RuleFilter): void
+  /** RUL-2: only the rules no person has confirmed. */
+  onlyNotConfirmed?: boolean
+  onOnlyNotConfirmed?(only: boolean): void
+  confirm?: ConfirmProps | null
   /** Go to the rule's line in the text. */
   onShow(ruleId: string): void
   onRetry(): void
 }
 
 /** The tab's body, apart from the request (unit tests render it with `react-dom/server`). */
-export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilter, onShow, onRetry }: RulesListProps) {
+export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilter, onlyNotConfirmed = false, onOnlyNotConfirmed, confirm = null, onShow, onRetry }: RulesListProps) {
   const { t } = useTranslation()
   const id = useId()
   if (state.status === 'loading') return <p className="text-label-sm text-foreground/70" aria-busy="true">{t('specs.rules.loading')}</p>
@@ -156,7 +178,10 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
   const date = (iso: string) => formatDate(iso, { locale })
   if (all.length === 0) return <p className="text-label-sm text-foreground/70" data-rules-empty="">{t('specs.rules.none')}</p>
   const counts = filterCounts(all)
-  const shown = filterRules(all, filter)
+  const numbers = markedCounts(state.value)
+  // without marks there is no such filter, also not one that was set before a confirmation was taken back
+  const only = onlyNotConfirmed && numbers !== null
+  const shown = only ? notConfirmed(filterRules(all, filter)) : filterRules(all, filter)
   const groups = [
     { id: 'requirements', title: 'specs.rules.group.requirements', rules: shown.filter((r) => r.state !== 'retired' && r.section === 'requirements') },
     { id: 'behaviour', title: 'specs.rules.group.behaviour', rules: shown.filter((r) => r.state !== 'retired' && r.section === 'behaviour') },
@@ -164,6 +189,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
   ].filter((g) => g.rules.length > 0)
   return (
     <section className="flex min-w-0 flex-col gap-3 text-label-sm" data-rules={shown.length} data-rules-filter={filter}>
+      {numbers && <p className="font-medium" data-rules-counts="">{t(countsWords(numbers).key, countsWords(numbers).values)}</p>}
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-filter`} className="font-medium">{t('specs.rules.filter.label')}</label>
         <select id={`${id}-filter`} className={RULE_FIELD_CLASS} value={filter} onChange={(event) => onFilter(event.target.value as RuleFilter)} data-rules-filter-field="">
@@ -172,16 +198,23 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
           ))}
         </select>
       </div>
+      {numbers && onOnlyNotConfirmed && (
+        <label className="flex min-w-0 items-start gap-2">
+          <input type="checkbox" className="mt-0.5 shrink-0" checked={only} onChange={(event) => onOnlyNotConfirmed(event.target.checked)} data-rules-not-confirmed="" />
+          <span className="min-w-0 break-words">{t('specs.rules.filter.notConfirmed')}</span>
+        </label>
+      )}
+      <p role="status" className="sr-only" data-rules-said="">{confirm?.state.said ? t(confirm.state.said.key, confirm.state.said.values) : ''}</p>
       {filter === 'today' && <p className="text-foreground/70">{t('specs.rules.filter.todayHint')}</p>}
       {groups.length === 0 ? (
-        <p className="text-foreground/70" data-rules-none="">{t(FILTER_KEYS[filter].none)}</p>
+        <p className="text-foreground/70" data-rules-none="">{t(only ? 'specs.rules.filter.none.notConfirmed' : FILTER_KEYS[filter].none)}</p>
       ) : (
         groups.map((g) => (
           <div key={g.id} className="flex min-w-0 flex-col gap-2" data-rules-group={g.id}>
             <h3 id={`${id}-${g.id}`} className="font-semibold">{t(g.title)}</h3>
             <ul className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-${g.id}`}>
               {g.rules.map((rule) => (
-                <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} hrefOf={hrefOf} date={date} onShow={onShow} />
+                <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} confirm={confirm} hrefOf={hrefOf} date={date} onShow={onShow} />
               ))}
             </ul>
           </div>
@@ -191,7 +224,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
   )
 }
 
-/** The mark at the end of the rule's line, in the middle of the page and focused. */
+/** The first mark at the end of the rule's line, in the middle of the page and focused. */
 function showInText(ruleId: string): void {
   const mark = document.querySelector<HTMLElement>(`[data-rule-mark="${CSS.escape(ruleId)}"]`)
   mark?.scrollIntoView({ block: 'center' })
@@ -207,21 +240,48 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   const { orgId, documentId } = ctx
   const read = useCallback(() => client.call('specs.featureRules.list', { params: { orgId, documentId } }), [client, documentId, orgId])
   const { state, reload } = useQuietRead(read, orgId, eventsProjectOf(ctx))
+  const [onlyNotConfirmed, setOnlyNotConfirmed] = useState(false)
+  const mayConfirm = mayConfirmRules(ctx)
+  const changed = useCallback(async () => {
+    rulesChanged(documentId)
+    await reload(true)
+  }, [documentId, reload])
+  const confirm = useConfirmRule(client, ctx, changed)
+
+  // a rule that was confirmed leaves "Show what is not confirmed", and the focus goes on to the next one
+  const next = useRef<string | null>(null)
+  const press = (rule: FeatureRuleView) => {
+    const items = [...(box.current?.querySelectorAll<HTMLElement>('[data-rule]') ?? [])].map((el) => el.dataset.rule!)
+    const at = items.indexOf(rule.id)
+    next.current = onlyNotConfirmed ? (items[at + 1] ?? items[at - 1] ?? '') : null
+    void confirm.press(rule)
+  }
+  const { said } = confirm.state
+  useEffect(() => {
+    const to = next.current
+    if (!said || to === null) return
+    next.current = null
+    if (document.activeElement && document.activeElement !== document.body) return
+    const item = to === '' ? null : box.current?.querySelector<HTMLElement>(`[data-rule="${CSS.escape(to)}"]`)
+    ;(item ?? box.current?.querySelector<HTMLElement>('[data-rules-not-confirmed]'))?.focus()
+  }, [said])
 
   // a mark was pressed: show its rule with what is planned, and put the focus there
   const opened = useRef(0)
   const ready = state.status === 'ready'
   useEffect(() => {
     if (!selected || !ready || selected.seq === opened.current) return
-    if (filter === 'today' || filter === 'retired') {
+    const item = box.current?.querySelector<HTMLElement>(`[data-rule="${CSS.escape(selected.ruleId)}"]`)
+    // "What is live today" leaves out what a mark says is planned; another filter may leave out the rule
+    if (filter === 'today' || (!item && (filter !== 'all' || onlyNotConfirmed))) {
       setFilter('all')
+      setOnlyNotConfirmed(false)
       return
     }
     opened.current = selected.seq
-    const item = box.current?.querySelector<HTMLElement>(`[data-rule="${CSS.escape(selected.ruleId)}"]`)
     item?.scrollIntoView({ block: 'nearest' })
     item?.focus({ preventScroll: true })
-  }, [selected, ready, filter])
+  }, [selected, ready, filter, onlyNotConfirmed])
 
   const key = projectKeyOfPage()
   return (
@@ -234,6 +294,9 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         locale={i18n.language || 'en'}
         hrefOf={(spec) => (org && key ? specPath(org.slug, key, spec.slug) : null)}
         onFilter={setFilter}
+        onlyNotConfirmed={onlyNotConfirmed}
+        onOnlyNotConfirmed={setOnlyNotConfirmed}
+        confirm={mayConfirm ? { state: confirm.state, onPress: press } : null}
         onShow={showInText}
         onRetry={() => void reload(false)}
       />

@@ -73,6 +73,7 @@ import {
   type AgentJobsEnv,
   type FinishInput,
 } from './service.ts'
+import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import { promptTerms } from '../terms.ts'
 import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { openPointsOn } from '../open-points/service.ts'
@@ -310,8 +311,8 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: job.requestedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off
           terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) }),
-          // IMP-3: which rules of its features the spec changes
-          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: job.requestedBy }) ? { at: ctx.now() } : null,
+          // IMP-3: which rules of its features the spec changes; RUL-2: and which of them are uncertain
+          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: job.requestedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: job.requestedBy }) } : null,
         })
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }

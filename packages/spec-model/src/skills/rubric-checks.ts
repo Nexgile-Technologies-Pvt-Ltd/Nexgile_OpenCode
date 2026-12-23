@@ -47,6 +47,8 @@ export interface SkillRunCall {
   existing?: boolean;
   /** UX-1: `propose_wireframe`'s answer: the version it stored and that version's attachment id. */
   wireframe?: { version: number; attachment: string };
+  /** RUL-2: `get_code_coverage`'s numbers of the features' rules, as its answer says them (`42 rules: 30 read, …`); absent when it gave none. */
+  rules?: string;
 }
 
 /** A proposal an answer holds (a document, a note, work items…), as the chat stores it. */
@@ -2497,8 +2499,8 @@ export const REVERSE_ENGINEERING_REPORT_SECTIONS = ['Documents', 'Conflicts and 
 
 /**
  * BRN-2.2: the run's report in `answers`: the first answer that reads the code coverage and proposes a note named
- * "Reverse engineering report …", with what it lacks (the sections, a count in Coverage, the step `done` saved with its
- * name). Null when no answer proposes one.
+ * "Reverse engineering report …", with what it lacks (the sections, a count in Coverage, the numbers of the rules when
+ * the tool gave them (RUL-2), the step `done` saved with its name). Null when no answer proposes one.
  */
 export function reverseEngineeringReport(answers: readonly SkillRunAnswer[]): { answer: number; title: string; lacks: string[] } | null {
   for (const [i, a] of answers.entries()) {
@@ -2509,6 +2511,14 @@ export function reverseEngineeringReport(answers: readonly SkillRunAnswer[]): { 
     const headings = [...markdown.matchAll(/^##\s+(.+?)\s*$/gm)].map((m) => m[1]!.toLowerCase());
     const lacks: string[] = REVERSE_ENGINEERING_REPORT_SECTIONS.filter((h) => !headings.includes(h.toLowerCase())).map((h) => `the section ${h}`);
     const coverage = /^##\s+coverage\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(markdown)?.[1] ?? '';
+    const given = a.calls.findLast((c) => c.name === 'get_code_coverage' && c.accepted !== false && c.rules)?.rules;
+    if (given) {
+      const rules = /^##\s+rules\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(markdown)?.[1];
+      // each number and its word, in a sentence, a list or a table
+      const missing = [...given.matchAll(/(\d+) (read|concluded|confirmed|without evidence)/g)].filter(([, n, word]) => !new RegExp(`(?<!\\d)${n}(?!\\d)`).test(rules ?? '') || !new RegExp(`\\b${word}\\b`, 'i').test(rules ?? ''));
+      if (rules === undefined) lacks.push('the section Rules');
+      else if (missing.length > 0) lacks.push(`${missing.map((m) => `"${m[0]}"`).join(', ')} in Rules`);
+    }
     if (!/\d+ of \d+/.test(coverage)) lacks.push('counts in Coverage');
     // the page's address as get_code_coverage gave it (the project's Design page), not one made up
     if (!/https?:\/\/\S+\/specs\/[^\s/?#)]+\/design(?![\w/?])/.test(coverage)) lacks.push("the Code coverage page's address in Coverage");
@@ -2768,7 +2778,7 @@ export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[
       met: report !== null && report.lacks.length === 0 && done,
       reason: report === null ? 'no answer proposes a note named "Reverse engineering report …"' : report.lacks.length > 0 ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : done ? `"${report.title}", done saved` : 'the step done was not saved',
     },
-    { name: 'Each rule of the feature documents has evidence from code, or is named as without', met: bare === null, reason: bare ?? ruleEvidenceText(evidence) },
+    { name: 'Each rule of the feature documents has evidence from code, or is named as concluded or as without', met: bare === null, reason: bare ?? ruleEvidenceText(evidence) },
   ];
 }
 
