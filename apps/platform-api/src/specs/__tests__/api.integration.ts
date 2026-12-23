@@ -1483,6 +1483,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_RECOVERY_ROUTES) &&
             // RPL-7's have their own role test, with who sees the names (places.integration.ts)
             !(id in SPECS_PLACE_ROUTES) &&
+            // SRC-19's are the organisation's Owners' and Admins', no project role decides them (src/knowledge/removal/__tests__/removal.integration.ts)
+            !id.startsWith('specs.knowledgeRemovals.') &&
             // RPL-3's have their own role test (transition.integration.ts)
             !(id in SPECS_TRANSITION_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&

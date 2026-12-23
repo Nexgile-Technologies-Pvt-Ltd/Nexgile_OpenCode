@@ -77,15 +77,15 @@ const HOLDS_NONE: Record<string, string> = {
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies`,
   'settings and names that people choose': `approval_policy_templates feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
-    org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
+    org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records project_places
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files`,
   'keys and secrets, encrypted': `tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
     schema_migrations design_standard_checks drift_checks spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
-    knowledge_never_copied`,
+    knowledge_never_copied feature_place_states feature_place_changes`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code spec_design_files spec_project_repositories
-    spec_impact_repositories spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections`,
+    spec_impact_repositories spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections recovery_runs`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
@@ -285,7 +285,7 @@ describe('what the report reads', () => {
     parity_proposals: 'state features rules',
     parity_events: 'kind',
     parity_plans: 'new_feature_title old_project_name old_feature_title synced',
-    parity_steps: 'features records',
+    parity_steps: 'features records places_answer',
     cutover_plans: 'time_zone starts_at ends_at',
     cutover_steps: 'kind owner_name deputy_name starts_at waits_for',
     cutover_runs: 'kind outcome',
@@ -294,7 +294,7 @@ describe('what the report reads', () => {
     spec_release_records: 'section',
     spec_release_documents: 'kind name position export_path spec_slug spec_type',
     automations: 'restrictions accepted_restrictions paused_reason recommended_id',
-    spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds',
+    spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word',
     spec_design_categories: '',
     repository_creations: 'template_name full_name host_group_id state',
     handover_things: 'kind object_id state from_name',
@@ -306,6 +306,7 @@ describe('what the report reads', () => {
     change_request_decisions: 'step_id step_name decision guest_domain signed_name source',
     spec_impact_reports: 'status counts missing starts_key design_sha256',
     uncovered_code: 'folder files first_commit',
+    recovery_areas: 'repository_name name paths state commit_sha last_error',
   }
 
   /** Tables that a query needs for the project of a row; they hold none of the words. */
