@@ -340,12 +340,13 @@ describe('if we change this field, what breaks?', () => {
     expect(listed(r, 'features')).toEqual(['1 evidence feature Salaries'])
     expect(r.groups.specs.entries).toMatchObject([{ name: 'Yearly report', how: 'same_feature', in: 'Salaries', target: { kind: 'spec', id: theirs.id, spec: theirs.slug, project: pay.key }, project: null }])
     expect(r.groups.work_items.entries).toMatchObject([{ name: 'Print the year', how: 'same_feature', in: 'Yearly report', target: { kind: 'work_item', number: 1 } }])
-    expect(r.counts).toMatchObject({ rules: 2, rulesWithoutTest: 2, specs: 1, jobs: r.groups.jobs.total, routes: 0 })
+    expect(r.counts).toMatchObject({ rules: 2, rulesWithoutTest: 2, rulesTestUnknown: 0, specs: 1, jobs: r.groups.jobs.total, routes: 0 })
     // tables.sql, both packages and the files that use them
     expect(r.counts.files).toBe(new Set(['db/tables.sql', ...['code', 'jobs'].flatMap((g) => r.groups[g as 'code'].entries.map((e) => e.file))]).size)
     expect(r.repositories).toMatchObject([{ commit: COMMIT, builtAt: '2026-12-23T01:00:00.000Z' }])
     expect([r.missing, r.old, r.names]).toEqual([[], null, [{ name: 'employees.salary' }]])
-    expect(reachCalls()).toHaveLength(1)
+    // and then, of the rules that turned out to rest on it, which tests reach their lines (IMP-2)
+    expect(reachCalls().map((call) => (call.args[1] as CodeReachRequest).starts)).toEqual([[{ symbol: 'employees.salary' }], [{ file: 'db/payroll_api.pkb', from: 5, to: 6 }, { file: 'reports/report_api.pkb', from: 4, to: 4 }]])
     expect(reachCalls()[0]).toMatchObject({ wake: false, service: 'code-index', actingFor: { userId: P.ann.userId } })
   })
 
@@ -388,10 +389,52 @@ describe('if we change this field, what breaks?', () => {
     expect(ruleId).toBeTruthy()
     // to somebody who may not read tests nothing says which rules have one
     const without = SpecImpact.parse((await get(P.vic, spec, noTests)).body).report!
-    expect([without.groups.rules.entries.map((e) => e.tested), without.counts.rulesWithoutTest]).toEqual([r.groups.rules.entries.map(() => null), null])
+    expect([without.groups.rules.entries.map((e) => [e.tested, e.testsInCode]), without.counts.rulesWithoutTest, without.counts.rulesTestUnknown]).toEqual([r.groups.rules.entries.map(() => [null, null]), null, null])
     expect(without.groups.test_cases).toEqual({ total: 1, hidden: 1, entries: [] })
     await w.t.admin`delete from test_cases where id = ${item!.id}`
     await w.t.admin`update specs set deleted_at = now() where id = ${spec.id}`
+  })
+
+  test.skipIf(!hasNode)('a rule that a test in the code reaches has one; whether one without known code has one, nobody knows (IMP-2)', async () => {
+    const web = await payOffice()
+    const page = await aFeature(web, P.ann, 'Paypage')
+    await evidence(web, page, 'REQ-PAY-001', 'web/pay.ts', 1, 3)
+    await evidence(web, page, 'REQ-PAY-002', 'web/page.ts', 3)
+    // of its two places a test reaches the second
+    await evidence(web, page, 'REQ-PAY-003', 'reports/report_api.pkb', 4)
+    await evidence(web, page, 'REQ-PAY-003', 'web/pay.ts', 2)
+    await runs(web)
+    const spec = await aSpec(web, P.ann, 'Round the pay', { features: [page] })
+    const tests = (r: ImpactReport) => [...r.groups.rules.entries].sort((a, b) => (a.what < b.what ? -1 : 1)).map((e) => [e.what, e.tested, e.testsInCode])
+    const known = await report(P.ann, spec)
+    expect(tests(known)).toEqual([['REQ-PAY-001', true, 1], ['REQ-PAY-002', false, 0], ['REQ-PAY-003', true, 1]])
+    expect(known.counts).toMatchObject({ rules: 3, rulesWithoutTest: 1, rulesTestUnknown: 0 })
+    expect(known.groups.rules.entries.every((e) => e.hold === null)).toBe(true)
+
+    // a runner of before does not say
+    runner.onCall('codeGraph:reach', recorded())
+    const older = await report(P.ann, spec)
+    expect([tests(older), older.counts.rulesWithoutTest, older.counts.rulesTestUnknown]).toEqual([[['REQ-PAY-001', null, null], ['REQ-PAY-002', null, null], ['REQ-PAY-003', null, null]], 0, 3])
+
+    // a report of before IMP-2 is read as it is
+    await w.t.admin`update spec_impact_reports set counts = counts - 'rulesTestUnknown', groups = jsonb_set(groups, '{rules,entries}', (select jsonb_agg(e - 'testsInCode') from jsonb_array_elements(groups #> '{rules,entries}') e)) where spec_id = ${spec.id}`
+    const before = (await read(P.ann, spec)).report!
+    expect([before.counts.rulesTestUnknown, before.groups.rules.entries.map((e) => e.testsInCode)]).toEqual([0, [null, null, null]])
+  })
+
+  test('a graph that does not answer the question about the tests leaves them unknown; the rest of the report is there', async () => {
+    const web = await payOffice()
+    const page = await aFeature(web, P.ann, 'Paypage')
+    await evidence(web, page, 'REQ-PAY-001', 'db/payroll_api.pkb', 5, 6)
+    await runs(web)
+    const spec = await aSpec(web, P.ann, 'Pay in cents')
+    let asked = 0
+    runner.onCall('codeGraph:reach', (args) => {
+      if (++asked > 1) throw new RunnerCallError('timeout', 'late')
+      return recorded()(args)
+    })
+    const r = await report(P.ann, spec, { names: [{ name: 'employees' }] })
+    expect([asked, r.missing, r.groups.code.total, r.groups.rules.entries.map((e) => e.tested), r.counts.rulesTestUnknown]).toEqual([2, [], 1, [null], 1])
   })
 
   test('a feature that the spec only links starts from the evidence of all its rules', async () => {
@@ -406,7 +449,7 @@ describe('if we change this field, what breaks?', () => {
   test('a spec that starts from nothing has an empty report, and no runner is asked', async () => {
     const spec = await aSpec(pay, P.ann, 'An idea')
     const r = await report(P.ann, spec)
-    expect([r.starts, r.missing, r.counts]).toEqual([[], [], { files: 0, modules: 0, routes: 0, jobs: 0, rules: 0, rulesWithoutTest: 0, specs: 0 }])
+    expect([r.starts, r.missing, r.counts]).toEqual([[], [], { files: 0, modules: 0, routes: 0, jobs: 0, rules: 0, rulesWithoutTest: 0, rulesTestUnknown: 0, specs: 0 }])
     expect(IMPACT_GROUPS.map((g) => r.groups[g].total)).toEqual(IMPACT_GROUPS.map(() => 0))
     expect(reachCalls()).toEqual([])
   })
@@ -633,6 +676,25 @@ describe('the agent reads it', () => {
     for (const name of ['Raises', 'HR desk', hr.key]) expect(JSON.stringify([answer, text])).not.toContain(name)
     expect((await tool(P.olga, pay, { spec: spec.slug, group: 'rules' })).answer.report.groups[0].entries).toMatchObject([{ what: 'REQ-PAY-001', project: hr.key, how: 'evidence' }])
     expect(names.filter((name) => name.includes('impact'))).toEqual(['get_spec_impact'])
+  })
+
+  test('IMP-2: a rule of which nobody knows a test, and the item that holds how it behaves today', async () => {
+    const feature = await aFeature(pay, P.ann, 'Payslips')
+    await evidence(pay, feature, 'REQ-PAY-001', 'db/payroll_api.pkb', 5)
+    runner.onCall('codeGraph:reach', recorded({}, [REACHED]))
+    const seen = await report(P.ann, spec)
+    const [rule] = seen.groups.rules.entries.filter((e) => e.project === null)
+    const ruleOf = async () => {
+      const { answer, text } = await tool(P.ann, pay, { spec: spec.slug, group: 'rules' })
+      return { text, entry: answer.report.groups[0].entries.find((e: { project: string | null }) => e.project === null) }
+    }
+    expect((await ruleOf()).entry).toMatchObject({ what: 'REQ-PAY-001', tested: rule!.tested, heldBy: null })
+    const made = await w.call(P.ann, 'POST', `${org()}/specs/${spec.id}/impact/holds`, { reportId: seen.id, rules: [{ key: rule!.key }] })
+    expect(made.status).toBe(201)
+    const item: string = made.body.items[0].key
+    const { entry, text } = await ruleOf()
+    expect(entry.heldBy).toEqual({ item, status: 'backlog', tests: [] })
+    expect(text).toContain(`today's behaviour held by ${item}, backlog`)
   })
 
   test('a project or spec that the person cannot open, and the switch', async () => {

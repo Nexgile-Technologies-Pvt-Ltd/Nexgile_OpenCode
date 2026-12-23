@@ -58,6 +58,12 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   damaged and `imported/partner.bpmn` names an outside file to read, both on purpose. For the code index and
   `read_code_file_as_rules` (CIX-8) and Reverse engineering (`brownfield-rules`).
 
+- `figures-demo/` is `acme-dev/figures-demo` (in no installation: a test's own install copies it): the monthly figure of a
+  freight company. A load package of SSIS computes it, a view and a report of SSRS show it, a program of SAS compares it
+  and a notebook forecasts it. The package, the report and the program hold invented passwords and the notebook's outputs
+  invented names of customers: no search may show any of them. For the code index and `read_code_file_as_rules` (CIX-10)
+  and Reverse engineering (`brownfield-figures`).
+
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
 

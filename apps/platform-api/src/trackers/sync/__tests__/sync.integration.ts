@@ -11,6 +11,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { jiraText } from '../../../../test/fakes/fake-jira.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { A, add, app, apps, call, capture, clear, closed, closeWorld, cloud, connect, connections, drain, items, one, openWorld, own, P, project, rateLimitStore, server, w } from '../../__tests__/trackers-world.ts'
@@ -119,6 +120,12 @@ describe('pairs', () => {
     await minute(id)
     await w.t.admin`update spec_projects set archived_at = null where id = ${project}`
     expect((await read(kept)).title).toBe('Ticket 2')
+    // RPL-9: and nothing comes into a project whose system was switched off
+    const turnOn = await switchOff(w.t.admin, A, project)
+    w.clock.now += 3_600_000
+    await minute(id)
+    expect((await read(kept)).title).toBe('Ticket 2')
+    await turnOn()
     await untilRead(id)
     expect((await read(kept)).title).toBe('Changed meanwhile')
     await w.t.admin`delete from work_items where id = ${(await read(kept)).id}`

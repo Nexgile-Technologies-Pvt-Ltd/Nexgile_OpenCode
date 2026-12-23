@@ -72,7 +72,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Checks by result: `sum by (result) (rate(specs_link_check_duration_seconds_count[5m]))`; failure share:
   `sum(rate(specs_link_check_duration_seconds_count{result="failed"}[30m])) / sum(rate(specs_link_check_duration_seconds_count[30m]))`.
 - GitHub calls by result: `sum by (result) (rate(specs_link_check_github_calls_total[5m]))` (`ok`, `error`,
-  `rate_limited`), and the same for GitLab with `specs_link_check_gitlab_calls_total`; tree cache: `sum by (result) (rate(specs_link_tree_cache_total[5m]))`.
+  `rate_limited`), and the same for GitLab with `specs_link_check_gitlab_calls_total` and for Azure DevOps with `specs_link_check_azure_devops_calls_total`; tree cache: `sum by (result) (rate(specs_link_tree_cache_total[5m]))`.
 - Check time: `histogram_quantile(0.95, sum by (le) (rate(specs_link_check_duration_seconds_bucket{result="ok"}[15m])))`.
 - Statuses given: `sum by (status) (increase(specs_links_status_total[1h]))`.
 - Dead and failed jobs: `sum(increase(jobs_dead_total{kind="specs.links.check"}[1h]))` and `jobs_failed_total` with the

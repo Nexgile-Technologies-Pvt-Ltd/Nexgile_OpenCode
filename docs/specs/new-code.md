@@ -11,7 +11,7 @@ This page is for people who use the app, for project Admins and Owners, and for 
 
 **New code** is on the project's [Design page](design-documents.md), under the documents. Everyone who can see the
 project reads it. For each folder it says how many new files it has, when it was first seen, and the commit the branch
-was at then, with a link to it on GitHub or GitLab. **Show files** names the first 50.
+was at then, with a link to it on its Git host. **Show files** names the first 50.
 
 A folder is on the list within a minute of the push. It works the same for GitHub and for GitLab, and each repository
 that is connected to the project counts, at its default branch. A database whose definitions were uploaded

@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import { NEW_CODE_LIMITS, type GitProvider, type NewCode, type NewCodeFolder } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { readProject, type ProjectLinks } from '../design-docs/coverage.ts'
+import { commitPage } from '../repo-sync/host-pages.ts'
 import { readsFilesOf } from '../repo-sync/store.ts'
 import { foldersOfProject, noticesOf, uncoveredNow, type StoredFolder } from './store.ts'
 
@@ -13,12 +14,6 @@ interface Page {
   provider: GitProvider
   fullName: string
   htmlUrl: string | null
-}
-
-/** A commit's page on its host; null for a host whose pages are not known. */
-export function commitUrl(page: Pick<Page, 'provider' | 'htmlUrl'>, commit: string): string | null {
-  if (!page.htmlUrl || !/^https?:\/\//.test(page.htmlUrl) || !readsFilesOf(page.provider)) return null
-  return `${page.htmlUrl.replace(/\/+$/, '')}${page.provider === 'gitlab' ? '/-' : ''}/commit/${commit}`
 }
 
 async function pagesOf(tx: OrgTx, projectId: string): Promise<Map<string, Page>> {
@@ -46,7 +41,7 @@ function folderJson(row: StoredFolder, page: Page, people: ReadonlyMap<string, s
     files: row.files.length + row.more,
     names: row.files.slice(0, NEW_CODE_LIMITS.files),
     firstCommit: row.firstCommit,
-    commitUrl: commitUrl(page, row.firstCommit),
+    commitUrl: commitPage(page, row.firstCommit),
     firstSeenAt: row.firstSeenAt.toISOString(),
     lastAddedAt: row.lastAddedAt.toISOString(),
     leftOut: row.leftOutAt && row.leftOutReason ? { at: row.leftOutAt.toISOString(), by: (row.leftOutBy && people.get(row.leftOutBy)) || null, reason: row.leftOutReason } : null,

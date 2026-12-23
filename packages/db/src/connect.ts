@@ -6,7 +6,9 @@
  * - ping (one connection on the app URL): the readiness check, so a busy pool does not fail readiness.
  *
  * Each transaction sets `statement_timeout` (DATABASE_STATEMENT_TIMEOUT_MS) and passes a gate that waits at most
- * DATABASE_ACQUIRE_TIMEOUT_MS for a free connection.
+ * DATABASE_ACQUIRE_TIMEOUT_MS for a free connection. It also sets `jit` off: PostgreSQL compiles a statement whose
+ * estimated cost is high, which takes 1 to 4 s for one with row policies such as `knowledge.search` and saves
+ * nothing for the few rows that a request reads.
  *
  * Development and test: when `DATABASE_URL` connects as a superuser (the local container's user), the app pool
  * connects as `nexgile_app` instead (password `nexgile-dev`, set by `migrate.ts up`), because a superuser bypasses
@@ -145,7 +147,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       // Boxed: Bun's begin() treats an array returned by the callback as queries to await and rebuilds it, which
       // would drop a result's `count`.
       const box = (await pool.begin(async (raw) => {
-        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true)`
+        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`
         if (guest) await raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`
         if (isServiceToken) await raw`select set_config('app.service_token', 'on', true)`
         return { value: await fn(raw) }

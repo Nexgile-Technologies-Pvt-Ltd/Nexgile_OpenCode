@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import type { SpecComment } from '@nexgile/platform-client'
+import type { SpecComment, ThreadQuestion } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { CommentMarkdown, parseCommentInline, parseCommentMarkdown } from '../markdown'
 import { commentAuthor, commentBadge } from '../model'
@@ -229,5 +229,40 @@ describe('a new comment', () => {
     expect(markup).toContain('data-comment-send=""')
     const whole = render(createElement(NewCommentPopover, { ...base, draft: { anchor: { type: 'document' }, quote: '' } }))
     expect(textOf(whole)).toContain('On the whole document')
+  })
+})
+
+describe('TRC-5: a question about a source', () => {
+  const asked = (over: Partial<ThreadQuestion> = {}): ThreadQuestion => ({ sourceId: DOCUMENT, anchor: '1.2', askedAt: '2026-12-02T10:00:00.000Z', to: { userId: BEN, name: 'Ben Okoro' }, reason: 'owner', ownerName: null, taken: [], ...over })
+  const first = comment()
+  const answer = comment({ authorUserId: BEN, authorName: 'Ben Okoro', body: 'Yes, they do.' })
+  const view = (question: ThreadQuestion | undefined, replies: SpecComment[] = [answer], extra: Partial<ThreadViewProps> = {}) =>
+    render(createElement(ThreadView, props({ thread: thread({ comments: [first, ...replies], ...(question ? { question } : {}) }), onUseAsSource: noop, onShowSource: noop, ...extra })))
+  const uses = (html: string) => html.split('data-comment-use-as-source').length - 1
+
+  test('says whom it went to, and why when that is not the owner; an ordinary thread says nothing', () => {
+    expect(textOf(view(asked()))).toContain('A question about a source, to Ben Okoro')
+    expect(textOf(view(asked({ to: { userId: ANA, name: 'Ana Silva' }, reason: 'no_account', ownerName: 'Head of <Billing>' })))).toContain('Head of <Billing> keeps the file and has no account here')
+    expect(textOf(view(asked({ to: null, reason: 'no_owner' })))).toContain('Nobody is known to keep the file')
+    const plain = view(undefined)
+    expect([textOf(plain).includes('A question about a source'), uses(plain)]).toEqual([false, 0])
+  })
+
+  test('an answer of a person can be used as a source, once; the question itself, what the asker adds and what an agent wrote cannot', () => {
+    expect(uses(view(asked()))).toBe(1)
+    expect(view(asked())).toContain('aria-label="Use the answer of Ben Okoro as a source"')
+    for (const [name, reply] of Object.entries({
+      'the asker': comment({ authorUserId: ANA }),
+      'an agent': { ...answer, source: 'agent' as const },
+      'an automation': { ...answer, source: 'automation' as const },
+      'a deleted reply': { ...answer, deletedAt: '2026-12-02T11:00:00.000Z' },
+    }))
+      expect([name, uses(view(asked(), [reply]))]).toEqual([name, 0])
+    // who asked themself answers themself
+    expect(uses(view(asked({ to: { userId: ANA, name: 'Ana Silva' }, reason: 'no_owner' }), [comment({ authorUserId: ANA })]))).toBe(1)
+    const taken = view(asked({ taken: [answer.id] }))
+    expect([uses(taken), textOf(taken).includes('Used as a source')]).toEqual([0, true])
+    // who may not change the document reads the answer, and that it was used
+    expect(uses(view(asked(), [answer], { onUseAsSource: undefined }))).toBe(0)
   })
 })

@@ -104,6 +104,16 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 3 }
     case 'specs.parity.asked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', planId: crypto.randomUUID(), level: 'feature', actorName: 'A development owner' }
+    case 'specs.recovery_run.areas_ready':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), areas: 1, documents: 6, questions: 4, name: 'Billing' }
+    case 'specs.recovery_run.budget_low':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), spentUsd: 81.4, budgetUsd: 100 }
+    case 'specs.recovery_run.paused':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), reason: 'budget' }
+    case 'specs.recovery_run.ended':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), state: 'done', done: 38, failed: 2, documents: 12 }
+    case 'specs.closing.due':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', planId: crypto.randomUUID(), kind: 'read_sample', dueOn: '2027-12-24', system: 'The old shop' }
     case 'specs.open_point.assigned':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner' }
     case 'specs.open_point.due':
@@ -116,6 +126,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12, actorName: 'A development owner' }
     case 'specs.rule_checks.reminder':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12 }
+    case 'specs.source_questions.reminder':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 2 }
     case 'specs.controls.went_back':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', listId: crypto.randomUUID(), count: 3 }
     case 'specs.change_request.waiting':

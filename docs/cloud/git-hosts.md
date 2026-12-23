@@ -86,9 +86,10 @@ An Azure DevOps organisation is connected through a service principal of the cus
 the customer's administrator does, what the check needs and what each refusal means is in
 [azure-devops.md](azure-devops.md), which the app also shows at `/guides/connect-azure-devops`. Here is what the platform does:
 
-- **The switch.** `cloud.azure_devops`, off by default until workspaces, exports and checks work with these repositories (RPO-3.2
-  and RPO-3.3). Off: connecting, a new credential and branches answer 403 `feature_disabled`, the sync and the daily validation
-  skip these connections, and nothing is asked of Azure DevOps. Connections stay in the list and can be removed.
+- **The switch.** `cloud.azure_devops`, off by default until workspaces and events work with these repositories (RPO-3.3). Off:
+  connecting, a new credential, branches, exports, imports and the path search answer 403 `feature_disabled`, link checks and
+  the coverage say that they are paused, the sync and the daily validation skip these connections, and nothing is asked of
+  Azure DevOps. Connections stay in the list and can be removed.
 - **The request.** `{ "provider": "azure_devops", "baseUrl": "https://dev.azure.com/contoso", "label": "contoso", "signIn": … }`.
   `baseUrl` may also be `https://contoso.visualstudio.com`, the name alone or a clone URL; `https://dev.azure.com/contoso` is
   stored. `signIn` is one of `{ method: "certificate", tenant, clientId, certificate, privateKey }`,
@@ -110,12 +111,37 @@ the customer's administrator does, what the check needs and what each refusal me
 - **Limits of Azure DevOps.** `Retry-After` is honoured also when the answer has status 200, and calls are spread out when
   `X-RateLimit-Remaining` is under a tenth of the limit. A person's request waits 15 seconds in all, a job 2 minutes; past that
   it is 503 with `Retry-After`, or the job's next try.
-- **What does not work yet** says so: a workspace leaves such a repository out, exports and imports answer 409
-  `provider_not_supported`, and code links, the coverage and new code say that this host is not read.
+- **What does not work yet** says so: a workspace leaves such a repository out, and no push or pull request starts anything
+  (RPO-3.3 brings the events).
 
 The code is `apps/platform-api/src/modules/git/azure-devops/`: `entra.ts` (the sign-in), `api.ts` (calls and waits),
-`organisation.ts` (names, checks, repositories, branches), `connection.ts` (what `connections.ts` and the jobs use). The local
-stack has a made-up organisation ([local stack](local-stack.md#fake-azure-devops)).
+`organisation.ts` (names, checks, repositories, branches), `connection.ts` (what `connections.ts` and the jobs use); and
+`apps/platform-api/src/specs/repo-sync/azure-host-client.ts` for the inside of a repository. The local stack has a made-up
+organisation ([local stack](local-stack.md#fake-azure-devops)).
+
+### Files, exports and drift checks
+
+RPO-3.2. Everything in Specs that reads or writes a repository goes through one interface, `GitHostClient`, and one suite tests
+it on GitHub, GitLab and Azure DevOps (`specs/repo-sync/__tests__/host-contract.test.ts`). For Azure DevOps:
+
+- **Files.** The branch's head (`GET refs`), the list of files with their sizes in one call (`GET trees/<id>?recursive=true`),
+  and a file by the id of its blob, so a file that is too large is never asked for. A list over 24 MB (about 60,000 files) is
+  read folder by folder and kept in `repository_trees`, as GitHub's cut lists are.
+- **Comparisons** (`GET diffs/commits`, from the common commit, in pages, at most 3,000 files). Azure DevOps gives no diffs: where
+  one is needed it is made here from the two files, each up to 256 KB. A moved file that was changed too is looked for among the 20
+  files whose names are most alike.
+- **An export** is one `POST pushes` with every file and the commit that the branch has to be at (`oldObjectId`): when somebody
+  pushed meanwhile, nothing is written and the export takes a new branch. Then one pull request, whose description has at most
+  4,000 characters, the most that Azure DevOps takes: a longer one ends with a line that says so. Its merge is read by the daily
+  job `specs.repo_sync.follow`.
+- **Drift checks** ([their page](../specs/drift-checks.md#on-azure-devops-pull-requests)) set the pull request status `nexgile/Nexgile drift check` on
+  the iteration that was checked, and one comment that is updated in place. The comment is in a thread that is closed from the
+  start, so that a policy which wants every comment resolved does not hold the pull request. The states are `pending`, `succeeded`,
+  `failed`, `error`, and `notApplicable` for a check that compared nothing, which a branch policy lets pass.
+- **Refusals**: `azure_devops_access_unavailable` (409, with `cause`: the sign-in was refused, the application is no longer in the
+  organisation, or a permission is missing, with its name in Azure DevOps), `azure_devops_refused` (409, for example a branch
+  policy), `azure_devops_unavailable` and `azure_devops_rate_limited` (503; jobs try again at the time that Azure DevOps named).
+- **Metrics:** `specs_link_check_azure_devops_calls_total{result}`, and the label `provider="azure_devops"` of the exports' metrics.
 
 ## Routes
 

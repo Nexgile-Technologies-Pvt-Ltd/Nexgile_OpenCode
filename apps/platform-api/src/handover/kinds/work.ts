@@ -1,6 +1,7 @@
 /** The work of a project somebody has to do: items, points, demands, words, feedback, tests, bugs, urgent fixes. */
 import type { OrgTx } from '@nexgile/db'
 import { RULE_CHECK_LIMITS } from '@nexgile/platform-client'
+import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { handOn, lockSending, waitingCounts } from '../../specs/rule-checks/store.ts'
 import { pairsNow } from '../../specs/work-items/records.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
@@ -61,6 +62,28 @@ const term = columnKind({
   open: (tx) => tx.fragment`true`,
   title: (tx) => tx.fragment`x.term`,
   set: (tx, g) => tx.fragment`revision = revision + 1, updated_by = ${g.actor.userId}::uuid, ${stamp(tx, g)}`,
+})
+
+/**
+ * Who keeps a file of the knowledge base (TRC-5): questions about it go to them. A person's word from now on, whatever its
+ * source says. Only the files that whoever gives them on may open are here; the others have no owner then, and their
+ * readers see that.
+ */
+const knowledgeFile = columnKind({
+  kind: 'knowledge_file',
+  covers: 'knowledge_files.owner_user_id',
+  needs: 'role',
+  orgWide: 'some',
+  table: (tx) => tx.fragment`knowledge_files`,
+  owner: (tx) => tx.fragment`owner_user_id`,
+  open: (tx) => tx.fragment`x.status <> 'deleted'`,
+  title: (tx) => tx.fragment`x.name`,
+  set: (tx, g) => tx.fragment`owner_label = null, owner_set_at = ${g.at}::timestamptz, owner_set_by = ${g.actor.userId}::uuid`,
+  async fixed(tx, ids, { to }) {
+    if (to === null) return NONE
+    const opened = await readableKnowledgeFiles(tx, to, ids)
+    return new Map(ids.flatMap((id) => (opened.has(id) ? [] : [[id, 'refused' as const]])))
+  },
 })
 
 const theme = columnKind({
@@ -176,6 +199,18 @@ const cutoverStep = columnKind({
   set: (tx, g) => tx.fragment`owner_name = null, ${versioned(tx, g)}`,
 })
 
+/** Points of closing an old system that this person looks after (RPL-9), until there is a proof. */
+const closingPoint = columnKind({
+  kind: 'closing_point',
+  covers: 'parity_closing_points.owner_id',
+  needs: 'role',
+  table: (tx) => tx.fragment`parity_closing_points`,
+  owner: (tx) => tx.fragment`owner_id`,
+  open: (tx) => tx.fragment`x.proof_at is null`,
+  title: (tx) => tx.fragment`x.name`,
+  set: versioned,
+})
+
 /** Rules of a feature that wait for this person's answer (RUL-3). */
 const ruleCheck: OwnedKind = (() => {
   const column = columnKind({
@@ -254,4 +289,4 @@ const demand: OwnedKind = (() => {
 const projectIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[0]!))
 const demandIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[1]!))
 
-export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, ruleCheck]
+export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, knowledgeFile, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, closingPoint, ruleCheck]

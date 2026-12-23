@@ -26,7 +26,7 @@ import { projectPeople, type ProjectPerson, type SpecsProjectRef } from '../auth
 import { arrangeFeatures, liveFeatures, type ArrangedFeature } from '../feature-tree.ts'
 import { checkableRules, type CheckableRule } from '../rule-certainty.ts'
 import { verdictOf, type Said } from './settle.ts'
-import { answeredBy, answersOf, checksById, checksOfRules, countAnswered, mayAnswer, noCounts, waitingCounts, waitingFor, type AnswerRow, type CheckRow } from './store.ts'
+import { answeredBy, answersOf, checksById, checksOfRules, confirmersOf, countAnswered, mayAnswer, noCounts, waitingCounts, waitingFor, type AnswerRow, type CheckRow } from './store.ts'
 
 const L = RULE_CHECK_LIMITS
 
@@ -64,6 +64,8 @@ export async function viewChecks(tx: OrgTx, projectId: string, checkIds: readonl
   const documents = [...new Set([...checks.values()].map((c) => c.documentId))]
   const rules = await checkableRules(tx, projectId, documents)
   const features = new Map((await liveFeatures(tx, projectId)).map((f) => [f.id, f]))
+  const proposed = [...checks.values()].flatMap((c) => (c.proposal && c.answeredAt === null ? [c.ruleId] : []))
+  const confirmed = new Map((await confirmersOf(tx, proposed)).map((c) => [c.ruleId, c.at]))
   return checkIds.flatMap((id): RuleCheck[] => {
     const check = checks.get(id)
     const at = check ? rules.findIndex((r) => r.id === check.ruleId) : -1
@@ -85,7 +87,8 @@ export async function viewChecks(tx: OrgTx, projectId: string, checkIds: readonl
         sentBy: person(check.sentBy, check.sentByName),
         sentAt: check.sentAt.toISOString(),
         passedBy: person(check.passedBy, check.passedByName),
-        answer: check.state === 'waiting' || check.answeredAt === null ? null : answerJson({ state: check.state, wording: check.wording, right: check.rightText, codeWrong: check.codeWrong, at: check.answeredAt }),
+        proposal: check.proposal && { ...check.proposal, confirmedAt: (check.answeredAt ?? confirmed.get(check.ruleId))?.toISOString() ?? null },
+        answer: check.state === 'waiting' || check.answeredAt === null || check.proposal ? null : answerJson({ state: check.state, wording: check.wording, right: check.rightText, codeWrong: check.codeWrong, at: check.answeredAt }),
         suggestion: check.suggestionId && check.suggestionStatus ? { id: check.suggestionId, status: check.suggestionStatus } : null,
         openPoint: check.openPoint,
       },
@@ -167,11 +170,14 @@ interface LightCheck extends Said, Placed {
   confirmedKey: string | null
   confirmedBy: string | null
   suggestionStatus: CheckRow['suggestionStatus']
+  /** RUL-7: the agent proposes other words for the rule, and nobody has decided yet. */
+  proposed: boolean
 }
 
 const lightChecks = (tx: OrgTx, projectId: string) => tx.named('specs.rule_checks.light')<LightCheck>`
   select c.document_id as "documentId", c.rule_id as "ruleId", c.expert_user_id as "expertId", left(u.display_name, 200) as "expertName", c.state, c.needed, c.wording_key as "wordingKey", c.right_key as "rightKey",
-         c.sent_by as "sentBy", r.position, r.text_key as "textKey", r.confirmed_key as "confirmedKey", r.confirmed_by as "confirmedBy", s.status as "suggestionStatus"
+         c.sent_by as "sentBy", r.position, r.text_key as "textKey", r.confirmed_key as "confirmedKey", r.confirmed_by as "confirmedBy", s.status as "suggestionStatus",
+         exists (select 1 from spec_suggestions p where p.org_id = c.org_id and p.id = c.proposal_id and p.status = 'pending') as proposed
   from rule_checks c
   join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.gone_at is null
   join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null and d.kind = 'feature'
@@ -180,8 +186,8 @@ const lightChecks = (tx: OrgTx, projectId: string) => tx.named('specs.rule_check
   where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by c.created_at, c.id`
 
 const isConfirmed = (c: Pick<LightCheck, 'confirmedKey' | 'textKey'>) => c.confirmedKey === c.textKey
-/** A rule that others confirmed waits for nobody any more. */
-const waits = (c: LightCheck) => c.state === 'waiting' && !isConfirmed(c)
+/** A rule that others confirmed waits for nobody any more, unless the agent proposes something else. */
+const waits = (c: LightCheck) => c.proposed || (c.state === 'waiting' && !isConfirmed(c))
 
 interface AskedRule extends Placed {
   checks: LightCheck[]
@@ -219,8 +225,8 @@ async function askedRules(tx: OrgTx, projectId: string, by: 'me' | 'everyone', u
 }
 
 function add(counts: RuleCheckCounts, c: LightCheck): void {
-  if (c.state !== 'waiting') counts[c.state]++
-  else if (waits(c)) counts.waiting++
+  if (waits(c)) counts.waiting++
+  else if (c.state !== 'waiting') counts[c.state]++
 }
 
 export async function progressOf(tx: OrgTx, project: SpecsProjectRef, userId: string, by: 'me' | 'everyone'): Promise<RuleCheckProgress> {

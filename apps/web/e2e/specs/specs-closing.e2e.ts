@@ -1,0 +1,249 @@
+/**
+ * RPL-9 (#1045): closing the old system of a parity plan, in the browser, on the local stack (a fresh organisation per
+ * test, SPC-16's `specsTeam`): an old shop and a new one, whose plan was started through the API.
+ *
+ * - **From the empty page to the closed system and back** (every browser the run has): by keyboard from the parity page to the list;
+ *   a point is filled in, added and deleted; what another person changed meanwhile stays; a proof as a sentence, a link and a
+ *   file, and the second person; work items; closing with a point open needs a reason; the old project then says so on its
+ *   pages and in the list, and has nothing to write with; the later dates, and one that is due is ticked off; opened again;
+ *   an Editor cannot close, a Viewer has no button; the kill switch; axe on the page and its dialogs; 320 px.
+ *
+ * The rights, the limits, the search and the export of a closed project, the reminders and what the agent proposes are
+ * tested in platform-api (`parity-closing.integration.ts`, `api.integration.ts`).
+ */
+import type { Page } from '@playwright/test'
+import { setFlag } from '../support/admin.ts'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const ANA = 'editor@acme.test'
+const CAL = 'admin@acme.test'
+const VIC = 'viewer@acme.test'
+const OLD = 'ALT'
+const NEW = 'NEU'
+
+async function aPlan(team: SpecsTeam) {
+  const client = clientOf(team)
+  const old = await createProject(team, { name: 'Alter Laden', key: OLD, visibility: 'private' })
+  const shop = await createProject(team, { name: 'Neuer Laden', key: NEW, visibility: 'private' })
+  for (const project of [old, shop]) for (const [who, role] of [[ANA, 'editor'], [CAL, 'admin'], [VIC, 'viewer']] as const) await addProjectMember(team, project.id, who, role)
+  const plan = await client.call('specs.parity.create', { params: { orgId: team.orgId, projectId: shop.id }, body: { name: 'Alt nach neu', old: { projectId: old.id } } })
+  const params = { orgId: team.orgId, projectId: shop.id, planId: plan.id }
+  return { client, params, url: `${specsPaths.project(team.orgSlug, NEW)}/parity?plan=${plan.id}&view=closing` }
+}
+const dialog = (page: Page) => page.locator('dialog[open]')
+const point = (page: Page, name: string) => page.locator('[data-closing-point]').filter({ hasText: name })
+const date = (page: Page, name: string) => page.locator('[data-closing-date]').filter({ hasText: name })
+const field = (page: Page, key: string) => dialog(page).getByLabel(en(key), { exact: true })
+const save = async (page: Page) => {
+  await page.locator('[data-closing-save]').click()
+  await expect(dialog(page)).toHaveCount(0)
+}
+async function fits(page: Page, what: string): Promise<void> {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: `${what} fits 320 px` }).toBeLessThanOrEqual(320)
+  await page.setViewportSize({ width: 1280, height: 900 })
+}
+
+test('RPL-9: an old shop is closed with its proofs, its project is only read from then on, a later date is ticked off, and it is opened again; who may what; axe; 320 px; the kill switch', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: CAL, orgRole: 'admin' }, { email: VIC, orgRole: 'viewer' }])
+  const { client, params, url } = await aPlan(team)
+  const [ana, cal, vic] = [ANA, CAL, VIC].map((who) => team.people[who]!.page) as [Page, Page, Page]
+
+  // the way in, and nothing there yet
+  await openShown(ana, team, `${specsPaths.project(team.orgSlug, NEW)}/parity`, ana.locator('[data-parity-plan]'))
+  await ana.locator('[data-parity-view="closing"]').focus()
+  await ana.keyboard.press('Enter')
+  await expect(ana.locator('[data-closing-none]')).toBeVisible()
+  await expect(ana).toHaveURL(/view=closing/)
+  await expectNoSeriousViolations(ana, { include: 'main' })
+  await openShown(vic, team, url, vic.locator('[data-closing-none]'))
+  await expect(vic.locator('[data-closing-start]')).toHaveCount(0)
+
+  // the usual points; the other page follows without a reload, and has nothing to press
+  await ana.locator('[data-closing-start]').focus()
+  await ana.keyboard.press('Enter')
+  await expect(ana.locator('[data-closing-point]')).toHaveCount(10)
+  await expect(ana.locator('[data-closing-of]')).toHaveAttribute('data-closing-of', '10')
+  await expect(vic.locator('[data-closing-point]')).toHaveCount(10)
+  await expect(vic.locator('[data-closing] button')).toHaveCount(0)
+  await expectNoSeriousViolations(ana, { include: 'main' })
+  await fits(ana, 'the list')
+
+  // by keyboard: which data is kept. The form says what is wrong, and goes there
+  await point(ana, 'Data that must be kept').locator('[data-closing-edit]').focus()
+  await ana.keyboard.press('Enter')
+  await expect(field(ana, 'specs.closing.point.name')).toBeFocused()
+  await field(ana, 'specs.closing.point.name').fill('Rechnungen ab 2016 📦')
+  await field(ana, 'specs.closing.detail.keepYears').fill('zehn')
+  await ana.keyboard.press('Enter')
+  await expect(ana.getByText(en('specs.closing.point.yearsWrong', { max: 100 }))).toBeVisible()
+  await expect(field(ana, 'specs.closing.detail.keepYears')).toBeFocused()
+  await field(ana, 'specs.closing.detail.keepYears').fill('10')
+  await field(ana, 'specs.closing.detail.why').fill('Aufbewahrungspflicht')
+  await field(ana, 'specs.closing.point.unknown').fill('Wer das Archiv lesen darf.')
+  await expectNoSeriousViolations(ana, { include: 'dialog[open]' })
+  await fits(ana, 'the form of a point')
+  // somebody else changes the same point first: nothing is saved over it, and what was typed stays
+  const kept = (await client.call('specs.closing.get', { params })).list!.points.find((p) => p.kind === 'data_keep')!
+  await client.call('specs.closing.updatePoint', { params: { ...params, pointId: kept.id }, body: { version: kept.version, details: { where: 'Regal 4' } } })
+  // the page behind the dialog follows by itself, so the change is made on the point as it is now
+  await expect(point(ana, 'Data that must be kept')).toContainText('Regal 4')
+  await save(ana)
+  const invoices = point(ana, 'Rechnungen ab 2016')
+  for (const words of ['10 years', 'Aufbewahrungspflicht', 'Regal 4', 'Wer das Archiv lesen darf.']) await expect(invoices).toContainText(words)
+
+  // a point of one's own, pressed twice, is there once; and it goes after a question
+  await ana.locator('[data-closing-add]').click()
+  await field(ana, 'specs.closing.point.name').fill('<b>Kassenzettel</b>')
+  await field(ana, 'specs.closing.point.kind').selectOption('other')
+  await expect(field(ana, 'specs.closing.detail.keepYears')).toHaveCount(0)
+  await ana.locator('[data-closing-save]').dblclick()
+  await expect(dialog(ana)).toHaveCount(0)
+  await expect(point(ana, '<b>Kassenzettel</b>')).toHaveCount(1)
+  await point(ana, '<b>Kassenzettel</b>').locator('[data-closing-delete]').click()
+  await expectNoSeriousViolations(ana, { include: 'dialog[open]' })
+  await ana.locator('[data-closing-yes="point"]').click()
+  await expect(ana.locator('[data-closing-point]')).toHaveCount(10)
+
+  // a proof as a sentence: who gave it is not asked to look at it, somebody else is
+  await invoices.locator('[data-closing-prove]').click()
+  await ana.locator('[data-closing-save]').click()
+  await expect(ana.getByText(en('specs.closing.proof.textMissing'))).toBeVisible()
+  await field(ana, 'specs.closing.proof.text').fill('Zwanzig Rechnungen aus dem Archiv gelesen.')
+  await expectNoSeriousViolations(ana, { include: 'dialog[open]' })
+  await save(ana)
+  await expect(invoices).toHaveAttribute('data-state', 'second')
+  await expect(invoices.locator('[data-closing-confirm]')).toHaveCount(0)
+  await openShown(cal, team, url, cal.locator('[data-closing-point]').first())
+  await point(cal, 'Rechnungen ab 2016').locator('[data-closing-confirm]').click()
+  await expect(point(cal, 'Rechnungen ab 2016')).toHaveAttribute('data-state', 'done')
+  await expect(invoices).toHaveAttribute('data-state', 'done')
+
+  // a link, and a file; both are done at once, because nobody else has to look at them
+  const jobs = point(ana, 'Jobs that run by themselves')
+  await jobs.locator('[data-closing-prove]').click()
+  await ana.getByRole('radio', { name: en('specs.closing.proof.kindLink') }).check()
+  await field(ana, 'specs.closing.proof.link').fill('javascript:alert(1)')
+  await ana.locator('[data-closing-save]').click()
+  await expect(ana.getByText(en('specs.closing.proof.linkWrong'))).toBeVisible()
+  await field(ana, 'specs.closing.proof.link').fill('https://wiki.example.test/jobs')
+  await save(ana)
+  await expect(jobs).toHaveAttribute('data-state', 'done')
+  const monitoring = point(ana, 'Monitoring and backups')
+  await monitoring.locator('[data-closing-prove]').click()
+  await ana.getByRole('radio', { name: en('specs.closing.proof.kindFile') }).check()
+  await field(ana, 'specs.closing.proof.about').fill('Protokoll der Abschaltung')
+  await ana.locator('[data-closing-save]').click()
+  await expect(ana.getByText(en('specs.closing.proof.fileMissing'))).toBeVisible()
+  await expect(ana.locator('[data-closing-choose]')).toBeFocused()
+  await ana.locator('[data-closing-file-input]').setInputFiles({ name: 'film.mp4', mimeType: 'video/mp4', buffer: Buffer.from('film') })
+  await ana.locator('[data-closing-save]').click()
+  await expect(ana.getByText(en('specs.editor.attachments.typeNotAllowed'))).toBeVisible()
+  await expect(monitoring).toHaveAttribute('data-state', 'open')
+  await ana.locator('[data-closing-file-input]').setInputFiles({ name: 'protokoll.txt', mimeType: 'text/plain', buffer: Buffer.from('Um 8:00 abgeschaltet.\n') })
+  await ana.locator('[data-closing-save]').click()
+  await expect(dialog(ana)).toHaveCount(0, { timeout: 30_000 })
+  await expect(monitoring).toHaveAttribute('data-state', 'done')
+  await expect(monitoring.locator('[data-closing-file]')).toHaveText('protokoll.txt')
+  await expect(ana.locator('[data-closing-done]')).toHaveAttribute('data-closing-done', '3')
+
+  // work items for what is open
+  await ana.locator('[data-closing-items="7"]').click()
+  await expect(ana.locator('[data-closing-done-note]')).toContainText('7 work items')
+  await expect(ana.locator('[data-closing-items]')).toHaveCount(0)
+  await expect(ana.locator('[data-closing-item]')).toHaveCount(7)
+
+  // an Editor cannot close it. An Admin of both projects can, and says why although points are open
+  await expect(ana.locator('[data-closing-close]')).toHaveCount(0)
+  await expect(ana.getByText(en('specs.closing.close.who'))).toBeVisible()
+  await cal.locator('[data-closing-close]').click()
+  await expect(cal.locator('[data-closing-open]')).toHaveAttribute('data-closing-open', '7')
+  await cal.locator('[data-closing-save]').click()
+  await expect(cal.getByText(en('specs.closing.close.reasonMissing'))).toBeVisible()
+  await field(cal, 'specs.closing.close.reason').fill('Der Rest folgt im Januar.')
+  await field(cal, 'specs.closing.close.day').fill('2026-12-01')
+  await expectNoSeriousViolations(cal, { include: 'dialog[open]' })
+  await fits(cal, 'the form of closing')
+  await save(cal)
+  await expect(cal.locator('[data-closing="closed"]')).toBeVisible()
+  await expect(cal.locator('[data-closing-reason]')).toContainText('Der Rest folgt im Januar.')
+  await expect(ana.locator('[data-closing="closed"]')).toBeVisible()
+  // a proof that was missing can still come, and nothing else
+  await expect(ana.locator('[data-closing-edit], [data-closing-add], [data-closing-delete]')).toHaveCount(0)
+  await expect(ana.locator('[data-closing-prove]')).toHaveCount(7)
+  await expectNoSeriousViolations(cal, { include: 'main' })
+  await fits(cal, 'the closed list')
+
+  // the old project says so everywhere, and its Editor and its Admin have nothing to write with
+  for (const page of [ana, cal]) {
+    await openShown(page, team, specsPaths.project(team.orgSlug, OLD), page.locator('[data-switched-off="2026-12-01"]'))
+    await expect(page.locator('[data-switched-off]')).toContainText('replaced by Neuer Laden')
+    await expect(page.locator('[data-new-spec]')).toHaveCount(0)
+  }
+  await expectNoSeriousViolations(ana, { include: 'main' })
+  await fits(ana, 'the note on the closed project')
+  await openShown(ana, team, specsPaths.home(team.orgSlug), ana.locator(`[data-project-row="${OLD}"]`))
+  await expect(ana.locator(`[data-project-row="${OLD}"] [data-switched-off]`)).toBeVisible()
+  await expect(ana.locator(`[data-project-row="${NEW}"] [data-switched-off]`)).toHaveCount(0)
+  await openShown(ana, team, specsPaths.project(team.orgSlug, OLD), ana.locator('[data-switched-off]'))
+  await ana.locator('[data-switched-off]').getByRole('link', { name: en('specs.closing.note.list') }).click()
+  await expect(ana.locator('[data-closing="closed"]')).toBeVisible()
+
+  // the later dates are planned; one more is added, is due, did not work, and then did
+  await expect(ana.locator('[data-closing-date]')).toHaveCount(2)
+  await expect(date(ana, 'Delete: Rechnungen ab 2016')).toContainText('Dec 1, 2036')
+  await client.call('specs.closing.addDate', { params, body: { kind: 'read_sample', name: 'Bänder prüfen', dueOn: '2026-12-02', everyYears: 2, role: 'editor' } })
+  const tapes = date(ana, 'Bänder prüfen')
+  await expect(tapes).toHaveAttribute('data-state', 'due')
+  await tapes.locator('[data-closing-date-done]').click()
+  await ana.getByRole('radio', { name: en('specs.closing.date.failed') }).check()
+  await ana.locator('[data-closing-save]').click()
+  await expect(ana.getByText(en('specs.closing.date.whatMissing'))).toBeVisible()
+  await field(ana, 'specs.closing.date.what').fill('Band 3 ist nicht lesbar.')
+  await expectNoSeriousViolations(ana, { include: 'dialog[open]' })
+  await save(ana)
+  await expect(tapes).toHaveAttribute('data-state', 'due')
+  await tapes.locator('[data-closing-date-done]').click()
+  await field(ana, 'specs.closing.date.what').fill('Aus der Kopie gelesen.')
+  await save(ana)
+  await expect(tapes).toHaveAttribute('data-state', 'later')
+  await tapes.locator('summary').click()
+  await expect(tapes.locator('[data-closing-check]')).toHaveCount(2)
+  // by keyboard: another date, whose day and name are asked for
+  await ana.locator('[data-closing-add-date]').focus()
+  await ana.keyboard.press('Enter')
+  await ana.keyboard.press('Enter')
+  await expect(ana.getByText(en('specs.closing.date.nameMissing'))).toBeVisible()
+  await ana.keyboard.type('Vertrag kündigen')
+  await field(ana, 'specs.closing.date.kind').selectOption('other')
+  await field(ana, 'specs.closing.date.day').fill('2027-03-01')
+  await expectNoSeriousViolations(ana, { include: 'dialog[open]' })
+  await fits(ana, 'the form of a date')
+  await save(ana)
+  await expect(ana.locator('[data-closing-date]')).toHaveCount(4)
+  await reloadShown(vic, team, vic.locator('[data-closing-date]').first())
+  await expect(vic.locator('[data-closing] button')).toHaveCount(0)
+  await fits(vic, 'the later dates')
+
+  // off: everything stays to read and nothing can be changed, but a closed system can be opened again
+  try {
+    await setFlag('specs.closing', '--deny-org', team.orgSlug)
+    await openShown(cal, team, url, cal.locator('[data-closing-off]'))
+    await expect(cal.locator('[data-closing-point]')).toHaveCount(10)
+    await expect(cal.locator('[data-closing-prove], [data-closing-date-done], [data-closing-add-date]')).toHaveCount(0)
+    await cal.locator('[data-closing-reopen]').click()
+    await expectNoSeriousViolations(cal, { include: 'dialog[open]' })
+    await cal.locator('[data-closing-yes="reopen"]').click()
+    await expect(cal.locator('[data-closing="open"]')).toBeVisible()
+  } finally {
+    await setFlag('specs.closing', '--remove-deny-org', team.orgSlug)
+  }
+  // the planned dates went, those of people stay; the old project is written in again
+  await openShown(ana, team, url, ana.locator('[data-closing="open"]'))
+  await expect(ana.locator('[data-closing-date]')).toHaveCount(2)
+  await openShown(ana, team, specsPaths.project(team.orgSlug, OLD), ana.locator('[data-new-spec]'))
+  await expect(ana.locator('[data-switched-off]')).toHaveCount(0)
+})

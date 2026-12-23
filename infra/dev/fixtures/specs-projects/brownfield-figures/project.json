@@ -1,0 +1,7 @@
+{
+  "name": "Monthly figures",
+  "key": "FIG",
+  "description": "The monthly figure of a freight company, whose code is in the figures-demo repository: a load package computes it, a program of SAS compares it, a view shows it and a report prints it. The project has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "figures-demo"
+}

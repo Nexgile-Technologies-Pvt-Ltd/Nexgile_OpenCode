@@ -1,0 +1,230 @@
+/**
+ * RUL-7 steps 4 and 5: what the agent found of a feature's rules, as suggestions in its document. Nothing changes there
+ * until a person accepts one.
+ *
+ * - One suggestion for each rule, so that each can be decided by itself: a changed one on the rule's own line
+ *   (`correctRule`), one that is gone with a line in its place that says why (`takeRuleOut`), a new one after the last
+ *   rule of its section, with the next id where the feature's rules have ids.
+ * - The lines of code that the agent names for a rule are compared with the file (`checkCodeSources`) and wait with the
+ *   suggestion as evidence, unless they are what stands in the place of the evidence the rule has.
+ * - Of a rule that people confirmed, the suggestion says who, when and which words, and it waits in the queue of each of
+ *   them who may still answer (RUL-3, `propose`). The rule stays confirmed until its text is another one.
+ * - An approved document takes no suggestions: what was found is listed only.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { FEATURE_RULE_LIMITS, SUGGESTION_LIMITS } from '@nexgile/platform-client'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import type { RecheckCode, RecheckFinding } from '@nexgile/spec-model/feature-recheck'
+import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
+import type { FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
+import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
+import { applyUrgentFixChanges } from '@nexgile/spec-model/urgent-fix'
+import { ApiError } from '../../http/errors.ts'
+import { diffBlocks, placeHunk, planSuggestions, textBlocks } from '../agent-jobs/block-diff.ts'
+import type { AgentJobRow } from '../agent-jobs/store.ts'
+import { findLiveProject, projectPeople } from '../authz.ts'
+import { codeSource, type SuggestedSources } from '../requirement-sources.ts'
+import { wordingKey } from '../rule-certainty.ts'
+import { correctRule, takeRuleOut, type RuleInText } from '../rule-checks/correction.ts'
+import { notifySent } from '../rule-checks/notify.ts'
+import { confirmersOf, mayAnswer, propose, type NewProposal } from '../rule-checks/store.ts'
+import type { RuleChecksEnv } from '../rule-checks/service.ts'
+import { checkCodeSources, type CodeCheckEnv } from '../rule-evidence/check.ts'
+import { allocateRuleIds } from '../rule-ids.ts'
+import { createBlockSuggestion, createWrittenSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import type { RightSource, StoredFinding } from './store.ts'
+
+/** A piece of a rule's evidence, with the lines that stand in its place. */
+export interface RulePiece {
+  sourceId: string
+  state: 'checked' | 'changed' | 'gone'
+  path: string
+  lineFrom: number
+  lineTo: number
+  lines: string
+  nowPath: string | null
+  nowFrom: number | null
+  nowTo: number | null
+  nowLines: string | null
+  changedAt: Date | null
+}
+
+/** A rule as the prompt listed it, with its row. */
+export interface KnownRule extends RuleInText {
+  ruleId: string
+  pieces: RulePiece[]
+}
+
+export interface FindingsInput {
+  job: AgentJobRow
+  /** The person the agent works for. */
+  requestedBy: string
+  model: string | undefined
+  document: { id: string; title: string; markdown: string; approved: boolean }
+  /** By the line of the rule in the document's text. */
+  rules: ReadonlyMap<number, KnownRule>
+  findings: readonly RecheckFinding[]
+  /** The commit of now, by the repository's name. */
+  commits: ReadonlyMap<string, string>
+}
+
+export interface FindingsEnv {
+  suggestions: SuggestionsEnv
+  evidence: CodeCheckEnv
+  ruleChecks: RuleChecksEnv
+  now: () => number
+  /** Kill switches: evidence and ids of rules, and the queues of the people who know them. */
+  evidenceOn: (who: { orgId: string; userId: string }) => boolean
+}
+
+export const cutText = (text: string, max: number) => {
+  const chars = Array.from(text)
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('')}…`
+}
+const mask = (text: string) => cutText(redactSecretsInText(text), FEATURE_RULE_LIMITS.ruleChars)
+
+/** Lines that stand in the place of a rule's evidence: once a person says so, the rule rests on them. */
+export const sourcesOf = (rule: KnownRule | undefined): RightSource[] =>
+  (rule?.pieces ?? []).flatMap((p) => (p.state === 'changed' && p.changedAt ? [{ sourceId: p.sourceId, changedAt: p.changedAt.toISOString() }] : []))
+
+const isThere = (rule: KnownRule | undefined, code: RecheckCode): boolean =>
+  (rule?.pieces ?? []).some((p) => {
+    const [path, from, to] = p.state === 'changed' ? [p.nowPath, p.nowFrom, p.nowTo] : [p.path, p.lineFrom, p.lineTo]
+    return p.state !== 'gone' && path === code.path && from! <= code.to && to! >= code.from
+  })
+
+/** The document with a new rule in a block of its own, so that it is one suggestion. */
+export function withNewRule(markdown: string, section: FeatureRuleSection, text: string): string {
+  const added = applyUrgentFixChanges(markdown, [{ action: 'add', feature: 0, section, text, why: '' }])
+  const before = textBlocks(markdown, 'feature')
+  const hunk = diffBlocks(before, textBlocks(added, 'feature'))[0]
+  if (!hunk || hunk.baseTo === hunk.baseFrom) return added
+  // a list that got one more item: with another marker the item is a list of its own, right after it
+  const list = before.slice(0, hunk.baseTo).join('')
+  const marker = /^\s*-[ \t]/.test(before[hunk.baseTo - 1]!) ? '*' : '-'
+  return `${list.replace(/\s*$/, '')}\n${marker} ${text}\n\n${before.slice(hunk.baseTo).join('')}`
+}
+
+const dateOf = (at: Date) => at.toISOString().slice(0, 10)
+
+/** Writes the findings as suggestions; answers each as it is kept, and an error that ended the writing. */
+export async function writeFindings(env: FindingsEnv, input: FindingsInput): Promise<{ findings: StoredFinding[]; made: number; error: string | null }> {
+  const { job, requestedBy, document, rules, commits } = input
+  const { orgId, projectId } = job
+  const user = { userId: requestedBy }
+  const evidenceOn = env.evidenceOn({ orgId, userId: requestedBy })
+  const ruleOf = (f: RecheckFinding) => (f.verdict === 'new' ? undefined : rules.get(f.rule.line))
+  const confirmers = new Map<string, Awaited<ReturnType<typeof confirmersOf>>>()
+  const named = await env.suggestions.db.withOrg(
+    orgId,
+    async (tx) => {
+      const known = input.findings.flatMap((f) => ruleOf(f)?.ruleId ?? [])
+      for (const c of await confirmersOf(tx, known)) confirmers.set(c.ruleId, [...(confirmers.get(c.ruleId) ?? []), c])
+      const ids = ruleIdsOf(document.markdown)
+      const fresh = document.approved ? 0 : input.findings.filter((f) => f.verdict === 'new').length
+      return evidenceOn && ids.some(isStableRequirementId) ? allocateRuleIds(tx, { projectId, title: document.title, documentId: document.id }, ids, fresh) : []
+    },
+    { ...user, name: 'specs.feature_rechecks.findings_read' },
+  )
+
+  const withCode = input.findings.map((f) => (f.verdict !== 'gone' && f.code && evidenceOn && !isThere(ruleOf(f), f.code) ? f.code : null))
+  const asked = withCode.flatMap((c) => (c ? [{ repository: c.repository, path: c.path, lineFrom: c.from, lineTo: c.to, commit: commits.get(c.repository) ?? null }] : []))
+  const outcomes = document.approved ? [] : await checkCodeSources(env.evidence, { orgId, projectId, userId: requestedBy }, asked)
+  const sourceFor = (index: number, ref: string | null): SuggestedSources | undefined => {
+    if (!withCode[index] || ref === null) return undefined
+    const outcome = outcomes[withCode.slice(0, index).filter((c) => c !== null).length]
+    return outcome && 'code' in outcome ? { items: [{ anchor: ref, checked: codeSource(outcome.code) }], strict: false } : undefined
+  }
+
+  const actor: SuggestionActor = { userId: requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...(input.model ? { model: input.model.slice(0, 100) } : {}) } }
+  const own = new Set<string>()
+  const out: StoredFinding[] = []
+  let made = 0
+  let error: string | null = null
+  let nextId = 0
+  for (const [i, f] of input.findings.entries()) {
+    const rule = ruleOf(f)
+    const ref = f.verdict === 'new' ? (named[nextId++] ?? null) : f.rule.ref
+    const why = mask(f.why)
+    const people = rule ? (confirmers.get(rule.ruleId) ?? []) : []
+    const note = cutText(
+      [
+        ...(people.length > 0 && f.verdict !== 'new' ? [`${people.map((p) => `Confirmed by ${p.name ?? 'someone who has left'} on ${dateOf(p.at)}`).join('. ')}: “${cutText(f.rule.text, 400)}” The code changed since.`] : []),
+        ...(why ? [why] : []),
+      ].join('\n'),
+      SUGGESTION_LIMITS.noteChars,
+    )
+    const kept: StoredFinding = { verdict: f.verdict, ref, before: f.verdict === 'new' ? null : mask(f.rule.text), after: f.verdict === 'gone' ? null : mask(f.text), why, suggestionId: null, asked: [], sources: f.verdict === 'changed' ? sourcesOf(rule) : [] }
+    out.push(kept)
+    if (document.approved || error !== null) continue
+    const sources = sourceFor(i, ref)
+    const more = { ...(note ? { note } : {}), ...(sources ? { sources } : {}) }
+    try {
+      let result
+      if (f.verdict === 'new') {
+        const plan = planSuggestions({ base: document.markdown, reply: withNewRule(document.markdown, f.section, `${ref ? `${ref}: ` : ''}${kept.after!}`), kind: 'feature' })
+        const planned = plan.suggestions[0]
+        if (!planned) continue
+        result = await createBlockSuggestion(env.suggestions, actor, orgId, document.id, {
+          ...more,
+          place: (doc) => {
+            const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
+            return at ? { ...at, markdown: planned.markdown } : null
+          },
+        })
+      } else {
+        if (!rule) continue
+        result = await createWrittenSuggestion(env.suggestions, actor, orgId, document.id, { ...more, write: f.verdict === 'gone' ? takeRuleOut(rule, why) : correctRule(rule, kept.after!) })
+      }
+      if ('skipped' in result) continue
+      kept.suggestionId = result.row.id
+      own.add(result.row.id)
+      made++
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : null
+      if (code === null || !['limit_reached', 'suggestions_paused', 'feature_disabled', 'not_found', 'personal_data_refused'].includes(code)) throw err
+      // one rule's words that may not be written keep no other from theirs
+      if (code !== 'personal_data_refused') error = code
+    }
+  }
+  await askConfirmers(env, input, out, confirmers)
+  return { findings: out, made, error }
+}
+
+/** The people who confirmed a rule get the agent's words for it into their queue. */
+async function askConfirmers(env: FindingsEnv, input: FindingsInput, findings: StoredFinding[], confirmers: ReadonlyMap<string, Awaited<ReturnType<typeof confirmersOf>>>): Promise<void> {
+  const { orgId, projectId } = input.job
+  if (confirmers.size === 0 || !env.ruleChecks.flagEnabled({ orgId })) return
+  const at = new Date(env.now())
+  await env.suggestions.db.withOrg(
+    orgId,
+    async (tx: OrgTx) => {
+      const project = await findLiveProject(tx, projectId)
+      if (!project) return
+      const people = await projectPeople(tx, project)
+      const proposals: NewProposal[] = []
+      input.findings.forEach((f, i) => {
+        const kept = findings[i]!
+        const rule = f.verdict === 'new' ? undefined : input.rules.get(f.rule.line)
+        if (!rule || kept.suggestionId === null) return
+        for (const { personId } of confirmers.get(rule.ruleId) ?? []) {
+          if (!mayAnswer(people.get(personId))) continue
+          proposals.push({ ruleId: rule.ruleId, personId, suggestionId: kept.suggestionId, text: kept.after, why: cutText(kept.why, 1_000) })
+          kept.asked.push(personId)
+        }
+      })
+      const written = await propose(tx, proposals, input.requestedBy, at)
+      const counts = new Map<string, number>()
+      for (const w of written) counts.set(w.personId, (counts.get(w.personId) ?? 0) + 1)
+      await notifySent(tx, env.ruleChecks, projectId, input.requestedBy, counts, at)
+    },
+    { name: 'specs.feature_rechecks.ask' },
+  )
+}
+
+/** The rule of a finding by the words it had: which of those with the same id and words it is. */
+export function ruleInText(rows: ReadonlyArray<{ ref: string | null; text: string }>, index: number): RuleInText {
+  const { ref, text } = rows[index]!
+  const key = wordingKey(text.slice(0, FEATURE_RULE_LIMITS.ruleChars))
+  return { ref, key, nth: rows.slice(0, index).filter((r) => r.ref === ref && wordingKey(r.text.slice(0, FEATURE_RULE_LIMITS.ruleChars)) === key).length }
+}

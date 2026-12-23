@@ -11,6 +11,9 @@
  *   the same answer.
  * - **The code is wrong too** (RUL-4, code-wrong.ts): the document says what the product does today, so it gets no
  *   suggestion; a point about the rule has what is right, for the sender to decide.
+ * - **What the agent proposes for a confirmed rule** (RUL-7, `check.proposal`): "right" keeps the old words and rejects the
+ *   agent's suggestion where the person may decide it; "wrong" with the proposed words stands behind that suggestion instead
+ *   of making one; "wrong" without any says that the rule is gone.
  * - **Passing on**: "Not my area" with who knows, or the sender for somebody who left (`passOn`).
  * - **A correction that is the document's text** (`followCorrections`, after each new revision): it confirms the new
  *   words in the expert's name, once. Where two people have to confirm, who had said right of the old words is asked again.
@@ -34,13 +37,13 @@ import { openPointsEnv } from '../open-points/routes.ts'
 import type { OpenPointsEnv } from '../open-points/service.ts'
 import { checkableRules, RULE_CERTAINTY_FLAG, wordingKey, type CheckableRule } from '../rule-certainty.ts'
 import type { SpecsChangeActor } from '../store.ts'
-import { createWrittenSuggestion, getSuggestion, suggestionsEnv, withdrawSuggestion, type SuggestionsEnv } from '../suggestions.ts'
+import { createWrittenSuggestion, decideSuggestion, getSuggestion, suggestionsEnv, withdrawSuggestion, type SuggestionsEnv } from '../suggestions.ts'
 import { correctRule, rightWords } from './correction.ts'
 import { notifySent } from './notify.ts'
 import { queueCounts, viewChecks } from './read.ts'
 import { raiseCodeWrong, raisesPoints, takeCodeWrongBack } from './code-wrong.ts'
 import { openDisagreement, settleRule } from './settle.ts'
-import { ask, checksById, checksOfRules, handOn, lockChecks, lockRule, lockSending, mayAnswer, release, setNeeded, waitingCounts, writeAnswer, type Asked, type CheckRow, type NewAnswer } from './store.ts'
+import { ask, checksById, checksOfRules, handOn, lockChecks, lockRule, lockSending, mayAnswer, propose, release, setNeeded, waitingCounts, writeAnswer, type Asked, type CheckRow, type NewAnswer } from './store.ts'
 
 export const RULE_CHECKS_FLAG = 'specs.rule_checks'
 const L = RULE_CHECK_LIMITS
@@ -242,11 +245,12 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
         if (body.passTo === actor.userId || !mayAnswer(person)) throw invalid('body.passTo', 'must be another person who may suggest in this project')
         passTo = person
       }
-      return { ...seen, passTo }
+      return { ...seen, passTo, mayDecide: access.actions.has('specs.suggestion.decide') }
     },
     { ...run, name: 'specs.rule_checks.answer_read' },
   )
   const { check, rule } = read
+  const { proposal } = check
   const right = body.answer === 'wrong' && body.right ? rightWords(body.right, rule.ref) : null
   const rightKey = right ? wordingKey(right) : null
   if (rightKey !== null && rightKey === rule.textKey) throw invalid('body.right', 'says what the rule says already')
@@ -260,12 +264,13 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
     codeWrong: body.answer === 'wrong' ? (body.codeWrong ?? null) : null,
     suggestionId: null,
   }
-  const same = isSame(check, rule, answer)
+  const same = !proposal && isSame(check, rule, answer)
   // RUL-4: what is right is not what the product does today, so the document stays as it is
   const raises = right !== null && answer.codeWrong === true && raisesPoints(env.openPoints, orgId, actor.userId)
   let notSuggested: AnsweredRuleCheck['notSuggested'] = raises ? 'code_wrong' : null
   // the correction's suggestion comes first: an answer that is kept has it
-  const keeps = !raises && check.state === 'corrected' && check.rightKey === rightKey && check.wordingKey === rule.textKey ? check.suggestionId : null
+  const proposed = !raises && rightKey !== null && proposal?.text && wordingKey(proposal.text) === rightKey ? proposal.suggestionId : null
+  const keeps = proposed ?? (!raises && check.state === 'corrected' && check.rightKey === rightKey && check.wordingKey === rule.textKey ? check.suggestionId : null)
   if (check.suggestionId && check.suggestionId !== keeps && check.suggestionStatus === 'pending') await takeBack(env, actor, orgId, check.suggestionId)
   let madeNow: string | null = null
   if (right && rightKey && !raises) {
@@ -292,7 +297,7 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
           const mine = (await lockChecks(tx, check.ruleId)).find((c) => c.id === check.id)
           if (mine?.expertId !== actor.userId) throw new ApiError('not_found')
           // the same answer from another tab meanwhile
-          if (!isSame(mine, rule, answer)) {
+          if (mine.proposal || !isSame(mine, rule, answer)) {
             await writeAnswer(tx, { id: check.id, projectId }, actor.userId, answer, at)
             await recordSpecsEvent(tx, env.events, {
               projectId,
@@ -309,7 +314,9 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
           }
           await settleRule(tx, env.events, locked, { personId: actor.userId, actor }, at)
           if (read.passTo) {
-            const written = await ask(tx, [{ ruleId: check.ruleId, personId: read.passTo.id, needed: mine.needed, evidenceKey: rule.evidenceKey }], { sentBy: check.sentBy ?? actor.userId, passedBy: actor.userId }, at)
+            const asked = await ask(tx, [{ ruleId: check.ruleId, personId: read.passTo.id, needed: mine.needed, evidenceKey: rule.evidenceKey }], { sentBy: check.sentBy ?? actor.userId, passedBy: actor.userId }, at)
+            const more = mine.proposal ? await propose(tx, [{ ruleId: check.ruleId, personId: read.passTo.id, ...mine.proposal }], check.sentBy, at) : []
+            const written = asked.length > 0 ? asked : more
             const byPerson = countBy(written, (w) => w.personId)
             await requireRoom(tx, new Map([[read.passTo.id, read.passTo]]), byPerson)
             if (written.length > 0) {
@@ -326,6 +333,7 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
     if (madeNow) await takeBack(env, actor, orgId, madeNow)
     throw err
   }
+  if (proposal && read.mayDecide && answer.state === 'confirmed') await rejectProposal(env, actor, orgId, proposal.suggestionId)
   if (!same) await takeCodeWrongBack(env.openPoints, actor, orgId, projectId, raises ? { ...check, codeWrong: null } : check, answer.state)
   if (raises && (!same || check.openPointId === null)) await raiseCodeWrong(env.openPoints, actor, orgId, check.id, { projectId, documentId: check.documentId, ruleId: check.ruleId, ref: rule.ref, text: rule.text, right: right!, sentBy: check.sentBy })
   if (answer.state !== 'unknown' && answer.state !== 'not_mine') await openDisagreement(env.openPoints, actor, orgId, check.documentId, check.ruleId)
@@ -360,15 +368,21 @@ async function suggest(env: RuleChecksEnv, actor: SpecsChangeActor, orgId: strin
   return (await there())?.status === 'pending' ? { id: made } : { because: 'overlap' }
 }
 
-/** Takes the person's pending suggestion back; one that somebody decided meanwhile stays as it is. */
-async function takeBack(env: RuleChecksEnv, actor: SpecsChangeActor, orgId: string, id: string): Promise<void> {
+/** What somebody decided meanwhile stays as it is, and so does what is not the person's. */
+async function unlessDecided(change: () => Promise<unknown>): Promise<void> {
   try {
-    await withdrawSuggestion(env.suggestions, actor, orgId, id)
+    await change()
   } catch (err) {
-    if (err instanceof ApiError && ['already_decided', 'suggestion_outdated', 'not_found'].includes(err.code)) return
+    if (err instanceof ApiError && ['already_decided', 'suggestion_outdated', 'not_found', 'forbidden'].includes(err.code)) return
     throw err
   }
 }
+
+/** Takes the person's pending suggestion back; one of the agent's that they stood behind stays. */
+const takeBack = (env: RuleChecksEnv, actor: SpecsChangeActor, orgId: string, id: string): Promise<void> => unlessDecided(() => withdrawSuggestion(env.suggestions, actor, orgId, id))
+
+/** The old words are right: the agent's others go. */
+const rejectProposal = (env: RuleChecksEnv, actor: SpecsChangeActor, orgId: string, id: string): Promise<void> => unlessDecided(() => decideSuggestion(env.suggestions, actor, orgId, id, 'reject'))
 
 // ── corrections that become the text ────────────────────────────────────────
 

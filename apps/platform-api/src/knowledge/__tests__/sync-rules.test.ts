@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { knowledgeFolderNameProblem, knowledgeNameProblem, KnowledgeExternalId } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { SourceItem } from '../connectors/connector.ts'
-import { askAgainIn, asksBeforeWithdrawal, cleanId, cleanItem, cleanName, cleanPage, cleanPerson, cleanVersion, growingWaitMs, itemProblem, listedDigest, nextSyncAt, retryAfterAt, sourceItemOf, SYNC_WAIT_ASKED_MAX_MS, type SourceFilters } from '../sync-rules.ts'
+import { askAgainIn, asksBeforeWithdrawal, cleanId, cleanItem, cleanName, cleanOwner, cleanPage, cleanPerson, cleanVersion, growingWaitMs, itemProblem, listedDigest, nextSyncAt, retryAfterAt, sourceItemOf, SYNC_WAIT_ASKED_MAX_MS, type SourceFilters } from '../sync-rules.ts'
 
 const MINUTE = 60_000
 const T0 = Date.UTC(2026, 11, 22, 10, 0, 0)
@@ -177,6 +177,13 @@ describe('waiting', () => {
     const time = retryAfterAt(header, now)
     return time ? time.getTime() - T0 : null
   }
+
+  test('TRC-5: an owner is an account there, a name, or both; an address is never one, and nothing is nobody', () => {
+    expect(cleanOwner({ ref: '712020:ab-c', name: ' Ada\nLovelace ' })).toEqual({ ref: '712020:ab-c', name: 'Ada Lovelace' })
+    expect(cleanOwner({ ref: null, name: 'Head of Billing' })).toEqual({ ref: null, name: 'Head of Billing' })
+    expect(cleanOwner({ ref: '17', name: 'ada@fabrikam.test' })).toEqual({ ref: '17', name: null })
+    for (const nobody of [null, { ref: null, name: null }, { ref: null, name: ' \u0007 ' }, { ref: null, name: 'Ada <ada@fabrikam.test>' }, { ref: 'a\nb', name: null }, { ref: 'x'.repeat(251), name: null }]) expect(cleanOwner(nobody)).toBeNull()
+  })
 
   test('Retry-After is whole seconds or a date', () => {
     expect(at('120')).toBe(120_000)

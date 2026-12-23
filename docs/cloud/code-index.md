@@ -47,24 +47,26 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 - Processes and decision tables (CIX-8): BPMN (`.bpmn`, `.bpmn2`), DMN (`.dmn`), `.xml` files that hold either; rules of
   Drools (`.drl`, `.dslr`) and its decision tables in Excel (`.xlsx`, `.csv`). How they are read:
   [below](#processes-and-decision-tables-in-words).
+- What computes a figure (CIX-10): load packages of SSIS (`.dtsx`), reports of SSRS (`.rdl`, `.rdlc`), programs of SAS (`.sas`) and
+  notebooks of Jupyter (`.ipynb`). How they are read: [below](#loads-reports-programs-of-sas-and-notebooks-in-words).
 
 ### What is left out
 
 | reason | which files |
 |---|---|
-| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a file whose ending another program uses too: a `.vm` file that is no template of Velocity, a `.cls`, `.page`, `.component`, `.app` or `.profile` file that is none of [these](#sap-and-salesforce-the-rules-in-the-configuration) |
+| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a file whose ending another program uses too: a `.vm` file that is no template of Velocity, a `.cls`, `.page`, `.component`, `.app` or `.profile` file that is none of [these](#sap-and-salesforce-the-rules-in-the-configuration); a notebook that is damaged, for [what its cells printed](#loads-reports-programs-of-sas-and-notebooks-in-words) cannot be told from their code |
 | `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …) or of copied ones (`vendor`, `third_party` … with a sign of it), counted by folder; what `.gitattributes` calls vendored |
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
 | `binary` | pictures, fonts, archives, office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
 | `lock_file` | a package manager's lock file |
-| `too_large` | source code, a database's files, page templates, the metadata of Salesforce, processes and decision tables over 4 MB; every other file over 512 KB ([large files](#large-files)); a file of which Git holds only the pointer, under the label `Git LFS` ([below](#files-kept-in-git-lfs)) |
+| `too_large` | source code, a database's files, page templates, the metadata of Salesforce, processes and decision tables, loads, reports, programs of SAS and notebooks over 4 MB; every other file over 512 KB ([large files](#large-files)); a file of which Git holds only the pointer, under the label `Git LFS` ([below](#files-kept-in-git-lfs)) |
 | `ignored` | named by a `.gitignore` or `.nexgileignore`, a tool's own folder or settings (`.git`, `.idea`, `.nexgile` …), ignore files and keys, also as a template (`.env.erb`, `server.key.j2`); metadata of Salesforce that holds no rule, under the label `metadata` ([below](#sap-and-salesforce-the-rules-in-the-configuration)) |
 | `setting` | in a folder the project leaves out (**Leave this folder out**) |
 | `over_limit` | more than the index has room for ([large repositories](#large-repositories)) |
 
 A file that is in the index as plain text only is not left out, and is said apart (CIX-8): a process or a decision table
-that [cannot be read as what it is](#processes-and-decision-tables-in-words). `leftOut.asText` has those by their type
-(`BPMN`, `DMN`), with `files`; the index dialog, the coverage and the agent's tools say "1 file is searched as plain
+that [cannot be read as what it is](#processes-and-decision-tables-in-words), and a load or a report that cannot. `leftOut.asText`
+has those by their type (`BPMN`, `DMN`, `SSIS`, `SSRS`), with `files`; the index dialog, the coverage and the agent's tools say "1 file is searched as plain
 text only, because it is damaged" beside the numbers above.
 
 The first reason that holds counts, in the order folder, name, type, size, so the numbers of a repository add up to its
@@ -303,6 +305,36 @@ A process or a decision table is XML whose elements stand in the order a modelle
 An agent reads a whole file in words with [`read_code_file_as_rules`](../specs/mcp.md#read_code_file_as_rules) (kill switch
 `specs.rule_files`), and a line of it can be the quote of a rule's [evidence](../specs/rule-evidence.md#a-line-in-words). Nothing
 runs a process or changes one of these files.
+
+### Loads, reports, programs of SAS and notebooks: in words
+
+A figure on a report often comes from a load package and not from the program that shows it. The same readers say how it is
+computed (CIX-10), with **Sources**, **Steps** and **Targets** in the order in which the rows pass:
+
+- **Load packages of SSIS** (`.dtsx`, `ssis.ts`): the parameters, variables and connections; the tasks in the order in which they
+  run, with what each waits for (`Only when 2. "Load payments" went well`), loops, SQL and scripts; then each data flow: its
+  queries, filters, joins, lookups, computed columns with their expression, totals and tables. The format of SQL Server 2012 and
+  later and the older one are both read. The layout and the types of the columns are left out. A package that is encrypted as a
+  whole is found by its name only, and says so.
+- **Reports of SSRS** (`.rdl`, `.rdlc`, `ssrs.ts`): the parameters, each data set with its query, filters and computed fields, and
+  what the report works out itself: totals, groups, what is shown when, and its code. Not its looks, and not its pictures.
+- **Programs of SAS** (`.sas`, `sas.ts`): a file keeps its own text in the search, with its data steps, procedures, macros and
+  computed columns as symbols; `read_code_file_as_rules` gives it as sources, steps and targets.
+- **Notebooks** (`.ipynb`, `notebook.ts`): the texts and the code of the cells in their order, for each language of a notebook.
+  **What a cell printed is never read**: outputs often hold rows with customers. So a notebook that is damaged, or was left with the
+  marks of a merge, is not even searched as plain text. It is counted as `unknown_type` with the label `.ipynb`.
+
+- **Tables are symbols.** The tables and files that a part reads or writes are symbols of the kinds `source` and `target`
+  (`sql-tables.ts` takes them from the queries), so a search for a table finds the package that fills it, the report that shows it and
+  the program that compares it. A name in a comment, a text or a query that is put together at run time is none.
+- **Passwords.** Of a connection only the server, the database or the file is kept, never the connection string. What a package marks
+  as sensitive is never shown, and SAS's own options for passwords (`pw=`, `orapw=`, `read=`) are masked. The same holds for a
+  package or report that is damaged and so searched as plain text.
+- **Limits.** These are files of code, so the search takes each up to 4 MB ([large files](#large-files)), and the tool up to 5 MB. A
+  package of 3 MB takes well under a second.
+
+Not read: projects of SAS Enterprise Guide (`.egp`) and the connections that a project of SSIS keeps in files of their own
+(`.conmgr`; a package names them, and that name is shown). Informatica and DataStage are not read either.
 
 ### Which files are the repository's own code
 

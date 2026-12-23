@@ -14,6 +14,7 @@ import { RepoCodeIndexes, type CodeIndexContentRead } from '@nexgile/server-core
 import { LeftOutCounter, type LeftOutReason } from '@nexgile/shared/codebase-index/file-rules'
 import type { CodePage } from '@nexgile/shared/codebase-index/charset'
 import type { FolderChoice } from '@nexgile/shared/codebase-index/repository-rules'
+import { AWKWARD_SAS, ENCRYPTED_PACKAGE, OLD_NOTEBOOK, OLD_PACKAGE, OPEN_ORDERS_REPORT } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-loads.ts'
 import { ABAPGIT_FILES, SALESFORCE_FILES } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-platforms.ts'
 import { DAMAGED, DECISION_CSV, DECISION_WORKBOOK, DISCOUNT_TABLE, HOSTILE, ORDER_APPROVAL, RULES_DRL, TWO_PROCESSES, workbook } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-rules.ts'
 import { onMainframe } from '../../../../../../packages/shared/src/codebase-index/__tests__/on-mainframe.ts'
@@ -287,6 +288,35 @@ const FIXTURES: Fixture[] = [
     leftOut: ['decisions/Budget.xlsx', 'rules/src/main/resources/pay/Costs.xlsx', 'rules/src/main/resources/pay/Old.xls', 'rules/src/main/resources/pay/Broken.xlsx', 'rules/src/main/resources/pay/people.csv', 'vendor/lib/x.bpmn'],
   },
   {
+    // CIX-10: loads, reports, programs of SAS and notebooks; a damaged load counts, a damaged notebook does not
+    name: 'acme/figures',
+    choices: [],
+    files: {
+      'etl/old.dtsx': OLD_PACKAGE,
+      'etl/cut.dtsx': OLD_PACKAGE.slice(0, -60),
+      'etl/secret.dtsx': ENCRYPTED_PACKAGE,
+      'reports/open.rdl': OPEN_ORDERS_REPORT,
+      'reports/Viewer.RDLC': OPEN_ORDERS_REPORT,
+      'reports/not.rdl': 'no report\n',
+      'sas/figures.sas': AWKWARD_SAS,
+      'sas/project.egp': new Uint8Array([80, 75, 3, 4, 0]),
+      'etl/Shop.conmgr': '<?xml version="1.0"?>\n<DTS:ConnectionManager xmlns:DTS="www.microsoft.com/SqlServer/Dts"/>\n',
+      'notebooks/forecast.ipynb': OLD_NOTEBOOK,
+      'notebooks/cut.ipynb': OLD_NOTEBOOK.slice(0, -40),
+      'notebooks/.ipynb_checkpoints/forecast-checkpoint.ipynb': OLD_NOTEBOOK,
+      'node_modules/a/b.ipynb': OLD_NOTEBOOK,
+      'vendor/modules.txt': 'x\n',
+      'vendor/lib/macros.sas': AWKWARD_SAS,
+      'notebooks/list.ipynb': '[]\n',
+      'sas/empty.sas': '',
+      'sql/figures.sql': 'create view dbo.Figures as select 1 as One;\n',
+      'etl/Figures.dtproj': '<Project/>\n',
+      'README.md': '# Figures\n',
+    },
+    counted: ['etl/old.dtsx', 'etl/cut.dtsx', 'etl/secret.dtsx', 'reports/open.rdl', 'reports/Viewer.RDLC', 'reports/not.rdl', 'sas/figures.sas', 'notebooks/forecast.ipynb'],
+    leftOut: ['sas/project.egp', 'etl/Shop.conmgr', 'etl/Figures.dtproj', 'notebooks/cut.ipynb', 'notebooks/list.ipynb', 'node_modules/a/b.ipynb', 'vendor/lib/macros.sas'],
+  },
+  {
     // CIX-7: endings that several programs use, told apart by the runner, and metadata without rules, told by its name
     name: 'acme/two-platforms',
     choices: [{ folder: 'force-app/main/default/layouts', choice: 'count' }],
@@ -487,6 +517,7 @@ describe('the index and the coverage agree on every path', () => {
         'acme/python-java': ['app/binary.txt'],
         'acme/java-pages': ['asm/a.vm', 'asm/b.vm', 'mail/empty.vm', 'mail/plain.vm'],
         'acme/two-platforms': ['letters/desk.cls', 'other/a.app', 'other/b.object', 'other/bright.profile', 'other/design.page', 'other/list.component', 'src/tabs/Order__c.tab'],
+        'acme/figures': ['notebooks/cut.ipynb', 'notebooks/list.ipynb'],
         'acme/large-and-old': ['src/noise.sql'],
       }
       expect(only.sort()).toEqual(known[f.name] ?? [])

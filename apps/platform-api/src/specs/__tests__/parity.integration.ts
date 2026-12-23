@@ -22,6 +22,7 @@ import { PARITY_LIMITS, SPECS_PARITY_ROUTES, type ParityCounts, type ParityItem,
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
 import { issueTestGrant } from '../../../test/helpers/oauth.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { moveFeature } from '../feature-tree.ts'
@@ -435,6 +436,11 @@ describe('a drop needs a second person', () => {
     ])
     expect(await planOf(p, P.viewer)).toMatchObject({ mayDecide: false, mayAgree: true })
     expect(reasonOf(await answer(P.second))).toEqual([403, 'not_the_second_person'])
+    // RPL-9: nobody answers in a project whose own system was switched off, also not the person named
+    const turnOn = await switchOff(w.t.admin, A, s.new)
+    expect(await planOf(p, P.viewer)).toMatchObject({ mayAgree: false })
+    expect(reasonOf(await answer(P.viewer))).toEqual([403, 'project_read_only'])
+    await turnOn()
     const agreed = good(await answer(P.viewer)).body.items[0] as ParityItem
     expect(agreed).toMatchObject({ state: 'dropped', waiting: false, decision: { agreedBy: { id: P.viewer.userId }, by: { id: P.editor.userId } } })
     expect(await planOf(p, P.viewer)).toMatchObject({ mayAgree: false })

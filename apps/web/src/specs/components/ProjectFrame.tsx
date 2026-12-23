@@ -29,6 +29,7 @@ import { PROGRAMMES_FLAG } from '../programmes/model'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
 import { SPECS_PAGE } from './SpecsScreen'
+import { SwitchedOffNote } from './SwitchedOff'
 
 export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'topics' | 'sourcesToCheck' | 'demands' | 'releases' | 'changes' | 'history' | 'settings'
 
@@ -195,6 +196,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
           </ul>
         </nav>
       </header>
+      {/* RPL-9: the project of a system that was switched off can only be read */}
+      {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
       {children}
     </div>
   )

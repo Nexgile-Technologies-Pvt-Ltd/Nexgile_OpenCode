@@ -1,7 +1,7 @@
 /**
  * What the sync (SRC-5, sync.ts) needs to know of a document system, and all it knows of one: a connector lists what
- * changed at the source, page by page, and reads one original's bytes. SharePoint (SRC-3) and Confluence (SRC-4) are
- * connectors; their settings, addresses and credentials stay behind this interface.
+ * changed at the source, page by page, and reads one original's bytes. SharePoint (SRC-3), Confluence (SRC-4) and Google
+ * Drive (SRC-12) are connectors; their settings, addresses and credentials stay behind this interface.
  *
  * Everything a connector answers comes from outside: the sync cleans names, addresses and ids before it stores them
  * (sync-rules.ts), and never logs one. A connector says what went wrong with a `ConnectorError`, whose code is all that
@@ -9,6 +9,13 @@
  */
 import type { Db } from '@nexgile/db'
 import type { SourceDays } from '../validity/source-days.ts'
+
+/** TRC-5: who keeps an original, as its source names them. */
+export interface SourceOwner {
+  /** The id of an account there, for `SourceReader.person`; null when the name is all there is: a role, a team, a text. */
+  ref: string | null
+  name: string | null
+}
 
 /** An original at the source, as a listing names it. */
 export interface SourceItem {
@@ -47,6 +54,8 @@ export interface SourceItem {
    * null: it has no such day (any more). Absent: the source does not say, and the file keeps what it has.
    */
   validity?: SourceDays
+  /** TRC-5: who keeps it; null: the source names nobody (any more). Absent: the source does not say, and the file keeps what it has. */
+  owner?: SourceOwner | null
   /** The connector knows from the listing that it must not be copied: it is left out with this reason. */
   leftOut?: ItemErrorCode
 }
@@ -88,6 +97,8 @@ export interface SourceFile {
   stateWords?: readonly string[]
   /** As `SourceItem.validity`. */
   validity?: SourceDays
+  /** As `SourceItem.owner`. */
+  owner?: SourceOwner | null
   contentType?: string
 }
 
@@ -137,6 +148,13 @@ export interface SourceReader {
    * say. `not_found` is an answer here, never an error. Absent: this source cannot tell.
    */
   whyGone?(item: { externalId: string; /** The original it was attached to. */ attachedTo: string | null }, opts: CallOptions): Promise<WentAway | null>
+  /**
+   * TRC-5: the person behind a `SourceOwner.ref`: their name, and the address by which they may have an account here. The
+   * address is compared and dropped. Null: there is no such person (any more); undefined: we may not ask.
+   */
+  person?(ref: string, opts: CallOptions): Promise<{ name: string | null; address: string | null } | null | undefined>
+  /** TRC-5: the team that keeps everything here that names no owner of its own; null: none. */
+  team?(opts: CallOptions): Promise<string | null>
   /** Every version the source keeps of an original, in any order (JSY-5); absent when it keeps none. */
   versions?(item: Pick<SourceItem, 'externalId'>, opts: CallOptions): Promise<readonly SourceVersion[]>
 }
@@ -158,9 +176,10 @@ export interface ConnectorConnection {
  * About one original: it is not there any more, or it cannot be copied whatever we do. The file is left out with this
  * reason, and the run goes on. `not_published`: the source has a draft of it only. `blocked`: the source keeps it back,
  * for its rights or for what is in it, while it gives the others. `being_edited`: the source gives only the draft of what
- * was published before (SRC-14). `too_many_rows`: a table with more rows than are copied.
+ * was published before (SRC-14). `too_many_rows`: a table with more rows than are copied. `export_too_large`: the source makes a file
+ * of it only up to a size of its own (SRC-12).
  */
-export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'being_edited', 'too_many_rows', 'blocked'] as const
+export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'being_edited', 'too_many_rows', 'export_too_large', 'blocked'] as const
 export type ItemErrorCode = (typeof ITEM_ERRORS)[number]
 /**
  * About the source: the run cannot go on now. `unavailable` is tried again before the run gives up. `throttled` (429, or

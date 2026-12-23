@@ -18,7 +18,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf } from '../../specs/http.ts'
-import { placeJson } from '../connectors/sharepoint-picker.ts'
+import { placeJson } from '../connectors/folder-picker.ts'
 import { siteOf } from '../connectors/sharepoint.ts'
 import type { KnowledgeContext } from '../files.ts'
 import { choiceOf, countSource, discardPreview, findPlaces, PLACE_REQUESTS_PER_ORG_HOUR, previewOf, PREVIEWS_PER_ORG_HOUR, recountSource, startSource, type ChooseDeps } from './choose.ts'
@@ -38,6 +38,7 @@ import {
   removeConnection,
   resumeConnection,
   setConnectionStates,
+  setConnectionOwner,
   setConnectionValidity,
   updateConnection,
   type ConnectionCaller,
@@ -308,6 +309,15 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         return { connection: await setConnectionValidity(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body) }
+      },
+    },
+
+    'specs.knowledgeConnections.owner.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        return { connection: await setConnectionOwner(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body) }
       },
     },
   }

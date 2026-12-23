@@ -13,6 +13,7 @@
  * - **Areas start** in the order of the plan, those that failed before after the others, at most two at a time and each in
  *   another repository, so that no worker opens or closes a repository under another. What works counts with its limit, so a
  *   run spends at most its budget and one area's limit, and two workers never take the same last dollar.
+ * - **The person it works for is told** what they have to look at (notices.ts).
  * - **At the end** one answer reads the list of all features and names those that describe the same thing; then the run is done.
  *
  * An area is an answer of Ask the agent in a chat of its own, of the person who started the run (agent-chat/service.ts
@@ -26,6 +27,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsRecoveryConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import type { SpecsNotifier } from '../../notifications/producers.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { mergeCandidates } from '../agent-chat/recovery-turn.ts'
 import { startStoredTurn, stopAnswer, storeRecoveryTurn, type AgentChatEnv, type AgentChatTurnStart } from '../agent-chat/service.ts'
@@ -34,7 +36,8 @@ import { agentSpendToday, refusePastHostedPlanCap, utcDay } from '../agent-jobs/
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf } from './prompt.ts'
-import { endRun, RECOVERY_FLAG, said } from './service.ts'
+import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
+import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
 import { readArea, readAreas, readRun, writeArea, writeRun, type AreaRow, type RunRow } from './store.ts'
 import { endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, type JobRow } from './work-store.ts'
 
@@ -47,6 +50,7 @@ export interface RecoveryWorkEnv {
   flagEnabled: (key: FlagKey, ctx: { orgId: string; userId?: string }) => boolean
   /** Ask the agent, with the runner side. */
   chat: AgentChatEnv
+  notifier?: SpecsNotifier
 }
 
 /** How often a run that works is looked at when nothing happens. */
@@ -99,8 +103,19 @@ export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string
 
 const lookAgain = (tx: OrgTx, runId: string, at: number) => enqueueWork(tx, runId, `at:${Math.ceil(at / WORK_EVERY_MS)}`, new Date(at))
 
+/** One look at a run, and what the person it works for is told of it. */
 async function look(env: RecoveryWorkEnv, tx: OrgTx, runId: string): Promise<Plan> {
   const at = new Date(env.now())
+  const plan = await lookAt(env, tx, runId, at)
+  const run = await readRun(tx, runId)
+  if (run && (run.state === 'running' || run.state === 'paused')) {
+    const ready = await tellReady(tx, env, await tellBudget(tx, env, run, at), at)
+    await tellReadyLater(tx, ready.run, ready.next)
+  }
+  return plan
+}
+
+async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date): Promise<Plan> {
   const plan: Plan = { starts: [], stops: [] }
   let run = await readRun(tx, runId, { lock: true })
   if (!run) return plan
@@ -138,8 +153,10 @@ async function look(env: RecoveryWorkEnv, tx: OrgTx, runId: string): Promise<Pla
   }
 
   const pause = async (why: RecoveryPause): Promise<Plan> => {
-    await writeRun(tx, { ...run!, state: 'paused', pause: why }, at)
+    const paused: RunRow = { ...run!, state: 'paused', pause: why }
+    await writeRun(tx, paused, at)
     await said(tx, env, null, run!, 'paused')
+    await tellPaused(tx, env, paused, why, at)
     env.logger.info('Recovery run paused', { event: 'specs.recovery.paused', run_id: run!.id, reason: why })
     if (why === 'agent_unavailable') plan.stops = running.map((j) => j.messageId)
     if (why === 'daily_limit') await lookAgain(tx, run!.id, Math.min(utcDay(at.getTime()).end.getTime(), at.getTime() + WAITING_EVERY_MS))
@@ -263,7 +280,7 @@ async function wantsMerge(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Pr
 // ---- what may start ----
 
 /** Whether the agent can work for this run now: the switches, the project, its AI connection, and the rights of the person it works as. */
-async function agentOf(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<{ hostedModel: boolean } | null> {
+async function agentOf(env: Pick<RecoveryWorkEnv, 'chat' | 'flagEnabled'>, tx: OrgTx, run: RunRow): Promise<{ hostedModel: boolean } | null> {
   const userId = run.startedBy
   if (!userId || !SWITCHES.every((key) => env.flagEnabled(key, { orgId: tx.orgId, userId }))) return null
   const project = await findLiveProject(tx, run.projectId)
@@ -281,13 +298,18 @@ async function agentOf(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<{ 
  * limit of all of the organisation's agent work holds too. `later`: there is no room only because of what works now.
  */
 async function dayHasRoom(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, at: Date): Promise<{ room: boolean; later: boolean; limitUsd: number }> {
+  const { leftUsd, areaUsd, reservedUsd } = await dayLimitOf(env, tx, run, at)
+  return { room: usd(leftUsd - reservedUsd) >= areaUsd, later: leftUsd >= areaUsd, limitUsd: areaUsd }
+}
+
+/** What the organisation's long runs may cost in a day, what of it is left today (what works now still counts there), and what one area may. */
+export async function dayLimitOf(env: Pick<RecoveryWorkEnv, 'config' | 'chat' | 'flagEnabled'>, tx: OrgTx, run: RunRow, at: Date): Promise<DayLimit & { reservedUsd: number }> {
   const { spentUsd, reservedUsd } = await recoverySpendToday(tx, at.getTime())
+  const { orgDailyCostUsd, areaMaxCostUsd } = env.config
   const hosted = env.chat.hostedModel?.config && (await agentOf(env, tx, run))?.hostedModel ? env.chat.hostedModel.config.dailyCostUsd : null
   const others = hosted === null ? 0 : await agentSpendToday(tx, tx.orgId, at.getTime())
-  const limitUsd = Math.min(env.config.orgDailyCostUsd, hosted ?? Infinity)
-  const area = Math.min(env.config.areaMaxCostUsd, limitUsd)
-  const fits = (spent: number) => usd(spent + area) <= Math.min(env.config.orgDailyCostUsd, hosted === null ? Infinity : hosted - others)
-  return { room: fits(spentUsd + reservedUsd), later: fits(spentUsd), limitUsd: area }
+  const limitUsd = Math.min(orgDailyCostUsd, hosted ?? Infinity)
+  return { limitUsd, areaUsd: Math.min(areaMaxCostUsd, limitUsd), leftUsd: usd(Math.min(orgDailyCostUsd, hosted === null ? Infinity : hosted - others) - spentUsd), reservedUsd }
 }
 
 /** ACC-5: the monthly cap of the plan on Nexgile's own model. */

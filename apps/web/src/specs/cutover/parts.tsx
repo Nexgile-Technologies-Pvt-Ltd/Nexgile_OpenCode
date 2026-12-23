@@ -2,13 +2,14 @@
  * RPL-5: small pieces of the switch-over page: the plan's clock, lengths and people, what a step says of itself, and one
  * request at a time.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleHelp, Flag, ListChecks, Wrench } from 'lucide-react'
 import type { CutoverKind, CutoverPerson, CutoverStep } from '@nexgile/platform-client'
 import { clockChanges, partsOf, type PlannedTime } from '@nexgile/spec-model/cutover'
 import { dateTimeFormat, formatNumber } from '../../format'
 import { nameProps } from '../../shell/display'
+import { useSendOf } from '../hooks/use-send'
 import { cutoverProblem, KIND_KEYS, type CutoverProblem } from './model'
 
 export interface PlanClock {
@@ -110,33 +111,4 @@ export const Boxed = ({ children, ...data }: { children: ReactNode; [data: `data
   <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm wrap-anywhere" {...data}>{children}</p>
 )
 
-/** One request at a time, its problem kept for the place that asked; nothing is set once that is closed. */
-export function useSend(onStale: (found: CutoverProblem) => void) {
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<CutoverProblem | null>(null)
-  const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
-  async function send(action: () => Promise<void>) {
-    if (running.current) return
-    running.current = true
-    setBusy(true)
-    setProblem(null)
-    try {
-      await action()
-    } catch (error) {
-      const found = cutoverProblem(error)
-      if (open.current) setProblem(found)
-      if (found.stale) onStale(found)
-    } finally {
-      running.current = false
-      if (open.current) setBusy(false)
-    }
-  }
-  return { busy, problem, send }
-}
+export const useSend = (onStale: (found: CutoverProblem) => void) => useSendOf(cutoverProblem, onStale)

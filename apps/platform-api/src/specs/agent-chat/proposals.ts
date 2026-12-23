@@ -48,6 +48,7 @@ import { linkBugCase } from '../../testing/regression.ts'
 import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
 import { criteriaTextOf, readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
@@ -363,16 +364,19 @@ export async function createProposedDocument(
     // BRN-1.3: the answer's features proposed under this one and created before it move under it now, when they are
     // still at the top: an answer's proposals are in the order its tool calls ended, so Create may come child first
     const early = answer.filter((p) => p.kind === 'document' && p.id !== proposal.id && p.documentType === 'feature' && p.parent === name && p.applied?.created?.type === 'feature')
-    const ids = early.map((p) => p.applied!.created!.id)
-    if (ids.length > 0) {
-      const orphans = await tx.named('specs.agent_chat.feature_early_children')<{ id: string }>`
-        select id from spec_documents
-        where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and spec_id is null and kind = 'feature' and parent_id is null and deleted_at is null`
-      const top = new Set(orphans.map((o) => o.id))
-      for (const id of ids) if (top.has(id)) await placeUnder(tx, s, person, id, doc.id)
-    }
+    await placeEarlyChildren(tx, s, person, projectId, early.map((p) => p.applied!.created!.id), doc.id)
   }
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
+}
+
+/** Features that were created before the one they go under move under it, those that are still at the top. */
+export async function placeEarlyChildren(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, projectId: string, ids: readonly string[], parentId: string): Promise<void> {
+  if (ids.length === 0) return
+  const orphans = await tx.named('specs.agent_chat.feature_early_children')<{ id: string }>`
+    select id from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(ids)}::uuid[]) and spec_id is null and kind = 'feature' and parent_id is null and deleted_at is null`
+  const top = new Set(orphans.map((o) => o.id))
+  for (const id of ids) if (top.has(id)) await placeUnder(tx, s, person, id, parentId)
 }
 
 /** Moves a feature under `parentId` at the end of its children; a parent already at the deepest level leaves it where it is. */

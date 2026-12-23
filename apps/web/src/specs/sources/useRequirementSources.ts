@@ -79,6 +79,12 @@ export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: S
   showSpecSidePanel(SOURCES_PANEL_ID)
 }
 
+/** Opens the Sources tab at a place, from anywhere on the document's page. */
+export function showSourcesOf(client: SourcesClient, orgId: string, documentId: string, anchor: string): void {
+  sourcesStoreFor(client, orgId, documentId).show(anchor)
+  showSpecSidePanel(SOURCES_PANEL_ID)
+}
+
 /** The marks of `groups`: at the end of each place's line, with the number there and what `words` says of a group. */
 export function placedMarks<G extends { anchor: string; sources: readonly unknown[] }>(groups: readonly G[], placed: readonly PlacedAnchor[], words: (group: G, place: SourceAnchor) => Pick<SourceMark, 'label' | 'toCheck' | 'doubtful'>): SourceMark[] {
   const at = new Map(placed.map((p) => [p.anchor.id, p]))

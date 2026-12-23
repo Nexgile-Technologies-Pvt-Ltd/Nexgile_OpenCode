@@ -22,6 +22,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/embed/fill.ts': 'job: makes vectors of passages; the search checks its reader',
   'knowledge/ingest.ts': 'job: converts a file',
   'knowledge/languages.ts': 'job: finds the language of a file',
+  'knowledge/owners/look-up.ts': 'job: asks a source who keeps its files; the owner is shown with the file',
   'knowledge/page-corrections.ts': 'job: puts corrected pages into the text',
   'knowledge/personal-data/jobs.ts': 'job: looks for personal data, and ends a hold',
   'knowledge/pictures/apply.ts': 'job: puts picture descriptions into the text',

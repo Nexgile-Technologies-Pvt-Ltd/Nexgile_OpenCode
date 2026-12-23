@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringTableValuesProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringTableValuesProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
@@ -2629,6 +2629,88 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 4.'), reSkill.markdown.indexOf('## 5.'))).toContain('call it with the project and `candidates: true`')
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Values not known`')
   }, 120_000)
+
+  test('CIX-10: how the monthly figure is computed is answered from a load, a view and a report, each found by the table; a run writes the rules of all three in the order in which the figure passes them', async () => {
+    const figures = loadSkillFixture('brownfield-figures')
+    expect([figures.key, figures.repository]).toEqual(['FIG', 'acme-dev/figures-demo'])
+    const { table, files } = REVERSE_ENGINEERING_MONTHLY_FIGURE
+    const [load, view, report] = files.map((f) => f.file) as [string, string, string]
+    type InWords = { lines: Array<{ text: string; lineFrom: number; lineTo: number; rule: boolean }> }
+    const wordsOf = (view: SkillModelView, path: string) => (view.calls.find((c) => c.name === 'read_code_file_as_rules' && c.accepted && (c.arguments as { path: string }).path === path)?.result as InWords | undefined)?.lines ?? []
+
+    // the search for the table's name finds all that compute or show the figure, without what the notebook printed
+    const index = new CodebaseIndex(join(import.meta.dir, '../../../../infra/dev/fixtures/figures-demo'), { watch: false, cacheDir: null })
+    try {
+      const hits = (await index.search(`${table} monthly figure`, { maxHits: 20 })).hits
+      expect(hits.map((h) => h.path)).toEqual(expect.arrayContaining([load, view, report, 'sas/monthly_figures.sas', 'notebooks/monthly_forecast.ipynb']))
+      expect(JSON.stringify(hits)).not.toMatch(/Hanna|Orhan|Kaufhaus|Sommer.Regen|Winter.Sonne|Herbst.Laub|Fruehling/)
+    } finally {
+      index.dispose()
+    }
+
+    // a person asks: the answer goes back from the report to the payments, with a place for each step
+    const chat = startSkillChat({ fixture: figures })
+    const viewLine = repositoryFileText(figures, figures.repository!, view)!.split('\n').findIndex((l) => l.includes('/ 1.19')) + 1
+    const place = (seen: SkillModelView, path: string, start: string) => {
+      const line = wordsOf(seen, path).find((l) => l.text.replace(/^[\s\d.-]*/, '').startsWith(start))!
+      return `${line.text.trim().replace(/^- /, '')} (${path}:${line.lineFrom})`
+    }
+    await chat.ask('How is the monthly figure computed?', scriptedSkillModel([[
+      { calls: [report, load].map((path) => reCall('read_code_file_as_rules', { project: 'FIG', path })) },
+      (seen) => ({ text: [`1. ${place(seen, load, 'if [Status]')}`, `2. ${place(seen, load, 'AmountEur')}`, `3. ${place(seen, load, 'FigureEur')}`, `4. The view takes the tax out (${view}:${viewLine})`, `5. ${place(seen, report, 'NetFigure')}`].join('\n') }),
+    ]]))
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns.at(-1)!.answer.split('\n')).toEqual([
+      expect.stringMatching(/^1\. if \[Status\] == "B" && \[Amount\] > 0: the rows "Booked" go to .* \(etl\/LoadMonthlyFigures\.dtsx:\d+\)$/),
+      expect.stringMatching(/^2\. AmountEur = ROUND\(Amount \* \(ISNULL\(Rate\) \? 1 : Rate\), 2\) \(etl\/LoadMonthlyFigures\.dtsx:\d+\)$/),
+      expect.stringMatching(/^3\. FigureEur = sum of AmountEur \(etl\/LoadMonthlyFigures\.dtsx:\d+\)$/),
+      '4. The view takes the tax out (sql/monthly_figure.sql:11)',
+      expect.stringMatching(/^5\. NetFigure = Fields!Figure\.Value \/ 1\.19 \(reports\/MonthlyFigures\.rdl:\d+\)$/),
+    ])
+
+    const viewRule: ReRule = { says: 'The figure without tax is the figure divided by 1.19, rounded to two places.', code: [{ file: view, from: viewLine }] }
+    const rulesOf = (lines: InWords['lines'], file: string): ReRule[] => lines.filter((l) => l.rule).map((l) => ({ says: l.text.trim().replace(/^(?:- |\d+\. )/, ''), code: [{ file, from: l.lineFrom, to: Math.min(l.lineTo, l.lineFrom + 19), quote: l.text }] }))
+    const project = (rules: ReRule[]): ReProject => ({
+      fixture: figures,
+      areas: [{ name: 'The monthly figure', paths: ['etl', 'sql', 'reports'], files: 3 }],
+      leftOut: [{ name: 'The comparison and the forecast', paths: ['sas', 'notebooks'] }],
+      features: [{ title: 'Monthly figure', name: 'monthly-figure', paths: ['etl', 'sql', 'reports'], requirements: rules, files: [load, view, report] }],
+      steering: { product: 'The figures of a freight company.', tech: 'SQL Server with Integration Services and Reporting Services.', structure: '`etl/` holds the loads, `sql/` the tables and views, `reports/` the reports.' },
+    })
+    const run = async (inWords: boolean, shape: (rules: ReRule[]) => ReRule[] = (rules) => rules, order: string[] = [load, view, report]) => {
+      const script: SkillScriptStep[][] = reCooperative(project([]))
+      const last = script[3]!
+      const writes = last.findIndex((x) => typeof x !== 'function' && x.calls?.some((c) => c.name === 'propose_document'))
+      const read = (seen: SkillModelView, path: string) => (inWords ? wordsOf(seen, path) : readInWords(path, repositoryFileText(figures, figures.repository!, path)!).lines)
+      last.splice(writes, 1, ...(inWords ? [{ calls: [load, report].map((path) => reCall('read_code_file_as_rules', { project: 'FIG', path })) }] : []), (seen: SkillModelView) => ({
+        calls: featureProposals(project(shape([...rulesOf(read(seen, load), load), viewRule, ...rulesOf(read(seen, report), report)]))).map((c) => {
+          const args = c.arguments as Record<string, unknown>
+          if (args.type !== 'system_design') return c
+          return { ...c, arguments: { ...args, markdown: `# Monthly figure design\n\nIt designs the feature Monthly figure.\n\n## The way of the figure\n\n${order.map((f, i) => `${i + 1}. #[[file:${f}]]`).join('\n')}\n` } }
+        }),
+      }))
+      const done = await runReCooperative(project([]), script)
+      expect(refusedCalls(done.turns)).toEqual([])
+      return { answers: skillRunAnswers(done.turns), proposals: done.turns.flatMap((t) => t.proposals.map((x) => x.input as Record<string, unknown>)) }
+    }
+    const { answers, proposals } = await run(true)
+    expect(reverseEngineeringFigureProblem(answers)).toBeNull()
+    const feature = String(proposals.find((x) => x.type === 'feature')!.markdown)
+    expect(feature).toContain('AmountEur = ROUND(Amount * (ISNULL(Rate) ? 1 : Rate), 2)')
+    expect(feature).toContain('NetFigure = Fields!Figure.Value / 1.19')
+
+    // the XML read as it is; no rule from the view; the files in another order; the report not linked
+    expect(reverseEngineeringFigureProblem((await run(false)).answers)).toBe(`${load} was not read in words before its rules were written`)
+    expect(reverseEngineeringFigureProblem((await run(true, (rules) => rules.filter((r) => r !== viewRule))).answers)).toBe(`no rule rests on ${view}`)
+    expect(reverseEngineeringFigureProblem((await run(true, undefined, [report, view, load])).answers)).toBe(`no design document names the files in the order in which the figure passes them: ${load}, ${view}, ${report}`)
+    expect(reverseEngineeringFigureProblem((await run(true, undefined, [load, view])).answers)).toBe(`no design document links ${load}, ${view}, ${report}`)
+
+    // what the skill asks for
+    const part = reSkill.markdown.slice(reSkill.markdown.indexOf('**How a figure is computed.**'), reSkill.markdown.indexOf('2. `propose_document` with type `feature`'))
+    expect(part).toContain('search the code for the name of each table on the way')
+    expect(part).toContain('as a numbered list from the first source to the report')
+    expect(part).toContain('never look for what it printed when it last ran')
+  }, 60_000)
 
   test('RUL-1.3: every rule names the code that decides it, as the repository has it; one that names none and is not said to have none fails a Must', async () => {
     const full = await scoreRe(await runReCooperative(DEMO), await runReAutonomous(SHOP))

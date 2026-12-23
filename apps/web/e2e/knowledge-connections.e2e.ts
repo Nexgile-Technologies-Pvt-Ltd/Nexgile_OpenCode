@@ -197,6 +197,7 @@ test.describe('at 320 px', () => {
     await expect(dialog(page, 'connect')).toBeVisible()
     await tabTo(page.locator('[data-choice="kind:sharepoint"]'))
     await press('ArrowDown')
+    await press('ArrowDown')
     await expect(page.locator('[data-connection-rights="confluence_cloud"] [data-right]')).toHaveCount(6)
     for (const [name, value] of [['name', 'Wiki'], ['address', 'https://fabrikam.atlassian.net'], ['token', 'made-up-confluence-cloud-token'], ['places', 'SHOP']] as const) {
       await tabTo(field(page, name))

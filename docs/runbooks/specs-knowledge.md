@@ -364,6 +364,27 @@ reads the files from before.
 - **An agent uses a rule that is over**: `valid_to` of that file must be set; days that the text names count only once a person took them.
 - **Turn it off**: `specs.knowledge_validity` ([kill-switches.md](kill-switches.md#specsknowledge_validity)).
 
+## Who keeps a file
+
+TRC-5. `owner_user_id` and `owner_label` of `knowledge_files` are what counts: a person's word (`owner_set_at`, `owner_set_by`), else the source's
+(`owner_source_user_id`, `owner_source_label`). `owner_source_ref` is what the source names its owner by: `person:<id there>`, or `team` for
+the team of a SharePoint site. A sync only writes that down. At the end of each good run the connector is asked whose accounts these
+are (`owners/look-up.ts`): at most 200 people and for 60 seconds, those never asked about first. A person without an account here and the
+team are asked about again after a day, a member after 30 days. An address is compared with `users.primary_email` of the members and
+dropped; it is in no column and no log line.
+
+- **A file has no owner**: `select owner_source_ref, owner_source_label, owner_source_at, owner_set_at from knowledge_files where id = '<id>'`, as the
+  organisation. `owner_source_at` is null: nobody was asked yet, or the source did not let us. For Confluence Cloud the token needs
+  `read:confluence-user`; for SharePoint the app must be able to read the site's list of people, which `Sites.Selected` with `read` allows.
+  `knowledge.owners_unfinished` in the log has the source and a code; the next run goes on with the rest.
+- **The owner is a name and not the member**: the address there is hidden (Atlassian's default), is another one than here, or is not confirmed here.
+  A person names the owner on the file.
+- **A question went to the wrong person**: `select reason, to_user_id, owner_label, asked_at, reminders from source_questions where thread_id = '<id>'`.
+  Whom a question went to is never changed afterwards: resolve the comment and ask again.
+- **No reminders**: the job `specs.source_questions.remind` (worker, every hour, from 06:00 UTC on). `specs.source_questions.remind_failed` names the
+  organisation and the project. Whoever may not comment in the project any more is not reminded.
+- **Turn it off**: `specs.knowledge_owners` ([kill-switches.md](kill-switches.md#specsknowledge_owners)).
+
 ## The text of a file and its passages
 
 TRC-6. `GET …/knowledge/:fileId/text` reads the passages of the current version from `knowledge_chunks`, and those of an earlier one from
@@ -553,7 +574,7 @@ for an incident.
 
 ### A connection to a document system does not work
 
-The connection of an organisation to SharePoint, Confluence or Jira (SRC-2, JSY-1) says itself what is wrong: its state and
+The connection of an organisation to SharePoint, Google Drive, Confluence or Jira (SRC-2, SRC-12, JSY-1) says itself what is wrong: its state and
 `last_error_code`. As the organisation: `select id, kind, state, last_error_code, last_checked_at, credential_expires_at
 from knowledge_connections; rollback;`. Do not copy its name, `config` or the credential's column into a ticket. The log
 lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowledge.connection_state` have the same words.
@@ -562,8 +583,13 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   credential, and an Owner or Admin enters it. We cannot renew it: it is the customer's.
 - **`app_unknown`, `tenant_unknown`, `rights_missing`, `places_closed`**: a right was taken away, or never given. The
   guides for the administrator say each step: [SharePoint](../specs/connect-sharepoint.md),
+  [Google Drive](../specs/connect-google-drive.md),
   [Confluence](../specs/connect-confluence.md), [Jira](../specs/connect-jira.md). The app shows them without an account at
-  `/guides/connect-sharepoint`, `/guides/connect-confluence` and `/guides/connect-jira`. The connection's card names what is missing and which place is closed.
+  `/guides/connect-sharepoint`, `/guides/connect-google-drive`, `/guides/connect-confluence` and `/guides/connect-jira`. The connection's card names what is missing and which place is closed.
+- **`api_disabled`** (Google Drive): the Google Drive API is off in the customer's project of Google Cloud. **`policy_blocked`**: a
+  rule of their Google administrator refuses the account. Both are theirs to change; the guide names where.
+- **A shared drive is missing in the list**: the account is not a member of it. The drives are read from Google each time and
+  are not entered by anybody; `config` holds only the first 50 for the card.
 - **"This connection could do more than read"** on its card: the customer's app or account has a right we never ask for.
   Nothing is broken, and we do not use it. Their administrator takes it away; the next check then ends the warning.
 - **`knowledge.connection_looked_at`**: a sync was refused, or let in again, and the connection looked at its sites once

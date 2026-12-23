@@ -9,7 +9,7 @@ const PAY = '00000000-0000-4000-8000-000000000002'
 const commit = 'c0de'.repeat(10)
 
 const code = (over: Partial<ReachedCode> = {}): ReachedCode => ({ name: 'x', what: 'function', file: 'src/a.ts', line: 3, how: 'calls', steps: 1, through: null, in: null, test: false, print: 'p', from: [0], ...over })
-const start = (over: Partial<Reach['starts'][number]> = {}): Reach['starts'][number] => ({ state: 'found', things: [], column: null, matches: [], direct: 1, total: 1, risk: 'low', ...over })
+const start = (over: Partial<Reach['starts'][number]> = {}): Reach['starts'][number] => ({ state: 'found', things: [], column: null, matches: [], direct: 1, total: 1, tests: null, risk: 'low', ...over })
 const thing = (file: string, line: number, end = line) => ({ match: `${file}:${line}`, name: 'employees', what: 'table', file, line, end, in: null })
 const reach = (over: Partial<Omit<Reach, 'groups'>> & { groups?: Partial<Reach['groups']> } = {}): Reach => {
   const none = { total: 0, entries: [] }

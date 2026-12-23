@@ -23,12 +23,11 @@
  * Titles, addresses and labels are the customer's: none is in a log line, an audit row or an error.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_EXTENSIONS, knowledgeTypeOfName } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { z } from 'zod'
 import { linkedPages, storageDocument, withPageAddresses, type LinkedPage } from '../convert/confluence-pages.ts'
 import { PAGE_STATE } from '../connections/check.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
-import { listOf, momentOf, openSourceConnection, recordOf, textOf, type Json, type SourceConnection } from './connection-reader.ts'
+import { listOf, momentOf, namedFile, openSourceConnection, recordOf, textOf, type Json, type SourceConnection } from './connection-reader.ts'
 import { ConnectorError, type CallOptions, type KnowledgeConnector, type ListOptions, type SourceFile, type SourceItem, type SourcePage, type SourceReader, type SyncedSource, type WentAway } from './connector.ts'
 import { chooseNodes, chosenAmong, chosenNodes, chosenPages, dropOldAttachments, knownNodes, labelNodes, nodeOf, pageAddresses, storeNodes, type ChosenNode, type NodeChoice, type SourceNode } from './source-nodes.ts'
 import { confluenceVersions } from './versions.ts'
@@ -91,6 +90,8 @@ interface Product {
   file(id: string, pageId: string, version: string | null): Promise<SourceFile>
   /** The address of a page of another space, when the account may read it. */
   addressOf(spaceKey: string, title: string): Promise<string | null>
+  /** TRC-5: whose account it is; undefined: we may not ask. Absent where the lists have the name already. */
+  person?(ref: string): Promise<{ name: string | null; address: string | null } | null | undefined>
   /** TRC-3: the status of a page or an attached file, also of one that is not current; null when it is not there, or closed to us. */
   statusOf(id: string, kind: 'page' | 'file'): Promise<string | null>
 }
@@ -181,7 +182,7 @@ function confluenceCloud(connection: SourceConnection, settings: ConfluenceSetti
       const pages = listOf(answer.results).filter((p) => p.status === 'current' && textOf(p.id) !== null)
       const nodes = pages.map((p): SourceNode => {
         const version = recordOf(p.version)
-        return { id: textOf(p.id)!, kind: 'page', parentId: parentIn(p), name: textOf(p.title) ?? textOf(p.id)!, url: addressOf(base, recordOf(p._links).webui), version: textOf(version.number), modifiedAt: momentOf(version.createdAt) }
+        return { id: textOf(p.id)!, kind: 'page', parentId: parentIn(p), name: textOf(p.title) ?? textOf(p.id)!, url: addressOf(base, recordOf(p._links).webui), version: textOf(version.number), modifiedAt: momentOf(version.createdAt), owner: { ref: textOf(p.ownerId), name: null } }
       })
       return { nodes: [...nodes, ...(await foldersAbove(pages, listing))], next: nextV2(answer) }
     },
@@ -231,6 +232,11 @@ function confluenceCloud(connection: SourceConnection, settings: ConfluenceSetti
       if (!id) return null
       const [page] = listOf(recordOf(await get(`/api/v2/pages?space-id=${encodeURIComponent(id)}&title=${encodeURIComponent(title)}&status=current&limit=1`)).results)
       return addressOf(base, recordOf(page?._links).webui)
+    },
+    async person(ref) {
+      // the address is empty for everybody who hides theirs from the account, which is what Atlassian does from the start
+      const user = await connection.getIfAllowed(`/rest/api/user?accountId=${encodeURIComponent(ref)}`, opts)
+      return user && { name: textOf(user.displayName) ?? textOf(user.publicName), address: textOf(user.email) }
     },
     // which statuses a page is answered with is not documented where none is asked for; a file has no such question
     statusOf: async (id, kind) =>
@@ -293,7 +299,7 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
   return {
     readsSpace: async () => (await get(`/rest/api/space/${encodeURIComponent(key)}`)) !== null,
     async pages(next) {
-      const answer = await get(next ?? `/rest/api/content/scan?spaceKey=${encodeURIComponent(key)}&type=page&status=current&limit=100&expand=version,ancestors,metadata.labels,children.attachment.version`)
+      const answer = await get(next ?? `/rest/api/content/scan?spaceKey=${encodeURIComponent(key)}&type=page&status=current&limit=100&expand=version,history,ancestors,metadata.labels,children.attachment.version`)
       if (!answer) throw new ConnectorError('unauthorized')
       const pages = listOf(answer.results).filter((p) => p.status === 'current' && textOf(p.id) !== null)
       const nodes = await eachOf(pages, async (p): Promise<SourceNode[]> => {
@@ -307,6 +313,8 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
             labelled: settings.label !== undefined && listOf(recordOf(recordOf(p.metadata).labels).results).some((l) => isGlobalLabel(l, settings.label!.name)),
             // a label is set without a new version of the page, so the list has to say it
             stateWords: labelsOf(p),
+            // no page has an owner here: who made it is whom people ask, by name, because no address is told
+            owner: { ref: null, name: textOf(recordOf(recordOf(p.history).createdBy).displayName) },
           },
           ...files.map((a) => dataCenterAttachment(base, id, a)).filter((a) => a !== null),
         ]
@@ -337,22 +345,11 @@ function confluenceDataCenter(connection: SourceConnection, settings: Confluence
 
 // ── the connector ────────────────────────────────────────────────────────────
 
-const EXTENSION_OF = new Map(Object.entries(KNOWLEDGE_EXTENSIONS).map(([extension, type]) => [type as string, extension]).reverse() as Array<[string, string]>)
-
-/** The name and type of an attached file: the end of its name says more than the browser that sent it did. */
-export function attachedFile(name: string, mediaType: string | null): { name: string; contentType: string } {
-  const known = knowledgeTypeOfName(name)
-  if (known) return { name, contentType: known }
-  const type = mediaType?.split(';')[0]!.trim().toLowerCase() || 'application/octet-stream'
-  // draw.io's unsaved copy of a drawing is one, too, by its type
-  const extension = /\.tmp$/i.test(name) ? undefined : EXTENSION_OF.get(type)
-  return extension ? { name: `${name}.${extension}`, contentType: type } : { name, contentType: /\.tmp$/i.test(name) ? 'application/octet-stream' : type }
-}
-
-function itemOf(node: ChosenNode): SourceItem {
-  const common = { externalId: node.id, folderPath: node.folders, url: node.url, version: node.version, modifiedAt: node.modifiedAt }
+function itemOf(node: ChosenNode, owners: boolean): SourceItem {
+  const owner = node.ownerRef || node.ownerName ? { ref: node.ownerRef, name: node.ownerName } : null
+  const common = { externalId: node.id, folderPath: node.folders, url: node.url, version: node.version, modifiedAt: node.modifiedAt, ...(owners ? { owner } : {}) }
   if (node.kind === 'page' || !node.page) return { ...common, name: `${node.name}.html`, contentType: 'text/html', sizeBytes: null, ...(node.stateWords ? { stateWords: node.stateWords } : {}) }
-  const file = attachedFile(node.name, node.mediaType)
+  const file = namedFile(node.name, node.mediaType)
   return { ...common, name: `${node.page.name} - ${file.name}`, contentType: file.contentType, sizeBytes: node.sizeBytes, attachedTo: node.page.id }
 }
 
@@ -429,7 +426,7 @@ class ConfluenceReader implements SourceReader {
       if (after === '') await dropOldAttachments(tx, this.source.sourceId, listing)
       return chosenNodes(tx, this.source.sourceId, after, OUT_BATCH)
     })
-    const items = nodes.map(itemOf)
+    const items = nodes.map((node) => itemOf(node, this.connection.owners))
     if (nodes.length === OUT_BATCH) return { items, marker: JSON.stringify({ at: 'out', after: nodes.at(-1)!.id } satisfies Step), more: true }
     await this.connection.works()
     return { items, marker: null, more: false }
@@ -459,6 +456,12 @@ class ConfluenceReader implements SourceReader {
     if (page !== 'out_of_scope') return page
     const file = became(await product.statusOf(externalId, 'file'))
     return file === 'no_access' ? 'deleted' : file
+  }
+
+  /** TRC-5: absent for a product whose lists have the name already. */
+  get person(): SourceReader['person'] {
+    const ask = this.kind === 'confluence_cloud' ? (ref: string, opts: CallOptions) => this.product(opts).person!(ref) : undefined
+    return ask
   }
 
   /** The address of each linked page that is known: this space's from the listing, another one's by asking. */

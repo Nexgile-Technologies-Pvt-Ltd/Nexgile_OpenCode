@@ -121,7 +121,17 @@ describe('the status line', () => {
     expect(admin).toContain('data-repo-status-import=""')
     const gone = render(createElement(StatusRows, { statuses: [status({ repository: 'acme/specs', provider: 'gitlab', removed: true })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
     expect(textOf(gone)).toBe('acme/specs Removed from the GitLab connection')
-    expect([importsFrom('github'), importsFrom('gitlab'), importsFrom('generic'), importsFrom(undefined)]).toEqual([true, true, false, true])
+    expect([importsFrom('github'), importsFrom('gitlab'), importsFrom('azure_devops'), importsFrom('generic'), importsFrom(undefined)]).toEqual([true, true, true, false, true])
+  })
+
+  test('RPO-3.2, an Azure DevOps repository: its pull request as !N, Import, and gone from the connection', () => {
+    const url = 'https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/Web%20Shop/pullrequest/9'
+    const row = status({ repository: 'contoso/Fabrikam Fiber/Web Shop', provider: 'azure_devops', lastExport: { id: '00000000-0000-4000-8000-000000000603', status: 'opened', baseBranch: 'main', pullRequest: { number: 9, url }, error: null, at: '2026-12-04T09:00:00.000Z' }, changedThere: ['.nexgile/specs/demo/tasks.md'] })
+    const admin = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(admin)).toBe('contoso/Fabrikam Fiber/Web Shop In sync with main at abc1234 Export PR !9 open Repository changed 1 file since last sync Import Export Import')
+    expect(admin).toContain(`href="${url}"`)
+    const gone = render(createElement(StatusRows, { statuses: [status({ repository: 'contoso/Fabrikam/shop', provider: 'azure_devops', removed: true })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(textOf(gone)).toBe('contoso/Fabrikam/shop Removed from the Azure DevOps connection')
   })
 
   test("RUN-19: an export's request in words by its address: a merge request on GitLab (also under a sub-path), else a pull request", () => {
@@ -130,6 +140,8 @@ describe('the status line', () => {
     expect(exportRequestKeys('https://git.example.com/gitlab/acme/specs/-/merge_requests/7').open).toBe('specs.repo.export.openMergeRequest')
     expect(say('https://github.com/acme-dev/specs-demo/pull/7', 7)).toEqual(['Pull request #7 is open.', 'Pull request #7 is updated with a new commit.', 'Open pull request #7', 'Export PR #7 open'])
     expect(exportRequestKeys('https://gitlab.example.com/acme/specs/-/merge_requests/x').opened).toBe('specs.repo.export.opened')
+    // RPO-3.2: Azure DevOps, whose #12 is a work item
+    expect(say('https://dev.azure.com/contoso/Shop/_git/web/pullrequest/7', 7)).toEqual(['Pull request !7 is open.', 'Pull request !7 is updated with a new commit.', 'Open pull request !7', 'Export PR !7 open'])
   })
 
   test('a document downloads as SPC-01\'s Markdown file', () => {
@@ -158,6 +170,16 @@ describe('refusals', () => {
     expect(repoProblem(err('not_found', { reason: 'base_branch_not_found', branch: 'dev' }, 404))).toEqual({ key: 'specs.repo.errors.baseBranchNotFound', values: { branch: 'dev' } })
     expect(repoProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 600, details: {} })).toEqual({ key: 'specs.repo.errors.rateLimited', values: { minutes: 10 }, retryable: true })
     expect(repoProblem(err('forbidden', {}, 403)).key).toBe('specs.project.errors.forbidden')
+  })
+
+  test("RPO-3.2, Azure DevOps' reasons: the permission by its name, the sign-in refused, a refusal, busy (retryable), turned off, a repository gone from the connection", () => {
+    const missing = repoProblem(err('conflict', { reason: 'azure_devops_permission_missing', scope: 'Contribute to pull requests' }))
+    expect(en(missing.key, missing.values)).toBe('Azure DevOps does not let the connection do this. It needs "Contribute to pull requests" on the repository.')
+    expect(repoProblem(err('conflict', { reason: 'azure_devops_access_unavailable', cause: 'credential_expired' })).key).toBe('specs.repo.errors.azureDevOpsAccessUnavailable')
+    expect(repoProblem(err('conflict', { reason: 'azure_devops_access_unavailable', cause: 'turned_off' })).key).toBe('specs.repo.errors.disabled')
+    expect(repoProblem(err('conflict', { reason: 'azure_devops_refused', hostStatus: 403, endpoint: 'pushes.create' })).key).toBe('specs.repo.errors.azureDevOpsRefused')
+    for (const reason of ['azure_devops_unavailable', 'azure_devops_rate_limited']) expect(repoProblem(err('unavailable', { reason, hostStatus: 503 }, 503))).toEqual({ key: 'specs.repo.errors.azureDevOpsUnavailable', retryable: true })
+    expect(repoProblem(err('conflict', { reason: 'repository_removed', provider: 'azure_devops' })).key).toBe('specs.repo.errors.repositoryRemovedAzureDevOps')
   })
 
   test("RUN-19, GitLab's reasons: the api scope sentence, the token refused, a refusal, busy (retryable), a project gone from the connection", () => {

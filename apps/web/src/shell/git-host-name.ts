@@ -14,3 +14,6 @@ const HOST_KEYS: Readonly<Record<SpecsRepositoryProvider, string>> = {
 }
 
 export const hostNameKey = (provider: SpecsRepositoryProvider | undefined): string => HOST_KEYS[provider ?? 'github']
+
+/** The reasons of a refusal because a host takes a connection's credential no more. */
+export const HOST_ACCESS_REASONS: ReadonlySet<string> = new Set(['gitlab_access_unavailable', 'azure_devops_access_unavailable'])

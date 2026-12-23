@@ -90,7 +90,7 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
     )
   }
   return (
-    <fieldset disabled={busy} className="flex flex-col gap-3" data-run-in-cloud-form="">
+    <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3" data-run-in-cloud-form="">
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.cloudRun.dialog.repository')}</label>
         <select

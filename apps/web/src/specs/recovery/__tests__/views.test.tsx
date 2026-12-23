@@ -1,0 +1,151 @@
+/** RPO-7.3: what the page of a long recovery run shows: where it is, its numbers with their basis, its areas with the buttons of each person, and what is in no area. */
+import { describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import type { RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
+import { AreaList, AREAS_SHOWN } from '../AreaList'
+import { Runs } from '../RecoveryPage'
+import { LeftOut, Merges, readAreas, RunFacts, useStateText } from '../RunView'
+import { area, BANK, done, repository, run, SHOP } from './fixtures'
+
+const nothing = () => {}
+const EVIL = '<img src=x onerror=alert(1)>'
+const list = (r: RecoveryRun, areas: RecoveryArea[], over: Partial<Parameters<typeof AreaList>[0]> = {}) =>
+  render(createElement(AreaList, { run: r, areas, query: { show: 'all', repository: null }, userId: EDDIE.id, mayCreate: true, chatHref: (id) => `/ask?chat=${id}`, onQuery: nothing, onAsk: nothing, ...over }))
+const pressed = (html: string) => [...html.matchAll(/data-recovery-area-press="(\w+)"/g)].map((m) => m[1])
+
+function State({ of, to = OLIVIA.id }: { of: RecoveryRun; to?: string }) {
+  return createElement('p', null, useStateText(to)(of))
+}
+const said = (over: Partial<RecoveryRun>) => textOf(render(createElement(State, { of: run(over) })))
+
+describe('where a run is', () => {
+  test('in one sentence, with what the reader can do about it', () => {
+    const waiting = { waiting: 6, running: 0, done: 0, failed: 0, left_out: 0 }
+    expect(said({ state: 'planning' })).toBe(en('specs.recovery.now.planning'))
+    expect(said({ state: 'planned', allowed: ['plan', 'start', 'stop'] })).toContain('then start the run')
+    expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
+    expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start', 'budget'] })).toContain('Say what the run may cost')
+    expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start'] })).toContain('An owner or admin of the project says first')
+    expect(said({})).toBe('The agent works on 1 area.')
+    // only the person it works for is told when an area is ready
+    expect(textOf(render(createElement(State, { of: run(), to: EDDIE.id })))).toMatch(/^The agent works on 1 area\. You can close this page: .*notification/)
+    expect(said({ areas: waiting })).toBe('The next area starts soon.')
+    expect(said({ areas: { ...waiting, waiting: 0, done: 6 } })).toContain('describe the same thing under two names')
+    expect(said({ state: 'paused', pause: 'budget' })).toMatch(/budget has no room.*1 area that was being worked on is still being finished\.$/)
+    expect(said({ state: 'paused', pause: 'daily_limit', areas: waiting })).toMatch(/goes on tomorrow by itself\.$/)
+    expect(said({ state: 'failed', error: 'reading_files' })).toContain('for the first time')
+    expect(said({ state: 'failed', error: null })).toContain('Something went wrong')
+  })
+
+  const facts = (over: Partial<RecoveryRun>, areas: RecoveryArea[] = []) => textOf(render(createElement(RunFacts, { run: run(over), areas, onReview: nothing })))
+
+  test('its cost, and what the whole run and the time are worked out from', () => {
+    const text = facts({})
+    for (const words of ['Cost so far', '$4.50 of $40.00', '$7.00 to $12.50', 'Worked out from 3 finished areas.', '20 to 45 minutes', 'Works for', 'Eddie Editor', '6 proposed, 2 created.', 'Show the 2 areas to look at', '3 questions']) expect(text).toContain(words)
+    expect(text).not.toContain('$0.00')
+    expect(facts({ estimate: { lowUsd: 5, highUsd: 60, basis: 'assumed', areas: 1 }, timeLeft: null })).toContain('A guess from the number of files.')
+    expect(facts({ timeLeft: null })).not.toContain('Time left')
+  })
+
+  test('a paused run counts from when it goes on, and one that waits for another day says why', () => {
+    const text = facts({ state: 'paused', pause: 'person', timeLeft: { lowMinutes: 60 * 24, highMinutes: 60 * 60, areas: 4, dailyLimitUsd: 25 } })
+    for (const words of ['1 to 3 days', 'Worked out from 4 finished areas.', 'Counted from when the run goes on.', 'may cost $25.00 a day']) expect(text).toContain(words)
+    expect(facts({})).not.toContain('Counted from')
+  })
+
+  test('a model without a known price does not look like work that costs nothing', () => {
+    expect(facts({ spentUsd: 0 })).toContain('The price of this model is not known')
+    expect(facts({ spentUsd: 0 })).not.toContain('The whole run')
+    expect(facts({ spentUsd: 0, areas: { waiting: 3, running: 1, done: 0, failed: 0, left_out: 0 } })).not.toContain('The price of this model')
+  })
+
+  test('the report of one that ended', () => {
+    const over = { state: 'done' as const, estimate: null, timeLeft: null, endedAt: '2026-12-22T14:10:00.000Z', allowed: [] }
+    const text = facts(over, [done(1, { changedFiles: 3 }), done(2, { changedFiles: null }), done(3, { changedFiles: 1 })])
+    for (const words of ['It took', 'About 5 hours', 'Worked for', '4 files changed in the code since']) expect(text).toContain(words)
+    expect(text).not.toContain('Cost so far')
+    expect(facts({ ...over, startedBy: null })).toContain('Former member')
+    expect(facts({ state: 'planned', startedAt: null, startedBy: null, questions: 0 })).not.toMatch(/Works for|Documents|Questions/)
+  })
+})
+
+describe('the areas', () => {
+  test('say what they came to, why one failed, and why one is left out', () => {
+    const text = textOf(list(run(), [done(1), area(2, { state: 'failed', tries: 3, lastError: 'cost_limit' }), area(3, { state: 'left_out', reason: 'Old code' }), area(4, { state: 'waiting', tries: 1, lastError: 'timeout' }), done(5, { changedFiles: 2, chatOf: OLIVIA })]))
+    for (const words of ['1. src/area1', '20 files · 2 documents proposed, 0 created · 1 question · $1.50', 'reached the cost limit of an area', 'Tried 3 times.', 'Why it is left out: Old code', 'took too long. Tried 1 time.', '2 files changed since', 'in a chat of Olivia Owner, who creates them']) expect(text).toContain(words)
+  })
+
+  test('only the person whose chat it is creates its documents, once nothing works on it any more', () => {
+    const areas = [done(1), done(2, { chatOf: OLIVIA }), done(3, { created: 2 }), area(4, { state: 'running', documents: 1, chatId: uid(304), chatOf: EDDIE })]
+    expect(pressed(list(run(), areas))).toEqual(['create'])
+    expect(pressed(list(run(), areas, { userId: OLIVIA.id }))).toEqual(['create'])
+    expect(pressed(list(run({ state: 'stopped' }), areas))).toEqual(['create', 'create'])
+    // a Viewer, also one who was an Editor when they started the run
+    expect(pressed(list(run({ allowed: [] }), areas, { mayCreate: false }))).toEqual([])
+    const html = list(run(), areas)
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([1, 3, 4].map((n) => `/ask?chat=${uid(300 + n)}`))
+  })
+
+  test('names from the code are text', () => {
+    const html = list(run(), [area(1, { name: EVIL, reason: EVIL, state: 'left_out', repository: { id: SHOP.id, fullName: EVIL } }), area(2)])
+    expect(html).not.toContain('<img')
+    expect(textOf(html)).toContain(EVIL)
+  })
+
+  test('400 of them: a hundred at a time, and the filter counts all', () => {
+    const areas = Array.from({ length: 400 }, (_, i) => (i % 4 === 0 ? done(i + 1) : area(i + 1, i % 2 ? { repository: BANK } : {})))
+    const html = list(run({ repositories: [repository(), repository(BANK)] }), areas)
+    expect(html.match(/data-recovery-area="/g)).toHaveLength(AREAS_SHOWN)
+    expect(textOf(html)).toContain('All areas (400)')
+    expect(textOf(html)).toContain('To look at (100)')
+    expect(textOf(html)).toContain('Show 100 more of 300')
+    expect(html).toContain('data-recovery-repository-filter')
+    expect(textOf(list(run(), areas, { query: { show: 'failed', repository: null } }))).toContain('No area is like this.')
+    expect(textOf(list(run(), []))).toContain('This run has no areas')
+  })
+
+  test('a repository is named only when there are several', () => {
+    expect(list(run(), [area(1)])).not.toContain('acme/shop')
+    expect(textOf(list(run(), [area(1), area(2, { repository: BANK })]))).toContain('acme/bank')
+  })
+
+  test('are read page by page, in their order, and a page that does not go on ends it', async () => {
+    const asked: unknown[] = []
+    const client = (pages: { items: RecoveryArea[]; next: number | null }[]) => ({ call: async (_: string, input: { query: unknown }) => (asked.push(input.query), pages[asked.length - 1]!) }) as unknown as Parameters<typeof readAreas>[0]
+    const params = { orgId: uid(1), projectId: uid(2), runId: uid(3) }
+    expect((await readAreas(client([{ items: [area(1), area(2)], next: 2 }, { items: [area(3)], next: null }]), params)).map((a) => a.position)).toEqual([1, 2, 3])
+    expect(asked).toEqual([{}, { after: 2 }])
+    asked.length = 0
+    expect(await readAreas(client([{ items: [area(1)], next: 1 }, { items: [area(1)], next: 1 }]), params)).toHaveLength(2)
+  })
+})
+
+describe('the rest of the page', () => {
+  test('what is in no area, with the reason and the folders of each', () => {
+    const html = render(createElement(LeftOut, { repositories: [repository({ leftOut: [{ reason: 'tests', files: 15, folders: ['tests', 'src/__tests__'] }, { reason: 'binary', files: 5, folders: [] }], truncated: true }), repository({ ...BANK, files: null, planned: null, error: 'access_refused' })] }))
+    const text = textOf(html)
+    for (const words of ['80 of 100 files of code are in an area.', '15 tests and what belongs to them: tests, src/__tests__', '5 binary', 'was cut', 'acme/bank', 'does not work any more']) expect(text).toContain(words)
+    expect(render(createElement(LeftOut, { repositories: [] }))).toBe('')
+  })
+
+  test('features that are the same under two names, with what to do now', () => {
+    const merge = (keep: boolean, drop: boolean) => ({ keep: { name: 'invoices', title: EVIL, created: keep }, drop: { name: 'bills', title: 'Bills', created: drop }, reason: 'Both write the invoice table.' })
+    const text = (keep: boolean, drop: boolean) => textOf(render(createElement(Merges, { merges: [merge(keep, drop)], featuresHref: '/features' })))
+    expect(text(true, true)).toContain('Both are created.')
+    expect(text(false, true)).toContain('Only the second one is created')
+    expect(text(true, false)).toContain('it is not ticked')
+    expect(render(createElement(Merges, { merges: [merge(true, true)], featuresHref: '/features' }))).not.toContain('<img')
+    expect(render(createElement(Merges, { merges: [], featuresHref: '/features' }))).toBe('')
+  })
+
+  test('other runs, each with its page', () => {
+    const { estimate: _e, ...summary } = run({ state: 'stopped' })
+    const html = render(createElement(Runs, { runs: [summary as never], hrefOf: (id: string) => `?run=${id}` }))
+    expect(textOf(html)).toContain('Stopped')
+    expect(textOf(html)).toContain('3 of 6 areas done, $4.50')
+    expect(html).toContain(`href="?run=${uid(1)}"`)
+    expect(render(createElement(Runs, { runs: [], hrefOf: () => '' }))).toBe('')
+  })
+})

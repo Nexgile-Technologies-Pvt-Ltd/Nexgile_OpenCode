@@ -1,0 +1,298 @@
+/**
+ * RPO-7.3: what the page of a long recovery run works out for itself (docs/specs/recovery-runs.md): its address, which
+ * areas a filter shows, how long and how much in words, who may create what an area proposes, and the sentences for what
+ * the API refuses. No React.
+ */
+import {
+  RECOVERY_ENDED,
+  RECOVERY_LIMITS,
+  type RecoveryArea,
+  type RecoveryAreaState,
+  type RecoveryDocument,
+  type RecoveryError,
+  type RecoveryLeftOut,
+  type RecoveryPause,
+  type RecoveryRefusal,
+  type RecoveryRun,
+  type RecoveryRunState,
+  type RecoveryTimeLeft,
+} from '@nexgile/platform-client'
+import { formatMoney, formatNumber } from '../../format'
+import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
+import { applyProblem } from '../agent/chat/model'
+import { leftOutPhrase } from '../code/left-out'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+// ---- the address ----
+
+/** What of the areas shows: one state, or those with documents that nobody created yet. */
+export const AREA_FILTERS = ['all', 'review', 'running', 'waiting', 'done', 'failed', 'left_out'] as const
+export type AreaFilter = (typeof AREA_FILTERS)[number]
+
+export interface RecoveryQuery {
+  run: string | null
+  show: AreaFilter
+  repository: string | null
+}
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const idOf = (value: string | null) => (value && UUID.test(value) ? value.toLowerCase() : null)
+
+export function readRecoveryQuery(search: string): RecoveryQuery {
+  const params = new URLSearchParams(search)
+  const show = params.get('show')
+  return { run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')) }
+}
+
+/** The query of the page's address; what is not this page's (`?chat=`) stays. */
+export function recoverySearch(q: Partial<RecoveryQuery>, search = ''): string {
+  const params = new URLSearchParams(search)
+  for (const [name, value] of Object.entries({ run: q.run, show: q.show === 'all' ? null : q.show, repository: q.repository })) {
+    if (value) params.set(name, value)
+    else params.delete(name)
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
+// ---- words ----
+
+export const RUN_STATE_KEYS = {
+  planning: 'specs.recovery.state.planning',
+  planned: 'specs.recovery.state.planned',
+  running: 'specs.recovery.state.running',
+  paused: 'specs.recovery.state.paused',
+  done: 'specs.recovery.state.done',
+  stopped: 'specs.recovery.state.stopped',
+  failed: 'specs.recovery.state.failed',
+} as const satisfies Record<RecoveryRunState, string>
+
+export const PAUSE_KEYS = {
+  person: 'specs.recovery.pause.person',
+  budget: 'specs.recovery.pause.budget',
+  daily_limit: 'specs.recovery.pause.dailyLimit',
+  failures: 'specs.recovery.pause.failures',
+  agent_unavailable: 'specs.recovery.pause.agentUnavailable',
+} as const satisfies Record<RecoveryPause, string>
+
+export const AREA_STATE_KEYS = {
+  waiting: 'specs.recovery.area.waiting',
+  running: 'specs.recovery.area.running',
+  done: 'specs.recovery.area.done',
+  failed: 'specs.recovery.area.failed',
+  left_out: 'specs.recovery.area.leftOut',
+} as const satisfies Record<RecoveryAreaState, string>
+
+export const FILTER_KEYS = {
+  all: 'specs.recovery.show.all',
+  review: 'specs.recovery.show.review',
+  running: 'specs.recovery.show.running',
+  waiting: 'specs.recovery.show.waiting',
+  done: 'specs.recovery.show.done',
+  failed: 'specs.recovery.show.failed',
+  left_out: 'specs.recovery.show.leftOut',
+} as const satisfies Record<AreaFilter, string>
+
+/** Why files are in no area, in words: those that are no code as the code coverage names them. */
+export function leftOutWords({ reason, files }: Pick<RecoveryLeftOut, 'reason' | 'files'>): { key: string; values: Record<string, string | number> } {
+  const values = { count: files, files: formatNumber(files) }
+  if (reason === 'tests') return { key: 'specs.recovery.leftOut.tests', values }
+  if (reason === 'covered') return { key: 'specs.recovery.leftOut.covered', values }
+  if (reason === 'plan_full') return { key: 'specs.recovery.leftOut.planFull', values: { ...values, max: formatNumber(RECOVERY_LIMITS.areas) } }
+  return leftOutPhrase({ reason, label: null, files })
+}
+
+/** Why the last try of an area failed; another code has the general sentence. */
+const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
+  timeout: 'specs.recovery.failed.timeout',
+  cost_limit: 'specs.recovery.failed.costLimit',
+  lost: 'specs.recovery.failed.lost',
+  no_documents: 'specs.recovery.failed.noDocuments',
+  tools_unreachable: 'specs.recovery.failed.toolsUnreachable',
+  repository_removed: 'specs.recovery.failed.repositoryRemoved',
+  canceled: 'specs.recovery.failed.canceled',
+}
+export const areaErrorKey = (code: string): string => (Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other')
+
+/** Why a repository could not be read. */
+export const REPOSITORY_ERROR_KEYS = {
+  paused: 'specs.recovery.repository.paused',
+  not_supported: 'specs.recovery.repository.notSupported',
+  github_unavailable: 'specs.recovery.repository.unavailable',
+  host_unavailable: 'specs.recovery.repository.unavailable',
+  rate_limited: 'specs.recovery.repository.rateLimited',
+  installation_suspended: 'specs.recovery.repository.connection',
+  installation_removed: 'specs.recovery.repository.connection',
+  access_refused: 'specs.recovery.repository.connection',
+  missing_scope: 'specs.recovery.repository.connection',
+  repository_removed: 'specs.recovery.repository.gone',
+  reading_files: 'specs.recovery.repository.readingFiles',
+  internal: 'specs.recovery.repository.internal',
+} as const satisfies Record<RecoveryError, string>
+
+/** US dollars, to the cent. */
+export const usd = (amount: number): string => formatMoney(Math.round(amount * 100), 'USD')
+
+/** A range of time in the largest unit that says something: "3 to 5 hours". */
+export interface TimeWords {
+  key: string
+  low: number
+  high: number
+}
+const RANGE_KEYS = {
+  minutes: { about: 'specs.recovery.time.aboutMinutes', range: 'specs.recovery.time.rangeMinutes', upTo: 'specs.recovery.time.upToMinutes' },
+  hours: { about: 'specs.recovery.time.aboutHours', range: 'specs.recovery.time.rangeHours', upTo: 'specs.recovery.time.upToHours' },
+  days: { about: 'specs.recovery.time.aboutDays', range: 'specs.recovery.time.rangeDays', upTo: 'specs.recovery.time.upToDays' },
+} as const
+
+export function timeWords({ lowMinutes, highMinutes }: Pick<RecoveryTimeLeft, 'lowMinutes' | 'highMinutes'>): TimeWords {
+  const [unit, size] = highMinutes <= 90 ? (['minutes', highMinutes <= 10 ? 1 : 5] as const) : highMinutes <= 36 * 60 ? (['hours', 60] as const) : (['days', 24 * 60] as const)
+  // minutes stay minutes, in steps of five; the others are counted in their own size
+  const count = (steps: number) => (unit === 'minutes' ? steps * size : steps)
+  const low = count(Math.floor(lowMinutes / size))
+  const high = count(Math.ceil(highMinutes / size))
+  return { key: RANGE_KEYS[unit][low === 0 ? 'upTo' : low === high ? 'about' : 'range'], low, high }
+}
+
+/** How long a run took, in the largest unit: hours below two days, else days; at least a minute. */
+export function tookWords(startedAt: string, endedAt: string): { key: string; count: number } {
+  const minutes = Math.max(1, Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 60_000))
+  if (minutes <= 90) return { key: 'specs.recovery.time.aboutMinutes', count: minutes }
+  return minutes <= 48 * 60 ? { key: 'specs.recovery.time.aboutHours', count: Math.round(minutes / 60) } : { key: 'specs.recovery.time.aboutDays', count: Math.round(minutes / 60 / 24) }
+}
+
+// ---- the run ----
+
+export const isOver = (run: Pick<RecoveryRun, 'state'>): boolean => RECOVERY_ENDED.includes(run.state)
+/** Every area has ended, and the run looks for features that describe the same thing. */
+export const isComparing = ({ state, areas }: Pick<RecoveryRun, 'state' | 'areas'>): boolean => state === 'running' && areas.waiting === 0 && areas.running === 0
+/** The areas that the run is about: those that are left out are not. */
+export const areasOf = ({ areas }: Pick<RecoveryRun, 'areas'>): number => areas.waiting + areas.running + areas.done + areas.failed
+/** The agent worked, and nobody says what that cost: a model without a known price. */
+export const withoutPrice = ({ areas, spentUsd }: Pick<RecoveryRun, 'areas' | 'spentUsd'>): boolean => areas.done > 0 && spentUsd === 0
+
+/** Nothing works on the area any more, so that what it proposed can be created. */
+export const canReview = (run: Pick<RecoveryRun, 'state'>, area: Pick<RecoveryArea, 'state'>): boolean => isOver(run) || area.state === 'done' || area.state === 'failed'
+export const waitsForReview = (run: Pick<RecoveryRun, 'state'>, area: Pick<RecoveryArea, 'state' | 'documents' | 'created'>): boolean => canReview(run, area) && area.documents > area.created
+
+export function shownAreas(run: Pick<RecoveryRun, 'state'>, areas: readonly RecoveryArea[], { show, repository }: Pick<RecoveryQuery, 'show' | 'repository'>): RecoveryArea[] {
+  return areas.filter((a) => (show === 'all' || (show === 'review' ? waitsForReview(run, a) : a.state === show)) && (repository === null || a.repository.id === repository))
+}
+
+/** An area whose plan a person may still change. */
+export const canChange = (area: Pick<RecoveryArea, 'state'>): boolean => area.state === 'waiting' || area.state === 'failed' || area.state === 'left_out'
+/** The areas that `area` can become one with. */
+export const canJoin = (area: RecoveryArea, areas: readonly RecoveryArea[]): RecoveryArea[] =>
+  areas.filter((a) => a.id !== area.id && canChange(a) && a.repository.id === area.repository.id && a.repository.fullName === area.repository.fullName && a.files + area.files <= RECOVERY_LIMITS.filesPerAreaMax)
+
+/** An area after its page was read again: the same object while it did not change, so that a row of 400 is not drawn again. */
+export function kept(before: readonly RecoveryArea[] | null, now: readonly RecoveryArea[]): RecoveryArea[] {
+  const known = new Map((before ?? []).map((a) => [a.id, a]))
+  return now.map((a) => {
+    const was = known.get(a.id)
+    return was && was.version === a.version && was.position === a.position && was.created === a.created && was.changedFiles === a.changedFiles && was.chatId === a.chatId ? was : a
+  })
+}
+
+// ---- creating the documents of an area ----
+
+/** A document of the list. A feature and a system design can have the same name. */
+export const documentKey = (d: Pick<RecoveryDocument, 'messageId' | 'proposalId'>): string => `${d.messageId}:${d.proposalId}`
+/** What "Create all" makes at first: every document that is not there, but one that the run would put together with another. */
+export const chosenFirst = (documents: readonly RecoveryDocument[], userId: string): string[] => documents.filter((d) => mayCreate(d, userId) && d.sameAs === null).map(documentKey)
+/** Only the person whose chat proposes it creates a document. */
+export const mayCreate = (d: Pick<RecoveryDocument, 'created' | 'chatId' | 'chatOf'>, userId: string): boolean => !d.created && d.chatId !== null && d.chatOf?.id === userId
+
+/** By their keys. */
+export interface CreateResult {
+  created: string[]
+  /** What could not be created, though the others could: its name is in use. */
+  refused: string[]
+}
+
+const RATE_WAITS = 5
+const sleep = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000))
+
+/**
+ * Creates documents one after another, each from its proposal, in the order of the list, until `going` says no. One that
+ * somebody created meanwhile counts as created; one whose name is in use by now is left out; a rate limit is waited out.
+ * Anything else ends it with what is there until then, and the same call goes on from there.
+ */
+export async function createDocuments(documents: readonly RecoveryDocument[], { create, onStep, going = () => true, wait = sleep }: { create(d: RecoveryDocument): Promise<unknown>; onStep(result: CreateResult): void; going?(): boolean; wait?(seconds: number): Promise<void> }): Promise<CreateResult> {
+  const result: CreateResult = { created: [], refused: [] }
+  for (const d of documents) {
+    for (let waits = 0; going(); waits++) {
+      try {
+        await create(d)
+        result.created.push(documentKey(d))
+      } catch (error) {
+        const code = codeOf(error)
+        if (code === 'rate_limited' && waits < RATE_WAITS) {
+          await wait(retryAfterOf(error))
+          continue
+        }
+        if (code === 'proposal_applied') result.created.push(documentKey(d))
+        else if (code === 'name_taken') result.refused.push(documentKey(d))
+        else throw error
+      }
+      break
+    }
+    if (!going()) break
+    onStep({ created: [...result.created], refused: [...result.refused] })
+  }
+  return result
+}
+
+// ---- what the API refuses ----
+
+/** `stale`: what the page shows is not what is there any more, so it reads it again. */
+export type RecoveryProblem = SpecsProblem & { stale?: boolean }
+
+const REFUSAL_KEYS = {
+  recovery_active: 'specs.recovery.errors.active',
+  recovery_no_repository: 'specs.recovery.errors.noRepository',
+  recovery_no_budget: 'specs.recovery.errors.noBudget',
+  recovery_no_areas: 'specs.recovery.errors.noAreas',
+  recovery_budget_spent: 'specs.recovery.errors.budgetSpent',
+  recovery_budget_below_spent: 'specs.recovery.errors.belowSpent',
+  recovery_state: 'specs.recovery.errors.state',
+  recovery_area_started: 'specs.recovery.errors.areaStarted',
+  recovery_other_repository: 'specs.recovery.errors.otherRepository',
+  recovery_area_too_large: 'specs.recovery.errors.tooLarge',
+} as const satisfies Record<RecoveryRefusal, string>
+/** Refusals about what the person sees; every other one means that somebody else was faster. */
+const NOT_STALE: ReadonlySet<string> = new Set(['recovery_no_repository', 'recovery_no_budget', 'recovery_no_areas', 'recovery_other_repository', 'recovery_area_too_large'])
+
+/** Why a document could not be created, and so the ones after it. */
+export function createProblem(error: unknown): SpecsProblem {
+  const limit = codeOf(error) === 'limit_reached' ? (detailsOf(error) as { limit?: unknown; max?: unknown } | null) : null
+  if (typeof limit?.max === 'number') {
+    if (limit.limit === 'features_per_project') return { key: 'specs.recovery.errors.tooManyFeatures', values: { max: limit.max } }
+    if (limit.limit === 'design_documents_per_project') return { key: 'specs.recovery.errors.tooManyDesigns', values: { max: limit.max } }
+  }
+  return applyProblem(error)
+}
+
+export function recoveryProblem(error: unknown): RecoveryProblem {
+  const reason = reasonOf(error)
+  if (reason && Object.hasOwn(REFUSAL_KEYS, reason)) return { key: REFUSAL_KEYS[reason as RecoveryRefusal], values: { max: RECOVERY_LIMITS.filesPerAreaMax }, ...(NOT_STALE.has(reason) ? {} : { stale: true }) }
+  const code = codeOf(error)
+  if (code === 'version_conflict') return { key: 'specs.recovery.errors.changed', stale: true }
+  if (code === 'agent_not_ready') return { key: 'specs.recovery.errors.agentNotReady' }
+  if (code === 'not_found') return { key: 'specs.recovery.errors.gone', stale: true }
+  if (code === 'limit_reached') return { key: 'specs.recovery.errors.tooManyAreas', values: { max: RECOVERY_LIMITS.areas } }
+  return { ...specsProblem(error), ...(code === 'feature_disabled' ? { stale: true } : {}) }
+}
+
+// ---- what a person types ----
+
+/** An amount of money as typed, with a point or a comma before the cents ("120", "12.50", "12,5"); null: it is none. */
+export function amountOf(typed: string): number | null {
+  const text = typed.trim().replace(/^\$\s*/, '')
+  return /^\d{1,9}(?:[.,]\d{1,2})?$/.test(text) ? Number(text.replace(',', '.')) : null
+}
+
+export function wholeOf(typed: string): number | null {
+  const text = typed.trim()
+  return /^\d{1,9}$/.test(text) ? Number(text) : null
+}

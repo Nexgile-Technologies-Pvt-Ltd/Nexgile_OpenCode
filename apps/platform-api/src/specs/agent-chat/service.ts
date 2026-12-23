@@ -99,6 +99,7 @@ import {
   applyItemChanges,
   applyTargetChange,
   createProposedDocument,
+  placeEarlyChildren,
   createProposedNote,
   createProposedTestCases,
   deleteProposedComment,
@@ -117,7 +118,7 @@ import { checkedAnswers } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
-import { recoveryAnswerEnded, recoveryTurnOf } from '../recovery/work-store.ts'
+import { recoveryAnswerEnded, recoveryDocumentCreated, recoveryTurnOf } from '../recovery/work-store.ts'
 import { finalCodeRead } from './code-read.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
@@ -1316,6 +1317,9 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
             return { kind: 'note', chat, proposal: { ...proposal, markdown } }
           }
           const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal, message.proposals)
+          // RPO-7.3: a document of a long run: its area has one less that waits, and features of other areas that go under it do now
+          const { children } = await recoveryDocumentCreated(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })
+          await placeEarlyChildren(tx, services, changer, chat.projectId, children, created.id)
           await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
           return { kind: 'sections', chat, proposal, created }
         }

@@ -15,25 +15,9 @@ import type { RepositoryHost } from '../specs/contracts/repository.ts'
 import { contractsEnv } from '../specs/contracts/routes.ts'
 import type { CoverageEnv } from '../specs/design-docs/coverage.ts'
 import { coverageEnv } from '../specs/design-docs/routes.ts'
-import type { GitLabHostClient } from '../specs/repo-sync/gitlab-host-client.ts'
-import { gitlabHost } from '../specs/repo-sync/hosts.ts'
-
-/**
- * What drift checks call on GitLab (SYNC-6): the merge request and its changed files, the `api` scope, the commit
- * status and the merge request's note.
- */
-export type DriftGitLab = Pick<
-  GitLabHostClient,
-  | 'listMergeRequestFiles'
-  | 'assertApiScope'
-  | 'driftMergeRequest'
-  | 'latestCommitStatus'
-  | 'setCommitStatus'
-  | 'currentUserId'
-  | 'listMergeRequestNotes'
-  | 'createMergeRequestNote'
-  | 'updateMergeRequestNote'
->
+import { HOLD_FLAG } from '../specs/holds/service.ts'
+import { azureHost, gitlabHost } from '../specs/repo-sync/hosts.ts'
+import type { DriftAzure, DriftGitLab } from './connected-host.ts'
 
 /** Step 6: drift checks one repository may start in an hour (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`). */
 export const DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR = 20
@@ -58,6 +42,8 @@ export interface DriftEnv {
   agentDrafting(orgId: string): boolean
   /** IMP-5's `specs.urgent_fixes` for the organisation: off, every pull request is checked like any other. */
   urgentFixes(orgId: string): boolean
+  /** IMP-2's `specs.hold_behavior` for the organisation; without it nothing is said of tests that hold today's behaviour. */
+  holds?(orgId: string): boolean
   /** SPC-01's check through PLT-04 (whether the responsible person may still suggest). */
   check: SpecsCheck
   github: {
@@ -72,6 +58,8 @@ export interface DriftEnv {
    * calls GitLab, never stored); null when GitLab connections cannot be used in this process.
    */
   gitlab: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => DriftGitLab) | null
+  /** RPO-3.2: the same for Azure DevOps. */
+  azure?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => DriftAzure) | null
   /** DSI-1: compares the project's API contracts with the repository's API files; without it none is compared. */
   contracts?: ContractsEnv & { host: RepositoryHost }
   /**
@@ -102,6 +90,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
     enabled: (orgId) => deps.flags.isEnabled('specs.drift_checks', { orgId }),
     agentDrafting: (orgId) => deps.flags.isEnabled('specs.agent_drafting', { orgId }),
     urgentFixes: (orgId) => deps.flags.isEnabled('specs.urgent_fixes', { orgId }),
+    holds: (orgId) => deps.flags.isEnabled(HOLD_FLAG, { orgId }),
     check: specsCheckOf(deps),
     github: {
       client: deps.git.client,
@@ -116,6 +105,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
           })),
     },
     gitlab: gitlabHost(deps),
+    azure: azureHost(deps),
     contracts: contractsEnv(deps),
     code: coverageEnv(deps),
     publicUrl: deps.config.publicUrl,

@@ -243,6 +243,14 @@ export function isMergeRequestUrl(url: string): boolean {
   return MERGE_REQUEST_URL.test(url)
 }
 
+/** RPO-3.2: a pull request's address on Azure DevOps, whose repository page has `_git` before its name; the project is left out when both have one name. */
+const AZURE_PULL_REQUEST_URL = /^https?:\/\/(?:dev\.azure\.com\/[^/\s]+|[^/\s]+\.visualstudio\.com(?:\/DefaultCollection)?)(?:\/[^/\s]+)?\/_git\/[^/\s]+\/pullrequest\/\d+(?:[/?#]\S*)?$/i
+
+/** RPO-3.2: whether a request's address is an Azure DevOps pull request's (written `!<number>` there: `#12` is a work item). */
+export function isAzurePullRequestUrl(url: string): boolean {
+  return AZURE_PULL_REQUEST_URL.test(url)
+}
+
 /**
  * RUN-19: the card's names for a request by its address: "!12" and "Merge request !12" for a GitLab merge request,
  * else "#12" and "Pull request #12" (each with `{{pr}}`; the badge with `{{badge}}` too).

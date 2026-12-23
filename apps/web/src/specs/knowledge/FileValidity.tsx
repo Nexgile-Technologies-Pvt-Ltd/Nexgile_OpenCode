@@ -6,11 +6,12 @@
  *   “valid until 30 June 2026”"), and counts only once a person answers it.
  * - `DaysForm` takes the two days, for a file and for one passage (sources/SourceValidity.tsx).
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_VALIDITY_FIRST_DAY, KNOWLEDGE_VALIDITY_LAST_DAY, type KnowledgeFile, type KnowledgeValidityBody, type KnowledgeValidityFound, type KnowledgeValidityMark } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useRowForm } from './useRowForm'
 import { badgeWords, isBackwards, periodWords, saidWords, type Days } from './validity-model'
 
 const FIELD_KEYS = { from: 'specs.knowledge.validity.form.from', to: 'specs.knowledge.validity.form.to' } as const
@@ -72,7 +73,7 @@ export interface FileValidityProps {
 export function FileValidity({ file, busy, onSet }: FileValidityProps) {
   const { t } = useTranslation()
   const { validity } = file
-  const { open, setOpen, error, setError, change, said, save } = useDays(busy, onSet)
+  const { open, setOpen, error, setError, change, said, save } = useRowForm(busy, onSet)
   const by = validity ? saidWords(validity, t('specs.knowledge.someone')) : null
   if (!validity && !onSet) return null
   const found = validity?.found ?? null
@@ -124,34 +125,6 @@ export function FileValidity({ file, busy, onSet }: FileValidityProps) {
       )}
     </div>
   )
-}
-
-/** The form's state, what a click came to, and where the focus goes after it: to what is said now, or to the button when nothing is. */
-export function useDays(busy: boolean, onSet: ((body: KnowledgeValidityBody) => Promise<string | null>) | undefined) {
-  const [open, show] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const change = useRef<HTMLButtonElement>(null)
-  const said = useRef<HTMLParagraphElement>(null)
-  const [answered, setAnswered] = useState<'saved' | 'closed' | null>(null)
-  useEffect(() => {
-    if (!answered) return
-    setAnswered(null)
-    ;(answered === 'saved' && said.current?.textContent ? said.current : change.current)?.focus()
-  }, [answered])
-  const setOpen = (next: boolean) => {
-    show(next)
-    if (!next) setAnswered('closed')
-  }
-  const save = async (body: KnowledgeValidityBody) => {
-    if (!onSet || busy) return
-    setError(null)
-    const problem = await onSet(body)
-    setError(problem)
-    if (problem) return
-    show(false)
-    setAnswered('saved')
-  }
-  return { open, setOpen, error, setError, change, said, save }
 }
 
 export interface DaysFormProps {

@@ -222,22 +222,23 @@ export async function upgradeStatus(url: string, cookies: ReadonlyArray<{ name: 
 }
 
 /**
- * A running workspace on the fake App's `hello-world`, open on its page with the shared app on the project. `files`
- * (path → text) are committed to the organisation's copy of the repository before the workspace clones it. With
+ * A running workspace on the fake App's `hello-world` (or another fixture `repository`), open on its page with the shared
+ * app on the project. `files` (path → text) are committed to the organisation's copy of the repository before the workspace clones it. With
  * `deps.guard` (the test's `consoleGuard`), a load of the page that a network change cut short is loaded again.
  */
 export async function createReadyWorkspace(
   page: Page,
   org: TestOrg,
   deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint; guard?: ConsoleGuard },
-  options: { name?: string; files?: Record<string, string> } = {},
+  options: { name?: string; repository?: string; files?: Record<string, string> } = {},
 ): Promise<{ workspace: Workspace; installed: InstalledApp; route: string }> {
-  const installed = await deps.fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  const { repository = 'hello-world' } = options
+  const installed = await deps.fakeGithub.installApp(org, { repositories: [repository] })
   if (options.files) await deps.fakeGithub.pushCommit(installed.repositories[0]!.fullName, options.files, 'Files for this test')
   const workspace = await asOwner(org, async (client) => {
     const created = (await client.call('workspaces.create', {
       params: { orgId: org.id },
-      body: { name: options.name ?? 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
+      body: { name: options.name ?? repository, repositoryIds: [installed.repositories[0]!.id] },
     })).workspace
     // A runner container starts behind RUN-09's egress gateway, whose Docker networks are made as the workspace
     // starts. A network added on this machine makes Chromium fail the requests in flight (net::ERR_NETWORK_CHANGED),

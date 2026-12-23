@@ -165,6 +165,7 @@ function preview(overrides: Partial<KnowledgeSourcePreview> = {}): KnowledgeSour
     sourceId: `${ID}01`,
     projectId: `${ID}02`,
     connectionId: `${ID}03`,
+    kind: 'confluence_cloud',
     name: 'Shop rules',
     choice: { space: { key: 'SHOP', name: 'Shop rules' }, page: null, label: null },
     filters: { types: null, maxBytes: null, changedSince: null, leaveOut: [] },

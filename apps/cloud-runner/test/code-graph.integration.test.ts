@@ -225,7 +225,7 @@ describe.skipIf(!!skipReason)('the code graph on a running runner', () => {
     const reached = await asPlatform<CodeReachAnswer>('codeGraph:reach', { repository: REPO, starts: [{ file: 'src/discount.ts', from: 2 }, { symbol: 'nothing_of_that_name' }] })
     expect(reached).toMatchObject({
       state: 'answered',
-      starts: [{ state: 'found', things: [{ name: 'applyDiscount' }], direct: 1 }, { state: 'not_found' }],
+      starts: [{ state: 'found', things: [{ name: 'applyDiscount' }], direct: 1, tests: 0 }, { state: 'not_found' }],
       groups: { code: { total: 1, entries: [{ name: 'checkoutTotal', file: 'src/checkout.ts', from: [0] }] } },
     })
     expect(JSON.stringify(reached)).not.toContain('total * 0.9')

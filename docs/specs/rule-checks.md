@@ -16,7 +16,7 @@ rules that were read in the code can be added, or single rules be named.
 - **People** can be asked who may suggest in the project's documents: a Commenter and above. For each feature up to three
   people are proposed who may know it: they answered or confirmed rules of it before, approved or reviewed a spec that
   changed it, or decided its suggestions.
-- **A confirmed rule is never sent**, and one that is confirmed meanwhile waits for nobody any more.
+- **A confirmed rule is never sent** (it comes back only [when the software has changed](#when-the-software-has-changed)), and one that is confirmed meanwhile waits for nobody any more.
 - **The same rule and person again adds nothing.** A person is asked once more only when the rule has other words since
   their answer, or when the confirmation was taken back.
 - **Two people** can be asked to confirm a rule before it counts as confirmed (`needed`).
@@ -74,6 +74,24 @@ A rule waits only for the person who was asked. Nobody else reads or answers in 
   apply, and it stands beside the text. When the document takes no more suggestions, or another one is on the same words,
   the answer is stored all the same, says so, and the sender finds the correct wording in it.
 
+### When the software has changed
+
+A rule that somebody confirmed comes back into their queue when the agent finds that the code does something else by now
+([feature-rechecks.md](feature-rechecks.md#rules-that-people-confirmed), RUL-7). The page asks **The software has changed.
+Which is right now?** and shows the words they confirmed, with the date, and what the agent reads in the code, with the
+reason. This also reaches people nobody ever sent the rule to: whoever confirmed it is asked.
+
+| Answer | What becomes of it |
+| --- | --- |
+| **The new words are right** | The person stands behind the agent's suggestion. Once it is accepted, the new words are confirmed in their name |
+| **The old words are right** | The rule stays confirmed. The agent's suggestion is rejected when the person may decide suggestions, else it waits for somebody who may |
+| **I do not know**, **Not my area** | As for any other rule: it is not confirmed any more by this person, and can be passed on |
+| **Neither: say what is right** | A suggestion in their name, as with "Not right" |
+
+When the agent says that the rule is **gone** from the software, "The new words are right" says that it does not hold any
+more. As soon as somebody decides the suggestion, the rule waits for nobody. Nothing is confirmed or changed until then: a
+rule a person confirmed is changed by a person's decision only.
+
 ### When people contradict each other
 
 One says a rule is right and another that it is not, or two say different things are right: the rule is not confirmed, and
@@ -121,7 +139,7 @@ A person's browser session only: no agent, automation or API token sends or answ
 | `GET …/rule-checks/areas` | `document.edit` | the features with their number of rules in each state, the people proposed for each, and everybody who can be asked |
 | `GET …/rule-checks/rules` | `document.edit` | the rules behind a number, each with everybody's answers |
 | `POST …/rule-checks/pass-on` | `document.edit` | `{ from, to, documentId? }`: what waits for `from` (null: accounts that are gone) waits for `to`, or for nobody (null) |
-| `GET …/rule-checks/mine` | `project.view` | one's own rules that wait, in the order of the Features page, each with its neighbours (`first`: the check somebody reads, in front while it waits); `show=answered` has the answers |
+| `GET …/rule-checks/mine` | `project.view` | one's own rules that wait, in the order of the Features page, each with its neighbours (`first`: the check somebody reads, in front while it waits), and with `proposal` what the agent reads in the code now; `show=answered` has the answers |
 | `PUT …/rule-checks/:checkId/answer` | `document.suggest` | `{ answer: right, text }`, `{ answer: wrong, text, right?, codeWrong? }`, `{ answer: unknown }` or `{ answer: not_mine, passTo? }` |
 
 409 `conflict` with `details.reason` `reworded` when the rule has other words by now, `not_in_text` when its line is gone;

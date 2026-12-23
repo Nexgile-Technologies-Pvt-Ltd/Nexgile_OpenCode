@@ -104,6 +104,11 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'BPMN', group: 'source', extensions: ['bpmn', 'bpmn2'], index: true },
   { language: 'DMN', group: 'source', extensions: ['dmn'], index: true },
   { language: 'Drools', group: 'source', extensions: ['drl', 'dslr'], index: true },
+  // How a figure is computed (readers/, CIX-10): loads, reports, statistics and notebooks. Their outputs are never read
+  { language: 'SSIS', group: 'source', extensions: ['dtsx'], index: true },
+  { language: 'SSRS', group: 'source', extensions: ['rdl', 'rdlc'], index: true },
+  { language: 'SAS', group: 'source', extensions: ['sas'], index: true },
+  { language: 'Jupyter', group: 'source', extensions: ['ipynb'], index: true },
   { language: 'Thrift', group: 'source', extensions: ['thrift'], index: false, graph: 'thrift' },
   { language: 'Protocol Buffers', group: 'source', extensions: ['proto'], index: true, graph: 'protobuf' },
   { language: 'GraphQL', group: 'source', extensions: ['graphql', 'gql'], index: true },

@@ -44,7 +44,9 @@ import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { aRuleChange } from '../../../test/helpers/feature-rules.ts'
 import { anOverlap, AREA_KEY } from '../../../test/helpers/overlaps.ts'
-import { anEntry, anImpactReport } from '../../../test/helpers/impact.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
+import { anEntry, anImpactReport, aRuleEntry } from '../../../test/helpers/impact.ts'
+import { ruleKeyOf } from '../impact/read.ts'
 import { anUrgentFix } from '../../../test/helpers/urgent-fixes.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 import { createAttachmentMetrics, inspectAttachmentJob } from '../attachments.ts'
@@ -222,8 +224,8 @@ async function scene(
       const feature = opts.feature || opts.ruleChange || opts.overlap ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'feature', name: 'checkout', title: 'Checkout' }) : null
       if (feature) await setSpecFeatures(tx, sctx, owner, spec.id, [feature.id])
       const pair = feature && opts.overlap ? await anOverlap(tx, sctx, owner, { projectId: project.id, specId: spec.id, featureId: feature.id, agreedHow: 'We talked.' }) : null
-      const impact = opts.impact ? await anImpactReport(tx, { projectId: project.id, specId: spec.id, askedBy: P.owner.userId, name: 'employees', now: w.clock.now, groups: { rules: [anEntry('Raise is paid')] } }) : null
       const change = feature && opts.ruleChange ? await aRuleChange(tx, sctx, owner, { featureId: feature.id, specId: spec.id, requirementsId: documents.find((d) => d.kind === 'requirements')!.id }) : null
+      const impact = opts.impact ? await anImpactReport(tx, { projectId: project.id, specId: spec.id, askedBy: P.owner.userId, name: 'employees', now: w.clock.now, groups: { rules: [anEntry('Raise is paid'), ...(change ? [aRuleEntry({ id: change.ruleId, documentId: feature!.id, ref: 'REQ-PAY-001', text: 'Pay' })] : [])] } }) : null
       // queued: no worker runs in this file, so it never reaches a runner
       const agentJob = opts.agentJob
         ? await createAgentJobWith(agentJobsEnvOf(w.deps), tx, { projectId: project.id, kind: 'draft', target: 'requirements', specId: spec.id, requestedBy: P.owner.userId, source: 'person' })
@@ -659,6 +661,11 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.sources.confirm': { action: 'document.edit', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/confirm`, { changedAt: new Date().toISOString() }) },
   // TRC-4: the source is a statement, which has no days: who may say them gets as far as that (src/knowledge/validity/__tests__/validity.integration.ts)
   'specs.sources.validity.set': { action: 'document.edit', ok: 400, fresh: { source: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/validity`, { validity: null }) },
+  // TRC-5: the source is a statement, which nobody keeps, and the comment answers no question: who may ask and take an answer gets as far as that (src/specs/source-questions/__tests__/source-questions.integration.ts)
+  'specs.sourceQuestions.get': { action: 'document.comment', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/question`) },
+  'specs.sourceQuestions.ask': { action: 'document.comment', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/question`, { question: 'Is that still so?' }) },
+  'specs.sourceQuestions.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/source-questions`) },
+  'specs.sourceQuestions.takeReply': { action: 'document.edit', ok: 404, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comments/${s.commentId}/source`) },
   'specs.suggestions.pendingDocuments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions`) },
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
@@ -819,6 +826,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.impact.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/impact`) },
   'specs.impact.look': { action: 'document.edit', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/impact`, { names: [{ name: 'employees' }] }) },
   'specs.impact.mark': { action: 'document.edit', ok: 200, fresh: { impact: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/impact/marks`, { reportId: s.impactReportId, keys: [anEntry('Raise is paid').key], mark: 'looked_at' }) },
+  // the rest of its cases: holds/__tests__/holds.integration.ts
+  'specs.impact.hold': { action: 'workItem.write', ok: 201, fresh: { impact: true, ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/impact/holds`, { reportId: s.impactReportId, rules: [{ key: ruleKeyOf(s.ruleId!) }] }) },
   'specs.overlaps.list': { action: 'document.read', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/overlaps`) },
   'specs.overlaps.agree': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`, { how: 'Login flow goes first', key: AREA_KEY }) },
   'specs.overlaps.withdraw': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`) },
@@ -1427,7 +1436,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_CONTROL_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1462,6 +1471,8 @@ describe('the permission matrix over HTTP', () => {
             id !== 'specs.knowledge.state.set' &&
             // TRC-3: a file is withdrawn by hand, with its own (src/knowledge/withdrawals/__tests__/withdrawals.integration.ts)
             id !== 'specs.knowledge.withdrawal.set' &&
+            // TRC-5: who keeps a file, with its own (src/knowledge/owners/__tests__/owners.integration.ts)
+            id !== 'specs.knowledge.owner.set' &&
             // TRC-4: from which and until which day a file holds, with its own (src/knowledge/validity/__tests__/validity.integration.ts)
             id !== 'specs.knowledge.validity.set' &&
             // TRC-2: two versions of a file, for who may open it (src/specs/source-changes/__tests__/to-check.integration.ts)
@@ -1517,10 +1528,14 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_CUTOVER_ROUTES) &&
             // RPO-7's too (recovery-runs.integration.ts)
             !(id in SPECS_RECOVERY_ROUTES) &&
+            // RUL-7's have their own role test (rechecks.integration.ts)
+            !(id in SPECS_RECHECK_ROUTES) &&
             // SRC-19's are for the organisation's Owners and Admins (src/knowledge/removal/__tests__/removal.integration.ts)
             !(id in KNOWLEDGE_REMOVAL_ROUTES) &&
             // RPL-6's have their own role test, with an API token's import (parity-runs.integration.ts)
             !(id in SPECS_PARITY_RUN_ROUTES) &&
+            // RPL-9's have their own role test, with who keeps the dates of a closed project (parity-closing.integration.ts)
+            !(id in SPECS_CLOSING_ROUTES) &&
             // RPL-7's have their own role test, with who sees the names (places.integration.ts)
             !(id in SPECS_PLACE_ROUTES) &&
             // RPL-3's have their own role test (transition.integration.ts)
@@ -1552,6 +1567,32 @@ describe('the permission matrix over HTTP', () => {
     }
     expect(problems).toEqual([])
     expect(calls).toBe(Object.keys(MATRIX).length * CALLERS.length)
+  }, 300_000)
+
+  test('RPL-9: in the project of a system that was switched off its Owner only reads, with every route; they keep its members, and may archive it', async () => {
+    w.clock.now += 3_601_000
+    const other = await scene()
+    const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true, knowledge: true })
+    await switchOff(w.t.admin, A, shared.projectId, other.projectId)
+    const kept: string[] = []
+    const problems: string[] = []
+    for (const [id, route] of Object.entries(MATRIX)) {
+      const s = route.fresh ? await scene(route.fresh) : shared
+      const turnOn = route.fresh ? await switchOff(w.t.admin, A, s.projectId, other.projectId) : null
+      const ofProject = !['org.read', 'project.create', 'org.manage', 'project.copy'].includes(route.action)
+      // a run or job of their own is stopped, and a view only they see is theirs: neither changes the project
+      const own = ['specs.agentJobs.cancel', 'specs.cloudRuns.stop', 'specs.views.update', 'specs.views.delete'].includes(id)
+      const writes = ofProject && !own && !specsActionsOf('viewer', 'owner').includes(route.action as SpecsAction)
+      if (writes && ['members.manage', 'project.delete'].includes(route.action)) kept.push(id)
+      const want = writes && !kept.includes(id) ? 403 : expectedStatus(route, 'owner')
+      const before = want >= 400 ? await count('spec_activity', {}) : 0
+      const answer = await route.call(s, P.owner)
+      if (answer.status !== want) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}), expected ${want}`)
+      if (want === 403 && (await count('spec_activity', {})) !== before) problems.push(`${id}: a refused call wrote activity`)
+      await turnOn?.()
+    }
+    expect(problems).toEqual([])
+    expect(kept.sort()).toEqual(['specs.members.put', 'specs.members.remove', 'specs.shares.list', 'specs.shares.put', 'specs.shares.remove'])
   }, 300_000)
 
   test('an organisation editor creates a project and is its owner; the view-only member gets 403', async () => {

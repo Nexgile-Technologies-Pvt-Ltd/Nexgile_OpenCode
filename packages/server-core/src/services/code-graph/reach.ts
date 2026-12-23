@@ -22,7 +22,7 @@ const order = (a: CodeReached, b: CodeReached) =>
   a.steps - b.steps || CODE_USE_KINDS.indexOf(a.how) - CODE_USE_KINDS.indexOf(b.how) || compare(a.file, b.file) || a.line - b.line || compare(a.name, b.name)
 
 export async function answerCodeReach(access: CodeGraphAccess, { request, folder, workspaceRootPath }: { request: CodeReachRequest; folder: string; workspaceRootPath: string }): Promise<CodeReachAnswer> {
-  const args: ReachArguments = { starts: request.starts, steps: CODE_REACH_LIMITS.maxSteps }
+  const args: ReachArguments = { starts: request.starts, steps: CODE_REACH_LIMITS.maxSteps, testSteps: CODE_REACH_LIMITS.nearSteps }
   const answer = await askForData<ReachOfChange>(access, 'reach', args, { repository: request.repository, folder, workspaceRootPath })
   if (answer.state !== 'answered') return answer
   const { starts, rows, more } = answer.found

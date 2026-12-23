@@ -139,7 +139,7 @@ approved them (display names, never email addresses), the number of work items a
 findings (they do not stop the export) and a link back to the project. It never holds comments.
 
 **What an export publishes.** The documents' text, the workflow (phases and approval state), approvers' display names
-and work item keys go into the customer's repository on GitHub or GitLab, where everyone with access to that repository can
+and work item keys go into the customer's repository on GitHub, GitLab or Azure DevOps, where everyone with access to that repository can
 read them, and stay in its history after the pull request is closed.
 
 ### Limits
@@ -163,7 +163,9 @@ read them, and stay in its history after the pull request is closed.
 | `conflict`, `github_refused` | GitHub refused a call (for example branch protection) | The export's details name the call and GitHub's status |
 
 For a GitLab repository the export and the import answer `gitlab_refused`, `gitlab_unavailable`, `gitlab_rate_limited` and
-`gitlab_access_unavailable` ([Git hosts](../cloud/git-hosts.md#spec-export-as-a-merge-request)).
+`gitlab_access_unavailable` ([Git hosts](../cloud/git-hosts.md#spec-export-as-a-merge-request)). For one on Azure DevOps they are
+`azure_devops_refused`, `azure_devops_unavailable`, `azure_devops_rate_limited` and `azure_devops_access_unavailable`
+([Git hosts](../cloud/git-hosts.md#files-exports-and-drift-checks)).
 
 An expired GitHub token is renewed once during the export without anyone noticing. A deploy during an export does not
 lose it: it carries on from the last step it finished, and opens exactly one pull request.
@@ -342,7 +344,7 @@ repository the folders left out on its default branch, each with the reason and 
   has them without a button, and a choice for one is refused with the reason.
 - At most 100 choices for a repository. They belong to the project: another project with the same repository has its
   own. Disconnecting the repository deletes them.
-- A repository that cannot be read (paused sync, its Git host not answering, a repository that is neither on GitHub nor on GitLab) shows the project's
+- A repository that cannot be read (paused sync, its Git host not answering, a repository on a host that is not read, such as a generic Git server) shows the project's
   choices alone, and a choice is made by the folder's path.
 
 The API: `GET` and `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-rules`

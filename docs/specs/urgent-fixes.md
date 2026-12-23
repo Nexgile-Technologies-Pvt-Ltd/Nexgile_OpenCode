@@ -12,7 +12,7 @@ nothing about how code is deployed.
 **Urgent fix** is on the project's home, on its **Work items** page and on each work item, for Editors and above.
 
 - One line says what was fixed (at most 300 characters). That is enough.
-- The **pull request** is optional: the address of a pull request on GitHub or a merge request on GitLab, in a
+- The **pull request** is optional: the address of a pull request on GitHub or Azure DevOps or a merge request on GitLab, in a
   repository that is connected to the project. It can be added later.
 - **Who writes the spec** is the person who records it, unless they choose another member of the project who may change
   work items. That person is told.
@@ -27,7 +27,8 @@ days.
 ### With a label
 
 A pull request or merge request with the label `urgent-fix` records itself, through the webhook of
-[GitHub](../cloud/github-app.md) or GitLab. Upper and lower case do not matter.
+[GitHub](../cloud/github-app.md) or GitLab. Upper and lower case do not matter. On Azure DevOps, record it by its address: Nexgile
+hears of its merge within a day.
 
 - The person who owes the spec is the author, when they connected that GitHub or GitLab account to Nexgile and may change
   the project's work items. Otherwise it is the [responsible person](drift-checks.md#the-responsible-person) of the

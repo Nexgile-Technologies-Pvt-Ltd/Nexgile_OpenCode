@@ -44,10 +44,10 @@ export function recentQuarters(now: number, count = 8): string[] {
 /** `Q1 2027`. */
 export const quarterWords = (quarter: string): string => quarter.split('-').reverse().join(' ')
 
-/** `shop#12`, or `shop!12` for a merge request of GitLab; the number alone once the repository is gone. */
+/** `shop#12`, or `shop!12` on GitLab and Azure DevOps; the number alone once the repository is gone. */
 export function pullRequestLabel(pr: NonNullable<UrgentFixSummary['pullRequest']>): string {
   const name = pr.repository?.split('/').at(-1) ?? ''
-  return `${name}${pr.provider === 'gitlab' ? '!' : '#'}${pr.number}`
+  return `${name}${pr.provider === 'gitlab' || pr.provider === 'azure_devops' ? '!' : '#'}${pr.number}`
 }
 
 export const PULL_REQUEST_STATE_KEYS: Readonly<Record<'open' | 'closed' | 'merged', string>> = {

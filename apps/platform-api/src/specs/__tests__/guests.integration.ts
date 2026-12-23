@@ -24,6 +24,7 @@ import {
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
 import { anEntry, anImpactReport } from '../../../test/helpers/impact.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { dbAuthorizer } from '../../authz/authorize.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
@@ -654,6 +655,21 @@ describe('approving', () => {
     expect(await one(guest, doc)).toMatchObject({ approval: 'approved', lock: 'approved', signing: { state: 'approved', mayWithdraw: false } })
     const entry = (await audits('specs.phase.approval_added')).find((a) => a.actor === guest.userId)
     expect(entry?.details.guest_id ?? entry?.details.guestId).toBeString()
+  })
+
+  test('RPL-9: of a project whose system was switched off a guest reads what they were invited to, and neither approves nor comments', async () => {
+    const s = await newSpec()
+    const doc = s.docs.requirements!
+    const guest = await newGuest(s, { role: 'approver' })
+    expect((await newThread(guest, doc, 'Before')).status).toBe(201)
+    const turnOn = await switchOff(w.t.admin, A, s.projectId)
+    expect(await one(guest, doc)).toMatchObject({ role: 'viewer', approval: null, signing: null })
+    expect((await approveAs(guest, doc)).status).toBe(403)
+    expect((await w.call(guest, 'POST', `${org()}/guest/documents/${doc}/send-back`, { reason: 'No' })).status).toBe(403)
+    expect((await newThread(guest, doc, 'After')).status).toBe(403)
+    expect((await w.call(guest, 'GET', `${org()}/documents/${doc}/comment-threads`)).status).toBe(200)
+    await turnOn()
+    expect((await approveAs(guest, doc)).status).toBe(200)
   })
 
   test('REG-1.3: an open point about the spec keeps a guest from approving too: they are told how many there are, never what they are about', async () => {

@@ -1921,7 +1921,7 @@ describe('knowledge snippets (SAG-02)', () => {
     const DRAFT = ['# Requirements Document: Session timeout', '', '## Introduction', '', 'Idle sessions.', '', '## Requirements', '', '### Requirement 1: Idle sessions', '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`), ''].join('\n')
     const block = (...items: unknown[]) => `${replyWith(DRAFT)}\n\`\`\`sources\n${items.map((i) => JSON.stringify(i)).join('\n')}\n\`\`\`\n`
     const rows = (documentId: string) =>
-      w.t.admin`select r.anchor, r.anchor_text as text, r.quote, r.heading_path as path, r.file_id as file, r.file_version as version, r.source, r.activated_at is not null as active, s.status from requirement_sources r join spec_suggestions s on s.id = r.suggestion_id where r.document_id = ${documentId} order by r.anchor`
+      w.t.admin`select r.anchor, r.anchor_text as text, r.quote, r.heading_path as path, r.file_id as file, r.file_version as version, r.source, r.activated_at is not null as active, s.status from requirement_sources r join spec_suggestions s on s.id = r.suggestion_id where r.document_id = ${documentId} order by r.anchor collate "C"`
     /** The flags of the job, with `off` turned off. */
     const without = (off?: string) => configureAgentJobs({ ...env, flagEnabled: (k) => k !== off && flag.on })
     // what the later tests search is not among these notes

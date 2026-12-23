@@ -59,6 +59,7 @@ import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fe
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HostChangeText, type RepoRef, type TreePage } from './git-host.ts'
+import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
 export interface GitLabAccess {
@@ -92,10 +93,12 @@ const MAX_RESET_MS = 3_600_000
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 
 /** The connection cannot be used: no credential, PLT-06 marked it invalid or expired, or GitLab refused the token (401). */
-export class GitLabAccessError extends Error {
+export class GitLabAccessError extends HostAccessError {
   override readonly name = 'GitLabAccessError'
-  constructor(readonly reason: 'no_credential' | 'credential_invalid' | 'credential_expired' | 'token_refused') {
+  constructor(reason: HostAccessReason) {
     super(
+      'gitlab',
+      reason,
       reason === 'token_refused'
         ? 'GitLab refused the connection token.'
         : reason === 'credential_expired'
@@ -110,42 +113,25 @@ export class GitLabAccessError extends Error {
 export type GitLabScope = 'api' | 'read_api'
 
 /** The token lacks a scope (GitLab's 403 `insufficient_scope`, or the scopes GitLab or PLT-06 listed). */
-export class GitLabScopeError extends Error {
+export class GitLabScopeError extends HostScopeError {
   override readonly name = 'GitLabScopeError'
-  constructor(
-    readonly op: string,
-    /** `api` for a call that writes, `read_api` for one that reads (`api` includes it). */
-    readonly scope: GitLabScope,
-  ) {
-    super(scope === 'api' ? 'This GitLab token cannot open merge requests (needs the api scope).' : 'This GitLab token cannot read the repository (needs the read_api scope).')
+  /** `scope`: `api` for a call that writes, `read_api` for one that reads (`api` includes it). */
+  constructor(op: string, scope: GitLabScope) {
+    super('gitlab', op, scope, scope === 'api', scope === 'api' ? 'This GitLab token cannot open merge requests (needs the api scope).' : 'This GitLab token cannot read the repository (needs the read_api scope).')
   }
 }
 
-export class GitLabHostRateLimitError extends Error {
+export class GitLabHostRateLimitError extends HostRateLimitError {
   override readonly name = 'GitLabHostRateLimitError'
-  constructor(
-    readonly op: string,
-    readonly status: number,
-    /** Epoch ms when GitLab takes calls again. */
-    readonly resetAt: number,
-  ) {
-    super(`GitLab is limiting calls (${op}).`)
+  constructor(op: string, status: number, resetAt: number) {
+    super('gitlab', op, status, resetAt)
   }
 }
 
-export class GitLabHostRequestError extends Error {
+export class GitLabHostRequestError extends HostRequestError {
   override readonly name = 'GitLabHostRequestError'
-  constructor(
-    readonly op: string,
-    /** GitLab's status; null when it never answered. */
-    readonly status: number | null,
-    message: string,
-    /** 5xx, a timeout or an unreachable host: another attempt may work. */
-    readonly retryable: boolean,
-    /** Epoch ms before which GitLab asked not to be called again (a 5xx with `Retry-After`). */
-    readonly retryAt: number | null = null,
-  ) {
-    super(message)
+  constructor(op: string, status: number | null, message: string, retryable: boolean, retryAt: number | null = null) {
+    super('gitlab', op, status, message, retryable, retryAt)
   }
 }
 
@@ -155,13 +141,6 @@ export class GitLabHostTooLargeError extends GitLabHostRequestError {
     super(op, null, 'GitLab could not be reached (too_large).', false)
   }
 }
-
-/** GitLab is down, slow or limiting calls: worth another attempt of the export job. */
-export const isGitLabUnavailable = (err: unknown): err is GitLabHostRequestError | GitLabHostRateLimitError =>
-  err instanceof GitLabHostRateLimitError || (err instanceof GitLabHostRequestError && err.retryable)
-
-export const isGitLabError = (err: unknown): boolean =>
-  err instanceof GitLabAccessError || err instanceof GitLabScopeError || err instanceof GitLabHostRateLimitError || err instanceof GitLabHostRequestError
 
 interface Call {
   op: string
@@ -707,18 +686,18 @@ export class GitLabHostClient implements GitHostClient {
 
   /**
    * The files a merge request changes (`GET /merge_requests/:iid/diffs`, GitLab 15.7 or later, pages of 100), at most
-   * `max`, each with its difference (IMP-5; null for a binary file or one GitLab finds too large); `truncated` when it
-   * changes more.
+   * `max`, each with its difference (IMP-5; null for a binary file or one GitLab finds too large) and, for one that
+   * moved, where it was (`from`, IMP-2); `truncated` when it changes more.
    */
-  async listMergeRequestFiles(iid: number, max = 300): Promise<{ files: Array<{ path: string; removed: boolean; patch: string | null }>; truncated: boolean }> {
-    const files: Array<{ path: string; removed: boolean; patch: string | null }> = []
+  async listMergeRequestFiles(iid: number, max = 300): Promise<{ files: Array<{ path: string; removed: boolean; from?: string; patch: string | null }>; truncated: boolean }> {
+    const files: Array<{ path: string; removed: boolean; from?: string; patch: string | null }> = []
     for (let page = 1; files.length < max; page++) {
-      const list = await this.call<Array<{ new_path?: unknown; old_path?: unknown; deleted_file?: unknown; diff?: unknown }>>({ op: 'merge_requests.diffs', path: `/merge_requests/${iid}/diffs`, query: { page, per_page: 100 } })
+      const list = await this.call<Array<{ new_path?: unknown; old_path?: unknown; deleted_file?: unknown; renamed_file?: unknown; diff?: unknown }>>({ op: 'merge_requests.diffs', path: `/merge_requests/${iid}/diffs`, query: { page, per_page: 100 } })
       const entries = Array.isArray(list) ? list : []
       for (const d of entries) {
         const removed = d.deleted_file === true
         const path = removed ? d.old_path : d.new_path
-        if (typeof path === 'string' && path) files.push({ path, removed, patch: typeof d.diff === 'string' && d.diff ? d.diff : null })
+        if (typeof path === 'string' && path) files.push({ path, removed, ...(d.renamed_file === true && typeof d.old_path === 'string' ? { from: d.old_path } : {}), patch: typeof d.diff === 'string' && d.diff ? d.diff : null })
       }
       if (entries.length < 100) return { files: files.slice(0, max), truncated: files.length > max }
     }

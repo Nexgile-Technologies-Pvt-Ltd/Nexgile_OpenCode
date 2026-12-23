@@ -34,11 +34,11 @@ export const CodePageSchema = z.enum(CODE_PAGES)
 export type CodePage = z.infer<typeof CodePageSchema>
 
 /**
- * What the files are written in that hold a company's rules as such, and that are read in words (CIX-8,
- * `@nexgile/shared/codebase-index/readers` `RULES_LANGUAGES`; a test keeps them the same).
+ * What the files are written in that hold a company's rules as such, or compute its figures (CIX-10), and that are read
+ * in words (CIX-8, `@nexgile/shared/codebase-index/readers` `RULES_LANGUAGES`; a test keeps them the same).
  */
-export const RULE_FILE_LANGUAGES = ['BPMN', 'DMN', 'Drools', 'Drools decision table'] as const
-export const RULE_FILE_ENTRY_KINDS = ['process', 'decision', 'rule'] as const
+export const RULE_FILE_LANGUAGES = ['BPMN', 'DMN', 'Drools', 'Drools decision table', 'SSIS', 'SSRS', 'SAS', 'Jupyter'] as const
+export const RULE_FILE_ENTRY_KINDS = ['process', 'decision', 'rule', 'load', 'report', 'dataset', 'program', 'macro', 'step', 'notebook'] as const
 
 /**
  * Why the index did not take a file (CIX-1, `@nexgile/shared/codebase-index/file-rules` `LEFT_OUT_REASONS`; a test

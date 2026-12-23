@@ -22,6 +22,8 @@ A guest never changes the text, and never sees the project, the other documents 
 of, who else is a guest, the versions, the activity, work items, tests, files, chats or anything of the organisation's
 settings. Asking for something that is not theirs is answered as if it did not exist, whether it exists or not.
 
+When the system of the project [was switched off](close-old-system.md#close-it), every guest is a Viewer.
+
 Two things to know before you invite somebody:
 
 - **They read every comment on the document**, also the older ones. Discuss what they should not read elsewhere.

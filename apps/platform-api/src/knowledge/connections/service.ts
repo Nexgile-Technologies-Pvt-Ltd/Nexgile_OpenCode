@@ -13,6 +13,7 @@
  *   scopes never change. An app's permission can be added later, so that connection is stored and names it.
  * - **A new credential replaces the old one only when it reads what the old one read.** The tenant and the address never
  *   change, so a credential of another tenant cannot take a connection over.
+ *   Google Drive (SRC-12) has no list of chosen places, so there it is the drives its sources copy from that must be open.
  * - **A check** stores what it found, unless the credential was changed while it ran. A place that was added meanwhile
  *   keeps saying that it was not looked at.
  * - **Paused**: the sources of the connection stop at once (state `connection_paused`), and neither the schedule nor a
@@ -39,6 +40,7 @@ import {
   type KnowledgeConnectionProblem,
   type KnowledgeConnectionStates,
   type KnowledgeConnectionStatesBody,
+  type KnowledgeConnectionOwnerBody,
   type KnowledgeConnectionValidityBody,
   type KnowledgeConnectionUpdateBody,
 } from '@nexgile/platform-client'
@@ -56,14 +58,15 @@ import { connectionStates, mapConnectionWords } from '../states/store.ts'
 import { dropWithdrawals } from '../sync-withdrawal.ts'
 import { SOURCE_PREVIEW } from '../sync-preview.ts'
 import { stopOpenRuns } from '../sync.ts'
-import { checkConnection, type CheckResult } from './check.ts'
-import { baseAddressOf, ConnectionProblem, credentialKindOf, isCloud, placesOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
+import { checkConnection, closedDrivesOf, type CheckResult } from './check.ts'
+import { baseAddressOf, ConnectionProblem, credentialKindOf, findsPlaces, isCloud, placesOf, serviceAccountOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
 import { enqueueSourceRemoval } from './removal.ts'
 import { openSession, problemOf, readCertificate, type ConnectionSession, type FetchRules } from './session.ts'
 import {
   connectionJson,
   credentialOf,
   deleteConnectionRow,
+  drivesInUse,
   findConnection,
   insertConnection,
   isSameCredential,
@@ -75,6 +78,7 @@ import {
   storeCredential,
   storeSettings,
   storeState,
+  storeOwnerColumn,
   storeValidityColumns,
   type ConnectionRow,
 } from './store.ts'
@@ -110,6 +114,7 @@ type Verb =
   | 'specs.knowledge.connection_checked'
   | 'specs.knowledge.connection_states_mapped'
   | 'specs.knowledge.connection_validity_set'
+  | 'specs.knowledge.connection_owner_set'
   | 'specs.knowledge.connection_credential_changed'
   | 'specs.knowledge.connection_paused'
   | 'specs.knowledge.connection_resumed'
@@ -137,6 +142,8 @@ async function record<V extends Verb>(deps: Pick<ConnectionDeps, 'auditSink'>, c
 
 /** The field of the form a problem is about. */
 function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): string {
+  // its form has a name and a key
+  if (kind === 'google_drive') return 'credential.serviceAccountKey'
   switch (problem.code) {
     case 'tenant_unknown':
       return 'tenant'
@@ -224,11 +231,29 @@ function endOf(credential: ConnectionCredential, given: string | null | undefine
   return end
 }
 
+type GivenCredential = KnowledgeConnectionCredentialBody['credential']
+
 /** `credential` has the shape of the connection's kind (a union in the contract, so checked here). */
-function requireCredentialOf(kind: KnowledgeConnectionKind, credential: ConnectionCredential): void {
-  const wanted = kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : 'token' in credential && (isCloud(kind) || credential.email === undefined)
+function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCredential): void {
+  const wanted =
+    kind === 'sharepoint' ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : 'token' in credential && (isCloud(kind) || credential.email === undefined)
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
+
+/** The credential as it is stored: of a key file only what signs in. Throws the problem of one that is none. */
+const credentialFrom = (given: GivenCredential): ConnectionCredential => ('serviceAccountKey' in given ? serviceAccountOf(given.serviceAccountKey) : given)
+
+/** What of a connection's settings the credential says itself. */
+const saidBy = (credential: ConnectionCredential): Pick<ConnectionConfig, 'credential' | 'account'> => ({ credential: credentialKindOf(credential), ...('account' in credential ? { account: credential.account } : {}) })
+
+/** Where a new connection leads to. */
+function targetOf(body: KnowledgeConnectionCreateBody): Partial<ConnectionConfig> {
+  if (body.kind === 'sharepoint') return { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() }
+  return body.kind === 'figma' || body.kind === 'google_drive' ? {} : { address: baseAddressOf(body.kind, body.address) }
+}
+
+/** The places of the connection once a check found these. */
+const placesAfter = (kind: KnowledgeConnectionKind, chosen: readonly StoredPlace[], found: readonly StoredPlace[]): StoredPlace[] => (findsPlaces(kind) ? [...found] : mergePlaces(chosen, found))
 
 // ── the operations ───────────────────────────────────────────────────────────
 
@@ -252,17 +277,13 @@ async function requireRoom(tx: OrgTx, name: string, ctx: Pick<KnowledgeContext, 
 export async function createConnection(deps: ConnectionDeps, ctx: Pick<KnowledgeContext, 'onLimit'>, caller: ConnectionCaller, body: KnowledgeConnectionCreateBody): Promise<KnowledgeConnection> {
   // a name that is taken and a full list are told before anything is called
   await deps.db.withOrg(caller.orgId, (tx) => requireRoom(tx, body.name, ctx), { name: 'knowledge.connections.room' })
-  const { credential } = body
   const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create' }, async () => {
-    const config: ConnectionConfig = {
-      ...(body.kind === 'sharepoint' ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : body.kind === 'figma' ? {} : { address: baseAddressOf(body.kind, body.address) }),
-      credential: credentialKindOf(credential),
-      places: body.kind === 'figma' ? [] : placesOf(body.kind, body.places),
-    }
+    const credential = credentialFrom(body.credential)
+    const config: ConnectionConfig = { ...targetOf(body), ...saidBy(credential), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
     const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
     const found = await check(deps, body.kind, config, credential)
     requireScopes(body.kind, found)
-    return { config: { ...config, ...rightsOf(found), places: found.places }, expiresAt, problem: found.problem, found }
+    return { credential, config: { ...config, ...rightsOf(found), places: found.places }, expiresAt, problem: found.problem, found }
   })
   requireAccepted(made.found, body.acceptExcessRights)
   const id = Bun.randomUUIDv7()
@@ -271,7 +292,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
     async (tx) => {
       await lockKnowledge(tx)
       await requireRoom(tx, body.name, ctx)
-      await insertConnection(tx, deps.encryptForOrg, { id, kind: body.kind, name: body.name, config: made.config, expiresAt: made.expiresAt, problem: made.problem, credential, checkedAt: new Date(deps.now()), createdBy: caller.userId })
+      await insertConnection(tx, deps.encryptForOrg, { id, kind: body.kind, name: body.name, config: made.config, expiresAt: made.expiresAt, problem: made.problem, credential: made.credential, checkedAt: new Date(deps.now()), createdBy: caller.userId })
       await record(deps, caller, 'specs.knowledge.connection_created', id, { kind: body.kind, sign_in: made.config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...placeCounts(made.config.places), ...excessCounts(made.found) }, tx)
       return requireConnection(tx, id)
     },
@@ -310,7 +331,7 @@ async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: Org
 }
 
 async function storeLook(deps: Pick<ConnectionDeps, 'now'>, tx: OrgTx, row: ConnectionRow, found: Look): Promise<StoredPlace[]> {
-  const places = found.places ? mergePlaces(row.config.places, found.places) : row.config.places
+  const places = found.places ? placesAfter(row.kind, row.config.places, found.places) : row.config.places
   await storeCheck(tx, row.id, { config: { ...row.config, places, ...(found.places ? rightsOf(found) : {}), ...(found.config.cloudId ? { cloudId: found.config.cloudId } : {}) }, problem: found.problem, at: new Date(deps.now()) })
   return places
 }
@@ -345,6 +366,7 @@ export async function checkNow(deps: ConnectionDeps, caller: ConnectionCaller, i
 /** A new name, or other places: the ones that are new are read first, unless the connection is paused. */
 export async function updateConnection(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionUpdateBody): Promise<KnowledgeConnection> {
   const { row, credential, mark } = await loaded(deps, caller.orgId, id)
+  if (body.places !== undefined && findsPlaces(row.kind)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'places', message: 'are those the account is a member of' }] })
   const chosen = body.places === undefined ? null : await orRefused(deps, caller, { kind: row.kind, operation: 'places', connectionId: id }, async () => mergePlaces(placesOf(row.kind, body.places!), row.config.places))
   const known = new Set(row.config.places.map((p) => p.ref.toLowerCase()))
   const isNew = chosen !== null && (chosen.length !== known.size || chosen.some((p) => !known.has(p.ref.toLowerCase())))
@@ -398,6 +420,15 @@ export async function setConnectionValidity(deps: ConnectionDeps, caller: Connec
   return connectionJson(await requireConnection(tx, id), deps.now())
 }
 
+/** TRC-5: the column of SharePoint's libraries that names who keeps a file; without one, the team of the library's site does. */
+export async function setConnectionOwner(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, { column }: KnowledgeConnectionOwnerBody): Promise<KnowledgeConnection> {
+  await lockKnowledge(tx)
+  const row = await requireConnection(tx, id, { lock: true })
+  if (row.kind !== 'sharepoint') throw new ApiError('conflict', 'Only the libraries of SharePoint have such a column.', { details: { reason: 'kind_not_supported' } })
+  if (await storeOwnerColumn(tx, id, column, new Date(deps.now()))) await record(deps, caller, 'specs.knowledge.connection_owner_set', id, { kind: row.kind, column: column !== null }, tx)
+  return connectionJson(await requireConnection(tx, id), deps.now())
+}
+
 /**
  * SRC-3.2: a place that is not in the connection's list, by its address. One that can be read joins the list; of another the
  * person is told what is missing, and the list stays as it is.
@@ -431,28 +462,39 @@ export async function findPlace(deps: ConnectionDeps, caller: ConnectionCaller, 
   return { place, missingRights: found.missingRights }
 }
 
+/** The places that are read now and that another credential does not open: of Google Drive the drives that something is copied from. */
+async function lostBy(deps: ConnectionDeps, orgId: string, row: ConnectionRow, session: ConnectionSession, found: readonly StoredPlace[]): Promise<Array<Pick<StoredPlace, 'name' | 'ref'>>> {
+  const read = new Set(found.filter((p) => p.access === 'read').map((p) => p.ref.toLowerCase()))
+  if (!findsPlaces(row.kind)) return row.config.places.filter((p) => p.access === 'read' && !read.has(p.ref.toLowerCase()))
+  const drives = await deps.db.withOrg(orgId, (tx) => drivesInUse(tx, row.id), { name: 'knowledge.connections.drives_in_use' })
+  return closedDrivesOf(session, drives.filter((d) => !read.has(d.ref.toLowerCase()))).catch((err: unknown) => {
+    throw problemOf(err)
+  })
+}
+
 export async function changeCredential(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionCredentialBody): Promise<KnowledgeConnection> {
   const { row } = await loaded(deps, caller.orgId, id)
   requireCredentialOf(row.kind, body.credential)
   if (body.clientId !== undefined && row.kind !== 'sharepoint') throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: 'is only for SharePoint' }] })
-  const config: ConnectionConfig = { ...structuredClone(row.config), credential: credentialKindOf(body.credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
-    const expiresAt = endOf(body.credential, body.credentialExpiresAt, deps.now())
-    const found = await check(deps, row.kind, config, body.credential)
+    const credential = credentialFrom(body.credential)
+    const config: ConnectionConfig = { ...structuredClone(row.config), ...saidBy(credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
+    const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
+    const found = await check(deps, row.kind, config, credential)
     requireScopes(row.kind, found)
-    const read = new Set(found.places.filter((p) => p.access === 'read').map((p) => p.ref.toLowerCase()))
-    const lost = row.config.places.filter((p) => p.access === 'read' && !read.has(p.ref.toLowerCase()))
+    const lost = await lostBy(deps, caller.orgId, row, sessionOf(deps, row.kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS)), found.places)
     if (lost.length > 0) throw new ConnectionProblem('places_closed', `With this credential we could not read what is read now: ${lost.map((p) => p.name ?? p.ref).join(', ').slice(0, 500)}. Nothing was changed.`)
-    return { expiresAt, ...found }
+    return { credential, config, expiresAt, ...found }
   })
   requireAccepted(made, body.acceptExcessRights)
   const after = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
       const now = await requireConnection(tx, id, { lock: true })
-      await storeCredential(tx, deps.encryptForOrg, id, body.credential, made.expiresAt)
+      const { config } = made
+      await storeCredential(tx, deps.encryptForOrg, id, made.credential, made.expiresAt)
       await storeCheck(tx, id, {
-        config: { ...now.config, credential: config.credential, ...(config.clientId ? { clientId: config.clientId } : {}), ...(config.cloudId ? { cloudId: config.cloudId } : {}), ...rightsOf(made), places: mergePlaces(now.config.places, made.places) },
+        config: { ...now.config, ...saidBy(made.credential), ...(config.clientId ? { clientId: config.clientId } : {}), ...(config.cloudId ? { cloudId: config.cloudId } : {}), ...rightsOf(made), places: placesAfter(now.kind, now.config.places, made.places) },
         problem: made.problem,
         at: new Date(deps.now()),
       })

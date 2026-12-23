@@ -4,7 +4,9 @@
  *
  * What an answer says counts for the words it is about (`wording_key`), and for a correction also for the words it says
  * are right (`right_key`). Whether a rule still waits is asked of the rule as well: one that is confirmed in its present
- * words, or that left its document, waits for nobody (`LIVE`, `OPEN`).
+ * words, or that left its document, waits for nobody (`LIVE`, `OPEN`). A rule that somebody confirmed waits for them again
+ * while the agent proposes other words for it, because its code changed (RUL-7, `propose`): the answer they gave stays
+ * theirs until they give another one.
  *
  * Locks go one way: the document's row, the rule's, its checks'.
  */
@@ -42,14 +44,19 @@ export interface CheckRow {
   passedBy: string | null
   passedByName: string | null
   answeredAt: Date | null
+  /** RUL-7: what the agent says instead of the rule, while its suggestion is not decided; `text` null: the rule is gone. */
+  proposal: { suggestionId: string; text: string | null; why: string } | null
 }
 
+/** Whether the agent proposes something else for the rule of a check (`c`), and nobody has decided yet. */
+const PROPOSED = (tx: OrgTx) => tx.fragment`exists (select 1 from spec_suggestions p where p.org_id = c.org_id and p.id = c.proposal_id and p.status = 'pending')`
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.document_id as "documentId", c.rule_id as "ruleId", c.expert_user_id as "expertId", left(ue.display_name, 200) as "expertName", c.state, c.needed, c.wording,
   c.wording_key as "wordingKey", c.evidence_key as "evidenceKey", c.right_text as "rightText", c.right_key as "rightKey", c.code_wrong as "codeWrong",
   c.suggestion_id as "suggestionId", s.status as "suggestionStatus", c.landed_at as "landedAt", c.open_point_id as "openPointId", o.number as "openPoint",
   coalesce(o.state in ('proposed', 'open'), false) as "openPointWaits", c.sent_by as "sentBy", left(us.display_name, 200) as "sentByName", c.sent_at as "sentAt",
-  c.passed_by as "passedBy", left(up.display_name, 200) as "passedByName", c.answered_at as "answeredAt"`
+  c.passed_by as "passedBy", left(up.display_name, 200) as "passedByName", c.answered_at as "answeredAt",
+  case when ${PROPOSED(tx)} then jsonb_build_object('suggestionId', c.proposal_id, 'text', c.proposal_text, 'why', coalesce(c.proposal_why, '')) end as proposal`
 const JOINS = (tx: OrgTx) => tx.fragment`
   left join users ue on ue.id = c.expert_user_id left join users us on us.id = c.sent_by left join users up on up.id = c.passed_by
   left join spec_suggestions s on s.org_id = c.org_id and s.id = c.suggestion_id
@@ -60,6 +67,10 @@ const LIVE = (tx: OrgTx) => tx.fragment`
   join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null and d.kind = 'feature'`
 /** Whether anybody still has to say something about the rule. */
 const OPEN = (tx: OrgTx) => tx.fragment`(r.confirmed_key is distinct from r.text_key)`
+/** Whether the check waits for its person. */
+export const WAITS = (tx: OrgTx) => tx.fragment`((c.state = 'waiting' and ${OPEN(tx)}) or ${PROPOSED(tx)})`
+/** Whether its person has answered, and is not asked again. */
+const ANSWERED = (tx: OrgTx) => tx.fragment`(c.state <> 'waiting' and not ${PROPOSED(tx)})`
 
 const ids = (values: readonly string[]) => ({ v: [...new Set(values)] })
 
@@ -114,7 +125,7 @@ export async function waitingFor(tx: OrgTx, projectId: string, userId: string): 
   return tx.named('specs.rule_checks.queue')<{ id: string; documentId: string; position: number; ruleId: string }>`
     select c.id, c.document_id as "documentId", r.position, r.id as "ruleId"
     from rule_checks c ${LIVE(tx)}
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and c.state = 'waiting' and ${OPEN(tx)}`
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and ${WAITS(tx)}`
 }
 
 /** How many rules wait for a person in a project, and who sent the newest of them when; null when none waits. */
@@ -122,21 +133,21 @@ export async function queueOf(tx: OrgTx, projectId: string, userId: string): Pro
   const [row] = await tx.named('specs.rule_checks.queue_size')<{ waiting: number; sentAt: Date; sentByName: string | null }>`
     select count(*) over ()::int as waiting, c.sent_at as "sentAt", left(u.display_name, 200) as "sentByName"
     from rule_checks c ${LIVE(tx)} left join users u on u.id = c.sent_by
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and c.state = 'waiting' and ${OPEN(tx)}
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and ${WAITS(tx)}
     order by c.sent_at desc, c.id desc limit 1`
   return row ?? null
 }
 
 export async function countAnswered(tx: OrgTx, projectId: string, userId: string): Promise<number> {
   const [row] = await tx.named('specs.rule_checks.answered_count')<{ n: number }>`
-    select count(*)::int as n from rule_checks c ${LIVE(tx)} where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and c.state <> 'waiting'`
+    select count(*)::int as n from rule_checks c ${LIVE(tx)} where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and ${ANSWERED(tx)}`
   return row?.n ?? 0
 }
 
 export async function answeredBy(tx: OrgTx, projectId: string, userId: string, after: { at: Date; id: string } | null, limit: number): Promise<Array<{ id: string; at: Date }>> {
   return tx.named('specs.rule_checks.answered')<{ id: string; at: Date }>`
     select c.id, c.answered_at as at from rule_checks c ${LIVE(tx)}
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and c.state <> 'waiting'
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and ${ANSWERED(tx)}
       and (${after === null} or (c.answered_at, c.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by c.answered_at desc, c.id desc limit ${limit}`
 }
@@ -146,7 +157,7 @@ export async function waitingCounts(tx: OrgTx, userIds: readonly string[]): Prom
   if (userIds.length === 0) return new Map()
   const rows = await tx.named('specs.rule_checks.waiting_counts')<{ id: string; n: number }>`
     select c.expert_user_id as id, count(*)::int as n from rule_checks c ${LIVE(tx)} join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null
-    where c.org_id = ${tx.orgId} and c.state = 'waiting' and ${OPEN(tx)}
+    where c.org_id = ${tx.orgId} and ${WAITS(tx)}
       and c.expert_user_id in (select value::uuid from jsonb_array_elements_text((${ids(userIds)}::jsonb) -> 'v'))
     group by 1`
   return new Map(rows.map((r) => [r.id, r.n]))
@@ -222,8 +233,52 @@ export async function writeAnswer(tx: OrgTx, check: { id: string; projectId: str
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${check.projectId}, ${check.id}, ${a.state}, ${a.wording}, ${a.rightText}, ${a.codeWrong}, ${userId}, ${now})`
   await tx.named('specs.rule_checks.answer')`
     update rule_checks set state = ${a.state}, answered_at = ${now}, wording = ${a.wording}, wording_key = ${a.wordingKey}, evidence_key = ${a.evidenceKey}, right_text = ${a.rightText}, right_key = ${a.rightKey},
-      code_wrong = ${a.codeWrong}, suggestion_id = ${a.suggestionId}::uuid, landed_at = null, open_point_id = null, updated_at = ${now}
+      code_wrong = ${a.codeWrong}, suggestion_id = ${a.suggestionId}::uuid, landed_at = null, open_point_id = null, proposal_id = null, proposal_text = null, proposal_why = null, updated_at = ${now}
     where org_id = ${tx.orgId} and id = ${check.id}`
+}
+
+/** Words the agent proposes for a rule that a person said is right (RUL-7). */
+export interface NewProposal {
+  ruleId: string
+  personId: string
+  suggestionId: string
+  /** Null: the rule is gone. */
+  text: string | null
+  why: string
+}
+
+/**
+ * Puts proposals into the queues of the people who confirmed the rules: into the check they have, whatever they said, or
+ * into a new one that waits for as long as the proposal does. A newer proposal takes the place of an older one.
+ */
+export async function propose(tx: OrgTx, proposals: readonly NewProposal[], sentBy: string | null, now: Date): Promise<Array<{ ruleId: string; personId: string }>> {
+  if (proposals.length === 0) return []
+  const rows = proposals.map((p) => ({ id: Bun.randomUUIDv7(), rule_id: p.ruleId, person_id: p.personId, proposal_id: p.suggestionId, text: p.text, why: p.why, no_evidence: '0'.repeat(32) }))
+  return tx.named('specs.rule_checks.propose')<{ ruleId: string; personId: string }>`
+    insert into rule_checks as c (id, org_id, project_id, document_id, rule_id, expert_user_id, state, wording, wording_key, evidence_key, sent_by, sent_at, proposal_id, proposal_text, proposal_why, created_at, updated_at)
+    select a.id, r.org_id, r.project_id, r.document_id, r.id, a.person_id, 'waiting', r.text, r.text_key, a.no_evidence, ${sentBy}::uuid, ${now}, a.proposal_id, a.text, a.why, ${now}, ${now}
+    from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as a(id uuid, rule_id uuid, person_id uuid, proposal_id uuid, text text, why text, no_evidence text)
+      join feature_rules r on r.org_id = ${tx.orgId} and r.id = a.rule_id and r.gone_at is null
+      join spec_suggestions s on s.org_id = r.org_id and s.id = a.proposal_id and s.status = 'pending'
+    order by a.rule_id, a.person_id
+    on conflict (org_id, rule_id, expert_user_id) where expert_user_id is not null do update set
+      proposal_id = excluded.proposal_id, proposal_text = excluded.proposal_text, proposal_why = excluded.proposal_why, updated_at = excluded.updated_at
+    returning c.rule_id as "ruleId", c.expert_user_id as "personId"`
+}
+
+/** Who said that the present words of these rules are right: in an answer, or in the list of the rules. */
+export async function confirmersOf(tx: OrgTx, ruleIds: readonly string[]): Promise<Array<{ ruleId: string; personId: string; name: string | null; at: Date }>> {
+  if (ruleIds.length === 0) return []
+  return tx.named('specs.rule_checks.confirmers')<{ ruleId: string; personId: string; name: string | null; at: Date }>`
+    select x.rule_id as "ruleId", x.person_id as "personId", left(u.display_name, 200) as name, max(x.at) as at from (
+      select r.id as rule_id, r.confirmed_by as person_id, r.confirmed_at as at from feature_rules r
+        where r.org_id = ${tx.orgId} and r.confirmed_key = r.text_key and r.id in (select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v'))
+      union all
+      select r.id, c.expert_user_id, c.answered_at from rule_checks c join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
+        where c.org_id = ${tx.orgId} and ((c.state = 'confirmed' and c.wording_key = r.text_key) or (c.state = 'corrected' and c.right_key = r.text_key))
+          and r.id in (select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v'))
+    ) x join users u on u.id = x.person_id where x.at is not null
+    group by 1, 2, 3 order by 1, 4, 2`
 }
 
 /** A person confirmed a rule where its rules are listed (RUL-2): what waited for them about it is answered. */

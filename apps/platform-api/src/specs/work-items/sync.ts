@@ -21,6 +21,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import type { SpecsSource } from '../authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../collab/materialize.ts'
+import { waitForHolds } from '../holds/waits.ts'
 import { generateWorkItems } from './generate.ts'
 import { lockCircles } from '../project-requests/links.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
@@ -66,6 +67,8 @@ export async function reconcileSpec(env: WorkItemsEnv, orgId: string, specId: st
           if (item?.taskRef) await setTaskRef(tx, id, item.taskRef, { clearPending: true })
         }
         await syncDependencies(tx, env, null, plan.dependencies)
+        // IMP-2: an item that names a criterion only now may change a rule that is held
+        await waitForHolds(tx, env.work, null, specId)
       })
     }
 

@@ -51,7 +51,7 @@ moved or renumbered, waits with a suggestion until a person accepts it, and is k
 
 ### Checked before it is kept
 
-The server reads the file at the commit from GitHub or GitLab, or from an
+The server reads the file at the commit from GitHub, GitLab or Azure DevOps, or from an
 [imported database](../cloud/database-export.md#import-it), and compares: spaces, tabs and line ends do not count,
 every other sign does. What it keeps are the file's own lines, with credentials masked. Each file is read once a call,
 whatever number of pieces name it.
@@ -77,7 +77,8 @@ An agent reads a process or a decision table in words ([`read_code_file_as_rules
 the row `| 10 | [1000..5000[ | "gold" | 9.5 |` instead of the twelve lines of XML it stands in. Such a line can be the quote
 of the evidence. It counts when it comes from the lines that the evidence names; when it comes from others, the answer is
 `lines_wrong` with those. What is kept and shown are the file's own lines, so a push is followed as for all other code. For
-a decision table in Excel these are the rows of its first sheet, with a tab between the cells.
+a decision table in Excel these are the rows of its first sheet, with a tab between the cells. A computed column or a filter of a
+load, a report, a program of SAS or a notebook can be quoted in the same way (CIX-10).
 
 A file whose XML stands in one line has no evidence: that line is longer than 4,000 characters (`lines_too_long`).
 
@@ -122,8 +123,14 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 - **A forced push** that takes the commit of the evidence out of the branch: the stored lines stay, and the Sources tab
   says that the commit is gone. Evidence whose lines still stand in the branch gets the branch's newest commit.
 - Evidence an agent read on a branch that is not merged yet is taken over once its lines arrive on the default branch.
+- A push of many files (a host names only the first some hundred of them) is compared by the two lists of files, so that a
+  refactoring that moves everything loses no evidence.
 - When the host does not answer, the job tries again for about four hours; the next push catches up with what was
   missed.
+
+**What changed since the rules were read**, over many pushes and in the whole code of each feature, says **What
+changed?** on the Features page ([feature-rechecks.md](feature-rechecks.md), RUL-7). It can also make the lines of now the
+evidence of rules that are still right, in one go.
 
 ### Sources to check
 
@@ -224,10 +231,11 @@ It is an [agent job](agent-jobs.md) and takes up to a few minutes:
    ([code-history.md](../cloud/code-history.md)). Up to 3 places of code of a rule are followed, and of their commits
    the 6 newest and the 2 oldest are read.
 2. The Git host is asked for the pull requests (merge requests) of these commits: title, text and at most 20 comments.
-   What a bot wrote is left out, and on GitLab internal notes.
+   What a bot wrote is left out, and on GitLab internal notes. On Azure DevOps a pull request is found once it is
+   completed, and a person who is named in a text by their id there is left out too.
 3. The tickets that these texts name are looked up: `BIL-12` in the project's connected Jira
-   ([jira.md](jira.md)), `#45` and `!12` at the repository's host. A confidential GitLab issue is not read. A key
-   that is found nowhere is shown as it was written.
+   ([jira.md](jira.md)), `#45` and `!12` at the repository's host. A confidential GitLab issue is not read, and
+   neither is a work item of Azure Boards (`#45` on Azure DevOps). A key that is found nowhere is shown as it was written.
 4. The agent reads these texts, and the comments in the changed lines, and answers one of three:
    - **the reason**, in one or two sentences, with the words it is from and a link to them;
    - when the lines were changed, in which commit, and that **nobody wrote why**;

@@ -190,6 +190,12 @@ document or approves anything.
   row and for each condition or timer, with the lines of that row as [evidence](rule-evidence.md#a-line-in-words). It never sums
   a table up in one rule, and says how several rows that hold at once work together.
 
+  A figure on a report or a page is often computed somewhere else (CIX-10, #962, skill version 20): in a load package, a view, a
+  program of SAS or a notebook. The agent goes back from where people see the figure, searches the code for the name of each
+  table on the way, and reads the loads and reports [in words](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words).
+  Each filter, join and computed column is a rule with its lines, and the design names the files in the order in which the figure
+  passes them.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
@@ -205,7 +211,7 @@ document or approves anything.
   answers wrongly or is down. What the code does not say stays open on the sheet, for the team to answer. Its evidence is
   a link to each place that calls the system, with its line, as `#[[file:<owner>/<name>//<path>#L<line>]]`. A system the
   project already has a sheet of is not proposed again.
-- **Numbers that stand in a table** (DBR-2, skill version 19). Code that reads a limit from `T_LIMITS` says half of the rule.
+- **Numbers that stand in a table** (DBR-2, skill version 21). Code that reads a limit from `T_LIMITS` says half of the rule.
   When the agent plans the work, it names the tables that look like settings and asks for their export, with the query to
   run; you import them on the page [Configuration tables](config-tables.md). A rule then says the number, the table, the row
   and the day of the export, and rests on the lines of code and on the row. For a table nobody imported, the rule says
@@ -241,12 +247,19 @@ a larger part by what it does, so a folder of many modules is several areas. A r
 `apps/platform-api` (#615) made one area of 190 files and seven broad features, and had not reached its report after
 six "continue"s.
 
+For a large product the agent also offers a long recovery run (RPO-7, [recovery-runs.md](recovery-runs.md)): one plan for the whole
+of it, a budget, and the work on area after area while nobody says "continue". The **Code coverage** panel has the same
+entry.
+
 - **What is covered already.** Before the scope, the agent reads the project's code coverage with `get_code_coverage`
   ([mcp.md](mcp.md#get_code_coverage)), the numbers of the **Code coverage** panel on the Design page: which folders
   the code links of the project's documents already cover. Those parts are shown under **Already covered**, with the
   documents that cover them, and the run neither analyses them again nor proposes documents for them. A later run so
   adds to what the earlier ones wrote. A product or steering section that already says what the code shows gets a
   suggestion only for what the new area adds.
+- **When the code has changed since**, no new run is needed for what is written already: **What changed?** on the
+  Features page finds the features that do something else now, and the agent reads only those differences
+  ([feature-rechecks.md](feature-rechecks.md)).
 - **What the search cannot read** (CIX-1, skill version 6). `get_code_coverage` also says which files it does not count,
   by type. The agent names the unknown types in the scope, under **Left out** ("This repository has 300 .xyz files that I
   cannot search. I can read them one by one."), reads those of the run's area one by one, and names them again in the
@@ -338,7 +351,8 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
   `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). A fourth,
   `brownfield-platforms` (`platforms-demo`), has a rule in a validation rule, one in a flow and one in Apex, and a run
   that reads only the code loses two of them; `brownfield-rules` (`rules-demo`) has a decision table of 12 rows, of which a run
-  writes 12 rules with the lines of each row, and a run that sums it up is told. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  writes 12 rules with the lines of each row, and a run that sums it up is told; `brownfield-figures` (`figures-demo`) has a
+  monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three. A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
   without the graph does not find it, and the check says so. The
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes
@@ -349,6 +363,11 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
   scripted autonomous run saves an area for each repository, opens the seven that are not kept open before it writes
   about them, writes a feature and a design document for each, takes the other end of each call from the search over all
   of them, and proposes one overview, whose links `serviceLinksProblem` compares with the lines of the code.
+- **A long recovery run over six areas** (RPO-7, `apps/platform-api/test/skill-harness/long-run.test.ts`): the shop in six
+  small areas, each an answer of its own with the prompt and the tools of [a long run](recovery-runs.md). A scripted model
+  proposes the features and designs of each; the second "Checkout" is refused and becomes "Card payment" under the first.
+  `reverseEngineeringLongRun` checks all areas together: names and titles once, parents that exist, links and evidence only
+  from the area's own files, a design for each feature, one card of at most 8 questions.
 - **In the browser** (`apps/web/e2e/specs/specs-reverse-engineering.e2e.ts`), with runner containers and a scripted
   model on the local stack: a project with no repository and one not indexed yet stop at once and save nothing; the
   cooperative run's three cards (chosen by keyboard), its scope diagram (axe, 320 px), the writing step the platform

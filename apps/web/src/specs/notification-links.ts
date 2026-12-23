@@ -20,6 +20,7 @@
  * - a file that changed under requirements (TRC-2, `specs.source.changed`): the project's sources to check;
  * - controls that went back (SCP-7, `specs.controls.went_back`): the gaps of their list, `/o/<slug>/specs/<KEY>/demands?list=<id>&view=gaps`, or
  *   the project's lists without a usable id;
+ * - questions about sources (TRC-5, `specs.source_questions.*`): those that wait for the person, `/o/<slug>/specs/<KEY>/questions?mine=1`;
  * - rules to check (RUL-3, `specs.rule_checks.*`): the person's queue, `/o/<slug>/specs/<KEY>/checks`;
  * - a drop of a parity plan to agree to (RPL-1, `specs.parity.asked`): the plan with what waits, `/o/<slug>/specs/<KEY>/
  *   parity?plan=<id>&show=waiting`, or the project's parity plans without a usable id;
@@ -33,6 +34,8 @@
  * - urgent fix types (IMP-5, `specs.urgent_fix.*`): the fix, `/o/<slug>/specs/<KEY>/urgent-fixes/<id>`; the weekly one,
  *   or without a usable id, the project's urgent fixes that are overdue;
  * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design#new-code`;
+ * - long recovery runs (RPO-7.3, `specs.recovery_run.*`): the run, `/o/<slug>/specs/<KEY>/recovery?run=<id>`, or without a
+ *   usable id the project's newest;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
  *   organisation's settings for a source of the organisation's own files;
  * - a project taken into a programme (SGN-4, `specs.programme.joined`): the Programmes tab of its settings; the weekly
@@ -55,7 +58,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, demandsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, ruleChecksPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, recoveryPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
 import { isThemeKey } from './feedback/model'
@@ -111,8 +114,12 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // RUL-3: rules that wait for the recipient
   if (item.type.startsWith('specs.rule_checks.')) return ruleChecksPath(org.slug, key)
+  // TRC-5: questions about sources that wait for the recipient
+  if (item.type.startsWith('specs.source_questions.')) return sourceQuestionsPath(org.slug, key, true)
   // RPL-1: a drop that waits for the person who was named
   if (item.type.startsWith('specs.parity.')) return parityWaitingPath(org.slug, key, payloadString(item, 'planId'), payloadString(item, 'level') === 'rule' ? 'rule' : 'feature')
+  // RPL-9: an archive to read, or data to delete, of a system that was switched off
+  if (item.type === 'specs.closing.due') return closingPath(org.slug, key, payloadString(item, 'planId'))
   // SCP-3: a request to decide, or decided
   if (item.type.startsWith('specs.change_request.')) {
     const number = /^CR-([1-9][0-9]{0,8})$/.exec(payloadString(item, 'requestKey') ?? '')?.[1]
@@ -155,6 +162,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // RPO-8: new code that no document links
   if (item.type.startsWith('specs.new_code.')) return newCodePath(org.slug, key)
+  // RPO-7.3: a long run whose areas are ready, or that paused or ended
+  if (item.type.startsWith('specs.recovery_run.')) {
+    const runId = payloadString(item, 'runId')
+    return recoveryPath(org.slug, key, runId && isDocumentId(runId) ? runId.toLowerCase() : undefined)
+  }
   const specSlug = payloadString(item, 'specSlug')
   if (!specSlug || !isSpecSlug(specSlug)) return home
   const kind = payloadString(item, 'documentKind')

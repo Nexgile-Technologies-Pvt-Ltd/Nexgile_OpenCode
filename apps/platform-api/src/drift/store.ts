@@ -6,6 +6,8 @@ import type { OrgTx } from '@nexgile/db'
 import type { DriftCheck, DriftCounts } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
+import type { HostProvider } from '../specs/repo-sync/host-errors.ts'
+import { pullRequestPage } from '../specs/repo-sync/host-pages.ts'
 
 export type DriftStatus = 'queued' | 'running' | 'completed' | 'canceled' | 'skipped' | 'stale'
 export type DriftConclusion = 'success' | 'neutral' | 'failure' | 'cancelled' | 'skipped'
@@ -17,8 +19,8 @@ export interface DriftCheckRow {
   repositoryId: string
   /** `owner/name` of the repository now (GitLab: the project's path with its namespace). */
   fullName: string
-  /** SYNC-6: the repository's host: a GitHub pull request, or a GitLab merge request (`prNumber` is its `iid`). */
-  provider: 'github' | 'gitlab'
+  /** SYNC-6: the repository's host: a GitHub pull request, a GitLab merge request (`prNumber` is its `iid`), or an Azure DevOps pull request. */
+  provider: HostProvider
   /** The repository's page on its host. */
   htmlUrl: string
   prNumber: number
@@ -98,20 +100,20 @@ export async function listChecks(tx: OrgTx, projectId: string, limit: number, cu
   return { rows, nextCursor }
 }
 
-/** A row as the list and Retry answer it (a GitLab merge request has no check run: its commit status has no page of its own). */
+/** A row as the list and Retry answer it (on GitLab and Azure DevOps there is no check run: a status has no page of its own). */
 export function checkJson(row: DriftCheckRow, githubWebUrl: string): z.input<typeof DriftCheck> {
   const web = githubWebUrl.replace(/\/+$/, '')
-  const gitlab = row.provider === 'gitlab'
+  const github = row.provider === 'github'
   return {
     id: row.id,
     repository: { id: row.repositoryId, fullName: row.fullName, provider: row.provider },
-    pullRequest: { number: row.prNumber, url: gitlab ? `${row.htmlUrl.replace(/\/+$/, '')}/-/merge_requests/${row.prNumber}` : `${web}/${row.fullName}/pull/${row.prNumber}` },
+    pullRequest: { number: row.prNumber, url: github ? `${web}/${row.fullName}/pull/${row.prNumber}` : (pullRequestPage(row, row.prNumber) ?? row.htmlUrl) },
     headSha: row.headSha,
     status: row.status,
     conclusion: row.conclusion,
     reason: row.status === 'stale' ? row.githubError : row.reason,
     counts: row.counts,
-    checkRunUrl: row.checkRunId && !gitlab ? `${web}/${row.fullName}/runs/${row.checkRunId}` : null,
+    checkRunUrl: row.checkRunId && github ? `${web}/${row.fullName}/runs/${row.checkRunId}` : null,
     jobId: row.jobId,
     retryable: row.status === 'stale',
     createdAt: row.createdAt.toISOString(),

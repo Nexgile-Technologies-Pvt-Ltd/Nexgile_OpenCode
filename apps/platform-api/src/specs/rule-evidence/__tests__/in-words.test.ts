@@ -4,8 +4,11 @@
  * than one line. Pure; with a Git host in code-check.integration.ts.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { codeLinesOf } from '@nexgile/spec-model/code-evidence'
 import { DAMAGED, DISCOUNT_TABLE, HOSTILE, ORDER_APPROVAL } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-rules.ts'
+import { OPEN_ORDERS_REPORT } from '../../../../../../packages/shared/src/codebase-index/__tests__/made-up-loads.ts'
 import { checkQuote } from '../check.ts'
 import { overlaps, placesInWords, rulesInWords } from '../in-words.ts'
 
@@ -67,6 +70,26 @@ describe('checkQuote', () => {
     expect(asked).toEqual([])
     expect(checkQuote(code, { from: 1, to: 1 }, 'const limit = 900')).toMatchObject({ ok: false, problem: 'quote_not_found' })
     expect(asked).toEqual(['words'])
+  })
+})
+
+describe('CIX-10: what computes a figure', () => {
+  const demo = (path: string) => readFileSync(join(import.meta.dir, '../../../../../../infra/dev/fixtures/figures-demo', path), 'utf8')
+  test('a computed column, a filter and a step, quoted in words, are right with the lines they are from and refused with others', () => {
+    for (const [path, words] of [['etl/LoadMonthlyFigures.dtsx', 'AmountEur = ROUND('], ['reports/MonthlyFigures.rdl', 'NetFigure = '], ['sas/monthly_figures.sas', 'reached = ']] as const) {
+      const code = file(path, demo(path))
+      const rule = code.inWords()!.lines.find((l) => l.rule && l.text.includes(words))!
+      expect([path, rule?.text]).toEqual([path, expect.any(String)])
+      const { from, to, text } = rule
+      expect([path, checkQuote(code, { from, to: Math.min(to, from + 19) }, text)]).toMatchObject([path, { ok: true }])
+      expect([path, checkQuote(code, { from, to: Math.min(to, from + 19) }, `${from}-${to} rule: ${text}`)]).toMatchObject([path, { ok: true }])
+      expect([path, checkQuote(code, { from: 1, to: 1 }, text)]).toMatchObject([path, { ok: false, problem: 'lines_wrong' }])
+      expect([path, checkQuote(code, { from, to: from }, `${text} * 1000`)]).toMatchObject([path, { ok: false, problem: 'quote_not_found' }])
+    }
+  })
+  test('a damaged load has no words', () => {
+    expect(rulesInWords('a.dtsx', demo('etl/LoadMonthlyFigures.dtsx').slice(0, -60))).toBeNull()
+    expect(rulesInWords('a.rdl', OPEN_ORDERS_REPORT.slice(0, -20))).toBeNull()
   })
 })
 

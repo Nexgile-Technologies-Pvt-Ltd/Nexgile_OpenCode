@@ -6,7 +6,8 @@
  *   Azure DevOps' scope only, with Entra's error bodies (`AADSTS90002`, `700016`, `7000215`, `7000222`, `700027`);
  * - `dev.azure.com/{organisation}`: `_apis/connectionData`, `_apis/projects`, `_apis/git/repositories` (all of them, or a
  *   project's; no pages, as at Azure DevOps), `_apis/git/repositories/{id}/refs` (`filter`, `$top`, `continuationToken`;
- *   the header `x-ms-continuationtoken`), `_apis/security/permissionevaluationbatch`;
+ *   the header `x-ms-continuationtoken`), `_apis/security/permissionevaluationbatch`, and the inside of a repository
+ *   (`fake-azure-git.ts`), which is a real Git repository from the first file that is written into it;
  * - `vsaex.dev.azure.com/{organisation}`: the access level of a service principal or a person.
  *
  * Who asks: `Bearer` with a token of the sign-in above, or `Basic` with a personal access token. An unknown or ended one
@@ -21,8 +22,13 @@
  * the steps for that are in #1104.
  */
 import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { assertionHolds, type AppCertificate } from './certificate.ts'
+import { answerGit, completePullRequest, makePullRequest, type AzurePullRequestSeed, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
 import { basicOf } from './fake-git-http.ts'
+import { FakeGitRepository, type FileContent } from './git-repository.ts'
 import { countOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 export const LOGIN_HOST = 'login.microsoftonline.com'
@@ -30,8 +36,8 @@ export const DEVOPS_HOST = 'dev.azure.com'
 export const ENTITLEMENTS_HOST = 'vsaex.dev.azure.com'
 const SCOPE = 'https://app.vssps.visualstudio.com/.default'
 const GIT_NAMESPACE = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
-const READ = 2
-const CONTRIBUTE = 4
+/** The bits of the namespace "Git Repositories". */
+const BITS: Readonly<Record<GitPermission, number>> = { GenericRead: 2, GenericContribute: 4, CreateBranch: 16, PullRequestContribute: 16_384 }
 
 const guidOf = (text: string) => {
   const h = createHash('sha256').update(text).digest('hex')
@@ -60,11 +66,23 @@ export interface FakeAzureRepository {
   readonly project: string
   defaultBranch: string | null
   disabled: boolean
-  /** Name → commit. */
-  branches: Record<string, string>
+  /** Name → commit: made-up ones until something is written into the repository, then its own. */
+  readonly branches: Record<string, string>
   locked: Set<string>
   /** Identities (client ids, e-mail addresses) that may not push although their group may. */
   denyPush: Set<string>
+  /** The same for pull requests with their comments and statuses. */
+  denyPullRequests: Set<string>
+  /** Branches that take changes from pull requests only (a branch policy). */
+  readonly guarded: Set<string>
+  readonly git: FakeGitRepository
+  /** One commit with these files on a branch, which is made when it is not there (from the default branch); the commit. */
+  write(branch: string, files: Record<string, FileContent>, options?: { message?: string; at?: Date; from?: string }): string
+  readonly pullRequests: readonly FakePullRequest[]
+  pullRequest(seed: AzurePullRequestSeed): FakePullRequest
+  /** Presses the button of a pull request; false when it conflicts. */
+  complete(id: number, options?: { squash?: boolean; message?: string; deleteSource?: boolean }): boolean
+  abandon(id: number): void
 }
 
 export interface FakeAzureOrganisation {
@@ -120,12 +138,22 @@ interface Organisation {
   name: string
   tenant: string
   projects: Project[]
-  repositories: Array<FakeAzureRepository & { projectId: string }>
+  repositories: Array<FakeAzureRepository & { projectId: string; context: GitContext }>
   users: Map<string, Membership>
   tokens: Map<string, { person: string; expiresAt?: number; scopes: string[]; revoked: boolean }>
 }
 
 export function createFakeAzureDevOps(options: { now?: () => number; tenantName?: string } = {}): FakeAzureDevOps {
+  // where the repositories with files are; gone with the process
+  let root: string | null = null
+  const folder = () => {
+    if (!root) {
+      const made = (root = mkdtempSync(join(tmpdir(), 'fake-azure-')))
+      process.on('exit', () => rmSync(made, { recursive: true, force: true }))
+    }
+    return join(root, crypto.randomUUID())
+  }
+  let ids = 0
   const now = options.now ?? Date.now
   const tenantName = options.tenantName ?? 'fabrikam.onmicrosoft.com'
   const tenants = new Map<string, string>()
@@ -187,6 +215,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
 
   /** The user of the organisation that asks, or the refusal. */
   function userOf(request: SourceRequest, org: Organisation): Membership | SourceAnswer {
+    const writes = request.method !== 'GET' && !/\/(?:permissionevaluationbatch|pullrequestquery)$/.test(request.url.pathname)
     const header = request.headers.authorization ?? null
     const bearer = /^Bearer (.+)$/i.exec(header ?? '')?.[1]
     if (bearer) {
@@ -196,12 +225,16 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
       return user ?? failed(401, `TF401444: Please sign-in at least once as ${token.clientId} in a web browser to enable access to the service.`, 'UnauthorizedRequestException')
     }
     const token = org.tokens.get(basicOf(header)?.token ?? '')
-    if (!token || token.revoked || (token.expiresAt !== undefined && token.expiresAt <= now())) return refused()
+    if (!token || token.revoked || (token.expiresAt !== undefined && token.expiresAt <= now()) || (writes && !token.scopes.includes('vso.code_write'))) return refused()
     return org.users.get(token.person.toLowerCase()) ?? refused()
   }
 
   const roleIn = (user: Membership, project: Project): ProjectRole | null => (user.level === 'stakeholder' || user.level === 'none' ? null : (user.projects.get(project.id) ?? (project.visibility === 'public' ? 'reader' : null)))
-  const canPush = (user: Membership, project: Project, repo: FakeAzureRepository) => roleIn(user, project) === 'contributor' && !repo.denyPush.has(user.identity)
+  const may = (user: Membership, project: Project, repo: FakeAzureRepository, permission: GitPermission): boolean => {
+    const role = roleIn(user, project)
+    if (permission === 'GenericRead' || role !== 'contributor') return permission === 'GenericRead' && role !== null
+    return !(permission === 'PullRequestContribute' ? repo.denyPullRequests : repo.denyPush).has(user.identity)
+  }
 
   function repositoryJson(org: Organisation, repo: Organisation['repositories'][number]) {
     const project = org.projects.find((p) => p.id === repo.projectId)!
@@ -244,7 +277,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
             const [, projectId, repositoryId] = e.token.split('/')
             const repo = org.repositories.find((r) => r.id === repositoryId && r.projectId === projectId)
             const where = org.projects.find((p) => p.id === projectId)
-            const has = repo && where ? (roleIn(user, where) === null ? 0 : READ) | (canPush(user, where, repo) ? CONTRIBUTE : 0) : 0
+            const has = repo && where ? (Object.keys(BITS) as GitPermission[]).reduce((bits, permission) => bits | (may(user, where, repo, permission) ? BITS[permission] : 0), 0) : 0
             return { ...e, value: e.securityNamespaceId === GIT_NAMESPACE && (has & e.permissions) === e.permissions }
           }),
         },
@@ -257,7 +290,7 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     if (!repo) return failed(404, `TF401019: The Git repository with name or identifier ${id} does not exist or you do not have permissions for the operation you are attempting.`, 'GitRepositoryNotFoundException')
     if (!sub) return { status: 200, body: repositoryJson(org, repo) }
     if (repo.disabled) return failed(403, 'VS403403: The repository is disabled.', 'GitRepositoryDisabledException')
-    if (sub === 'refs') {
+    if (sub === 'refs' && request.method === 'GET') {
       const filter = `refs/${query.get('filter') ?? ''}`
       const refs = Object.entries(repo.branches)
         .map(([name, objectId]) => ({ name: `refs/heads/${name}`, objectId, creator: { displayName: 'Olivia Owner', id: guidOf('olivia') }, url: `https://${DEVOPS_HOST}/${org.name}/_apis/git/repositories/${repo.id}/refs?filter=${encodeURIComponent(`heads/${name}`)}`, ...(repo.locked.has(name) ? { isLocked: true, isLockedBy: { displayName: 'Olivia Owner' } } : {}) }))
@@ -269,7 +302,9 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
       const next = refs[start + size]
       return { ...listOf(start < 0 ? [] : refs.slice(start, start + size)), ...(next && start >= 0 ? { headers: { 'x-ms-continuationtoken': next.name } } : {}) }
     }
-    return failed(404, 'TF401174: not in the fake.', 'NotFoundException')
+    const where = org.projects.find((p) => p.id === repo.projectId)!
+    const who: GitCaller = { id: user.id, name: user.identity, may: (permission) => may(user, where, repo, permission) }
+    return answerGit(repo.context, who, request, parts.slice(at + 4))
   }
 
   function level(org: Organisation, user: Membership, parts: string[]): SourceAnswer {
@@ -311,12 +346,44 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
         const known = org.repositories.find((r) => r.projectId === project.id && sameName(r.name, name))
         if (known) return known
         const defaultBranch = o.defaultBranch === undefined ? 'main' : o.defaultBranch
-        const repo = {
-          id: guidOf(`repository:${org.name}:${project.id}:${name}`), name, projectId: project.id, defaultBranch, disabled: o.disabled ?? false,
+        const id = guidOf(`repository:${org.name}:${project.id}:${name}`)
+        const madeUp = o.branches ?? (defaultBranch === null ? {} : { [defaultBranch]: shaOf(`${org.name}/${projectName}/${name}`) })
+        let git: FakeGitRepository | null = null
+        const context: GitContext = {
+          get git() {
+            return (git ??= new FakeGitRepository(folder()))
+          },
+          pulls: [], guarded: new Set<string>(), url: `https://${DEVOPS_HOST}/${org.name}/${project.id}/_apis/git/repositories/${id}`, nextId: () => ++ids, now,
+        }
+        const pullOf = (number: number) => {
+          const found = context.pulls.find((p) => p.id === number)
+          if (!found) throw new Error(`fake Azure DevOps: no pull request ${number}`)
+          return found
+        }
+        const repo: Organisation['repositories'][number] = {
+          id, name, projectId: project.id, defaultBranch, disabled: o.disabled ?? false, context,
           get project() {
             return org.projects.find((p) => p.id === project.id)?.name ?? ''
           },
-          branches: o.branches ?? (defaultBranch === null ? {} : { [defaultBranch]: shaOf(`${org.name}/${projectName}/${name}`) }), locked: new Set<string>(), denyPush: new Set<string>(),
+          get branches() {
+            return git?.branches() ?? madeUp
+          },
+          locked: new Set<string>(), denyPush: new Set<string>(), denyPullRequests: new Set<string>(), guarded: context.guarded as Set<string>,
+          get git() {
+            return context.git
+          },
+          write(branch, files, w = {}) {
+            const from = context.git.head(branch) ?? context.git.head(w.from ?? repo.defaultBranch ?? 'main')
+            const sha = context.git.write(branch, files, { message: w.message, at: w.at ?? new Date(now()), parent: from })
+            if (!sha) throw new Error(`fake Azure DevOps: ${branch} moved`)
+            return sha
+          },
+          pullRequests: context.pulls,
+          pullRequest: (seed) => makePullRequest(context, seed),
+          complete: (number, c) => completePullRequest(context, pullOf(number), c),
+          abandon(number) {
+            Object.assign(pullOf(number), { status: 'abandoned', closedAt: now() })
+          },
         }
         org.repositories.push(repo)
         return repo

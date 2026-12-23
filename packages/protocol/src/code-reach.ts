@@ -53,6 +53,8 @@ export interface CodeReachStartAnswer {
   /** How many pieces of code use it: themselves, and also through others. */
   direct: number
   total: number
+  /** Pieces of test code that reach it, at most `nearSteps` away (IMP-2); an older runner does not say. */
+  tests?: number
   /** The engine's level for a change to it. */
   risk: CodeReachRisk
   more: boolean

@@ -43,7 +43,9 @@ import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
 import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
+import { SPECS_CLOSING_ROUTES } from './schemas/specs-closing.ts'
 import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
+import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
 import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
@@ -106,6 +108,7 @@ import { SPECS_RULE_CHECK_ROUTES } from './schemas/specs-rule-checks.ts'
 import { SPECS_FIGMA_ROUTES } from './schemas/specs-figma.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
 import { SPECS_CONFIG_TABLE_ROUTES } from './schemas/specs-config-tables.ts'
+import { SPECS_SOURCE_QUESTIONS_ROUTES } from './schemas/specs-source-questions.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
 import { SPECS_CHANGE_REQUEST_ROUTES } from './schemas/specs-change-requests.ts'
@@ -154,6 +157,7 @@ export const ROUTES = {
   ...SPECS_COLLAB_ROUTES,
   ...SPECS_SUGGESTIONS_ROUTES,
   ...SPECS_SOURCES_ROUTES,
+  ...SPECS_SOURCE_QUESTIONS_ROUTES,
   ...SPECS_FIGMA_ROUTES,
   ...SPECS_OPEN_POINT_ROUTES,
   ...SPECS_CHANGE_REQUEST_ROUTES,
@@ -165,8 +169,10 @@ export const ROUTES = {
   ...SPECS_TRANSITION_ROUTES,
   ...SPECS_CUTOVER_ROUTES,
   ...SPECS_RECOVERY_ROUTES,
+  ...SPECS_RECHECK_ROUTES,
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,
+  ...SPECS_CLOSING_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,

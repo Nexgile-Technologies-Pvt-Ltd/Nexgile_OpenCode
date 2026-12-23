@@ -175,7 +175,7 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
     >
       {phase.kind === 'loading' && <SkeletonRows rows={4} label={t('specs.repo.import.loading')} />}
       {phase.kind === 'form' && (
-        <fieldset disabled={busy} className="flex flex-col gap-3">
+        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
           <label className="flex flex-col gap-1 text-label-sm">
             <span className="font-medium">{t('specs.repo.repository')}</span>
             <select

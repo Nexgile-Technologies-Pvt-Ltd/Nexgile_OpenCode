@@ -314,6 +314,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_cutover',
   // JSY-3: a file attached to a copied ticket, into the project's knowledge files
   'read_ticket_file',
+  // RPL-9: what has to be done to close the old system, on the parity page
+  'propose_closing',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)

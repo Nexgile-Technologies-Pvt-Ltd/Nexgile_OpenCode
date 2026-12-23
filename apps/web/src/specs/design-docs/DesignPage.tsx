@@ -273,6 +273,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const hasDocuments = state.status === 'ready' && state.items.length > 0
   const usesOn = useFlag('cloud.code_graph', org.orgId)
   const configTablesOn = useFlag('specs.config_tables', org.orgId)
+  const recoveryOn = useFlag('specs.recovery_runs', org.orgId)
   const registry = useDesignRegistry(org.orgId, project.id, client)
   const integrations = registry?.filter(e => e.kind === 'integration') ?? null
 
@@ -378,7 +379,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         </section>
       )}
       <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
-      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} client={client} />
+      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} recoveryOn={recoveryOn} client={client} />
       {creating && (
         <NewDesignDocDialog
           orgId={org.orgId}

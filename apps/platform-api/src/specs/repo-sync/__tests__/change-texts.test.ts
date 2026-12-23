@@ -1,7 +1,7 @@
 /**
- * DBR-3.2: what the two Git hosts say of a change: the pull requests (merge requests) that brought a commit in, with what
+ * DBR-3.2: what the Git hosts say of a change: the pull requests (merge requests) that brought a commit in, with what
  * people said on them, and an issue by its number. `GitHubHostClient` against OPS-01's fake GitHub, `GitLabHostClient`
- * against PLT-06's fake GitLab, each with real commits: a commit of one, of none, of several; the merge commit; a commit
+ * against PLT-06's fake GitLab, `AzureDevOpsHostClient` against RPO-3's fake Azure DevOps, each with real commits: a commit of one, of none, of several; the merge commit; a commit
  * the host does not know; notes of bots, of GitLab itself and internal ones left out; a confidential issue; the number of
  * comments; what a token without the right gets.
  */
@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { createFakeGitLab, type FakeGitLab } from '../../../../test/fakes/fake-gitlab.ts'
 import { createFakeNetwork } from '../../../../test/fakes/fake-network.ts'
+import { azureUnderTest, type AzureUnderTest } from '../../../../test/helpers/host-clients.ts'
 import { PERMISSION_SETS } from '../../../modules/git/github/permission-sets.ts'
 import { GitHubClient, GitHubError } from '../../../modules/git/github/client.ts'
 import { CHANGE_COMMENTS_MAX, GitHubHostClient, type RepoRef } from '../git-host.ts'
@@ -149,5 +150,81 @@ describe('GitLab', () => {
     expect(await host.readIssue(REF, 'issue', 999)).toBeNull()
     expect(await host.readIssue(REF, 'merge_request', 1)).toMatchObject({ name: '!1', title: 'Raise the limit to 500' })
     expect(await host.readIssue(REF, 'merge_request', 999)).toBeNull()
+  })
+})
+
+describe('Azure DevOps', () => {
+  let s: AzureUnderTest
+  beforeAll(async () => {
+    s = await azureUnderTest()
+  })
+  afterAll(() => s.stop())
+
+  const KIM = { name: 'Kim Lee', email: 'kim.lee@contoso.test' }
+  const kim = { displayName: KIM.name, uniqueName: KIM.email, descriptor: 'aad.a2lt' }
+  const page = (number: number) => `https://dev.azure.com/contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Order%20service/pullrequest/${number}`
+  /** A pull request with one commit, and that commit. */
+  function pull(branch: string, title: string, description = '') {
+    const commit = s.repository.write(branch, { [`src/${branch}.ts`]: `// ${title}\n` }, { message: title })!
+    return { commit, pr: s.repository.pullRequest({ source: branch, title, description, author: KIM }) }
+  }
+
+  test('a commit of one pull request: its whole text, its address and what people said, the oldest first; no program, nobody by their id', async () => {
+    const long = `The bank asked for it. ${'More about it. '.repeat(60)}Agreed with @<8C8C7D32-6B1F-47F4-B2E9-30B477B5AB3D>.`
+    const { commit, pr } = pull('limit', 'Raise the limit to 500', long)
+    const thread = (id: number, ...comments: (typeof pr.threads)[number]['comments']) => pr.threads.push({ id, status: 'active', deleted: false, comments })
+    thread(1, { id: 1, author: 'kim', by: kim, content: 'Second: fine with me.', type: 'text', at: '2026-12-01T11:00:00Z' }, { id: 2, author: 'lee', by: { displayName: 'Lee' }, content: 'Third: and with me.', type: 'text', at: '2026-12-01T12:00:00Z' })
+    thread(2, { id: 1, author: 'kim', by: kim, content: 'First: why 500 and not 400?', type: 'text', at: '2026-12-01T10:00:00Z' }, { id: 2, author: 'kim', by: kim, content: 'Taken back', type: 'text', at: '2026-12-01T10:01:00Z', deleted: true })
+    thread(3, { id: 1, author: 'kim', by: kim, content: 'Kim Lee joined as a reviewer', type: 'system', at: '2026-12-01T09:00:00Z' })
+    thread(4, { id: 1, author: 'build', by: { displayName: 'Project Collection Build Service (contoso)', descriptor: 'svc.YnVpbGQ' }, content: 'Coverage 91 %', type: 'text', at: '2026-12-01T09:00:00Z' })
+    thread(5, { id: 1, author: 'app', by: { displayName: 'Release app', descriptor: 'aadsp.YXBw' }, content: 'Released', type: 'text', at: '2026-12-01T09:00:00Z' })
+    thread(6, { id: 1, author: 'kim', by: kim, content: '<!-- nexgile-drift-check -->\nDrift: none', type: 'text', at: '2026-12-01T09:00:00Z' })
+    pr.threads.push({ id: 7, status: 'closed', deleted: true, comments: [{ id: 1, author: 'kim', content: 'A deleted thread', type: 'text' }] })
+    expect(s.repository.complete(pr.id)).toBe(true)
+    const expected = [{ name: `!${pr.id}`, title: 'Raise the limit to 500', body: long.replace(/@<[^>]+>/, '@somebody'), url: page(pr.id), comments: ['First: why 500 and not 400?', 'Second: fine with me.', 'Third: and with me.'], people: [KIM.name, KIM.email, KIM.name, KIM.email, KIM.name, KIM.email, 'Lee'] }]
+    expect(await s.host.pullRequestsOf(s.ref, commit, 2)).toEqual(expected)
+    // the merge itself, whose lines a rule may rest on
+    expect(await s.host.pullRequestsOf(s.ref, s.git.head('main')!, 2)).toEqual(expected)
+  })
+
+  test('none: a commit pushed without one, one that is not merged yet, and one Azure DevOps does not know', async () => {
+    const alone = s.repository.write('main', { 'src/base.ts': 'export {}\n' }, { message: 'Without a pull request' })!
+    expect(await s.host.pullRequestsOf(s.ref, alone, 2)).toEqual([])
+    expect(await s.host.pullRequestsOf(s.ref, pull('open', 'Still open').commit, 2)).toEqual([])
+    expect(await s.host.pullRequestsOf(s.ref, UNKNOWN, 2)).toEqual([])
+    await expect(s.host.pullRequestsOf(s.ref, 'main', 2)).rejects.toThrow(TypeError)
+  })
+
+  test('no more than were asked for, and at most 20 comments', async () => {
+    const { commit, pr } = pull('fee', 'Fee for late payment')
+    const again = s.repository.pullRequest({ source: 'fee', target: 'release', title: 'Fee, in the release', author: KIM })
+    s.git.setRef('refs/heads/release', s.git.head('main')!, null)
+    for (let i = 0; i < CHANGE_COMMENTS_MAX + 5; i++) pr.threads.push({ id: 100 + i, status: 'active', deleted: false, comments: [{ id: 1, author: 'kim', by: kim, content: `Comment ${i}`, type: 'text', at: new Date(Date.UTC(2026, 11, 1, 10, i)).toISOString() }] })
+    expect([s.repository.complete(pr.id), s.repository.complete(again.id)]).toEqual([true, true])
+    expect((await s.host.pullRequestsOf(s.ref, commit, 5)).map((p) => p.name).sort()).toEqual([`!${pr.id}`, `!${again.id}`].sort())
+    const [found, more] = await s.host.pullRequestsOf(s.ref, commit, 1)
+    expect(more).toBeUndefined()
+    expect(found!.comments).toHaveLength(CHANGE_COMMENTS_MAX)
+    expect(found!.comments[0]).toBe('Comment 0')
+  })
+
+  test('a pull request by its number; `#12` is a work item of Azure Boards, which is not asked for', async () => {
+    const { pr } = pull('by-number', 'By its number', 'See !1.')
+    expect(await s.host.readIssue(s.ref, 'merge_request', pr.id)).toEqual({ name: `!${pr.id}`, title: 'By its number', body: 'See !1.', url: page(pr.id), comments: [], people: [KIM.name, KIM.email] })
+    expect(await s.host.readIssue(s.ref, 'merge_request', 99_999)).toBeNull()
+    s.asked()
+    expect(await s.host.readIssue(s.ref, 'issue', pr.id)).toBeNull()
+    expect(s.asked()).toEqual([])
+  })
+
+  test('a personal token that only reads is enough; one that was taken back is an error and not "none"', async () => {
+    const { commit, pr } = pull('rights', 'Rights')
+    s.repository.complete(pr.id)
+    const token = `made-up-${crypto.randomUUID()}`
+    s.organisation.user('reader@example.test', { projects: { 'Rückgaben & Zahlung': 'reader' } })
+    s.organisation.token(token, { person: 'reader@example.test', scopes: ['vso.code'] })
+    expect((await s.client({ token }).pullRequestsOf(s.ref, commit, 1)).map((p) => p.title)).toEqual(['Rights'])
+    s.organisation.revoke(token)
+    await expect(s.client({ token }).pullRequestsOf(s.ref, commit, 1)).rejects.toMatchObject({ name: 'AzureHostAccessError', reason: 'token_refused' })
   })
 })

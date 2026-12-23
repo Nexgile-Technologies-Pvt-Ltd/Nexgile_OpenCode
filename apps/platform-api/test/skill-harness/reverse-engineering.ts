@@ -102,6 +102,80 @@ export const SHOP_FEATURES_WITH_CONCLUSIONS: ReFeature[] = SHOP_FEATURES.map((f)
   return rule ? { ...f, behaviour: [...(f.behaviour ?? []), rule] } : f
 })
 
+/**
+ * RPO-7: the shop as a long recovery run plans it with very small areas, six of them. An area reads its own places only,
+ * so its rules and links name nothing else; `first` is what the scripted model tries before, and is refused.
+ */
+export interface LongRunShopArea {
+  name: string
+  paths: Array<{ path: string; files: number }>
+  features: ReFeature[]
+  first?: ReFeature
+  questions?: Array<{ question: string; options: string[]; recommended: number }>
+}
+const shopFeature = (name: string, over: Partial<ReFeature> = {}): ReFeature => ({ ...SHOP_FEATURES.find((f) => f.name === name)!, ...over })
+export const LONG_RUN_AREAS: LongRunShopArea[] = [
+  // its folder holds the search too, which is another area
+  { name: 'Products', paths: [{ path: 'src/catalog/products.ts', files: 1 }], features: [shopFeature('catalogue', { folders: [] })] },
+  { name: 'Search', paths: [{ path: 'src/catalog/search.ts', files: 1 }], features: [shopFeature('product-search')] },
+  {
+    name: 'Cart',
+    paths: [{ path: 'src/checkout/cart.ts', files: 1 }],
+    features: [
+      {
+        title: 'Cart',
+        name: 'cart',
+        paths: ['src/checkout/cart.ts'],
+        requirements: [
+          { says: 'A cart holds at most 10 of one product.', code: [{ file: 'src/checkout/cart.ts', from: 9, part: 'the limit' }, { file: 'src/checkout/cart.ts', from: 17, to: 18, part: 'the check' }] },
+          { says: 'Only a product that exists can be put into the cart.', code: [{ file: 'src/checkout/cart.ts', from: 15 }] },
+        ],
+        behaviour: [{ says: "The total is at the prices of the moment it is read.", code: [{ file: 'src/checkout/cart.ts', from: 29, to: 31 }] }],
+        files: ['src/checkout/cart.ts'],
+      },
+    ],
+  },
+  {
+    name: 'Checkout',
+    paths: [{ path: 'src/checkout/checkout.ts', files: 1 }],
+    features: [
+      {
+        title: 'Checkout',
+        name: 'checkout',
+        paths: ['src/checkout/checkout.ts'],
+        requirements: [
+          { says: 'Only a signed-in customer can check out.', code: [{ file: 'src/checkout/checkout.ts', from: 17, to: 18 }] },
+          { says: 'An empty cart cannot be ordered.', code: [{ file: 'src/checkout/checkout.ts', from: 19 }] },
+        ],
+        behaviour: [{ says: 'Placing an order takes every line out of stock.', code: [{ file: 'src/checkout/checkout.ts', from: 20 }] }],
+        files: ['src/checkout/checkout.ts'],
+      },
+    ],
+    questions: [{ question: 'Checkout: what happens to the lines that were taken out of stock when a later line is refused?', options: ['They are put back', 'They stay taken'], recommended: 0 }],
+  },
+  {
+    name: 'Payments',
+    paths: [{ path: 'src/checkout/payments.ts', files: 1 }],
+    // the area before has it already
+    first: { title: 'Checkout', name: 'checkout', paths: ['src/checkout/payments.ts'], requirements: [{ says: 'An order is charged once.', code: [{ file: 'src/checkout/payments.ts', from: 13 }] }], files: ['src/checkout/payments.ts'] },
+    features: [
+      {
+        title: 'Card payment',
+        name: 'card-payment',
+        parent: 'checkout',
+        paths: ['src/checkout/payments.ts'],
+        requirements: [
+          { says: 'A second charge for the same order never charges twice.', code: [{ file: 'src/checkout/payments.ts', from: 13 }] },
+          { says: 'A refused card is said as such.', code: [{ file: 'src/checkout/payments.ts', from: 17 }] },
+        ],
+        behaviour: [{ says: 'A charge that gets no answer within 10 seconds fails.', code: [{ file: 'src/checkout/payments.ts', from: 15, to: 16 }, { file: 'src/checkout/payments.ts', from: 18, part: 'the failure' }] }],
+        files: ['src/checkout/payments.ts'],
+      },
+    ],
+  },
+  { name: 'Accounts', paths: [{ path: 'src/accounts', files: 3 }], features: [shopFeature('accounts'), shopFeature('sessions')] },
+]
+
 /** The ids of a feature's rules (`REQ-CHK-001`): its name's letters, counted through both sections. */
 export const ruleIdsFor = (f: ReFeature) => [...f.requirements, ...(f.behaviour ?? [])].map((rule, i) => ({ rule, id: `REQ-${idPrefixFromName(f.title)}-${String(i + 1).padStart(3, '0')}` }))
 

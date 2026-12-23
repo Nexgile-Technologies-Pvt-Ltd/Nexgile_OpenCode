@@ -125,8 +125,8 @@ export function columnKind(o: {
   orgWide?: true | 'some'
   /** What else the update sets, after a comma; `updated_at` when absent. */
   set?(tx: OrgTx, g: Giving): Fragment
-  /** Of these things, those whose person is set somewhere else, with the reason they stay. */
-  fixed?(tx: OrgTx, ids: readonly string[]): Promise<ReadonlyMap<string, HandoverRefusal>>
+  /** Of these things, those that stay, with the reason: their person is set somewhere else, or `g.to` cannot be it. */
+  fixed?(tx: OrgTx, ids: readonly string[], g: Giving): Promise<ReadonlyMap<string, HandoverRefusal>>
   /** Whatever goes with the change, for the rows that changed: the item's own history. */
   after?(tx: OrgTx, rows: readonly Changed[], g: Giving): Promise<void>
 }): OwnedKind {
@@ -164,7 +164,7 @@ export function columnKind(o: {
         from ${o.table(tx)} x where x.org_id = ${tx.orgId} and x.id = any(${uuidArray(g.things.map((t) => t.id))}::uuid[])
           and (${owner(tx)} = ${g.from}::uuid or ${unowned(tx, owner(tx))}) order by x.id for update`
       // somebody else took it meanwhile: it is theirs
-      const fixed = o.fixed && found.length > 0 ? await o.fixed(tx, found.map((r) => r.id)) : NONE
+      const fixed = o.fixed && found.length > 0 ? await o.fixed(tx, found.map((r) => r.id), g) : NONE
       const rows = found.filter((r) => !fixed.has(r.id))
       if (rows.length === 0) return fixed
       const ids = uuidArray(rows.map((r) => r.id))

@@ -462,6 +462,8 @@ export const RequirementSource = z.strictObject({
   point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),
   /** JSY-3: of a source of the kind `ticket`. Absent for another kind. */
   ticket: RequirementSourceTicket.optional(),
+  /** TRC-5: of a statement taken from a reply to a question (`refId`, the comment): who wrote it, and when. Absent for any other. */
+  said: z.strictObject({ byName: z.string().max(200).nullable(), at: Timestamp }).optional(),
   createdBy: Id.nullable(),
   createdByName: z.string().max(200).nullable(),
   source: z.enum(SUGGESTION_SOURCES).nullable(),

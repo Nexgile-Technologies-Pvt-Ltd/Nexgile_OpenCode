@@ -43,6 +43,7 @@ import {
   THEME_TYPES,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import { readOnlyRow } from '../specs/authz.ts'
 import { attachmentsOfItem } from './attachment-store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -944,7 +945,7 @@ export async function writeForm(
   return rows[0]
 }
 
-export type PublicFormRow = FormRow & { projectName: string; projectArchived: boolean }
+export type PublicFormRow = FormRow & { projectName: string; projectClosed: boolean }
 
 /**
  * The form a link names, with its project's name; null for a token the organisation does not have (or a bad one).
@@ -956,7 +957,7 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
     ? await tx.named('feedback.form_by_token_lock')<PublicFormRow>`
         select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro,
           f.updated_by as "updatedBy", f.created_at as "createdAt", f.updated_at as "updatedAt",
-          p.name as "projectName", (p.archived_at is not null) as "projectArchived"
+          p.name as "projectName", (p.archived_at is not null or ${readOnlyRow(tx)}) as "projectClosed"
         from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
         join organizations o on o.id = f.org_id
         where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null
@@ -964,7 +965,7 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
     : await tx.named('feedback.form_by_token')<PublicFormRow>`
         select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro,
           f.updated_by as "updatedBy", f.created_at as "createdAt", f.updated_at as "updatedAt",
-          p.name as "projectName", (p.archived_at is not null) as "projectArchived"
+          p.name as "projectName", (p.archived_at is not null or ${readOnlyRow(tx)}) as "projectClosed"
         from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
         join organizations o on o.id = f.org_id
         where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null`

@@ -5,6 +5,7 @@
  * GET  /api/v1/orgs/:orgId/specs/:specId/impact   specs.impact.get    specs.document.read
  * POST /api/v1/orgs/:orgId/specs/:specId/impact   specs.impact.look   specs.document.edit   (202)
  * PUT  /api/v1/orgs/:orgId/specs/:specId/impact/marks   specs.impact.mark   specs.document.edit
+ * POST /api/v1/orgs/:orgId/specs/:specId/impact/holds   specs.impact.hold   specs.workItem.write   (201)
  *
  * A person asks for a report (`look`), a job works it out, and `get` answers the newest one with the job that is under way.
  * A report starts from the rules the spec changes and the code they rest on, the features it links, the files its design
@@ -21,13 +22,19 @@
  * entry is open while no mark counts, and `open` is their number among those the caller may see. An approval keeps the
  * newest report with the marks of that moment: `get` with `approval` reads it.
  *
- * 403 `feature_disabled` while the kill switch `specs.impact` is off.
+ * `hold` (IMP-2) makes work items that hold how rules without a test behave today, one for each module, before the spec's
+ * own tasks: the items of the spec that change these rules wait for them. A rule that such an item holds already is not
+ * held twice. `rulesWithoutTest` counts the rules that are known to have none; whether a rule has one is not known
+ * (`tested` null) while the code was not looked at.
+ *
+ * 403 `feature_disabled` while the kill switch `specs.impact` is off, for `hold` also `specs.hold_behavior`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CODE_USE_KINDS, CODE_USES_LIMITS, CODE_USES_NO_GRAPH } from './specs-code-uses.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 
 export const IMPACT_LIMITS = {
@@ -46,6 +53,8 @@ export const IMPACT_LIMITS = {
   reasonChars: 500,
   /** Marks of one entry that are listed. */
   marks: 20,
+  /** Files of tests that are named of a rule that is held. */
+  holdTests: 20,
   requestsPerMinute: 10,
 } as const
 
@@ -154,6 +163,17 @@ export const ImpactTarget = z.strictObject({
 })
 export type ImpactTarget = z.output<typeof ImpactTarget>
 
+/** The work item that holds how a rule behaves today (IMP-2). */
+export const ImpactHold = z.strictObject({
+  item: z.string().regex(WORK_ITEM_KEY_PATTERN),
+  status: z.enum(WORK_ITEM_STATUSES),
+  /** The number of the test case that a person carries out; null for a rule that automated tests hold. */
+  testCase: count.nullable(),
+  /** The files of the tests that name the rule, as the check of the item's pull request read them. */
+  tests: z.array(file).max(IMPACT_LIMITS.holdTests),
+})
+export type ImpactHold = z.output<typeof ImpactHold>
+
 export const ImpactEntry = z.strictObject({
   /** The same thing has the same key in every report of the spec. */
   key: z.string().regex(/^[0-9a-f]{32}$/),
@@ -173,8 +193,16 @@ export const ImpactEntry = z.strictObject({
   target: ImpactTarget.nullable(),
   /** Its project when it is another one. */
   project: z.strictObject({ key: z.string().max(10), name: z.string().max(200) }).nullable(),
-  /** Of a rule: whether a test case checks a criterion that changes it; null for one who may not read tests. */
+  /**
+   * Of a rule: whether a test holds it: a test case that checks a criterion that changes it or that holds it by hand, or
+   * tests in the code that reach the code it rests on. Null when nobody knows (no code is named for it, or that was not
+   * looked at), and for one who may not read tests.
+   */
   tested: z.boolean().nullable(),
+  /** Of a rule: how many pieces of test code reach the code it rests on; null when the code was not looked at. */
+  testsInCode: count.nullable(),
+  /** Of a rule: the newest item that holds how it behaves today, unless that was canceled. */
+  hold: ImpactHold.nullable(),
   from: z.array(count).max(10),
   /** The caller's own first, then the newest. */
   marks: z.array(ImpactMark).max(IMPACT_LIMITS.marks),
@@ -189,8 +217,11 @@ export const ImpactGroup = z.strictObject({
 })
 export type ImpactGroup = z.output<typeof ImpactGroup>
 
-/** The numbers of the sentence on top: files and their folders (`modules`), starts included, tests left out. */
-export const ImpactCounts = z.strictObject({ files: count, modules: count, routes: count, jobs: count, rules: count, rulesWithoutTest: count.nullable(), specs: count })
+/**
+ * The numbers of the sentence on top: files and their folders (`modules`), starts included, tests left out. Of `rules`,
+ * those that are known to have no test, and those nobody knows it of; null for one who may not read tests.
+ */
+export const ImpactCounts = z.strictObject({ files: count, modules: count, routes: count, jobs: count, rules: count, rulesWithoutTest: count.nullable(), rulesTestUnknown: count.nullable(), specs: count })
 export type ImpactCounts = z.output<typeof ImpactCounts>
 
 /** Why a report is to be made again. */
@@ -256,6 +287,30 @@ export const ImpactMarked = z.strictObject({
 })
 export type ImpactMarked = z.output<typeof ImpactMarked>
 
+export const HoldImpactBody = z.strictObject({
+  /** The report the person looks at. */
+  reportId: Id,
+  /** Rules of the report, of the spec's own project. */
+  rules: z
+    .array(z.strictObject({
+      key: ImpactEntry.shape.key,
+      /** No automated test is possible: a draft test case is made for a person, on the system as it is. */
+      byHand: z.boolean().optional(),
+    }))
+    .min(1)
+    .max(IMPACT_LIMITS.entries)
+    .refine((rules) => new Set(rules.map((r) => r.key)).size === rules.length, { message: 'must not repeat a rule' }),
+})
+export type HoldImpactBody = z.output<typeof HoldImpactBody>
+
+/** The items that hold the rules now, those that were there already among them, and the entries with their holds. */
+export const ImpactHeld = z.strictObject({
+  reportId: Id,
+  items: z.array(z.strictObject({ key: ImpactHold.shape.item, title: z.string().max(300), rules: count, isNew: z.boolean() })).max(IMPACT_LIMITS.entries),
+  entries: z.array(ImpactEntry.pick({ key: true, hold: true })).max(IMPACT_LIMITS.entries),
+})
+export type ImpactHeld = z.output<typeof ImpactHeld>
+
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 
 export const SPECS_IMPACT_ROUTES = {
@@ -289,6 +344,19 @@ export const SPECS_IMPACT_ROUTES = {
     params: SpecParams,
     body: MarkImpactBody,
     response: ImpactMarked,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** 409 `conflict` (`details.reason` `newer_report`) as for `mark`, or `rule_gone` for a rule that left its document. 403 when a rule is held by hand and the caller may not write test cases. */
+  'specs.impact.hold': defineRoute({
+    id: 'specs.impact.hold',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/specs/:specId/impact/holds',
+    params: SpecParams,
+    body: HoldImpactBody,
+    response: ImpactHeld,
+    status: 201,
+    idempotency: 'supported',
     auth: 'session',
     scope: 'org',
   }),

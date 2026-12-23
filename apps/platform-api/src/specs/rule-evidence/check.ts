@@ -24,13 +24,11 @@ import { workbookText, type RulesText } from '@nexgile/shared/codebase-index/rea
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { checkCode, CODE_EVIDENCE_MIN_SIGNS, codeLinesOf, codeSigns, withoutLineNumbers, type CodeCheck, type CodeCheckProblem, type CodeRange } from '@nexgile/spec-model/code-evidence'
 import { ApiError } from '../../http/errors.ts'
-import { GitHubError, GitHubRateLimitError, isGitHubUnavailable } from '../../modules/git/github/client.ts'
-import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../../modules/git/github/tokens.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
-import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError } from '../repo-sync/gitlab-host-client.ts'
+import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
 import { overlaps, placesInWords, rulesInWords } from './in-words.ts'
 import type { CheckedCode } from './rows.ts'
@@ -91,12 +89,12 @@ export const CODE_PROBLEMS: Readonly<Record<CodeCheckProblem, RequirementSourceP
 
 /** Whether a host's failure is worth another try, and when. */
 export function hostFailure(err: unknown, now: number): TryLater {
-  if (err instanceof GitHubRateLimitError || err instanceof GitLabHostRateLimitError) return new Date(Math.max(err.resetAt, now + 1000))
-  // no App or no token here, a suspended installation, an access that ended: only a person can change that
-  if (err instanceof ApiError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError || err instanceof GitLabAccessError || err instanceof GitLabScopeError) return 'no'
-  if (err instanceof GitLabHostRequestError) return err.retryable ? 'backoff' : 'no'
-  if (err instanceof GitHubError) return isGitHubUnavailable(err) ? 'backoff' : 'no'
-  return 'backoff'
+  const f = hostFailureOf(err)
+  // no App here; an error that is no host's answer may pass
+  if (!f) return err instanceof ApiError ? 'no' : 'backoff'
+  if (f.kind === 'rate_limited') return new Date(Math.max(f.retryAt, now + 1000))
+  // no token, a suspended installation, an access that ended: only a person can change that
+  return f.kind === 'unavailable' && f.retry ? 'backoff' : 'no'
 }
 
 /**

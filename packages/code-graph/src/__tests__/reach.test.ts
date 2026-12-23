@@ -104,6 +104,14 @@ describe.skipIf(!hasNode)('what a change reaches', () => {
     expect(answer.rows.find(row => row.test)?.file).toBe('shop/refund.test.ts')
   }, 60_000)
 
+  it('counts the tests that reach each start, near enough to notice that it behaves differently (IMP-2)', async () => {
+    const starts = [{ file: 'shop/refund.ts', from: 2, to: 4 }, { file: 'shop/limits.ts', from: 1 }, { file: 'shop/refund.ts', from: 5 }, { file: 'shop/refund.test.ts' }, { symbol: 'employees' }, { symbol: 'nothing_like_it' }]
+    const tests = async (testSteps?: number) => (await reach({ starts, steps: 5, ...(testSteps ? { testSteps } : {}) })).starts.map(start => start.tests)
+    // through mayRefund, one step further, for the limit; a test is no test of itself
+    expect(await tests()).toEqual([1, 1, 0, 0, 0, 0])
+    expect(await tests(1)).toEqual([1, 0, 0, 0, 0, 0])
+  }, 60_000)
+
   it('a constant that another file imports, and a field of a class: the routines whose lines name it', async () => {
     const limit = await reach({ starts: [{ file: 'shop/limits.ts', from: 1 }], steps: 5 })
     expect(lines(limit)).toEqual([

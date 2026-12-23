@@ -133,27 +133,31 @@ describe('link statuses in the editor', () => {
 
   test("RPO-2.1: a GitLab repository's check never says GitHub, and each reason has its own sentence", () => {
     const base = { repositoryId: 'r', checkedAt: null, commitSha: null, attemptedAt: null, nextCheckAt: null, paused: false }
-    const said = (error: LinkCheckState['error'], provider?: 'gitlab') => {
+    const said = (error: LinkCheckState['error'], provider?: 'gitlab' | 'azure_devops') => {
       const s = checkSentence({ ...base, error, ...(provider ? { provider } : {}) })
       return t(s.key, { ...s.values, ...(s.hostKey ? { host: t(s.hostKey) } : {}) })
     }
     expect(said('github_unavailable')).toBe('The last check could not reach GitHub and will be tried again. Links keep their last status.')
     expect(said('host_unavailable', 'gitlab')).toBe('The last check could not reach GitLab and will be tried again. Links keep their last status.')
     expect(said('rate_limited', 'gitlab')).toContain('GitLab')
-    expect(said('access_refused', 'gitlab')).toStartWith("GitLab refuses the connection's token")
+    expect(said('access_refused', 'gitlab')).toStartWith("GitLab refuses the connection's credential")
     expect(said('missing_scope', 'gitlab')).toContain('the scope read_api or api')
     expect(said('reading_files', 'gitlab')).toBe('The list of files is being read from GitLab. The links are checked as soon as it is complete.')
     for (const error of ['host_unavailable', 'rate_limited', 'access_refused', 'missing_scope', 'reading_files', 'repository_removed', 'not_supported', null] as const) {
       expect(said(error, 'gitlab')).not.toContain('GitHub')
       expect(said(error, 'gitlab')).not.toContain('{{')
     }
+    // RPO-3.2: the same sentences for Azure DevOps, whose permission has its own name
+    expect(said('host_unavailable', 'azure_devops')).toBe('The last check could not reach Azure DevOps and will be tried again. Links keep their last status.')
+    expect(said('access_refused', 'azure_devops')).toStartWith("Azure DevOps refuses the connection's credential")
+    expect(said('missing_scope', 'azure_devops')).toContain('the permission Read in Azure DevOps')
   })
 
   test("RPO-2.1: what the path search says when a GitLab repository cannot be searched", () => {
     const failed = (code: string, details?: unknown) => searchErrorKey(new PlatformApiError({ status: 409, code: code as never, message: 'x', requestId: 'r', details }))
     expect(t(failed('unavailable', { reason: 'reading_files' }))).toContain('is being read for the first time')
     expect(t(failed('conflict', { reason: 'missing_scope', scope: 'read_api' }))).toContain('the scope read_api or api')
-    expect(t(failed('conflict', { reason: 'gitlab_access_unavailable' }))).toContain('needs a new one')
+    for (const reason of ['gitlab_access_unavailable', 'azure_devops_access_unavailable']) expect(t(failed('conflict', { reason }))).toContain('needs a new one')
     expect(t(failed('conflict', { reason: 'provider_not_supported' }))).toContain('are not read here')
     expect(t(failed('unavailable', { reason: 'host_unavailable' }))).toBe('The search did not work. Try again.')
   })

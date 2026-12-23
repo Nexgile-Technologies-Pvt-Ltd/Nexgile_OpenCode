@@ -14,7 +14,7 @@ or JSON) works as before, without any connection:
 ## Connect Jira
 
 An Owner or Admin of the organisation connects Jira once, under **Settings, Connections** (the same page as
-[SharePoint and Confluence](knowledge.md#connections-to-sharepoint-and-confluence)). It works with **Jira Cloud** and with
+[SharePoint and Confluence](knowledge.md#connections-to-sharepoint-google-drive-and-confluence)). It works with **Jira Cloud** and with
 **Jira Data Center** from version 8.14 on.
 
 1. Press **Connect a system** and choose the kind. **Open the guide** or **Copy its address** and send it to the person who

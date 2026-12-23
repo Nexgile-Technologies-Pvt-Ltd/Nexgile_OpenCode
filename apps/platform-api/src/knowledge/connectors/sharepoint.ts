@@ -34,11 +34,13 @@ import {
   type SourceChange,
   type SourceFile,
   type SourceItem,
+  type SourceOwner,
   type SourceReader,
   type SyncedSource,
 } from './connector.ts'
+import type { ChosenPlace, FolderPlace, FolderPlaces, FolderPlacesConnector, PlaceRules } from './folder-picker.ts'
 import { GRAPH, PAGE_TIMEOUT_MS, part, wentWhere, type GraphCalls } from './graph-calls.ts'
-import { chosenList, countLists, LIST, listReader, listSettingsOf, type Holds } from './sharepoint-lists.ts'
+import { chosenList, countLists, LIST, listReader, listSettingsOf } from './sharepoint-lists.ts'
 import { countPages, pagesReader, pagesSettingsOf } from './sharepoint-pages.ts'
 import { sharePointVersions } from './versions.ts'
 import { dayOfColumn, type SourceDays } from '../validity/source-days.ts'
@@ -105,6 +107,32 @@ export function daysOf(item: Json, columns: KnowledgeValidityColumns | null): { 
   return { validity: { from: columns.from ? dayOfColumn(said[columns.from]) : null, to: columns.to ? dayOfColumn(said[columns.to]) : null } }
 }
 
+/**
+ * TRC-5: who owns a library: the team of its site. Its members would be a right of their own to read, so it is named and
+ * they are not asked.
+ */
+const teamOf =
+  (library: Library, drive: string): NonNullable<SourceReader['team']> =>
+  async ({ signal }) => {
+    const owner = recordOf((await library.tried(`${drive}?$select=owner`, signal))?.owner)
+    return textOf(recordOf(owner.group).displayName) ?? textOf(recordOf(owner.user).displayName)
+  }
+
+/**
+ * TRC-5: whom the column an Admin named names. A column with people holds an account's number in the site, in a field of its own
+ * (`OwnerLookupId`), or several of them; the first is asked. Any other column is a text: a role, a team or a name.
+ */
+export function ownerOf(item: Json, column: string | null): { owner?: SourceOwner | null } {
+  const { fields } = recordOf(item.listItem)
+  if (!column || typeof fields !== 'object' || fields === null) return {}
+  const said = recordOf(fields)
+  const [first] = listOf(said[column])
+  const ref = textOf(said[`${column}LookupId`]) ?? textOf(first?.LookupId)
+  if (ref) return { owner: { ref, name: textOf(first?.LookupValue) } }
+  const name = textOf(said[column])?.trim()
+  return { owner: name ? { ref: null, name } : null }
+}
+
 const changedBy = (item: Json): string | null => textOf(recordOf(recordOf(item.lastModifiedBy).user).displayName) ?? textOf(recordOf(recordOf(item.lastModifiedBy).application).displayName)
 
 function versionOf(item: Json, published: Published): string | null {
@@ -114,7 +142,7 @@ function versionOf(item: Json, published: Published): string | null {
 }
 
 /** The lines of one item of a library's list: none for one that says nothing we know. */
-export function linesOf(item: Json, columns: KnowledgeValidityColumns | null = null): SourceChange[] {
+export function linesOf(item: Json, columns: KnowledgeValidityColumns | null = null, ownerColumn: string | null = null): SourceChange[] {
   const externalId = textOf(item.id)
   if (!externalId) return []
   if (item.deleted !== undefined) return [{ externalId, gone: true }]
@@ -134,6 +162,7 @@ export function linesOf(item: Json, columns: KnowledgeValidityColumns | null = n
     modifiedBy: changedBy(item),
     ...approvalOf(item, published),
     ...daysOf(item, columns),
+    ...ownerOf(item, ownerColumn),
     contentType: item.package === undefined ? (knowledgeTypeOfName(name) ?? textOf(recordOf(item.file).mimeType) ?? 'application/octet-stream') : ONENOTE,
     // the size is the draft's, and so may be larger or smaller than what is read
     sizeBytes: published.state === 'current' ? size : null,
@@ -145,34 +174,10 @@ export function linesOf(item: Json, columns: KnowledgeValidityColumns | null = n
 
 // ── the places to choose from ────────────────────────────────────────────────
 
-/** Something a person can look into or choose: a source is made of a library, a folder, a list or the pages of a site. */
-export interface SharePointPlace {
-  /** What `places` and `choose` take. It holds no secret; a person's browser sees it. */
-  id: string
-  kind: 'site' | 'library' | 'folder' | 'list' | 'pages'
-  name: string
-  url: string | null
-  /** `none`: it is one of the connection's, but we may not read it (any more). */
-  access: 'read' | 'none'
-  /** The rows of a list, or the pages; absent: not counted. */
-  holds?: Holds
-}
-
-export interface SharePointPlaces {
+/** A source is made of a library, a folder, a list or the pages of a site. */
+export type SharePointPlace = FolderPlace & { kind: PlaceId['kind'] }
+export interface SharePointPlaces extends FolderPlaces {
   places: SharePointPlace[]
-  /** Where the list goes on; null at its end. */
-  next: string | null
-}
-
-/** What a source of a chosen place keeps (`knowledge_sources`). */
-export interface ChosenPlace {
-  /** What the connector needs to find it again. Only the connector reads it. */
-  settings: Record<string, unknown>
-  /** `top_folder`: only what is below this folder of the listing belongs to the source; null: all of it. */
-  topFolder: string | null
-  /** From the top, as a person knows it: site, library, folders. */
-  names: string[]
-  url: string | null
 }
 
 /** `site/<site>`, `library/<site>/<library>`, `folder/<site>/<library>/<folder>`, `list/<site>/<list>` or `pages/<site>`, each part encoded. */
@@ -198,26 +203,29 @@ function readPlaceId(id: string): PlaceId | null {
   }
 }
 
-/** What an id says it is, to somebody who shows it; null for one that is none. */
-export const placeKindOf = (id: string): SharePointPlace['kind'] | null => readPlaceId(id)?.kind ?? null
-/** What a source with these settings reads; folders, types and sizes to leave out are there in a library only. */
-export const isLibrary = (settings: unknown): boolean => placeOf(settings) !== null
-
 /** One of the connection's own sites as `places` lists it. */
 export function siteOf(place: StoredPlace): SharePointPlace {
   return { id: placeIdOf('site', place.id ?? place.ref), kind: 'site', name: place.name ?? place.ref, url: place.ref, access: place.access === 'read' && place.id !== null ? 'read' : 'none' }
 }
 
-/** The id that a listing gives the folder of a place, when it is one of the library that `settings` name. */
-export function listedFolderOf(placeId: string, settings: unknown): string | null {
-  const [at, chosen] = [readPlaceId(placeId), placeOf(settings)]
-  return at?.kind === 'folder' && chosen && at.siteId === chosen.siteId && at.driveId === chosen.driveId ? at.folderId : null
-}
-
-/** The other way round. */
-export function folderPlaceOf(listedId: string, settings: unknown): string | null {
-  const chosen = placeOf(settings)
-  return chosen && placeIdOf('folder', chosen.siteId, chosen.driveId, listedId)
+export const sharepointPlaces: PlaceRules = {
+  kindOf(id) {
+    const kind = readPlaceId(id)?.kind
+    return kind === undefined || kind === 'site' ? null : kind
+  },
+  keyOf(settings, topFolder) {
+    const { siteId, driveId, listId, pages } = recordOf(settings)
+    return JSON.stringify([siteId, driveId, topFolder, listId, pages])
+  },
+  hasFiles: (settings) => placeOf(settings) !== null,
+  listedFolderOf(placeId, settings) {
+    const [at, chosen] = [readPlaceId(placeId), placeOf(settings)]
+    return at?.kind === 'folder' && chosen && at.siteId === chosen.siteId && at.driveId === chosen.driveId ? at.folderId : null
+  },
+  folderPlaceOf(listedId, settings) {
+    const chosen = placeOf(settings)
+    return chosen && placeIdOf('folder', chosen.siteId, chosen.driveId, listedId)
+  },
 }
 
 /** The names of an item's folders and its own, from `parentReference.path` (`/drives/<id>/root:/HR/Pay`). */
@@ -257,9 +265,13 @@ class Library implements GraphCalls {
     private readonly reader: ConnectionReader,
     /** TRC-4. */
     readonly columns: KnowledgeValidityColumns | null = null,
+    /** TRC-5. */
+    readonly ownerColumn: string | null = null,
   ) {
-    const named = [columns?.from, columns?.to].filter((c) => typeof c === 'string')
-    this.asks = [...(named.length > 0 ? [withFields([APPROVAL_FIELD, ...named]), withFields(named)] : []), withFields([APPROVAL_FIELD]), '']
+    const days = [columns?.from, columns?.to].filter((c) => typeof c === 'string')
+    const owner = ownerColumn ? [[ownerColumn, `${ownerColumn}LookupId`], [ownerColumn], []] : [[]]
+    const named = owner.map((columns) => [...days, ...columns]).filter((columns) => columns.length > 0)
+    this.asks = [...named.flatMap((columns) => [withFields([APPROVAL_FIELD, ...columns]), withFields(columns)]), withFields([APPROVAL_FIELD]), '']
   }
 
   static async open(deps: ConnectionDeps, connection: ConnectorConnection): Promise<Library> {
@@ -279,6 +291,19 @@ class Library implements GraphCalls {
   async get(address: string, about: { siteId: string; one?: boolean }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
     const res = await this.reader.request(address, { signal, ...(timeoutMs ? { timeoutMs } : {}) })
     await this.refuse(res.status, about)
+    try {
+      return recordOf(res.json())
+    } catch {
+      throw new ConnectorError('unavailable')
+    }
+  }
+
+  /** The answer to a question that a connection need not have the right to ask; null: there is no such thing; undefined: we may not ask. */
+  async tried(address: string, signal: AbortSignal): Promise<Json | null | undefined> {
+    const res = await this.reader.request(address, { signal })
+    if (res.status === 404) return null
+    if (res.status === 400 || res.status === 401 || res.status === 403) return undefined
+    if (res.status !== 200) throw new ConnectorError('unavailable')
     try {
       return recordOf(res.json())
     } catch {
@@ -332,7 +357,7 @@ class Library implements GraphCalls {
 
 // ── the connector ────────────────────────────────────────────────────────────
 
-export class SharePointConnector implements KnowledgeConnector {
+export class SharePointConnector implements KnowledgeConnector, FolderPlacesConnector {
   readonly kind = SHAREPOINT
   readonly listsVersions = true
 
@@ -342,11 +367,12 @@ export class SharePointConnector implements KnowledgeConnector {
     const connection = await openSourceConnection(this.deps, source, SHAREPOINT)
     const [place, list, pages] = [placeOf(connection.settings), listSettingsOf(connection.settings), pagesSettingsOf(connection.settings)]
     const siteId = (place ?? list ?? pages)?.siteId
-    const library = new Library(this.deps, { orgId: source.orgId, connectionId: connection.connectionId }, connection, connection.validityColumns)
+    const library = new Library(this.deps, { orgId: source.orgId, connectionId: connection.connectionId }, connection, connection.validityColumns, connection.ownerColumn)
     // Whoever takes a site from the connection ends the reading of it, whatever the app may still open
     if (!siteId || !library.site(siteId)) throw new ConnectorError('unauthorized')
-    if (list) return listReader(library, list)
-    return pages ? pagesReader(library, pages) : this.reader(library, place!)
+    if (place) return this.reader(library, place)
+    // a file here is a whole list, or a page, and neither names who keeps it
+    return { ...(list ? listReader(library, list) : pagesReader(library, pages!)), team: teamOf(library, `/sites/${part(siteId)}/drive`) }
   }
 
   private reader(library: Library, { siteId, driveId, rootId }: SharePointSettings): SourceReader {
@@ -363,7 +389,7 @@ export class SharePointConnector implements KnowledgeConnector {
         if (!next?.startsWith(`${GRAPH}/`)) throw new ConnectorError('unavailable')
         if (!worked) await library.works(siteId)
         worked = true
-        const items = listOf(page.value).flatMap((item) => linesOf(item, library.columns))
+        const items = listOf(page.value).flatMap((item) => linesOf(item, library.columns, library.ownerColumn))
         // The list has the top folder in it; that it does is not promised
         if (marker === null) items.unshift({ externalId: rootId, folder: true, name: '-', parentId: null })
         return { items, marker: next, more: more !== null }
@@ -372,14 +398,14 @@ export class SharePointConnector implements KnowledgeConnector {
       async read(item, { signal }): Promise<SourceFile> {
         const address = `${itemAt(item.externalId)}?$select=${READ}`
         // a library whose list says nothing of approval and days has nothing to say of one file either
-        const found = await (item.stateWords || item.validity ? library.getWithFields(address, { siteId, one: true }, signal) : library.get(address, { siteId, one: true }, signal))
+        const found = await (item.stateWords || item.validity || item.owner !== undefined ? library.getWithFields(address, { siteId, one: true }, signal) : library.get(address, { siteId, one: true }, signal))
         if (found.file === undefined) throw new ConnectorError('unsupported_type')
         const published = publishedOf(found)
         const version = versionOf(found, published)
         if (published.state === 'never') throw new ConnectorError('not_published')
         if (published.state === 'current') {
           const body = await library.download(textOf(found['@microsoft.graph.downloadUrl']) ?? `${itemAt(item.externalId)}/content`, { siteId }, signal)
-          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published), ...daysOf(found, library.columns) }
+          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published), ...daysOf(found, library.columns), ...ownerOf(found, library.ownerColumn) }
         }
         const versions = await sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId)
         const last = versions.find((v) => v.label === published.version)
@@ -390,11 +416,19 @@ export class SharePointConnector implements KnowledgeConnector {
 
       whyGone: ({ externalId }, { signal }) => wentWhere(library, `${itemAt(externalId)}?$select=id`, siteId, signal, 'out_of_scope'),
 
+      // the site keeps the people it knows in a list of its own that no page shows
+      async person(ref, { signal }) {
+        const found = await library.tried(`/sites/${part(siteId)}/lists/${part('User Information List')}/items/${part(ref)}?$expand=fields($select=Title,EMail)`, signal)
+        const fields = recordOf(found?.fields)
+        return found && { name: textOf(fields.Title), address: textOf(fields.EMail) }
+      },
+
+      team: teamOf(library, drive),
+
       versions: (item, { signal }) => sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId),
     }
   }
 
-  /** What there is to choose through a connection: its own sites, or with `within` what is in one of them. */
   async places(connection: ConnectorConnection, within: string | null, page: string | null, { signal }: CallOptions): Promise<SharePointPlaces> {
     const library = await Library.open(this.deps, connection)
     if (within === null) return { places: library.places.map(siteOf), next: null }
@@ -443,7 +477,6 @@ export class SharePointConnector implements KnowledgeConnector {
     }
   }
 
-  /** The chosen place, read once more: `not_found` when it is not one of the connection's, `unauthorized` when we may not read it. */
   async choose(connection: ConnectorConnection, id: string, { signal }: CallOptions): Promise<ChosenPlace> {
     const library = await Library.open(this.deps, connection)
     const at = await this.placeAt(library, id, signal)

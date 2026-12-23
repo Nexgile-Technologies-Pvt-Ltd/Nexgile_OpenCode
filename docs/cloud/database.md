@@ -1180,7 +1180,34 @@ The base tables:
 - `0276_control_matrix.sql` (SCP-7.2, [../specs/controls.md](../specs/controls.md)) adds `demand_requirements.quote`, the sentence
   that led the agent to a demand (null for a criterion, a rule and what a person linked), and lets `spec_release_records` hold the
   sections `controlLists` and `controls`: the controls of a regulation as they stood at the freeze. Expand only.
-- `0277_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
+- `0277_knowledge_owners.sql` (TRC-5, [../specs/knowledge.md](../specs/knowledge.md#who-keeps-a-file)) adds to `knowledge_files` who
+  keeps a file: what counts, when a person said it and who, and whom its source names, by an id there and never by an address.
+  `knowledge_source_nodes` gets the same while a source is listed, and `knowledge_connections` the name of a SharePoint
+  library's column for it. `source_questions` has a row for each question about a source: its comment thread, whom it went to
+  and why, and how often they were reminded. `requirement_sources` gets who said a statement and when. The foreign keys on the older
+  tables are added `not valid` and then validated. `0278_knowledge_owners_index.sql` builds four indexes concurrently. Expand only.
+- `0279_recovery_review.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds what the page of a long recovery run
+  needs: `recovery_documents` gets the document that a person created from a proposal, filled for those that were
+  created already, and `recovery_runs` what the person it works for was told (areas that are ready, most of the budget, the limit of the
+  day). Expand only.
+- `0280_parity_closings.sql` (RPL-9, [../specs/close-old-system.md](../specs/close-old-system.md)) adds four tables on the tenant
+  convention for closing the old system of a parity plan. `parity_closings`: one row for a plan; while `closed_at` is set, the project in
+  `read_only_project_id` can only be read, which `specs/authz.ts` asks with every check of a role (a partial index answers it).
+  `parity_closing_points`: what has to be done, with its proof. `parity_closing_dates` and `parity_closing_checks`: what comes years later, and each
+  time it was done. A file as a proof is a `spec_attachments` row with the target `closing_point`; its two checks are
+  written again. The function `guest_documents_of` of 0211 is replaced: a guest of a project that can only be read is a Viewer. Expand only.
+- `0281_spec_rule_holds.sql` (IMP-2, [../specs/hold-behavior.md](../specs/hold-behavior.md)) adds `spec_rule_holds` on the tenant
+  convention: a rule, the work item whose tests hold how it behaves today, and the spec that waits for it. Several specs can
+  wait for one item, each with a row of its own. `case_id` is the test case of a rule that a person tests by hand, `tests` the
+  test files of the item's pull request that name the rule. Rows go with the spec, the rule and the item. Expand only.
+- `0282_feature_rechecks.sql` (RUL-7, [../specs/feature-rechecks.md](../specs/feature-rechecks.md)) adds three tables on the
+  tenant convention. `feature_code_commits`: for each feature and repository the commit its rules are known to be right at.
+  `feature_rechecks`: a look at what changed since, and the reading of it by the agent; a partial unique index keeps two of a
+  project from working at the same time. `feature_recheck_items`: what it says of each feature, the names of the files
+  that differ, and what the agent found. `rule_checks` gets the agent's suggestion for a rule that a person confirmed
+  (`proposal_id`, `proposal_text`, `proposal_why`); `0283_rule_checks_proposal_index.sql` builds the index that finds a check
+  by it, concurrently. Everything goes with the project, a feature's part with the feature. Expand only.
+- `0284_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
   convention for tables of a customer's system that people import as evidence. `config_tables`: the table, and which
   columns tell its rows apart; one name of one system is one table of a project. `config_table_versions`: each import,
   and which rows it changed. `config_table_rows`: the rows of the newest import, found again by a digest of their key.
@@ -1491,6 +1518,10 @@ closes every connection of the organisation).
 - Each transaction sets `statement_timeout` to `DATABASE_STATEMENT_TIMEOUT_MS` (15 s). A cancelled statement
   (SQLSTATE `57014`) is `DbStatementTimeoutError`. The request answers 503 `unavailable` and logs
   `db_statement_timeout` with the query name.
+- Each transaction sets `jit` to `off`, whatever the server's setting is. PostgreSQL has it on by default and then
+  compiles each statement whose estimated cost is above 100,000. A statement with row policies, such as
+  `knowledge.search`, is above that also with a handful of rows: compiling took 1 to 4 s, the search itself 20 to
+  100 ms.
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.

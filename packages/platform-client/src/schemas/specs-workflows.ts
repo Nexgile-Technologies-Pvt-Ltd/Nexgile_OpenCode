@@ -65,7 +65,7 @@ const OneLine = (max: number) =>
 
 export const GetStartedFeature = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The feature's name, as people say it"),
-  step: z.enum(GET_STARTED_FEATURE_STEPS).describe('How far the feature got: requirements, design, work_items or done'),
+  step: z.enum(GET_STARTED_FEATURE_STEPS).describe('How far the feature got'),
   spec: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The slug of the feature's spec, once it exists"),
   featureDocument: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of the feature's document, once it exists"),
 })
@@ -93,7 +93,7 @@ const Paths = z
 
 export const ProductArea = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The area's name, as people say it"),
-  answer: z.enum(PRODUCT_AREA_ANSWERS).describe('What the person said happens with it: stays, replaced (it is being replaced), new, or unknown (they do not know yet)'),
+  answer: z.enum(PRODUCT_AREA_ANSWERS).describe('What the person said happens with it; replaced: it is being replaced; unknown: they do not know yet'),
   paths: Paths,
   lastChanged: Day.optional().describe('The day its code was last changed (get_code_coverage with lastChanged says it), such as 2024-03-18'),
   document: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of its folder in the feature tree: the area's feature document, once proposed"),
@@ -102,7 +102,7 @@ export type ProductArea = z.infer<typeof ProductArea>
 
 export const GetStartedState = z
   .strictObject({
-    step: z.enum(GET_STARTED_STEPS).describe('The step the workflow is at: knowledge, areas (a product partly built, partly new), product, features, requirements, design, work_items or done'),
+    step: z.enum(GET_STARTED_STEPS).describe('The step the workflow is at; areas: a product partly built, partly new'),
     product: z.enum(['new', 'existing', 'mixed']).optional().describe('What the person said they have: a new product, an existing one, or mixed: partly built, partly new'),
     areas: z
       .array(ProductArea)
@@ -181,7 +181,7 @@ export const ReverseEngineeringFeature = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The feature's name: the name of its feature document (its title in lower case with dashes, such as billing-and-plans), which its design document's name starts with"),
   parent: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('The name of the feature it belongs under in the tree; none for a top-level feature'),
   paths: Paths,
-  step: z.enum(REVERSE_ENGINEERING_FEATURE_STEPS).describe('How far the feature got: feature_document, design or done'),
+  step: z.enum(REVERSE_ENGINEERING_FEATURE_STEPS).describe('How far the feature got'),
   featureDocument: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of its feature document, once proposed"),
   designDocument: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of its design document, once proposed"),
 })
@@ -218,7 +218,7 @@ function treeProblem(features: readonly ReverseEngineeringFeature[]): string | n
 
 export const ReverseEngineeringState = z
   .strictObject({
-    step: z.enum(REVERSE_ENGINEERING_STEPS).describe('The step the run is at: preconditions, mode, scope, feature_tree, steering, features, report or done'),
+    step: z.enum(REVERSE_ENGINEERING_STEPS).describe('The step the run is at'),
     mode: z.enum(REVERSE_ENGINEERING_MODES).optional().describe('cooperative (the person confirms the scope and the feature tree) or autonomous (no cards; questions become comments)'),
     scope: ReverseEngineeringScope.optional().describe('The scope: the areas analysed, what is covered and what is left out'),
     featureTreeConfirmed: z.boolean().optional().describe('True once the person confirmed the feature tree (cooperative), or the run settled it (autonomous)'),
@@ -231,7 +231,7 @@ export const ReverseEngineeringState = z
       .array(z.enum(REVERSE_ENGINEERING_STEERING))
       .max(REVERSE_ENGINEERING_STEERING.length)
       .optional()
-      .describe('The product and steering documents proposed so far: product, tech, structure, problem, users'),
+      .describe('The product and steering documents proposed so far'),
     links: z.array(ReverseEngineeringLink).max(WORKFLOW_STATE_LIMITS.links).optional().describe("The links between the project's repositories found so far, for the run's Overview design"),
     overview: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('The name of the Overview design that has the links, once proposed'),
     report: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("BRN-2.2: the name of the run's report, a knowledge note, once proposed"),

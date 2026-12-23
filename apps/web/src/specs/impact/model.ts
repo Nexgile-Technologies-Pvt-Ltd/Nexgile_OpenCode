@@ -1,6 +1,7 @@
 /**
  * What a spec touches (IMP-1), without React: the sentence on top, the words for how an entry was found and for what is
- * missing, where an entry opens, which entries are open, and what a mark makes of a report.
+ * missing, where an entry opens, which entries are open, and what a mark makes of a report. For IMP-2 which rules have no
+ * test, and which are held.
  */
 import {
   CODE_USE_KINDS,
@@ -10,6 +11,8 @@ import {
   type ImpactCounts,
   type ImpactEntry,
   type ImpactGroupName,
+  type ImpactHeld,
+  type ImpactHold,
   type ImpactMark,
   type ImpactMarked,
   type ImpactMissingReason,
@@ -19,6 +22,7 @@ import {
   type ImpactStart,
   type ImpactTarget,
 } from '@nexgile/platform-client'
+import { limitsOfRule } from '@nexgile/spec-model/hold-behavior'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { howKey, NO_GRAPH_KEYS, whatWord } from '../code-uses/model'
 import { designDocPath, featurePath, isDocumentKind, projectDocPath, projectPath, specContractPath, specPath, testCasePath, workItemPath } from '../paths'
@@ -38,9 +42,14 @@ export function sentenceOf(counts: ImpactCounts, t: Translate): string {
   if (things.length === 0) return t('specs.impact.touchesNothing')
   const last = things.pop()!
   const touches = t('specs.impact.touches', { things: things.length > 0 ? t('specs.impact.count.and', { others: things.join(', '), last }) : last })
+  const one = counts.rules === 1
   const without = counts.rulesWithoutTest ?? 0
-  if (without === 0) return touches
-  return `${touches} ${counts.rules === 1 ? t('specs.impact.ruleWithoutTest') : t('specs.impact.rulesWithoutTest', { count: without })}`
+  const unknown = counts.rulesTestUnknown ?? 0
+  return [
+    touches,
+    ...(without > 0 ? [one ? t('specs.impact.ruleWithoutTest') : t('specs.impact.rulesWithoutTest', { count: without })] : []),
+    ...(unknown > 0 ? [one ? t('specs.impact.ruleTestUnknown') : t('specs.impact.rulesTestUnknown', { count: unknown })] : []),
+  ].join(' ')
 }
 const COUNT_KEYS = { routes: 'specs.impact.count.routes', jobs: 'specs.impact.count.jobs', rules: 'specs.impact.count.rules', specs: 'specs.impact.count.specs' } as const
 
@@ -154,6 +163,35 @@ export function withMarks(report: ImpactReport, answer: ImpactMarked): ImpactRep
   return { ...report, groups, open: openOf({ groups }) }
 }
 
+// ── rules without a test (IMP-2) ────────────────────────────────────────────
+
+type HeldEntry = ImpactEntry & { hold: ImpactHold }
+/** The rules that no test is known to hold, and those that an item holds. A rule of another project is among the first only when it is known to have no test. */
+export function rulesOfHolds({ counts, groups }: Pick<ImpactReport, 'counts' | 'groups'>): { open: ImpactEntry[]; held: HeldEntry[] } {
+  // null: the person may not read tests, and is told nothing about them
+  const mayKnow = counts.rulesWithoutTest !== null
+  const { entries } = groups.rules
+  return {
+    open: entries.filter((e) => e.hold === null && (e.tested === false || (e.tested === null && mayKnow && e.project === null))),
+    held: entries.filter((e): e is HeldEntry => e.hold !== null),
+  }
+}
+/** Rules of another project are held there. */
+export const mayBeHeld = (entry: Pick<ImpactEntry, 'project'>): boolean => entry.project === null
+export const chosenAtFirst = (report: Pick<ImpactReport, 'counts' | 'groups'>): ReadonlySet<string> => new Set(rulesOfHolds(report).open.filter((e) => mayBeHeld(e) && e.tested === false).map((e) => e.key))
+
+/** "99.99, 100.00 and 100.01": the values on both sides of each limit the rule names, as the work item has them; empty without one. */
+export const valuesOfRule = (rule: Pick<ImpactEntry, 'name'>, t: Translate): string =>
+  limitsOfRule(rule.name).map(({ values: [below, at, above] }) => t('specs.impact.count.and', { others: `${below}, ${at}`, last: above })).join('; ')
+
+/** The report with the items that hold its rules now; as it was for an answer about another report. */
+export function withHolds(report: ImpactReport, answer: ImpactHeld): ImpactReport {
+  if (answer.reportId !== report.id) return report
+  const holds = new Map(answer.entries.map((e) => [e.key, e.hold]))
+  const { rules } = report.groups
+  return { ...report, groups: { ...report.groups, rules: { ...rules, entries: rules.entries.map((e) => (holds.has(e.key) ? { ...e, hold: holds.get(e.key)! } : e)) } } }
+}
+
 /** Where an entry opens in Nexgile; null for code, and for what has no page of its own. */
 export function entryHref(target: ImpactTarget | null, orgSlug: string): string | null {
   if (!target) return null
@@ -185,6 +223,7 @@ export interface ImpactProblem extends SpecsProblem {
 }
 export function impactProblem(error: unknown): ImpactProblem {
   if (codeOf(error) === 'conflict' && reasonOf(error) === 'newer_report') return { key: 'specs.impact.errors.newer', stale: true }
+  if (codeOf(error) === 'conflict' && reasonOf(error) === 'rule_gone') return { key: 'specs.impact.errors.ruleGone' }
   if (codeOf(error) === 'feature_disabled') return { key: 'specs.impact.errors.off' }
   const problem = specsProblem(error)
   return problem.gone ? { key: 'specs.impact.errors.gone', stale: true } : problem

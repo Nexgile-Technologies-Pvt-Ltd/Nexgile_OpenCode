@@ -28,7 +28,7 @@ import { openConnection, openConnectionWith, type ConnectionDeps } from '../../k
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import type { Counter } from '../../observability/metrics.ts'
-import { findLiveProject } from '../../specs/authz.ts'
+import { findOpenProject, readOnlyRow } from '../../specs/authz.ts'
 import { keyOf } from '../../specs/work-items/records.ts'
 import { recordPutRight, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import type { TrackerClient } from '../client.ts'
@@ -151,7 +151,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
 
     const ready = await inTx('send_take', async (tx) => {
       const tracker = await findTracker(tx, trackerId)
-      if (!tracker || tracker.state !== 'active' || !tracker.connectionId || !(await findLiveProject(tx, tracker.projectId))) return null
+      if (!tracker || tracker.state !== 'active' || !tracker.connectionId || !(await findOpenProject(tx, tracker.projectId))) return null
       const sync = await syncOf(tx, trackerId)
       // Jira told a run through the same connection to wait: the schedule comes again
       if (await heldUntil(tx, tracker, ctx.now(), null)) return null
@@ -301,7 +301,7 @@ export async function startDueSends(deps: Pick<SendDeps, 'enabled'>, ctx: Pick<J
     (tx) => tx.named('trackers.send_due')<{ orgId: string; id: string }>`
       select s.org_id as "orgId", s.tracker_id as id from tracker_sync s join tracker_projects p on p.org_id = s.org_id and p.id = s.tracker_id
         join organizations o on o.id = s.org_id join spec_projects j on j.org_id = p.org_id and j.id = p.project_id
-      where s.state = 'on' and s.sending = 'on' and (s.send_at is null or s.send_at <= ${ctx.now()}) and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and j.archived_at is null
+      where s.state = 'on' and s.sending = 'on' and (s.send_at is null or s.send_at <= ${ctx.now()}) and p.state = 'active' and o.deleted_at is null and o.suspended_at is null and j.archived_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
       order by s.org_id, s.tracker_id limit ${DUE_BATCH}`,
     { name: 'trackers.send_due' },
   )

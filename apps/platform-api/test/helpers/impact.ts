@@ -2,6 +2,7 @@
 import { IMPACT_GROUPS, type ImpactGroupName } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { groupOf, keyOf, type StoredEntry } from '../../src/specs/impact/join.ts'
+import { ruleKeyOf } from '../../src/specs/impact/read.ts'
 import { startsOf } from '../../src/specs/impact/starts.ts'
 import { designSha, insertReport, writeReport, type StoredGroups } from '../../src/specs/impact/store.ts'
 
@@ -9,6 +10,10 @@ import { designSha, insertReport, writeReport, type StoredGroups } from '../../s
 export const anEntry = (name: string, over: Partial<StoredEntry> = {}): StoredEntry => ({
   key: keyOf('test', name), print: 'p1', name, what: '', how: 'same_feature', steps: 1, through: null, in: null, repository: null, file: null, line: null, url: null, target: null, project: null, tested: null, from: [], projectId: null, gitRepositoryId: null, ...over,
 })
+
+/** A rule of the spec's own project, as its feature document has it. */
+export const aRuleEntry = (rule: { id: string; documentId: string; ref: string | null; text: string }, over: Partial<StoredEntry> = {}): StoredEntry =>
+  anEntry(rule.text, { key: ruleKeyOf(rule.id), what: rule.ref ?? '', how: 'changes', steps: 0, tested: false, testsInCode: 0, target: { kind: 'document', id: rule.documentId, documentKind: 'feature', project: 'IMP', name: 'feature', spec: null, number: null }, ...over })
 
 export interface MadeReport {
   projectId: string
@@ -30,7 +35,7 @@ export async function anImpactReport(tx: OrgTx, at: MadeReport): Promise<string>
   await writeReport(tx, { id, specId: at.specId }, {
     starts: [{ origin: 'name', name: at.name, state: 'not_asked', repository: null, rule: null, lines: null, things: [], column: null, direct: 0, total: 0, risk: 'unknown', gitRepositoryId: null }],
     groups,
-    counts: { files: 0, modules: 0, routes: groups.routes.total, jobs: groups.jobs.total, rules: groups.rules.total, rulesWithoutTest: 0, specs: groups.specs.total },
+    counts: { files: 0, modules: 0, routes: groups.routes.total, jobs: groups.jobs.total, rules: groups.rules.total, rulesWithoutTest: 0, rulesTestUnknown: 0, specs: groups.specs.total },
     missing: [{ reason: 'no_repository', repository: null }],
     startsKey: at.isOld ? '0'.repeat(64) : (await startsOf(tx, { id: at.specId }, names)).key,
     designSha: await designSha(tx, at.specId),

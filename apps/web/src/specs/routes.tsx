@@ -33,6 +33,7 @@ import OpenPointPage from './open-points/OpenPointPage'
 import OpenPointsPage from './open-points/OpenPointsPage'
 import CheckProgressPage from './rule-checks/CheckProgressPage'
 import RuleChecksPage from './rule-checks/RuleChecksPage'
+import WaitingQuestionsPage from './source-questions/WaitingQuestionsPage'
 import SourcesToCheckPage from './sources-to-check/SourcesToCheckPage'
 import ChangeRequestPage from './change-requests/ChangeRequestPage'
 import ChangeRequestsPage from './change-requests/ChangeRequestsPage'
@@ -85,7 +86,9 @@ import WorkItemsPage from './views/WorkItemsPage'
 // (with the catalogue of quality targets, which no other page of the area needs at once)
 const ParityPage = lazy(() => import('./parity/ParityPage'))
 const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
+const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
+const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 const OwnTopicsPage = lazy(() => import('./topics/OwnTopicsPage'))
 const TopicsPage = lazy(() => import('./topics/TopicsPage'))
@@ -237,6 +240,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <CheckProgressPage key={`${route.key}/checks/progress`} projectKey={route.key} />
     case 'sourcesToCheck':
       return <SourcesToCheckPage key={`${route.key}/sources-to-check`} projectKey={route.key} />
+    case 'sourceQuestions':
+      return <WaitingQuestionsPage key={`${route.key}/questions`} projectKey={route.key} />
     case 'requirementsWithoutSource':
       return <RequirementsWithoutSourcePage key={`${route.key}/requirements-without-source`} projectKey={route.key} />
     case 'openPoints':
@@ -247,10 +252,14 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
     case 'cutover':
       return <Suspense fallback={null}><CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} /></Suspense>
+    case 'recovery':
+      return <Suspense fallback={null}><RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} /></Suspense>
     case 'places':
       return <Suspense fallback={null}><PlacesPage key={`${route.key}/places`} projectKey={route.key} /></Suspense>
     case 'topics':
       return <Suspense fallback={null}><TopicsPage key={`${route.key}/topics`} projectKey={route.key} /></Suspense>
+    case 'whatChanged':
+      return <Suspense fallback={null}><WhatChangedPage key={`${route.key}/what-changed`} projectKey={route.key} /></Suspense>
     case 'demands':
       return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':

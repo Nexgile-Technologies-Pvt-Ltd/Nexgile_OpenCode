@@ -257,6 +257,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: TRC epic (the sources of a requirement, TRC-1).
   sources: 'specs',
   sourcesToCheck: 'specs',
+  sourceQuestions: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).
   database: 'specs',
   // Specs product: DSI epic (API contracts of a spec, DSI-1).
@@ -268,12 +269,15 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: SCP epic (a new repository made from one of the organisation's templates, SCP-9).
   newRepository: 'specs',
   // Specs product: RPL epic (does the new system do everything the old one did, RPL-1; the steps in which both run, RPL-3;
-  // what both answered differently on the same input, RPL-6).
+  // what both answered differently on the same input, RPL-6; closing the old one, RPL-9).
+  closing: 'specs',
   parity: 'specs',
   parityRuns: 'specs',
   cutover: 'specs',
   places: 'specs',
   transition: 'specs',
+  // Specs product: RPO epic (the page of a long recovery run, RPO-7).
+  recovery: 'specs',
   // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2;
   // passing on what somebody looks after, SGN-9; who stands in for whom, SGN-8).
   docFiles: 'specs',
@@ -333,6 +337,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   rules: 'specs',
   // RUL-3: rules sent to the people who know them.
   ruleChecks: 'specs',
+  // RUL-7: what changed in the code since the rules of the features were read.
+  whatChanged: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
   tests: 'specs',

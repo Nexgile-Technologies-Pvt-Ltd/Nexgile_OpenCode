@@ -778,10 +778,39 @@
  * their export add 1,105 bytes minified and 271 gzip (770,435 and 179,492 on Linux before them, with SCP-12; 771,540 and
  * 179,763 with them), past 753 KB by 468 bytes. The budget is now 754 KB minified; the 176 KB gzip stay.
  *
+ * TRC-5 (2026-12-23): who keeps a knowledge file and the questions about a source, with the six routes that say, ask, list and
+ * use them, which the Knowledge page, the Sources tab, the comments, the settings and "Waiting for an answer" read
+ * (775,729 and 180,594 on Linux with it). The budget is now 759 KB minified and 177 KB gzip (754 and 176 before).
+ *
+ * RPO-7.3 (2026-12-23): the page of a long recovery run (the documents an area proposed, the time that is left, what a
+ * run says about its areas and its chats, the mark of its list, four kinds of notification, and the run's address in
+ * `get_code_coverage`) add 1,555 bytes minified and 327 gzip (775,729 and 180,594 on Linux before them, with TRC-5;
+ * 777,284 and 180,921 with them). The budget is now 762 KB minified and 177 KB gzip (759 and 177 before).
+ *
+ * RPL-9 (2026-12-23): the schemas and routes for closing an old system (schemas/specs-closing.ts: the points with their
+ * proofs, the later dates, what the agent proposes), the tool `propose_closing` and the day a project was switched off add
+ * 8,768 bytes minified and 2,192 gzip (777,314 and 180,943 on Linux before them; 786,082 and 183,135 with them).
+ * The budget is now 769 KB minified and 180 KB gzip (762 and 177 before).
+ *
+ * IMP-2 (2026-12-23): the schemas of the rules that tests hold as they are today (the route `specs.impact.hold`, the
+ * hold of a rule in the impact report, the held rules in the verdict of a drift check) add 1,432 bytes minified and 466
+ * gzip (786,082 and 183,135 on Linux before them, with RPL-9; 787,514 and 183,601 with them), past 769 KB by 58 bytes.
+ * The budget is now 770 KB minified and 180 KB gzip.
+ *
+ * RUL-7 (2026-12-23): what changed in the code since the rules were read (schemas/specs-rechecks.ts: six routes, what a look
+ * says of each feature, what the agent found, the prices), and what the agent proposes for a confirmed rule in the queue of a
+ * person, which the page What changed? and the rule checks read, add 3,916 bytes minified and 1,022 gzip (787,514 and 183,601
+ * on Linux before them, with IMP-2; 791,430 and 184,623 with them). The budget is now 774 KB minified and 182 KB gzip (770
+ * and 180 before).
+ *
+ * SRC-12 (2026-12-23): Google Drive as a kind of connection, with the key file it signs in with and its own reasons,
+ * and shared drives among the places, add 504 bytes minified and 159 gzip (791,430 and 184,623 on Linux before them,
+ * with RUL-7; 791,934 and 184,782 with them), within the 774 KB minified and 182 KB gzip.
+ *
  * DBR-2 (2026-12-23): configuration tables (schemas/specs-config-tables.ts: the routes, the limits, what a file holds
  * and leaves out, the rows, the candidates), the source of the kind `config_row` and the switch `specs.config_tables`,
- * which the web app reads, add 6,798 bytes minified and 1,711 gzip (771,542 and 179,976 on Linux before them, with
- * SCP-7.2; 778,340 and 181,687 with them). The budget is now 761 KB minified and 178 KB gzip (754 and 176 before).
+ * which the web app reads, add 6,798 bytes minified and 1,711 gzip (792,027 and 184,968 on Linux before them, with
+ * SRC-12; 798,825 and 186,679 with them). The budget is now 781 KB minified and 183 KB gzip (774 and 182 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -797,7 +826,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 761 * 1024, gzipBytes: 178 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 781 * 1024, gzipBytes: 183 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

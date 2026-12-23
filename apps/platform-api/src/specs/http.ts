@@ -14,6 +14,7 @@ import { cut } from '../modules/identity/store.ts'
 import { allowedSpecsActions, type SpecsRole } from './authz.ts'
 import type { OrgTx } from '@nexgile/db'
 import { seesFindings } from './finding-access.ts'
+import { switchedOffJson } from './parity/closing/switched-off.ts'
 import type { MemberView, RepositoryView, SpecView } from './reads.ts'
 import type { SpecsChangeActor, SpecsContext } from './store.ts'
 
@@ -104,7 +105,9 @@ export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjec
   const { role, allowed } = await allowedSpecsActions(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })
   if (!role) throw new ApiError('not_found')
   // IMP-10: whether the app shows the caller the project's security findings page
-  return { ...projectJson(p), myRole: role, allowed, ...((await seesFindings(tx, p.id, userId)) ? { securityFindings: true as const } : {}) }
+  // RPL-9: its system was switched off, and what took its place
+  const switchedOff = (await switchedOffJson(tx, userId, [p.id])).get(p.id)
+  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, ...((await seesFindings(tx, p.id, userId)) ? { securityFindings: true as const } : {}) }
 }
 
 export function memberJson(m: MemberView) {

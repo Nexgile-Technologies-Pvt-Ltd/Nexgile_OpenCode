@@ -107,6 +107,8 @@ describe('code that a push changed (RUL-1.2)', () => {
   })
   test('the host an address leads to', () => {
     expect([codeHost('https://github.com/a/b/blob/c0/x.ts#L1'), codeHost('https://git.example.test/a/b/-/blob/c0/x.ts#L1')]).toEqual(['GitHub', 'GitLab'])
+    // RPO-3.2; a file of GitHub in a folder with such a name stays GitHub's
+    expect([codeHost('https://dev.azure.com/contoso/Shop/_git/web%20shop?path=/src/x.ts&version=GCc0&line=1'), codeHost('https://github.com/a/b/blob/c0/_git/x.ts#L1')]).toEqual(['Azure DevOps', 'GitHub'])
   })
   test('the refusals of "still right"', () => {
     const conflict = (reason: string) => new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason }, requestId: 'r' })

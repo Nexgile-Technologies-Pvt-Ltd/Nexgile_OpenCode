@@ -15,6 +15,7 @@ import {
   type UrgentFixSummary,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import type { HostProvider } from '../repo-sync/host-errors.ts'
 import { projectActionsOf } from './access.ts'
 
 export const URGENT_FIXES_FLAG = 'specs.urgent_fixes'
@@ -36,7 +37,7 @@ export interface UrgentFixRow {
   workItemStatus: string | null
   repositoryId: string | null
   repository: string | null
-  provider: 'github' | 'gitlab' | null
+  provider: HostProvider | null
   prNumber: number | null
   prUrl: string | null
   prAuthor: string | null

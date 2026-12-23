@@ -15,6 +15,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { CUTOVER_LIMITS, SPECS_CUTOVER_ROUTES, type AddCutoverStepBody, type CutoverActionBody, type CutoverPlan, type CutoverPlanList, type CutoverProposedStep, type CutoverRun } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { localAt, scheduleOf } from '@nexgile/spec-model/cutover'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
@@ -344,6 +345,10 @@ describe('a run', () => {
     const open = await press(P.viewer, run, { action: 'decide', stepId: n.decide, go: true })
     expect([...reasonOf(open), open.body.error.details.conditions]).toEqual([409, 'cutover_conditions', [0, 1]])
     for (const condition of [0, 1]) await pressed(P.editor, run, { action: 'tick', stepId: n.decide, condition, on: true })
+    // RPL-9: nobody runs the switch-over of a project whose own system was switched off, also not the person a step names
+    const turnOn = await switchOff(w.t.admin, A, run.projectId)
+    expect(reasonOf(await press(P.viewer, run, { action: 'decide', stepId: n.decide, go: true }))).toEqual([403, 'project_read_only'])
+    await turnOn()
     await pressed(P.viewer, run, { action: 'decide', stepId: n.decide, go: true, text: 'All equal' })
     expect(reasonOf(await press(P.editor, run, { action: 'tick', stepId: n.decide, condition: 0, on: false }))).toEqual([409, 'cutover_state'])
     expect(reasonOf(await press(P.editor, run, { action: 'finish' }))).toEqual([409, 'cutover_not_done'])

@@ -43,6 +43,7 @@ import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { agentJobKind } from '../specs/agent-jobs/service.ts'
+import { refuseReadOnly } from '../specs/authz.ts'
 import type { SpecsLimits } from '../specs/store.ts'
 import { enqueueRun, enqueueStop } from './actions/queue.ts'
 import { agentToolWords, toolsThatAlwaysAsk, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
@@ -656,6 +657,7 @@ export async function acceptRunAs(tx: OrgTx, env: AutomationsEnv, callerId: stri
   if (row.pendingRunAsUserId !== callerId) {
     throw new ApiError('forbidden', 'Only the member this automation asks to run as may take it over.', { details: { reason: 'not_requested' } })
   }
+  await refuseReadOnly(tx, row.projectId)
   const now = new Date(env.now())
   const unpause = row.pausedReason !== null && RUN_AS_PAUSES.includes(row.pausedReason)
   const saved = await saveAutomation(tx, row, {

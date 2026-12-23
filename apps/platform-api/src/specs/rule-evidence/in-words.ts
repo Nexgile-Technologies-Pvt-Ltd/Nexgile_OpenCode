@@ -1,7 +1,7 @@
 /**
  * CIX-8: evidence from a file of rules. An agent reads a process or a decision table in words
  * (`read_code_file_as_rules`), and so it copies a line of those as its quote: a row of a table, a condition of a
- * process. `inWords` says whether such a line comes from the lines of the file that the evidence names. What is kept
+ * process, a computed column of a load or a report (CIX-10). `inWords` says whether such a line comes from the lines of the file that the evidence names. What is kept
  * are the file's own lines, as for all other code.
  */
 import { readRules, type RulesText } from '@nexgile/shared/codebase-index/readers'

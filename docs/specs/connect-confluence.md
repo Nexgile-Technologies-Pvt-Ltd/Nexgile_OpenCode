@@ -30,8 +30,13 @@ reads:
 | `read:label:confluence` | Confluence Cloud, as a scope of the token | Finds the pages with a label, when only these are wanted. |
 | `read:attachment:confluence` | Confluence Cloud, as a scope of the token | Reads the files that are attached to pages. |
 
-**One more, if you like:** with the classic scope `read:confluence-content.summary` Nexgile also reads the status of a page ("Rough
-draft", "Verified"), and shows a draft as a draft. Nothing is missing without it, and no check asks for it.
+**Two more, if you like.** Nothing is missing without them, and no check asks for them:
+
+- With the classic scope `read:confluence-content.summary` Nexgile also reads the status of a page ("Rough draft", "Verified"), and
+  shows a draft as a draft.
+- With the classic scope `read:confluence-user` it also reads the name of a page's owner, so that your colleagues know whom to ask about
+  it. When the owner lets others see their email address in their Atlassian profile, Nexgile compares it with the accounts here, and shows the
+  colleague behind it. The address is not kept and not shown. Atlassian hides addresses from the start; then only the name is shown.
 
 Nexgile asks for nothing else. Please do not add scopes that start with `write:` or `delete:`. When the account can do
 more than read, Nexgile shows a warning that names what is too much.
@@ -48,7 +53,8 @@ You need to be an administrator of your organisation at Atlassian.
    the space.
 3. Go back to the service account and select **Create credentials**, **API token**. Give it a name and the day it ends, at
    most one year ahead.
-4. Choose the five scopes of the table above. They cannot be changed later: a token with other scopes is a new token.
+4. Choose the five scopes of the table above, and the two others if you like. They cannot be changed later: a token with other
+   scopes is a new token.
 5. Select **Create** and copy the token. Atlassian shows it once.
 
 Atlassian describes this in
@@ -97,7 +103,7 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
   the service uses it only to sign in. It is deleted when the connection is removed.
 - **The address, and the names and keys of the chosen spaces**, until the connection is removed.
 - **Copies of the pages that your colleagues choose in these spaces**, with their attached files, titles, addresses,
-  versions and labels, until somebody deletes them or removes the connection with its copies.
+  versions and labels, and the name of who keeps each page, until somebody deletes them or removes the connection with its copies.
 - **A list of all pages of a chosen space that the account can read**: their titles, addresses and places in the page
   tree, also when only some of them are copied. It is deleted when the connection is removed.
 - When a page is deleted in Confluence, your colleagues choose per source whether its copy stays, or is deleted with the next

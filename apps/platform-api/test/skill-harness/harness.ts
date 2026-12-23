@@ -67,11 +67,15 @@
  * - **The code graph** (DBR-4.2): a chat made with a `codeGraph` offers the `nxgraph_*` tools too, which the runner adds to
  *   a session and not the Specs MCP server; code-graph.ts answers them with the packed engine from the fixture's files.
  *
+ * - **A long recovery run** (RPO-7): a chat made with `recoveryArea` is the agent's work on one area. It gets the prompt of
+ *   `agent-chat/recovery-turn.ts` (the skill, the places of the area and the run's common list) and an area's few tools,
+ *   and what it proposes goes into the store's list (`recovery`), where a name or a title that another area has is refused.
+ *
  * The person answers a card with `chat.answer` (by question number and option number or label, checked by GRN-2's
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type TrackerMapping, type Transition } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -117,7 +121,10 @@ import { pickRule } from '../../src/specs/open-points/behaviour.ts'
 import { passageOf } from '../../src/specs/open-points/service.ts'
 import { wordingKey } from '../../src/specs/rule-certainty.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
-import { nameTaken, ticketTwice } from '../../src/mcp/tools/propose.ts'
+import { nameTaken, takenInRun, ticketTwice } from '../../src/mcp/tools/propose.ts'
+import { turnHidesTool, type AgentTurnRef } from '../../src/mcp/agent-turn.ts'
+import { areaPromptLines, type ListedDocument } from '../../src/specs/recovery/prompt.ts'
+import { RECOVERY_SKILL_SOURCE, recoveryTurnPrompts } from '../../src/specs/agent-chat/recovery-turn.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
 import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, noListOf, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
@@ -163,6 +170,8 @@ import { answerQuestions, exampleOfBlank, organisationCatalogue, qualityEntryNam
 import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
 import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
 import { checkProposals, featuresOfPage, folderPage, nextOf, type CheckedProposal, type NewFeature, type OldDetail, type OldFeature, type ProposedFeature } from '../../src/specs/parity/compare.ts'
+import { checkPoints } from '../../src/specs/parity/closing/fill.ts'
+import type { PointRow } from '../../src/specs/parity/closing/store.ts'
 import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import { countsIn, type AgentRule } from '../../src/specs/places/agent.ts'
 import type { ParityShop } from './parity-shop.ts'
@@ -223,6 +232,8 @@ export interface SkillChatSwitches {
   topics?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
+  /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
+  closing?: boolean
   /** RUL-1: `specs.rule_evidence`: off, a call's evidence is neither checked nor kept. */
   evidence?: boolean
   /** REG-1: `specs.open_points`, `list_open_points` and `propose_open_point`. */
@@ -303,6 +314,8 @@ export interface SkillProjectStore {
   points: SkillOpenPoint[]
   /** SGN-4.2: the project is a programme, with these numbers (a test sets it); left out, it is a project. */
   programme?: SkillProgramme
+  /** RPO-7: what the areas of a long recovery run proposed, in its order (`recoveryArea`). */
+  recovery?: Array<Omit<ListedDocument, 'of'> & { area: string }>
   /** JSY-3: the knowledge file that each file attached to a ticket became, by the id it has in Jira. */
   ticketFiles: Map<string, string>
 }
@@ -420,6 +433,8 @@ export interface SkillParityPlan {
   proposals: Map<string, CheckedProposal>
   /** RPL-3: its transition steps, for questions such as "Who owns the address after step 2?". */
   transition?: Transition
+  /** RPL-9: the list for closing the old system, and the points that wait for a person. */
+  closing?: { points: PointRow[]; proposed: ClosingProposedPoint[] }
 }
 
 export const newSkillParityPlan = (shop: ParityShop): SkillParityPlan => ({ id: fixtureId('parity-plan', 'shop'), name: 'Old shop to new shop', oldProject: 'Old shop', shop, proposals: new Map() })
@@ -536,6 +551,14 @@ export interface SkillChatOptions {
   terms?: readonly Term[]
   /** DBR-4.2: the code graph of the fixture's repository; without one the turn has no `nxgraph_*` tool. */
   codeGraph?: SkillCodeGraph
+  /** RPO-7: the chat works on this area of a long recovery run, whose list is on the store. */
+  recoveryArea?: SkillRecoveryArea
+}
+
+/** RPO-7: an area of a long recovery run: its places in the fixture's repository. */
+export interface SkillRecoveryArea {
+  name: string
+  paths: readonly RecoveryPath[]
 }
 
 /** UX-3: a wireframe or HTML prototype of a document (`read_wireframe`): its attachment, label and page. */
@@ -984,10 +1007,65 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   ]
   const rulesOn = switches.skills && switches.rules
 
+  /** RPO-7: the prompts and the tools of the work on an area, as recovery-turn.ts and agent-turn.ts give them. */
+  function areaTurn(area: SkillRecoveryArea): { tools: string[]; prompts: ReturnType<typeof recoveryTurnPrompts> } {
+    const work = { recovery: { kind: 'area', runState: 'running' } } as unknown as AgentTurnRef
+    const skill = fixture.skills.find((k) => k.skillSource === RECOVERY_SKILL_SOURCE)!
+    const made = store.recovery ?? []
+    const item = (of: ListedDocument['of']) => ({ kind, name, title, parent }: Omit<ListedDocument, 'of'>): ListedDocument => ({ kind, name, title, parent, of })
+    const lines = (continued: boolean) =>
+      areaPromptLines(
+        {
+          area: { repositoryName: fixture.repository!, paths: area.paths, files: area.paths.reduce((n, p) => n + p.files, 0) },
+          severalRepositories: repositories.length > 1,
+          onDemand: false,
+          questions: switches.questions,
+          list: [
+            ...made.filter((d) => d.area === area.name).map(item('this_area')),
+            ...fixture.documents.filter((d) => d.kind === 'feature' && !d.spec).map((d) => item('project')({ kind: 'feature', name: d.name!, title: d.title, parent: null })),
+            ...made.filter((d) => d.area !== area.name).map(item('another_area')),
+          ],
+        },
+        { id: skill.id, name: skill.name, title: skill.title, instructions: skillInstructionsOf(skill.markdown) },
+        { continued },
+      )
+    return {
+      tools: offeredTools(switches).filter((t) => !turnHidesTool(work, t)),
+      prompts: recoveryTurnPrompts({
+        base: { project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId }, today: now.toISOString().slice(0, 10) },
+        repositories: { repositories: [fixture.repository!] },
+        language: fixture.language,
+        messages: conversation(),
+        writeLimits: AGENT_CHAT_WRITE_LIMITS,
+        writes: switches.writes,
+        questions: switches.questions,
+        securityFindings: switches.security !== false,
+        lines,
+        maxChars: SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
+      }),
+    }
+  }
+
+  /** RPO-7: an area proposes features and designs only, and none that another area has (propose.ts `keepInCommonList`). */
+  function keepInRun(area: SkillRecoveryArea, input: Record<string, unknown>): void {
+    const kind = input.type
+    if (kind !== 'feature' && kind !== 'system_design') throw new Refusal('invalid_input', 'type: an area of a long recovery run proposes feature and system_design documents only.')
+    const title = String(input.title)
+    const name = String(input.name ?? docNameOf(title))
+    const list = (store.recovery ??= [])
+    const own = list.find((d) => d.area === area.name && d.kind === kind && d.name === name)
+    const other = list.find((d) => d !== own && (d.name === name || (d.kind === kind && titleKey(d.title) === titleKey(title))))
+    if (other) throw new Refusal('invalid_input', takenInRun(kind, other.name, other.area === area.name ? 'this area has' : 'another area of this run has'))
+    const made = { kind, name, title, parent: typeof input.parent === 'string' ? input.parent : null, area: area.name } as const
+    if (own) Object.assign(own, made)
+    else list.push(made)
+  }
+
   async function run(person: PersonMessage, model: SkillModel, maxSteps: number): Promise<SkillTurn> {
     const index = turns.length
     messages.push(person)
-    const tools = [...offeredTools(switches).filter((t) => store.programme || !PROGRAMME_TOOLS.includes(t)), ...(options.codeGraph ? SKILL_GRAPH_TOOLS : [])]
+    const area = options.recoveryArea ? areaTurn(options.recoveryArea) : null
+    const tools = area?.tools ?? [...offeredTools(switches).filter((t) => store.programme || !PROGRAMME_TOOLS.includes(t)), ...(options.codeGraph ? SKILL_GRAPH_TOOLS : [])]
     const contextRules = rulesOn && contextDocument ? rulesFor(skillRuleActionOfKind(contextDocument.kind)) : []
     const skillInput = {
       rules: contextRules.map(asRule),
@@ -1005,7 +1083,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       project: fixture.language,
       document: contextDocument?.markdown ? writingLanguageOf({ kind: contextDocument.kind, markdown: contextDocument.markdown }, [], fixture.language) : null,
     })
-    const prompts = agentChatTurnPrompts({
+    const prompts = area?.prompts ?? agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
         today: now.toISOString().slice(0, 10),
@@ -1028,6 +1106,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         securityFindingsAvailable: switches.tools && switches.security !== false,
         // RPL-1: a project with a parity plan (turns.ts)
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
+        ...(switches.tools && switches.closing === true && store.parity?.closing ? { closingAvailable: true } : {}),
         // RPL-7: a project that says where its features are live (turns.ts)
         ...(switches.tools && store.places ? { placesAvailable: true } : {}),
         ...(switches.tools && store.programme ? { programmeAvailable: true } : {}),
@@ -1756,6 +1835,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         checkStates(input.states as NamedRuleState[] | undefined, type, str('markdown')!)
         if (type === 'note' && input.sources) throw new Refusal('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
         checkSources(input.sources as NamedSource[] | undefined, type === 'spec' ? firstDocumentKind(input as Parameters<typeof firstDocumentKind>[0]) : type, str('markdown')!)
+        if (options.recoveryArea) keepInRun(options.recoveryArea, input)
         return propose(turn, 'propose_document', input, 'document')
       }
       // GRN-5.1: a feature document renamed, moved in the feature tree or deleted, checked as propose.ts does (another
@@ -2567,6 +2647,24 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}`,
         }
       }
+      case 'propose_closing': {
+        // RPL-9 (mcp/tools/propose-closing.ts): the points are checked as the service checks them, and wait for a person
+        const plan = parityPlan()
+        const { closing } = plan
+        if (!closing) throw new Refusal('not_found', 'Nobody has started the list for closing the old system of this plan.')
+        const points = input.points as ClosingProposedPoint[] | undefined
+        if (points) {
+          const checked = checkPoints(points, new Set(closing.points.map((p) => p.id)), new Map(docs().map((d) => [d.id, d.markdown])))
+          if (checked.issues.length > 0) throw new Refusal('invalid_input', `Nothing was proposed. ${checked.issues.slice(0, 10).join(' ')}`)
+          closing.proposed = checked.points
+        }
+        return {
+          plan: { id: plan.id, name: plan.name },
+          points: closing.points.map((p) => ({ point: p.id, kind: p.kind, name: p.name, unknown: p.unknown, proved: p.proofKind !== null })),
+          proposed: points?.length ?? null,
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}&view=closing`,
+        }
+      }
       default:
         return NOT_SIMULATED
     }
@@ -3142,6 +3240,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       t !== 'propose_difference_reasons' &&
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
+      (switches.closing === true || t !== 'propose_closing') &&
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&

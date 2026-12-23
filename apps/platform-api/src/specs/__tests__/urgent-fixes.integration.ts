@@ -23,8 +23,8 @@ import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-mode
 import { addWorkingDays, plainDate, quarterOf } from '@nexgile/spec-model/urgent-fix'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { createFakeGitLab, gitlabWebhook, newSigningToken, type FakeGitLab } from '../../../test/fakes/fake-gitlab.ts'
-import { createFakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
+import { azureDevOpsWorld, type AzureDevOpsWorld } from '../../../test/helpers/azure-devops.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
@@ -38,20 +38,18 @@ import { registerDriftJobs, startDrift } from '../../drift/index.ts'
 import { PULL_REQUEST_JOB as DRIFT_PULL_REQUEST_JOB } from '../../drift/pull-request-job.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
-import { createGitTokenDeps } from '../../modules/git/connections.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../modules/git/github/webhooks.ts'
 import { GITLAB_WEBHOOK_JOB, registerGitLabWebhookJob } from '../../modules/git/gitlab-webhooks.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
-import { MetricsRegistry } from '../../observability/metrics.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../activity.ts'
 import { agentJobWaitsIdle, registerAgentJobJobs } from '../agent-jobs/dispatcher.ts'
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
-import { gitlabHost } from '../repo-sync/hosts.ts'
+import { azureHost, gitlabHost } from '../repo-sync/hosts.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { DRAFT_FINISHED_SUBSCRIBER, DRAFT_JOB, type UrgentFixesEnv } from '../urgent-fixes/draft.ts'
 import { registerUrgentFixJobs, startUrgentFixes, urgentFixesEnv } from '../urgent-fixes/index.ts'
@@ -71,6 +69,7 @@ const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issue
 
 let gh: FakeGitHub
 let gitlab: FakeGitLab
+let az: AzureDevOpsWorld
 let forwarder: ReturnType<typeof Bun.serve>
 let w: OrgsWorld
 let c: TwoOrgContext
@@ -136,16 +135,15 @@ beforeAll(async () => {
 
   gitlab = createFakeGitLab({ baseUrl: 'https://gitlab.test' })
   gitlab.addGroup({ id: 77, fullPath: 'acme' })
-  const net = createFakeNetwork()
-  net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
-  const gitTokens = {
-    ...createGitTokenDeps({ db: w.t.db, config: w.config, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), logger: log.logger, keys: w.deps.keys, registry: new MetricsRegistry(), now: () => w.clock.now }),
-    fetchRules: { resolve: net.resolve, fetch: net.fetch },
-  }
+  az = await azureDevOpsWorld(w, { auditSink: createAuditSink({ db: w.t.db, env: 'test' }), logger: log.logger })
+  az.net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
+  const { gitTokens } = az
   const killed = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.urgent_fixes', { enabled: false }]])), logger: w.deps.logger })
   await killed.start()
   off = w.app({ deps: { flags: killed } })
-  app = w.app({ deps: { gitTokens } })
+  const azureOn = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.azure_devops', { enabled: true, percent: 100 }]])), logger: w.deps.logger })
+  await azureOn.start()
+  app = w.app({ deps: { gitTokens, flags: azureOn } })
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
   registerGitLabWebhookJob(registry, () => ({ ...gitTokens, pushesEnabled: () => true }), () => w.deps.git.bus)
 
@@ -171,9 +169,9 @@ beforeAll(async () => {
     logger: log.logger,
     now: () => w.clock.now,
     flagEnabled: (key) => key !== 'specs.urgent_fixes' || flags.urgent,
-    host: { github: { client: w.deps.git.client, tokens: w.deps.git.tokens }, gitlab: gitlabHost({ db: w.t.db, gitTokens }) },
+    host: { github: { client: w.deps.git.client, tokens: w.deps.git.tokens }, gitlab: gitlabHost({ db: w.t.db, gitTokens }), azure: azureHost({ db: w.t.db, gitTokens }) },
   }
-  drift = { ...driftEnv(w.deps), gitlab: gitlabHost({ db: w.t.db, gitTokens }), logger: log.logger, enabled: () => true, agentDrafting: () => true, urgentFixes: () => flags.urgent, queue }
+  drift = { ...driftEnv(w.deps), gitlab: gitlabHost({ db: w.t.db, gitTokens }), azure: azureHost({ db: w.t.db, gitTokens }), logger: log.logger, enabled: () => true, agentDrafting: () => true, urgentFixes: () => flags.urgent, queue }
   registerAgentJobJobs(registry)
   registerDriftJobs(registry, () => drift)
   registerUrgentFixJobs(registry, () => env)
@@ -191,6 +189,7 @@ afterAll(async () => {
   await runners?.close()
   forwarder?.stop(true)
   gitlab?.stop()
+  await az?.stop()
   await gh?.stop()
   if (!w) return
   // what people wrote is never in a log line, an audit event or an activity row
@@ -624,6 +623,38 @@ describe("GitLab's label does the same", () => {
     await hook('merge', 'merged')
     await settle()
     const after = await get(fix!.id)
+    expect(after).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready', pending: 1 }, report: { tests: ['src/pay/limit.test.ts'], changes: [{ ref: 'REQ-PAY-001' }] } })
+    expect(requests.at(-1)!.prompt).toContain('+export const LIMIT_EUR = 500')
+    expect(await suggestionsOf(featureId)).toHaveLength(1)
+  })
+})
+
+describe('a pull request on Azure DevOps', () => {
+  test('recorded by its address, its status says until when, and the merge brings the draft from its difference', async () => {
+    const repo = await az.connect(app, P.owner, A, { files: { 'README.md': '# Shop\n', 'src/limit.ts': 'export const LIMIT_EUR = 100\n' } })
+    const project = await aProject({ repositories: [repo.gitRepositoryId] })
+    const featureId = await aFeature(project.id)
+    repo.repository.write('night/limit', { 'src/limit.ts': 'export const LIMIT_EUR = 500\n', 'src/pay/limit.test.ts': 'test\n' }, { from: 'main' })
+    const pr = repo.repository.pullRequest({ source: 'night/limit', title: 'Take payments up to 500 euros', labels: ['urgent-fix'] })
+    const address = `${repo.url}/pullrequest/${pr.id}`
+
+    // as a person copies it, from the tab of the changed files
+    const made = await record(project.id, { text: 'Night shift: payments up to 500 euros', pullRequestUrl: `${address}?_a=files` })
+    expect([made.status, made.body.pullRequest]).toEqual([201, expect.objectContaining({ provider: 'azure_devops', number: pr.id, url: address, repository: repo.fullName })])
+    expect((await record(project.id, { text: 'Again', pullRequestUrl: address })).body.error.details).toEqual({ reason: 'already_recorded', fixId: made.body.id })
+    // a repository beside it is not connected
+    expect((await record(project.id, { text: 'Another', pullRequestUrl: address.replace('Web', 'Not') })).body.error.code).toBe('repository_not_connected')
+    await settle()
+    expect((await get(made.body.id)).pullRequest).toMatchObject({ state: 'open' })
+    // Azure DevOps has no neutral status: `notApplicable` lets a branch policy pass
+    expect(pr.statuses.filter((s) => s.name === CHECK_NAME).at(-1)).toMatchObject({ state: 'notApplicable', description: `Urgent, spec owed by ${plainDate(made.body.dueOn)}` })
+
+    script = () => answer(NEW_LIMIT)
+    pr.status = 'completed'
+    // the daily look finds the merge
+    expect((await refreshUrgentFixes(env)).reads).toBeGreaterThan(0)
+    await settle()
+    const after = await get(made.body.id)
     expect(after).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready', pending: 1 }, report: { tests: ['src/pay/limit.test.ts'], changes: [{ ref: 'REQ-PAY-001' }] } })
     expect(requests.at(-1)!.prompt).toContain('+export const LIMIT_EUR = 500')
     expect(await suggestionsOf(featureId)).toHaveLength(1)

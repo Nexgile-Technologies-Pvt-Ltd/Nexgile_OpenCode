@@ -158,13 +158,13 @@ export const FLAGS = [
   {
     key: 'cloud.azure_devops',
     description:
-      'Azure DevOps organisations as Git connections (RPO-3): while on for an organisation, its Owners and Admins connect one with a service principal, and its repositories are listed and kept up to date. Off by default until workspaces, exports and checks work with these repositories (RPO-3.2, RPO-3.3). Off again: nothing is asked of Azure DevOps (403 feature_disabled for connecting, for a new credential and for branches; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
+      'Azure DevOps organisations as Git connections (RPO-3): while on for an organisation, its Owners and Admins connect one with a service principal, its repositories are listed and kept up to date, and Specs exports to them, imports from them and checks code links in them. Off by default until workspaces and events work with these repositories (RPO-3.3). Off again: nothing is asked of Azure DevOps (403 feature_disabled for connecting, for a new credential, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-23',
     expires: '2027-06-20',
-    enforcedIn: 'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts) and modules/git/token-jobs.ts and token-validate.ts',
+    enforcedIn: 'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
   },
   {
     key: 'specs.enabled',
@@ -619,6 +619,19 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/passages/switch.ts (passagesOn: what an answer of the agent cites asks it), per organisation; the web app links to the files as before',
   },
   {
+    key: 'specs.knowledge_owners',
+    description:
+      "Who keeps a knowledge file, and questions to them about what a source says (TRC-5): while off, nobody can say who keeps a file or ask them (403 feature_disabled), no source is asked for owners, they are shown nowhere, no reply can be made a source and nobody is reminded. The questions that were asked stay as ordinary comments; nothing is deleted.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: ['specs.knowledge.owner.set', 'specs.knowledgeConnections.owner.set', 'specs.sourceQuestions.get', 'specs.sourceQuestions.ask', 'specs.sourceQuestions.list', 'specs.sourceQuestions.takeReply'],
+    },
+    enforcedIn: 'the route gate, and knowledge/owners/switch.ts (ownersOn: the lists of files, the sync of a source, the comment threads and the job specs.source_questions.remind ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_validity',
     description:
       "The days from which and until which a knowledge file or a quoted passage holds (TRC-4): while off, nobody can say them (403 feature_disabled), no text and no column of a source is read for them, they are shown nowhere and not told to the agent, the search is in the order it had before, and nobody is asked about a rule that ends. What was said stays, and counts again once it is on; what ended meanwhile is asked about then.",
@@ -906,8 +919,18 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.impact.get', 'specs.impact.look', 'specs.impact.mark'] },
+    gates: { routes: ['specs.impact.get', 'specs.impact.look', 'specs.impact.mark', 'specs.impact.hold'] },
     enforcedIn: 'also specs/impact/job.ts and pushes.ts (the jobs), and approvals.ts (nothing is asked of an approval or kept with it), per organisation',
+  },
+  {
+    key: 'specs.hold_behavior',
+    description:
+      "Hold today's behaviour (IMP-2): from the rules without a test of an impact report, work items that ask for tests of how the code behaves now, before the spec changes them; and the part of the pull request check that says when such an item changes a product file, and which tests must change with a rule. While off, the route answers 403 feature_disabled, the report shows the rules without the button, no pull request is looked through for it and the agent's brief says nothing of it. Work items, their dependencies and test cases that were made stay and are changed as any other.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/impact/routes.ts (specs.impact.hold), drift/held.ts (the check of a pull request) and specs/holds/agent.ts (the brief), per organisation',
   },
   {
     key: 'specs.rule_evidence',
@@ -923,7 +946,7 @@ export const FLAGS = [
   {
     key: 'specs.rule_files',
     description:
-      "Processes and decision tables in words (CIX-8): the agent's tool read_code_file_as_rules, which reads a BPMN, DMN or Drools file of a connected repository and answers its steps and rows with their lines. While off, the tool is not listed and answers feature_disabled, no prompt names it, and the agent reads such a file as plain text. The search goes on showing these files in words, and evidence that is there stays.",
+      "Processes, decision tables, loads, reports, programs of SAS and notebooks in words (CIX-8, CIX-10): the agent's tool read_code_file_as_rules, which reads such a file of a connected repository and answers its steps and rows with their lines. While off, the tool is not listed and answers feature_disabled, no prompt names it, and the agent reads such a file as plain text. The search goes on showing these files in words and leaves out what a notebook printed, and evidence that is there stays.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -1333,6 +1356,35 @@ export const FLAGS = [
     enforcedIn: 'the route gates above and specs/parity/runs/routes.ts (the answers say that nothing may be changed)',
   },
   {
+    key: 'specs.closing',
+    description:
+      'Closing the old system of a parity plan (RPL-9): its list, the proofs and the later dates. While off, everything there is can be read, nobody changes it or closes a system (403 feature_disabled), and nobody is reminded of a date; a system that is closed stays closed, its project can only be read, and an Admin can open it again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.closing.start',
+        'specs.closing.addPoint',
+        'specs.closing.updatePoint',
+        'specs.closing.deletePoint',
+        'specs.closing.prove',
+        'specs.closing.confirm',
+        'specs.closing.makeItems',
+        'specs.closing.acceptProposal',
+        'specs.closing.dropProposal',
+        'specs.closing.close',
+        'specs.closing.addDate',
+        'specs.closing.updateDate',
+        'specs.closing.deleteDate',
+        'specs.closing.doneDate',
+        'specs.closing.confirmDate',
+      ],
+    },
+    enforcedIn: 'the route gates above, specs/parity/closing/routes.ts (the answers say that nothing may be changed), specs/parity/closing/reminders.ts, specs/attachments.ts and mcp/tools/propose-closing.ts',
+  },
+  {
     key: 'specs.places',
     description:
       'Where each feature is live (RPL-7): the countries, customers or sites of a project, and the state of its features in them. While off, the places and states answer enabled: false and can be read and exported, search and the agent still read them, and nobody changes a place or a state (403 feature_disabled).',
@@ -1724,6 +1776,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas'] },
     enforcedIn: 'the route gates above, specs/recovery/routes.ts (the answers say that nothing may be changed) and specs/recovery/jobs.ts (the plan)',
+  },
+  {
+    key: 'specs.feature_rechecks',
+    description:
+      'What changed in the code since the rules were read (RUL-7): while off, the newest look can be read, nobody looks again, has the agent read what changed, stops it, takes new lines over or says that a feature is right as it is (403 feature_disabled), a look at work ends as failed, and a reading stops before its next feature; what the agent answers then is not used. Suggestions it made before stay. The evidence of rules is still found again after each push (specs.rule_evidence).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.rechecks.create', 'specs.rechecks.start', 'specs.rechecks.stop', 'specs.rechecks.settle', 'specs.rechecks.takeLines'] },
+    enforcedIn: 'the route gates above, specs/feature-rechecks/look.ts (the look) and specs/feature-rechecks/reading.ts (each feature the agent reads, and its answer)',
   },
   {
     key: 'specs.submodules',

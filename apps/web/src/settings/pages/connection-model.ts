@@ -26,6 +26,7 @@ export type { FieldProblem }
 
 export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   sharepoint: 'web.settings.connections.kind.sharepoint',
+  google_drive: 'web.settings.connections.kind.googleDrive',
   confluence_cloud: 'web.settings.connections.kind.confluenceCloud',
   confluence_datacenter: 'web.settings.connections.kind.confluenceDataCenter',
   jira_cloud: 'web.settings.connections.kind.jiraCloud',
@@ -34,12 +35,14 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
 }
 
 /** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
-export type ConnectionFamily = 'sharepoint' | 'confluence' | 'jira' | 'figma'
+export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'jira' | 'figma'
 export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily =>
-  kind === 'sharepoint' || kind === 'figma' ? kind : kind === 'jira_cloud' || kind === 'jira_datacenter' ? 'jira' : 'confluence'
-/** Figma has one address, and each project chooses its files: its form has neither an address nor places. */
-export const hasAddress = (kind: KnowledgeConnectionKind): kind is Exclude<KnowledgeConnectionKind, 'sharepoint' | 'figma'> => kind !== 'sharepoint' && kind !== 'figma'
-export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'figma'
+  kind === 'sharepoint' || kind === 'google_drive' || kind === 'figma' ? kind : kind === 'jira_cloud' || kind === 'jira_datacenter' ? 'jira' : 'confluence'
+/** The kinds with an address of the customer's own; Google and Figma have one for everybody, and Microsoft a tenant. */
+type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'figma'>
+export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'figma'
+/** Whether its places are typed in. The shared drives of Google's account are found, and each project chooses its files of Figma. */
+export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'figma'
 
 interface FamilyWords {
   /** Its places: sites, spaces or projects. */
@@ -77,6 +80,17 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
     placeInvalid: 'web.settings.connections.form.siteInvalid',
     writes: 'web.settings.connections.excess.appWrites',
     ...COPIED_FILES,
+  },
+  google_drive: {
+    places: 'web.settings.connections.google.drives',
+    noPlaces: 'web.settings.connections.google.noDrives',
+    // nobody types a drive in, so nothing is said about how
+    placesHint: 'web.settings.connections.google.editHelp',
+    placeInvalid: 'web.settings.connections.google.editHelp',
+    noAccess: 'web.settings.connections.google.noAccess',
+    writes: 'web.settings.connections.google.writes',
+    ...COPIED_FILES,
+    editHelp: 'web.settings.connections.google.editHelp',
   },
   confluence: {
     places: 'web.settings.connections.spaces',
@@ -121,7 +135,7 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
 }
 
 /** The hint under the address and an example of it. */
-export const ADDRESS_WORDS: Readonly<Record<Exclude<KnowledgeConnectionKind, 'sharepoint' | 'figma'>, { hint: string; example: string }>> = {
+export const ADDRESS_WORDS: Readonly<Record<AddressedKind, { hint: string; example: string }>> = {
   confluence_cloud: { hint: 'web.settings.connections.form.addressCloudHint', example: 'https://contoso.atlassian.net' },
   confluence_datacenter: { hint: 'web.settings.connections.form.addressDataCenterHint', example: 'https://wiki.contoso.com' },
   jira_cloud: { hint: 'web.settings.connections.jira.addressCloudHint', example: 'https://contoso.atlassian.net' },
@@ -143,11 +157,13 @@ export const CREDENTIAL_KEYS: Readonly<Record<KnowledgeConnection['credential'],
   secret: 'web.settings.connections.credential.secret',
   certificate: 'web.settings.connections.credential.certificate',
   token: 'web.settings.connections.credential.token',
+  key: 'web.settings.connections.credential.key',
 }
 
 /** Why each right is needed, in one sentence. */
 export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'Sites.Selected': 'web.settings.connections.right.sitesSelected',
+  'https://www.googleapis.com/auth/drive.readonly': 'web.settings.connections.right.googleDrive',
   'read:space:confluence': 'web.settings.connections.right.spaces',
   'read:page:confluence': 'web.settings.connections.right.pages',
   'read:folder:confluence': 'web.settings.connections.right.folders',
@@ -161,6 +177,7 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
 /** The same for the right on each chosen site, space, project or file. */
 export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, string>> = {
   read: 'web.settings.connections.right.siteRead',
+  Viewer: 'web.settings.connections.right.googleViewer',
   View: 'web.settings.connections.right.spaceView',
   // Jira Cloud and Jira Data Center write the same permission differently
   'Browse projects': 'web.settings.connections.right.jiraBrowse',
@@ -186,10 +203,24 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   not_confluence: 'web.settings.connections.problem.notConfluence',
   version_too_old: 'web.settings.connections.problem.versionTooOld',
   not_jira: 'web.settings.connections.problem.notJira',
+  api_disabled: 'web.settings.connections.problem.apiDisabled',
+  policy_blocked: 'web.settings.connections.problem.policyBlocked',
   unreachable: 'web.settings.connections.problem.unreachable',
   too_many_requests: 'web.settings.connections.problem.tooManyRequests',
 }
-export const problemKey = (reason: string | null | undefined): string => (reason && Object.hasOwn(PROBLEM_KEYS, reason) ? PROBLEM_KEYS[reason]! : 'web.settings.connections.problem.other')
+/** The same reason in other words where a kind has another credential and finds its places itself. */
+const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly<Record<string, string>>>>> = {
+  google_drive: {
+    key_invalid: 'web.settings.connections.google.keyInvalid',
+    credential_refused: 'web.settings.connections.google.keyRefused',
+    places_closed: 'web.settings.connections.google.drivesClosed',
+  },
+}
+export function problemKey(reason: string | null | undefined, kind?: KnowledgeConnectionKind): string {
+  const own = kind && PROBLEM_KEYS_OF[kind]
+  if (reason && own && Object.hasOwn(own, reason)) return own[reason]!
+  return reason && Object.hasOwn(PROBLEM_KEYS, reason) ? PROBLEM_KEYS[reason]! : 'web.settings.connections.problem.other'
+}
 
 /** The name a person knows a site, space or project by, else its address or key. */
 export const placeName = (place: { name: string | null; ref: string }): string => place.name ?? place.ref
@@ -227,6 +258,8 @@ export interface ConnectionForm {
   certificate: string
   privateKey: string
   token: string
+  /** Google Drive: the whole JSON file of the service account's key. */
+  keyFile: string
   /** `yyyy-mm-dd`, or empty. */
   ends: string
   /** One site, space or project a line. */
@@ -246,12 +279,13 @@ export const emptyForm = (kind: KnowledgeConnectionKind = 'sharepoint'): Connect
   certificate: '',
   privateKey: '',
   token: '',
+  keyFile: '',
   ends: '',
   places: '',
 })
 
 /** Without what must not stay in memory once the dialog closed. */
-export const withoutCredential = (form: ConnectionForm): ConnectionForm => ({ ...form, secret: '', certificate: '', privateKey: '', token: '' })
+export const withoutCredential = (form: ConnectionForm): ConnectionForm => ({ ...form, secret: '', certificate: '', privateKey: '', token: '', keyFile: '' })
 
 export const linesOf = (text: string): string[] => [...new Set(text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
 
@@ -277,6 +311,19 @@ export function certificateProblems(form: { certificate: string; privateKey: str
   return out
 }
 
+/** The file that Google's console gives for a key of a service account; whether Google takes the key is the server's to find out. */
+export function keyFileProblem(text: string): FieldProblem | null {
+  if (!text.trim()) return { key: 'web.settings.connections.google.keyMissing' }
+  const invalid = { key: 'web.settings.connections.google.keyInvalid' }
+  if (text.length > KNOWLEDGE_CONNECTION_LIMITS.keyFileChars) return invalid
+  try {
+    const file = JSON.parse(text) as { type?: unknown; client_email?: unknown; private_key?: unknown } | null
+    return file?.type === 'service_account' && typeof file.client_email === 'string' && typeof file.private_key === 'string' ? null : invalid
+  } catch {
+    return invalid
+  }
+}
+
 /** The day a credential ends, when one is given. */
 export function endsProblem(ends: string, now: Date): FieldProblem | null {
   if (!ends) return null
@@ -287,7 +334,10 @@ export function endsProblem(ends: string, now: Date): FieldProblem | null {
 /** The credential's fields, for the kind and the way of the form. */
 function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
   const out: FormProblems = {}
-  if (form.kind !== 'sharepoint') {
+  if (form.kind === 'google_drive') {
+    const keyFile = keyFileProblem(form.keyFile)
+    if (keyFile) out.keyFile = keyFile
+  } else if (form.kind !== 'sharepoint') {
     const token = secretProblem(form.token, 'web.settings.connections.form.tokenMissing')
     if (token) out.token = token
   } else if (form.proof === 'secret') {
@@ -346,18 +396,24 @@ export const hasProblems = (problems: FormProblems): boolean => Object.keys(prob
 const endOf = (form: ConnectionForm) => (form.kind === 'sharepoint' && form.proof === 'certificate' ? null : expiresAtOf(form.ends))
 const sharePointCredential = (form: ConnectionForm) => (form.proof === 'secret' ? { secret: form.secret.trim() } : { certificate: form.certificate.trim(), privateKey: form.privateKey.trim() })
 
+/** What the form signs in with. */
+const credentialOf = (form: ConnectionForm) => (form.kind === 'google_drive' ? { serviceAccountKey: form.keyFile.trim() } : form.kind === 'sharepoint' ? sharePointCredential(form) : { token: form.token.trim() })
+/** The credential's field, or its first: where a refused one is changed. */
+export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): ConnectionField => (form.kind === 'google_drive' ? 'keyFile' : form.kind !== 'sharepoint' ? 'token' : form.proof === 'secret' ? 'secret' : 'certificate')
+
 /** `accepted`: the person read which rights are too much and connects all the same. */
 export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCreateBody {
   const common = { name: form.name.trim(), credentialExpiresAt: endOf(form), ...(accepted ? { acceptExcessRights: true } : {}) }
   const places = linesOf(form.places)
   const token = { token: form.token.trim() }
+  if (form.kind === 'google_drive') return { kind: form.kind, ...common, credential: { serviceAccountKey: form.keyFile.trim() } }
   if (form.kind === 'sharepoint') return { kind: form.kind, ...common, places, tenant: form.tenant.trim(), clientId: form.clientId.trim(), credential: sharePointCredential(form) }
   return form.kind === 'figma' ? { kind: form.kind, ...common, credential: token } : { kind: form.kind, ...common, places, address: form.address.trim(), credential: token }
 }
 
 export function credentialBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCredentialBody {
   return {
-    credential: form.kind === 'sharepoint' ? sharePointCredential(form) : { token: form.token.trim() },
+    credential: credentialOf(form),
     ...(form.kind === 'sharepoint' && form.clientId.trim() ? { clientId: form.clientId.trim() } : {}),
     credentialExpiresAt: endOf(form),
     ...(accepted ? { acceptExcessRights: true } : {}),
@@ -384,7 +440,7 @@ function fieldOf(path: string, form: Pick<ConnectionForm, 'kind' | 'proof'>): Co
   const at = path.replace(/^body\./, '')
   if (at === 'credential.certificate') return 'certificate'
   if (at === 'credential.privateKey') return 'privateKey'
-  if (at.startsWith('credential') && at !== 'credentialExpiresAt') return form.kind !== 'sharepoint' ? 'token' : form.proof === 'secret' ? 'secret' : 'certificate'
+  if (at.startsWith('credential') && at !== 'credentialExpiresAt') return credentialField(form)
   if (at === 'credentialExpiresAt') return 'ends'
   if (at.startsWith('places')) return 'places'
   return at === 'name' || at === 'tenant' || at === 'clientId' || at === 'address' ? at : null
@@ -413,7 +469,7 @@ export function connectionProblem(error: unknown, form?: Pick<ConnectionForm, 'k
       if (reason === 'place_invalid' && place) {
         fieldProblems[field] = { key: FAMILY_KEYS[familyOf(form.kind)].placeInvalid, values: { place: linesOf(form.places)[Number(place[1])] ?? '' } }
       } else if (reason === 'rights_missing' && rights.length > 0) fieldProblems[field] = { key: 'web.settings.connections.problem.rightsMissingNamed', values: { rights: rights.join(', ') } }
-      else fieldProblems[field] = { key: reason ? problemKey(reason) : 'web.settings.connections.form.refused' }
+      else fieldProblems[field] = { key: reason ? problemKey(reason, form.kind) : 'web.settings.connections.form.refused' }
     }
     if (hasProblems(fieldProblems)) return { key: 'web.settings.invalid', fieldProblems }
   }

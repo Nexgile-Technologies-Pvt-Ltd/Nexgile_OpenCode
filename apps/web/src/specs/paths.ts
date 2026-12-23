@@ -81,7 +81,9 @@
  *   '<KEY>/changes/CR-<n>'               one change request
  *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
+ *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
+ *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/programme'                    the projects of a programme (SGN-4)
@@ -203,6 +205,7 @@ export type SpecsRoute =
   | { page: 'openPoints'; key: string }
   /** TRC-2: the sources whose file or code changed since somebody looked. */
   | { page: 'sourcesToCheck'; key: string }
+  | { page: 'sourceQuestions'; key: string }
   /** RUL-3: the reader's own rules to check, and how far those that were sent are. */
   | { page: 'ruleChecks'; key: string }
   | { page: 'ruleCheckProgress'; key: string }
@@ -224,8 +227,11 @@ export type SpecsRoute =
   | { page: 'parity'; key: string }
   /** RPL-5: the plans for a switch-over. */
   | { page: 'cutover'; key: string }
+  | { page: 'recovery'; key: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
+  /** RUL-7: the features whose code changed since their rules were last right. */
+  | { page: 'whatChanged'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
@@ -402,10 +408,13 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return third === 'progress' && fourth === undefined ? { page: 'ruleCheckProgress', key } : NOT_FOUND
   }
   if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
+  if (second === 'questions') return third === undefined ? { page: 'sourceQuestions', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
+  if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
+  if (second === 'what-changed') return third === undefined ? { page: 'whatChanged', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -787,10 +796,18 @@ export function sourcesToCheckPath(orgSlug: string, key: string, documentId: str
   return `${projectPath(orgSlug, key)}/sources-to-check${documentId ? `?document=${enc(documentId)}` : ''}`
 }
 
+/** The project's questions about sources that wait for an answer (TRC-5), or only those that wait for the reader. */
+export function sourceQuestionsPath(orgSlug: string, key: string, mine = false): string {
+  return `${projectPath(orgSlug, key)}/questions${mine ? '?mine=1' : ''}`
+}
+
 /** The project's requirements that nobody named a source for (TRC-7). */
 export function requirementsWithoutSourcePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/requirements-without-source`
 }
+
+/** A document's page with a comment thread open (SPC-05's `?thread=`). */
+export const threadHref = (documentHref: string, threadId: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}thread=${encodeURIComponent(threadId)}`
 
 /** A document's page with its Sources tab open at a place (TRC-2). */
 export const placeHref = (documentHref: string, anchor: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}place=${encodeURIComponent(anchor)}`
@@ -811,15 +828,30 @@ export function cutoverPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/switch-over`
 }
 
+/** The project's long recovery runs, or one of them (RPO-7.3); the emails and the agent's tool name the same address. */
+export function recoveryPath(orgSlug: string, key: string, runId?: string): string {
+  return `${projectPath(orgSlug, key)}/recovery${runId ? `?run=${enc(runId)}` : ''}`
+}
+
 /** Where each feature of the project is live (RPL-7). */
 export function placesPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/places`
+}
+
+/** The features whose code changed since their rules were last right (RUL-7). */
+export function whatChangedPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/what-changed`
 }
 
 /** What waits for a second person in one of the project's parity plans, as its notification opens it; the plans without a usable id. */
 export function parityWaitingPath(orgSlug: string, key: string, planId: string | null, level: 'feature' | 'rule'): string {
   const plan = planId && UUID.test(planId) ? `?plan=${planId.toLowerCase()}${level === 'rule' ? '&level=rule' : ''}&show=waiting` : ''
   return `${parityPath(orgSlug, key)}${plan}`
+}
+
+/** Closing the old system of one of the project's parity plans (RPL-9), as its reminders and the closed project open it; the plans without a usable id. */
+export function closingPath(orgSlug: string, key: string, planId: string | null): string {
+  return `${parityPath(orgSlug, key)}${planId && UUID.test(planId) ? `?plan=${planId.toLowerCase()}&view=closing` : ''}`
 }
 
 /** The topics of the project: covered, missing and the rest (SCP-12). */

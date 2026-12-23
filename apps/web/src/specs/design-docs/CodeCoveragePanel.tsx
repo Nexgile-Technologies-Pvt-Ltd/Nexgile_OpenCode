@@ -23,7 +23,7 @@ import { Submodules } from '../code/Submodules'
 import { unknownFiles, type LeftOutRow } from '../code/left-out'
 import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { codeAreasPath, codeFoldersPath, projectSettingsPath } from '../paths'
+import { codeAreasPath, codeFoldersPath, projectSettingsPath, recoveryPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { LeftOutFiles, ManyUnknownNote, type ReadLeftOutFiles } from './LeftOutFiles'
 
@@ -229,7 +229,7 @@ export function CodeCoverageView({ coverage, orgSlug, projectKey, readLeftOut, n
   )
 }
 
-export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canManage = false, client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; canManage?: boolean; client: Pick<SpecsClient, 'call'> }) {
+export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canManage = false, recoveryOn = false, client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; canManage?: boolean; /** RPO-7.3: the project can have long recovery runs. */ recoveryOn?: boolean; client: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [refreshing, setRefreshing] = useState(false)
@@ -301,6 +301,12 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
         {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.coverage.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
         {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} readLeftOut={readLeftOut} note={note} />}
+        {recoveryOn && state.status === 'ready' && state.coverage.repositories.length > 0 && (
+          <p className="mt-3 text-label-sm" data-recovery-entry="">
+            {t('specs.recovery.entry.text')}{' '}
+            <ShellLink href={recoveryPath(orgSlug, projectKey)} className="font-medium text-accent underline underline-offset-4">{t('specs.recovery.entry.link')}</ShellLink>
+          </p>
+        )}
       </div>
     </section>
   )

@@ -146,7 +146,7 @@ A cell becomes a source with `POST /api/v1/orgs/:orgId/documents/:documentId/sou
 ## For operators
 
 - **What is stored**: `config_tables`, `config_table_versions`, `config_table_rows` and `requirement_source_config_rows`
-  ([database.md](../cloud/database.md), migration `0277_config_tables.sql`). Only the rows of the last import are kept; which rows
+  ([database.md](../cloud/database.md), migration `0284_config_tables.sql`). Only the rows of the last import are kept; which rows
   an import changed, of the last ten; when each import was, of the last 100.
 - **Values are never logged**, and no audit entry has one. An entry says the table's id, the number of rows, of columns left out and of sources
   that changed.

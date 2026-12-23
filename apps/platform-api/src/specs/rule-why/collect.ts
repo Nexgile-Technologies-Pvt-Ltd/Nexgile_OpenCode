@@ -11,7 +11,8 @@ import type { RuleWhyAnswer } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { CHANGE_REASON_LIMITS, commentsInDifference, ticketRefs, withoutNames, type ChangeText, type ChangeTextKind, type ReasonChange, type TicketRef } from '@nexgile/spec-model/change-reason'
 import type { Logger } from '../../observability/logger.ts'
-import { codeLinesUrl, commitUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
+import { commitPage } from '../repo-sync/host-pages.ts'
+import { codeLinesUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import type { GitHostClient, HostChangeText, RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 
@@ -171,7 +172,7 @@ export async function collectChanges(deps: CollectDeps, pieces: readonly RuleCod
   for (const change of changes) {
     const message = messages.get(change)!
     said.set(change, [message])
-    texts.push({ kind: 'commit', name: `commit ${change.commit}`, title: null, text: message, change: changes.indexOf(change), url: commitUrl(change.code, change.sha), code: change.code })
+    texts.push({ kind: 'commit', name: `commit ${change.commit}`, title: null, text: message, change: changes.indexOf(change), url: commitPage(change.code, change.sha), code: change.code })
   }
   const ofCommits = await each(changes, L.callsAtOnce, (change) => ask(change.code.repository, 'pull_requests', (host, ref) => host.pullRequestsOf?.(ref, change.sha, L.pullRequestsPerCommit)))
   ofCommits.forEach((list, i) => {
@@ -259,7 +260,7 @@ export function answerOf(c: Collected, change: number, reason: { text: string; s
     change: {
       commit: at.sha,
       date: new Date(at.at).toISOString(),
-      url: commitUrl(at.code, at.sha),
+      url: commitPage(at.code, at.sha),
       how: at.how,
       repository: at.code.repository.fullName,
       file: at.file,

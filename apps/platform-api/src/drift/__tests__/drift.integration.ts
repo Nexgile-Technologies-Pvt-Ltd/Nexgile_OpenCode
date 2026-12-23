@@ -25,6 +25,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpe
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
+import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
@@ -42,6 +43,8 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../../specs/agent-jobs/
 import { agentJobsEnvOf } from '../../specs/agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../../specs/agent-jobs/service.ts'
 import { startCollab, type CollabService } from '../../specs/collab/index.ts'
+import { featureRules } from '../../specs/feature-rules.ts'
+import { createProjectDoc } from '../../specs/project-docs.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { createWorkItem } from '../../specs/work-items/service.ts'
 import { COMMENT_MARKER } from '../summary.ts'
@@ -71,6 +74,8 @@ const log = createCapturingLogger({ env: 'test', version: 'test' })
 const flag = { on: true }
 /** OPS-16's `specs.agent_drafting` (SAG-01's kill switch). */
 const drafting = { on: true }
+/** IMP-2's `specs.hold_behavior`. */
+const holds = { on: true }
 // SAG-06 M2: SAG-01's agent jobs with a fake runner, SPC-04's suggestions through the collab service
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 50, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const ENGINE_WS = 'engine-ws-drift'
@@ -217,6 +222,7 @@ beforeAll(async () => {
     logger: log.logger,
     enabled: () => flag.on,
     agentDrafting: () => drafting.on,
+    holds: () => holds.on,
     queue,
     metrics: {
       checks: { inc: (labels) => void seen.checks.push(String(labels?.conclusion)) },
@@ -1161,6 +1167,76 @@ describe('the agent job and its verdict (M2)', () => {
       }
     } finally {
       await w.t.admin`delete from spec_documents where id = ${contract}`
+    }
+  })
+
+  test("IMP-2: a pull request for tests of today's behaviour that changes product code is warned of; the change after it needs a new value in the test of its rule only", async () => {
+    const [k1, k2] = lockout.keys as [string, string]
+    const [featureId, ruleIds] = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const owner = { userId: P.owner.userId, source: 'person' as const }
+        const feature = await createProjectDoc(tx, sctx, owner, project.nex, { kind: 'feature', name: 'lockout', title: 'Lockout' })
+        await writeMarkdown(tx, feature.id, '# Lockout\n\n## Requirements\n\n- REQ-LOCK-001 An account is locked after 5 failed sign-ins.\n- REQ-LOCK-002 A locked account opens after 30 minutes.\n')
+        const { list } = await featureRules(tx, feature.id, new Date(w.clock.now), { certainty: true })
+        return [feature.id, list.items.map((r) => r.id)] as const
+      },
+      { userId: P.owner.userId },
+    )
+    const itemIdOf = async (key: string) => (await scalar(w.t.admin`select id from work_items where project_id = ${project.nex} and number = ${Number(key.split('-')[1])}`)) as string
+    // k2 asks for the tests; the spec of both changes the first rule
+    const spec = (await scalar(w.t.admin`select spec_id from work_items where id = ${await itemIdOf(k1)}`)) as string
+    for (const id of ruleIds) await w.t.admin`insert into spec_rule_holds (id, org_id, project_id, spec_id, rule_id, item_id, created_by, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${project.nex}, ${spec}, ${id}, ${await itemIdOf(k2)}, ${P.owner.userId}, now())`
+    await w.t.admin`insert into spec_rule_changes (id, org_id, project_id, spec_id, criterion_id, rule_id, action, status, source, created_by, created_at, updated_at) values (${Bun.randomUUIDv7()}, ${A}, ${project.nex}, ${spec}, '1.1', ${ruleIds[0]}, 'change', 'active', 'person', ${P.owner.userId}, now(), now())`
+    const testsOf = () => w.t.admin`select tests from spec_rule_holds where item_id = (select id from work_items where project_id = ${project.nex} and number = ${Number(k2.split('-')[1])}) order by rule_id` as unknown as Promise<Array<{ tests: string[] }>>
+    const after = async (n: number, files: Record<string, string>) => {
+      await dev(REPO.alpha, `/${n}/push`, { files })
+      await deliver()
+      await agentRuns()
+      const row = (await rowsOf(REPO.alpha, n)).at(-1)!
+      const output = runsOf(REPO.alpha, headOf(REPO.alpha, n)).at(-1)!.output!
+      return { row, title: output.title!, summary: output.summary!, held: (await agentJob(row.jobId!)).result.verdict.heldBehavior }
+    }
+    try {
+      answer({ [k1]: 'matches', [k2]: 'matches' })
+      const tests = await open(REPO.alpha, `${k2} Tests of the lockout`, { head: 'imp2-tests' })
+      const good = await after(tests, { 'test/lock.test.ts': "test('REQ-LOCK-001: open after 4, locked after 5 and 6', () => {})\n", 'test/open.test.ts': "test('REQ-LOCK-002: 29, 30 and 31 minutes', () => {})\n", 'package.json': '{ "scripts": { "test": "bun test" } }\n' })
+      expect(good.row).toMatchObject({ conclusion: 'success', counts: { heldChanges: 0 } })
+      expect(good.summary).toContain("**Tests of today's behaviour**\n- No file of the product is changed: only tests, and what tests read\n- Files of the build, to look at: `package.json`\n")
+      expect((await testsOf()).map((r) => r.tests)).toEqual([['test/lock.test.ts'], ['test/open.test.ts']])
+
+      const bad = await after(tests, { 'src/lock/limit.ts': 'export const LIMIT = 5\n' })
+      expect(bad.row).toMatchObject({ status: 'completed', conclusion: 'neutral', counts: { items: 1, matches: 1, heldChanges: 1 } })
+      expect(bad.title).toBe('1 of 1 work item matches the spec, but 1 changed file should stay as it is')
+      expect(bad.summary).toContain('- Warning: this pull request is for tests of how the code behaves today, and it changes files of the product: `src/lock/limit.ts`')
+      expect(bad.held.product).toEqual({ files: ['src/lock/limit.ts'], total: 1, others: ['package.json'] })
+      // GitHub gets the ids of the rules, never their words
+      expect(bad.summary).not.toContain('failed sign-ins')
+
+      const change = await open(REPO.alpha, `${k1} Lock after three`, { head: 'imp2-change' })
+      const forgot = await after(change, { 'src/lock/limit.ts': 'export const LIMIT = 3\n' })
+      expect(forgot.row).toMatchObject({ conclusion: 'success', counts: { heldChanges: 0 } })
+      expect(forgot.summary).toContain('- `REQ-LOCK-001` changes, so its tests need a new value: `test/lock.test.ts` (not changed yet)')
+      expect(forgot.summary).not.toContain('REQ-LOCK-002')
+      const right = await after(change, { 'test/lock.test.ts': "test('REQ-LOCK-001: open after 2, locked after 3 and 4', () => {})\n" })
+      expect(right.row).toMatchObject({ conclusion: 'success', counts: { heldChanges: 0 } })
+      expect(right.held.rules).toEqual([{ rule: 'REQ-LOCK-001', isChanged: true, isTouched: true, tests: ['test/lock.test.ts'] }])
+      const more = await after(change, { 'test/open.test.ts': "test('REQ-LOCK-002: 59, 60 and 61 minutes', () => {})\n" })
+      expect(more.row).toMatchObject({ conclusion: 'neutral', counts: { heldChanges: 1 } })
+      expect(more.summary).toContain('- Warning: these tests hold only rules that no spec of this pull request changes, so they should stay as they are: `test/open.test.ts`')
+      const listed = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project.nex}/drift/checks?limit=5`)
+      expect(listed.body.items[0].counts.heldChanges).toBe(1)
+
+      // off: the check is as before IMP-2
+      holds.on = false
+      const off = await after(change, { 'src/lock/more.ts': 'export {}\n' })
+      expect([off.row.conclusion, off.row.counts!.heldChanges, off.held]).toEqual(['success', undefined, undefined])
+      expect(off.summary).not.toContain("Tests of today's behaviour")
+    } finally {
+      holds.on = true
+      await w.t.admin`delete from spec_rule_holds where project_id = ${project.nex}`
+      await w.t.admin`delete from spec_rule_changes where project_id = ${project.nex}`
+      await w.t.admin`delete from spec_documents where id = ${featureId}`
     }
   })
 

@@ -1,16 +1,17 @@
 /**
  * What a source would copy (SRC-4.2, #902; SRC-3.2, #899): the files by type, the ones that are left out by reason and what
- * is not found at all. Nothing is copied yet; who will read the copies is asked beside it (ReadersChoice). In SharePoint, which says the size of
+ * is not found at all. Nothing is copied yet; who will read the copies is asked beside it (ReadersChoice). Of a place with folders, whose system says the size of
  * every file, the total comes first: "4,000 files, 3.1 GB, 120 left out".
  */
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeSourcePreview } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { countedOf, overKey, systemKey } from './choose-model'
+import { countedOf, overKey } from './choose-model'
 import { copiedByGroup, leftOutWords, saysNoSize, totalWords } from './counted-model'
 import { groupKey } from './filters-model'
 import { sizeWords } from './model'
 import { deleteAfterKey } from './removal-model'
+import { systemOf } from './readers-model'
 
 /** `deleteAfter`: the rule of the source, when it has one (SRC-19): what is left out now counts as gone there. */
 export function CountedFiles({ preview, locale, deleteAfter = null }: { preview: KnowledgeSourcePreview; locale: string; deleteAfter?: number | null }) {
@@ -18,11 +19,11 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
   const counted = countedOf(preview)
   const number = (n: number) => formatNumber(n, { locale })
   const { over } = preview.limits
-  const inSharePoint = 'place' in preview.choice
+  const byFolder = 'place' in preview.choice
   const noSize = saysNoSize(preview)
   return (
     <div className="flex min-w-0 flex-col gap-4 text-label-sm" data-counted-files={counted.files}>
-      {inSharePoint && (
+      {byFolder && (
         <p className="text-label-lg font-semibold wrap-anywhere" data-counted-total="">
           {totalWords(preview, t, locale)}
         </p>
@@ -41,15 +42,16 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
               </tr>
             </thead>
             <tbody>
-              {inSharePoint &&
+              {byFolder &&
                 copiedByGroup(preview).map((row) => (
                   <tr key={row.id} className="border-b border-border" data-counted={row.id}>
                     <th scope="row" className="py-1.5 pe-3 text-start font-normal wrap-anywhere">{t(groupKey(row.id))}</th>
                     <td className="py-1.5 pe-3 text-end tabular-nums">{number(row.files)}</td>
-                    <td className="py-1.5 text-end tabular-nums">{noSize ? '–' : sizeWords(row.bytes, locale)}</td>
+                    {/* What has no size yet adds none: "0 B" would say that these files are empty */}
+                    <td className="py-1.5 text-end tabular-nums">{noSize || (row.bytes === 0 && preview.sizeUnknown > 0) ? '–' : sizeWords(row.bytes, locale)}</td>
                   </tr>
                 ))}
-              {!inSharePoint && counted.pages > 0 && (
+              {!byFolder && counted.pages > 0 && (
                 <tr className="border-b border-border" data-counted="pages">
                   <th scope="row" className="py-1.5 pe-3 text-start font-normal">{t('specs.knowledge.choose.pages')}</th>
                   <td className="py-1.5 pe-3 text-end tabular-nums">{number(counted.pages)}</td>
@@ -67,8 +69,8 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
             </tbody>
           </table>
         )}
-        {inSharePoint && preview.sizeUnknown > 0 && (
-          <p className="text-foreground/70">{noSize ? t('specs.knowledge.places.count.noSize') : t('specs.knowledge.places.count.sizeUnknown', { count: preview.sizeUnknown, number: number(preview.sizeUnknown) })}</p>
+        {byFolder && preview.sizeUnknown > 0 && (
+          <p className="text-foreground/70">{noSize ? t('specs.knowledge.places.count.noSize', { system: systemOf(preview.kind) ?? preview.name }) : t('specs.knowledge.places.count.sizeUnknown', { count: preview.sizeUnknown, number: number(preview.sizeUnknown) })}</p>
         )}
         {over && (
           <p className="text-destructive" data-counted-over={over}>
@@ -90,7 +92,7 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
         </div>
       )}
       {preview.gone > 0 && <p data-counted-gone={preview.gone}>{t(deleteAfter === null ? 'specs.knowledge.places.count.gone' : 'specs.knowledge.removal.countGone', { count: preview.gone, number: number(preview.gone) })}{deleteAfter !== null && ` ${t(deleteAfterKey(deleteAfter, 'line'), { count: deleteAfter })}`}</p>}
-      {!inSharePoint && <p className="text-foreground/70">{t('specs.knowledge.choose.notFound')}</p>}
+      {!byFolder && <p className="text-foreground/70">{t('specs.knowledge.choose.notFound')}</p>}
       {!preview.first && <p>{t('specs.knowledge.choose.beforeChange')}</p>}
     </div>
   )

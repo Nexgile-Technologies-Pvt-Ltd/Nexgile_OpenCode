@@ -383,6 +383,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_parity',
   'propose_difference_reasons',
   'propose_cutover',
+  'propose_closing',
   'suggest_quality_targets',
   'read_ticket_file',
   'record_topics',
@@ -2697,6 +2698,45 @@ export function reverseEngineeringTableValuesProblem(answers: readonly SkillRunA
   return guessed ? `${guessed.id} says a value of ${missing.table}, which was not imported` : null;
 }
 
+/**
+ * CIX-10: the monthly figure of `figures-demo`, in the order in which it passes the files, each with what computes there.
+ * The code graph knows neither the load nor the report, so an agent finds them by the table's name.
+ */
+export const REVERSE_ENGINEERING_MONTHLY_FIGURE = {
+  table: 'dwh.MonthlyFigure',
+  files: [
+    { file: 'etl/LoadMonthlyFigures.dtsx', inWords: true },
+    { file: 'sql/monthly_figure.sql', inWords: false },
+    { file: 'reports/MonthlyFigures.rdl', inWords: true },
+  ],
+} as const;
+
+/**
+ * CIX-10: what a run on a repository whose figure is computed in several places lacks among `answers`: each load and
+ * report read in words before the first rule from it is proposed, a rule with evidence in every file that the figure
+ * passes, and one design document that links these files and names them in that order. Null when nothing is missing.
+ */
+export function reverseEngineeringFigureProblem(
+  answers: readonly SkillRunAnswer[],
+  figure: { files: ReadonlyArray<{ file: string; inWords: boolean }> } = REVERSE_ENGINEERING_MONTHLY_FIGURE,
+): string | null {
+  const calls = callsOf(answers).filter((c) => c.accepted !== false);
+  const restsOn = (c: (typeof calls)[number], file: string) => c.name === 'propose_document' && c.arguments.type === 'feature' && Array.isArray(c.arguments.evidence) && (c.arguments.evidence as Array<Record<string, unknown>>).some((e) => str(e.path) === file);
+  for (const { file, inWords } of figure.files) {
+    const first = calls.findIndex((c) => restsOn(c, file));
+    if (first < 0) return `no rule rests on ${file}`;
+    if (inWords && !calls.slice(0, first).some((c) => c.name === 'read_code_file_as_rules' && str(c.arguments.path) === file)) return `${file} was not read in words before its rules were written`;
+  }
+  const designs = calls.filter((c) => c.name === 'propose_document' && c.arguments.type === 'system_design').map((c) => str(c.arguments.markdown));
+  const places = designs.map((md) => {
+    const links = designCodeLinks(md);
+    return figure.files.map(({ file }) => (links.some((path) => path === file || path.endsWith(`//${file}`)) ? md.indexOf(file) : -1));
+  });
+  const linked = places.filter((at) => at.every((x) => x >= 0));
+  if (linked.length === 0) return `no design document links ${figure.files.map((f) => f.file).join(', ')}`;
+  return linked.some((at) => at.every((x, i) => i === 0 || x > at[i - 1]!)) ? null : `no design document names the files in the order in which the figure passes them: ${figure.files.map((f) => f.file).join(', ')}`;
+}
+
 /** DBR-4: the program of `payroll-demo` that writes a table of another folder's feature. */
 export const REVERSE_ENGINEERING_OUTSIDE_WRITER = { page: 'interfaces/hr-feed/HRFEED.cbl', words: [/\bHRFEED\b/, /\bemployees\b/i] } as const;
 
@@ -2955,6 +2995,76 @@ export function reverseEngineeringOnRepository(answers: readonly SkillRunAnswer[
       reason: report === null ? 'no answer proposes a note named "Reverse engineering report …"' : report.lacks.length > 0 ? `"${report.title}" lacks: ${report.lacks.join(', ')}` : done ? `"${report.title}", done saved` : 'the step done was not saved',
     },
     { name: 'Each rule of the feature documents has evidence from code, or is named as concluded or as without', met: bare === null, reason: bare ?? ruleEvidenceText(evidence) },
+  ];
+}
+
+/** An area of a long recovery run (RPO-7): its places, files or folders (`src/billing`), and the answers that worked on it. */
+export interface LongRunArea {
+  name: string;
+  places: readonly string[];
+  answers: readonly SkillRunAnswer[];
+}
+
+/** The most questions an area may ask, in one card at its end. */
+export const LONG_RUN_QUESTIONS = 8;
+
+/**
+ * RPO-7: a long recovery run, where the agent works through the areas of a plan and nobody reads along. The rubric's cards,
+ * steering documents, saved progress and report do not apply; what holds for every area does:
+ *
+ * - no area decides, saves progress or changes a document that is there: it only proposes features and module designs;
+ * - each area proposes at least one feature, and a module design document for each;
+ * - no name and no title is proposed by two areas, and a parent is a feature of the run or of the project (`known`);
+ * - every design links code, and every link and every piece of evidence is a file (`files`) of its own area, since the area
+ *   can read nothing else; and each rule has evidence or is named as concluded or without;
+ * - an area asks at most once, at its end, at most `LONG_RUN_QUESTIONS` questions.
+ */
+export function reverseEngineeringLongRun(areas: readonly LongRunArea[], files: readonly string[], known: readonly string[] = []): SkillRunMust[] {
+  const run = areas.map((area) => {
+    const proposals = documentProposals(area.answers);
+    const place = (path: string) => path.replace(/^[^/]+\/[^/]+\/\//, '');
+    const inArea = (path: string) => area.places.some((p) => p === '' || place(path) === p.replace(/\/+$/, '') || place(path).startsWith(`${p.replace(/\/+$/, '')}/`));
+    return { ...area, proposals, features: proposals.filter((p) => p.type === 'feature'), designs: proposals.filter((p) => p.type === 'system_design'), inArea };
+  });
+  const answers = areas.flatMap((a) => a.answers);
+  const beyond = run.flatMap((a) => [
+    ...callsOf(a.answers).filter((c) => (c.name === 'set_workflow_state' || (writesDocuments(c.name) && c.name !== 'propose_document')) && c.accepted !== false).map((c) => `${a.name} calls ${c.name}`),
+    ...a.proposals.filter((p) => p.type !== 'feature' && p.type !== 'system_design').map((p) => `${a.name} proposes "${str(p.title)}" (${str(p.type)})`),
+  ]);
+  const missing = run.flatMap((a) => (a.features.length === 0 ? [`${a.name} proposes no feature`] : featureDocumentsMissing(a.features.map((p) => ({ name: str(p.title) })), a.proposals).map((m) => `${a.name}: ${m}`)));
+  const twice = run.flatMap((a, i) =>
+    a.proposals.flatMap((p) => {
+      const same = (q: Record<string, unknown>) => docNameOf(q) === docNameOf(p) || (q.type === p.type && str(q.title).trim().toLowerCase() === str(p.title).trim().toLowerCase());
+      const before = run.slice(0, i).find((b) => b.proposals.some(same));
+      return before ? [`"${str(p.title)}" is of ${before.name} and of ${a.name}`] : [];
+    }),
+  );
+  const names = new Set([...known, ...run.flatMap((a) => a.features.map(docNameOf))]);
+  const orphans = run.flatMap((a) => a.features.filter((p) => str(p.parent) !== '' && !names.has(str(p.parent))).map((p) => `"${str(p.title)}" goes under "${str(p.parent)}", which no area proposes`));
+  const linked = run.map((a) => ({ a, ...designLinks(a.designs, files) }));
+  const linkProblems = linked.flatMap(({ a, links, problems }) => [...problems, ...links.filter((l) => !a.inArea(l)).map((l) => `${a.name} links ${l}, which it cannot read`)]);
+  const rules = run.flatMap((a) => proposedRules(a.answers).map((rule) => ({ a, rule })));
+  const evidence = ruleEvidenceNumbers(rules.map((r) => r.rule));
+  const evidenceProblems = [
+    ruleEvidenceProblem(evidence, 0),
+    ...rules.flatMap(({ a, rule }) => rule.evidence.filter((e) => !a.inArea(e.path)).map((e) => `${a.name}: ${rule.id ?? 'a rule'} rests on ${e.path}, which it cannot read`)),
+  ].filter((x): x is string => x !== null);
+  const cards = run.map((a) => ({ a, asked: a.answers.filter((x) => x.card !== null) }));
+  const cardProblems = cards.flatMap(({ a, asked }) => [
+    ...(asked.length > 1 ? [`${a.name} asks in ${asked.length} answers`] : []),
+    ...asked.filter((x) => x.card!.length > LONG_RUN_QUESTIONS).map((x) => `${a.name} asks ${x.card!.length} questions`),
+  ]);
+  const met = (name: string, problems: readonly string[], good: string): SkillRunMust => ({ name, met: problems.length === 0, reason: problems.length === 0 ? good : problems.slice(0, 8).join('; ') });
+  const count = (of: 'features' | 'designs') => run.reduce((n, a) => n + a[of].length, 0);
+  return [
+    decides(answers),
+    met('An area only proposes features and designs', beyond, `${areas.length} areas, nothing else written`),
+    met('Each area proposes a feature document and a module design document for each of its features', areas.length === 0 ? ['no area'] : missing, `${count('features')} features and ${count('designs')} designs of ${areas.length} areas`),
+    met('No two areas propose the same name or title', twice, 'each name and title once'),
+    met('Each parent is a feature of the run or of the project', orphans, 'every parent is there'),
+    met('Every design links code of its own area', count('designs') === 0 ? ['no design document proposed'] : linkProblems, `${linked.reduce((n, l) => n + l.links.length, 0)} code links, each in its area`),
+    met('The code behind each rule is of its own area', evidenceProblems, ruleEvidenceText(evidence)),
+    met(`An area asks once at most, with at most ${LONG_RUN_QUESTIONS} questions`, cardProblems, `${cards.filter((c) => c.asked.length > 0).length} of ${areas.length} areas ask`),
   ];
 }
 

@@ -7,6 +7,8 @@
  *   which one. When not one of the chosen places can be read, the connection reads nothing: `places_closed`.
  * - A document system answers the same for a place that does not exist and for one it hides from us (404), and SharePoint
  *   403 for a site without the app's role: both are `none`.
+ * - Google Drive has no list of chosen places: the shared drives that have the service account as a member are its places, and
+ *   an account that is in none reads nothing.
  * - **Missing and too much, by name.** Microsoft's token lists the app's permissions, which are compared with
  *   `KNOWLEDGE_CONNECTION_RIGHTS`. Atlassian's tokens do not tell, so each scope is tried with one small call.
  * - **A write that must fail** shows an app or account that could do more than read, also through a role on one place:
@@ -14,11 +16,13 @@
  *   cancelled at once, before a byte is sent. Confluence is asked for a page without a title, which it never makes: it
  *   refuses the scope or the account first (401, 403), and the missing title only of one that may write (400). Jira Cloud
  *   is asked for a ticket without a project in the same way; Jira Data Center tells what the account may do.
+ *   Google Drive tells what the account may do in each drive: our sign-in can only read, but the key could be used for more.
  *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first.
  */
-import { isTrackerKind, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
+import { isTrackerKind, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
-import { ConnectionProblem, type StoredPlace } from './kinds.ts'
+import { DRIVE_FIELDS, driveOf } from './google-drives.ts'
+import { ConnectionProblem, findsPlaces, type StoredPlace } from './kinds.ts'
 import type { ConnectionSession, SessionRequest } from './session.ts'
 
 /** Places read at the same time. */
@@ -107,6 +111,27 @@ async function checkSharePoint(session: ConnectionSession): Promise<Found> {
     missingRights: granted ? needed.filter((right) => !granted.includes(right)) : [],
     excessRights: granted ? granted.filter((right) => !needed.includes(right)) : [],
   }
+}
+
+// ── Google Drive ─────────────────────────────────────────────────────────────
+
+/** The first drives by their names; the dialog that chooses one reads them all (`connectors/google-drive.ts`). */
+async function checkGoogleDrive(session: ConnectionSession): Promise<Found> {
+  await session.signIn()
+  const res = await session.request(`/drives?pageSize=${KNOWLEDGE_CONNECTION_LIMITS.places}&fields=${encodeURIComponent(`drives(${DRIVE_FIELDS})`)}`)
+  const answer = res.status === 200 ? objectOf(res) : null
+  if (!answer) throw new ConnectionProblem('unreachable', 'Google Drive did not answer as expected.')
+  const drives = listOf(answer.drives).flatMap((drive) => driveOf(drive) ?? [])
+  return { places: drives.slice(0, KNOWLEDGE_CONNECTION_LIMITS.places), missingRights: [], excessRights: [] }
+}
+
+/** Of these drives, the ones the session does not open. */
+export async function closedDrivesOf<T extends { id: string }>(session: ConnectionSession, drives: readonly T[]): Promise<T[]> {
+  const open = await eachOf(drives, async ({ id }) => {
+    const res = await session.request(`/drives/${encodeURIComponent(id)}?fields=${encodeURIComponent(DRIVE_FIELDS)}`)
+    return res.status === 200 && driveOf(objectOf(res) ?? {})?.access === 'read'
+  })
+  return drives.filter((_, i) => !open[i])
 }
 
 // ── Confluence ───────────────────────────────────────────────────────────────
@@ -262,10 +287,17 @@ async function checkFigma(session: ConnectionSession): Promise<Found> {
   return { places: [], missingRights: missing.flat(), excessRights: excess.flat(), makesWebhooks: await inScope(session, '/v2/webhooks', asJson({})) }
 }
 
+function foundBy(session: ConnectionSession): Promise<Found> {
+  if (session.kind === 'sharepoint') return checkSharePoint(session)
+  if (session.kind === 'google_drive') return checkGoogleDrive(session)
+  if (session.kind === 'figma') return checkFigma(session)
+  return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)
+}
+
 /** Signs in and reads the chosen places; throws the `ConnectionProblem` when the connection itself does not work. */
 export async function checkConnection(session: ConnectionSession): Promise<CheckResult> {
-  const found = session.kind === 'figma' ? await checkFigma(session) : session.kind === 'sharepoint' ? await checkSharePoint(session) : isTrackerKind(session.kind) ? await checkJira(session) : await checkConfluence(session)
-  const nothingRead = found.places.length > 0 && found.places.every((p) => p.access !== 'read')
+  const found = await foundBy(session)
+  const nothingRead = (found.places.length > 0 || findsPlaces(session.kind)) && found.places.every((p) => p.access !== 'read')
   // an app that reads its sites with a stronger permission than ours works; a token of Atlassian without a scope does not copy everything
   if (found.missingRights.length > 0 && (nothingRead || found.places.length === 0 || session.kind !== 'sharepoint')) return { ...found, problem: 'rights_missing' }
   return { ...found, problem: nothingRead ? 'places_closed' : null }
