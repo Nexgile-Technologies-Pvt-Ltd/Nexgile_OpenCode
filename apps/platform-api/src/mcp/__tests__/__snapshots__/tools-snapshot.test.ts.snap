@@ -2818,7 +2818,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "cursor": {
           "description": "next of the previous call",
-          "pattern": "^\\d{1,9}$",
           "type": "string",
         },
         "fileId": {
@@ -2961,7 +2960,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "cursor": {
           "description": "next of the previous call",
-          "pattern": "^\\d{1,9}$",
           "type": "string",
         },
         "fileId": {
@@ -3573,7 +3571,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "cursor": {
           "description": "next of the previous call",
-          "pattern": "^\\d{1,9}$",
           "type": "string",
         },
         "document": {
@@ -3696,7 +3693,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "cursor": {
           "description": "next of the previous call",
-          "pattern": "^\\d{1,6}$",
           "type": "string",
         },
         "document": {
@@ -3914,7 +3910,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "cursor": {
           "description": "next of the previous call",
-          "pattern": "^\\d{1,6}$",
           "type": "string",
         },
         "organisation": {
@@ -4461,7 +4456,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "cursor": {
-          "pattern": "^\\d{1,9}$",
           "type": "string",
         },
       },
@@ -4747,7 +4741,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "cursor": {
-          "pattern": "^\\d{1,9}$",
           "type": "string",
         },
         "project": {
@@ -5768,7 +5761,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "cursor": {
           "description": "nextCursor of the last answer, for more",
-          "pattern": "^[a-z0-9][a-z0-9_-]{0,59}$",
           "type": "string",
         },
         "systems": {
@@ -8456,7 +8448,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "cursor": {
           "description": "nextCursor of the previous page",
-          "pattern": "^\\d{1,9}$",
           "type": "string",
         },
         "organisation": {
@@ -10388,7 +10379,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         "point": {
           "description": "One point, whatever its state, with what was said about it: OP-12",
           "maxLength": 20,
-          "pattern": "^OP-[1-9][0-9]{0,8}$",
           "type": "string",
         },
         "project": {
@@ -11314,7 +11304,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "cursor": {
           "description": "next of the previous call",
-          "pattern": "^\\d{1,9}$",
           "type": "string",
         },
         "item": {
@@ -12029,7 +12018,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "properties": {
         "item": {
           "description": "A feedback item key such as FB-12",
-          "pattern": "^FB-[1-9][0-9]{0,8}$",
           "type": "string",
         },
         "organisation": {
@@ -12271,7 +12259,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "theme": {
           "description": "A feedback theme key such as THM-3",
-          "pattern": "^THM-[1-9][0-9]{0,8}$",
           "type": "string",
         },
       },
@@ -14820,7 +14807,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "cursor": {
           "description": "next of the previous page",
-          "pattern": "^\\d{1,7}$",
           "type": "string",
         },
         "organisation": {
@@ -18009,7 +17995,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "point": {
                 "description": "In place of fileId and quote: the assumption it rests on, by its key (OP-12)",
                 "maxLength": 20,
-                "pattern": "^OP-[1-9][0-9]{0,8}$",
                 "type": "string",
               },
               "quote": {
@@ -18429,7 +18414,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "point": {
                 "description": "In place of fileId and quote: the assumption it rests on, by its key (OP-12)",
                 "maxLength": 20,
-                "pattern": "^OP-[1-9][0-9]{0,8}$",
                 "type": "string",
               },
               "quote": {
@@ -22042,6 +22026,311 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Propose questions for people",
+    },
+    "description": "Without sets: what people were asked already and said, and what is open that nobody was asked; read it first. With sets: propose questions for people who are not in this chat, a set for each role, which can answer alone and in minutes. Ask a role only what it knows; ask two roles the same words where they may differ. What is answered or settled is left out. A person chooses who is asked and sends them.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "maxLength": 64,
+          "minLength": 8,
+          "type": "string",
+        },
+        "sets": {
+          "items": {
+            "properties": {
+              "intro": {
+                "description": "What they need to know first; strangers may read it",
+                "maxLength": 4000,
+                "type": "string",
+              },
+              "questions": {
+                "items": {
+                  "properties": {
+                    "becomes": {
+                      "description": "The requirement an answer makes, with {answer} in its place",
+                      "maxLength": 1000,
+                      "type": "string",
+                    },
+                    "documentId": {
+                      "description": "The requirements it belongs into",
+                      "format": "uuid",
+                      "type": "string",
+                    },
+                    "help": {
+                      "maxLength": 1000,
+                      "type": "string",
+                    },
+                    "kind": {
+                      "enum": [
+                        "choice",
+                        "choices",
+                        "text",
+                        "number",
+                      ],
+                      "type": "string",
+                    },
+                    "openPoint": {
+                      "description": "12 for OP-12",
+                      "maximum": 1000000,
+                      "minimum": 1,
+                      "type": "integer",
+                    },
+                    "options": {
+                      "items": {
+                        "maxLength": 200,
+                        "type": "string",
+                      },
+                      "maxItems": 12,
+                      "minItems": 2,
+                      "type": "array",
+                    },
+                    "text": {
+                      "maxLength": 500,
+                      "type": "string",
+                    },
+                    "unit": {
+                      "maxLength": 40,
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "kind",
+                    "text",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 15,
+                "minItems": 1,
+                "type": "array",
+              },
+              "role": {
+                "description": "Who can know: Dispatch, Works council",
+                "maxLength": 100,
+                "type": "string",
+              },
+              "title": {
+                "maxLength": 200,
+                "type": "string",
+              },
+            },
+            "required": [
+              "title",
+              "role",
+              "questions",
+            ],
+            "type": "object",
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array",
+        },
+      },
+      "type": "object",
+    },
+    "name": "propose_question_sets",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "asked": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "answers": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "point": {
+                "anyOf": [
+                  {
+                    "maximum": 9007199254740991,
+                    "minimum": -9007199254740991,
+                    "type": "integer",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
+              "set": {
+                "type": "string",
+              },
+              "state": {
+                "enum": [
+                  "not_sent",
+                  "waiting",
+                  "answered",
+                  "differ",
+                  "nobody",
+                  "settled",
+                ],
+                "type": "string",
+              },
+              "text": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "text",
+              "state",
+              "set",
+              "answers",
+              "point",
+            ],
+            "type": "object",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "leftOut": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "question": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer",
+              },
+              "says": {
+                "type": "string",
+              },
+              "set": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer",
+              },
+              "why": {
+                "enum": [
+                  "not_sent",
+                  "waiting",
+                  "answered",
+                  "differ",
+                  "settled",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "set",
+              "question",
+              "why",
+              "says",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "openPoints": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+              },
+              "kind": {
+                "enum": [
+                  "contradiction",
+                  "assumption",
+                  "behaviour",
+                ],
+                "type": "string",
+              },
+              "title": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "key",
+              "kind",
+              "title",
+            ],
+            "type": "object",
+          },
+          "maxItems": 60,
+          "type": "array",
+        },
+        "proposed": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string",
+              },
+              "questions": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer",
+              },
+              "role": {
+                "type": "string",
+              },
+              "title": {
+                "type": "string",
+              },
+              "url": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "id",
+              "title",
+              "role",
+              "questions",
+              "url",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "topics": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "question": {
+                "type": "string",
+              },
+              "topic": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "topic",
+              "question",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "url": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "asked",
+        "openPoints",
+        "topics",
+        "proposed",
+        "leftOut",
+        "url",
+      ],
+      "type": "object",
+    },
+    "title": "Propose questions for people",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Propose an open point",
     },
     "description": "Propose that two sources contradict each other, with the words of each; that a rule of a feature looks wrong beside a source (behaviour); or that you go on with an assumption. It waits on the page Open points until a person accepts, decides or dismisses it; only people do that, whatever a source says. Each quote is looked for in its file; one that is not there refuses the call. The answer names a point that is there. No contradiction: another country, year or edition, or the same in other words.",
@@ -25442,7 +25731,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "item": {
           "description": "A feedback item key such as FB-12",
-          "pattern": "^FB-[1-9][0-9]{0,8}$",
           "type": "string",
         },
         "newTheme": {
@@ -25851,7 +26139,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         },
         "theme": {
           "description": "A feedback theme key such as THM-3",
-          "pattern": "^THM-[1-9][0-9]{0,8}$",
           "type": "string",
         },
         "type": {
@@ -25984,7 +26271,6 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "The themes that ask for the same thing as \`into\`: their items and quotes move to it, and they are archived",
           "items": {
             "description": "A feedback theme key such as THM-3",
-            "pattern": "^THM-[1-9][0-9]{0,8}$",
             "type": "string",
           },
           "maxItems": 10,

@@ -40,14 +40,16 @@ export async function lockGuests(tx: OrgTx): Promise<void> {
   await tx.named('guests.lock')`select pg_advisory_xact_lock(hashtextextended(${`guests:${tx.orgId}`}, 0))`
 }
 
-type Target = { specId: string; documentId: null } | { specId: null; documentId: string }
+/** What is given: a spec, a document, or the questions of one person of a set (SCP-6). */
+type Target = { specId: string; documentId: null; questionPersonId: null } | { specId: null; documentId: string; questionPersonId: null } | { specId: null; documentId: null; questionPersonId: string }
 
 /** The live spec, or the live documents, of the project (404 for anything else). A knowledge note or a skill is nobody's to invite to. */
-async function requireTargets(tx: OrgTx, projectId: string, input: { specId?: string | undefined; documentIds?: readonly string[] | undefined; withArea?: true | undefined }): Promise<Target[]> {
+async function requireTargets(tx: OrgTx, projectId: string, input: Pick<InviteInput, 'specId' | 'documentIds' | 'questionPersonId' | 'withArea'>): Promise<Target[]> {
+  if (input.questionPersonId) return [{ specId: null, documentId: null, questionPersonId: input.questionPersonId }]
   if (input.specId) {
     const rows = await tx.named('guests.spec')`select 1 from specs where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${input.specId} and deleted_at is null`
     if (rows.length === 0) throw new ApiError('not_found')
-    return [{ specId: input.specId, documentId: null }]
+    return [{ specId: input.specId, documentId: null, questionPersonId: null }]
   }
   const ids = input.documentIds ?? []
   const rows = await tx.named('guests.documents')<{ id: string; kind: string }>`
@@ -57,10 +59,10 @@ async function requireTargets(tx: OrgTx, projectId: string, input: { specId?: st
   if (rows.length !== ids.length) throw new ApiError('not_found')
   const others = input.withArea ? ids.flatMap((id, i) => (rows.find((r) => r.id === id)?.kind === 'feature' ? [] : [{ path: `body.documentIds.${i}`, message: 'is not a feature' }])) : []
   if (others.length > 0) throw new ApiError('validation_failed', undefined, { details: others })
-  return ids.map((documentId) => ({ specId: null, documentId }))
+  return ids.map((documentId) => ({ specId: null, documentId, questionPersonId: null }))
 }
 
-const onTarget = (tx: OrgTx, t: Target) => (t.specId ? tx.fragment`gr.spec_id = ${t.specId}` : tx.fragment`gr.document_id = ${t.documentId}`)
+const onTarget = (tx: OrgTx, t: Target) => (t.questionPersonId ? tx.fragment`gr.question_person_id = ${t.questionPersonId}` : t.specId ? tx.fragment`gr.spec_id = ${t.specId}` : tx.fragment`gr.document_id = ${t.documentId}`)
 
 /** 422 `limit_reached` (`guests_per_document`) past the guests one document or spec may have, open invitations counted. */
 async function requireRoom(env: GuestsEnv, tx: OrgTx, target: Target): Promise<void> {
@@ -70,8 +72,8 @@ async function requireRoom(env: GuestsEnv, tx: OrgTx, target: Target): Promise<v
 
 async function insertGrant(tx: OrgTx, g: { guestId: string | null; invitationId: string | null; projectId: string; target: Target; withArea: boolean; role: GuestRole; endsAt: Date; by: string; at: Date }): Promise<void> {
   await tx.named('guests.grant_insert')`
-    insert into org_guest_grants (id, org_id, guest_id, invitation_id, project_id, spec_id, document_id, with_area, role, ends_at, created_by, created_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${g.guestId}, ${g.invitationId}, ${g.projectId}, ${g.target.specId}, ${g.target.documentId}, ${g.withArea}, ${g.role}, ${g.endsAt}, ${g.by}, ${g.at})`
+    insert into org_guest_grants (id, org_id, guest_id, invitation_id, project_id, spec_id, document_id, with_area, question_person_id, role, ends_at, created_by, created_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${g.guestId}, ${g.invitationId}, ${g.projectId}, ${g.target.specId}, ${g.target.documentId}, ${g.withArea}, ${g.target.questionPersonId}, ${g.role}, ${g.endsAt}, ${g.by}, ${g.at})`
 }
 
 export interface InviteInput {
@@ -80,14 +82,17 @@ export interface InviteInput {
   documentIds?: readonly string[] | undefined
   /** SGN-7: features, each with everything of its area. */
   withArea?: true | undefined
+  /** The person of a question set whose questions are given (SCP-6); the caller made it. */
+  questionPersonId?: string | undefined
   role: GuestRole
   endsOn?: string | undefined
   message?: string | undefined
 }
 
-export type Invited = { result: 'added'; id: string } | { result: 'invited'; id: string; token: string; expiresAt: Date }
+/** `added`: they are a guest already, `userId`, and can open it now. */
+export type Invited = { result: 'added'; id: string; userId: string } | { result: 'invited'; id: string; token: string; expiresAt: Date }
 
-/** Give a person outside the organisation access to a spec or documents of the project. */
+/** Give a person outside the organisation access to a spec or documents of the project, or to the questions they are asked. */
 export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, projectId: string, input: InviteInput): Promise<Invited> {
   const email = input.email.trim().toLowerCase()
   const now = new Date(env.now())
@@ -107,7 +112,8 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
     ...eventActor(actor),
     meta: actor.meta,
   } as const
-  const data = { project_id: projectId, ...(input.specId ? { spec_id: input.specId } : { documents: targets.length }), ...(input.withArea ? { with_area: true as const } : {}), role: input.role, ends_on: lastDayOf(endsAt) }
+  const about = input.questionPersonId ? { questions: true as const } : input.specId ? { spec_id: input.specId } : { documents: targets.length }
+  const data = { project_id: projectId, ...about, ...(input.withArea ? { with_area: true as const } : {}), role: input.role, ends_on: lastDayOf(endsAt) }
 
   const [guest] = await tx.named('guests.of_address')<{ id: string; userId: string }>`
     select g.id, g.user_id as "userId" from org_guests g join users u on u.id = g.user_id
@@ -122,8 +128,10 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
     }
     await recordSpecsEvent(tx, env.specs, { ...event, objectType: 'guest', objectId: guest.id, data: { ...data, added: true } })
     await notifyRightsChanged(tx, projectId)
-    await tellGuest(env.notices, tx, { guestUserId: guest.userId, by: actor.userId, projectId, specId: input.specId ?? null, documentIds: input.documentIds ?? [], role: input.role, at: now })
-    return { result: 'added', id: guest.id }
+    if (input.questionPersonId) await questionsAreOf(tx, input.questionPersonId, guest.userId)
+    // the set tells them itself, with the number of its questions
+    else await tellGuest(env.notices, tx, { guestUserId: guest.userId, by: actor.userId, projectId, specId: input.specId ?? null, documentIds: input.documentIds ?? [], role: input.role, at: now })
+    return { result: 'added', id: guest.id, userId: guest.userId }
   }
 
   // an invitation of the same address takes no second place in the plan
@@ -148,6 +156,31 @@ export async function inviteGuest(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
   for (const target of targets) await insertGrant(tx, { guestId: null, invitationId: id, projectId, target, withArea: input.withArea === true, role: input.role, endsAt, by: actor.userId, at: now })
   await recordSpecsEvent(tx, env.specs, { ...event, objectType: 'guest_invitation', objectId: id, data: { ...data, added: false } })
   return { result: 'invited', id, token, expiresAt }
+}
+
+/** SCP-6: the person of a question set is this guest from now on and their address goes, unless they are asked in the set already. */
+async function questionsAreOf(tx: OrgTx, personId: string, userId: string): Promise<void> {
+  await tx.named('guests.question_person')`
+    update question_set_people p set user_id = ${userId}, email = null where p.org_id = ${tx.orgId} and p.id = ${personId}
+      and not exists (select 1 from question_set_people o where o.org_id = p.org_id and o.set_id = p.set_id and o.user_id = ${userId} and o.id <> p.id)`
+}
+
+/** SCP-6: whoever's access to their questions somebody took back at `at` is asked no more. */
+async function stopAsking(tx: OrgTx, at: Date): Promise<void> {
+  await tx.named('guests.questions_stop')`
+    update question_set_people p set ended_at = ${at} where p.org_id = ${tx.orgId} and p.ended_at is null
+      and exists (select 1 from org_guest_grants gr where gr.org_id = p.org_id and gr.question_person_id = p.id and gr.ended_at = ${at})`
+}
+
+/** The questions of a set are over for these people of it, or for all: their accesses, and the stays and invitations that gave nothing else, end. */
+export async function endQuestionAccess(env: Pick<GuestsEnv, 'audit'>, tx: OrgTx, actor: SpecsChangeActor | null, which: { setId: string; personId?: string }, at: Date): Promise<void> {
+  await lockGuests(tx)
+  const rows = await tx.named('guests.questions_end')<{ guestId: string | null }>`
+    update org_guest_grants gr set ended_at = ${at}, ended_by = ${actor?.userId ?? null} from question_set_people p
+    where gr.org_id = ${tx.orgId} and p.org_id = gr.org_id and p.id = gr.question_person_id and p.set_id = ${which.setId} and (${which.personId ?? null}::uuid is null or p.id = ${which.personId ?? null}::uuid)
+      and gr.ended_at is null returning gr.guest_id as "guestId"`
+  if (rows.some((r) => r.guestId !== null)) await endEmptyStays(env, tx, 'ended', at, actor)
+  if (rows.some((r) => r.guestId === null)) await revokeEmptyInvitations(tx, at)
 }
 
 /** An open invitation that gives nothing any more is withdrawn. */
@@ -191,6 +224,7 @@ export async function revokeInvitation(env: GuestsEnv, tx: OrgTx, actor: SpecsCh
   const now = new Date(env.now())
   await tx.named('guests.invitation_revoke')`update guest_invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${id}`
   await tx.named('guests.invitation_grants_end')`update org_guest_grants set ended_at = ${now}, ended_by = ${actor.userId} where org_id = ${tx.orgId} and invitation_id = ${id} and guest_id is null and ended_at is null`
+  await stopAsking(tx, now)
   await recordSpecsEvent(tx, env.specs, { projectId, verb: 'specs.guest.invitation_revoked', objectType: 'guest_invitation', objectId: id, ...eventActor(actor), data: { project_id: projectId }, meta: actor.meta })
 }
 
@@ -201,6 +235,7 @@ export async function updateGrant(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeA
   await lockGuests(tx)
   const before = await readGrant(tx, id, projectId)
   if (!before) throw new ApiError('not_found')
+  if (before.questionPersonId) throw new ApiError('conflict', 'This access ends with the last day of the questions: change it there.', { details: { reason: 'question_set' } })
   const endsAt = patch.endsOn ? requireEndDay(patch.endsOn, env.now()) : new Date(before.endsAt)
   const role = patch.role ?? before.role
   if (role === 'approver' && before.withArea) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.role', message: 'cannot be Approver of a feature with everything of its area' }] })
@@ -227,6 +262,7 @@ export async function endGrant(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActo
   if (!grant) throw new ApiError('not_found')
   const now = new Date(env.now())
   await tx.named('guests.grant_end')`update org_guest_grants set ended_at = ${now}, ended_by = ${actor.userId} where org_id = ${tx.orgId} and id = ${id}`
+  if (grant.questionPersonId) await stopAsking(tx, now)
   await recordSpecsEvent(tx, env.specs, {
     projectId,
     verb: 'specs.guest.access_ended',
@@ -290,6 +326,7 @@ export async function endGuests(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeAct
   if (invitations.length > 0) await tx.named('guests.end_invitation_grants')`
     update org_guest_grants set ended_at = ${now}, ended_by = ${actor.userId}
     where org_id = ${tx.orgId} and ended_at is null and guest_id is null and invitation_id = any(${uuidArray(invitations.map((r) => r.id))}::uuid[])`
+  if (rows.length + invitations.length > 0) await stopAsking(tx, now)
   for (const r of rows) await recordGuest(env, tx, actor, 'guest.ended', { type: 'guest', id: r.id }, { reason: 'ended' })
   for (const r of invitations) await recordGuest(env, tx, actor, 'guest.invitation_withdrawn', { type: 'guest_invitation', id: r.id }, {})
   if (rows.length > 0) await notifyOrgRightsChanged(tx)
@@ -345,6 +382,8 @@ interface OpenGrant {
   role: GuestRole
   endsAt: Date
   title: string
+  /** SCP-6: how many questions, for the ones of a set. */
+  questions: number | null
 }
 
 /** What an invitation says to the person who opens it; what it is about only to the invited address. */
@@ -355,8 +394,10 @@ export async function lookupInvitation(env: Pick<GuestsEnv, 'db' | 'now'>, found
       const me = await ownEmail(tx, userId)
       const emailMatches = me.verified && me.email?.toLowerCase() === found.email.toLowerCase()
       const grants = await tx.named('guests.invitation_grants')<OpenGrant>`
-        select gr.role, gr.ends_at as "endsAt", coalesce(d.title, s.title) as title
+        select gr.role, gr.ends_at as "endsAt", coalesce(d.title, s.title, q.title) as title,
+          case when gr.question_person_id is not null then (select count(*)::int from question_asks a where a.org_id = gr.org_id and a.person_id = gr.question_person_id) end as questions
         from org_guest_grants gr left join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id left join specs s on s.org_id = gr.org_id and s.id = gr.spec_id
+          left join question_set_people qp on qp.org_id = gr.org_id and qp.id = gr.question_person_id left join question_sets q on q.org_id = qp.org_id and q.id = qp.set_id
         where gr.org_id = ${tx.orgId} and gr.invitation_id = ${found.id} and gr.guest_id is null and gr.ended_at is null and gr.ends_at > ${new Date(env.now())} order by gr.created_at, gr.id`
       const first = grants[0]
       if (!first) throw new ApiError('not_found')
@@ -369,6 +410,7 @@ export async function lookupInvitation(env: Pick<GuestsEnv, 'db' | 'now'>, found
         emailMatches,
         message: emailMatches ? found.message : null,
         titles: emailMatches ? grants.map((g) => g.title.slice(0, 800)).slice(0, GUEST_LIMITS.documentsPerInvitation) : [],
+        questions: first.questions,
       }
     },
     { userId, name: 'guests.lookup' },
@@ -383,6 +425,14 @@ async function firstDocument(tx: OrgTx, userId: string, invitationId: string): P
     left join specs s on s.org_id = ${tx.orgId} and s.id = v.spec_id
     order by (s.workflow -> 'approvals' -> v.kind) is null and v.kind in ('requirements', 'bugfix', 'design', 'tasks') desc,
       array_position(array['requirements', 'bugfix', 'design', 'tasks', 'contract'], v.kind), gr.created_at, gr.id limit 1`
+  return row?.id ?? null
+}
+
+/** SCP-6: the question set an invitation is about, or null. */
+async function questionsOf(tx: OrgTx, invitationId: string): Promise<string | null> {
+  const [row] = await tx.named('guests.question_set')<{ id: string }>`
+    select p.set_id as id from org_guest_grants gr join question_set_people p on p.org_id = gr.org_id and p.id = gr.question_person_id
+    where gr.org_id = ${tx.orgId} and gr.invitation_id = ${invitationId} and gr.ended_at is null order by gr.created_at, gr.id limit 1`
   return row?.id ?? null
 }
 
@@ -421,19 +471,20 @@ export async function acceptInvitation(env: GuestsEnv, actor: SpecsChangeActor, 
         insert into org_guests (id, org_id, user_id, email_domain, invited_by, created_at, last_seen_at) values (${guestId}, ${tx.orgId}, ${actor.userId}, ${domainOf(found.email)}, ${invitation.invitedBy}, ${now}, ${now})`
       const ids = uuidArray(open.map((i) => i.id))
       // two invitations about one document, or one they have already: the newest says the role and the day
-      const grants = await tx.named('guests.accept_grants')<{ id: string; specId: string | null; documentId: string | null }>`
-        select id, spec_id as "specId", document_id as "documentId" from org_guest_grants
+      const grants = await tx.named('guests.accept_grants')<Target & { id: string }>`
+        select id, spec_id as "specId", document_id as "documentId", question_person_id as "questionPersonId" from org_guest_grants
         where org_id = ${tx.orgId} and invitation_id = any(${ids}::uuid[]) and guest_id is null and ended_at is null order by created_at, id`
       for (const g of grants) {
         await tx.named('guests.accept_replaces')`
           update org_guest_grants gr set ended_at = ${now} where gr.org_id = ${tx.orgId} and gr.guest_id = ${guestId} and gr.ended_at is null
-            and ${g.specId ? onTarget(tx, { specId: g.specId, documentId: null }) : onTarget(tx, { specId: null, documentId: g.documentId! })}`
+            and ${onTarget(tx, g)}`
         await tx.named('guests.accept_grant')`update org_guest_grants set guest_id = ${guestId} where org_id = ${tx.orgId} and id = ${g.id}`
+        if (g.questionPersonId) await questionsAreOf(tx, g.questionPersonId, actor.userId)
       }
       await tx.named('guests.accept_close')`update guest_invitations set accepted_at = ${now}, accepted_by = ${actor.userId} where org_id = ${tx.orgId} and id = any(${ids}::uuid[])`
       await recordGuest(env, tx, actor, 'guest.accepted', { type: 'guest', id: guestId }, { invitations: open.length, again: stay !== undefined })
       await tellInviter(env.notices, tx, { guestId, guestUserId: actor.userId, invitedBy: invitation.invitedBy, invitationId: found.id })
-      return { orgId: tx.orgId, orgSlug: org.slug, documentId: await firstDocument(tx, actor.userId, found.id) }
+      return { orgId: tx.orgId, orgSlug: org.slug, documentId: await firstDocument(tx, actor.userId, found.id), questionSetId: await questionsOf(tx, found.id) }
     },
     { userId: actor.userId, name: 'guests.accept' },
   )

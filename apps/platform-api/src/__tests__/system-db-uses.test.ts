@@ -84,6 +84,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.pr_sync.reconcile',
       'specs.project_requests',
       'specs.publications_due',
+      'specs.question_sets',
       'specs.rule_checks',
       'specs.search.count',
       'specs.search.reindex',
