@@ -175,7 +175,8 @@ function linkMarkdown(content: string, address: string | null, title: string | n
   try {
     const url = new URL(address)
     if (!['http:', 'https:'].includes(url.protocol)) return content
-    url.pathname = encodeURI(decodeURI(url.pathname))
+    // readable, but an escaped `&`, `/` or `?` of a name stays escaped once
+    url.pathname = url.pathname.split(/(%(?:2[346BCF]|3[ABDF]|40))/i).map((part, i) => (i % 2 ? part : encodeURI(decodeURI(part)))).join('')
     href = url.toString()
   } catch {
     return content

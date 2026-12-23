@@ -101,7 +101,7 @@ for (const product of ['cloud', 'datacenter'] as const) {
       wiki.token('made-up-token', {
         account: mia,
         ...(product === 'cloud'
-          ? { scopes: ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'content-details', 'group', 'user'].map((s) => `read:${s}:confluence`) }
+          ? { scopes: ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map((s) => `read:${s}:confluence`) }
           : {}),
       })
     })

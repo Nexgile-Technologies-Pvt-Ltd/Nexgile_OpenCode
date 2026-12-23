@@ -47,7 +47,7 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'Sites.Selected': 'web.settings.connections.right.sitesSelected',
   'read:space:confluence': 'web.settings.connections.right.spaces',
   'read:page:confluence': 'web.settings.connections.right.pages',
-  'read:hierarchical-content:confluence': 'web.settings.connections.right.tree',
+  'read:folder:confluence': 'web.settings.connections.right.folders',
   'read:label:confluence': 'web.settings.connections.right.labels',
   'read:attachment:confluence': 'web.settings.connections.right.attachments',
 }
@@ -73,6 +73,7 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   address_private: 'web.settings.connections.problem.addressPrivate',
   address_unknown: 'web.settings.connections.problem.addressUnknown',
   not_confluence: 'web.settings.connections.problem.notConfluence',
+  version_too_old: 'web.settings.connections.problem.versionTooOld',
   unreachable: 'web.settings.connections.problem.unreachable',
   too_many_requests: 'web.settings.connections.problem.tooManyRequests',
 }

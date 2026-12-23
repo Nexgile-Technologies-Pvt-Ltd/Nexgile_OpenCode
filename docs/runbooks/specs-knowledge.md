@@ -366,6 +366,8 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   `/guides/connect-confluence`. The connection's card names what is missing and which place is closed.
 - **"This connection could do more than read"** on its card: the customer's app or account has a right we never ask for.
   Nothing is broken, and we do not use it. Their administrator takes it away; the next check then ends the warning.
+- **`version_too_old`**: the customer's Confluence Data Center is older than 7.18 and has no list we can read to its end.
+  They upgrade it; nothing on our side helps.
 - **`unreachable`, `too_many_requests`** in one organisation: its document system. In many at once: Microsoft's or
   Atlassian's status page first, then our own way out of the network.
 - **`address_private`** (`knowledge.connection_ssrf_refused`): someone gave an address that leads into a private network.

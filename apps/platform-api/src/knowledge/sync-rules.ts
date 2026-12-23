@@ -102,6 +102,8 @@ export interface ListedItem {
   modifiedAt: string | null
   contentType: string
   size: number | null
+  /** The `external_id` of the original it is attached to; null: to none (any more). */
+  attachedTo?: string | null
 }
 
 export type CleanChange =
@@ -147,6 +149,7 @@ export function cleanItem(item: SourceItem): ListedItem {
     modifiedAt: at,
     contentType: item.contentType.split(';')[0]!.trim().toLowerCase().slice(0, 255),
     size: item.sizeBytes !== null && Number.isFinite(item.sizeBytes) && item.sizeBytes >= 0 ? Math.trunc(item.sizeBytes) : null,
+    ...(item.attachedTo === undefined ? {} : { attachedTo: item.attachedTo && cleanId(item.attachedTo) }),
   }
 }
 

@@ -188,8 +188,8 @@ async function requireConnection(tx: OrgTx, id: string, opts: { lock?: boolean }
 
 // ── calls ────────────────────────────────────────────────────────────────────
 
-const sessionOf = (deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, signal: AbortSignal): ConnectionSession =>
-  openSession(kind, config, credential, { version: deps.version, now: deps.now, signal, ...(deps.fetchRules ? { rules: deps.fetchRules } : {}) })
+const sessionOf = (deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, signal?: AbortSignal): ConnectionSession =>
+  openSession(kind, config, credential, { version: deps.version, now: deps.now, ...(signal ? { signal } : {}), ...(deps.fetchRules ? { rules: deps.fetchRules } : {}) })
 
 /** Signs in and reads the places; `config.cloudId` is set when Confluence Cloud told it. */
 async function check(deps: ConnectionDeps, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential): Promise<CheckResult> {
@@ -425,6 +425,9 @@ export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: Kno
   await tx.named('knowledge.connections.let_go')`
     update knowledge_sources set state = ${state}, connection_id = null, change_marker = null, next_sync_at = null, updated_at = now()
     where org_id = ${tx.orgId} and connection_id = ${id}`
+  // the titles of a whole space, of which the source may have copied a few pages only
+  await tx.named('knowledge.connections.forget_nodes')`
+    delete from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = any(${`{${sources.map((s) => s.id).join(',')}}`}::uuid[])`
   await stopOpenRuns(tx, sources.map((s) => s.id), new Date(deps.now()))
   await dropWithdrawals(tx, sources.map((s) => s.id))
   for (const source of sources) {
@@ -441,9 +444,10 @@ export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: Kno
 
 /**
  * The signed-in session of a source's connection, for its connector. A `ConnectionProblem` when the switch is off
- * (`unreachable`: try again later), the connection is gone or paused, or its credential has ended.
+ * (`unreachable`: try again later), the connection is gone or paused, or its credential has ended. `signal` ends every call
+ * of the session; a call can have its own.
  */
-export async function openConnection(deps: ConnectionDeps, orgId: string, connectionId: string, signal: AbortSignal): Promise<ConnectionSession> {
+export async function openConnection(deps: ConnectionDeps, orgId: string, connectionId: string, signal?: AbortSignal): Promise<ConnectionSession> {
   if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
   const found = await loaded(deps, orgId, connectionId).catch((err: unknown) => {
     if (err instanceof ApiError && err.code === 'not_found') return null
@@ -454,13 +458,17 @@ export async function openConnection(deps: ConnectionDeps, orgId: string, connec
   return sessionOf(deps, found.row.kind, found.row.config, found.credential, signal)
 }
 
-/** What a run through the connection came to: `failing` with the reason, or `ok` again. Writes only what changes. */
+/**
+ * What a run through the connection came to: `failing` with the reason, or `ok` again. Writes only what changes. A right
+ * that a check found missing stays said until a check finds it: a run may not have needed it.
+ */
 export async function noteConnection(deps: Pick<ConnectionDeps, 'db' | 'logger'>, orgId: string, connectionId: string, problem: KnowledgeConnectionProblem | null): Promise<void> {
   const changed = await deps.db.withOrg(
     orgId,
     (tx) => tx.named('knowledge.connections.note')`
       update knowledge_connections set state = ${problem ? 'failing' : 'ok'}, last_error_code = ${problem}
       where id = ${connectionId} and org_id = ${orgId} and state <> 'paused' and (state, last_error_code) is distinct from (${problem ? 'failing' : 'ok'}, ${problem}::text)
+        and (${problem}::text is not null or last_error_code is distinct from 'rights_missing')
       returning id`,
     { name: 'knowledge.connections.note' },
   )

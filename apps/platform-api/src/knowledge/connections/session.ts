@@ -19,7 +19,7 @@ import { createHash, createPrivateKey, X509Certificate, type KeyObject } from 'n
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { importPKCS8, SignJWT } from 'jose'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
-import { ATLASSIAN_API_HOST, ConnectionProblem, GRAPH_HOST, GRAPH_SCOPE, mayCall, MICROSOFT_LOGIN_HOST, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, GRAPH_HOST, GRAPH_SCOPE, mayCall, MICROSOFT_LOGIN_HOST, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs'>
@@ -32,7 +32,7 @@ export interface SessionOptions {
   rules?: FetchRules
 }
 
-export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'maxRedirects' | 'signal'> & {
+export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'stream' | 'maxRedirects' | 'signal'> & {
   /** An address that carries its own right, such as an upload's: the token is not sent to it. */
   unsigned?: boolean
 }
@@ -128,9 +128,12 @@ async function assertionOf(credential: { certificate: string; privateKey: string
 
 // ── the sign-in of Entra ID ──────────────────────────────────────────────────
 
+const retryAfterOf = (res: SafeResponse): string | null => res.headers.get('retry-after')?.slice(0, 40) ?? null
+
 /** Entra ID's error numbers (https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes); any other is a refused credential. */
 function signInProblem(res: SafeResponse): ConnectionProblem {
-  if (res.status === 429) return new ConnectionProblem('too_many_requests', 'Microsoft asks us to wait before we sign in again.')
+  if (res.status === 429) return new BusyProblem('too_many_requests', 'Microsoft asks us to wait before we sign in again.', retryAfterOf(res))
+  if (res.status === 503) return new BusyProblem('unreachable', 'Microsoft could not answer the sign-in.', retryAfterOf(res))
   if (res.status >= 500) return new ConnectionProblem('unreachable', 'Microsoft could not answer the sign-in.')
   const numbers = new Set(Array.isArray(jsonOf(res).error_codes) ? (jsonOf(res).error_codes as unknown[]) : [])
   const any = (...codes: number[]) => codes.some((c) => numbers.has(c))
@@ -201,8 +204,11 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     return gateway
   }
 
-  const statusProblem = (res: SafeResponse): ConnectionProblem =>
-    res.status === 429 ? new ConnectionProblem('too_many_requests', 'The document system asks us to wait.', res.headers.get('retry-after')?.slice(0, 40)) : new ConnectionProblem('unreachable', `The document system answered with an error (${res.status}).`)
+  const statusProblem = (res: SafeResponse): ConnectionProblem => {
+    if (res.status === 429) return new BusyProblem('too_many_requests', 'The document system asks us to wait.', retryAfterOf(res))
+    const message = `The document system answered with an error (${res.status}).`
+    return res.status === 503 ? new BusyProblem('unreachable', message, retryAfterOf(res)) : new ConnectionProblem('unreachable', message)
+  }
 
   const confluenceHeader = (): string => {
     if (!('token' in credential)) throw new ConnectionProblem('credential_refused', 'This is not a token of Confluence.')

@@ -14,7 +14,9 @@
  *   `sensitiveHeaders`. A 303, or a 301 or 302 after a POST, continues as a GET without the body; 307 and 308 keep the
  *   method and body (as the Fetch standard does).
  * - The call is given up after `timeoutMs` (10 s) for all hops together, and the body is read with a cap of `maxBytes`
- *   (5 MiB), or not at all with `readBody: false` (SAG-04's webhooks keep the status code only).
+ *   (5 MiB), or not at all with `readBody: false` (SAG-04's webhooks keep the status code only). With `stream: true`
+ *   (SRC-4: files of a document system) an answer with a 2xx status keeps its body as a stream for the caller, who caps
+ *   it; `timeoutMs` then ends with the headers, and the caller's `signal` ends the body.
  *
  * A refusal is `SafeFetchError` with a `reason` (and the refused `range` for an address), never the response. The gap
  * between the lookup and the connection (DNS rebinding) is closed in production by the egress policy of OPS-02, which
@@ -52,6 +54,8 @@ export interface SafeFetchOptions {
   maxBytes?: number
   /** false: the answer's body is not read (an empty `body`); only its status and headers count. Default true. */
   readBody?: boolean
+  /** true: the body of a 2xx answer comes as `stream`, without a cap and without `timeoutMs`; `signal` ends it. */
+  stream?: boolean
   /** Redirects followed, each checked like the first URL: 0 (the default) refuses every redirect; at most 5. */
   maxRedirects?: number
   /** A further check of the host name (lower case, no port). */
@@ -69,6 +73,8 @@ export interface SafeResponse {
   status: number
   headers: Headers
   body: Uint8Array
+  /** Only with `stream: true` and a 2xx status; the caller reads it or cancels it. */
+  stream?: ReadableStream<Uint8Array>
   text(): string
   json(): unknown
 }
@@ -229,7 +235,11 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
   }
   let url = await checkTarget(input, opts)
   const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS
-  const timeout = AbortSignal.timeout(timeoutMs)
+  // a streamed body has as long as its caller gives it: this ends with the headers
+  const waited = opts.stream ? new AbortController() : null
+  const timer = waited ? setTimeout(() => waited.abort(), timeoutMs) : undefined
+  timer?.unref()
+  const timeout = waited ? waited.signal : AbortSignal.timeout(timeoutMs)
   const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout
   const doFetch = opts.fetch ?? ((u: string, init: RequestInit) => fetch(u, init))
   const timedOut = () => new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
@@ -282,6 +292,11 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
   if (opts.readBody === false) {
     await res.body?.cancel().catch(() => {})
     return { status: res.status, headers: res.headers, body: new Uint8Array(), text: () => '', json: () => JSON.parse('') as unknown }
+  }
+  if (opts.stream && res.status >= 200 && res.status < 300) {
+    clearTimeout(timer)
+    const stream = res.body ?? new Blob([]).stream()
+    return { status: res.status, headers: res.headers, body: new Uint8Array(), stream, text: () => '', json: () => JSON.parse('') as unknown }
   }
   let bytes: Uint8Array
   try {

@@ -33,7 +33,7 @@ export const DEV_SHAREPOINT = {
 } as const
 export const DEV_CONFLUENCE = { email: 'nexgile-reader@fabrikam.test', cloudToken: 'made-up-confluence-cloud-token', dataCenterToken: 'made-up-confluence-data-center-token' } as const
 /** What the guide for Confluence Cloud asks for, and nothing that writes. */
-const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
+const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
 
 export interface FakeDocuments {
   server: SourceServer

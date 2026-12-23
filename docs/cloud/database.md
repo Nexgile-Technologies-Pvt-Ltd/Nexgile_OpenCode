@@ -852,6 +852,10 @@ The base tables:
   adds `corrected_text`, `corrected_by`, `corrected_at` and `revision` to `knowledge_pages`: the text a person put in the place
   of what was read, which stays beside it. `revision` counts the changes, so that the second of two people is told. A
   conversion of the same version keeps them, a new version starts without. Expand only.
+- `0199_knowledge_source_nodes.sql` (SRC-4, [../specs/connect-confluence.md](../specs/connect-confluence.md)) adds
+  `knowledge_source_nodes` on the tenant convention: the pages, folders and attached files of a connected space with the
+  one each is below, which the next listing of the source writes again and which go with the source or its connection.
+  `knowledge_sources.settings` says what of a connection a source reads. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

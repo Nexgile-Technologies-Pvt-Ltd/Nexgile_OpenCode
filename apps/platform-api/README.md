@@ -3476,7 +3476,10 @@ anyone else gets 404, signed out 401.
     the customer, and goes through `safeFetch` with the hosts of the kind (`mayCall` in `kinds.ts`); private addresses
     are refused. What fails is a `ConnectionProblem` with a word of `KNOWLEDGE_CONNECTION_PROBLEMS` and our own sentence.
   - *A connector* gets a session with `openConnection(deps, orgId, connectionId, signal)` and tells what a run came to
-    with `noteConnection` (both in `service.ts`). `knowledge_sources.connection_id` says which connection a source uses.
+    with `noteConnection` (both in `service.ts`). `knowledge_sources.connection_id` says which connection a source uses,
+    and `knowledge_sources.settings` what of it (each connector checks its own form). `openSourceConnection` in
+    `connectors/connection-reader.ts` does both for a connector, and turns a `ConnectionProblem` into the
+    `ConnectorError` the sync knows. A request with `stream: true` gives a file's bytes as they come.
   - *Rules* (`service.ts`): a connection and a new credential are tried before they are stored (`check.ts`: sign in, then
     one item of each place); a refusal answers 400 `validation_failed` with `details[0].path`, `message` and `reason`. A
     new credential must read what the old one read.
@@ -3508,11 +3511,14 @@ anyone else gets 404, signed out 401.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql` and `0193_knowledge_sync_waits_index.sql`). The
   engine that keeps the files of a source of a connector's kind up to date.
-  - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `main.ts` under its `kind`:
-    `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more follow), and
+  - *A connector* (`connectors/connector.ts`) implements two calls and is registered in `connectors/registry.ts` under
+    its `kind`: `changes(marker)` answers one page (originals, those that are gone, the next marker, and whether more
+    follow; a last page without a marker makes the next run a full one), and
     `read(item)` answers an original's bytes. It throws `ConnectorError` with a code: `not_found`, `too_large`,
     `unsupported_type` and `empty_file` for one original; `unauthorized`, `unavailable`, `throttled` (429 or 503, with the
-    answer's `Retry-After` as it came) and `marker_expired` (410) for the source. Its signal ends when the job does. `__tests__/memory-connector.ts` is the smallest one.
+    answer's `Retry-After` as it came) and `marker_expired` (410) for the source. Its signal ends when the job does.
+    An original may say which other one it is attached to (`attachedTo`); the end of the run links their files
+    (`knowledge_files.attached_to`). `__tests__/memory-connector.ts` is the smallest one.
   - *A run* (`knowledge_sync_runs`) is `full` (no marker yet, or asked for) or `changes`. `knowledge.sync_list` lists one
     page a job and stores its originals (`knowledge_sync_items`), the next marker and the next job in one transaction.
     `knowledge.sync_copy` then copies for 10 s a job, 4 originals of a source at a time and 20 in an instance; each file's
@@ -3571,6 +3577,23 @@ anyone else gets 404, signed out 401.
     worker is killed three times. 22 December 2026, 4 vCPU with everything on one machine: 200,000 small files in 20.5
     minutes (2 of them a wait the source asked for), the last tenth as quick as the others, 10 files read twice and none
     stored twice; the worker at most 252 MiB, the database 22 to 576 MiB. After a 410: 2 minutes, no file read.
+- **Confluence as a source** (SRC-4, `connectors/confluence.ts`, migration `0199_knowledge_source_nodes.sql`). One connector
+  for `confluence_cloud` (API versions 2 and 1 at Atlassian's gateway) and `confluence_datacenter` (version 1, 7.18 or
+  later). `settings` is `{ space: { id, key } }` with either a `page` (it and everything below) or a `label`, or neither.
+  - *Each run lists everything*: Confluence does not say what was moved, labelled or deleted. A page's text is still read
+    only when its version is new. The list goes into `knowledge_source_nodes` (`connectors/source-nodes.ts`) under the
+    run's id, one answer a job; then `chooseNodes` builds the tree in memory, and says which pages belong to the source
+    and in which folders. A page with pages below it is a folder that also holds the page itself. The rows go with the
+    source, and when its connection is removed.
+  - *Not listed*: drafts, archived and trashed pages, blog posts, comments, whiteboards and databases. A page below a
+    whiteboard, a database or a folder that cannot be read stands at the top. A space that was closed to the account
+    ends the run as `unauthorized` before anything counts as gone.
+  - *A page* becomes an HTML file with its body in storage format (`convert/confluence-pages.ts`), which the converter
+    reads (DRD-4). An "include" macro, like every link to a page, gets the page's address and not its text. *Attached
+    files* of the types we read are files of their own, named `<page> - <file>` and attached to the page's file; a draw.io
+    drawing is one of them, and the picture draw.io keeps beside it is not.
+  - *Waiting*: a 429 or 503 is `throttled` with the answer's `Retry-After`; the next job goes on at the same step. Tests:
+    `__tests__/knowledge-confluence.integration.ts`, `connectors/source-nodes.test.ts`.
 - **Knowledge skills** (KB-4, no migration). Four built-in skills write notes (`packages/spec-model/src/skills/builtin/`
   `meeting-notes`, `product-research`, `release-notes`, `decision-log`; [skills.md](../../docs/specs/skills.md#knowledge-skills)).
   For them: the MCP read tool `list_done_work_items` (`mcp/tools/list-done-work-items.ts`, `doneItemsOf` and
