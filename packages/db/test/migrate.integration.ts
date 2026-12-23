@@ -281,6 +281,8 @@ describe('bun run db:migrate', () => {
       'spec_agent_chat_messages',
       'spec_agent_chats',
       'spec_attachments',
+      'spec_code_owner_files',
+      'spec_code_owner_people',
       'spec_collab_tickets',
       'spec_comment_reads',
       'spec_comment_threads',

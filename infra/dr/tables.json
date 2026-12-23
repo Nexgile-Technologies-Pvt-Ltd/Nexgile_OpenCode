@@ -731,6 +731,12 @@
     "optional": true,
     "counts": false
   },
+  "spec_code_owner_files": {
+    "optional": true
+  },
+  "spec_code_owner_people": {
+    "optional": true
+  },
   "spec_comment_reads": {
     "optional": true
   },

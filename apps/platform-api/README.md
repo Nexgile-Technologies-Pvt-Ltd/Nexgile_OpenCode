@@ -3732,6 +3732,27 @@ in `recovery_documents.document_id` and moves features that were created earlier
 `specs.recovery_run.areas_ready` (at most one an hour), `.budget_low` (once for each budget), `.paused` and `.ended`; what was told
 already is on the run's row, written in the transaction of the change.
 
+**Who owns the code (RPO-12, #986; migration `0304_code_owners.sql`; guide
+[docs/specs/code-owners.md](../../docs/specs/code-owners.md)).** `src/specs/code-owners/`: `files.ts` (reads and keeps the CODEOWNERS file),
+`service.ts` (who an owner is here, whose code a document links to), `store.ts` (the rows). What the file says is read by
+`packages/shared/src/codebase-index/code-owners.ts` (pure).
+
+| Route | Action | |
+| --- | --- | --- |
+| `GET …/spec-projects/:projectId/code-owners` | `specs.document.read` | Each repository's file, its owners and the people they are; whom to choose from only for who may choose |
+| `POST …/code-owners/read` | `specs.document.edit` | Reads one repository's file again, at the head of its default branch (10 a minute a person) |
+| `PUT …/code-owners/people` | `specs.document.edit` | Who an owner is in this project; nobody: the linked account or the address counts again |
+| `GET …/specs/:specId/code-owners` | `specs.document.read` | The owners of the code that a spec's documents and the features it changes link to |
+
+- The file is read where the list of the repository's files is at hand (`ownersAt`): by `recovery/jobs.ts` for a plan, by the check of code
+  links (`linkCheckEnv`'s `owners`, which never fails a check), and by the route. The blob's id says whether it changed.
+- An owner is, in this order: the people somebody chose; the person of the project who linked that GitHub account (system task
+  `specs.code_owners`), for files on GitHub only; the person with that address. Whoever has no role in the project is left out.
+- `recovery/plan.ts` divides the code along the owners' folders and says in each place of an area who owns how many files (`paths[].owners`).
+  The agent's prompt has the places without the owners. `rule-checks/read.ts` proposes the owners of a feature's code.
+- A name from the file is data: it is in no prompt, log line, metric or audit entry. Kill switch `specs.code_owners`. Tests:
+  `code-owners/__tests__/`, `recovery/__tests__/plan.test.ts`, `packages/shared/src/codebase-index/__tests__/code-owners.test.ts`.
+
 **Where each feature is live (RPL-7, #1043; migration `0252_feature_places.sql`; guide
 [docs/specs/places.md](../../docs/specs/places.md)).** `src/specs/places/`: `store.ts` (the rows), `service.ts` (what a person sees and
 changes), `csv.ts` (the export), `agent.ts` (what `list_live_features` and the search answer for one place).

@@ -16,6 +16,7 @@ import type {
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
   SPECS_CODE_IMPORT_ROUTES,
+  SPECS_CODE_OWNER_ROUTES,
   SPECS_CODE_USES_ROUTES,
   SPECS_DOCUMENT_FILE_ROUTES,
   SPECS_RETURNED_FILE_ROUTES,
@@ -93,6 +94,7 @@ import { commentHandlers } from './comments.ts'
 import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
 import { codeImportHandlers } from './code-imports/routes.ts'
+import { codeOwnerHandlers } from './code-owners/routes.ts'
 import { codeUsesHandlers } from './code-uses/routes.ts'
 import { documentFileHandlers } from './doc-files/routes.ts'
 import { returnedFileHandlers } from './doc-files/returned-routes.ts'
@@ -202,6 +204,7 @@ export function specsHandlers(
     typeof SPECS_DOCUMENT_FILE_ROUTES &
     typeof SPECS_CODE_IMPORT_ROUTES &
     typeof SPECS_CODE_USES_ROUTES &
+    typeof SPECS_CODE_OWNER_ROUTES &
     typeof SPECS_RETURNED_FILE_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
     typeof SPECS_REPOSITORY_TEMPLATE_ROUTES &
@@ -284,6 +287,7 @@ export function specsHandlers(
     ...documentFileHandlers(deps),
     ...codeImportHandlers(deps),
     ...codeUsesHandlers(deps),
+    ...codeOwnerHandlers(deps),
     ...returnedFileHandlers(deps),
     ...templateHandlers(deps),
     ...repositoryTemplateHandlers(deps),

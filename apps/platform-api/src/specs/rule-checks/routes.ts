@@ -9,6 +9,8 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { codeOwnersOn } from '../code-owners/files.ts'
+import { peopleOfDocuments } from '../code-owners/service.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { myChecks, progressOf, rulesList, sendableAreas } from './read.ts'
@@ -53,7 +55,7 @@ export function ruleCheckHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params }) {
         actorIn(ctx, params)
         const { tx, project } = await read(ctx, params.projectId)
-        return sendableAreas(tx, project)
+        return sendableAreas(tx, project, async (people) => (codeOwnersOn(deps)(params.orgId) ? peopleOfDocuments(deps.db, tx, project, people) : new Map()))
       },
     },
 

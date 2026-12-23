@@ -3,13 +3,16 @@
  * project, its areas with what each proposed, and once it ended a report. The run is read again every few seconds while
  * the agent works, the areas only when one of them changed (`areasMark`).
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { ownersOfRun, peopleByOwner } from '../code-owners/model'
+import { RunOwners } from '../code-owners/RunOwners'
+import { useCodeOwners } from '../code-owners/useCodeOwners'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -247,6 +250,10 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
   }, [open, areas])
 
   const { orgId, projectId } = params
+  const owned = useMemo(() => ownersOfRun(areas ?? []), [areas])
+  // without an answer the areas still say whose code they are
+  const owners = useCodeOwners(client, orgId, projectId, owned.size > 0)
+  const peopleOf = useMemo(() => peopleByOwner(owners.view), [owners.view])
   const onAsk = useCallback(
     (area: RecoveryArea, what: AreaAsk) => {
       pressed.current = area.id
@@ -311,10 +318,11 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
         {run.state !== 'planning' && <LeftOut repositories={run.repositories} />}
       </section>
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
+      <RunOwners state={owners} run={owned} />
       {run.state !== 'planning' && run.state !== 'failed' && (
         <div ref={list} tabIndex={-1} className="min-w-0 outline-none">
           {areas ? (
-            <AreaList run={run} areas={areas} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} onQuery={onQuery} onAsk={onAsk} />
+            <AreaList run={run} areas={areas} owners={owned} peopleOf={peopleOf} query={query} userId={userId} mayCreate={projectAllows(project, 'document.edit')} chatHref={(chatId) => askPath(org.slug, project.key, chatId)} onQuery={onQuery} onAsk={onAsk} />
           ) : (
             !problem && <SkeletonRows rows={4} label={t('specs.recovery.areas.loading')} />
           )}

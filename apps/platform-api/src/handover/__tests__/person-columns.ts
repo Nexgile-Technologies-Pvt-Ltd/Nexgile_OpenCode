@@ -186,6 +186,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'source_questions.to_user_id',
     'spec_activity.actor_user_id',
     'spec_attachments.created_by',
+    'spec_code_owner_people.set_by',
     'spec_comment_threads.created_by',
     'spec_comment_threads.rated_by',
     'spec_comment_threads.resolved_by',
@@ -309,6 +310,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'restricted_finding_people.user_id',
     'restricted_findings.reported_by',
   ],
+  'Who an owner in a CODEOWNERS file is: it goes with their membership, and the project then shows the owner without anybody.': ['spec_code_owner_people.user_id'],
   'The second name beside the person who does the step: the plan shows that it is free.': ['cutover_steps.deputy_id'],
   "This module's own: who had it, who was asked and who looks after what has no column for that.": ['handover_things.asked_user_id', 'handover_things.from_user_id', 'handover_things.owner_user_id'],
 }

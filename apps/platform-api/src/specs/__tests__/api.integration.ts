@@ -774,6 +774,11 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.codeAreas.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-areas`, { folders: ['src'], previous: [] }) },
   'specs.codePage.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-page`, { codePage: 'ibm273' }) },
   'specs.codeRules.noteSeen': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules/note-seen`) },
+  // RPO-12 who owns the code: this project has no repository (the rest: src/specs/code-owners/__tests__/code-owners.integration.ts)
+  'specs.codeOwners.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-owners`) },
+  'specs.codeOwners.read': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/code-owners/read`, { repositoryId: crypto.randomUUID() }) },
+  'specs.codeOwners.setPeople': { action: 'document.edit', ok: 400, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/code-owners/people`, { owner: '@acme/billing', userIds: [], previous: [] }) },
+  'specs.codeOwners.ofSpec': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/code-owners`) },
   // DBR-4 what uses a name: this project has no repository (the rest: src/specs/code-uses/__tests__/code-uses.integration.ts)
   'specs.codeUses.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-uses?repository=${crypto.randomUUID()}&symbol=orders`) },
   'specs.codeUses.start': { action: 'project.view', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/code-uses/start`) },
@@ -1586,7 +1591,9 @@ describe('the permission matrix over HTTP', () => {
     }
     expect(problems).toEqual([])
     expect(calls).toBe(Object.keys(MATRIX).length * CALLERS.length)
-  }, 300_000)
+    // Nearly all of the time makes projects: a route that changes something has a new one for each caller (some 1,500 in all),
+    // and a new project gets a copy of each built-in skill. 300 s were no longer enough on a machine with 4 cores.
+  }, 900_000)
 
   test('RPL-9: in the project of a system that was switched off its Owner only reads, with every route; they keep its members, and may archive it', async () => {
     w.clock.now += 3_601_000
@@ -2347,7 +2354,8 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
       await setSpecsEnabled(true)
       await w.deps.flags.stop()
     }
-  }, 120_000)
+    // a project for every route, as in the matrix above
+  }, 400_000)
 })
 
 // ---- request spans ----

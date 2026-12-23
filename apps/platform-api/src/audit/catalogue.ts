@@ -1581,6 +1581,12 @@ export const AUDIT_ACTIONS = {
     description: "The folders of a project's repository that its code index takes first, when it has no room for all files, were chosen, put in another order or taken away. The entry says how many there are, never which.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', folders: 3 },
   },
+  'specs.code_owner.people_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, people: Count }),
+    description: "Who an owner in the CODEOWNERS file of a project's repository is was chosen, changed or taken back (RPO-12). The entry says how many people were chosen, never the owner's name.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', people: 3 },
+  },
   'specs.repository.code_page_changed': {
     targetType: 'spec_project_repository',
     details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, code_page: CodePageSchema.nullable() }),

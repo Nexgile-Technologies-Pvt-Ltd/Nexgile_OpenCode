@@ -353,6 +353,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   whatChanged: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
   secondLook: 'specs',
+  // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).
+  codeOwners: 'specs',
   compareSystems: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',

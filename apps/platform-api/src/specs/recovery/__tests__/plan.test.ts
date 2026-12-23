@@ -111,6 +111,101 @@ describe('areas (RPO-7.1)', () => {
   })
 })
 
+describe('areas along the code owners (RPO-12)', () => {
+  /** Who owns a file by the first folder of this list that holds it. */
+  const by = (...of: Array<[folder: string, ...owners: string[]]>) => (path: string) => of.find(([folder]) => path.startsWith(folder))?.slice(1) ?? []
+  const said = (areas: ReturnType<typeof areasOf>) => areas.map((a) => [a.name, a.files, a.paths.map((p) => p.owners?.map((o) => `${o.name} ${o.files}`).join(', ') ?? '-').join(' | ')])
+
+  test('a folder of two teams is two areas, although it has room in one', () => {
+    const paths = [...files('src/billing/', 40), ...files('src/orders/', 40)]
+    expect(said(areasOf(paths, 100, 'acme/shop'))).toEqual([['acme/shop', 80, '-']])
+    const areas = areasOf(paths, 100, 'acme/shop', by(['src/billing/', '@acme/billing'], ['src/', '@acme/orders']))
+    checkWhole(paths, areas, 100)
+    expect(said(areas)).toEqual([
+      ['src/billing', 40, '@acme/billing 40'],
+      ['src/orders', 40, '@acme/orders 40'],
+    ])
+  })
+
+  test('the folders of one team come together, also when somebody else has one between them', () => {
+    const paths = [...files('src/a/', 15), ...files('src/b/', 30), ...files('src/c/', 15)]
+    const areas = areasOf(paths, 100, 'acme/shop', by(['src/b/', '@acme/ops'], ['src/', '@acme/billing']))
+    checkWhole(paths, areas, 100)
+    expect(said(areas)).toEqual([
+      ['src/a, src/c', 30, '@acme/billing 15 | @acme/billing 15'],
+      ['src/b', 30, '@acme/ops 30'],
+    ])
+  })
+
+  test('a few files of somebody else divide nothing and go with their neighbour; the area names both, whoever has the most first', () => {
+    const paths = [...files('src/billing/', 40), ...files('src/billing/migrations/', 5, 'sql')]
+    const areas = areasOf(paths, 100, 'acme/shop', (path) => (path.endsWith('.sql') ? ['@acme/dba'] : ['@acme/billing', 'dana@acme.test']))
+    expect(said(areas)).toEqual([['acme/shop', 45, '@acme/billing 40, dana@acme.test 40, @acme/dba 5']])
+    // beside a full area they are one of their own only when they have no room
+    const small = [...files('src/a/', 60), ...files('src/b/', 6), ...files('src/c/', 60)]
+    expect(said(areasOf(small, 100, 'acme/shop', by(['src/b/', '@b'], ['src/', '@a'])))).toEqual([
+      ['src/a +1', 66, '@a 60 | @b 6'],
+      ['src/c', 60, '@a 60'],
+    ])
+  })
+
+  test('code that nobody is named for is not put to a team, and has no owners', () => {
+    const paths = [...files('src/billing/', 40), ...files('src/legacy/', 20)]
+    expect(said(areasOf(paths, 100, 'acme/shop', by(['src/billing/', '@acme/billing'])))).toEqual([
+      ['src/billing', 40, '@acme/billing 40'],
+      ['src/legacy', 20, '-'],
+    ])
+  })
+
+  test('two teams together are not one of them, in whatever order a line names them', () => {
+    const paths = [...files('a/', 20), ...files('b/', 20), ...files('c/', 20)]
+    const areas = areasOf(paths, 100, 'acme/shop', by(['a/', '@x', '@y'], ['b/', '@y', '@x'], ['c/', '@x']))
+    expect(said(areas)).toEqual([
+      ['a, b', 40, '@x 20, @y 20 | @x 20, @y 20'],
+      ['c', 20, '@x 20'],
+    ])
+  })
+
+  test('single files and the own files of a folder have their owners; a place names five at most', () => {
+    const many = files('gen/', 120)
+    const areas = areasOf(many, 100, 'acme/shop', (path) => [path < 'gen/f0060' ? '@first' : '@second'])
+    checkWhole(many, areas, 100)
+    expect(areas.map((a) => [a.files, a.paths[0]!.owners, a.paths.at(-1)!.owners])).toEqual([
+      [60, [{ name: '@first', files: 1 }], [{ name: '@first', files: 1 }]],
+      [60, [{ name: '@second', files: 1 }], [{ name: '@second', files: 1 }]],
+    ])
+    const all = Array.from({ length: 12 }, (_, i) => `@team-${String(i).padStart(2, '0')}`)
+    expect(areasOf(['x.ts'], 100, 'acme/shop', () => all)[0]!.paths[0]!.owners).toEqual(all.slice(0, RECOVERY_LIMITS.areaOwners).map((name) => ({ name, files: 1 })))
+  })
+
+  test('whatever the owners are, each file is in one area and the numbers add up', () => {
+    let seed = 7
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n
+    for (let round = 0; round < 60; round++) {
+      const paths = [...new Set(Array.from({ length: 50 + next(700) }, () => `${Array.from({ length: next(4) }, () => `d${next(5)}/`).join('')}f${next(400)}.ts`))]
+      const owners = new Map<string, string[]>()
+      const ownersOf = (path: string) => {
+        const folder = path.slice(0, path.lastIndexOf('/') + 1)
+        if (!owners.has(folder)) owners.set(folder, next(4) === 0 ? [] : [`@t${next(4)}`])
+        return owners.get(folder)!
+      }
+      const size = 20 + next(100)
+      const areas = areasOf(paths, size, 'acme/shop', ownersOf)
+      checkWhole(paths, areas, size)
+      for (const a of areas) for (const p of a.paths) for (const o of p.owners ?? []) expect(o.files).toBeLessThanOrEqual(p.files)
+    }
+  })
+
+  test('90,000 files of 300 teams are planned in a few seconds', () => {
+    const paths = Array.from({ length: 300 }, (_, i) => files(`team${i}/`, 300)).flat()
+    const named = Array.from({ length: 300 }, (_, i) => [`@acme/team${i}`])
+    const start = performance.now()
+    const areas = areasOf(paths, 100, 'acme/shop', (path) => named[Number(path.slice(4, path.indexOf('/')))]!)
+    expect(performance.now() - start).toBeLessThan(5_000)
+    expect(areas).toHaveLength(900)
+  })
+})
+
 describe('what is planned and what is left out (RPO-7.1)', () => {
   test('tests and files that a document describes are left out with the reason, unless the run takes them', () => {
     const paths = ['src/a.ts', 'src/b.ts', 'src/a.test.ts', 'tests/c.ts', 'tests/d.ts']

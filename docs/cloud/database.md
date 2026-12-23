@@ -1283,6 +1283,12 @@ The base tables:
   every project but theirs, so `area_limit` closes the others; the restrictive policy `guest_limit` closes the tables of the
   organisation that name no project. A new table of an organisation gets one of the two:
   `src/specs/guests/__tests__/guest-tables.integration.ts` fails until then. Expand only.
+- `0291_azure_devops_webhooks.sql` (RPO-3.3, [azure-devops.md](azure-devops.md)) lets `webhook_deliveries` have the provider
+  `azure_devops`. Expand only.
+- `0304_code_owners.sql` (RPO-12, [../specs/code-owners.md](../specs/code-owners.md)) adds two tables on the tenant convention.
+  `spec_code_owner_files`: the CODEOWNERS file of each connected repository as it was read last. `spec_code_owner_people`: who an
+  owner that such a file names is in the project, where a person said so. Both go with the project, a file also with its repository's
+  connection. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

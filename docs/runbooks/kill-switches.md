@@ -673,6 +673,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.compare_systems`, then `set specs.compare_systems --enabled true`. A look that failed is
   started again on the page. Guide: [../specs/compare-systems.md](../specs/compare-systems.md).
 
+### specs.code_owners
+
+- **When**: code owners (RPO-12) go wrong: the areas of a long recovery run are divided badly by a CODEOWNERS file, the wrong
+  people are proposed where rules are sent for checking or a review is asked for, or reading the file costs too much.
+- **What people see**: a project's settings have no section **Code owners**; new runs are planned by folders and size alone; nobody
+  is proposed for owning code. **Keeps working**: everything else of the runs, the checks of rules and the reviews.
+- **What stays**: whom people chose for an owner, the file as it was read last, and the owners in the areas of runs that were planned
+  before.
+- **Command and back on**: `kill specs.code_owners`, then `set specs.code_owners --enabled true`. The files are read again with
+  the next push, the next plan or once a day. Guide: [../specs/code-owners.md](../specs/code-owners.md).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread

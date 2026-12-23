@@ -29,6 +29,7 @@ import { orgGitSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { NewRepository } from '../new-repository/NewRepository'
+import { CodeOwnersSetting } from '../code-owners/CodeOwnersSetting'
 import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
@@ -218,6 +219,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
       )}
       {connected.status === 'ready' && connected.items.length > 0 && <CodeFolders orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {connected.status === 'ready' && connected.items.length > 0 && <CodeAreasSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
+      {/* RPO-12: who owns the code, and who that is here */}
+      {connected.status === 'ready' && connected.items.length > 0 && <CodeOwnersSetting orgId={org.orgId} projectId={project.id} repositories={connected.items} client={client} />}
       {connected.status === 'ready' && hosted.length > 0 && <CodePagesSetting orgId={org.orgId} projectId={project.id} repositories={hosted} client={client} />}
       {choices.status === 'loading' && <SkeletonRows rows={1} label={t('specs.project.repositories.loadingChoices')} />}
       {choices.status === 'error' && <SpecsProblemNotice problem={specsProblem(choices.error)} onRetry={() => setRound(n => n + 1)} />}

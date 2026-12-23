@@ -104,6 +104,7 @@ import {
   COMPARISON_LIMITS,
   RECHECK_LIMITS,
   SECOND_LOOK_LIMITS,
+  CODE_OWNER_LIMITS,
   RECOVERY_LIMITS,
   CLOSING_LIMITS,
   PARITY_RUN_LIMITS,
@@ -172,6 +173,7 @@ import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PE
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { STANDARDS_LIMITS } from '@nexgile/spec-model/standards'
 import { TERM_LIMITS } from '@nexgile/spec-model/terms'
+import { CODE_OWNERS_LIMITS } from '@nexgile/shared/codebase-index/code-owners'
 import { INDEXED_FILE_MAX_BYTES, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
 import { SUBMODULE_LIMITS } from '@nexgile/shared/codebase-index/git-pointers'
 import { LARGE_FILE_MAX_BYTES } from '@nexgile/shared/large-files'
@@ -323,6 +325,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.designDocs.elsewhere', 'RPO-1'],
   ['specs.codeRules.*', 'CIX-5'],
   ['specs.codeUses.*', 'DBR-4'],
+  ['specs.codeOwners.*', 'RPO-12'],
   ['specs.configTables.*', 'DBR-2'],
   ['specs.codeAreas.*', 'RPO-6'],
   ['specs.codePage.*', 'CIX-9'],
@@ -1050,6 +1053,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Long recovery runs that have not ended', key: 'project', limit: '1', window: '—', over: '409 `conflict` (`details.reason`: `recovery_active`)', owner: 'RPO-7' },
       { what: 'Areas of a long recovery run', key: 'run', limit: num(RECOVERY_LIMITS.areas), window: '—', over: `the files of any more are left out of the plan; dividing one more: ${reached('recovery_areas')}`, owner: 'RPO-7' },
       { what: 'Files of an area', key: 'area', limit: `${num(RECOVERY_LIMITS.filesPerAreaMin)} to ${num(RECOVERY_LIMITS.filesPerAreaMax)} (${num(RECOVERY_LIMITS.filesPerArea)})`, window: '—', over: '400 `validation_failed`; putting two together: 409 `conflict`', owner: 'RPO-7' },
+      { what: 'Size of a CODEOWNERS file that is read', key: 'repository', limit: bytes(CODE_OWNERS_LIMITS.bytes), window: '—', over: "the file is not read, and the project's settings say so", owner: 'RPO-12' },
+      { what: 'Lines with a pattern in a CODEOWNERS file; of these with a wildcard that no folder limits', key: 'repository; section', limit: `${num(CODE_OWNERS_LIMITS.rules)}; ${num(CODE_OWNERS_LIMITS.wildcards)}`, window: '—', over: 'any more are left out and counted', owner: 'RPO-12' },
+      { what: 'People chosen for one code owner', key: 'owner', limit: num(CODE_OWNER_LIMITS.people), window: '—', over: '400 `validation_failed`', owner: 'RPO-12' },
+      { what: 'Code owners that a project lists', key: 'project', limit: num(CODE_OWNER_LIMITS.owners), window: '—', over: 'the first of the files are listed, and the page says how many there are', owner: 'RPO-12' },
       { what: 'What a long recovery run may cost', key: 'run', limit: `${num(RECOVERY_LIMITS.budgetMinUsd)} to ${num(RECOVERY_LIMITS.budgetMaxUsd)} US dollars`, window: '—', over: '400 `validation_failed`', owner: 'RPO-7' },
       { what: 'Differences in one compared run of a parity plan', key: 'run', limit: num(PARITY_RUN_LIMITS.rows), window: '—', over: '400 `validation_failed`, `too_many_rows`', owner: 'RPL-6' },
       { what: 'Fields that one compared run names', key: 'run', limit: num(PARITY_RUN_LIMITS.fields), window: '—', over: '400 `validation_failed`, `too_many_fields`', owner: 'RPL-6' },

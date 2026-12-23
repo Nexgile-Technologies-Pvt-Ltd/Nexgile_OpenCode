@@ -350,6 +350,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeImports.git.refs` (GET /api/v1/git/database/:repository/info/refs) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-imports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.version` (GET /api/v1/orgs/:orgId/code-imports/:importId/versions/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeOwners.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-owners) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-12 |
+| `specs.codeOwners.ofSpec` (GET /api/v1/orgs/:orgId/specs/:specId/code-owners) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-12 |
+| `specs.codeOwners.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-owners/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-12 |
+| `specs.codeOwners.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-owners/read) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-12 |
+| `specs.codeOwners.setPeople` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/code-owners/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-12 |
 | `specs.codePage.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-page) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-9 |
 | `specs.codeRepositories.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-5 |
 | `specs.codeRules.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
@@ -1519,6 +1524,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Long recovery runs that have not ended | project | 1 | — | 409 `conflict` (`details.reason`: `recovery_active`) | RPO-7 |
 | Areas of a long recovery run | run | 2,000 | — | the files of any more are left out of the plan; dividing one more: 422 `limit_reached` (`details.limit`: `recovery_areas`) | RPO-7 |
 | Files of an area | area | 20 to 300 (100) | — | 400 `validation_failed`; putting two together: 409 `conflict` | RPO-7 |
+| Size of a CODEOWNERS file that is read | repository | 1 MiB | — | the file is not read, and the project's settings say so | RPO-12 |
+| Lines with a pattern in a CODEOWNERS file; of these with a wildcard that no folder limits | repository; section | 10,000; 1,000 | — | any more are left out and counted | RPO-12 |
+| People chosen for one code owner | owner | 20 | — | 400 `validation_failed` | RPO-12 |
+| Code owners that a project lists | project | 2,000 | — | the first of the files are listed, and the page says how many there are | RPO-12 |
 | What a long recovery run may cost | run | 1 to 10,000 US dollars | — | 400 `validation_failed` | RPO-7 |
 | Differences in one compared run of a parity plan | run | 100,000 | — | 400 `validation_failed`, `too_many_rows` | RPL-6 |
 | Fields that one compared run names | run | 200 | — | 400 `validation_failed`, `too_many_fields` | RPL-6 |

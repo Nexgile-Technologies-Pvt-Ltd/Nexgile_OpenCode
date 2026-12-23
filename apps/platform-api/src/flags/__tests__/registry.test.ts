@@ -506,6 +506,9 @@ describe('the registry', () => {
       'specs.rechecks.takeLines': 'specs.feature_rechecks',
       'specs.secondLook.start': 'specs.second_look',
       'specs.secondLook.take': 'specs.second_look',
+      // RPO-12: who an owner is; the answers are empty without it
+      'specs.codeOwners.read': 'specs.code_owners',
+      'specs.codeOwners.setPeople': 'specs.code_owners',
       // RPO-16: what there is can be read and downloaded without it
       'specs.comparisons.look': 'specs.compare_systems',
       'specs.comparisons.answer': 'specs.compare_systems',

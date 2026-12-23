@@ -13,11 +13,12 @@
  * documents which may be behind their code can be found. Unknown stays null: a commit or a list that is not there whole is
  * never taken for "nothing changed".
  *
- * Nothing is read but lists of files and the rule files. Logs hold ids, codes and counts, never a path or a repository's name.
+ * Nothing is read but lists of files, the rule files and CODEOWNERS (RPO-12). Logs hold ids, codes and counts, never a path or a repository's name.
  */
 import { PROJECT_REPOSITORIES_MAX, RECOVERY_LIMITS, type RecoveryError, type RecoveryRepository } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
+import { ownersAt, type OwnersFileEnv } from '../code-owners/files.ts'
 import { coverageErrorOf, exclusionsOf, headCode, isFile, leftOutOf, readProject, unreadable, type CoverageEnv, type CoverageExclusions } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { failureOf } from '../design-docs/link-check.ts'
@@ -27,7 +28,7 @@ import { areaFinder, LeftOutFiles, planRepository, type PlanFile } from './plan.
 import { RECOVERY_COMPARE_ATTEMPTS, RECOVERY_COMPARE_JOB, RECOVERY_PLAN_ATTEMPTS, RECOVERY_PLAN_JOB, said } from './service.ts'
 import { insertAreas, readAreas, readRun, writeChangedFiles, writePlanned, writeRun, type AreaRow, type NewArea } from './store.ts'
 
-export interface RecoveryPlanEnv extends CoverageEnv {
+export interface RecoveryPlanEnv extends CoverageEnv, OwnersFileEnv {
   audit: AuditSink
   /** The kill switch `specs.recovery_runs` for an organisation. */
   recoveryEnabled: (orgId: string) => boolean
@@ -96,8 +97,10 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
       continue
     }
     let code: Awaited<ReturnType<typeof headCode>>
+    let owners: Awaited<ReturnType<typeof ownersAt>>
     try {
       code = await headCode(env, orgId, repo, { stale: false })
+      owners = await ownersAt(env, orgId, env.host(orgId, repo), repo, code.tree)
     } catch (err) {
       none(errorOrWait(env, repo, err, job))
       continue
@@ -106,7 +109,7 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
     const out = new LeftOutFiles()
     const targets = new Set(project.links.filter((l) => l.repositoryId === repo.id).map((l) => l.targetPath))
     const files = planFiles(tree, targets, { ...exclusionsOf(project, repo), code: code.code.of }, out)
-    const { areas: own, planned } = planRepository(files, out, { filesPerArea: run.filesPerArea, withCovered: run.withCovered, withTests: run.withTests, repository: repo.fullName, room: RECOVERY_LIMITS.areas - areas.length })
+    const { areas: own, planned } = planRepository(files, out, { filesPerArea: run.filesPerArea, withCovered: run.withCovered, withTests: run.withTests, repository: repo.fullName, room: RECOVERY_LIMITS.areas - areas.length, ...(owners ? { ownersOf: (path) => owners.of(path) } : {}) })
     for (const a of own) areas.push({ ...a, id: Bun.randomUUIDv7(), position: areas.length + 1, repositoryId: repo.id, repositoryName: repo.fullName, state: 'waiting', reason: null, commitSha: tree.commitSha })
     repositories.push({ id: repo.id, fullName: repo.fullName, commitSha: tree.commitSha, files: files.length, planned, leftOut: out.rows(), truncated: tree.truncated, error: null })
   }

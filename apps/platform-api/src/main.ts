@@ -135,6 +135,7 @@ import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { registerExplainRuleKind } from './specs/rule-why/kind.ts'
+import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
@@ -630,6 +631,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RUL-6: the agent reads the code of a feature again without seeing its rules
     const stopSecondLooks = startSecondLooks(deps)
     deps.lifecycle.onShutdown('specs.second_look', async () => stopSecondLooks())
+    // RPO-12: whoever leaves the organisation is nobody's code owner in it any more
+    const stopCodeOwners = startCodeOwners()
+    deps.lifecycle.onShutdown('specs.code_owners', async () => stopCodeOwners())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })

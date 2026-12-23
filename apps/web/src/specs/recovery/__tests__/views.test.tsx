@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import type { RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
+import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
 import { AreaList, AREAS_SHOWN } from '../AreaList'
 import { Runs } from '../RecoveryPage'
 import { LeftOut, Merges, readAreas, RunFacts, useStateText } from '../RunView'
@@ -12,7 +13,7 @@ import { area, BANK, done, repository, run, SHOP } from './fixtures'
 const nothing = () => {}
 const EVIL = '<img src=x onerror=alert(1)>'
 const list = (r: RecoveryRun, areas: RecoveryArea[], over: Partial<Parameters<typeof AreaList>[0]> = {}) =>
-  render(createElement(AreaList, { run: r, areas, query: { show: 'all', repository: null }, userId: EDDIE.id, mayCreate: true, chatHref: (id) => `/ask?chat=${id}`, onQuery: nothing, onAsk: nothing, ...over }))
+  render(createElement(AreaList, { run: r, areas, owners: ownersOfRun(areas), peopleOf: new Map(), query: { show: 'all', repository: null, owner: null }, userId: EDDIE.id, mayCreate: true, chatHref: (id) => `/ask?chat=${id}`, onQuery: nothing, onAsk: nothing, ...over }))
 const pressed = (html: string) => [...html.matchAll(/data-recovery-area-press="(\w+)"/g)].map((m) => m[1])
 
 function State({ of, to = OLIVIA.id }: { of: RecoveryRun; to?: string }) {
@@ -102,8 +103,23 @@ describe('the areas', () => {
     expect(textOf(html)).toContain('To look at (100)')
     expect(textOf(html)).toContain('Show 100 more of 300')
     expect(html).toContain('data-recovery-repository-filter')
-    expect(textOf(list(run(), areas, { query: { show: 'failed', repository: null } }))).toContain('No area is like this.')
+    expect(textOf(list(run(), areas, { query: { show: 'failed', repository: null, owner: null } }))).toContain('No area is like this.')
     expect(textOf(list(run(), []))).toContain('This run has no areas')
+  })
+
+  test('name their code owners and who that is here, and are filtered by one or by nobody', () => {
+    const owned = (n: number, ...names: string[]) => area(n, { paths: [{ path: `src/area${n}/`, files: 20, ...(names.length ? { owners: names.map((name, i) => ({ name, files: 20 - i })) } : {}) }] })
+    const areas = [owned(1, '@acme/billing', '@octo-dana', '@a', '@b', '@c'), owned(2, '@Acme/Billing'), owned(3), owned(4, EVIL)]
+    const peopleOf = new Map([['@acme/billing', [{ id: EDDIE.id, name: 'Eddie' }, { id: OLIVIA.id, name: null }]]])
+    const html = list(run(), areas, { peopleOf })
+    for (const words of ['Code owners: @acme/billing (Eddie, Unnamed member), @octo-dana , @a and 2 more', 'No code owner is named', EVIL, 'Every owner', '@acme/billing (2)', 'Nobody named (1)']) expect(textOf(html)).toContain(words)
+    expect(html).not.toContain('<img')
+    const shown = (owner: string) => [...list(run(), areas, { query: { show: 'all', repository: null, owner } }).matchAll(/data-recovery-area="([^"]+)"/g)].map((m) => Number(m[1]))
+    expect([shown('@ACME/billing'), shown(NO_OWNER), shown('@gone')].map((s) => s.length)).toEqual([2, 1, 0])
+    // an address with an owner that the plan does not have any more still says what is filtered
+    expect(textOf(list(run(), areas, { query: { show: 'all', repository: null, owner: '@gone' } }))).toContain('@gone')
+    // a run whose code names nobody says nothing of owners
+    expect(list(run(), [area(1)])).not.toContain('owner')
   })
 
   test('a repository is named only when there are several', () => {

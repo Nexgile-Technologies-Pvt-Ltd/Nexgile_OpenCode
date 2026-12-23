@@ -375,6 +375,9 @@ GitHub cuts the list of a repository's files at 100,000 entries or 7 MB. Such a 
 `repository_trees` (RPO-6, [design documents](../specs/design-documents.md#checking-code-links)); the kill switch is
 `specs.code_areas`.
 
+With the code links the file `CODEOWNERS` is read, if there is one: at most three blobs, and only when its version changed
+([code owners](../specs/code-owners.md)).
+
 The code of a GitLab repository is read through the REST API, as GitHub's is
 ([design documents](../specs/design-documents.md#checking-code-links)): the branch's head, its list of files
 (`GET /projects/:id/repository/tree`, 100 entries a call, kept for each commit in `repository_trees`), comparisons

@@ -4,6 +4,7 @@
  * the API refuses. No React.
  */
 import {
+  CODE_OWNER_LIMITS,
   RECOVERY_ENDED,
   RECOVERY_LIMITS,
   type RecoveryArea,
@@ -21,6 +22,7 @@ import { formatMoney, formatNumber } from '../../format'
 import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
 import { applyProblem } from '../agent/chat/model'
 import { leftOutPhrase } from '../code/left-out'
+import { isOwnedBy } from '../code-owners/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 // ---- the address ----
@@ -33,6 +35,8 @@ export interface RecoveryQuery {
   run: string | null
   show: AreaFilter
   repository: string | null
+  /** RPO-12: only the areas with code of this owner (`NO_OWNER`: of nobody). */
+  owner: string | null
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -41,13 +45,13 @@ const idOf = (value: string | null) => (value && UUID.test(value) ? value.toLowe
 export function readRecoveryQuery(search: string): RecoveryQuery {
   const params = new URLSearchParams(search)
   const show = params.get('show')
-  return { run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')) }
+  return { run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')), owner: params.get('owner')?.trim().slice(0, CODE_OWNER_LIMITS.nameChars) || null }
 }
 
 /** The query of the page's address; what is not this page's (`?chat=`) stays. */
 export function recoverySearch(q: Partial<RecoveryQuery>, search = ''): string {
   const params = new URLSearchParams(search)
-  for (const [name, value] of Object.entries({ run: q.run, show: q.show === 'all' ? null : q.show, repository: q.repository })) {
+  for (const [name, value] of Object.entries({ run: q.run, show: q.show === 'all' ? null : q.show, repository: q.repository, owner: q.owner })) {
     if (value) params.set(name, value)
     else params.delete(name)
   }
@@ -175,8 +179,8 @@ export const withoutPrice = ({ areas, spentUsd }: Pick<RecoveryRun, 'areas' | 's
 export const canReview = (run: Pick<RecoveryRun, 'state'>, area: Pick<RecoveryArea, 'state'>): boolean => isOver(run) || area.state === 'done' || area.state === 'failed'
 export const waitsForReview = (run: Pick<RecoveryRun, 'state'>, area: Pick<RecoveryArea, 'state' | 'documents' | 'created'>): boolean => canReview(run, area) && area.documents > area.created
 
-export function shownAreas(run: Pick<RecoveryRun, 'state'>, areas: readonly RecoveryArea[], { show, repository }: Pick<RecoveryQuery, 'show' | 'repository'>): RecoveryArea[] {
-  return areas.filter((a) => (show === 'all' || (show === 'review' ? waitsForReview(run, a) : a.state === show)) && (repository === null || a.repository.id === repository))
+export function shownAreas(run: Pick<RecoveryRun, 'state'>, areas: readonly RecoveryArea[], { show, repository, owner }: Pick<RecoveryQuery, 'show' | 'repository' | 'owner'>): RecoveryArea[] {
+  return areas.filter((a) => (show === 'all' || (show === 'review' ? waitsForReview(run, a) : a.state === show)) && (repository === null || a.repository.id === repository) && (owner === null || isOwnedBy(a, owner)))
 }
 
 /** An area whose plan a person may still change. */

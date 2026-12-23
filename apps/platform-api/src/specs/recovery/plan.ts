@@ -10,6 +10,10 @@
  * divided into its folders and its own files, and so on; more own files than an area takes are divided by name.
  * Neighbours are put together when one of them is small (less than a quarter of an area), since an area costs something
  * however few files it has; two folders of a fair size stay two areas, for a folder is most often one part of the product.
+ *
+ * RPO-12: where the repository says who owns its code (CODEOWNERS), a folder is divided along the folders of its owners as
+ * well, and neighbours are put together only when the same people own most of both, or one is very small (less than a
+ * tenth of an area). Each place says who owns how many of its files.
  */
 import type { RecoveryLeftOut, RecoveryLeftOutReason, RecoveryPath } from '@nexgile/platform-client'
 import { RECOVERY_LIMITS } from '@nexgile/platform-client'
@@ -62,26 +66,78 @@ export function areaFinder<A extends { paths: readonly RecoveryPath[] }>(areas: 
   }
 }
 
+/** Who owns a file: names from the repository's CODEOWNERS file; none: nobody is named. */
+export type OwnersOf = (path: string) => readonly string[]
+
+const keys = new WeakMap<readonly string[], string>()
+
+/** Some owners as one word, in whatever order a line names them. The lines of a file are few, its files many. */
+function keyOf(owners: readonly string[]): string {
+  let key = keys.get(owners)
+  if (key === undefined) keys.set(owners, (key = [...owners].sort(byName).join(' ')))
+  return key
+}
+
+/** Files by who owns them: each set of owners is one entry, so that an area of two teams together is not one of either. */
+class Owned {
+  readonly files = new Map<string, { owners: readonly string[]; files: number }>()
+
+  add(owners: readonly string[], files = 1): void {
+    const key = keyOf(owners)
+    const known = this.files.get(key)
+    if (known) known.files += files
+    else this.files.set(key, { owners, files })
+  }
+
+  addAll(other: Owned): void {
+    for (const { owners, files } of other.files.values()) this.add(owners, files)
+  }
+
+  /** Who owns the most of them, as one word; empty: nobody. */
+  most(): string {
+    let most = ''
+    let files = -1
+    for (const [key, o] of this.files) if (o.files > files || (o.files === files && key < most)) [most, files] = [key, o.files]
+    return most
+  }
+
+  /** Each owner with how many files are theirs, the most first. */
+  names(): Pick<RecoveryPath, 'owners'> {
+    const each = new Map<string, number>()
+    for (const { owners, files } of this.files.values()) for (const o of owners) each.set(o, (each.get(o) ?? 0) + files)
+    const owners = [...each].map(([name, files]) => ({ name, files })).sort((a, b) => b.files - a.files || byName(a.name, b.name))
+    return owners.length > 0 ? { owners: owners.slice(0, RECOVERY_LIMITS.areaOwners) } : {}
+  }
+}
+
 interface Folder {
   /** With its last slash; empty: the repository. */
   path: string
   files: number
   own: string[]
   folders: Map<string, Folder>
+  owned: Owned
+  /** `isShared`, once it was asked. */
+  shared?: boolean
 }
 
-function treeOf(files: readonly string[]): Folder {
-  const root: Folder = { path: '', files: 0, own: [], folders: new Map() }
+const newFolder = (path: string): Folder => ({ path, files: 0, own: [], folders: new Map(), owned: new Owned() })
+
+function treeOf(files: readonly string[], ownersOf: OwnersOf): Folder {
+  const root = newFolder('')
   for (const file of files) {
+    const owners = ownersOf(file)
     let at = root
     at.files++
+    at.owned.add(owners)
     let from = 0
     for (let slash = file.indexOf('/'); slash >= 0; slash = file.indexOf('/', from)) {
       const name = file.slice(from, slash)
       let next = at.folders.get(name)
-      if (!next) at.folders.set(name, (next = { path: `${at.path}${name}/`, files: 0, own: [], folders: new Map() }))
+      if (!next) at.folders.set(name, (next = newFolder(`${at.path}${name}/`)))
       at = next
       at.files++
+      at.owned.add(owners)
       from = slash + 1
     }
     at.own.push(file)
@@ -89,23 +145,45 @@ function treeOf(files: readonly string[]): Folder {
   return root
 }
 
-type Part = Omit<PlannedArea, 'name'>
+type Part = Omit<PlannedArea, 'name'> & { owned: Owned }
 
-/** Puts neighbours together while they fit in one area and one of the two is small. */
+const partOf = (path: string, files: number, owned: Owned): Part => ({ paths: [{ path, files, ...owned.names() }], files, owned })
+const ownedBy = (files: readonly string[], ownersOf: OwnersOf): Owned => {
+  const owned = new Owned()
+  for (const file of files) owned.add(ownersOf(file))
+  return owned
+}
+
+/** Puts neighbours together while they fit in one area and one of the two is small: below a quarter of an area for the same owners, a tenth for others. */
 function together(parts: readonly Part[], size: number): Part[] {
   const out: Part[] = []
   for (const part of parts) {
     const last = out.at(-1)
-    if (last && last.files + part.files <= size && Math.min(last.files, part.files) < size / 4) {
+    if (last && last.files + part.files <= size && Math.min(last.files, part.files) < size / (last.owned.most() === part.owned.most() ? 4 : 10)) {
       last.paths.push(...part.paths)
       last.files += part.files
-    } else out.push({ paths: [...part.paths], files: part.files })
+      last.owned.addAll(part.owned)
+    } else {
+      const owned = new Owned()
+      owned.addAll(part.owned)
+      out.push({ paths: [...part.paths], files: part.files, owned })
+    }
   }
   return out
 }
 
-function partsOf(folder: Folder, size: number): Part[] {
-  if (folder.files <= size) return folder.files > 0 ? [{ paths: [{ path: folder.path || '/', files: folder.files }], files: folder.files }] : []
+/** Whether a folder somewhere in it is mostly somebody else's, and large enough to be an area of its own for that. */
+const isShared = (folder: Folder, size: number): boolean =>
+  (folder.shared ??= folder.owned.files.size > 1 && [...folder.folders.values()].some((f) => (f.files >= size / 10 && f.owned.most() !== folder.owned.most()) || isShared(f, size)))
+
+/** The parts of the same owners next to each other, in the order in which each owner comes first. */
+function byOwner(parts: readonly Part[]): Part[] {
+  return [...Map.groupBy(parts, (p) => p.owned.most()).values()].flat()
+}
+
+function partsOf(folder: Folder, size: number, ownersOf: OwnersOf): Part[] {
+  const shared = isShared(folder, size)
+  if (folder.files <= size && !shared) return folder.files > 0 ? [partOf(folder.path || '/', folder.files, folder.owned)] : []
   const parts: Part[] = []
   const own = folder.own.sort(byName)
   if (own.length > size) {
@@ -113,16 +191,18 @@ function partsOf(folder: Folder, size: number): Part[] {
     const each = Math.ceil(own.length / Math.ceil(own.length / size))
     for (let i = 0; i < own.length; i += each) {
       const some = own.slice(i, i + each)
-      parts.push({ paths: some.map((path) => ({ path, files: 1 })), files: some.length })
+      parts.push({ paths: some.flatMap((path) => partOf(path, 1, ownedBy([path], ownersOf)).paths), files: some.length, owned: ownedBy(some, ownersOf) })
     }
-  } else if (own.length > 0) parts.push({ paths: [{ path: `${folder.path}*`, files: own.length }], files: own.length })
-  for (const name of [...folder.folders.keys()].sort(byName)) parts.push(...partsOf(folder.folders.get(name)!, size))
-  return together(parts, size)
+  } else if (own.length > 0) parts.push(partOf(`${folder.path}*`, own.length, ownedBy(own, ownersOf)))
+  for (const name of [...folder.folders.keys()].sort(byName)) parts.push(...partsOf(folder.folders.get(name)!, size, ownersOf))
+  return together(shared ? byOwner(parts) : parts, size)
 }
 
+const NOBODY: readonly string[] = []
+
 /** The areas of one repository's files, by path. */
-export function areasOf(files: readonly string[], size: number, repository: string): PlannedArea[] {
-  return partsOf(treeOf(files), size).map((p) => ({ ...p, name: areaName(p.paths, repository) }))
+export function areasOf(files: readonly string[], size: number, repository: string, ownersOf: OwnersOf = () => NOBODY): PlannedArea[] {
+  return partsOf(treeOf(files, ownersOf), size, ownersOf).map(({ paths, files: n }) => ({ paths, files: n, name: areaName(paths, repository) }))
 }
 
 /** Counts the files that are in no area by reason, with the folders that have the most of them. */
@@ -169,14 +249,14 @@ export interface RepositoryPlan {
  * The plan of one repository's code files; those in no area are added to `out`. `room`: how many areas the run still
  * takes; the files of any more are left out as `plan_full`, the last ones by path.
  */
-export function planRepository(files: readonly PlanFile[], out: LeftOutFiles, opts: { filesPerArea: number; withCovered: boolean; withTests: boolean; repository: string; room: number }): RepositoryPlan {
+export function planRepository(files: readonly PlanFile[], out: LeftOutFiles, opts: { filesPerArea: number; withCovered: boolean; withTests: boolean; repository: string; room: number; ownersOf?: OwnersOf }): RepositoryPlan {
   const taken: string[] = []
   for (const f of files) {
     if (!opts.withTests && isTestFile(f.path)) out.add('tests', f.path)
     else if (f.covered && !opts.withCovered) out.add('covered', f.path)
     else taken.push(f.path)
   }
-  const all = areasOf(taken, opts.filesPerArea, opts.repository)
+  const all = areasOf(taken, opts.filesPerArea, opts.repository, opts.ownersOf)
   const areas = all.slice(0, Math.max(0, opts.room))
   if (areas.length < all.length) {
     const areaOf = areaFinder(areas)

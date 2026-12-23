@@ -90,6 +90,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.guest.invite.bySomeone': 'otherSpace',
   'web.guest.invite.notAllowed': 'otherSpace',
   'specs.codeAreas.whoCan': 'team',
+  'specs.codeOwners.whoCan': 'team',
   'specs.members.addTitle': 'team',
   'specs.members.invite': 'team',
   'specs.members.noMatch': 'team',

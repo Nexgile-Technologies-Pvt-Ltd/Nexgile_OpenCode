@@ -94,6 +94,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
   'specs.repository.code_areas_changed': 'specs.project.activity.repositoryAreasChanged',
   'specs.repository.code_page_changed': 'specs.project.activity.repositoryCodePageChanged',
+  // RPO-12: who an owner in a CODEOWNERS file is (the entry names neither the owner nor the people)
+  'specs.code_owner.people_changed': 'specs.project.activity.codeOwnerChanged',
   'specs.spec.created': 'specs.project.activity.specCreated',
   'specs.spec.updated': 'specs.project.activity.specUpdated',
   'specs.spec.deleted': 'specs.project.activity.specDeleted',

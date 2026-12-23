@@ -1908,6 +1908,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/second-look/service.ts (what the answers let a person do) and specs/second-look/kind.ts (the agent job and its answer)',
   },
   {
+    key: 'specs.code_owners',
+    description:
+      'Who owns the code, from the CODEOWNERS files of the repositories (RPO-12): while off, no file is read, long recovery runs are planned without owners, nobody is proposed as an owner where rules are sent for checking or review of a spec is asked for, the answers are empty (enabled: false), and nobody says who an owner is (403 feature_disabled). What people chose and the owners in plans that were made before stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codeOwners.read', 'specs.codeOwners.setPeople'] },
+    enforcedIn: 'the route gates above, specs/code-owners/files.ts (the file; also for the plan of a run and the link checks), specs/code-owners/routes.ts (the answers) and specs/rule-checks/routes.ts (who is proposed)',
+  },
+  {
     key: 'specs.compare_systems',
     description:
       'The same capability in several systems (RPO-16): while off, the comparisons there are can be read and downloaded, nobody looks for features that are the same, says of two that they are or are not, takes one out, deletes a comparison or has the agent compare the rules (403 feature_disabled), a look at work ends as failed, and what an agent job answers then is not used.',

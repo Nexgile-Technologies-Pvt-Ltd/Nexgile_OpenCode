@@ -4078,6 +4078,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.codeRules.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
   'specs.codeRules.set': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string }, body: { folder: 'src', choice: 'leave_out' } }), { repository: true }),
   'specs.codeRules.noteSeen': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
+  // RPO-12: the owners of A's code; B's owner reads none, has no file read again and says of nobody who they are
+  'specs.codeOwners.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
+  'specs.codeOwners.read': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.codeOwners.setPeople': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { owner: '@acme/billing', userIds: [], previous: [] } }), { repository: true }),
+  'specs.codeOwners.ofSpec': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } }), { repository: true }),
   // DBR-4: what uses a table in A's repository; B's owner is not answered and starts no machine
   'specs.codeUses.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repository: p.connectionId as string, symbol: 'orders' } }), { repository: true }),
   'specs.codeUses.start': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } }), { repository: true }),
