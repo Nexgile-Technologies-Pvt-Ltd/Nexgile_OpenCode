@@ -3,12 +3,12 @@
  * publication. Each change writes its audit row in its own transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ProjectPublishing, ProjectPublishingBody, PublishSpecBody, SpecPublication } from '@nexgile/platform-client'
+import { PUBLISHING_LIMITS, type ProjectPublishing, type ProjectPublishingBody, type PublishSpecBody, type SpecPublication } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
-import { countsOf, deletePublishing, limitedSources, markDue, markProjectDue, publicationOf, publishingOf, shownPages, stopPublishing, storePublishing, wasApproved } from './store.ts'
+import { countsOf, deletePublishing, limitedSources, markDue, markProjectDue, needAttention, publicationOf, publishingOf, shownPages, stopPublishing, storePublishing, wasApproved } from './store.ts'
 import { findTarget, listTargets, targetInProject } from './target-store.ts'
 
 type Verb = 'specs.publishing.project_changed' | 'specs.publishing.asked' | 'specs.publishing.stopped'
@@ -50,6 +50,7 @@ export async function projectPublishing(tx: OrgTx, projectId: string, { manage, 
     specs: set?.specs ?? 'all',
     published: Number(counts.published),
     toLookAt: Number(counts.toLookAt),
+    attention: target ? await needAttention(tx, projectId, PUBLISHING_LIMITS.attention) : [],
     targets: manage ? targets.map((t) => targetInProject(t, now)) : [],
     allowed: manage ? ['manage'] : [],
   }

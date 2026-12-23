@@ -365,7 +365,7 @@ describe('what a project publishes', () => {
     expect(await run()).toEqual({})
     expect(await publication(approved)).toMatchObject({ target: null, state: 'off', allowed: [] })
     const target = await addTarget()
-    expect(good(await call(P.viewer, 'GET', projectPath())).body).toEqual({ enabled: true, target: null, specs: 'all', published: 0, toLookAt: 0, targets: [], allowed: [] })
+    expect(good(await call(P.viewer, 'GET', projectPath())).body).toEqual({ enabled: true, target: null, specs: 'all', published: 0, toLookAt: 0, attention: [], targets: [], allowed: [] })
     expect(good(await call(P.admin, 'GET', projectPath())).body).toMatchObject({ target: null, targets: [{ id: target.id, name: target.name, state: 'ok' }], allowed: ['manage'] })
     expect(await publishTo(target.id)).toMatchObject({ target: { id: target.id }, specs: 'all', published: 0 })
     expect((await audits('project_changed')).at(-1)).toEqual({ target_id: target.id, specs: 'all', marked: 1 })
@@ -439,7 +439,7 @@ test('sources that only some people can read: it asks, and publishes only what a
   await approve(spec)
   expect(await run()).toEqual({ asks: 1 })
   expect(await publication(spec, P.viewer)).toMatchObject({ state: 'asks', limitedSources: 1, documents: [], allowed: [] })
-  expect(good(await call(P.owner, 'GET', projectPath())).body).toMatchObject({ toLookAt: 1 })
+  expect(good(await call(P.viewer, 'GET', projectPath())).body).toMatchObject({ toLookAt: 1, attention: [{ slug: spec.slug, title: spec.name, state: 'asks' }] })
   expect(wikis.confluence_cloud.pageCount()).toBe(1)
   // a plain Publish now asks again; a yes to another number is none
   good(await call(P.owner, 'POST', publicationPath(spec), {}), 202)

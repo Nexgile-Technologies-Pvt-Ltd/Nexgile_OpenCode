@@ -73,6 +73,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.view')) tabs.push('tickets')
   // DSI-5: the same for the files in Figma
   if (projectAllows(project, 'project.view')) tabs.push('figma')
+  // SRC-17: every member reads where approved specs are published; project.manage chooses it (the tab says so)
+  if (projectAllows(project, 'project.view')) tabs.push('publishing')
   return tabs
 }
 

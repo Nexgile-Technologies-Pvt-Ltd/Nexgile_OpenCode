@@ -129,6 +129,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'project_places.created_by',
     'project_requests.answered_by',
     'project_requests.created_by',
+    'publish_projects.set_by',
+    'publish_targets.created_by',
     'quality_entries.created_by',
     'quality_entries.updated_by',
     'recovery_runs.created_by',

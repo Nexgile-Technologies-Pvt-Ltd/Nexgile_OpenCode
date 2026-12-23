@@ -3,7 +3,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import type { PublicationProblem, PublishedSpecs, PublishTargetProblem, SpecPublication } from '@nexgile/platform-client'
+import type { ProjectPublishing, PublicationProblem, PublishedSpecs, PublishTargetProblem, SpecPublication } from '@nexgile/platform-client'
 import { isOpenTo, NOBODY } from '../../knowledge/authz.ts'
 
 type Phase = SpecPublication['documents'][number]['kind']
@@ -41,6 +41,12 @@ export async function countsOf(tx: OrgTx, projectId: string, targetId: string): 
       (select count(*) from spec_publications u join specs s on s.org_id = u.org_id and s.id = u.spec_id
         where u.org_id = ${tx.orgId} and u.project_id = ${projectId} and u.state in ('asks', 'failed') and s.deleted_at is null and ${isWanted(tx)})::int as "toLookAt"`
   return row!
+}
+
+export async function needAttention(tx: OrgTx, projectId: string, limit: number): Promise<ProjectPublishing['attention']> {
+  return tx.named('specs.publishing.attention')<ProjectPublishing['attention'][number]>`
+    select s.slug, s.title, u.state from spec_publications u join specs s on s.org_id = u.org_id and s.id = u.spec_id
+    where u.org_id = ${tx.orgId} and u.project_id = ${projectId} and u.state in ('asks', 'failed') and s.deleted_at is null and ${isWanted(tx)} order by u.updated_at desc, s.id limit ${limit}`
 }
 
 /** Whether an approval publishes the spec of `u`: as somebody said by hand, else as its project says. */

@@ -45,6 +45,8 @@ export const PUBLISHING_LIMITS = {
   placeChars: 1000,
   /** Spaces of a Confluence that a check looks at: whether the credential could write in one of them. */
   spacesLookedAt: 500,
+  /** Specs that somebody should look at, of a project: the ones that are named. */
+  attention: 20,
   /** The longest page that Confluence takes. */
   pageBytes: 5 * 1024 * 1024,
   /** The largest file that SharePoint takes in one request. */
@@ -129,6 +131,8 @@ export const ProjectPublishing = z.strictObject({
   /** Specs that are there, and those whose last publication failed or asks. */
   published: z.number().int().min(0),
   toLookAt: z.number().int().min(0),
+  /** The newest of those to look at. */
+  attention: z.array(z.strictObject({ slug: z.string().max(64), title: z.string().max(200), state: z.enum(['asks', 'failed']) })).max(L.attention),
   /** For who may change it: the targets of the organisation. */
   targets: z.array(TargetInProject).max(L.targetsPerOrg),
   allowed: z.array(z.enum(['manage'])).max(1),

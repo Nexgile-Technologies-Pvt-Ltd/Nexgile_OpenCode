@@ -1168,6 +1168,13 @@ The base tables:
   `tracker_projects.comments_read` and `tracker_runs.comments` say whether comments were read. `requirement_sources.kind` and
   `open_point_sides.kind` may be `ticket`; the checks are added `not valid` and then validated. Rows go with their ticket, project
   and organisation. Expand only.
+- `0274_publishing.sql` (SRC-17, [../specs/publishing.md](../specs/publishing.md)) adds four tables on the tenant convention for
+  approved specs that are pages in Confluence or files in SharePoint. `publish_targets`: one space or folder with the credential
+  that may write there, encrypted with the organisation's key; it is no `knowledge_connections` row, because a connection only
+  reads. `publish_projects`: the target of a project, and whether every spec goes there. `spec_publications`: when a spec is
+  published next and what came of the last time. `published_pages`: each page or file that we made there, by its id. Such a row
+  stays when its spec, project or target goes (the references are set to null), because the sync of the same place leaves our own
+  pages out by it. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
