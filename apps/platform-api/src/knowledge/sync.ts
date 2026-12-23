@@ -72,6 +72,9 @@ import { conversionPlaces, type ConversionPlaces } from './ingest.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { enqueueIngest, enqueueSyncStep, SYNC_COPY_JOB, SYNC_DUE_JOB, SYNC_LIST_JOB } from './queue.ts'
 import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { gonesDue } from './removal/gone.ts'
+import { neverCopied } from './removal/never-copied.ts'
+import { forgetListed } from './removal/remove.ts'
 import { API_SOURCE, ensureFolderPath, filePushed, followOriginal, freeName, getSource, recordSource, refusedStill, type PushedRow } from './sources.ts'
 import { storeSourceWords } from './states/store.ts'
 import { cleanWords } from './states/words.ts'
@@ -735,7 +738,11 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     const { counts, came } = await ctx.db.withOrg(
       orgId,
       async (tx) => {
-        const found = changes.length > 0 ? await storePage(tx, step, changes) : {}
+        // SRC-19: what was deleted here for legal reasons is not even listed: its name is the document's
+        const never = await neverCopied(tx, step.source.id, changes.flatMap((c) => (c.action === 'copy' ? [c.externalId] : [])))
+        await forgetListed(tx, step.source.id, [...never])
+        const wanted = changes.filter((c) => !never.has(c.externalId))
+        const found = wanted.length > 0 ? await storePage(tx, step, wanted) : {}
         await hold(tx, step, found)
         const next = page.marker === null ? null : packEncrypted(await d.keys.encryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, page.marker))
         await storeFolders(tx, { runId: step.runId, sourceId: step.source.id }, folders, changes.filter((c) => c.action === 'withdraw').map((c) => c.externalId))
@@ -970,6 +977,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       orgId,
       async (tx) => {
         await lockKnowledge(tx)
+        if (await deletedForGood(tx, step, externalId)) return { state: 'left_out' as const }
         const held = await filePushed(tx, step.source.id, externalId)
         if (held && item.version !== null && held.sourceVersion === item.version && (await isKept(tx, held)) && held.contentType === item.contentType) {
           const state = (await follow(tx, tctx, step, held, item)) ? ('updated' as const) : ('unchanged' as const)
@@ -1041,6 +1049,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
           { ...upload.ref, partCount: upload.parts, sizeBytes: got.sizeBytes, sha256: got.sha256, fileName: now.name, contentType: now.contentType, createdBy: null, ownerRef: ownerRefOf(held?.id ?? upload.ref.objectId) },
           async (tx, object) => {
             await lockKnowledge(tx)
+            if ((await neverCopied(tx, step.source.id, [externalId])).size > 0) throw new DeletedForGood()
             const row = await filePushed(tx, step.source.id, externalId)
             await storeVersion(tx, tctx, step, row, externalId, now, { objectId: object.id, sizeBytes: got.sizeBytes, sha256: got.sha256 })
             state = row ? 'changed' : 'added'
@@ -1055,6 +1064,10 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       usage.bytes += got.sizeBytes - (item.size ?? 0)
       return { state, bytes: got.sizeBytes }
     } catch (err) {
+      if (err instanceof DeletedForGood) {
+        await ctx.db.withOrg(orgId, (tx) => deletedForGood(tx, step, externalId), { name: 'knowledge.sync.settle' })
+        return { state: 'left_out' }
+      }
       const code = codeOf(err)
       if (err instanceof ConnectorError && (ITEM_ERRORS as readonly string[]).includes(code)) {
         return await settleNow('left_out', code)
@@ -1154,6 +1167,17 @@ async function convertingFiles(tx: OrgTx, sourceId: string): Promise<number> {
   return Number(row?.n ?? 0)
 }
 
+/** SRC-19: an Admin deleted the file for legal reasons while a run was copying it. */
+class DeletedForGood extends Error {}
+
+/** Leaves the original out when it must not be copied again, and what its listing said with it. */
+async function deletedForGood(tx: OrgTx, step: Step, externalId: string): Promise<boolean> {
+  if ((await neverCopied(tx, step.source.id, [externalId])).size === 0) return false
+  await settle(tx, step, externalId, 'left_out', { code: 'deleted_for_good' })
+  await forgetListed(tx, step.source.id, [externalId])
+  return true
+}
+
 /** What became of an original, in its row and in the run's counts, or nothing when another worker has the run. */
 async function settle(tx: OrgTx, step: Step, externalId: string, state: ItemState, more: { code?: string | null; bytes?: number } = {}): Promise<void> {
   const rows = await tx.named('knowledge.sync.settle')`
@@ -1250,6 +1274,7 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
         where s.id = ${step.source.id} and s.org_id = ${orgId} and r.id = ${step.runId} and r.org_id = s.org_id`
       const ended = asked ? ({ state: 'stopped', code: 'mass_withdrawal' } as const) : ({ state: 'done', code: null } as const)
       await endRun(tx, step, ended.state, ended.code, now)
+      await gonesDue(tx, step.source.id)
       const [run] = await tx.named('knowledge.sync.counts')<Record<ItemState | 'listed', number>>`
         select listed, added, changed, updated, unchanged, withdrawn, left_out, failed from knowledge_sync_runs where id = ${step.runId} and org_id = ${orgId}`
       const counts = Object.fromEntries((['listed', ...ITEM_STATES] as const).map((name) => [name, Number(run![name])])) as Record<ItemState | 'listed', number>

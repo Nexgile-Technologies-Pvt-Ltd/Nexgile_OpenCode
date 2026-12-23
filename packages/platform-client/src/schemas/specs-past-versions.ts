@@ -86,6 +86,8 @@ export const PastVersionProof = z.strictObject({
   fileName: z.string().max(255).nullable(),
   /** The sum of that version's bytes, as they were stored. */
   sha256: z.string().length(64).nullable(),
+  /** SRC-19: since when the file is gone because its original had to go, with its name, its address and the words quoted from it. */
+  removedAt: Timestamp.nullable(),
   url: z.string().max(PAST_VERSION_LIMITS.urlChars).nullable(),
 })
 export type PastVersionProof = z.infer<typeof PastVersionProof>

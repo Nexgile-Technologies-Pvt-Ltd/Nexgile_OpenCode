@@ -32,6 +32,8 @@ const ADMINS = [
   'guest.manage',
   'git.installation.manage',
   'knowledge.connect',
+  // SRC-19: delete a knowledge file for legal reasons, and read what was removed
+  'knowledge.erase',
   'secret.org.manage',
   'audit.read',
   'usage.read',

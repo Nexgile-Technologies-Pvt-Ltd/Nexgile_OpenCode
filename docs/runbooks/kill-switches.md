@@ -1205,6 +1205,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
   copying too, use `specs.knowledge_sync`.
 - **Back on**: `set specs.knowledge_connected_sources --enabled true` (with the earlier `--percent` or allow-list).
 
+### specs.knowledge_removals
+
+- **When**: files are deleted that should have stayed (SRC-19): a source says that files are gone that are still there, or a rule
+  deletes more than it should.
+- **What people see**: a source's rule stands as it was set, with "Deleting is turned off for now, so the copies stay."; it can be taken
+  away and not set. **Delete for legal reasons** is gone from the page after a reload and answers 403 `feature_disabled`, and so does
+  setting a rule. **Keeps working**: **Delete** on a file's row, a deletion that began (its text and bytes go to the
+  end), the list **Removed files**, and that an original that was deleted for legal reasons is not copied again. Files that are gone at
+  their source are marked as before. To stop that too, use `specs.knowledge_sync`.
+- **Command**: `kill specs.knowledge_removals`, or `set specs.knowledge_removals --deny-org <slug>` for one organisation.
+- **Back on**: `set specs.knowledge_removals --enabled true`. Within ten minutes the rules go on, and delete what became due meanwhile:
+  look at the sources first ([specs-knowledge.md](specs-knowledge.md#files-that-had-to-be-deleted)).
+
 ### specs.knowledge_documents
 
 - **When**: notes in the Specs editor (KB-3) misbehave: opening a note written before KB-3 fails or makes wrong

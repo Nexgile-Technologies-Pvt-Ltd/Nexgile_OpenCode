@@ -26,6 +26,7 @@ export const ROLE_ACTION_NAMES = [
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).
   'knowledge.connect',
+  'knowledge.erase',
   'secret.org.manage',
   'audit.read',
   'usage.read',

@@ -27,7 +27,7 @@ const day = (ymd: string) => ymd
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 
 const side = (over: Partial<OpenPointSide> = {}): OpenPointSide => ({
-  id: id(20), kind: 'knowledge', readable: true, says: 'Refunds are paid within 14 days.', name: 'Refund policy.md', fileId: id(21), fileVersion: 1, fileCurrentVersion: 1, fileState: 'here', refId: null, url: null, headingPath: ['Refunds', 'Limits'], document: null, date: '2026-12-01', ...over,
+  id: id(20), kind: 'knowledge', readable: true, says: 'Refunds are paid within 14 days.', name: 'Refund policy.md', fileId: id(21), fileVersion: 1, fileCurrentVersion: 1, fileState: 'here', passageRemovedAt: null, refId: null, url: null, headingPath: ['Refunds', 'Limits'], document: null, date: '2026-12-01', ...over,
 })
 const second = side({ id: id(22), says: 'Refunds are paid within 30 days.', name: 'Support handbook.md', fileId: id(23), headingPath: null })
 const point = (over: Partial<OpenPoint> = {}): OpenPoint =>

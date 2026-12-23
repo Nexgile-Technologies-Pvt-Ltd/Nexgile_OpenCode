@@ -72,7 +72,8 @@ during a restore: compare counts and ids, not row contents.
      ```
 
      Copy parents before children (the foreign keys say the order), and never rows of an organisation or person
-     deleted on request since the time restored (OPS-07's `privacy_requests`). Delete `rows.csv` afterwards.
+     deleted on request since the time restored (OPS-07's `privacy_requests`), nor of a knowledge file that was removed since
+     (`knowledge_removals`). Delete `rows.csv` afterwards.
    - **Switch over** (corruption across the database). Stop writes first (the kill switches,
      [kill-switches.md](kill-switches.md)), restore to the last good time as above, then rename the instances so the
      copy takes the database's name and endpoint, which the `DATABASE_*` secrets point at:
@@ -85,7 +86,8 @@ during a restore: compare counts and ids, not row contents.
      Then bring OpenTofu's state to the new instance (`tofu state rm module.postgres.aws_db_instance.this` and
      `tofu import module.postgres.aws_db_instance.this nexgile-production` in `infra/tofu/envs/production`), and
      `tofu apply`: it turns the standby, deletion protection and the backups back on. Restart platform-api and lift
-     the kill switches. Keep the broken instance until the incident is closed, then delete it with a final snapshot.
+     the kill switches. Knowledge files that had to be deleted since the time restored are back:
+     [do their deletion again](backups.md#a-restore-brings-deleted-files-back) first. Keep the broken instance until the incident is closed, then delete it with a final snapshot.
 6. **Clean up.** Drop the copy when nothing needs it any more:
 
    ```sh

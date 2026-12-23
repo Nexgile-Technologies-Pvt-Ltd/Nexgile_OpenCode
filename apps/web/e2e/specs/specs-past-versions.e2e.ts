@@ -149,7 +149,7 @@ test('what waits: corrected, taken over without its names, discarded; somebody w
   const documentId = target.documents.requirements!
   const read = (over: Partial<PastVersion>): PastVersion => ({
     id: crypto.randomUUID(), documentId, state: 'proposed', origin: 'file', version: '2.0', datedOn: null, author: null, approvedBy: 'K. Weber', approvedOn: '2023-03-12', meaning: 'Released for production', datedAt: null,
-    quote: 'Released for production | K. Weber | 12 March 2023 | signed', sourceName: null, proof: { fileId: null, fileVersion: null, fileName: null, sha256: null, url: LINK }, namesLeftOut: false, takenOverBy: null, takenOverByName: null, takenOverAt: null, ...over,
+    quote: 'Released for production | K. Weber | 12 March 2023 | signed', sourceName: null, proof: { fileId: null, fileVersion: null, fileName: null, sha256: null, removedAt: null, url: LINK }, namesLeftOut: false, takenOverBy: null, takenOverByName: null, takenOverAt: null, ...over,
   })
   const [weber, moreau, wrong] = [read({}), read({ approvedBy: 'J. Moreau', approvedOn: null, meaning: 'Works council', quote: 'Works council | J. Moreau | 03/04/2023 | signed' }), read({ version: '0.1', approvedBy: null, approvedOn: '2020-01-01', meaning: null, quote: null })]
   // the agent's proposals are the test's; what is sent back is kept
