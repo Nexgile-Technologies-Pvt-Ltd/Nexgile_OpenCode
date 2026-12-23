@@ -98,6 +98,8 @@ import { hasOpenClosing } from '../parity/closing/store.ts'
 import { hasOpenMerge } from '../product-merges/store.ts'
 import { hasOpenDifferences } from '../parity/runs/store.ts'
 import { countImports } from '../measurements/store.ts'
+import { VARIANTS_FLAG } from '../variants/flag.ts'
+import { projectVariants } from '../variants/store.ts'
 import { readPlans } from '../parity/sync.ts'
 import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
@@ -557,6 +559,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         writingRules,
         // SCP-9: the tool is named where there is something to propose
         ...(tools && deps.toolFlag('specs.repository_templates', { orgId: turn.orgId, userId: turn.userId }) && (await hasRepositoryTemplates(tx)) ? { repositoryTemplatesAvailable: true } : {}),
+        // SCP-10: the same with variants, whose marks it keeps
+        ...(tools && deps.toolFlag(VARIANTS_FLAG, { orgId: turn.orgId, userId: turn.userId }) && (await projectVariants(tx, project.id)).dimensions.length > 0 ? { variantsAvailable: true } : {}),
         // IMP-8: the same with what was measured of the system that runs today
         ...(tools && deps.toolFlag('specs.measurements', { orgId: turn.orgId, userId: turn.userId }) && (await countImports(tx, project.id)) > 0 ? { measurementsAvailable: true } : {}),
         // RPL-1: the same with a parity plan
