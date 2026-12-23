@@ -13,6 +13,8 @@
  * - **Changes:** `delta` of a library or a folder, with a marker for the next page and one for the next time. An item
  *   that changed while the list is read comes again. `library.expireMarkers()` makes the markers given so far answer
  *   410 with a new start address.
+ * - **What is no file:** a notebook of OneNote (`addNotebook`) and a shortcut to another library (`addShortcut`).
+ * - **OneDrive for work:** `site('/personal/mia_fabrikam_test', …)` is a person's own, at the tenant's second host.
  * - **Permissions** of an item, inherited or its own: people, Entra groups, groups of the site, links, and "Everyone
  *   except external users". Only an app with full control of the site gets all of them; another one gets none.
  * - **Groups:** members, also of groups in groups, for an app that may read them.
@@ -91,6 +93,8 @@ interface Item {
   /** The same for a change of who may read it. */
   sharedSeq: number
   deleted: boolean
+  /** Neither a file nor a folder: a notebook, whose sections are in it, or a shortcut. */
+  other: 'notebook' | 'shortcut' | null
 }
 
 export interface AddFile {
@@ -133,7 +137,14 @@ export interface FakeLibrary {
   rename(path: string, name: string): void
   /** Moves it under another folder, which is made when it is missing. */
   move(path: string, folder: string): void
-  remove(path: string): void
+  /**
+   * With `tellsChildren: false` the list of changes names a removed folder and not what was in it, as Microsoft's staff
+   * say it does (https://learn.microsoft.com/en-us/answers/questions/2281448); its page does not say.
+   */
+  remove(path: string, options?: { tellsChildren?: boolean }): void
+  /** A notebook with one section in it. */
+  addNotebook(path: string): string
+  addShortcut(path: string): string
   idOf(path: string): string
   /** Gives the item its own permissions; `null` takes them away, so that it inherits again. `''` is the library. */
   permissions(path: string, grants: ItemGrant[] | null): void
@@ -167,8 +178,9 @@ export interface FakeGraphApp {
 export interface FakeGraph extends SourceFake {
   readonly tenantId: string
   readonly tenantName: string
-  /** The host of its sites. */
+  /** The host of its sites, and the one of people's OneDrive for work. */
   readonly host: string
+  readonly personalHost: string
   app(app: FakeGraphApp): void
   /** Forgets an app: its tokens and its secret stop working. */
   removeApp(clientId: string): void
@@ -213,6 +225,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
   const tenantName = options.tenantName ?? 'fabrikam.onmicrosoft.test'
   const tenantId = guidOf(`tenant:${tenantName}`)
   const host = options.host ?? 'fabrikam.sharepoint.com'
+  const personalHost = host.replace(/^[^.]+/, (name) => `${name}-my`)
   const signingKey = hex(`key:${tenantName}`, 32)
 
   const apps = new Map<string, FakeGraphApp>()
@@ -257,7 +270,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     let made = 0
     const newItem = (parent: Item | null, itemName: string, folder: boolean, by: FakePerson, mimeType = ''): Item => ({
       id: itemIdOf(id, made++), name: itemName, parent, children: folder ? new Map() : null, mimeType, createdAt: now(), modifiedAt: now(), createdBy: by, modifiedBy: by,
-      versions: [], checkedOutBy: null, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false,
+      versions: [], checkedOutBy: null, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, other: null,
     })
     const root = newItem(null, 'root', true, system)
     root.grants = [{ siteGroup: `${site.name} Owners`, role: 'owner' }, { siteGroup: `${site.name} Members`, role: 'write' }, { siteGroup: `${site.name} Visitors`, role: 'read' }]
@@ -370,15 +383,26 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
         item.edits++
         changed(item)
       },
-      remove(path) {
-        const gone = (item: Item) => {
-          for (const child of item.children?.values() ?? []) gone(child)
+      remove(path, o = {}) {
+        const gone = (item: Item, told: boolean) => {
+          for (const child of item.children?.values() ?? []) gone(child, o.tellsChildren !== false)
           item.deleted = true
-          changed(item)
+          if (told) changed(item)
         }
         const item = find(path)
         item.parent!.children!.delete(item.name.toLowerCase())
-        gone(item)
+        gone(item, true)
+      },
+      addNotebook(path) {
+        const notebook = lib.items.get(folderAt(path).id)!
+        notebook.other = 'notebook'
+        lib.addFile(`${path}/Section.one`, 'made up', { mimeType: 'application/msonenote' })
+        return notebook.id
+      },
+      addShortcut(path) {
+        const id = lib.addFile(path, '')
+        lib.items.get(id)!.other = 'shortcut'
+        return id
       },
       idOf: (path) => find(path).id,
       permissions(path, grants) {
@@ -397,13 +421,16 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     return lib
   }
 
+  const hostOf = (path: string) => (/^\/personal\//i.test(path) ? personalHost : host)
+
   function makeSite(path: string, name: string): FakeSite {
     const clean = `/${path.replace(/^\/+|\/+$/g, '')}`
     const known = sites.get(clean.toLowerCase())
     if (known) return known
+    const at = hostOf(clean)
     const site: SiteState = {
-      id: `${host},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`,
-      path: clean, name, address: `https://${host}${clean === '/' ? '' : clean}`, grants: new Map(), libs: [], createdAt: now(),
+      id: `${at},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`,
+      path: clean, name, address: `https://${at}${clean === '/' ? '' : clean}`, grants: new Map(), libs: [], createdAt: now(),
       grant(clientId, role) {
         if (role) site.grants.set(clientId, role)
         else site.grants.delete(clientId)
@@ -509,7 +536,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
   const identity = (p: FakePerson) => ({ user: { email: p.email, id: p.id, displayName: p.name } })
 
   function siteJson(site: SiteState) {
-    return { '@odata.context': `${GRAPH}/$metadata#sites/$entity`, id: site.id, createdDateTime: iso(site.createdAt), lastModifiedDateTime: iso(site.createdAt), name: site.path.split('/').at(-1), displayName: site.name, webUrl: site.address, isPersonalSite: false, siteCollection: { hostname: host }, root: {} }
+    return { '@odata.context': `${GRAPH}/$metadata#sites/$entity`, id: site.id, createdDateTime: iso(site.createdAt), lastModifiedDateTime: iso(site.createdAt), name: site.path.split('/').at(-1), displayName: site.name, webUrl: site.address, isPersonalSite: hostOf(site.path) === personalHost, siteCollection: { hostname: hostOf(site.path) }, root: {} }
   }
 
   function driveJson(lib: LibraryState) {
@@ -539,7 +566,9 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       webUrl: `${lib.site.address}/${encodeURIComponent(lib.name)}${pathOf(item) ? `/${pathOf(item).split('/').map(encodeURIComponent).join('/')}` : ''}`,
       fileSystemInfo: { createdDateTime: iso(item.createdAt), lastModifiedDateTime: iso(item.modifiedAt) }, size: last?.size ?? 0,
     }
-    if (item.children) full.folder = { childCount: item.children.size }
+    if (item.other === 'notebook') full.package = { type: 'oneNote' }
+    else if (item.other === 'shortcut') full.remoteItem = { id: guidOf(`remote:${item.id}`), name: item.name, folder: { childCount: 1 }, parentReference: { driveType: 'documentLibrary', driveId: guidOf(`elsewhere:${item.id}`) } }
+    else if (item.children) full.folder = { childCount: item.children.size }
     else {
       full.cTag = `"c:{${guidOf(item.id).toUpperCase()}},${item.versions.length}"`
       full.file = { mimeType: item.mimeType, hashes: { quickXorHash: createHash('sha256').update(`${item.id}:${last!.id}`).digest().subarray(0, 20).toString('base64') } }
@@ -773,7 +802,8 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     let after: string
     const path = /^\/([^/:]+):(\/[^:]*)(?::(\/.*)?)?$/.exec(rest)
     if (path) {
-      site = decodeURIComponent(path[1]!).toLowerCase() === host ? sites.get(decodeURIComponent(path[2]!).replace(/\/+$/, '').toLowerCase() || '/') : undefined
+      const wanted = decodeURIComponent(path[2]!).replace(/\/+$/, '').toLowerCase() || '/'
+      site = decodeURIComponent(path[1]!).toLowerCase() === hostOf(wanted) ? sites.get(wanted) : undefined
       after = path[3] ?? ''
     } else {
       const m = /^\/([^/]+)(\/.*)?$/.exec(rest)!
@@ -855,10 +885,11 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     tenantId,
     tenantName,
     host,
-    answersFor: (h) => h === LOGIN_HOST || h === GRAPH_HOST || h === host,
+    personalHost,
+    answersFor: (h) => h === LOGIN_HOST || h === GRAPH_HOST || h === host || h === personalHost,
     handle(request) {
       if (request.host === LOGIN_HOST) return token(request)
-      if (request.host === host) return siteHost(request)
+      if (request.host === host || request.host === personalHost) return siteHost(request)
       const app = signedIn(request)
       if (isAnswer(app)) return app
       const m = /^\/v1\.0\/(sites|drives|groups|users)(\/.*)?$/.exec(request.url.pathname)

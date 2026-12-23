@@ -14,7 +14,8 @@
  *   `sensitiveHeaders`. A 303, or a 301 or 302 after a POST, continues as a GET without the body; 307 and 308 keep the
  *   method and body (as the Fetch standard does).
  * - The call is given up after `timeoutMs` (10 s) for all hops together, and the body is read with a cap of `maxBytes`
- *   (5 MiB), or not at all with `readBody: false` (SAG-04's webhooks keep the status code only).
+ *   (5 MiB), or not at all with `readBody: false` (SAG-04's webhooks keep the status code only). `safeDownload` hands the
+ *   body on as it comes instead, for a file: its caller counts the bytes and ends the read.
  *
  * A refusal is `SafeFetchError` with a `reason` (and the refused `range` for an address), never the response. The gap
  * between the lookup and the connection (DNS rebinding) is closed in production by the egress policy of OPS-02, which
@@ -221,18 +222,15 @@ async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> 
   return out
 }
 
-/** One call to a customer-given host, under the rules above. */
-export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}): Promise<SafeResponse> {
+/** The calls of `safeFetch` until an answer that is no redirect, whose body nobody has read yet. */
+async function answerOf(input: string | URL, opts: SafeFetchOptions, timeout: AbortSignal, timedOut: () => SafeFetchError): Promise<Response> {
   const maxRedirects = opts.maxRedirects ?? 0
   if (!Number.isInteger(maxRedirects) || maxRedirects < 0 || maxRedirects > SAFE_FETCH_MAX_REDIRECTS) {
     throw new TypeError(`safeFetch follows 0 to ${SAFE_FETCH_MAX_REDIRECTS} redirects`)
   }
   let url = await checkTarget(input, opts)
-  const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS
-  const timeout = AbortSignal.timeout(timeoutMs)
   const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout
   const doFetch = opts.fetch ?? ((u: string, init: RequestInit) => fetch(u, init))
-  const timedOut = () => new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
   let method = opts.method ?? 'GET'
   let body = opts.body
   let headers = opts.headers
@@ -279,6 +277,17 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
     }
     url = next
   }
+  return res
+}
+
+const noAnswer = (timeoutMs: number) => () => new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
+
+/** One call to a customer-given host, under the rules above. */
+export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}): Promise<SafeResponse> {
+  const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS
+  const timeout = AbortSignal.timeout(timeoutMs)
+  const timedOut = noAnswer(timeoutMs)
+  const res = await answerOf(input, opts, timeout, timedOut)
   if (opts.readBody === false) {
     await res.body?.cancel().catch(() => {})
     return { status: res.status, headers: res.headers, body: new Uint8Array(), text: () => '', json: () => JSON.parse('') as unknown }
@@ -293,4 +302,27 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
   }
   const text = () => new TextDecoder().decode(bytes)
   return { status: res.status, headers: res.headers, body: bytes, text, json: () => JSON.parse(text()) as unknown }
+}
+
+export interface SafeDownload {
+  status: number
+  headers: Headers
+  /** To be read to its end or cancelled. */
+  body: ReadableStream<Uint8Array>
+}
+
+/**
+ * The same call for a file: its bytes as they come. `timeoutMs` is the time until the answer starts; how long the body may
+ * take is `signal`'s to say. Nothing here caps the body, so the caller counts what it reads.
+ */
+export async function safeDownload(input: string | URL, opts: Omit<SafeFetchOptions, 'maxBytes' | 'readBody'> = {}): Promise<SafeDownload> {
+  const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS
+  const late = new AbortController()
+  const timer = setTimeout(() => late.abort(), timeoutMs)
+  try {
+    const res = await answerOf(input, opts, late.signal, noAnswer(timeoutMs))
+    return { status: res.status, headers: res.headers, body: res.body ?? new Blob([]).stream() }
+  } finally {
+    clearTimeout(timer)
+  }
 }

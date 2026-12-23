@@ -1,7 +1,8 @@
 /**
  * A document system in memory, for the sync's tests (SRC-5.1): originals that are added, changed, renamed and removed, a
  * change feed in pages, and a counter of every call. A test makes a call slow, fail or never answer with `onRead` and
- * `onPage`.
+ * `onPage`. With `putFolder` it lists its folders by their ids too, as SharePoint does (SRC-3): a change of a folder then
+ * says nothing about the files in it.
  */
 import type { KnowledgeConnector, SourceChange, SourceFile, SourceItem, SourcePage, SourceReader } from '../connectors/connector.ts'
 
@@ -10,6 +11,11 @@ export interface Original {
   name: string
   text: string | Uint8Array
   folders?: string[]
+  /** The id of its folder, instead of `folders`. */
+  parent?: string
+  modifiedBy?: string | null
+  modifiedAt?: Date
+  leftOut?: SourceItem['leftOut']
   url?: string | null
   /** Absent: goes up with each change; null: this source has no versions. */
   version?: string | null
@@ -33,6 +39,7 @@ export class MemoryConnector implements KnowledgeConnector {
   reading = 0
   mostReading = 0
   private readonly originals = new Map<string, Kept>()
+  private readonly folders = new Map<string, { name: string; parent: string | null }>()
   /** The rev at which each original last changed; a removed one stays with `gone`. */
   private readonly log = new Map<string, { rev: number; gone: boolean }>()
   private rev = 0
@@ -57,6 +64,26 @@ export class MemoryConnector implements KnowledgeConnector {
       this.originals.delete(id)
       this.log.set(id, { rev: ++this.rev, gone: true })
     }
+    return this
+  }
+
+  /** Folders are listed after the originals: a page may name a file before its folder. */
+  putFolder(id: string, name: string, parent: string | null): this {
+    this.folders.set(id, { name, parent })
+    this.log.set(id, { rev: ++this.rev, gone: false })
+    return this
+  }
+
+  /** The folder with all that is in it is gone; the list of changes names the folder only. */
+  removeFolder(id: string): this {
+    for (const [child, f] of [...this.folders]) if (f.parent === id) this.removeFolder(child)
+    for (const [child, o] of [...this.originals]) {
+      if (o.parent !== id) continue
+      this.originals.delete(child)
+      this.log.delete(child)
+    }
+    this.folders.delete(id)
+    this.log.set(id, { rev: ++this.rev, gone: true })
     return this
   }
 
@@ -102,29 +129,36 @@ export class MemoryConnector implements KnowledgeConnector {
     return {
       externalId: o.id,
       name: o.name,
-      folderPath: o.folders ?? [],
+      ...(o.parent === undefined ? { folderPath: o.folders ?? [] } : { parentId: o.parent }),
+      ...(o.modifiedBy === undefined ? {} : { modifiedBy: o.modifiedBy }),
+      ...(o.leftOut === undefined ? {} : { leftOut: o.leftOut }),
       url: o.url === undefined ? `https://docs.example.test/${encodeURIComponent(o.id)}` : o.url,
       version: o.version === undefined ? `v${o.rev}` : o.version,
-      modifiedAt: new Date(Date.UTC(2026, 0, 1) + o.rev * 1000),
+      modifiedAt: o.modifiedAt ?? new Date(Date.UTC(2026, 0, 1) + o.rev * 1000),
       contentType: o.contentType ?? 'text/markdown',
       sizeBytes: o.size === undefined ? (typeof o.text === 'string' ? Buffer.byteLength(o.text) : o.text.byteLength) : o.size,
     }
+  }
+
+  private line(id: string): SourceChange {
+    const folder = this.folders.get(id)
+    return folder ? { externalId: id, folder: true, name: folder.name, parentId: folder.parent } : this.item(this.originals.get(id)!)
   }
 
   /** `all:<from>:<rev>` lists everything from an offset, `since:<rev>:<from>:<to>` what changed after a rev. */
   private page(marker: string | null): SourcePage {
     const [mode, a, b, c] = (marker ?? `all:0:${this.rev}`).split(':')
     if (mode === 'all') {
-      const all = [...this.originals.values()]
+      const all = [...this.originals.keys(), ...this.folders.keys()]
       const from = Number(a)
-      const items = all.slice(from, from + this.pageSize).map((o) => this.item(o))
+      const items = all.slice(from, from + this.pageSize).map((id) => this.line(id))
       const more = from + this.pageSize < all.length
       return { items, more, marker: more ? `all:${from + this.pageSize}:${b}` : `since:${b}:0:` }
     }
     const to = c ? Number(c) : this.rev
     const changed = [...this.log.entries()].filter(([, l]) => l.rev > Number(a) && l.rev <= to).sort((x, y) => x[1].rev - y[1].rev)
     const from = Number(b)
-    const items: SourceChange[] = changed.slice(from, from + this.pageSize).map(([id, l]) => (l.gone ? { externalId: id, gone: true } : this.item(this.originals.get(id)!)))
+    const items: SourceChange[] = changed.slice(from, from + this.pageSize).map(([id, l]) => (l.gone ? { externalId: id, gone: true } : this.line(id)))
     const more = from + this.pageSize < changed.length
     return { items, more, marker: more ? `since:${a}:${from + this.pageSize}:${to}` : `since:${to}:0:` }
   }

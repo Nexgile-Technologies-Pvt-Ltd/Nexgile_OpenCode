@@ -48,12 +48,15 @@ describe('what a person gives', () => {
     expect(siteOf('https://contoso.sharepoint.com')).toBe('https://contoso.sharepoint.com')
     expect(siteOf('https://contoso.sharepoint.com/SitePages/Home.aspx')).toBe('https://contoso.sharepoint.com')
     expect(siteOf('https://contoso.sharepoint.com/teams/Vertrieb Süd')).toBe('https://contoso.sharepoint.com/teams/Vertrieb%20S%C3%BCd')
+    // SRC-3: a person's OneDrive for work is a site of its own, whatever in it is shown
+    const drive = 'https://contoso-my.sharepoint.com/personal/mia_contoso_com'
+    for (const given of [drive, `${drive}/Documents/Forms/All.aspx`, `${drive}/_layouts/15/onedrive.aspx?id=1`, 'contoso-my.sharepoint.com/:f:/g/personal/mia_contoso_com/EabC?e=1']) expect(siteOf(given)).toBe(drive)
     // a site below a site keeps its whole address
     expect(siteOf(`${site}/de/SitePages/Start.aspx`)).toBe(`${site}/de`)
   })
 
-  test('what is no site: another host, a OneDrive, a port, a name in the address, half an address', () => {
-    for (const given of ['http://contoso.sharepoint.com/sites/a', 'https://sharepoint.com/sites/a', 'https://contoso.sharepoint.com.evil.test/sites/a', 'https://evil.test/contoso.sharepoint.com', 'https://contoso-my.sharepoint.com/personal/mia', 'https://contoso.sharepoint.com:8443/sites/a', 'https://a:b@contoso.sharepoint.com/sites/a', 'https://contoso.sharepoint.com/sites', 'https://contoso.sharepoint.com/sites/a%2F..%2Fb', 'handbook', '', 'https://'])
+  test('what is no site: another host, a OneDrive of nobody, a port, a name in the address, half an address', () => {
+    for (const given of ['http://contoso.sharepoint.com/sites/a', 'https://sharepoint.com/sites/a', 'https://contoso.sharepoint.com.evil.test/sites/a', 'https://evil.test/contoso.sharepoint.com', 'https://contoso-my.sharepoint.com', 'https://contoso-my.sharepoint.com/personal', 'https://contoso-my.sharepoint.com/sites/a', 'https://contoso-my.sharepoint.com/personal/..', 'https://contoso.sharepoint.com:8443/sites/a', 'https://a:b@contoso.sharepoint.com/sites/a', 'https://contoso.sharepoint.com/sites', 'https://contoso.sharepoint.com/sites/a%2F..%2Fb', 'handbook', '', 'https://'])
       expect(siteOf(given)).toBeNull()
   })
 
@@ -220,7 +223,9 @@ describe('SharePoint', () => {
       return found
     }
     expect(await after({ host: 'graph.microsoft.com' }, { kind: 'status', status: 429, retryAfter: 60 })).toBe('too_many_requests')
-    expect(await after({ host: 'graph.microsoft.com' }, { kind: 'status', status: 503 })).toBe('unreachable')
+    expect(await after({ host: 'graph.microsoft.com' }, { kind: 'status', status: 500 })).toBe('unreachable')
+    // a 503 that says until when is a wait, too
+    expect(await after({ host: 'graph.microsoft.com' }, { kind: 'status', status: 503, retryAfter: 60 })).toBe('too_many_requests')
     expect(await after({ host: 'graph.microsoft.com' }, { kind: 'cut' })).toBe('unreachable')
     expect(await after({ host: 'login.microsoftonline.com' }, { kind: 'status', status: 503 })).toBe('unreachable')
     expect(await after({ host: 'graph.microsoft.com' }, { kind: 'slow', ms: 4000 })).toBe('unreachable')

@@ -15,8 +15,12 @@ export interface SourceItem {
   externalId: string
   /** With its extension, which people see here too. */
   name: string
-  /** The folders it is in, from the top; absent or empty: none. */
+  /**
+   * Where it is: the names of its folders from the top (absent or empty: none), or the id of the folder it is in, when the
+   * listing has the folders too (`SourceFolder`).
+   */
   folderPath?: readonly string[]
+  parentId?: string
   /** Where a person opens it (https). */
   url?: string | null
   /** Changes with its content; null when the source has none, and then each listing reads the bytes to find out. */
@@ -25,10 +29,26 @@ export interface SourceItem {
   contentType: string
   /** Null when the listing does not say. */
   sizeBytes: number | null
+  /** The name of who changed it last, for people to read. */
+  modifiedBy?: string | null
+  /** The connector knows from the listing that it must not be copied: it is left out with this reason. */
+  leftOut?: ItemErrorCode
 }
 
-/** One line of a listing: an original that is there (new, changed, or in a full listing any), or the id of one that is gone. */
-export type SourceChange = SourceItem | { externalId: string; gone: true }
+/**
+ * A folder at the source (SRC-3). The sync keeps the tree of the folders a source lists, so a connector need not know
+ * where a file is, and lists everything once more when a folder it knows has another name or place, or is gone: a source
+ * that lists what changed does not name the files below such a folder. In any order; the top has no parent.
+ */
+export interface SourceFolder {
+  externalId: string
+  folder: true
+  name: string
+  parentId: string | null
+}
+
+/** One line of a listing: an original or a folder that is there (new, changed, or in a full listing any), or the id of one that is gone. */
+export type SourceChange = SourceItem | SourceFolder | { externalId: string; gone: true }
 
 export interface SourcePage {
   /** The same original twice: the later one counts. */
@@ -46,6 +66,7 @@ export interface SourceFile {
   body: ReadableStream<Uint8Array>
   version?: string | null
   modifiedAt?: Date | null
+  modifiedBy?: string | null
   contentType?: string
 }
 
@@ -80,26 +101,68 @@ export interface SourceReader {
   versions?(item: Pick<SourceItem, 'externalId'>, opts: CallOptions): Promise<readonly SourceVersion[]>
 }
 
+/** Something a person can choose a source from, or look into: a site, a library, a folder. */
+export interface ConnectorPlace {
+  /** The connector's own name for it, which `places` and `choose` take. It holds no secret; a person's browser sees it. */
+  id: string
+  kind: 'site' | 'library' | 'folder'
+  name: string
+  url: string | null
+  /** `none`: it is one of the connection's, but we may not read it (any more). */
+  access: 'read' | 'none'
+  /** Whether a source can be made of it, and whether there may be places in it. */
+  canChoose: boolean
+  canOpen: boolean
+}
+
+export interface ConnectorPlaces {
+  places: ConnectorPlace[]
+  /** Where the list goes on; null at its end. */
+  next: string | null
+}
+
+/** What a source of a chosen place keeps (`knowledge_sources`). */
+export interface ChosenPlace {
+  /** `place`: what the connector needs to find it again, and its names for people. Only the connector reads it. */
+  place: Record<string, unknown>
+  /** `top_folder`: only what is below this folder of the listing belongs to the source; null: all of it. */
+  topFolder: string | null
+  /** From the top, as a person knows it: site, library, folders. */
+  names: string[]
+  url: string | null
+}
+
 export interface KnowledgeConnector {
   /** `knowledge_sources.kind` of the sources it reads. */
   readonly kind: string
   /** Its readers have `versions`: people are offered to take them over as a document's history. */
   readonly listsVersions?: boolean
   open(source: SyncedSource, ctx: CallOptions & { db: Db }): Promise<SourceReader>
+  /** What there is to choose through a connection: its own places, or with `within` what is in one of them. */
+  places?(connection: ConnectorConnection, within: string | null, page: string | null, opts: CallOptions): Promise<ConnectorPlaces>
+  /** The chosen place, read once more: `not_found` when it is not one of the connection's, `unauthorized` when we may not read it. */
+  choose?(connection: ConnectorConnection, id: string, opts: CallOptions): Promise<ChosenPlace>
+}
+
+export interface ConnectorConnection {
+  orgId: string
+  connectionId: string
 }
 
 /**
  * About one original: it is not there any more, or it cannot be copied whatever we do. The file is left out with this
- * reason, and the run goes on.
+ * reason, and the run goes on. `not_published`: the source has a draft of it only. `blocked`: the source keeps it back,
+ * for its rights or for what is in it, while it gives the others.
  */
-export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file'] as const
+export const ITEM_ERRORS = ['not_found', 'too_large', 'unsupported_type', 'empty_file', 'not_published', 'blocked'] as const
+export type ItemErrorCode = (typeof ITEM_ERRORS)[number]
 /**
  * About the source: the run cannot go on now. `unavailable` is tried again before the run gives up. `throttled` (429, or
  * 503): the source asks for time, and no request goes to it before then. `marker_expired` (410): the listing cannot go
- * on from the marker it was given, so everything is listed once more.
+ * on from the marker it was given, so everything is listed once more. `place_gone`: the chosen place itself is not there.
  */
-export const SOURCE_ERRORS = ['unauthorized', 'unavailable', 'throttled', 'marker_expired'] as const
-export type ConnectorErrorCode = (typeof ITEM_ERRORS)[number] | (typeof SOURCE_ERRORS)[number]
+export const SOURCE_ERRORS = ['unauthorized', 'unavailable', 'throttled', 'marker_expired', 'place_gone'] as const
+export type ConnectorErrorCode = ItemErrorCode | (typeof SOURCE_ERRORS)[number]
 
 export class ConnectorError extends Error {
   /** Of `throttled`: the answer's `Retry-After` as it came (seconds or a date), or null when it had none. */

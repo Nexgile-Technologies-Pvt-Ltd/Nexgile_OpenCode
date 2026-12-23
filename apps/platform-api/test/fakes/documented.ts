@@ -77,6 +77,16 @@ export const GRAPH_ANSWERS = {
     also: { '@odata.context': ODATA, id: DRIVE_ITEM },
     example: { publication: { level: 'published', versionId: '1.0' } },
   },
+  notebook: {
+    name: 'a notebook of OneNote', source: `${LEARN}/resources/package?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, id: DRIVE_ITEM },
+    example: { package: { type: 'oneNote' } },
+  },
+  shortcut: {
+    name: 'a shortcut to another library', source: `${LEARN}/resources/remoteitem?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, id: DRIVE_ITEM },
+    example: { remoteItem: { id: '1312abc!1231', name: 'Shared folder', folder: { childCount: 2 }, parentReference: { driveId: '1312def', driveType: 'documentLibrary' } } },
+  },
   permissionPerson: {
     name: 'a permission of a person, from a folder above', source: `${LEARN}/driveitem-list-permissions?view=graph-rest-1.0`,
     also: { 'grantedToV2.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedTo.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToV2.siteUser.email': `${LEARN}/resources/sharepointidentity?view=graph-rest-1.0` },

@@ -110,6 +110,7 @@ export interface FileRow {
   sourceState: 'current' | 'withdrawn' | null
   sourceVersion: string | null
   sourceModifiedAt: Date | null
+  sourceModifiedBy: string | null
   /** DSI-6: the current version's personal data. */
   personalData: string | null
   personalDataFound: unknown
@@ -143,6 +144,7 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
     disconnected: r.disconnected === true,
     version: r.sourceVersion,
     modifiedAt: r.sourceModifiedAt ? iso(r.sourceModifiedAt) : null,
+    modifiedBy: r.sourceModifiedBy,
   }
 }
 
@@ -188,7 +190,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
+      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles"
@@ -298,10 +300,10 @@ export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: stri
 }
 
 /** `ask`: false when no person is there to decide about personal data (a synchronised source): the policy decides alone (DSI-6). */
-export async function insertVersion(tx: OrgTx, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string | null; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null }): Promise<void> {
+export async function insertVersion(tx: OrgTx, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string | null; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null; sourceModifiedBy?: string | null }): Promise<void> {
   await tx.named('knowledge.versions.insert')`
-    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, personal_data_ask, source_version, source_modified_at)
-    values (${tx.orgId}, ${v.fileId}, ${v.version}, ${v.objectId}, ${v.contentType}, ${v.sizeBytes}, ${v.sha256}, ${v.uploadedBy}, ${v.ask ?? true}, ${v.sourceVersion ?? null}::text, ${v.sourceModifiedAt ?? null}::timestamptz)`
+    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, personal_data_ask, source_version, source_modified_at, source_modified_by)
+    values (${tx.orgId}, ${v.fileId}, ${v.version}, ${v.objectId}, ${v.contentType}, ${v.sizeBytes}, ${v.sha256}, ${v.uploadedBy}, ${v.ask ?? true}, ${v.sourceVersion ?? null}::text, ${v.sourceModifiedAt ?? null}::timestamptz, ${v.sourceModifiedBy ?? null}::text)`
 }
 
 /** `specs.knowledge.file_added`: SPC-01's activity event (and audit row) for a project file, PLT-10's audit for an organisation file. */
@@ -534,7 +536,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
+      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles"

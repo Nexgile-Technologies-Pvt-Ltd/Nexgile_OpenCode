@@ -4,93 +4,20 @@
  * for a right that was taken away, and a folder that is gone from the list of changes. What the sync itself does with
  * each is tested in detail by knowledge-sync-waits.integration.ts.
  *
- * `GraphLibrary` is a connector for these tests alone: one library, read as an app. The real one is SRC-3's.
+ * The connector is SRC-3's (`connectors/sharepoint.ts`); what it reads is knowledge-sharepoint.integration.ts's.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { createFakeGraph, type FakeGraph, type FakeLibrary, type FakeSite } from '../../../test/fakes/fake-graph.ts'
-import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
-import { ConnectorError, ConnectorRegistry, type KnowledgeConnector, type SourceChange, type SourceReader } from '../connectors/connector.ts'
-import { A, clearSources, connected, depsWith, drain, files, lastRun, log, MANY, nextJob, now, openSyncWorld, P, runJob, start, sync, w } from './sync-world.ts'
+import { APP, closeGraphWorld, freshGraph, graphDeps as deps, library, librarySource, LIST, listed, openGraphWorld, served, server, site } from './graph-world.ts'
+import { A, clearSources, drain, files, lastRun, log, MANY, nextJob, now, P, runJob, start, sync, w } from './sync-world.ts'
 
 setDefaultTimeout(60_000)
 
-const GRAPH = 'https://graph.microsoft.com/v1.0'
-const APP = 'app-sync'
-const LIST = '/root/delta'
-/** The site's own host, where the bytes are. */
-const BYTES = /^\/(?!v1\.0\/|.*oauth2)/
-
-let server: SourceServer
-let graph: FakeGraph
-let site: FakeSite
-let library: FakeLibrary
-
-class GraphLibrary implements KnowledgeConnector {
-  constructor(
-    readonly kind: string,
-    readonly libraryId: () => string,
-  ) {}
-
-  async open(): Promise<SourceReader> {
-    const signIn = await server.ask(`https://login.microsoftonline.com/${graph.tenantId}/oauth2/v2.0/token`, {
-      method: 'POST',
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: APP, client_secret: 'made up', scope: 'https://graph.microsoft.com/.default' }),
-    })
-    if (!signIn.ok) throw new ConnectorError('unauthorized')
-    const { access_token } = (await signIn.json()) as { access_token: string }
-    const ask = async (address: string, signal: AbortSignal, signedIn = true): Promise<Response> => {
-      const res = await server.ask(address, { signal, ...(signedIn ? { headers: { authorization: `Bearer ${access_token}` } } : {}) })
-      if (res.status === 429 || res.status === 503) throw new ConnectorError('throttled', { retryAfter: res.headers.get('retry-after') })
-      if (res.status === 410) throw new ConnectorError('marker_expired')
-      if (res.status === 401 || res.status === 403) throw new ConnectorError('unauthorized')
-      if (res.status === 404) throw new ConnectorError('not_found')
-      if (res.status >= 400) throw new ConnectorError('unavailable')
-      return res
-    }
-    const drive = `${GRAPH}/drives/${encodeURIComponent(this.libraryId())}`
-    return {
-      async changes(marker, { signal }) {
-        const page = (await (await ask(marker ?? `${drive}${LIST}`, signal)).json()) as { value: any[]; '@odata.nextLink'?: string; '@odata.deltaLink'?: string }
-        const items = page.value.flatMap((i): SourceChange[] =>
-          i.deleted ? [{ externalId: i.id, gone: true }] : i.file ? [{ externalId: i.id, name: i.name, url: i.webUrl, version: i.eTag, modifiedAt: new Date(i.lastModifiedDateTime), contentType: i.file.mimeType, sizeBytes: i.size }] : [],
-        )
-        return { items, marker: page['@odata.nextLink'] ?? page['@odata.deltaLink']!, more: page['@odata.nextLink'] !== undefined }
-      },
-      async read(item, { signal }) {
-        const to = (await ask(`${drive}/items/${item.externalId}/content`, signal)).headers.get('location')!
-        return { body: (await ask(to, signal, false)).body! }
-      },
-    }
-  }
-}
-
-const deps = () => {
-  const connectors = new ConnectorRegistry()
-  connectors.register(new GraphLibrary('library', () => library.id))
-  connectors.register(new GraphLibrary('library2', () => site.library('Other').id))
-  return depsWith([], { connectors })
-}
-/** The files whose bytes were served, in order. */
-const served = () => server.seen.filter((s) => s.path.match(BYTES) && s.status === 200)
-const listed = () => server.seen.filter((s) => s.path.includes(LIST) && s.status === 200).length
-
-beforeAll(async () => {
-  await openSyncWorld('kgraph')
-  server = await serveSources([{ answersFor: (h) => graph.answersFor(h), handle: (r) => graph.handle(r), failure: (s, r) => graph.failure(s, r) }], { now: () => w.clock.now })
-}, 120_000)
-afterAll(async () => {
-  await server?.stop()
-  await w?.close()
-})
+beforeAll(() => openGraphWorld('kgraph'), 120_000)
+afterAll(closeGraphWorld)
 beforeEach(async () => {
   await clearSources()
-  graph = createFakeGraph({ now: () => w.clock.now })
-  site = graph.site('/sites/handbook', 'Handbook')
-  library = site.library('Documents')
-  graph.app({ clientId: APP, secret: 'made up', permissions: ['Sites.Selected'] })
-  site.grant(APP, 'read')
-  server.forget()
+  await freshGraph()
 })
 afterEach(() => server.clearFaults())
 
@@ -99,11 +26,12 @@ describe('a Microsoft that asks for time', () => {
     library.fill({ files: 60 })
     site.library('Other').fill({ files: 5 })
     const o = { deps: deps(), options: MANY }
-    const id = await connected({ kind: 'library' })
-    const otherId = await connected({ kind: 'library2' })
-    server.fail({ path: '/content', skip: 20 }, { kind: 'status', status: 429, retryAfter: 120 })
+    const id = await librarySource()
+    const otherId = await librarySource(site.library('Other'))
+    server.fail({ path: '/items/', skip: 20 }, { kind: 'status', status: 429, retryAfter: 120 })
     await start(id)
-    expect(await runJob((await nextJob(id))!, o)).toBe('went_on')
+    // the list, then the places of its files in their folders
+    for (let i = 0; i < 2; i++) expect(await runJob((await nextJob(id))!, o)).toBe('went_on')
     const at = now().getTime()
     const copying = (await nextJob(id))!
     expect(await runJob(copying, o)).toBe('waiting')
@@ -126,7 +54,7 @@ describe('a Microsoft that asks for time', () => {
   test('503 with a date while it lists: nothing before that date, and the list goes on where it was', async () => {
     library.fill({ files: 450 })
     const o = { deps: deps(), options: MANY }
-    const id = await connected({ kind: 'library' })
+    const id = await librarySource()
     const until = Math.ceil(w.clock.now / 1000) * 1000 + 90_000
     server.fail({ path: LIST, skip: 1 }, { kind: 'status', status: 503, retryAfter: new Date(until).toUTCString() })
     await start(id)
@@ -137,9 +65,9 @@ describe('a Microsoft that asks for time', () => {
     await drain(id, o)
     expect(server.seen[0]!.at).toBeGreaterThanOrEqual(until)
     // 450 files and their folders in pages of 200: the first page is not listed again
-    expect(server.seen.filter((s) => s.path.endsWith(LIST))).toHaveLength(0)
+    expect(server.seen.filter((s) => s.path.includes(LIST) && !s.path.includes('token='))).toHaveLength(0)
     expect(await lastRun(id)).toMatchObject({ state: 'done', added: 450 })
-    expect([served().length, new Set(server.seen.filter((s) => s.path.endsWith('/content')).map((s) => s.path)).size]).toEqual([450, 450])
+    expect([served().length, new Set(server.seen.filter((s) => /\/items\/[^/]+\?/.test(s.path)).map((s) => s.path)).size]).toEqual([450, 450])
   })
 })
 
@@ -147,7 +75,7 @@ test('a marker Microsoft no longer knows (410): one new list from the start, and
   library.fill({ files: 250 })
   library.addFile('Handbook/Travel.md', '# Travel\n\nBook the train.')
   const o = { deps: deps(), options: MANY }
-  const id = await connected({ kind: 'library' })
+  const id = await librarySource()
   expect((await sync(id, o)).run).toMatchObject({ kind: 'full', state: 'done', added: 251 })
 
   library.change('Handbook/Travel.md', '# Travel\n\nBook the night train.')
@@ -171,7 +99,7 @@ test('a right that is taken away: on the site the run fails and withdraws nothin
   library.fill({ files: 120 })
   for (let i = 0; i < 60; i++) library.addFile(`Contracts/Contract ${i}.md`, `# Contract ${i}`)
   const o = { deps: deps(), options: MANY }
-  const id = await connected({ kind: 'library' })
+  const id = await librarySource()
   expect((await sync(id, o)).run).toMatchObject({ state: 'done', added: 180 })
 
   site.grant(APP, null)
@@ -192,5 +120,5 @@ test('a right that is taken away: on the site the run fails and withdraws nothin
 
 test('no address, token, marker or file name is in a log line', () => {
   expect(log.lines.length).toBeGreaterThan(20)
-  for (const line of log.lines) expect(line).not.toMatch(/graph\.microsoft|sharepoint|access_token|Travel|Contract|delta|made up/)
+  for (const line of log.lines) expect(line).not.toMatch(/graph\.microsoft|sharepoint\.com|access_token|Travel|Contract|root\/delta|made-up/)
 })

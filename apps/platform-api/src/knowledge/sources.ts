@@ -414,6 +414,7 @@ export interface PushedRow {
   objectState: string | null
   sourceVersion: string | null
   sourceModifiedAt: Date | null
+  sourceModifiedBy: string | null
   /** DSI-6: `refused` when the policy refused it, for what was found. */
   personalData: string | null
   personalDataFound: unknown
@@ -424,7 +425,7 @@ export async function filePushed(tx: OrgTx, sourceId: string, externalId: string
   const [row] = await tx.named('knowledge.sources.pushed')<PushedRow>`
     select f.id, f.kind, f.name, f.folder_id as "folderId", f.current_version as "currentVersion", f.source_url as "sourceUrl", f.source_state as "sourceState",
       coalesce(v.sent_sha256, v.sha256) as sha256, v.size_bytes::float8 as "sizeBytes", v.content_type as "contentType", v.object_id as "objectId", o.state as "objectState",
-      v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.personal_data as "personalData", v.personal_data_found as "personalDataFound"
+      v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy", v.personal_data as "personalData", v.personal_data_found as "personalDataFound"
     from knowledge_files f
       left join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join objects o on o.id = v.object_id and o.org_id = v.org_id
@@ -573,6 +574,8 @@ export interface OriginalNow {
   url: string | null | undefined
   version: string | null | undefined
   modifiedAt: string | null | undefined
+  /** SRC-3: the name of who changed it; a script does not say. */
+  modifiedBy?: string | null | undefined
   description?: string | undefined
 }
 
@@ -588,9 +591,10 @@ export async function followOriginal(tx: OrgTx, ctx: KnowledgeContext, actor: So
   if (!opts.newVersion) {
     const version = now.version === undefined ? row.sourceVersion : now.version
     const modifiedAt = now.modifiedAt === undefined ? row.sourceModifiedAt : now.modifiedAt === null ? null : new Date(now.modifiedAt)
-    if (version !== row.sourceVersion || modifiedAt?.getTime() !== row.sourceModifiedAt?.getTime()) {
+    const modifiedBy = now.modifiedBy === undefined ? row.sourceModifiedBy : now.modifiedBy
+    if (version !== row.sourceVersion || modifiedAt?.getTime() !== row.sourceModifiedAt?.getTime() || modifiedBy !== row.sourceModifiedBy) {
       await tx.named('knowledge.sources.version_origin')`
-        update knowledge_versions set source_version = ${version}::text, source_modified_at = ${modifiedAt}::timestamptz
+        update knowledge_versions set source_version = ${version}::text, source_modified_at = ${modifiedAt}::timestamptz, source_modified_by = ${modifiedBy}::text
         where file_id = ${row.id} and org_id = ${tx.orgId} and version = ${row.currentVersion}`
     }
   }

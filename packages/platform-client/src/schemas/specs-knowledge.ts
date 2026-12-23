@@ -518,6 +518,8 @@ export const KnowledgeFileSource = z.strictObject({
   /** The original's version the current version holds, and when that was changed there. */
   version: z.string().max(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS).nullable(),
   modifiedAt: Timestamp.nullable(),
+  /** SRC-3: the name of who changed it there; null when the source does not say. */
+  modifiedBy: z.string().max(200).nullable(),
 })
 export type KnowledgeFileSource = z.infer<typeof KnowledgeFileSource>
 

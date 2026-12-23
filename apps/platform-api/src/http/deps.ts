@@ -36,7 +36,8 @@ import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { developmentRules } from '../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
-import { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
+import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
+import { knowledgeConnectorsOver } from '../knowledge/connectors/index.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
@@ -249,7 +250,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
-  const knowledgeConnectors = overrides.knowledgeConnectors ?? new ConnectorRegistry()
   const runners =
     overrides.runners ??
     createRunnerServices({
@@ -301,8 +301,19 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now })
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
+  const knowledgeConnections: ConnectionDeps = overrides.knowledgeConnections ?? {
+    db,
+    auditSink,
+    logger,
+    encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
+    decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+    version: config.version,
+    now,
+    enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
+    ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
+  }
   return {
-    knowledgeConnectors,
+    knowledgeConnectors: overrides.knowledgeConnectors ?? knowledgeConnectorsOver(knowledgeConnections),
     config,
     logger,
     metrics,
@@ -368,17 +379,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     apiTokens,
     billing,
     gitTokens,
-    knowledgeConnections: overrides.knowledgeConnections ?? {
-      db,
-      auditSink,
-      logger,
-      encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
-      decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
-      version: config.version,
-      now,
-      enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
-      ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
-    },
+    knowledgeConnections,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),

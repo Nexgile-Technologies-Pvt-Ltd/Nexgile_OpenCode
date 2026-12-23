@@ -18,7 +18,7 @@
 import { createHash, createPrivateKey, X509Certificate, type KeyObject } from 'node:crypto'
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { importPKCS8, SignJWT } from 'jose'
-import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
+import { safeDownload, safeFetch, SafeFetchError, type SafeDownload, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
 import { ATLASSIAN_API_HOST, ConnectionProblem, GRAPH_HOST, GRAPH_SCOPE, mayCall, MICROSOFT_LOGIN_HOST, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
@@ -53,6 +53,8 @@ export interface ConnectionSession {
    * caller's to read.
    */
   request(path: string, init?: SessionRequest): Promise<SafeResponse>
+  /** The same for a file (SRC-3): its body as it comes. The caller reads it to its end or cancels it. */
+  download(path: string, init?: Omit<SessionRequest, 'maxBytes' | 'readBody'>): Promise<SafeDownload>
 }
 
 const TOKEN_EARLY_MS = 5 * 60_000
@@ -72,6 +74,13 @@ export function problemOf(err: unknown): ConnectionProblem {
     return new ConnectionProblem('unreachable', err.reason === 'timeout' ? 'The document system did not answer in time.' : 'The document system could not be reached.')
   }
   throw err
+}
+
+type Answered = Pick<SafeResponse, 'status' | 'headers'>
+
+/** The body of a download that nobody will read. */
+const letGo = async (res: Answered & { body?: unknown }): Promise<void> => {
+  if (res.body instanceof ReadableStream) await res.body.cancel().catch(() => undefined)
 }
 
 const jsonOf = (res: SafeResponse): Record<string, unknown> => {
@@ -145,16 +154,19 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const allowHost = (host: string) => mayCall(kind, config, host)
   const agent = userAgentOf(opts.version)
   /** One call as it leaves, signed by `authorization` unless that is null. */
-  const send = async (address: string, init: SessionRequest, authorization: string | null): Promise<SafeResponse> => {
+  const leaving = (init: SessionRequest, authorization: string | null): SafeFetchOptions => {
     const signals = [opts.signal, init.signal].filter((s): s is AbortSignal => s !== undefined)
+    return {
+      ...opts.rules,
+      ...init,
+      headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(authorization ? { authorization } : {}) },
+      allowHost,
+      ...(signals.length > 0 ? { signal: AbortSignal.any(signals) } : {}),
+    }
+  }
+  const send = async (address: string, init: SessionRequest, authorization: string | null): Promise<SafeResponse> => {
     try {
-      return await safeFetch(address, {
-        ...opts.rules,
-        ...init,
-        headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(authorization ? { authorization } : {}) },
-        allowHost,
-        ...(signals.length > 0 ? { signal: AbortSignal.any(signals) } : {}),
-      })
+      return await safeFetch(address, leaving(init, authorization))
     } catch (err) {
       throw problemOf(err)
     }
@@ -201,8 +213,10 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     return gateway
   }
 
-  const statusProblem = (res: SafeResponse): ConnectionProblem =>
-    res.status === 429 ? new ConnectionProblem('too_many_requests', 'The document system asks us to wait.', res.headers.get('retry-after')?.slice(0, 40)) : new ConnectionProblem('unreachable', `The document system answered with an error (${res.status}).`)
+  /** A wait that is asked for: 429, and a 503 that says until when (Microsoft: "Retry-After … on 429 and 503"). */
+  const asksToWait = (res: Answered): boolean => res.status === 429 || (res.status === 503 && res.headers.has('retry-after'))
+  const statusProblem = (res: Answered): ConnectionProblem =>
+    asksToWait(res) ? new ConnectionProblem('too_many_requests', 'The document system asks us to wait.', res.headers.get('retry-after')?.slice(0, 40)) : new ConnectionProblem('unreachable', `The document system answered with an error (${res.status}).`)
 
   const confluenceHeader = (): string => {
     if (!('token' in credential)) throw new ConnectionProblem('credential_refused', 'This is not a token of Confluence.')
@@ -213,6 +227,24 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const confluenceRefused = (res: SafeResponse): ConnectionProblem =>
     kind === 'confluence_cloud' && /scope does not match/i.test(res.text().slice(0, 2000)) ? new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.') : new ConnectionProblem('credential_refused', 'Confluence refused the token.')
 
+  /** A call on a path or an address of the connection, signed, and once more with a new token when Graph refuses the old one. */
+  async function signed<R extends Answered>(path: string, unsigned: boolean, call: (address: string, authorization: string | null) => Promise<R>, refused: (res: R) => ConnectionProblem | Promise<ConnectionProblem>): Promise<R> {
+    const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : kind === 'confluence_cloud' ? await findGateway() : config.address!
+    const address = path.startsWith('/') ? `${base}${path}` : path
+    let res = await call(address, unsigned ? null : kind === 'sharepoint' ? `Bearer ${await microsoftToken(false)}` : confluenceHeader())
+    // a token can end before its time: when the secret is changed, or the app's rights
+    if (kind === 'sharepoint' && !unsigned && res.status === 401) {
+      await letGo(res)
+      res = await call(address, `Bearer ${await microsoftToken(true)}`)
+    }
+    if (res.status === 401 && !unsigned) throw kind === 'sharepoint' ? new ConnectionProblem('credential_refused', "Microsoft Graph refused the app's sign-in.") : await refused(res)
+    if (res.status === 429 || res.status >= 500) {
+      await letGo(res)
+      throw statusProblem(res)
+    }
+    return res
+  }
+
   return {
     kind,
     config,
@@ -221,16 +253,19 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
       else if (kind === 'confluence_cloud') await findGateway()
     },
     granted: tokenSays,
-    async request(path, { unsigned = false, ...init } = {}) {
-      const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : kind === 'confluence_cloud' ? await findGateway() : config.address!
-      const address = path.startsWith('/') ? `${base}${path}` : path
-      if (unsigned) return send(address, init, null)
-      let res = await send(address, init, kind === 'sharepoint' ? `Bearer ${await microsoftToken(false)}` : confluenceHeader())
-      // a token can end before its time: when the secret is changed, or the app's rights
-      if (kind === 'sharepoint' && res.status === 401) res = await send(address, init, `Bearer ${await microsoftToken(true)}`)
-      if (res.status === 401) throw kind === 'sharepoint' ? new ConnectionProblem('credential_refused', "Microsoft Graph refused the app's sign-in.") : confluenceRefused(res)
-      if (res.status === 429 || res.status >= 500) throw statusProblem(res)
-      return res
+    request: (path, { unsigned = false, ...init } = {}) => signed(path, unsigned, (address, authorization) => send(address, init, authorization), confluenceRefused),
+    async download(path, { unsigned = false, ...init } = {}) {
+      const fetched = async (address: string, authorization: string | null) => {
+        try {
+          return await safeDownload(address, leaving(init, authorization))
+        } catch (err) {
+          throw problemOf(err)
+        }
+      }
+      return signed(path, unsigned, fetched, async (res) => {
+        await letGo(res)
+        return new ConnectionProblem('credential_refused', 'Confluence refused the token.')
+      })
     },
   }
 }

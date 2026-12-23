@@ -21,7 +21,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { Db, OrgTx } from '@nexgile/db'
+import type { OrgTx } from '@nexgile/db'
 import { KnowledgeSourceList, KnowledgeSourceResult, type KnowledgeSource } from '@nexgile/platform-client'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { Lifecycle } from '../../lifecycle.ts'
@@ -36,7 +36,7 @@ import { SYNC_COPY_JOB, SYNC_LIST_JOB } from '../queue.ts'
 import { beginSyncing, registerSyncJobs, startDueSyncs, startSync, SYNC_COPIES_PER_SOURCE, SYNC_LOST_AFTER_MS, SYNC_PLACES, SYNC_RUNS_KEPT, type SyncDeps } from '../sync.ts'
 import { nextSyncAt } from '../sync-rules.ts'
 import { MemoryConnector } from './memory-connector.ts'
-import { A, B, clearSources, connected, conversions, converted, depsWith, drain, everything, files, items, lastRun, log, MANY, nextJob, now, openSyncWorld, originals, P, project, runJob, start, sync, w } from './sync-world.ts'
+import { A, B, clearSources, connected, conversions, converted, depsWith, drain, everything, files, items, lastRun, log, MANY, nextJob, now, openSyncWorld, originals, P, project, runJob, start, stopsAt, sync, w } from './sync-world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -139,40 +139,6 @@ describe('a run', () => {
 })
 
 describe('a stop at any point', () => {
-  /** A database and a store whose work stops for good at the `at`th transaction, before it or just after it committed. */
-  function stopsAt(at: number, when: 'before' | 'after') {
-    let count = 0
-    let dead = false
-    const step = async <T>(work: () => Promise<T>): Promise<T> => {
-      if (dead) throw new Error('this worker is gone')
-      const mine = ++count
-      if (mine === at && when === 'before') {
-        dead = true
-        throw new Error('this worker stopped')
-      }
-      const out = await work()
-      if (mine === at) {
-        dead = true
-        throw new Error('this worker stopped')
-      }
-      if (dead) throw new Error('this worker is gone')
-      return out
-    }
-    const db = new Proxy(w.t.db, {
-      get(target, key, self) {
-        if (key === 'withOrg') return (...args: Parameters<Db['withOrg']>) => step(() => target.withOrg(...args))
-        return Reflect.get(target, key, self)
-      },
-    }) as Db
-    const objects: SyncDeps['objects'] = {
-      beginServerUpload: (i) => w.deps.objects.beginServerUpload(i),
-      putServerPart: (...a) => w.deps.objects.putServerPart(...a),
-      abortServerUpload: (r) => w.deps.objects.abortServerUpload(r),
-      finishServerUpload: (...a) => step(() => w.deps.objects.finishServerUpload(...a)),
-    }
-    return { db, objects, stopped: () => dead }
-  }
-
   test('before or after every transaction of a run: the next worker ends it with the same result, and copies nothing twice', async () => {
     let stops = 0
     for (const when of ['before', 'after'] as const) {

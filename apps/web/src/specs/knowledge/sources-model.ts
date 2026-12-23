@@ -101,6 +101,7 @@ const RUN_ERRORS: Readonly<Record<string, string>> = {
   storage_full: 'specs.knowledge.sources.failed.storageFull',
   lost: 'specs.knowledge.sources.failed.lost',
   connector_missing: 'specs.knowledge.sources.failed.kindOff',
+  place_gone: 'specs.knowledge.sources.failed.placeGone',
 }
 
 export function runErrorKey(code: string | null): string {
@@ -113,6 +114,12 @@ const REASONS: Readonly<Record<string, string>> = {
   too_large: 'specs.knowledge.sources.reasons.tooLarge',
   unsupported_type: 'specs.knowledge.sources.reasons.unsupportedType',
   empty_file: 'specs.knowledge.sources.reasons.emptyFile',
+  not_published: 'specs.knowledge.sources.reasons.notPublished',
+  blocked: 'specs.knowledge.sources.reasons.blocked',
+  filter_type: 'specs.knowledge.sources.reasons.filterType',
+  filter_size: 'specs.knowledge.sources.reasons.filterSize',
+  filter_date: 'specs.knowledge.sources.reasons.filterDate',
+  filter_folder: 'specs.knowledge.sources.reasons.filterFolder',
   source_max_files: 'specs.knowledge.sources.reasons.maxFiles',
   source_max_bytes: 'specs.knowledge.sources.reasons.maxBytes',
   storage_full: 'specs.knowledge.sources.reasons.storageFull',

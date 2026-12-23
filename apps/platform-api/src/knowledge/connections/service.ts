@@ -287,10 +287,15 @@ async function loaded(deps: ConnectionDeps, orgId: string, id: string): Promise<
 async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, mark: string, found: Look): Promise<ConnectionRow> {
   const row = await requireConnection(tx, id, { lock: true })
   if (!(await isSameCredential(tx, id, mark))) return row
-  const places = found.places ? mergePlaces(row.config.places, found.places) : row.config.places
-  await storeCheck(tx, id, { config: { ...row.config, places, ...(found.places ? rightsOf(found) : {}), ...(found.config.cloudId ? { cloudId: found.config.cloudId } : {}) }, problem: found.problem, at: new Date(deps.now()) })
+  const places = await storeLook(deps, tx, row, found)
   await record(deps, caller, 'specs.knowledge.connection_checked', id, { kind: row.kind, result: found.problem ?? 'ok', ...placeCounts(places), ...(found.places ? excessCounts({ ...found, places }) : {}) }, tx)
   return requireConnection(tx, id)
+}
+
+async function storeLook(deps: Pick<ConnectionDeps, 'now'>, tx: OrgTx, row: ConnectionRow, found: Look): Promise<StoredPlace[]> {
+  const places = found.places ? mergePlaces(row.config.places, found.places) : row.config.places
+  await storeCheck(tx, row.id, { config: { ...row.config, places, ...(found.places ? rightsOf(found) : {}), ...(found.config.cloudId ? { cloudId: found.config.cloudId } : {}) }, problem: found.problem, at: new Date(deps.now()) })
+  return places
 }
 
 /** `places` is null when the check did not get to them: what is known of them and of the rights then stays. */
@@ -439,19 +444,44 @@ export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: Kno
 
 // ── for the connectors (SRC-3, SRC-4) ────────────────────────────────────────
 
+const nullWhenGone = (err: unknown): null => {
+  if (err instanceof ApiError && err.code === 'not_found') return null
+  throw err
+}
+
 /**
  * The signed-in session of a source's connection, for its connector. A `ConnectionProblem` when the switch is off
  * (`unreachable`: try again later), the connection is gone or paused, or its credential has ended.
  */
 export async function openConnection(deps: ConnectionDeps, orgId: string, connectionId: string, signal: AbortSignal): Promise<ConnectionSession> {
   if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
-  const found = await loaded(deps, orgId, connectionId).catch((err: unknown) => {
-    if (err instanceof ApiError && err.code === 'not_found') return null
-    throw err
-  })
+  const found = await loaded(deps, orgId, connectionId).catch(nullWhenGone)
   if (!found || found.row.state === 'paused') throw new ConnectionProblem('credential_refused', 'There is no connection to read with.')
   if (found.row.credentialExpiresAt && found.row.credentialExpiresAt.getTime() <= deps.now()) throw new ConnectionProblem('credential_expired', 'The credential of the connection has ended.')
   return sessionOf(deps, found.row.kind, found.row.config, found.credential, signal)
+}
+
+/**
+ * Looks once more at what the connection reads, when a connector found a door closed (or open again), so that its page
+ * names the place: Microsoft's 403 does not say which. It is no person's check, so the log has it and the audit log has
+ * not. Answers the places as they are now; null when the connection is gone or paused.
+ */
+export async function lookAgain(deps: ConnectionDeps, orgId: string, connectionId: string): Promise<StoredPlace[] | null> {
+  const now = await loaded(deps, orgId, connectionId).catch(nullWhenGone)
+  if (!now || now.row.state === 'paused' || !deps.enabled(orgId)) return null
+  const found = await look(deps, now.row, now.credential)
+  const places = await deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const row = await requireConnection(tx, connectionId, { lock: true })
+      if (!(await isSameCredential(tx, connectionId, now.mark))) return row.config.places
+      return storeLook(deps, tx, row, found)
+    },
+    { name: 'knowledge.connections.look_again' },
+  ).catch(nullWhenGone)
+  if (!places) return null
+  deps.logger.info('Knowledge connection looked at again', { event: 'knowledge.connection_looked_at', org_id: orgId, connection_id: connectionId, kind: now.row.kind, result: found.problem ?? 'ok', ...placeCounts(places) })
+  return places
 }
 
 /** What a run through the connection came to: `failing` with the reason, or `ok` again. Writes only what changes. */
