@@ -33,6 +33,7 @@ import { projectAllows, seesLess } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { GoalsLink } from '../goals/GoalsLink'
 import { useVariantChoice } from '../variants/VariantChoice'
 import { NewProjectDocDialog } from './NewProjectDocDialog'
 
@@ -217,6 +218,7 @@ function ProductView({ org, project, client }: { org: CurrentOrg; project: SpecP
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="product" title={t('specs.productDocs.page.title')}>
+      {!seesLess(project) && <GoalsLink client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} />}
       <ProductLists
         orgSlug={org.slug}
         projectKey={project.key}

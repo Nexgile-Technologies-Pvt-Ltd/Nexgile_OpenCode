@@ -115,6 +115,7 @@ const QuestionSetPage = lazy(() => import('./question-sets/QuestionSetPage'))
 const AnswersPage = lazy(() => import('./question-sets/AnswersPage'))
 const OrgControlsPage = lazy(() => import('./controls/OrgControlsPage'))
 const ScopePage = lazy(() => import('./scope/ScopePage'))
+const GoalsPage = lazy(() => import('./goals/GoalsPage'))
 const KnowledgeFilePage = lazy(() => import('./knowledge/KnowledgeFilePage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
@@ -323,6 +324,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <OldSpecsPage key={`${route.key}/old-specs`} projectKey={route.key} planId={route.plan} />
     case 'scope':
       return <ScopePage key={`${route.key}/scope`} projectKey={route.key} />
+    case 'goals':
+      return <GoalsPage key={`${route.key}/goals`} projectKey={route.key} />
     case 'demands':
       return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':

@@ -343,6 +343,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   suggest_from_copy: { none: MADE_HERE },
   propose_demands: { none: MADE_HERE },
   propose_demand_links: { none: MADE_HERE },
+  propose_goal_links: { none: MADE_HERE },
   propose_parity: { none: MADE_HERE },
   propose_terms: { none: MADE_HERE },
   propose_test_links: { none: MADE_HERE },

@@ -66,6 +66,9 @@ import { useTermMeanings } from '../terms/useTermMeanings'
 import { useRuleMarks } from '../feature-rules/useRuleMarks'
 import { useDocumentDemands } from '../demands/useDocumentDemands'
 import { useDocumentScope } from '../scope/useDocumentScope'
+import { GoalsChangedNotice } from '../goals/GoalsChangedNotice'
+import { GoalsHost } from '../goals/GoalsHost'
+import { useDocumentGoals } from '../goals/useDocumentGoals'
 import { useRequirementSources } from '../sources/useRequirementSources'
 import { NO_RECORDS, suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
@@ -300,6 +303,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // SCP-11: a mark with the importance and the effort of each requirement somebody sorted; not on a shared one
   useDocumentScope(checkedEditor === editor ? editor : null, { orgId, orgSlug, projectId, projectKey, specId, documentId: documentInfo.id, kind: documentInfo.kind, shared, guest })
 
+  // SCP-14: a mark with the goals each requirement serves; not on a shared one, and nothing in a project without goal IDs
+  const goals = useDocumentGoals(checkedEditor === editor ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind, shared, guest })
+
   // SCP-10: the text of one variant in place of the editor; the project's list is read by its people only
   const variants = useProjectVariants(orgId, outside || guest || !hasVariantTexts(documentInfo.kind) ? null : projectId)
   const shownVariant = useShownVariant(variants)
@@ -376,6 +382,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {/* EDT-2: the review bar of suggestions (registered by the suggestions module) */}
         <DocumentBars ctx={ctx} />
         {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
+        {isProjectDocKind(documentInfo.kind) && !outside && orgSlug && projectKey && <GoalsChangedNotice goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
         {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
         {collab.status === 'unreadable' ? (
           // the server cannot read the document's stored state: it cannot be opened, but its Markdown copy downloads
@@ -410,6 +417,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
         {!outside && !source && documentInfo.kind === 'requirements' && <SharedRequirementsHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}
         <RuleVariantsHost ctx={ctx} variants={variants} />
+        {documentInfo.kind === 'requirements' && <GoalsHost ctx={ctx} goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
         {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} />}
         {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
         </div>

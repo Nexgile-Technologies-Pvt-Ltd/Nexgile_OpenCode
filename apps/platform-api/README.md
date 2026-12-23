@@ -4413,6 +4413,36 @@ database, which the web app uses too. Kill switch `specs.scope`.
 - **Events**: `specs.scope.changed` (which fields, from which column to which), `.plan_set`, `.cut_taken`, `.cut_undone` (counts) and
   `.settings_changed`, all sent as `scope.changed`; never a title or who said so. Log line `specs.scope.cut`.
 
+## Goals and the requirements that serve them
+
+`src/specs/goals/` (SCP-14, #1065; migration `0337_goals.sql`): the goals that product and steering documents write with an ID
+(`GOAL-3: …`), which requirements serve them, and what becomes of those when a goal changes or goes
+([docs/specs/goals.md](../../docs/specs/goals.md)). How a goal is read from a text is `@nexgile/spec-model/goals`, without a
+database. Kill switch `specs.goals`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/goals` | `specs.document.read` | The goals with their changes and counts; empty while no goal has an ID |
+| `GET …/goals/requirements?view=` | `specs.document.read` | `serves`, `open`, `proposed`, `without`, `change`, `dropped`; also `goalId` and `specId` |
+| `POST …/goals/requirements` | `specs.document.edit` | One decision for up to 500 requirements; those that are not as the person saw them are `skipped`; 409 `stale_revision` when the goal has other words or is gone |
+| `PUT …/goals/changes/:changeId/reason` | `specs.document.edit` | Why a goal changed; `was` is the reason it replaces |
+| `GET …/goals/work`, `POST …/goals/work` | `specs.document.read`, `specs.workItem.write` | Open work that is only for dropped requirements: `cancel` or `keep` |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/goals` | `specs.document.read` | The goals beside a document, also for people with a part of the project, who get none |
+
+- **The text is the truth.** `follow.ts` reads the goals of a project again whenever a product or steering document is stored,
+  made, copied or deleted, in the same transaction, and writes what changed into `goal_changes`. What one person writes within an
+  hour is one change, until somebody decides or gives a reason. A goal that nothing ever served and that went within that hour
+  leaves nothing. It runs while the switch is off too.
+- **A link keeps the words it was made for** (`requirement_goals.goal_words`). Whether it still serves the goal, waits for a
+  decision, is to be changed or was dropped is worked out when it is read (`stateOf` in `store.ts`), so nothing has to be marked
+  when a goal changes. Links follow their requirement as sources do (`followRememberedAnchors`).
+- **Dropping is the Scope board's "not now"** (`leaveOut` and `takeBackIn` in `scope/store.ts`): a requirement that somebody
+  sorts in again there is not dropped any more. A dropped one's open work is only listed; `cancelWorkItem` runs for what a person
+  names, with the version they saw.
+- **The agent** proposes links with `propose_goal_links` (`agent.ts`), in a chat only.
+- **Events**: `specs.goals.changed` (how many were added, changed and removed), `.explained`, `.decided`, `.proposed` and
+  `.work_decided`, all sent as `goals.changed`, with ids and counts; never a goal's words, a title or a reason.
+
 ## Questions for people
 
 `src/specs/question-sets/` (SCP-6, #1055; migrations `0308_question_sets.sql` and `0309_question_sets_index.sql`): what people of

@@ -1427,6 +1427,12 @@ The base tables:
   version, and of which other file it is a near-copy. `old_spec_findings`: a statement of a file with the passage of today's document
   that contradicts it and its open point, or without one, and where the code does it; near-copies share `same_id`. What names
   a file goes with the file, everything with the project. `open_point_events.event` may be `side`. Expand only.
+- `0337_goals.sql` (SCP-14, [../specs/goals.md](../specs/goals.md)) adds three tables on the tenant convention. `project_goals`:
+  a goal that a product document writes with an ID, as it was read last; it stays with its last words when no document has it
+  any more. `goal_changes`: what became of a goal, with the date, who wrote it and why. `requirement_goals`: which requirement
+  serves which goal, beside the text as `requirement_scope` is, with the words of the goal when a person last said so; when the
+  goal has others now, the requirement is listed until somebody decides. They go with their project and document; people are
+  set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

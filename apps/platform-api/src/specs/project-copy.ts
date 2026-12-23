@@ -41,6 +41,7 @@ import { createAutomation, listProjectAutomations, type AutomationsEnv } from '.
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
+import { followGoalsInTx } from './goals/follow.ts'
 import { addBuiltinSkills, missingBuiltinSkills } from './builtin-skills.ts'
 import { documentAtPath, rebuildDocumentLinks } from './design-docs/store.ts'
 import { checkRoom, designPlace, documentCounts, lockProject } from './project-docs.ts'
@@ -298,6 +299,8 @@ function documentsCopier(part: 'product' | 'steering' | 'features') {
         if (parent) await tx.named('specs.project_copy.feature_parent')`update spec_documents set parent_id = ${parent} where org_id = ${tx.orgId} and id = ${copies.get(doc.id)!}`
       }
       await settle(tx, ids, true)
+      // SCP-14: the goals come with their documents; what served them stays with the specs, which are not copied
+      if (ids.length > 0 && kind !== 'feature') await followGoalsInTx(tx, c.env.specs, eventActor(c.actor), c.projectId, at)
       return { copied: ids.length, skipped: 0 }
     })
 }

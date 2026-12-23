@@ -354,6 +354,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   questionSets: 'specs',
   // Specs product: SCP-11 (value, effort and what fits before a date).
   scope: 'specs',
+  // Specs product: SCP-14 (the goals of a project and what serves them).
+  goals: 'specs',
   // Specs product: SCP-10 (one text with differences for each country, customer or edition).
   variants: 'specs',
   // Specs product: SCP-3 (the change requests of a project).
@@ -426,6 +428,11 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // SCP-14: the buttons for one requirement, for those that are ticked and for all, by the action, and what was done.
+  'specs.goals.act.*': 'apps/web/src/specs/goals/GoalRows.tsx',
+  'specs.goals.said.*': 'apps/web/src/specs/goals/GoalsPage.tsx',
+  'specs.goals.work.act.*': 'apps/web/src/specs/goals/GoalRows.tsx',
+  'specs.goals.work.said.*': 'apps/web/src/specs/goals/GoalsPage.tsx',
   // SCP-10: what is wrong with a mark, by the finding's `key`.
   'specs.variants.checks.*': 'packages/spec-model/src/checks.ts',
   // DBR-10: the steps of the empty page, and the columns of the values that were tried.

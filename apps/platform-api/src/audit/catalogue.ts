@@ -2791,6 +2791,38 @@ export const AUDIT_ACTIONS = {
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', small_days: 1, medium_days: 3, large_days: 8, must_share: 60 },
   },
 
+  // SCP-14: the goals of a project and what serves them (ids and counts; never a goal, a requirement or a reason).
+  'specs.goals.changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, added: Count, changed: Count, removed: Count }),
+    description: 'A product document was stored with other goals than before: how many are new, have other words or are gone. What one person writes within an hour is one entry for each goal.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', added: 0, changed: 1, removed: 1 },
+  },
+  'specs.goals.explained': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, goal_id: Uuid, change_id: Uuid, has_reason: z.boolean() }),
+    description: 'A person wrote why a goal changed, or took the reason away (never the reason).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', goal_id: '01a2273d-97a2-7000-9e62-918f72541c91', change_id: '01a2273d-97a2-7000-9e62-918f72541c92', has_reason: true },
+  },
+  'specs.goals.proposed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, proposed: Count }),
+    description: 'An agent proposed which goals requirements serve; each waits for a person.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', proposed: 20 },
+  },
+  'specs.goals.decided': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, action: z.enum(['link', 'unlink', 'accept', 'decline', 'keep', 'change', 'drop', 'reopen']), requirements: Count, goal_id: Uuid.optional() }),
+    description: 'A person said which goal requirements serve, answered what an agent proposed, or decided what becomes of requirements whose goal changed: how many, and the goal they were linked to or kept for.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', action: 'keep', requirements: 21, goal_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.goals.work_decided': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, action: z.enum(['cancel', 'keep']), items: Count }),
+    description: 'A person cancelled open work items that were only for dropped requirements, or said that they stay. A cancelled one has its own entry too.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', action: 'cancel', items: 3 },
+  },
+
   // SCP-6: questions for each role (ids, counts, days and outcomes; never a question, an answer, an address or a name).
   'specs.question_set.created': {
     targetType: 'question_set',

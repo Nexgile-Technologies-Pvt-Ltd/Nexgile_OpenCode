@@ -1763,6 +1763,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate of the four changes, and `scopeOn` in specs/scope/flag.ts, which the board, the work items, the checks and read_spec_document read',
   },
   {
+    key: 'specs.goals',
+    description:
+      'Goals (SCP-14): while off, the goals of a project, the requirements that serve them and what became of those are not offered, nothing about them can be changed (403 feature_disabled; reading answers enabled: false), and the agent proposes no goals. The goals and their changes are still read from the product documents, and what was decided stays, so nothing is missing when the flag is on again.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.goals.decide', 'specs.goals.explain', 'specs.goals.decideWork'] },
+    enforcedIn: 'the route gate of the three changes, and `goalsOn` in specs/goals/flag.ts, which the pages and the agent tool read',
+  },
+  {
     key: 'specs.variants',
     description:
       "Variants (SCP-10): while off, the list of a project's variants cannot be changed (403 feature_disabled; reading answers enabled: false), Show for is not offered above a document, a document, a file or read_spec_document for one variant is refused (403 feature_disabled), and the checks say nothing of variants. The marks in the documents are then only text; they and the list stay.",

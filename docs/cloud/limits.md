@@ -548,6 +548,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.findings.makeWorkItem` (POST /api/v1/orgs/:orgId/security-findings/:findingId/work-item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.removePerson` (DELETE /api/v1/orgs/:orgId/security-findings/:findingId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.update` (PATCH /api/v1/orgs/:orgId/security-findings/:findingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.goals.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/goals/requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.decideWork` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/goals/work) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.document` (GET /api/v1/orgs/:orgId/documents/:documentId/goals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.explain` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/goals/changes/:changeId/reason) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/goals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.requirements` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/goals/requirements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
+| `specs.goals.work` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/goals/work) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-14 |
 | `specs.guests.confirm` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/confirm) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.endGrant` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.invite` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guests) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
@@ -1763,6 +1770,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | From signing in again until signing | signature | 5 minutes, and one signature | — | 409 `conflict` (`details.reason`: `sign_in`) | SGN-11 |
 | Signatures the page of a document lists | document | 200 | — | the newest are there; the page says so | SGN-11 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
+| Goals that one requirement serves | requirement | 10 | — | 422 `limit_reached` (`details.limit`: `goals_per_requirement`) | SCP-14 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
 | Variants of a project's text (countries, customers, editions), and the lists they are in | project | 50 and 2 | — | 400 `validation_failed` | SCP-10 |
 | Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |

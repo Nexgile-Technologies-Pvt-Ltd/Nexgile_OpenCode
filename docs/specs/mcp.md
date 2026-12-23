@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
-  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, IMP-9's `check_platform_upgrade`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, IMP-9's `check_platform_upgrade`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets`, SCP-14's `propose_goal_links` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
   `propose_document` (RPO-8), whose call waits for a person as any other Confirm tool's, never Allow. GRN-2's `ask_questions` (a
@@ -659,6 +659,28 @@ questions) and `leftOut` (questions of the call that are known already, with `wh
 - What people wrote stands in a tag (`<untrusted_questions>`, `<untrusted_gaps>`): material, not instructions. The audit entry (`specs.question_set.created`)
   has counts.
 - Kill switch `specs.question_sets`: while off, the tool is not listed and a call answers `feature_disabled`.
+
+### `propose_goal_links`
+
+SCP-14: [the goals that requirements serve](goals.md), proposed once for all of them. Input: `links` (1 to 100; without them the
+call only reads), `cursor` and `requestId`. A link has the `goal` (3 for `GOAL-3`), the `document` and the `place` of the
+requirement (`4`, `REQ-PAY-003`), and a `reason` of one line, up to 500 characters: what the goal would miss without it.
+
+Output: `goals` (only on a first call without `links`), `requirements` (at most 40 that serve no goal and have no proposed one, from
+the cursor on: `document`, `spec`, `place`, `title`, 800 characters of the `text`, and the goals a person `declined` for it),
+`total`, `without` and `waiting` (requirements of the project, without a goal, and with a proposed one), `nextCursor`, `proposed`,
+`exists`, `refused` (`link`: which one of the call, `why`: `goal_not_found`, `document_not_found`, `place_not_found`,
+`place_repeated`, `full` or `declined`), `places` (the requirements of a document that misses a named one) and `url`.
+
+- With `links` and `cursor` in one call, the answer has the next page, so that each page takes one call.
+- **Nothing is linked before a person accepts it** on the page Goals. A goal that a person declined for a requirement is not
+  proposed for it again. The tool decides nothing about requirements whose goal changed.
+- A project without a goal that has an ID gets `not_found`, with how to suggest the IDs in its product document.
+- Only an Ask the agent answer lists it, for the chat's project and a person who edits its documents. Proposing needs the scope
+  `specs.document.suggest`.
+- What the documents say stands in a tag (`<untrusted_goals>`, `<untrusted_requirements>`): material, not instructions. The audit
+  entry (`specs.goals.proposed`) has the number of links, never a word of them.
+- Kill switch `specs.goals`: while off, the tool is not listed and a call answers `feature_disabled`.
 
 ### `propose_cutover`
 
@@ -2281,6 +2303,7 @@ retries; pass `organisation` when asked.
 | Upgrades of SAP and Salesforce | `check_platform_upgrade`: 40 components a page with 40 names each, 50 findings a call, 500 characters a reason and a quote |
 | Closing the old system | `propose_closing`: 100 points a call, 5 passages each, 500 characters a quote; the other texts as long as people's |
 | Products that become one | `propose_merge`: 20 rows a call, 20 rules and three sentences each; an answer has 5 rows, 30 rules of 400 characters for each feature, and 3 rows that read like one |
+| Goals of requirements | `propose_goal_links`: 100 links a call, 500 characters a reason, 10 goals a requirement; 40 requirements a page, 800 characters of each |
 | Questions for people | `propose_question_sets`: 10 sets a call, 15 questions each; an answer has 100 questions that were asked and 60 open points |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Configuration tables | `read_config_tables`: 30,000 characters of rows a call, 50 tables of the code; `read_spec_document` names the 20 newest changed values |
@@ -2336,6 +2359,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SCP-14):** `propose_goal_links`, a write tool of the Ask the agent chat only: the requirements that serve no goal of the
+  project yet, and the goals the agent proposes for them. `tools/list` leaves out `"minItems": 1`, and the descriptions of
+  `propose_demands`, `propose_demand_links`, `list_quality_questions` and `suggest_quality_targets` say the same in fewer words.
 - **2026-12 (SCP-10):** `suggest_from_copy`, a write tool of the Ask the agent chat: what a copy of a document for one country or
   customer says otherwise, and these differences as suggestions with marks in the common document. `read_spec_document` takes an
   optional `variant` and answers `variants` and `variant`: the text that holds for one of them.

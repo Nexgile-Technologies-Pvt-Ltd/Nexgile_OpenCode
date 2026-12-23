@@ -159,6 +159,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Questions for each role | SCP-6 (#1055) | Yes, version 1 |
 | Bring copies together | SCP-10 (#1061) | Yes, version 1 |
+| Link requirements to goals | SCP-14 (#1065) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about), and version 24 (DBR-7, #1018: what the tests of a feature say) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
@@ -1223,6 +1224,27 @@ It never changes the copy, and nothing changes in the common document before a p
   made-up shop `greenfield-returns` and its copy for Germany: a run that marks the three real differences and brings the
   correction to everybody passes; one that marks the correction as a difference, says nothing of it, leaves a rule out or changes
   the copy fails its Musts. No run with a real model was made yet.
+
+### Link requirements to goals
+
+`link-to-goals` (category Requirements, SCP-14, issue #1065) says once for each requirement which goal of the project it serves
+([goals](goals.md)). **Ask the agent** on the page **Goals** chooses it. The agent:
+
+1. reads the goals and the requirements without one with `propose_goal_links`, a page at a time. When no goal has an ID, it
+   suggests the IDs in the product document, says that the links come after somebody accepted them, and stops;
+2. asks of each goal whether it would miss something without the requirement, and proposes the goals where it would, each with
+   one sentence that says what;
+3. leaves out what serves no goal, and never stretches a goal or makes one up for it;
+4. names the requirements without a goal, the goals without a requirement, and what it was not sure of.
+
+It changes no document and removes nothing, and no link counts before a person accepts it on the page **Goals**. What a person
+declined it does not propose again.
+
+- Its rubric is [`link-to-goals.rubric.md`](../../packages/spec-model/src/skills/rubrics/link-to-goals.rubric.md); the checks are
+  `linkToGoals` in `rubric-checks.ts`. The scripted runs in `link-to-goals.test.ts` use the made-up project
+  `greenfield-clinics` with 20 requirements: a run that proposes a goal for 18 and names the two that serve none passes; one that
+  stretches a goal, says nothing of what serves none, gives every requirement the first goal, stops after a spec or writes into
+  a document fails its Musts. No run with a real model was made yet.
 
 ### Feedback skills
 

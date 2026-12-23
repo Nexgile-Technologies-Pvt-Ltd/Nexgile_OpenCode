@@ -10,6 +10,7 @@ import {
   AGENT_CHAT_PLATFORM_UPGRADE_TOOL_LINE,
   AGENT_CHAT_MERGE_TOOL_LINE,
   AGENT_CHAT_QUESTION_SETS_TOOL_LINE,
+  AGENT_CHAT_GOALS_TOOL_LINE,
   AGENT_CHAT_PLACES_TOOL_LINE,
   AGENT_CHAT_PARITY_TOOL_LINE,
   AGENT_CHAT_PROGRAMME_READ_LINE,
@@ -687,6 +688,11 @@ describe('buildAgentChatInstructions', () => {
     expect(buildAgentChatInstructions(input({ writesAvailable: true, questionSetsAvailable: true }))).toContain(AGENT_CHAT_QUESTION_SETS_TOOL_LINE);
     for (const without of [input({ writesAvailable: true }), input({ questionSetsAvailable: true }), input({ writesAvailable: true, questionSetsAvailable: true, toolsAvailable: false })]) {
       expect(buildAgentChatInstructions(without)).not.toContain('propose_question_sets');
+    }
+    // SCP-14: which goals requirements serve
+    expect(buildAgentChatInstructions(input({ writesAvailable: true, goalsAvailable: true }))).toContain(AGENT_CHAT_GOALS_TOOL_LINE);
+    for (const without of [input({ writesAvailable: true }), input({ goalsAvailable: true }), input({ writesAvailable: true, goalsAvailable: true, toolsAvailable: false })]) {
+      expect(buildAgentChatInstructions(without)).not.toContain('propose_goal_links');
     }
   });
 
