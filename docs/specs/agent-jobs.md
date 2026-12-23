@@ -290,6 +290,9 @@ name the items and themes it was given; anything else in its answer is dropped a
   passed; a job that meets it fails as before.
   The turn is read-only (Explore): the agent can read files but not write them or run commands that change anything.
   It runs hidden, with no connected sources or tools of the workspace and no memory between jobs.
+- **Confidentiality labels** hold for a job as for a chat ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)): it gets
+  only what the model of its connection may get. When files were left out, the first suggestion of the job says how many. A picked source
+  that is kept from the model by the time the job starts is left out too.
 - **Describe the drawings** (DRD-8, kind `describe_drawings`) is asked for on a knowledge file, by people who may change
   it ([knowledge.md](knowledge.md#describe-the-pictures-in-a-file)). The prompt has the numbers and places of up to 20
   pictures and up to 600 characters of the file's text on each side of them, as data. The agent looks at each picture with

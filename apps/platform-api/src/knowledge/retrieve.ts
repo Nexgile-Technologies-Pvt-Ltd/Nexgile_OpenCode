@@ -32,6 +32,8 @@
  * - TRC-3: so do withdrawn files, before the replaced ones, each with since when and why; an agent gets them when it asks.
  * - TRC-4: of the files that count, those that hold today come before those that hold no more or not yet, each with its days
  *   (`validity`): both can be what was asked for.
+ * - SRC-15: a search for a model finds no file whose label keeps it from that model (the policy `kept_from_model`), and says
+ *   which files would have been there (`kept`), so that they can be counted.
  * - Each snippet is at most `maxChars / limit` characters, of a table the rows that were asked for (`snippet.ts`), and
  *   passes `redactSecretsInText` before it leaves, a second guard after the ingest's secret check.
  */
@@ -52,6 +54,7 @@ import { vectorLiteral } from './embed/fill.ts'
 import { fileFolderPaths } from './folders.ts'
 import { hasReplaced, replacementsOf } from './copies/store.ts'
 import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
+import { keepsAny, keptAmong } from './labels/kept.ts'
 import { originFields, originsOf } from './origins.ts'
 import { unchecked } from './readers/fresh.ts'
 import { stateMarksOf } from './states/read.ts'
@@ -77,6 +80,8 @@ export interface FoundCounting {
   leftOut: Record<SetAside, number>
   /** SRC-6.3: the sources that did not say just now who may open files that would have been among the hits. */
   notChecked: string[]
+  /** SRC-15: the files that would have been among the hits, and that their label keeps from the model this is read for. */
+  kept: string[]
 }
 
 export interface KnowledgeSearchInput {
@@ -155,6 +160,7 @@ interface Found {
   /** What was asked of PostgreSQL; null when nothing was. */
   asked: MatchesAsked | null
   notChecked: string[]
+  kept: string[]
 }
 
 interface AskInput {
@@ -228,7 +234,7 @@ export function knowledgeRetrieverOf(deps: Pick<AppDeps, 'metrics' | 'flags' | '
 
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
   async function find(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
-    const nothing: Found = { hits: [], rows: [], leftOut: { replaced: 0, withdrawn: 0 }, asked: null, notChecked: [] }
+    const nothing: Found = { hits: [], rows: [], leftOut: { replaced: 0, withdrawn: 0 }, asked: null, notChecked: [], kept: [] }
     // PostgreSQL's text takes no NUL
     const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
     const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
@@ -281,6 +287,9 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     const vector = await asked
     if (vector) meaning!.results?.inc({ route: options.route ?? 'rest', result: 'vector' in vector ? 'used' : vector.without })
 
+    // SRC-15: the same search without the model, for the ids of what it does not get
+    const kept = (await keepsAny(tx)) ? await keptAmong(tx, (await tx.readForModel(null, () => read(counts ? 'counts' : null, limit))).map((r) => r.fileId)) : []
+
     // SRC-6.3: words of a file only when its source said lately who may open it
     const late = await unchecked(tx, rows.map((r) => r.fileId))
     rows = rows.filter((r) => !late.has(r.fileId))
@@ -308,7 +317,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       ...(levels.has(r.fileId) ? { trust: levels.get(r.fileId)! } : {}),
       ...originFields(origins.get(r.fileId)),
     }))
-    return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].sort((a, b) => a.localeCompare(b, 'en')) }
+    return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].sort((a, b) => a.localeCompare(b, 'en')), kept }
   }
 
   async function timed(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
@@ -332,8 +341,8 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     search: async (tx, input) => (await answer(tx, input)).hits,
     searchCounting: (tx, input) =>
       tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
-        const { hits, leftOut, rows, asked, notChecked } = await timed(tx, input, input.include ?? [])
-        if (!input.more || !asked || hits.length === 0 || !outlinesOn(tx.orgId)) return { hits, leftOut, notChecked }
+        const { hits, leftOut, rows, asked, notChecked, kept } = await timed(tx, input, input.include ?? [])
+        if (!input.more || !asked || hits.length === 0 || !outlinesOn(tx.orgId)) return { hits, leftOut, notChecked, kept }
         const passages = await hitPassages(tx, rows)
         const more = await moreHits(tx, asked, rows.map((r, i) => ({ fileId: r.fileId, passage: passages[i] })))
         const first = new Set<string>()
@@ -345,6 +354,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
           }),
           leftOut,
           notChecked,
+          kept,
         }
       }),
   }

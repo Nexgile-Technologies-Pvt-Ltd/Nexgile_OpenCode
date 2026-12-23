@@ -1452,6 +1452,19 @@ down on our own servers and then deleted.
   once; an approval of a text that changed meanwhile has ended. Runbook:
   [specs-knowledge.md](specs-knowledge.md#levels-and-words-the-agent-does-not-get).
 
+### specs.knowledge_labels
+
+- **When**: reading confidentiality labels (SRC-15) misbehaves: files get labels they do not have at their source, topics of a wiki count as
+  labels, a source is slow or fails because its labels are read, or files are left out that should be copied.
+- **What people see**: files that are read or synced from now on keep the labels they had, and get no new ones; nobody can add a label or give one
+  to a file (403 `feature_disabled`), and the page says "Labels are turned off for now". **Keeps working, on purpose**: every rule
+  that is in place, for the files that have the label. Owners and Admins can still change rules. Turning this off never hands
+  a file to a model. **But a new file with a strict label comes in without it meanwhile**, and the agent gets it: tell the organisation, or
+  stop the source.
+- **Command and back on**: `kill specs.knowledge_labels`, then `set specs.knowledge_labels --enabled true`. The labels of connected sources arrive with
+  their next full listing; the labels inside files that were read meanwhile with their next version. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#confidentiality-labels).
+
 ### specs.knowledge_left_out
 
 - **When**: leaving words out of files (SRC-16) misbehaves: ordinary sentences are left out of many files, or reading files got slow because of it.

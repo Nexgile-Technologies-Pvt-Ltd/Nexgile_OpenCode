@@ -50,6 +50,7 @@ export const TOOL_ERROR_MESSAGES: Readonly<Record<SpecsMcpErrorCode, string>> = 
   insufficient_scope: 'This turn reads only: the change needs the specs:write scope.',
   source_refused: 'A source is not what it says: its words are not in the file.',
   set_in_tracker: 'The ticket of this work item sets this field. Change it there.',
+  kept_by_label: 'The file is not available to the agent because of its label.',
 }
 
 /** A tool error result. */

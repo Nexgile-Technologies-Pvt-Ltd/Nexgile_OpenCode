@@ -4649,6 +4649,25 @@ anyone else gets 404, signed out 401.
   `details.reason` `level_needs_admin`. The level travels as an attribute of the data tag (`knowledgeTrustAttrs` of `@nexgile/spec-model`)
   or in front of a tool's text, never inside what the file says, with one rule in the prompt (`KNOWLEDGE_TRUST_RULES`). Kill switch:
   `specs.knowledge_trust`.
+- **Confidentiality labels** (`labels/`, SRC-15, migrations `0333_knowledge_labels.sql` and `0334_knowledge_labels_index.sql`,
+  [confidentiality-labels.md](../../docs/specs/confidentiality-labels.md) for people). A label takes a file away from a model, and never gives one.
+  - *One place decides*: the policy `kept_from_model` in the database. **Whoever reads for a model reads inside
+    `tx.readForModel(model, …)`** (`packages/db/src/reader.ts`): the id of an AI connection, `nexgile`, or `UNKNOWN_MODEL`. The tools of the MCP server do it
+    in `mcp/tools/define.ts` with the model of the session's token (`oauth_tokens.agent_model`), so a new tool does it too. Code that
+    builds a prompt has to do it itself (`specs/agent-chat/turns.ts`, `specs/agent-jobs/dispatcher.ts`, `agent-context.ts`). Without it a query
+    reads as for a person.
+  - *Which labels a file has*: `found.ts` turns what a source or a file says into rows of `knowledge_labels`; `inside.ts` reads Microsoft's
+    labels out of a file's bytes; `names.ts` says which labels of a wiki speak of confidentiality. A connector hands them on as `labels`
+    of an original.
+  - *Do not copy* (`contents.ts`): the file stays as a refused row without text, bytes, versions or quotes, as after a deletion for legal
+    reasons but without its list of hashes. The job `knowledge.label_contents` does it after a rule changed.
+  - *What was kept* (`kept.ts`, `mcp/kept-files.ts`): the ids of the files an answer or a job did not get. The API answers their number alone.
+  - *An answer's memory*: `turns.ts` asks the runner for a new session (`fresh`) when the last one read a file that is kept now, and
+    leaves out what such an answer said.
+  - *Routes* (`routes.ts`): `specs.knowledgeLabels.*`. A change that removes contents answers 409 `conflict` with `reason: takes_contents` and `files` until
+    the request says that number (`takesContentsOf`).
+  - Switch `specs.knowledge_labels` (default on): off, no label is read or given; the rules in place still hold. Tests:
+    `labels/__tests__/labels.integration.ts`, and `__tests__/knowledge-access.integration.ts` asks **every tool** about a labelled file.
 - **Words that agents do not get** (`left-out/`, SRC-16). The converters put two marks around words that nobody who opens the file sees
   (`convert/unseen.ts` and `*-unseen.ts`: the colour of what is behind them, under two points, hidden in Word), and only where both colours are
   known. `leaveOutFor` (`leave-out.ts`), after the checks for secrets and personal data, takes these out, and each line or cell that

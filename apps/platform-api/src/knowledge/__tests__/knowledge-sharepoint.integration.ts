@@ -243,8 +243,9 @@ describe('published versions', () => {
     server.forget()
     expect((await sync(id, o())).run).toMatchObject({ state: 'done', added: 3, failed: 0 })
     expect(await states(id)).toEqual({ 'One.md': 'unknown -', 'Three.md': 'unknown -', 'Two.md': 'unknown -' })
+    // with the label (SRC-15) and the state, and with each alone
     const refused = server.seen.filter((s) => s.path.includes('listItem')).length
-    expect(refused).toBe(1)
+    expect(refused).toBe(3)
   })
 
   test("the columns with a file's days (TRC-4): an Admin names them, everything is listed again, and a day that changes there changes here without the bytes being read", async () => {

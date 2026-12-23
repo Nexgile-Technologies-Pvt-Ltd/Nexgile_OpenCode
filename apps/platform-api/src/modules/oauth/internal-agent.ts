@@ -16,7 +16,7 @@
  * and project are the turn's; a token carries no organisation access of its own (PLT-04 checks each call).
  */
 import { OAUTH_SCOPES, type OAuthResourcePath, type OAuthScope } from '@nexgile/platform-client'
-import type { Db } from '@nexgile/db'
+import type { Db, ModelReader } from '@nexgile/db'
 import { textArray } from './clients.ts'
 import { INTERNAL_AGENT_CLIENT_ID, INTERNAL_AGENT_CLIENT_SEED } from './internal-agent-client.ts'
 import { issueAccessOnly } from './store.ts'
@@ -48,6 +48,8 @@ export interface InternalAgentTokenInput {
   testTurn?: { agentRunId: string; executionId: string }
   /** TRC-8: the agent job the token is for instead, so that what it reads is known as that job's. It reads only. */
   jobId?: string
+  /** SRC-15: the AI connection the session runs on. Its tools read for that model; without it for one nobody knows. */
+  model?: ModelReader
 }
 
 export interface InternalAgentToken {
@@ -97,7 +99,7 @@ export async function issueInternalAgentToken(db: Db, input: InternalAgentTokenI
       if (!grant) throw new Error('the internal agent grant could not be made')
       const turn = input.turn ? { orgId: input.orgId, chatId: input.turn.chatId, messageId: input.turn.messageId } : undefined
       const testAgent = input.testTurn ? { orgId: input.orgId, agentRunId: input.testTurn.agentRunId, executionId: input.testTurn.executionId } : undefined
-      const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt, ...(turn ? { agentChat: turn } : {}), ...(testAgent ? { testAgent } : {}), ...(input.jobId ? { agentJob: { orgId: input.orgId, jobId: input.jobId } } : {}) })
+      const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt, ...(input.model ? { model: input.model } : {}), ...(turn ? { agentChat: turn } : {}), ...(testAgent ? { testAgent } : {}), ...(input.jobId ? { agentJob: { orgId: input.orgId, jobId: input.jobId } } : {}) })
       return { accessToken, expiresAt, grantId: grant.id, scopes: [...scopes] }
     },
     { name: 'oauth.internal_agent.issue' },

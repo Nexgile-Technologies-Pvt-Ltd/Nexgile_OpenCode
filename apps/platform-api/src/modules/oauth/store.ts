@@ -20,7 +20,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OAuthClientKind, OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
 import { OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES } from '@nexgile/platform-client'
-import type { Db, Tx } from '@nexgile/db'
+import type { Db, ModelReader, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from './internal-agent-client.ts'
 import { textArray } from './clients.ts'
@@ -383,6 +383,8 @@ export async function issueAccessOnly(
     testAgent?: { orgId: string; agentRunId: string; executionId: string }
     /** TRC-8: the agent job it is for. */
     agentJob?: { orgId: string; jobId: string }
+    /** SRC-15: the AI connection its session runs on. */
+    model?: ModelReader
   },
 ): Promise<string> {
   const accessToken = newCredential('access')
@@ -398,30 +400,30 @@ export async function issueAccessOnly(
   }
   if (!turn) {
     await tx.named('oauth.token.issue_access')`
-      insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, agent_job_org_id, agent_job_id)
+      insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, agent_job_org_id, agent_job_id, agent_model)
       values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt},
-              ${i.agentJob?.orgId ?? null}::uuid, ${i.agentJob?.jobId ?? null}::uuid)`
+              ${i.agentJob?.orgId ?? null}::uuid, ${i.agentJob?.jobId ?? null}::uuid, ${i.model ?? null})`
     return accessToken
   }
   await tx.named('oauth.token.issue_access_turn')`
-    insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, agent_chat_org_id, agent_chat_id, agent_chat_message_id)
+    insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, agent_chat_org_id, agent_chat_id, agent_chat_message_id, agent_model)
     values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt},
-            ${turn.orgId}::uuid, ${turn.chatId}::uuid, ${turn.messageId}::uuid)`
+            ${turn.orgId}::uuid, ${turn.chatId}::uuid, ${turn.messageId}::uuid, ${i.model ?? null})`
   return accessToken
 }
 
 /** The chat turn an internal agent token was issued for (AGT-2), or null for any other token. */
-export async function agentChatTurnOfToken(db: Db, hash: Buffer): Promise<{ orgId: string; chatId: string; messageId: string } | null> {
+export async function agentChatTurnOfToken(db: Db, hash: Buffer): Promise<{ orgId: string; chatId: string; messageId: string; model?: ModelReader } | null> {
   const rows = await db.system(
     'oauth.verify',
-    (tx) => tx.named('oauth.token.agent_chat')<{ orgId: string | null; chatId: string | null; messageId: string | null }>`
-      select t.agent_chat_org_id as "orgId", t.agent_chat_id as "chatId", t.agent_chat_message_id as "messageId"
+    (tx) => tx.named('oauth.token.agent_chat')<{ orgId: string | null; chatId: string | null; messageId: string | null; model: ModelReader | null }>`
+      select t.agent_chat_org_id as "orgId", t.agent_chat_id as "chatId", t.agent_chat_message_id as "messageId", t.agent_model as model
       from oauth_tokens t join oauth_grants g on g.id = t.grant_id
       where t.token_hash = ${hash} and t.kind = 'access' and g.client_id = ${INTERNAL_AGENT_CLIENT_ID}`,
     { name: 'oauth.token.agent_chat' },
   )
   const r = rows[0]
-  return r?.orgId && r.chatId && r.messageId ? { orgId: r.orgId, chatId: r.chatId, messageId: r.messageId } : null
+  return r?.orgId && r.chatId && r.messageId ? { orgId: r.orgId, chatId: r.chatId, messageId: r.messageId, ...(r.model ? { model: r.model } : {}) } : null
 }
 
 /** The test agent turn an internal agent token was issued for (TST-4), or null for any other token. */
@@ -439,17 +441,17 @@ export async function testAgentTurnOfToken(db: Db, hash: Buffer): Promise<{ orgI
 }
 
 /** The agent job an internal agent token was issued for (TRC-8), or null for any other token. */
-export async function agentJobOfToken(db: Db, hash: Buffer): Promise<{ orgId: string; jobId: string } | null> {
+export async function agentJobOfToken(db: Db, hash: Buffer): Promise<{ orgId: string; jobId: string; model?: ModelReader } | null> {
   const rows = await db.system(
     'oauth.verify',
-    (tx) => tx.named('oauth.token.agent_job')<{ orgId: string | null; jobId: string | null }>`
-      select t.agent_job_org_id as "orgId", t.agent_job_id as "jobId"
+    (tx) => tx.named('oauth.token.agent_job')<{ orgId: string | null; jobId: string | null; model: ModelReader | null }>`
+      select t.agent_job_org_id as "orgId", t.agent_job_id as "jobId", t.agent_model as model
       from oauth_tokens t join oauth_grants g on g.id = t.grant_id
       where t.token_hash = ${hash} and t.kind = 'access' and g.client_id = ${INTERNAL_AGENT_CLIENT_ID}`,
     { name: 'oauth.token.agent_job' },
   )
   const r = rows[0]
-  return r?.orgId && r.jobId ? { orgId: r.orgId, jobId: r.jobId } : null
+  return r?.orgId && r.jobId ? { orgId: r.orgId, jobId: r.jobId, ...(r.model ? { model: r.model } : {}) } : null
 }
 
 /** The token endpoint's refusals (RFC 6749 §5.2, RFC 8707 `invalid_target`). */

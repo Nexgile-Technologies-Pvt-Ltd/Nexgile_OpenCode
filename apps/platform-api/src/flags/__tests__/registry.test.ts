@@ -72,6 +72,8 @@ describe('the registry', () => {
       'specs.knowledge.copies.decide': 'specs.knowledge_copies',
       'specs.knowledge.state.set': 'specs.knowledge_states',
       'specs.knowledge.trust.set': 'specs.knowledge_trust',
+      'specs.knowledgeLabels.create': 'specs.knowledge_labels',
+      'specs.knowledgeLabels.setOnFile': 'specs.knowledge_labels',
       'specs.knowledge.text': 'specs.knowledge_passages',
       'specs.knowledge.withdrawal.set': 'specs.knowledge_withdrawals',
       'specs.knowledge.owner.set': 'specs.knowledge_owners',

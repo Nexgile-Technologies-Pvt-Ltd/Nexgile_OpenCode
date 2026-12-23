@@ -31,6 +31,7 @@ import { connectorsFor } from '../connectors/registry.ts'
 import { chooseNodes, chosenPages, storeNodes } from '../connectors/source-nodes.ts'
 import { processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
+import { useLabelsSwitch } from '../labels/switch.ts'
 import { SYNC_COPY_JOB, SYNC_LIST_JOB } from '../queue.ts'
 import { foldersOfPath } from '../sources.ts'
 import { createSyncHandlers, startSync, type SyncDeps } from '../sync.ts'
@@ -94,6 +95,10 @@ beforeEach(async () => {
   await w.t.admin`delete from published_pages where org_id = ${A}`
   await w.t.admin`delete from knowledge_connections where org_id = ${A}`
   await w.t.admin`delete from knowledge_folders where org_id = ${A}`
+  await w.t.admin`update knowledge_files set source_label_ids = '{}' where org_id = ${A}`
+  await w.t.admin`delete from knowledge_labels where org_id = ${A}`
+  await w.t.admin`delete from knowledge_label_settings where org_id = ${A}`
+  useLabelsSwitch(() => true)
   server.clearFaults()
   server.forget()
 })
@@ -194,6 +199,15 @@ async function convert(sourceId: string): Promise<void> {
 }
 /** The file's text as it is searched. */
 const textIn = async (fileId: string) => ((await w.t.admin`select text from knowledge_chunks where file_id = ${fileId} order by ordinal`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+
+/** Each file with its confidentiality labels and the rule that holds (SRC-15), as the app shows them. */
+const labelled = async (sourceId: string): Promise<Record<string, string>> => {
+  const { items } = (await app.call(P.owner, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge`)).body as { items: KnowledgeFile[] }
+  const here = new Set((await files(sourceId)).map((f) => f.id))
+  return Object.fromEntries(items.filter((f) => here.has(f.id)).map((f) => [f.name, f.labels ? `${f.labels.labels.map((l) => `${l.name} (${l.from})`).join(', ')}: ${f.labels.rule}` : 'none']))
+}
+const labelRoute = async (method: string, path: string, body: unknown): Promise<number> => (await app.call(P.owner, method, `/api/v1/orgs/${A}/${path}`, body)).status
+const syncedSoon = async (sourceId: string) => ((await w.t.admin`select next_sync_at <= ${new Date(w.clock.now)} as soon from knowledge_sources where id = ${sourceId}`) as Array<{ soon: boolean | null }>)[0]!.soon
 
 describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kind) => {
   const cloud = kind === 'confluence_cloud'
@@ -455,6 +469,73 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect(contentCalls()).toBe(0)
   })
 
+  test('a label that says how confidential a page is holds for it and its files, also when only the label changes; a topic is none (SRC-15)', async () => {
+    const space = newSpace(kind)
+    const home = space.addPage({ title: 'Home', labels: ['release-notes'] })
+    const terms = space.addPage({ title: 'Terms', parent: home, labels: ['confidential', 'finance'] })
+    wiki.attach(terms, 'limits.txt', 'five')
+    const source = await sourceOf(kind, space)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', added: 3 })
+    expect(await labelled(source.id)).toEqual({ 'Home.html': 'none', 'Terms.html': 'confidential (source): search_only', 'Terms - limits.txt': 'confidential (source): search_only' })
+    // on the page and off again, without a version of it
+    wiki.label(home, 'internal-use-only')
+    expect(await sync(source.id)).toMatchObject({ changed: 0, updated: 1 })
+    expect(await labelled(source.id)).toMatchObject({ 'Home.html': 'internal-use-only (source): search_only' })
+    wiki.label(home, 'internal-use-only', false)
+    expect(await sync(source.id)).toMatchObject({ changed: 0, updated: 1 })
+    expect(await labelled(source.id)).toMatchObject({ 'Home.html': 'none' })
+    expect(await sync(source.id)).toMatchObject({ changed: 0, updated: 0 })
+  })
+
+  test('a topic counts once an Admin adds it, and every label once they say so: the pages are looked at again, soon (SRC-15)', async () => {
+    const space = newSpace(kind)
+    space.addPage({ title: 'Terms', labels: ['finance', 'release-notes'] })
+    const source = await sourceOf(kind, space)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', added: 1 })
+    const later = () => w.t.admin`update knowledge_sources set next_sync_at = ${new Date(w.clock.now + 3_600_000)} where id = ${source.id}`
+    await later()
+    expect(await labelRoute('POST', 'knowledge-labels', { name: 'Finance', origin: 'confluence', rule: 'allow' })).toBe(201)
+    expect(await syncedSoon(source.id)).toBe(true)
+    expect(await sync(source.id)).toMatchObject({ changed: 0, updated: 1 })
+    expect(await labelled(source.id)).toEqual({ 'Terms.html': 'Finance (source): allow' })
+    await later()
+    expect(await labelRoute('PUT', 'knowledge-label-settings', { everyConfluenceLabel: true })).toBe(200)
+    expect(await syncedSoon(source.id)).toBe(true)
+    await sync(source.id)
+    expect(await labelled(source.id)).toEqual({ 'Terms.html': 'release-notes (source), Finance (source): search_only' })
+    expect(await labelRoute('PUT', 'knowledge-label-settings', { everyConfluenceLabel: false })).toBe(200)
+    await sync(source.id)
+    expect(await labelled(source.id)).toEqual({ 'Terms.html': 'Finance (source): allow' })
+  })
+
+  test('"Do not copy": neither the page nor what is attached to it is read; another rule brings both (SRC-15)', async () => {
+    const space = newSpace(kind)
+    const terms = space.addPage({ title: 'Terms', labels: ['finance'] })
+    wiki.attach(terms, 'limits.txt', 'five')
+    space.addPage({ title: 'Home' })
+    expect(await labelRoute('POST', 'knowledge-labels', { name: 'secret', origin: 'confluence', rule: 'no_copy' })).toBe(201)
+    wiki.label(terms, 'secret')
+    const source = await sourceOf(kind, space)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', added: 1, left_out: 2 })
+    expect([await names(source.id), await leftOut(source.id)]).toEqual([['Home.html'], [['Terms - limits.txt', 'label_no_copy'], ['Terms.html', 'label_no_copy']]])
+    expect(server.seen.some((r) => /\/download/.test(r.path))).toBe(false)
+    const { labels } = (await app.call(P.owner, 'GET', `/api/v1/orgs/${A}/knowledge-labels`)).body as { labels: Array<{ id: string }> }
+    expect(await labelRoute('PATCH', `knowledge-labels/${labels[0]!.id}`, { rule: 'search_only' })).toBe(200)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', added: 2, left_out: 0 })
+    expect(await labelled(source.id)).toEqual({ 'Home.html': 'none', 'Terms.html': 'secret (source): search_only', 'Terms - limits.txt': 'secret (source): search_only' })
+  })
+
+  test('while labels are switched off, nobody asks for them (SRC-15)', async () => {
+    const space = newSpace(kind)
+    space.addPage({ title: 'Terms', labels: ['confidential'] })
+    const source = await sourceOf(kind, space)
+    useLabelsSwitch(() => false)
+    server.forget()
+    expect(await sync(source.id)).toMatchObject({ state: 'done', added: 1 })
+    expect(await labelled(source.id)).toEqual({ 'Terms.html': 'none' })
+    if (cloud) expect(server.seen.filter((r) => r.path.includes('/labels')).length).toBe(0)
+  })
+
   test('attached files are files beside their page, linked to it; a new version, one that goes, and types we do not read', async () => {
     const space = newSpace(kind)
     const travel = space.addPage({ title: 'Travel' })
@@ -683,9 +764,21 @@ describe('only Confluence Cloud', () => {
     const id = listed.results.find((l) => l.name === name)!.id
     const known = await sourceOf('confluence_cloud', space, { label: { name, id } })
     expect(await sync(known.id)).toMatchObject({ listed: 1, added: 1 })
-    expect(server.seen.some((r) => r.path.includes('/labels?'))).toBe(false)
+    // the labels of its page are read (SRC-15), the site's own are not
+    expect(server.seen.some((r) => r.path.includes('/api/v2/labels?'))).toBe(false)
     const stale = await sourceOf('confluence_cloud', space, { label: { name, id: '99999999' } })
     expect(await sync(stale.id)).toMatchObject({ listed: 1, added: 1 })
+  })
+
+  test('an account that may not see labels: the pages come, and what was known of them stays (SRC-15)', async () => {
+    const space = newSpace('confluence_cloud')
+    space.addPage({ title: 'Terms', labels: ['confidential'] })
+    const source = await sourceOf('confluence_cloud', space)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', added: 1 })
+    grant('confluence_cloud', KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud.filter((s) => s !== 'read:label:confluence'))
+    space.addPage({ title: 'Home', labels: ['confidential'] })
+    expect(await sync(source.id)).toMatchObject({ state: 'done', added: 1, failed: 0 })
+    expect(await labelled(source.id)).toEqual({ 'Terms.html': 'confidential (source): search_only', 'Home.html': 'none' })
   })
 
   test("a file's bytes come from Atlassian's host for files, which never sees the token", async () => {

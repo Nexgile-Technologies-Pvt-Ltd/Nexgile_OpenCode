@@ -17,8 +17,8 @@
  * - The session is kept for `idleMs` (30 minutes) after the turn: a follow-up gets `followUp` in it and its token
  *   replaces the stored one (the MCP connection reconnects with it). Then the session, the source and the credential
  *   are removed; a session whose tools changed (reachable then, not now, or the other way), or whose connection or
- *   model changed (AGT-7: the chat chose another, or its model is no longer allowed), is replaced at once, and a
- *   turn that failed removes its session. Sources a runner left behind (it restarted) are removed at the first turn.
+ *   model changed (AGT-7: the chat chose another, or its model is no longer allowed), is replaced at once, as is one that
+ *   read a file its model may not have any more (SRC-15: `fresh`), and a turn that failed removes its session. Sources a runner left behind (it restarted) are removed at the first turn.
  * - The session's cost is read every 2 seconds; at `maxCostUsd` (this turn's cost: a kept session's earlier turns do
  *   not count), at `timeoutMs`, or on `specs:agentChatCancel` the turn is stopped.
  * - `specs:agentChatEvent` (workspaceId, SpecAgentChatEvent) goes to the connection that asked, never to other clients:
@@ -281,7 +281,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     let kept = chats.get(req.chatId)
     let continued = false
     const sameModel = kept !== undefined && kept.llmConnection === (req.llmConnection ?? null) && kept.model === (req.model ?? null)
-    if (kept && (kept.slug !== null) === reachable && kept.workspaceRoot === root && sameModel) {
+    if (kept && (kept.slug !== null) === reachable && kept.workspaceRoot === root && sameModel && !req.fresh) {
       if (kept.idle) clearTimeout(kept.idle)
       kept.idle = null
       // the follow-up's token replaces the last turn's (revoked when that turn ended); the MCP connection reconnects

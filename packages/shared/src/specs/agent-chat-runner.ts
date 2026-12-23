@@ -71,6 +71,8 @@ export interface SpecAgentChatRequest {
   model?: string;
   /** How long the session is kept after this turn (tests pass a short one). */
   idleMs?: number;
+  /** SRC-15: the session that still holds the chat is not used again: it read a file that its model may not have any more. */
+  fresh?: true;
 }
 
 export interface SpecAgentChatReads {
@@ -150,7 +152,7 @@ const PATH_REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}
  * `~name/repository`, a person's own at Bitbucket Data Center.
  */
 const isRepository = (name: string): boolean => (PATH_REPOSITORY.test(name) && !name.split('/').some((p) => p === '.' || p === '..')) || isAzureFullName(name) || isBitbucketFullName(name);
-const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs']);
+const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs', 'fresh']);
 
 function text(v: unknown, name: string, max: number): string {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw new TypeError(`${name} must be 1 to ${max.toLocaleString('en-US')} characters`);
@@ -236,6 +238,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
   if (v.idleMs !== undefined && (typeof v.idleMs !== 'number' || !Number.isInteger(v.idleMs) || v.idleMs < SPEC_AGENT_CHAT_IDLE_MS_MIN || v.idleMs > SPEC_AGENT_CHAT_IDLE_MS)) {
     throw new TypeError('idleMs must be a whole number from 1,000 to 1,800,000');
   }
+  if (v.fresh !== undefined && v.fresh !== true) throw new TypeError('fresh must be true');
   return {
     chatId: v.chatId.toLowerCase(),
     messageId: v.messageId.toLowerCase(),
@@ -251,6 +254,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
     ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
     ...(v.model !== undefined ? { model: v.model as string } : {}),
     ...(v.idleMs !== undefined ? { idleMs: v.idleMs as number } : {}),
+    ...(v.fresh === true ? { fresh: true as const } : {}),
   };
 }
 

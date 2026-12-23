@@ -171,6 +171,8 @@ const REASONS: Readonly<Record<string, string>> = {
   source_max_bytes: 'specs.knowledge.sources.reasons.maxBytes',
   storage_full: 'specs.knowledge.sources.reasons.storageFull',
   unauthorized: 'specs.knowledge.sources.reasons.unauthorized',
+  // SRC-15
+  label_no_copy: 'specs.knowledge.sources.reasons.labelNoCopy',
 }
 
 export function notCopiedKey(reason: string): string {

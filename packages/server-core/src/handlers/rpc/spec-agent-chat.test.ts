@@ -274,7 +274,7 @@ describe('specs:agentChatSend', () => {
     // set_workflow_state; TST-2: propose_test_cases; TST-5: file_bug; WI-2: propose_work_item_changes; UX-1:
     // propose_wireframe; DSI-1: propose_contract; REG-1: propose_open_point; DSI-4: propose_terms; SCP-5: suggest_quality_targets; SCP-12: record_topics; SCP-1: propose_demands, propose_demand_links; RPL-1: propose_parity; RPL-6: propose_difference_reasons; RPL-9: propose_closing; IMP-9: check_platform_upgrade; RPL-8: propose_merge; SCP-6: propose_question_sets; RPL-5: propose_cutover; SGN-4: write_programme_week; JSY-3: read_ticket_file; DBR-7: propose_test_links; FB-3: triage_feedback, update_feedback_theme, merge_feedback_themes), the Questions card and
     // IMP-10's report_security_finding, RPO-5.1's open_repository and RPO-10's open_code_release and compare_code_releases
-    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(43)
+    expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toHaveLength(44)
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_work_item_changes$')
     expect(SPEC_AGENT_CHAT_TOOL_PATTERNS).toContain('(?<=__)propose_wireframe$')
     expect(await storedToken(id.chatId)).toBe(TOKEN_1)
@@ -452,6 +452,20 @@ describe('specs:agentChatSend', () => {
     expect(h.deleted).toEqual(['s1'])
     expect(h.sent.at(-1)).toEqual({ id: 's2', message: PROMPT })
     await h.ended(third.messageId)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('SRC-15: `fresh` ends the kept session, which read a file that its model may not have any more: a new one gets the whole conversation', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => t.finish('ok'), 5) })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    await h.ended(id.messageId)
+    const next = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: id.messageId2 }, { fresh: true, idleMs: SHORT_IDLE }))
+    expect(next).toEqual({ sessionId: 's2', continued: false, toolsReachable: true })
+    expect(h.deleted).toEqual(['s1'])
+    expect(h.sent.at(-1)).toEqual({ id: 's2', message: PROMPT })
+    await h.ended(id.messageId2)
+    await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(ids(), { fresh: false } as never))).rejects.toThrow('fresh must be true')
     await Bun.sleep(SHORT_IDLE + 200)
   })
 

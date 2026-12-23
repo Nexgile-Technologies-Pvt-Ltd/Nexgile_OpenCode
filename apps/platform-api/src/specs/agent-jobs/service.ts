@@ -28,6 +28,7 @@ import type { Term } from '@nexgile/spec-model/terms'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { AgentKnowledgeInput, AgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
+import { isKeptFromJobs } from '../../knowledge/labels/model.ts'
 import { forgetReader } from '../../knowledge/outline/reads.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
@@ -447,6 +448,10 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   // ACC-2: a person learns now that the agent has no AI connection, and nothing is queued or counted. An automation's
   // job is queued, and the dispatcher ends it `refused` / `no_ai_connection` (its run shows why).
   const ready = input.source !== 'automation' ? await refuseWhenNotReady(tx, input.projectId, env.hostedModel) : { hostedModel: false }
+  // SRC-15: about a file that a label keeps from the model there is nothing to ask it
+  if (input.knowledgeFileId !== undefined && (await isKeptFromJobs(tx, input.knowledgeFileId, ready.hostedModel))) {
+    throw new ApiError('invalid_target', 'The label of this file keeps it from the agent.', { details: { reason: 'kept_by_label' } })
+  }
 
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)

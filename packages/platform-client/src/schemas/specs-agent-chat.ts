@@ -1004,6 +1004,8 @@ export const AgentChatMessage = z.strictObject({
   codeRead: AgentChatCodeRead.optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
+  /** SRC-15: how many knowledge files the answer did not get because of their labels. */
+  keptFiles: z.number().int().min(1).optional(),
   /**
    * GRN-7: a question sent with **Plan first**, and the answer to it: that turn read only. Absent on any other message
    * (the answers to a plan's card are not: their turn may write).

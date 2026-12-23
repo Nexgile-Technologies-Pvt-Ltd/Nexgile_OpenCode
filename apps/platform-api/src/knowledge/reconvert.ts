@@ -13,6 +13,8 @@
  * - **One file**: the stored bytes are converted and checked for secrets; in one transaction its chunks and report are
  *   replaced. Until then search finds the old text, and the file is `ready` all the time. A file that changed meanwhile
  *   (a new version, a delete, a note opened in the editor, another run) is left as it is.
+ * - **The labels that the bytes carry** (SRC-15) are stored before anything else. A file that one of them says not to copy is
+ *   left to the job that takes its contents (labels/contents.ts).
  * - **A file that now fails, or is refused by the secret check**, keeps its text and gets the note `reconvert_failed`;
  *   it counts as read by this converter, so it is not tried again until the next one.
  * - **What says nothing about the file** (the extract service does not answer or is older than this API, the store does
@@ -36,13 +38,15 @@ import { nameLeftOut } from './attachments.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
 import { IMAGE_PAGE } from './file-pages.ts'
 import { findingOf, hideInFile, recordHidden, refusesSecretFiles, SecretsRefused } from './hide-secrets.ts'
+import { storeInsideLabels } from './labels/found.ts'
+import { labelsInside } from './labels/inside.ts'
 import { LARGE_FILE_BYTES, storeConversion, SWITCH_OFF_WAIT_MS, withPages, withRecognised, type ConversionPlaces, type IngestDeps } from './ingest.ts'
 import { readAgain, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { OriginalAway, readOriginal, type Originals } from './originals.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { listFound } from './personal-data/store.ts'
-import { enqueueReconvert, INGEST_MAX_ATTEMPTS, RECONVERT_JOB } from './queue.ts'
+import { enqueueLabelContents, enqueueReconvert, INGEST_MAX_ATTEMPTS, RECONVERT_JOB } from './queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION, parseReadingReport } from './reading-report.ts'
 import { storeReadingReport } from './report-store.ts'
 import { filesOfSource } from './source-files.ts'
@@ -242,6 +246,20 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     }
   }
 
+  /** SRC-15: stores the labels that the bytes carry; whether one of them says that the file is not kept here. */
+  function mustGo(ctx: ReconvertContext, orgId: string, file: Candidate, bytes: Uint8Array): Promise<boolean> {
+    const inside = labelsInside(bytes, file.contentType)
+    return ctx.db.withOrg(
+      orgId,
+      async (tx) => {
+        if (!(await lockUnchanged(tx, file)) || !(await storeInsideLabels(tx, file.fileId, inside)).noCopy) return false
+        await enqueueLabelContents(tx)
+        return true
+      },
+      { name: 'knowledge.reconvert.labels', files: 'platform' },
+    )
+  }
+
   /** A date: the source of the file wants no request before then (SRC-11). */
   async function one(d: ReconvertDeps, ctx: ReconvertContext, orgId: string, file: Candidate): Promise<ReconvertResult | Date> {
     const fields = { file_id: file.fileId, version: file.version }
@@ -250,6 +268,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     const release = await places.take({ large: file.sizeBytes > LARGE_FILE_BYTES })
     try {
       const bytes = await readOriginal(d, ctx.db, { orgId, ...file }, { maxBytes: storedLimit(d), size: file.sizeBytes, signal: ctx.signal })
+      if (await mustGo(ctx, orgId, file, bytes)) return 'skipped'
       read = await readAgain(d, orgId, bytes, file.contentType, ctx.signal)
     } catch (err) {
       if (err instanceof ExtractError) return keep(ctx, orgId, file, { reason: err.reason })

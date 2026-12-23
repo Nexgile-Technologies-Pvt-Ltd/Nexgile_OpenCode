@@ -187,6 +187,9 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** SRC-15: what a confidentiality label lets happen, and whose label it is. */
+const LabelRule = z.enum(['no_copy', 'search_only', 'connections', 'allow'])
+const LabelOrigin = z.enum(['own', 'microsoft', 'confluence'])
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
 const TicketFields = z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length)
 /** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All` or, in Notion, `Insert content`. */
@@ -4551,6 +4554,46 @@ export const AUDIT_ACTIONS = {
     description:
       "SRC-16: a person said how much a knowledge file counts when another one says something else, or took that back (null), so that its source's level counts again. `before` is the level it had. Only an Owner or Admin of the organisation gives `approved`, and it ends when the file's text changes, without a record of its own.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', level: 'approved', before: 'working', version: 2 },
+  },
+  'specs.knowledge.label_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), label_id: Uuid.nullable(), before: Uuid.nullable(), rule: LabelRule.nullable() }),
+    description:
+      'A person gave a knowledge file a confidentiality label, or took the one away that a person had given (null) (SRC-15). `rule` is what holds for files with it. The labels that its source or the file itself names are not in it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', label_id: '01a2273d-97a2-7000-9e62-918f72541c91', before: null, rule: 'search_only' },
+  },
+  'specs.knowledge.label_contents_removed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), versions: Count, quotes_cleared: Count, deleted: z.boolean() }),
+    description:
+      'SRC-15: a label says that nothing of this file is kept here, so its text, its stored versions and the words that others quote from it were removed. `deleted`: a file attached to an email went as a whole; any other stays in the list, without its contents.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2, quotes_cleared: 1, deleted: false },
+  },
+  'specs.knowledge.label_added': {
+    targetType: 'knowledge_label',
+    details: z.strictObject({ origin: LabelOrigin, rule: LabelRule, connections: Count }),
+    description: "SRC-15: an Owner or Admin added a confidentiality label: one of the organisation's own, or a label of Confluence pages that counts from now on. `connections`: how many AI connections may get its files.",
+    sample: { origin: 'own', rule: 'connections', connections: 1 },
+  },
+  'specs.knowledge.label_changed': {
+    targetType: 'knowledge_label',
+    details: z.strictObject({ origin: LabelOrigin, rule: LabelRule.nullable(), before: LabelRule.nullable(), connections: Count, contents_removed: Count }),
+    description:
+      'SRC-15: an Owner or Admin changed what may happen to files with this confidentiality label (null: the rule for labels nobody decided on). `contents_removed`: how many files lost their text and stored copies because of it.',
+    sample: { origin: 'microsoft', rule: 'search_only', before: null, connections: 0, contents_removed: 0 },
+  },
+  'specs.knowledge.label_deleted': {
+    targetType: 'knowledge_label',
+    details: z.strictObject({ origin: LabelOrigin, rule: LabelRule.nullable() }),
+    description: 'SRC-15: an Owner or Admin deleted a confidentiality label that no file had.',
+    sample: { origin: 'own', rule: 'search_only' },
+  },
+  'specs.knowledge.label_settings_set': {
+    targetType: 'organization',
+    details: z.strictObject({ default_rule: LabelRule, before: LabelRule, every_confluence_label: z.boolean(), contents_removed: Count }),
+    description:
+      'SRC-15: an Owner or Admin changed what holds for confidentiality labels nobody decided on, or whether every label of a Confluence page counts as one. `contents_removed`: how many files lost their text and stored copies because of it.',
+    sample: { default_rule: 'search_only', before: 'allow', every_confluence_label: false, contents_removed: 0 },
   },
   'specs.knowledge.owner_set': {
     targetType: 'knowledge_file',

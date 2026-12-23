@@ -63,6 +63,8 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/readers/reading.ts': 'stores who reads a file, as its source said',
   'knowledge/readers/store.ts': 'stores the lists of readers and which files have them',
   'knowledge/recordings/store.ts': 'how many recordings of the organisation wait, for the limit: the same number for everyone',
+  'knowledge/labels/contents.ts': 'job: takes away what is here of files whose label says not to copy them (SRC-15); the question before counts them for an Owner or Admin',
+  'knowledge/labels/store.ts': 'on how many files a label is, for an Owner or Admin, and whether one that is to be deleted is on any (SRC-15): numbers, no file',
   'knowledge/removal/remove.ts': 'a deletion for legal reasons takes every copy of the original that who deletes it reads; the question before counts them',
   'knowledge/removal/report.ts': 'that a file with the same words is there, without its name for who may not read it',
   'knowledge/shared/rule.ts': 'whether a file that something here rests on is not shared with the project any more (SRC-8), by id: the place says that it is not, and nothing of the file',

@@ -568,7 +568,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     const q = request.url.searchParams
     const list = (name: string) => q.getAll(name).flatMap((v) => v.split(',')).filter(Boolean)
     const format = q.get('body-format')
-    const [, kind, id, sub] = path.split('/')
+    const [, kind, id, sub, ...rest] = path.split('/')
     if (kind === 'spaces') {
       // the scope of the address first, before Confluence looks for the space
       if (!may(sub === 'role-assignments' ? 'roles' : sub === 'pages' ? 'page' : 'space')) return outOfScope()
@@ -584,6 +584,10 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       if (sub === 'pages') {
         const found = visible(who, pageStatuses(request, ['current', 'archived']), space.pages.values()).filter((p) => (q.get('depth') !== 'root' || !p.parent) && (!q.has('title') || last(p).title === q.get('title')))
         return listV2(request, sorted(request, found), (p) => pageV2(p, format))
+      }
+      if (sub === 'content' && rest[0] === 'labels') {
+        if (!may('label')) return outOfScope()
+        return listV2(request, [...labels.values()].filter((l) => visible(who, ['current'], space.pages.values()).some((p) => p.labels.some((x) => x.id === l.id))).sort(byNumber), labelV2)
       }
       if (sub === 'operations') {
         // Not documented: which operations there are; the pages of permissions name these

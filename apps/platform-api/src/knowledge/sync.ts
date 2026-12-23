@@ -75,8 +75,9 @@ import { isMessageType } from './convert/file-types.ts'
 import { conversionPlaces, type ConversionPlaces } from './ingest.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { AT_SOURCE, MEMORY_FILE_BYTES, type Originals } from './originals.ts'
-import { enqueueAttachments, enqueueIngest, enqueueSyncStep, SYNC_COPY_JOB, SYNC_DUE_JOB, SYNC_LIST_JOB } from './queue.ts'
+import { enqueueAttachments, enqueueIngest, enqueueLabelContents, enqueueSyncStep, SYNC_COPY_JOB, SYNC_DUE_JOB, SYNC_LIST_JOB } from './queue.ts'
 import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { countingLabels, countingOf, mustNotBeRead, storeSourceLabels } from './labels/found.ts'
 import { lookUpOwners } from './owners/look-up.ts'
 import { storeSourceOwner } from './owners/store.ts'
 import { noteUnknownKinds, whoReads } from './readers/asking.ts'
@@ -84,7 +85,7 @@ import { asksSource, readAgain, readSoon, storeFound, type FileAsked } from './r
 import { gonesDue } from './removal/gone.ts'
 import { neverCopied } from './removal/never-copied.ts'
 import { forgetListed } from './removal/remove.ts'
-import { API_SOURCE, ensureFolderPath, filePushed, followOriginal, freeName, getSource, recordSource, refusedStill, type PushedRow, type SourceRights } from './sources.ts'
+import { API_SOURCE, ensureFolderPath, filePushed, followOriginal, freeName, getSource, notCopiedStill, recordSource, refusedStill, type PushedRow, type SourceRights } from './sources.ts'
 import { readAfterSync, storeOriginal } from './source-files.ts'
 import { storeSourceWords } from './states/store.ts'
 import { cleanWords } from './states/words.ts'
@@ -751,7 +752,8 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     const page = await fromSource((signal) => reader.changes(marker, { signal, runId: step.runId }), ctx.signal, SYNC_PAGE_TIMEOUT_MS)
     // A page that leads to itself would be listed for ever
     if (page.more && (page.marker === marker || page.marker === null)) throw new SyncError('listing_stuck')
-    const { changes, folders } = cleanPage(page.items, { limitOf: limitsOf(d, orgId), filters: step.source.filters ?? {} })
+    const counting = await ctx.db.withOrg(orgId, countingOf, { name: 'knowledge.sync.labels' })
+    const { changes, folders } = cleanPage(page.items, { limitOf: limitsOf(d, orgId), filters: step.source.filters ?? {}, labelsOf: (said) => countingLabels(counting, said) })
     for (const change of changes) if (change.action === 'copy' && !change.problem && (await d.refuses?.(orgId, change.item.contentType))) change.problem = 'unsupported_type'
     const { counts, came } = await ctx.db.withOrg(
       orgId,
@@ -1000,18 +1002,21 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         await lockKnowledge(tx)
         if (await deletedForGood(tx, step, externalId)) return { state: 'left_out' as const }
         const held = await filePushed(tx, step.source.id, externalId)
+        if (await leftOutForLabel(tx, tctx, step, externalId, held, item)) return { state: 'left_out' as const }
+        // SRC-15: what its source says now decides whether its bytes are wanted again
+        if (held?.isNotCopied) await storeSourceLabels(tx, held.id, item.labels)
         if (held && item.version !== null && held.sourceVersion === item.version && (await isKept(tx, step, held)) && held.contentType === item.contentType) {
           const state = (await follow(tx, tctx, step, held, item)) ? ('updated' as const) : ('unchanged' as const)
           await settle(tx, step, externalId, state)
           return { state }
         }
-        return (await convertingFiles(tx, step.source.id)) >= convertingMax ? ('busy' as const) : { held, kept: held !== null && (await isKept(tx, step, held)) }
+        return (await convertingFiles(tx, step.source.id)) >= convertingMax ? ('busy' as const) : { held, kept: held !== null && (await isKept(tx, step, held)), counting: await countingOf(tx) }
       },
       { name: 'knowledge.sync.before', files: 'platform' },
     )
     if (before === 'busy') return before
     if (before.state) return { state: before.state }
-    const { held, kept } = before
+    const { held, kept, counting } = before
 
     const isCopied = step.source.originals !== AT_SOURCE
     // Counted before the bytes come, so that the originals read beside this one see it. SRC-11: a text, once it was read
@@ -1034,6 +1039,23 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         ...(file.stateWords === undefined ? {} : { stateWords: cleanWords(file.stateWords) }),
         ...(file.validity === undefined ? {} : { validity: cleanDays(file.validity) }),
         ...(file.owner === undefined ? {} : { owner: cleanOwner(file.owner) }),
+      }
+      const labels = countingLabels(counting, file.labels)
+      if (labels) {
+        now.labels = labels
+        // the label it got since it was listed: its bytes are not read
+        const isLeftOut = await ctx.db.withOrg(
+          orgId,
+          async (tx) => {
+            await lockKnowledge(tx)
+            return leftOutForLabel(tx, tctx, step, externalId, await filePushed(tx, step.source.id, externalId), now)
+          },
+          { name: 'knowledge.sync.label_now', files: 'platform' },
+        )
+        if (isLeftOut) {
+          await file.body.cancel().catch(() => undefined)
+          return { state: 'left_out' }
+        }
       }
       const problem = itemProblem({ contentType: now.contentType, size: null }, limits) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
       if (problem) {
@@ -1148,10 +1170,11 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
 
 /**
  * Whether the bytes the source sent are known here and need not come again: they are stored (perhaps without the personal
- * data they had), or stay at a source of which only the text is kept (SRC-11), or the organisation's policy refused them and
- * would again (DSI-6).
+ * data they had), or stay at a source of which only the text is kept (SRC-11), or the organisation's policy (DSI-6) or a label
+ * (SRC-15) refused them and would again.
  */
 async function isKept(tx: OrgTx, step: Step, row: PushedRow): Promise<boolean> {
+  if (row.isNotCopied) return notCopiedStill(tx, row)
   if (row.isAtSource) return step.source.originals === AT_SOURCE
   if (row.objectState === 'ready' || row.objectState === 'verifying') return true
   return row.personalData === 'refused' && refusedStill(row, personalDataOn(tx.orgId) ? await personalDataPolicy(tx) : null)
@@ -1244,6 +1267,21 @@ async function deletedForGood(tx: OrgTx, step: Step, externalId: string): Promis
   return true
 }
 
+/**
+ * SRC-15: leaves the original out when a label says that nothing of it is kept here, before anything of it is read. A file that
+ * is here follows its original, and loses its text and bytes.
+ */
+async function leftOutForLabel(tx: OrgTx, ctx: KnowledgeContext, step: Step, externalId: string, held: PushedRow | null, item: ListedItem): Promise<boolean> {
+  const [page] = item.attachedTo
+    ? await tx.named('knowledge.sync.attached_to')<{ id: string }>`
+        select id from knowledge_files where org_id = ${tx.orgId} and source_id = ${step.source.id} and external_id = ${item.attachedTo} and status <> 'deleted'`
+    : []
+  if (!(await mustNotBeRead(tx, item.labels, { fileId: held?.id ?? null, attachedTo: page?.id ?? null }))) return false
+  if (held) await follow(tx, ctx, step, held, item)
+  await settle(tx, step, externalId, 'left_out', { code: 'label_no_copy' })
+  return true
+}
+
 /** What became of an original, in its row and in the run's counts, or nothing when another worker has the run. */
 async function settle(tx: OrgTx, step: Step, externalId: string, state: ItemState, more: { code?: string | null; bytes?: number } = {}): Promise<void> {
   const rows = await tx.named('knowledge.sync.settle')`
@@ -1288,10 +1326,12 @@ async function follow(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: PushedR
   const stated = await storeSourceWords(tx, row.id, item.stateWords)
   const dated = await storeSourceDays(tx, row.id, item.validity)
   const owned = await storeSourceOwner(tx, row.id, item.owner)
+  const labelled = await storeSourceLabels(tx, row.id, item.labels)
+  if (labelled.noCopy && !row.isNotCopied) await enqueueLabelContents(tx)
   await noteListed(tx, row.id, item)
   // in another folder, or back again, it may have other readers
   if (changed && step.source.asksReaders) await readAgain(tx, row.id)
-  return changed || stated || dated || owned
+  return changed || stated || dated || owned || labelled.changed
 }
 
 /**
@@ -1347,6 +1387,7 @@ async function storeVersion(tx: OrgTx, ctx: KnowledgeContext, step: Step, row: P
   await storeSourceWords(tx, fileId, item.stateWords)
   await storeSourceDays(tx, fileId, item.validity)
   await storeSourceOwner(tx, fileId, item.owner)
+  await storeSourceLabels(tx, fileId, item.labels)
   await noteListed(tx, fileId, item)
   await tx.named('knowledge.sync.processing')`update knowledge_files set status = 'processing', updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await enqueueIngest(tx, { orgId: tx.orgId, fileId, version, synced: true, suffix: object.objectId ?? Bun.randomUUIDv7() })

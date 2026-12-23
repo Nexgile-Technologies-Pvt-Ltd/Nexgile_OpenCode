@@ -435,6 +435,8 @@ export const SPECS_MCP_ERROR_CODES = [
   'source_refused',
   // JSY-2: the item's ticket sets the field (`details.fields`, `details.key`): it is changed there
   'set_in_tracker',
+  // SRC-15: the knowledge file is there, and its label keeps it from the model that asks
+  'kept_by_label',
 ] as const
 export type SpecsMcpErrorCode = (typeof SPECS_MCP_ERROR_CODES)[number]
 
@@ -2969,6 +2971,8 @@ const SearchKnowledgeOutput = z.strictObject({
   withdrawnLeftOut: z.number().int().min(1).optional(),
   /** SRC-6.3: sources that did not say in time who may open files of theirs that match. */
   notChecked: KnowledgeNotChecked,
+  /** SRC-15: files that match and that their label keeps from the model that asks. */
+  keptByLabel: z.number().int().min(1).optional(),
 })
 
 const KnowledgeOutlineOutput = z.strictObject({

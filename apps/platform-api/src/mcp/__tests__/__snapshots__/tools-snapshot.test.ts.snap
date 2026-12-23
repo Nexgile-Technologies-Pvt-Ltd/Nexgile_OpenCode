@@ -2868,6 +2868,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "maxItems": 20,
           "type": "array",
         },
+        "keptByLabel": {
+          "minimum": 1,
+          "type": "integer",
+        },
         "notChecked": {
           "items": {
             "maxLength": 100,

@@ -1836,6 +1836,9 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
   }
 }
 
+/** SRC-15: in the conversation a new session gets, what stands for an answer that read a file which a label keeps from the model now. */
+export const AGENT_CHAT_KEPT_ANSWER_NOTE = '(What you answered here is left out: it rests on a file that is not available to you any more because of its label.)';
+
 /**
  * The prompt's section for the items the person pointed the agent at with their question (AGT-4): each inside an
  * `<untrusted_reference>` tag with any closing tag in its text made harmless, the texts within `budget` characters in
@@ -1845,10 +1848,11 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
  */
 export function agentChatReferenceLines(
   refs: readonly AgentChatPromptReference[],
-  opts: { toolsAvailable: boolean; knowledgeAvailable: boolean; budget?: number; unavailable?: number },
+  opts: { toolsAvailable: boolean; knowledgeAvailable: boolean; budget?: number; unavailable?: number; keptByLabel?: number },
 ): string[] {
   const unavailable = opts.unavailable ?? 0;
-  if (refs.length === 0 && unavailable === 0) return [];
+  const kept = opts.keptByLabel ?? 0;
+  if (refs.length === 0 && unavailable === 0 && kept === 0) return [];
   const parts = refs.map(referenceParts);
   const allot = agentChatAllotChars(
     parts.map((p) => p.text?.length ?? 0),
@@ -1886,6 +1890,12 @@ export function agentChatReferenceLines(
   });
   if (unavailable > 0) {
     lines.push(`${unavailable === 1 ? 'One item' : `${unavailable} items`} the person added ${unavailable === 1 ? 'is' : 'are'} gone, or no longer theirs to read: if the question needs ${unavailable === 1 ? 'it' : 'them'}, say so.`, '');
+  }
+  if (kept > 0) {
+    lines.push(
+      `${kept === 1 ? '1 file the person added is not available to you because of its label' : `${kept} files the person added are not available to you because of their labels`}: say so in your answer, and do not guess what ${kept === 1 ? 'it says' : 'they say'}.`,
+      '',
+    );
   }
   return lines;
 }

@@ -354,6 +354,12 @@
     "optional": true,
     "counts": false
   },
+  "knowledge_label_settings": {
+    "optional": true
+  },
+  "knowledge_labels": {
+    "optional": true
+  },
   "knowledge_picture_descriptions": {
     "optional": true
   },

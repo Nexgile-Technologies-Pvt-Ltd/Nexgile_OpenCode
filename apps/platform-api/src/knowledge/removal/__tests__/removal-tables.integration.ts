@@ -16,6 +16,7 @@ import { conversionPlaces, createIngestHandler } from '../../ingest.ts'
 import { MemoryConnector } from '../../__tests__/memory-connector.ts'
 import { A, clearSources, connected, connection, depsWith, files, log, MANY, now, openSyncWorld, P, project, sync, w } from '../../__tests__/sync-world.ts'
 import { lockKnowledge } from '../../files.ts'
+import { createLabelContentsHandler } from '../../labels/contents.ts'
 import { createRemovalHandler } from '../job.ts'
 import { QUALITY_TABLE, SCANS } from '../places.ts'
 import { removeFile } from '../remove.ts'
@@ -84,7 +85,7 @@ const HOLDS_NONE: Record<string, string> = {
     oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists`,
-  'settings and names that people choose': `approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
+  'settings and names that people choose': `knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
     project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications spec_code_owner_people`,
@@ -148,86 +149,95 @@ test('every table that can hold words is in one of the lists, once', async () =>
   expect(twice.sort()).toEqual(['open_point_sides', 'requirement_source_files', 'requirement_sources', 'spec_past_versions', 'vendor_upgrade_findings'])
 })
 
-const MARK = 'zanzibarfalke'
-const SENTENCE = `The ${MARK} contract ends on 30 June and no other customer may ever hear of its price.`
+const sentenceOf = (mark: string) => `The ${mark} contract ends on 30 June and no other customer may ever hear of its price.`
 const KEY = 'a'.repeat(64)
+let made = 0
+
+/** A copied file with two versions whose sentence stands in every table that can hold one; `mark` is a word of it, of its headings and of its name. */
+async function fileEverywhere(mark: string) {
+  const n = ++made
+  const sentence = sentenceOf(mark)
+  await clearSources()
+  const c = await connection()
+  const m = new MemoryConnector().put({ id: `original-${n}`, name: `${mark} closure.md`, text: `# The ${mark} deal\n\nVersion one: ${sentence}`, url: `https://docs.example.test/${mark}`, modifiedBy: `Ada ${mark}` })
+  const source = await connected({ projectId: null, connectionId: c })
+  const deps = depsWith([m])
+  const ingest = createIngestHandler({ objects: w.deps.objects, extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }), config: DEFAULT_KNOWLEDGE_CONFIG, enabled: () => true, auditSink: w.deps.auditSink }, conversionPlaces(() => 1), { synced: true })
+  const convert = async (version: number) => {
+    const [f] = await files(source)
+    expect(await ingest({ fileId: f!.id, version }, { orgId: A, db: w.t.db, log: log.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now })).toBe('ready')
+    return f!.id
+  }
+  await sync(source, { deps, options: MANY })
+  await convert(1)
+  m.change(`original-${n}`, { text: `# The ${mark} deal\n\nVersion two: ${sentence}\n\nAnd a second paragraph of the ${mark} deal.` })
+  await sync(source, { deps, options: MANY })
+  const file = await convert(2)
+
+  // the rest of the file's own rows, and what quotes it
+  const sql = w.t.admin
+  const org = A
+  await sql`insert into knowledge_pages (org_id, file_id, version, page, state, read_text, confidence) values (${org}, ${file}, 2, 1, 'read', ${sentence}, 90)`
+  await sql`insert into knowledge_passages (id, org_id, file_id, version, heading_path, quote, key) values (gen_random_uuid(), ${org}, ${file}, 2, ${`{"The ${mark} deal"}`}::text[], ${sentence}, ${KEY})`
+  await sql`insert into knowledge_chapters (org_id, file_id, reading, part_from, part_to, about) values (${org}, ${file}, 1, 0, 1, ${`About the ${mark} deal.`})`
+  await sql`insert into knowledge_parts (org_id, file_id, version, part, total, markdown, facts) values (${org}, ${file}, 2, 9, 9, ${sentence}, '{}') on conflict do nothing`
+  await sql`insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes) values (${org}, ${file}, 2, 'audio/mpeg', 10)`
+  await sql`insert into knowledge_recording_parts (org_id, file_id, version, part, from_seconds, to_seconds, lines) values (${org}, ${file}, 2, 1, 0, 300, ${{ lines: [{ start: 1, end: 9, voice: 0, text: sentence }] }}::jsonb -> 'lines')`
+  await sql`insert into knowledge_picture_descriptions (org_id, file_id, picture_key, state, by_agent, description) values (${org}, ${file}, ${'b'.repeat(32)}, 'confirmed', true, ${sentence})`
+  await sql`insert into knowledge_chunk_vectors (chunk_id, org_id, model, embedding) select id, org_id, 'made-up', '{0.5}' from knowledge_chunks where file_id = ${file} limit 1`
+  await sql`insert into knowledge_fingerprints (file_id, org_id, version, hashes, bands) values (${file}, ${org}, 2, array_fill(1, array[128]), array_fill(1, array[64])) on conflict do nothing`
+  const run = ((await sql`select id from knowledge_sync_runs where source_id = ${source} limit 1`) as Array<{ id: string }>)[0]!.id
+  await sql`insert into knowledge_sync_items (org_id, source_id, external_id, run_id, action, state, item) values (${org}, ${source}, ${`original-${n}`}, ${run}, 'copy', 'skipped', ${{ name: `${mark} closure.md` }}::jsonb)`
+  await sql`insert into knowledge_source_nodes (org_id, source_id, node_id, kind, name, url, listing) values (${org}, ${source}, ${`original-${n}`}, 'page', ${`${mark} closure`}, ${`https://docs.example.test/${mark}`}, ${run})`
+
+  const doc = Bun.randomUUIDv7()
+  const other = Bun.randomUUIDv7()
+  for (const [id, name, markdown] of [
+    [doc, `pricing-${n}`, `# Pricing\n\n${sentence}`],
+    [other, `quoting-${n}`, '# Quoting\n\nNothing of it here.'],
+  ] as const)
+    await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${id}, ${org}, ${project}, 'steering', ${name}, ${name}, ${markdown}, ${KEY}, ${markdown.length})`
+  await sql`insert into knowledge_links (id, org_id, file_id, target_type, target_id) values (gen_random_uuid(), ${org}, ${file}, 'document', ${doc})`
+  const quoting = Bun.randomUUIDv7()
+  await sql`insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, source, file_id, file_version, label, heading_path, quote, quote_sha256, activated_at)
+    values (${quoting}, ${org}, ${project}, ${other}, '1.1', 'knowledge', 'person', ${file}, 2, ${`${mark} closure.md`}, ${`{"The ${mark} deal"}`}::text[], ${sentence}, ${KEY}, now())`
+  await sql`insert into requirement_source_files (source_id, org_id, project_id, file_id, passage, passage_key) values (${quoting}, ${org}, ${project}, ${file}, ${sentence}, ${KEY})`
+  const point = Bun.randomUUIDv7()
+  await sql`insert into open_points (id, org_id, project_id, number, kind, state, title, source) values (${point}, ${org}, ${project}, ${n}, 'contradiction', 'open', 'Which date holds?', 'person')`
+  await sql`insert into open_point_sides (id, org_id, project_id, point_id, position, kind, file_id, file_version, label, heading_path, quote, quote_sha256) values (gen_random_uuid(), ${org}, ${project}, ${point}, 1, 'knowledge', ${file}, 2, ${`${mark} closure.md`}, ${`{"The ${mark} deal"}`}::text[], ${sentence}, ${KEY})`
+  await sql`insert into spec_past_versions (id, org_id, project_id, document_id, state, origin, taken_over_at, dated_on, quote, proof_file_id, proof_file_version, proof_file_name, proof_sha256, proof_url)
+    values (gen_random_uuid(), ${org}, ${project}, ${other}, 'taken_over', 'file', now(), '2024-01-01', ${sentence}, ${file}, 2, ${`${mark} closure.md`}, ${KEY}, ${`https://docs.example.test/${mark}`})`
+  const list = Bun.randomUUIDv7()
+  await sql`insert into demand_lists (id, org_id, project_id, name, kind) values (${list}, ${org}, ${project}, ${`Tender ${n}`}, 'tender')`
+  await sql`insert into demand_sections (id, org_id, list_id, edition, position, file_id, file_version, text_hash, chars, places, title, heading_path) values (gen_random_uuid(), ${org}, ${list}, 1, 0, ${file}, 2, ${KEY}, 10, 1, ${`The ${mark} deal`}, ${`{"The ${mark} deal"}`}::text[])`
+  const standard = Bun.randomUUIDv7()
+  const rule = Bun.randomUUIDv7()
+  await sql`insert into design_standards (id, org_id, file_id, created_at) values (${standard}, ${org}, ${file}, now())`
+  await sql`insert into design_standard_rules (id, org_id, standard_id, number, position, text, level, changed_at, created_at) values (${rule}, ${org}, ${standard}, '1', 0, ${sentence}, 'must', now(), now())`
+
+  const upgrade = Bun.randomUUIDv7()
+  await sql`insert into vendor_upgrades (id, org_id, project_id, platform, name, state, asked_at, created_at, updated_at) values (${upgrade}, ${org}, ${project}, 'salesforce', ${`Winter ${n}`}, 'waiting', now(), now(), now())`
+  await sql`insert into vendor_upgrade_notes (org_id, project_id, upgrade_id, file_id, place) values (${org}, ${project}, ${upgrade}, ${file}, 0)`
+  const kept = { name: 'ConnectApi.Other', goes: false, file: Bun.randomUUIDv7(), passage: 2 }
+  await sql`insert into vendor_upgrade_findings (org_id, project_id, upgrade_id, repository_id, object_key, verdict, found, names)
+    values (${org}, ${project}, ${upgrade}, gen_random_uuid(), 'k', 'touched', 'touched', ${[{ name: `${mark}.method`, goes: true, file, passage: 1 }, kept]}::jsonb)`
+
+  const before = await tablesWith(mark)
+  // each table of the lists has the words now (or a row of the file, where it keeps no words)
+  const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes']
+  expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
+  for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
+  const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>
+  expect(keys.length).toBe(2)
+  for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).not.toBeNull()
+  return { source, file, doc, title: `pricing-${n}`, keys, upgrade, kept }
+}
 
 describe('a file whose words stand everywhere', () => {
   test('after its removal no table holds them, but those that the report names; its objects and every row about it are gone', async () => {
-    await clearSources()
-    const c = await connection()
-    const m = new MemoryConnector().put({ id: 'original-7', name: `${MARK} closure.md`, text: `# The ${MARK} deal\n\nVersion one: ${SENTENCE}`, url: `https://docs.example.test/${MARK}`, modifiedBy: `Ada ${MARK}` })
-    const source = await connected({ projectId: null, connectionId: c })
-    const deps = depsWith([m])
-    const ingest = createIngestHandler({ objects: w.deps.objects, extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }), config: DEFAULT_KNOWLEDGE_CONFIG, enabled: () => true, auditSink: w.deps.auditSink }, conversionPlaces(() => 1), { synced: true })
-    const convert = async (version: number) => {
-      const [f] = await files(source)
-      expect(await ingest({ fileId: f!.id, version }, { orgId: A, db: w.t.db, log: log.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now })).toBe('ready')
-      return f!.id
-    }
-    await sync(source, { deps, options: MANY })
-    await convert(1)
-    m.change('original-7', { text: `# The ${MARK} deal\n\nVersion two: ${SENTENCE}\n\nAnd a second paragraph of the ${MARK} deal.` })
-    await sync(source, { deps, options: MANY })
-    const file = await convert(2)
-
-    // the rest of the file's own rows, and what quotes it
+    const mark = 'zanzibarfalke'
+    const { file, doc, title, keys, upgrade, kept } = await fileEverywhere(mark)
     const sql = w.t.admin
-    const org = A
-    await sql`insert into knowledge_pages (org_id, file_id, version, page, state, read_text, confidence) values (${org}, ${file}, 2, 1, 'read', ${SENTENCE}, 90)`
-    await sql`insert into knowledge_passages (id, org_id, file_id, version, heading_path, quote, key) values (gen_random_uuid(), ${org}, ${file}, 2, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY})`
-    await sql`insert into knowledge_chapters (org_id, file_id, reading, part_from, part_to, about) values (${org}, ${file}, 1, 0, 1, ${`About the ${MARK} deal.`})`
-    await sql`insert into knowledge_parts (org_id, file_id, version, part, total, markdown, facts) values (${org}, ${file}, 2, 9, 9, ${SENTENCE}, '{}') on conflict do nothing`
-    await sql`insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes) values (${org}, ${file}, 2, 'audio/mpeg', 10)`
-    await sql`insert into knowledge_recording_parts (org_id, file_id, version, part, from_seconds, to_seconds, lines) values (${org}, ${file}, 2, 1, 0, 300, ${{ lines: [{ start: 1, end: 9, voice: 0, text: SENTENCE }] }}::jsonb -> 'lines')`
-    await sql`insert into knowledge_picture_descriptions (org_id, file_id, picture_key, state, by_agent, description) values (${org}, ${file}, ${'b'.repeat(32)}, 'confirmed', true, ${SENTENCE})`
-    await sql`insert into knowledge_chunk_vectors (chunk_id, org_id, model, embedding) select id, org_id, 'made-up', '{0.5}' from knowledge_chunks where file_id = ${file} limit 1`
-    await sql`insert into knowledge_fingerprints (file_id, org_id, version, hashes, bands) values (${file}, ${org}, 2, array_fill(1, array[128]), array_fill(1, array[64])) on conflict do nothing`
-    const run = ((await sql`select id from knowledge_sync_runs where source_id = ${source} limit 1`) as Array<{ id: string }>)[0]!.id
-    await sql`insert into knowledge_sync_items (org_id, source_id, external_id, run_id, action, state, item) values (${org}, ${source}, ${'original-7'}, ${run}, 'copy', 'skipped', ${{ name: `${MARK} closure.md` }}::jsonb)`
-    await sql`insert into knowledge_source_nodes (org_id, source_id, node_id, kind, name, url, listing) values (${org}, ${source}, ${'original-7'}, 'page', ${`${MARK} closure`}, ${`https://docs.example.test/${MARK}`}, ${run})`
-
-    const doc = Bun.randomUUIDv7()
-    const other = Bun.randomUUIDv7()
-    for (const [id, name, markdown] of [
-      [doc, 'pricing', `# Pricing\n\n${SENTENCE}`],
-      [other, 'quoting', '# Quoting\n\nNothing of it here.'],
-    ] as const)
-      await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${id}, ${org}, ${project}, 'steering', ${name}, ${name}, ${markdown}, ${KEY}, ${markdown.length})`
-    await sql`insert into knowledge_links (id, org_id, file_id, target_type, target_id) values (gen_random_uuid(), ${org}, ${file}, 'document', ${doc})`
-    const quoting = Bun.randomUUIDv7()
-    await sql`insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, source, file_id, file_version, label, heading_path, quote, quote_sha256, activated_at)
-      values (${quoting}, ${org}, ${project}, ${other}, '1.1', 'knowledge', 'person', ${file}, 2, ${`${MARK} closure.md`}, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY}, now())`
-    await sql`insert into requirement_source_files (source_id, org_id, project_id, file_id, passage, passage_key) values (${quoting}, ${org}, ${project}, ${file}, ${SENTENCE}, ${KEY})`
-    const point = Bun.randomUUIDv7()
-    await sql`insert into open_points (id, org_id, project_id, number, kind, state, title, source) values (${point}, ${org}, ${project}, 1, 'contradiction', 'open', 'Which date holds?', 'person')`
-    await sql`insert into open_point_sides (id, org_id, project_id, point_id, position, kind, file_id, file_version, label, heading_path, quote, quote_sha256) values (gen_random_uuid(), ${org}, ${project}, ${point}, 1, 'knowledge', ${file}, 2, ${`${MARK} closure.md`}, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY})`
-    await sql`insert into spec_past_versions (id, org_id, project_id, document_id, state, origin, taken_over_at, dated_on, quote, proof_file_id, proof_file_version, proof_file_name, proof_sha256, proof_url)
-      values (gen_random_uuid(), ${org}, ${project}, ${other}, 'taken_over', 'file', now(), '2024-01-01', ${SENTENCE}, ${file}, 2, ${`${MARK} closure.md`}, ${KEY}, ${`https://docs.example.test/${MARK}`})`
-    const list = Bun.randomUUIDv7()
-    await sql`insert into demand_lists (id, org_id, project_id, name, kind) values (${list}, ${org}, ${project}, 'Tender', 'tender')`
-    await sql`insert into demand_sections (id, org_id, list_id, edition, position, file_id, file_version, text_hash, chars, places, title, heading_path) values (gen_random_uuid(), ${org}, ${list}, 1, 0, ${file}, 2, ${KEY}, 10, 1, ${`The ${MARK} deal`}, ${`{"The ${MARK} deal"}`}::text[])`
-    const standard = Bun.randomUUIDv7()
-    const rule = Bun.randomUUIDv7()
-    await sql`insert into design_standards (id, org_id, file_id, created_at) values (${standard}, ${org}, ${file}, now())`
-    await sql`insert into design_standard_rules (id, org_id, standard_id, number, position, text, level, changed_at, created_at) values (${rule}, ${org}, ${standard}, '1', 0, ${SENTENCE}, 'must', now(), now())`
-
-    const upgrade = Bun.randomUUIDv7()
-    await sql`insert into vendor_upgrades (id, org_id, project_id, platform, name, state, asked_at, created_at, updated_at) values (${upgrade}, ${org}, ${project}, 'salesforce', 'Winter', 'waiting', now(), now(), now())`
-    await sql`insert into vendor_upgrade_notes (org_id, project_id, upgrade_id, file_id, place) values (${org}, ${project}, ${upgrade}, ${file}, 0)`
-    const kept = { name: 'ConnectApi.Other', goes: false, file: Bun.randomUUIDv7(), passage: 2 }
-    await sql`insert into vendor_upgrade_findings (org_id, project_id, upgrade_id, repository_id, object_key, verdict, found, names)
-      values (${org}, ${project}, ${upgrade}, gen_random_uuid(), 'k', 'touched', 'touched', ${[{ name: `${MARK}.method`, goes: true, file, passage: 1 }, kept]}::jsonb)`
-
-    const before = await tablesWith(MARK)
-    // each table of the lists has the words now (or a row of the file, where it keeps no words)
-    const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes']
-    expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
-    for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
-    const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>
-    expect(keys.length).toBe(2)
-    for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).not.toBeNull()
-
     const at = now()
     const { removals } = await w.t.db.withOrg(A, async (tx) => {
       await lockKnowledge(tx)
@@ -240,10 +250,10 @@ describe('a file whose words stand everywhere', () => {
     expect(((await sql`select names from vendor_upgrade_findings where upgrade_id = ${upgrade}`) as Array<{ names: unknown }>)[0]!.names).toEqual([{ name: '-', goes: true, file: null, passage: 0 }, kept])
 
     // what is left is the document, and the report names it
-    expect(await tablesWith(MARK)).toEqual(['spec_documents'])
+    expect(await tablesWith(mark)).toEqual(['spec_documents'])
     const report = await w.t.db.withOrg(A, (tx) => getRemoval(tx, removals[0]!.id, P.admin.userId))
     expect(report.removal).toMatchObject({ state: 'removed', placesState: 'known', versions: 2, quotesCleared: 3, reason: 'legal' })
-    expect(report.places).toMatchObject([{ kind: 'document', objectId: doc, title: 'pricing', current: true, gone: false }])
+    expect(report.places).toMatchObject([{ kind: 'document', objectId: doc, title, current: true, gone: false }])
     for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).toBeNull()
 
     // no row points at the file, in any table with a key to it
@@ -254,6 +264,24 @@ describe('a file whose words stand everywhere', () => {
     for (const p of pointing) expect([p.table, p.column, Number(((await sql.unsafe(`select count(*)::int as n from ${p.table} where "${p.column}" = $1`, [file])) as Array<{ n: number }>)[0]!.n)]).toEqual([p.table, p.column, 0])
     // and its id is in its removal, the logs of what happened and the finished jobs only
     expect((await tablesWith(file)).filter((t) => !['audit_events', 'jobs', 'spec_activity', 'activity_events'].includes(t))).toEqual([])
+  })
+
+  test('with a label that says "do not copy" (SRC-15) its name and its place stay, and nothing that stood in it; its objects are gone', async () => {
+    const mark = 'okapitraum'
+    const { source, file, keys } = await fileEverywhere(mark)
+    const label = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule) values (${label}, ${A}, 'Secret', 'microsoft', 'no_copy')`
+    await w.t.admin`update knowledge_files set source_label_ids = ${`{${label}}`}::uuid[], description = ${sentenceOf(mark)} where id = ${file}`
+    expect(await createLabelContentsHandler({ objects: w.deps.objects, auditSink: w.deps.auditSink })({}, { orgId: A, db: w.t.db, log: log.logger, now, signal: new AbortController().signal })).toEqual({ files: 1 })
+
+    // the document of a person quotes it, as after a removal
+    expect(await tablesWith(sentenceOf(mark).slice(0, 60))).toEqual(['spec_documents'])
+    expect(await tablesWith(`${mark} deal`)).toEqual([])
+    expect((await tablesWith(mark)).filter((t) => !['knowledge_files', 'knowledge_versions', 'knowledge_sync_items', 'knowledge_source_nodes', 'spec_documents'].includes(t))).toEqual([])
+    for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).toBeNull()
+    expect((await files(source)).map((f) => f.id)).toEqual([file])
+    const [row] = (await w.t.admin`select status, refused_reason as reason, (select count(*)::int from knowledge_versions v where v.file_id = f.id) as versions from knowledge_files f where id = ${file}`) as Array<{ status: string; reason: string; versions: number }>
+    expect(row).toEqual({ status: 'refused', reason: 'label:0', versions: 1 })
   })
 })
 
@@ -293,13 +321,13 @@ describe('what the report reads', () => {
     work_item_runs: 'base_branch source mode forced_waits status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
     work_item_status_proposals: 'proposed_status verdict base_commit state',
     work_item_context_links: 'kind heading',
-    test_cases: 'status source source_ref',
+    test_cases: 'status source source_ref variant_mark',
     test_comments: 'target_type source source_ref mentions',
     test_case_rules: 'status source rule_key limit_value side',
     test_case_events: 'source source_ref field',
     test_executions: 'result recorded_source',
     test_execution_events: 'source source_ref field',
-    test_runs: 'environment status system',
+    test_runs: 'environment status system variant',
     test_agent_runs: 'status environment_url browser_environment execution_ids turn_evidence error_code',
     test_bugs: 'status evidence_ids source source_ref',
     test_bug_events: 'source source_ref field',

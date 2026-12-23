@@ -545,6 +545,38 @@ words for a picture) empties `trust_set_version`. The other two levels hold for 
   whether somebody writes them there.
 - **Turn it off**: `specs.knowledge_trust` and `specs.knowledge_left_out` ([kill-switches.md](kill-switches.md#specsknowledge_trust)).
 
+## Confidentiality labels
+
+SRC-15 ([confidentiality-labels.md](../specs/confidentiality-labels.md)). A file has labels from three sides: `label_id` (a person),
+`source_label_ids` (its source) and `inner_label_ids` (its own bytes). `knowledge_labels.rule` is what an Owner or Admin decided; null means
+`knowledge_label_settings.default_rule` (`search_only` without a row). The policies `kept_from_model` take files away from a transaction that
+reads for a model (`app.model`). As the organisation:
+
+```sql
+select origin, name, rule, connections, position, external_id from knowledge_labels where org_id = '<org>' order by origin, name;
+select f.id, f.status, f.refused_reason, f.label_id, f.source_label_ids, f.inner_label_ids from knowledge_files f where f.id = '<file>';
+select id, kept_files, given_files, agent_model from spec_agent_chat_messages where id = '<answer>';
+```
+
+- **"The agent does not find a file that I can see."** Look at the file's labels and their rules first. A label with `rule` null waits for a
+  decision. `connections` has ids of `org_ai_connections`, or `nexgile`; the answer's `agent_model` says on which one it ran. `unknown` is a
+  program from outside, or a workspace: it gets only what every model may get.
+- **"The agent got a file it should not have."** Take it seriously: note the answer's id and look at `given_files`, `agent_model`
+  and the audit actions `specs.knowledge.label_changed` and `specs.knowledge.label_set`. A rule holds from the next question on, and not for
+  an answer from before. A file that has no label here had none at its source when it was last listed, or was read before labels were
+  read ([below](#reading-files-again-after-the-converter-improved)).
+- **Labels of SharePoint are missing** for a whole library (`source_label_ids` is `{}` for each of its files): the library has no sensitivity
+  labels, or Microsoft Graph refused the column of the label (`_DisplayName`). Then the list is asked for without it, the sync goes on, and
+  the labels inside the files still count. A listing of changes that began before names no label either: the next full one does.
+- **Files are Refused with `label:0`**: their label says "Do not copy", and their contents are gone for good (`specs.knowledge.label_contents_removed`). After
+  another rule, the next full sync brings those of a source back. Uploaded files have to be uploaded again.
+- **Contents are still here after "Do not copy"**: the job `knowledge.label_contents` removes them, 25 files a transaction, and
+  logs `knowledge.label_contents_removed` with their number. As the organisation:
+  `select status, attempts, last_error from jobs where kind = 'knowledge.label_contents'`. Reading as a person is refused at once, before the job ran.
+- **Many labels come from a wiki**: somebody ticked **Count every label of Confluence pages**. After 500 labels the rest count as
+  **All other labels** (`external_id` `*`).
+- **Turn reading labels off**: [`specs.knowledge_labels`](kill-switches.md#specsknowledge_labels). The rules in place hold on.
+
 ## The text of a file and its passages
 
 TRC-6. `GET …/knowledge/:fileId/text` reads the passages of the current version from `knowledge_chunks`, and those of an earlier one from

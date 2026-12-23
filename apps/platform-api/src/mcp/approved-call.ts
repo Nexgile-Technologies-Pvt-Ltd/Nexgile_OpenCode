@@ -12,10 +12,13 @@ import type { ApprovedCallInput, PendingCallResult } from '../automations/pendin
 import { RESULT_TEXT_CHARS } from '../automations/pending-calls.ts'
 import type { OAuthPrincipal } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { hostedModelGate } from '../modules/ai-settings/hosted-model.ts'
 import { INTERNAL_AGENT_CLIENT_SEED } from '../modules/oauth/internal-agent-client.ts'
 import { issueInternalAgentToken, revokeInternalAgentToken } from '../modules/oauth/internal-agent.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
+import { choiceOfChat, connectionOfTurn } from '../specs/agent-chat/models.ts'
+import { readChat } from '../specs/agent-chat/store.ts'
 import { specsActorOf } from './actor.ts'
 import type { AgentTurnRef } from './agent-turn.ts'
 import { newCallScope, toolCallRecorder } from './audit.ts'
@@ -61,6 +64,16 @@ export function resultOf(answer: CallToolResult | null): PendingCallResult {
 /** Makes an approved call (see the module comment). Never throws for a tool's refusal: that is its result. */
 export async function runApprovedCall(deps: AppDeps, store: McpStore, input: ApprovedCallInput, req: ApprovedCallRequest): Promise<PendingCallResult> {
   const now = new Date(deps.now())
+  // SRC-15: the run's next turn reads what the call answers
+  const { model } = await deps.db.withOrg(
+    input.orgId,
+    async (tx) =>
+      connectionOfTurn(tx, input.projectId, choiceOfChat(await readChat(tx, input.chatId)), {
+        modelsOn: deps.flags.isEnabled('specs.agent_chat_models', { orgId: input.orgId, userId: input.runAsUserId }),
+        hosted: hostedModelGate(deps),
+      }),
+    { userId: input.runAsUserId, name: 'automations.pending_call_model' },
+  )
   const token = await issueInternalAgentToken(deps.db, {
     userId: input.runAsUserId,
     orgId: input.orgId,
@@ -69,6 +82,7 @@ export async function runApprovedCall(deps: AppDeps, store: McpStore, input: App
     ttlSeconds: TOKEN_TTL_SECONDS,
     now,
     turn: { chatId: input.chatId, messageId: input.messageId },
+    model,
   })
   try {
     const principal: OAuthPrincipal = {
@@ -81,7 +95,7 @@ export async function runApprovedCall(deps: AppDeps, store: McpStore, input: App
       resource: new URL('/mcp', deps.config.publicUrl).href,
       expiresAt: Math.floor(token.expiresAt.getTime() / 1000),
     }
-    const turn: AgentTurnRef = { orgId: input.orgId, chatId: input.chatId, messageId: input.messageId, automation: { ...input.automation, approved: true } }
+    const turn: AgentTurnRef = { orgId: input.orgId, chatId: input.chatId, messageId: input.messageId, model, automation: { ...input.automation, approved: true } }
     const metrics = createMcpMetrics(deps.metrics.registry)
     const server = createSpecsMcpServer(
       { app: deps, store },

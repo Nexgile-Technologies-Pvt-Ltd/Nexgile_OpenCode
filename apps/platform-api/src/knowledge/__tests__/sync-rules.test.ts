@@ -101,6 +101,22 @@ describe('what a source says', () => {
     expect(listedDigest(cleanItem(item({ version: null })))).toBeNull()
   })
 
+  test('a confidentiality label that counts is in the digest, and none is as before (SRC-15)', () => {
+    const base = cleanItem(item())
+    const labelled = (...names: string[]) => listedDigest({ ...base, labels: names.map((name) => ({ origin: 'microsoft' as const, name })) })
+    expect(labelled()).toBe(listedDigest(base))
+    expect(new Set([listedDigest(base), labelled('Secret'), labelled('Internal'), labelled('Secret', 'Internal')]).size).toBe(4)
+  })
+
+  test('a page keeps the labels that count, and says nothing of them where the source does not (SRC-15)', () => {
+    const said = [{ origin: 'confluence' as const, name: 'secret' }, { origin: 'confluence' as const, name: 'release-notes' }]
+    const lines = [item({ externalId: '1', labels: said }), item({ externalId: '2', labels: [] }), item({ externalId: '3' })]
+    const { changes } = cleanPage(lines, { limitOf: () => 50 * MB, labelsOf: (labels) => labels?.filter((l) => l.name === 'secret') })
+    expect(changes.map((c) => (c.action === 'copy' ? c.item.labels : null))).toEqual([[said[0]!], [], undefined])
+    expect(sourceItemOf('1', { ...cleanItem(lines[0]!), labels: [said[0]!] })).toMatchObject({ labels: [said[0]!] })
+    expect(sourceItemOf('3', cleanItem(lines[2]!))).not.toHaveProperty('labels')
+  })
+
   test('what cannot be copied is left out with its reason before a byte is read', () => {
     const problem = (over: Partial<SourceItem>) => itemProblem(cleanItem(item(over)), () => 50 * MB)
     expect(problem({})).toBeNull()

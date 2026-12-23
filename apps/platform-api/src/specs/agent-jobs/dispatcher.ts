@@ -36,7 +36,7 @@
  *
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
-import type { OrgTx } from '@nexgile/db'
+import { forModel, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -44,6 +44,8 @@ import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type 
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
+import { keptAmong, noteFiles } from '../../knowledge/labels/kept.ts'
+import { modelOfConnection } from '../../knowledge/labels/model.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { trustOn } from '../../knowledge/trust/switch.ts'
 import { validityOn } from '../../knowledge/validity/switch.ts'
@@ -174,6 +176,8 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0,
 interface Prepared {
   job: AgentJobRow
   plan: AgentJobRequestPlan
+  /** SRC-15: the AI connection it runs on: all that is read for it is read for that model. */
+  model: ModelReader
   workspaceId: string | null
   ownerUserId: string | null
   /** `owner/name` of the project's repositories (SAG-07's code search). */
@@ -332,12 +336,14 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       }
       const facts = narrowFacts(await projectRunnerFacts(tx, job.projectId, opensOnDemand(env.flagEnabled, orgId)), job.source === 'person' ? scope : null)
       let plan: AgentJobRequestPlan
+      let model: ModelReader
       try {
         const specsTools = await specsToolsOf(env, tx, job)
         // GRN-6.2: a draft or refine is asked where it had to guess while `specs.agent_job_guesses` is on for the person who asked
         const guesses = Boolean(kind.takesSources && job.requestedBy && env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy }))
-        // SRC-6: what the prompt says of files is what that person may read of them
-        plan = await tx.readFilesAs({ userId: askedBy }, async () => kind.buildRequest(tx, job, {
+        // SRC-6: what the prompt says of files is what that person may read of them; SRC-15: and what this model may have
+        model = await modelOfConnection(tx, readiness.hostedModel === 'in_use' ? HOSTED_RUNNER_SLUG : undefined)
+        plan = await tx.readForModel(model, () => tx.readFilesAs({ userId: askedBy }, async () => kind.buildRequest(tx, job, {
           repositoryAvailable: facts.repositoryIds.length > 0,
           openOnDemand: facts.unreadNames.length === 0,
           specsTools,
@@ -356,7 +362,10 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           allTerms: () => usableTerms(tx, env, job.projectId, askedBy),
           // IMP-3: which rules of its features the spec changes; RUL-2: and which of them are uncertain
           ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: askedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: askedBy }) } : null,
-        }))
+        })))
+        const picked = storedJobSourcesOf(job.sources).flatMap((s) => (s.kind === 'knowledgeFile' ? [s.id] : []))
+        const kept = await tx.readForModel(model, () => tx.readFilesAs({ userId: askedBy }, () => keptAmong(tx, picked)))
+        if (kept.length > 0) await noteFiles(tx, { jobId: job.id }, { kept })
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
         throw err
@@ -367,7 +376,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         { kind: WATCHDOG_JOB, payload: { jobId, deadline }, dedupeKey: `agent-job-watchdog:${jobId}:${wait}:${ctx.attempt}`, maxAttempts: 3, runAt: new Date(deadline) },
         tx,
       )
-      return { kind: 'go', job: { ...job, status: 'dispatched' }, plan, ...facts, ...(readiness.hostedModel === 'in_use' ? { hostedModel: true } : {}) }
+      return { kind: 'go', job: { ...job, status: 'dispatched' }, plan, model, ...facts, ...(readiness.hostedModel === 'in_use' ? { hostedModel: true } : {}) }
     },
     { name: 'specs.agent_jobs.dispatch' },
   )
@@ -438,7 +447,7 @@ async function sourcesOf(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, tools: 
  * KB-1.2: a `specs:read` token of the person who asked, for a plan that takes the Specs tools; null without, or when
  * it cannot be issued (the job then runs without tools: its prompt says what to do when they are missing).
  */
-async function jobToken(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, plan: AgentJobRequestPlan): Promise<string | null> {
+async function jobToken(env: AgentJobsEnv, ctx: JobContext, { job, plan, model }: Pick<Prepared, 'job' | 'plan' | 'model'>): Promise<string | null> {
   if (!plan.specsTools || !env.mcpUrl || !job.requestedBy) return null
   try {
     const issued = await issueInternalAgentToken(env.db, {
@@ -449,6 +458,7 @@ async function jobToken(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, pl
       ttlSeconds: agentJobTokenSeconds(env.config.jobTimeoutMs),
       now: new Date(env.now()),
       jobId: job.id,
+      model,
     })
     return issued.accessToken
   } catch (err) {
@@ -496,10 +506,11 @@ async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Pr
   if (!input || !env.searchKnowledge) return none
   const search = env.searchKnowledge
   try {
-    return await env.db.withOrg(
+    return await forModel(p.model, () => env.db.withOrg(
       job.orgId,
       async (tx) => {
         const found = await search(tx, input)
+        if (found.kept.length > 0) await noteFiles(tx, { jobId: job.id }, { kept: found.kept })
         if (found.used.length > 0) {
           // an array is bound inside an object: Bun's driver sends a bare array as a PostgreSQL array
           await tx.named('specs.agent_jobs.knowledge_used')`update agent_jobs set knowledge_used = ${{ used: found.used }}::jsonb -> 'used' where id = ${job.id} and org_id = ${tx.orgId}`
@@ -507,7 +518,7 @@ async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Pr
         return { knowledge: found.snippets, knowledgeNotChecked: found.notChecked }
       },
       { userId: input.viewerId, name: 'specs.agent_jobs.knowledge' },
-    )
+    ))
   } catch (err) {
     env.logger.warn('Agent job: the knowledge search failed, the job goes on without it', { event: 'specs.agent_job.knowledge_search_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
     return none
@@ -587,7 +598,7 @@ async function submodulesOfJob(env: AgentJobsEnv, orgId: string, workspaceId: st
 async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<void> {
   const { job } = p
   // SAG-06: before any runner is woken (a pull request that is gone ends the job here)
-  const prepared = p.plan.prepare ? await preparedPrompt(env, ctx, job, p.plan.prepare) : undefined
+  const prepared = p.plan.prepare ? await preparedPrompt(env, ctx, job, () => forModel(p.model, p.plan.prepare!)) : undefined
   if (prepared === null) return
   // The project's agent workspace, made on its first job (owned by the project's owner, with its repositories);
   // BRN-4: or the one of only the repositories the person who asked may read
@@ -625,11 +636,11 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   }
   const { collect } = p.plan
   const runner: RunnerQuestions = { ask: (channel, payload, timeoutMs) => env.runnerCalls.callRunner(target, channel, [runnerWs.id, payload], { service: 'specs-agent', actingFor, timeoutMs }) }
-  const collected = collect ? await preparedPrompt(env, ctx, job, () => collect(runner)) : undefined
+  const collected = collect ? await preparedPrompt(env, ctx, job, () => forModel(p.model, () => collect(runner))) : undefined
   if (collected === null) return
   const prompt = collected ?? (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '') + (await submodulesOfJob(env, job.orgId, workspaceId, p))
   // KB-1.2: the Specs read tools, as the person who asked; revoked when the wait ends, or below when there is none
-  const token = await jobToken(env, ctx, job, p.plan)
+  const token = await jobToken(env, ctx, p)
   if (p.plan.needsTools && !token) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: 'no_tools' }))
   let waiting = false
   try {

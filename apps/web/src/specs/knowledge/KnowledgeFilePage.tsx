@@ -29,6 +29,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { knowledgeFilePath, knowledgePath, knowledgePlaceOf } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { FileSource } from './FileSource'
+import { FileLabels } from './FileLabels'
 import { TrustBadge } from './FileTrust'
 import { ValidityBadge } from './FileValidity'
 import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
@@ -152,6 +153,7 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
         )}
       </div>
       <FileSource name={file.name} source={file.source} withdrawn={file.withdrawn != null} canManage={false} locale={locale} openedElsewhere={file.atSource !== undefined} />
+      <FileLabels file={file} busy={false} locale={locale} />
       {!text.kept && asked !== null && (
         <div data-knowledge-file-not-kept={asked}>
           <Notice tone="info">{t(text.total > 0 ? 'specs.knowledge.file.versionNotKept' : 'specs.knowledge.file.versionNoText', { asked: number(asked), version: number(text.version) })}</Notice>
@@ -212,7 +214,7 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
           ) : (
             <div className="flex min-w-0 flex-col gap-2">
               <p className="text-label-sm text-foreground/70">
-                {t('specs.knowledge.file.whatAgentsRead')}
+                {t(file.labels && file.labels.rule !== 'allow' ? 'specs.knowledge.file.whatIsSearched' : 'specs.knowledge.file.whatAgentsRead')}
                 {text.parts.some((part) => part.leftOut) && <span data-knowledge-left-out-hint=""> {t('specs.knowledge.file.leftOut.hint')}</span>}
               </p>
               {read.problem !== null && <SpecsProblemNotice problem={specsProblem(read.problem)} />}

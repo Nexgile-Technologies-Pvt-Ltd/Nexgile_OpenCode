@@ -106,6 +106,7 @@ import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeFileLabels } from './knowledge-labels.ts'
 import { KnowledgeFileTrust, KnowledgeTrustBody, KnowledgeTrustLevel } from './knowledge-trust.ts'
 import { KnowledgeFileOwner, KnowledgeOwnerBody } from './knowledge-owners.ts'
 import { KnowledgeFileValidity, KnowledgeValidityBody, KnowledgeValidityMark } from './knowledge-validity.ts'
@@ -653,6 +654,8 @@ export const KnowledgeFile = z.strictObject({
   trust: KnowledgeFileTrust.optional(),
   /** DRD-14: the recording it is, or was written down from. Absent for every other file. */
   recording: KnowledgeFileRecording.optional(),
+  /** SRC-15: its confidentiality labels. Absent for a file without one. */
+  labels: KnowledgeFileLabels.optional(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 

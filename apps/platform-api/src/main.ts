@@ -202,6 +202,7 @@ import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
+import { registerLabelContentsJob } from './knowledge/labels/contents.ts'
 import { registerLetGoJob } from './knowledge/source-originals.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
@@ -855,6 +856,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRemovalJob(registry, { objects: deps.objects })
     // SRC-11: the copies of a source of which only the text is kept from now on
     registerLetGoJob(registry, { objects: deps.objects })
+    registerLabelContentsJob(registry, { objects: deps.objects, auditSink: deps.auditSink })
     // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
     const trackerMetrics = { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns }
     const trackerComments = commentsOnOf(deps)

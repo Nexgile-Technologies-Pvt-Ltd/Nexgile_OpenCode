@@ -2709,6 +2709,19 @@ function knowledgeFixture(make: (f: { projectId: string; documentId: string; fil
   }
 }
 
+/** SRC-15: a fixture of a route on A's confidentiality labels: one of A's own, on no file yet. */
+function knowledgeLabelFixture(make: (l: { labelId: string; fileId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }, named = false): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const f = await aKnowledgeFile(ctx)
+      const l = { labelId: Bun.randomUUIDv7(), fileId: f.fileId }
+      await ctx.world.t.admin`insert into knowledge_labels (id, org_id, name, origin, rule, added) values (${l.labelId}, ${A(ctx)}, ${`a-secret-label-${++n}`}, 'own', 'search_only', true)`
+      // With B's organisation, a route that names no label and no file is B's own: only the others have a mixed request.
+      return { input: make(l, A(ctx)), ids: [...f.ids, l.labelId], ...(named ? { mixed: make(l, B(ctx)) } : {}) }
+    },
+  }
+}
+
 /** SRC-19: a fixture of a route on what A removed: a file's row in the report, with a document of A that still quotes it. */
 function removalFixture(make: (r: { removalId: string }, orgId: string) => { params: Record<string, string> }): IsolationFixture {
   return {
@@ -4642,6 +4655,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.copies.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'counts' } })),
   'specs.knowledge.state.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { state: 'draft' } })),
   'specs.knowledge.trust.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { level: 'conversation' } })),
+  // SRC-15: A's confidentiality labels, their rules, and the label of A's file
+  'specs.knowledgeLabels.list': knowledgeLabelFixture((l, orgId) => ({ params: { orgId } })),
+  'specs.knowledgeLabels.create': knowledgeLabelFixture((l, orgId) => ({ params: { orgId }, body: { name: 'Made by B', origin: 'own', rule: 'allow' } })),
+  'specs.knowledgeLabels.update': knowledgeLabelFixture((l, orgId) => ({ params: { orgId, labelId: l.labelId }, body: { rule: 'allow' } }), true),
+  'specs.knowledgeLabels.delete': knowledgeLabelFixture((l, orgId) => ({ params: { orgId, labelId: l.labelId } }), true),
+  'specs.knowledgeLabels.settings': knowledgeLabelFixture((l, orgId) => ({ params: { orgId }, body: { defaultRule: 'allow' } })),
+  'specs.knowledgeLabels.setOnFile': knowledgeLabelFixture((l, orgId) => ({ params: { orgId, fileId: l.fileId }, body: { labelId: l.labelId } }), true),
   'specs.knowledge.owner.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { owner: { label: 'Named by B' } } })),
   'specs.knowledge.validity.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { validity: { from: null, to: '2027-06-30' } } })),
   'specs.knowledge.withdrawal.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { withdrawn: { reason: 'archived' } } })),

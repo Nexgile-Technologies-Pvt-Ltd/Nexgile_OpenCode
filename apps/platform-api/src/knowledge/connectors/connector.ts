@@ -18,6 +18,12 @@ export interface SourceOwner {
   name: string | null
 }
 
+/** SRC-15: a label as a list of the source names it. A list of SharePoint has the name of a sensitivity label and not its id. */
+export interface SourceLabel {
+  origin: 'microsoft' | 'confluence'
+  name: string
+}
+
 /** An original at the source, as a listing names it. */
 export interface SourceItem {
   /** The id it keeps there when it is renamed or moved. */
@@ -57,6 +63,8 @@ export interface SourceItem {
   validity?: SourceDays
   /** TRC-5: who keeps it; null: the source names nobody (any more). Absent: the source does not say, and the file keeps what it has. */
   owner?: SourceOwner | null
+  /** SRC-15: its confidentiality labels; empty: it has none (any more). Absent: the source does not say, and the file keeps what it has. */
+  labels?: readonly SourceLabel[]
   /** The connector knows from the listing that it must not be copied: it is left out with this reason. */
   leftOut?: ItemErrorCode
 }
@@ -100,6 +108,8 @@ export interface SourceFile {
   validity?: SourceDays
   /** As `SourceItem.owner`. */
   owner?: SourceOwner | null
+  /** As `SourceItem.labels`. */
+  labels?: readonly SourceLabel[]
   contentType?: string
 }
 

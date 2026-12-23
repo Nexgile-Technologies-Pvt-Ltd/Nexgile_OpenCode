@@ -18,12 +18,14 @@
  *
  * Nothing here reads a key: the names, slugs and model ids only.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { ModelReader, OrgTx } from '@nexgile/db'
 import { ORG_CONNECTION_SLUG_PREFIX, type AgentChatModelChoice, type AgentModelOption, type AgentModels } from '@nexgile/platform-client'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import { ApiError } from '../../http/errors.ts'
+import { modelOfConnection } from '../../knowledge/labels/model.ts'
+import { HOSTED_RUNNER_SLUG, type HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { readAiPolicy } from '../../modules/ai-settings/service.ts'
-import { agentWorkspaceOf } from '../agent-jobs/readiness.ts'
+import { agentReadiness, agentWorkspaceOf } from '../agent-jobs/readiness.ts'
 
 /** The message key of a model a chat may not name (the web app's sentence). */
 export const MODEL_NOT_ALLOWED = 'specs.agent.chat.model.notAllowed'
@@ -90,3 +92,33 @@ export async function turnModelOf(tx: OrgTx, projectId: string, choice: AgentCha
   if (!offersModel(await agentModelsOf(tx, projectId), choice)) return { fallback: true }
   return { llmConnection: `${ORG_CONNECTION_SLUG_PREFIX}${choice.connection}`, model: choice.model, fallback: false }
 }
+
+/** The AI connection an answer runs on. */
+export interface TurnConnection {
+  /** As the request names it to the runner; nothing for the workspace's default. */
+  named: { llmConnection?: string; model?: string }
+  /** The chat's model is no longer offered. */
+  fallback: boolean
+  /** SRC-15: who gets what the answer reads. */
+  model: ModelReader
+}
+
+/**
+ * The connection an answer of a chat runs on: the chat's own model while it is offered, else Nexgile's when the project is on it
+ * (ACC-5: it is never the workspace's default, so the request names it), else `otherwise`, the workspace's default.
+ */
+export async function connectionOfTurn(
+  tx: OrgTx,
+  projectId: string,
+  choice: AgentChatModelChoice | null,
+  opts: { modelsOn: boolean; hosted: HostedModelGate | null; otherwise?: TurnConnection['named'] },
+): Promise<TurnConnection> {
+  const chosen = await turnModelOf(tx, projectId, choice, opts.modelsOn)
+  const isHosted = !chosen.llmConnection && (await agentReadiness(tx, projectId, { flagOn: true, canFix: false, hosted: opts.hosted })).hostedModel === 'in_use'
+  const named = chosen.llmConnection && chosen.model ? { llmConnection: chosen.llmConnection, model: chosen.model } : isHosted ? { llmConnection: HOSTED_RUNNER_SLUG } : (opts.otherwise ?? {})
+  return { named, fallback: chosen.fallback, model: await modelOfConnection(tx, named.llmConnection) }
+}
+
+/** The model a chat names, or null (the default). */
+export const choiceOfChat = (chat: { modelConnection: string | null; modelId: string | null } | null): AgentChatModelChoice | null =>
+  chat && chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null

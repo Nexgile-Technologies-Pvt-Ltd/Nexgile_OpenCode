@@ -99,7 +99,7 @@ export const knowledgeOutlineTool = defineSpecsTool('read_knowledge_outline', as
   }
   const text = hit.entries.length === 0 ? empty() : [`${flat(hit.name)}, ${thousands(hit.chars)} characters:`, lines.join('\n'), ...notes].join('\n\n')
   return { result, text }
-})
+}, { files: (result) => [result.fileId] })
 
 function entryOf(e: OutlineEntry, title: string, reading: string, about: string | undefined) {
   return {

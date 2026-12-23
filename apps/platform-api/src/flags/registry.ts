@@ -640,6 +640,17 @@ export const FLAGS = [
     gates: { routes: ['specs.knowledgeMail.make'] },
   },
   {
+    key: 'specs.knowledge_labels',
+    description:
+      'The confidentiality labels of knowledge files (SRC-15): while off, no label is read from a source or from a file, no label is added, and nobody gives a file one (403 feature_disabled). The labels that files have and their rules stay in force, and an Admin can still change a rule: switching this off hands nothing to a model.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledgeLabels.create', 'specs.knowledgeLabels.setOnFile'] },
+    enforcedIn: 'the route gate, and knowledge/labels/switch.ts (labelsOn: the syncs, the connectors of SharePoint and Confluence and the reading of a file ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_left_out',
     description:
       'Taking out of a knowledge file what speaks to an AI and what nobody who opens the file sees (SRC-16): while off, a file that is read keeps these words in the text the agent gets, without a note. What was taken out before stays out until the file is read again.',

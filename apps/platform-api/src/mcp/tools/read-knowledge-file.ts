@@ -98,4 +98,4 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   // SRC-16: on each page, before anything the file says
   if (page.markdown && file.trust) text = `${knowledgeTrustLabel(file.trust)}\n\n${text}`
   return { result, text }
-})
+}, { files: (result) => [result.fileId] })

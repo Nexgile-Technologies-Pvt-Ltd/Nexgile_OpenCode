@@ -416,6 +416,23 @@ describe('sentences for the chapters', () => {
     expect((await w.call(P.owner, 'GET', `/api/v1/orgs/${A}/knowledge/${id}/text`)).status).toBe(404)
   })
 
+  test('of a file that a label keeps from the model (SRC-15): nobody asks for them, and a job that waits when the label comes gets no word of it', async () => {
+    const label = Bun.randomUUIDv7()
+    await w.t.admin`insert into knowledge_labels (id, org_id, name, origin) values (${label}, ${A}, 'Secret', 'microsoft')`
+    const labelled = (id: string) => w.t.admin`update knowledge_files set source_label_ids = array[${label}::uuid] where id = ${id}`
+    const secret = await add('Secret.md', manual([]))
+    await labelled(secret)
+    expect(codeOf((await outline(secret)).out)).toBe('kept_by_label')
+    expect(await jobsOf(secret)).toEqual([])
+    const later = await add('Secret soon.md', manual([]))
+    await outline(later)
+    expect((await jobsOf(later)).map((j) => j.status)).toEqual(['queued'])
+    await labelled(later)
+    const before = requests.length
+    await dispatch()
+    expect([requests.length, (await jobsOf(later)).map((j) => [j.status, j.error])]).toEqual([before, [['failed', 'target_gone']]])
+  })
+
   test('not for a shorter file, nor while it is switched off; an answer without a list fails and is not asked for again that day', async () => {
     const short = await add('Short manual.md', manual([]).slice(0, 60_000))
     await outline(short)

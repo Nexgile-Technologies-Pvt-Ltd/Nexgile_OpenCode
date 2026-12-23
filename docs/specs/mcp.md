@@ -118,6 +118,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `invalid_input` | The arguments do not match the schema (`details.issues`) |
 | `timeout` | The call took longer than 15 seconds: try again |
 | `unavailable` | The service is briefly unavailable: try again |
+| `kept_by_label` | The file's confidentiality label keeps it from the model that asks ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)): say so, and go on without it. A program that connects from outside gets only files that every model may get |
 | `feature_disabled` | The feature is turned off for now in the organisation (`details.flag`, for example `specs.tests`) |
 | `rules_not_read` | In an Ask the agent answer: the team's rules for this kind of writing were not read in this answer, as they are now; read the skills named in `details.skills` with `read_skill`, then make the change again (SSK-2.2) |
 | `insufficient_scope` | In an Ask the agent answer sent with **Plan first** (GRN-7): the turn's token reads only, so a write tool of the chat changes nothing; end the answer with the options and ask which one to carry out (the turn that carries out the pick may write). Not the HTTP 403 challenge of a client's own token without `specs:write` (above) |

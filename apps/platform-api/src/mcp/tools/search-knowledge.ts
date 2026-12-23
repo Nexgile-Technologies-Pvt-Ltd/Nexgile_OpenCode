@@ -17,6 +17,7 @@
  * the files that count, each with since when and why (`withdrawn`, in the text too).
  * TRC-8: at most two passages of a file are hits. Its first one says how many more match and in which sections (`moreHits`), which
  * the text lists after the hits, so that a rule that is spread over a manual is read everywhere.
+ * SRC-15: files whose label keeps them from the model that asks are left out, and counted without their names (`keptByLabel`).
  */
 import { KNOWLEDGE_SEARCH_MAX_HITS, type KnowledgeHit } from '@nexgile/platform-client'
 import type { MoreHits } from '../../knowledge/outline/more-hits.ts'
@@ -25,6 +26,8 @@ import { knowledgeOriginLine, knowledgeStateLine, knowledgeTrustLabel } from '@n
 import { originOfHit } from '../../knowledge/origins.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { knowledgeRetrieverOf, type KnowledgeRetriever } from '../../knowledge/retrieve.ts'
+import { keptSentence } from '../../knowledge/labels/kept.ts'
+import { noteKept } from '../kept-files.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
 
@@ -72,12 +75,15 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
   const include = [...(input.includeReplaced ? (['replaced'] as const) : []), ...(input.includeWithdrawn ? (['withdrawn'] as const) : [])]
   const leftOut = { replaced: 0, withdrawn: 0 }
   const late = new Set<string>()
+  let keptByLabel = 0
   for (const org of orgs) {
     if (!deps.app.flags.isEnabled('specs.knowledge', { orgId: org.id, userId: ctx.principal.userId })) continue
     const found = await inOrg(deps, ctx, org, 'search_knowledge', (tx) => retriever.searchCounting(tx, { ...(projectId ? { projectId } : {}), viewerId: ctx.principal.userId, query: input.query, limit, include, more: true }))
     leftOut.replaced += found.leftOut.replaced
     leftOut.withdrawn += found.leftOut.withdrawn
     for (const source of found.notChecked) late.add(source)
+    keptByLabel += found.kept.length
+    await noteKept(deps, ctx, org.id, found.kept)
     for (const { readingReport, ...h } of found.hits) hits.push({ ...h, organisation: org.slug, ...(readingReport ? { readingNotes: readingNoteTexts(readingReport) } : {}) })
   }
   const after = (h: (typeof hits)[number]) => (h.replacedBy ? 3 : h.withdrawn ? 2 : h.validity && h.validity.holds !== 'now' ? 1 : 0)
@@ -96,6 +102,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     ...(replaced === 0 ? [] : [replaced === 1 ? '1 replaced copy left out: a person said that another file counts instead of it.' : `${replaced} replaced copies left out: a person said that other files count instead of them.`]),
     ...(withdrawn === 0 ? [] : [`${withdrawn === 1 ? '1 withdrawn file left out: it does not say what holds now.' : `${withdrawn} withdrawn files left out: they do not say what holds now.`} Asked for what held before, search again with includeWithdrawn, and say that it was withdrawn and when.`]),
     ...(notChecked.length === 0 ? [] : [`Files of ${notChecked.map(flat).join(', ')} match and are left out: the source did not say in time who may open them. Say so in your answer, and search again later if it matters.`]),
+    ...(keptByLabel === 0 ? [] : [`${keptSentence(keptByLabel)} Say so in your answer.`]),
   ]
-  return { result: { hits: kept, ...(replaced > 0 ? { replacedLeftOut: replaced } : {}), ...(withdrawn > 0 ? { withdrawnLeftOut: withdrawn } : {}), ...(notChecked.length > 0 ? { notChecked } : {}) }, text: [text, ...notes].join('\n\n') }
-})
+  return { result: { hits: kept, ...(replaced > 0 ? { replacedLeftOut: replaced } : {}), ...(withdrawn > 0 ? { withdrawnLeftOut: withdrawn } : {}), ...(notChecked.length > 0 ? { notChecked } : {}), ...(keptByLabel > 0 ? { keptByLabel } : {}) }, text: [text, ...notes].join('\n\n') }
+}, { files: (result) => result.hits.map((h) => h.fileId) })

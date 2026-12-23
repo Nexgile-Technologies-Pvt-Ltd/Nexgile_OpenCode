@@ -170,6 +170,11 @@ the question box's **Model**, beside **Ask**:
   not reachable. When that happens the answer says so ("The Specs tools were not reachable for this answer…"). The
   project's own documents and the specs' come first, and the project's skills last, so the skills' text never leaves
   out a steering document's or a spec's.
+- **Confidentiality labels** can keep a knowledge file from the AI model that answers
+  ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)). The answer then says how many files were left out, and never which.
+  When a rule gets stricter, or the chat goes on with another connection that may not get what the last one got, the agent no
+  longer knows of the earlier answers that read such a file. People still see them. A file you attach to a question is not a
+  knowledge file: its label is not read.
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 

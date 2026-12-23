@@ -1317,6 +1317,12 @@ describe('AGT-4: what the person added to a question', () => {
     expect(joined([item], { unavailable: 2 })).toContain('2 items the person added are gone, or no longer theirs to read: if the question needs them, say so.');
   });
 
+  it('SRC-15: says how many files a label keeps from the model, and not which', () => {
+    expect(joined([], { keptByLabel: 1 })).toBe('## What the person added to this question\n\n1 file the person added is not available to you because of its label: say so in your answer, and do not guess what it says.\n');
+    expect(joined([item], { keptByLabel: 2 })).toContain('2 files the person added are not available to you because of their labels: say so in your answer, and do not guess what they say.');
+    expect(joined([item], { keptByLabel: 0 })).not.toContain('label');
+  });
+
   it('goes right before the question, in a new session and in one that holds the chat', () => {
     const lines = agentChatReferenceLines([item], { toolsAvailable: true, knowledgeAvailable: true });
     const messages = [

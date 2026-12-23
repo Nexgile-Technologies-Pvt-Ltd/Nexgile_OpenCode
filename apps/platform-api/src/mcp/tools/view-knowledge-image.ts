@@ -159,7 +159,7 @@ export const viewKnowledgeImageTool = defineSpecsTool('view_knowledge_image', as
     text: lines.join('\n'),
     ...(bytes ? { images: [{ data: Buffer.from(bytes).toString('base64'), mimeType: file.contentType }] } : {}),
   }
-})
+}, { files: (result) => [result.fileId] })
 
 /** DRD-8: one picture of a file that is no image itself. */
 async function insideFile(deps: McpToolDeps, orgId: string, userId: string, file: ImageRow, number: number) {

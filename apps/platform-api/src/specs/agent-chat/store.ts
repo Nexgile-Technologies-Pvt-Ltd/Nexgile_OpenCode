@@ -86,6 +86,11 @@ export interface AgentChatMessageRow {
   codeRead: AgentChatCodeRead | null
   /** TRC-8: the files of which the answer read some chapters and not others (knowledge/outline/reads.ts); empty while it streams. */
   knowledgeRead: KnowledgeRead[]
+  /** SRC-15: the files that the answer did not get because of their labels: only their number is shown. */
+  keptFiles: string[]
+  /** SRC-15: the files whose words the answer got, and the AI connection it got them on (null: from before SRC-15). */
+  givenFiles: string[]
+  agentModel: string | null
   /** AGT-1: a question's context (null: none; undefined: asked before AGT-1, the chat's applies). */
   context: MessageContext | null | undefined
   /** AGT-4: what a question pointed the agent at, as stored (references.ts); empty for answers and questions without any. */
@@ -148,6 +153,8 @@ const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledge
   answers: r.answers !== null && typeof r.answers === 'object' && !Array.isArray(r.answers) ? (r.answers as AgentChatAnswers) : null,
   attachments: r.role === 'person' ? storedMessageAttachments(attachments) : [],
   skillIds: Array.isArray(r.skillIds) ? r.skillIds : [],
+  keptFiles: Array.isArray(r.keptFiles) ? r.keptFiles : [],
+  givenFiles: Array.isArray(r.givenFiles) ? r.givenFiles : [],
   skills: Array.isArray(r.skills) ? (r.skills as AgentChatMessageSkill[]) : [],
 })
 
@@ -159,6 +166,7 @@ const messageColumns = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
     tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", context, refs,
     questions, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead", knowledge_read as "knowledgeRead",
+    kept_files as "keptFiles", given_files as "givenFiles", agent_model as "agentModel",
     coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', coalesce(d.name, ''), 'title', d.title, 'deleted', d.deleted_at is not null)
                                order by array_position(spec_agent_chat_messages.skill_ids, d.id))
               from spec_documents d
@@ -439,6 +447,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.repositoriesNotRead.length > 0 ? { repositoriesNotRead: m.repositoriesNotRead } : {}),
     ...(m.role === 'agent' && m.codeRead ? { codeRead: m.codeRead } : {}),
     ...(m.role === 'agent' && m.knowledgeRead.length > 0 ? { knowledgeRead: m.knowledgeRead } : {}),
+    ...(m.role === 'agent' && m.keptFiles.length > 0 ? { keptFiles: m.keptFiles.length } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),
     ...(m.role === 'person' && m.queuedAt ? { queuedAt: iso(m.queuedAt) } : {}),

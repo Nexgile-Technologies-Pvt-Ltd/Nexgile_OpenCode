@@ -94,6 +94,8 @@ export function readingWords(file: Pick<KnowledgeFile, 'contentType'> & Partial<
 export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
     if (file.refused?.rule === 'personal_data') return null
+    // SRC-15: nothing of it is kept here, and its row says its label
+    if (file.refused?.rule === 'label') return { key: 'specs.knowledge.errors.refusedLabel' }
     if (file.refused?.page) return { key: 'specs.knowledge.errors.refusedSecretPage', values: { rule: file.refused.rule, line: file.refused.line, page: file.refused.page } }
     return file.refused ? { key: 'specs.knowledge.errors.refusedSecret', values: { rule: file.refused.rule, line: file.refused.line } } : { key: 'specs.knowledge.errors.refusedUnknown' }
   }
@@ -134,12 +136,13 @@ export function isLocked(file: Pick<KnowledgeFile, 'status' | 'failedReason'>): 
 
 /**
  * Whether converting the file's stored bytes again can change anything: it failed and is not locked, or (DRD-9) it was refused
- * for a secret, which is hidden once the organisation no longer refuses such files. An image stays refused for a secret, and
- * the text of a note is changed in the editor. DRD-14: a recording that was deleted has no bytes any more.
+ * for a secret, which is hidden once the organisation no longer refuses such files. An image stays refused for a secret, the
+ * text of a note is changed in the editor, and there are no bytes here of a file that its label forbids to copy (SRC-15), or of a
+ * recording that was deleted (DRD-14).
  */
 export function canRetry(file: Pick<KnowledgeFile, 'status' | 'failedReason' | 'refused' | 'contentType' | 'documentId'>): boolean {
   if (file.status === 'failed') return !isLocked(file) && file.failedReason !== 'recording_deleted'
-  return file.status === 'refused' && file.refused?.rule !== 'personal_data' && file.documentId === null && !isKnowledgeImageType(file.contentType)
+  return file.status === 'refused' && file.refused?.rule !== 'personal_data' && file.refused?.rule !== 'label' && file.documentId === null && !isKnowledgeImageType(file.contentType)
 }
 
 /** A file still on its way: the list is read again until none is. */

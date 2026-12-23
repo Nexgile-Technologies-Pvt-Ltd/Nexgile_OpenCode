@@ -79,6 +79,8 @@ import { ownerRefOf } from './object-class.ts'
 import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { AT_SOURCE } from './originals.ts'
 import { unreadCounts } from './readers/closed.ts'
+import { mustNotBeHere } from './labels/found.ts'
+import { LABEL_REASON } from './labels/read.ts'
 import { ruleOf } from './readers/store.ts'
 import { neverCopied } from './removal/never-copied.ts'
 import { API_SOURCE } from './source-kind.ts'
@@ -584,6 +586,8 @@ export interface PushedRow {
   /** DSI-6: `refused` when the policy refused it, for what was found. */
   personalData: string | null
   personalDataFound: unknown
+  /** SRC-15: a label took its text and bytes. */
+  isNotCopied: boolean
 }
 
 /** The live file of the source with the original's id, locked, or null. */
@@ -591,7 +595,8 @@ export async function filePushed(tx: OrgTx, sourceId: string, externalId: string
   const [row] = await tx.named('knowledge.sources.pushed')<PushedRow>`
     select f.id, f.kind, f.name, f.folder_id as "folderId", f.current_version as "currentVersion", f.source_url as "sourceUrl", f.source_state as "sourceState",
       coalesce(v.sent_sha256, v.sha256) as sha256, v.size_bytes::float8 as "sizeBytes", v.content_type as "contentType", v.object_id as "objectId", o.state as "objectState", v.original_ref is not null as "isAtSource",
-      v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy", v.personal_data as "personalData", v.personal_data_found as "personalDataFound"
+      v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy", v.personal_data as "personalData", v.personal_data_found as "personalDataFound",
+      f.status = 'refused' and f.refused_reason is not distinct from ${LABEL_REASON} as "isNotCopied"
     from knowledge_files f
       left join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join objects o on o.id = v.object_id and o.org_id = v.org_id
@@ -610,11 +615,14 @@ export function refusedStill(row: PushedRow, policy: PersonalDataPolicy | null):
   return policy !== null && row.personalData === 'refused' && judgePersonalData(policy, parseFindings(row.personalDataFound), { person: false }).do === 'refuse'
 }
 
-function planOf(file: PushFile, row: PushedRow | null, policy: PersonalDataPolicy | null): Plan {
+/** SRC-15: a label took the file's text and bytes, and would again. */
+export const notCopiedStill = async (tx: OrgTx, row: PushedRow): Promise<boolean> => row.isNotCopied && (await mustNotBeHere(tx, row.id))
+
+function planOf(file: PushFile, row: PushedRow | null, policy: PersonalDataPolicy | null, notCopied: boolean): Plan {
   const same = row !== null && row.sha256 === file.sha256 && row.contentType === file.contentType.trim().toLowerCase()
   if (same && (row.objectState === 'ready' || row.objectState === 'verifying')) return { file, row, send: 'nothing' }
   if (same && row.objectState === 'pending') return { file, row, send: 'again' }
-  if (same && refusedStill(row, policy)) return { file, row, send: 'nothing' }
+  if (same && (notCopied || refusedStill(row, policy))) return { file, row, send: 'nothing' }
   return { file, row, send: 'bytes' }
 }
 
@@ -669,7 +677,8 @@ export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<
       requireApiSource(source.kind)
       sources.set(sourceId, source)
     }
-    plans.push(planOf(file, await filePushed(tx, sourceId, file.source.externalId), policy))
+    const row = await filePushed(tx, sourceId, file.source.externalId)
+    plans.push(planOf(file, row, policy, row !== null && (await notCopiedStill(tx, row))))
   }
   await refuseDeletedForGood(tx, plans)
   for (const source of sources.values()) {

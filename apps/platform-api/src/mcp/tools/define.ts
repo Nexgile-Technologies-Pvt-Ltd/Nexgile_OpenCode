@@ -19,7 +19,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
-import { asReader, isDbUnavailable } from '@nexgile/db'
+import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, type ModelReader } from '@nexgile/db'
 import type { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -31,6 +31,7 @@ import { AREA_TOOLS } from '../area-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
+import { keptByLabel, noteGiven } from '../kept-files.ts'
 import type { McpStore } from '../store.ts'
 import { programTurnKeyOf, type ProgramTurnRef } from '../program-turn.ts'
 import { testTurnKeyOf, type TestTurnRef } from '../test-turn.ts'
@@ -81,6 +82,8 @@ export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; messag
 export interface AgentJobRef {
   orgId: string
   jobId: string
+  /** SRC-15: the AI connection the job runs on. Absent: nobody knows. */
+  model?: ModelReader
 }
 
 export interface SpecsMcpToolModule {
@@ -129,11 +132,14 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
  * its requests from 1 again in the next turn must not get the last turn's answer back.
  *
  * `timeoutMs`: a tool that waits for something (RPO-5.1's `open_repository`), below the 30 s of the endpoint's requests.
+ *
+ * SRC-15: what a tool answers goes to a model, so the call reads for the one its session runs on (a program of somebody else:
+ * one nobody knows). `files`: the knowledge files whose words an answer gives, which are noted on the agent's answer.
  */
 export function defineSpecsTool<N extends SpecsMcpToolName>(
   name: N,
   handler: ToolHandler<N>,
-  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void>; timeoutMs?: number } = {},
+  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void>; timeoutMs?: number; files?: (result: SpecsMcpToolOutput<N>) => readonly string[] } = {},
 ): SpecsMcpToolModule {
   return {
     name,
@@ -145,18 +151,30 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
         userId: ctx.principal.userId,
         areas: AREA_TOOLS.has(name) && (['specs.areas', 'specs.project_guests'] as const).some((flag) => deps.app.flags.isEnabled(flag, { ...(ctx.agentTurn ? { orgId: ctx.agentTurn.orgId } : {}), userId: ctx.principal.userId })),
       }
+      const model = ctx.agentTurn?.model ?? ctx.agentJob?.model ?? UNKNOWN_MODEL
       registerSpecsTool(
         server,
         name,
         (input, call) => {
-          const run = () => asReader(reader, () => handler(deps, input as SpecsMcpToolInput<N>, call))
+          const run = () =>
+            forModel(model, () =>
+              asReader(reader, async () => {
+                try {
+                  const answer = await handler(deps, input as SpecsMcpToolInput<N>, call)
+                  if (opts.files) await noteGiven(deps, call, opts.files(answer.result))
+                  return answer
+                } catch (err) {
+                  throw await keptByLabel(deps, call, input, err)
+                }
+              }),
+            )
           // TST-4: a test agent turn's `requestId`s are its own too
           const turn = call.agentTurn ?? (call.testTurn ? testTurnKeyOf(call.testTurn) : call.programTurn ? programTurnKeyOf(call.programTurn) : null)
           return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), turn), name, input as Record<string, unknown>, run) : run()
         },
         ctx,
         undefined,
-        beforeHold ? (input, call) => asReader(reader, () => beforeHold(deps, input as SpecsMcpToolInput<N>, call)) : undefined,
+        beforeHold ? (input, call) => forModel(model, () => asReader(reader, () => beforeHold(deps, input as SpecsMcpToolInput<N>, call))) : undefined,
         opts.timeoutMs,
       )
     },

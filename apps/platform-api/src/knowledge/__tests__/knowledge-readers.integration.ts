@@ -319,6 +319,8 @@ describe('in the database', () => {
     demands: 'what people and agents wrote from a file: TRC-9 (#936)',
     tracker_files: 'which file of a ticket is which file here, by id; trackers/comments.ts reads it with the file, which has the check',
     open_point_sides: 'the point is for everyone; specs/open-points leaves out the name and the words',
+    vendor_upgrade_notes: 'the upgrade is for everyone; specs/platform-upgrades/service.ts leaves out the name of the file',
+    vendor_upgrade_findings: 'the finding is for everyone; specs/platform-upgrades/service.ts counts the names out of a file that somebody may not open',
   }
 
   test('each table that names a file has the check, or a reason why not', async () => {

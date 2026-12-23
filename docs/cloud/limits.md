@@ -661,6 +661,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.unreadFiles` (GET /api/v1/orgs/:orgId/knowledge-unread-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.update` (PATCH /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.validity.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
+| `specs.knowledgeLabels.create` (POST /api/v1/orgs/:orgId/knowledge-labels) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.delete` (DELETE /api/v1/orgs/:orgId/knowledge-labels/:labelId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.list` (GET /api/v1/orgs/:orgId/knowledge-labels) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.setOnFile` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/label) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.settings` (PUT /api/v1/orgs/:orgId/knowledge-label-settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.knowledgeLabels.update` (PATCH /api/v1/orgs/:orgId/knowledge-labels/:labelId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeMail.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-mail-address) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `specs.knowledgeMail.make` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-mail-address) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `specs.knowledgeMail.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-mail-address) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SRC-13 |
@@ -1925,6 +1931,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Pictures of a knowledge file that people and the agent can describe | file | 200 | — | the pictures after them are counted in the file's note, without a mark in its text | DRD-8 |
 | Pictures one Describe the drawings looks at | agent job | 20 | — | the others wait for the next time someone presses the button | DRD-8 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |
+| Confidentiality labels that people add | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `knowledge_labels`) | SRC-15 |
+| Confidentiality labels that sources and files send | organisation | 500 | — | what comes after them has the label **All other labels**, with a rule like any other | SRC-15 |
+| Name of a confidentiality label | label | 200 characters | — | 400 `validation_failed`; a longer one of a source is cut | SRC-15 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |
 | A knowledge folder's name | folder | 100 characters | — | 400 `validation_failed` | KB-2 |

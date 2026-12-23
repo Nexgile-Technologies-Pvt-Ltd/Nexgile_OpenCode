@@ -1,6 +1,6 @@
 /** SRC-3.1: what one item of a SharePoint library's list says: the published version, and the lines the sync reads. */
 import { describe, expect, test } from 'bun:test'
-import { linesOf, ownerOf, publishedOf } from '../connectors/sharepoint.ts'
+import { labelsOf, linesOf, ownerOf, publishedOf } from '../connectors/sharepoint.ts'
 
 const file = (more: Record<string, unknown> = {}) => ({
   id: '01FILE',
@@ -92,5 +92,22 @@ describe('ownerOf (TRC-5)', () => {
     expect(ownerOf(file(), 'Owner')).toEqual({})
     expect(linesOf(file({ listItem: { fields: { OwnerLookupId: '17' } } }), null, 'Owner')[0]).toMatchObject({ owner: { ref: '17', name: null } })
     expect(linesOf(file(), null, 'Owner')[0]).not.toHaveProperty('owner')
+  })
+})
+
+describe('labelsOf (SRC-15)', () => {
+  const withFields = (fields: unknown) => file({ listItem: { fields } })
+  test('the label by the name its column has; an answer that was asked for it and has none says that there is none', () => {
+    expect(labelsOf(withFields({ _DisplayName: ' Highly Confidential ' }), true)).toEqual({ labels: [{ origin: 'microsoft', name: 'Highly Confidential' }] })
+    expect(labelsOf(withFields({}), true)).toEqual({ labels: [] })
+    expect(labelsOf(withFields({ _DisplayName: '  ' }), true)).toEqual({ labels: [] })
+  })
+  test('nothing is said when nobody asked, or when the answer has no columns', () => {
+    expect(labelsOf(withFields({}), false)).toEqual({})
+    for (const item of [file(), file({ listItem: {} }), file({ listItem: { fields: null } }), file({ listItem: 'x' })]) expect(labelsOf(item, true)).toEqual({})
+  })
+  test('a line has it, and has none of its own when labels are not asked for', () => {
+    expect(linesOf(withFields({ _DisplayName: 'Internal' }), null, null, true)[0]).toMatchObject({ labels: [{ origin: 'microsoft', name: 'Internal' }] })
+    expect(linesOf(withFields({}))[0]).not.toHaveProperty('labels')
   })
 })

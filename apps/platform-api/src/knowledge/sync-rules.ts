@@ -18,7 +18,7 @@ import {
   knowledgeSourceUrlProblem,
 } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { createHash } from 'node:crypto'
-import type { ItemErrorCode, SourceChange, SourceItem, SourceOwner } from './connectors/connector.ts'
+import type { ItemErrorCode, SourceChange, SourceItem, SourceLabel, SourceOwner } from './connectors/connector.ts'
 import { cutTo, IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { cleanWords } from './states/words.ts'
 import { cleanDays, type SourceDays } from './validity/source-days.ts'
@@ -119,6 +119,8 @@ export interface ListedItem {
   validity?: SourceDays
   /** TRC-5: who keeps it (`SourceItem.owner`), cleaned; null: nobody. */
   owner?: SourceOwner | null
+  /** SRC-15: the labels of the source that count in the organisation (labels/found.ts); absent: the source does not say. */
+  labels?: SourceLabel[]
   /** The folder it is in, by the source's id, while `folders` waits for the tree (sync-tree.ts). */
   parent?: string
 }
@@ -166,8 +168,8 @@ export function filterProblem(item: Pick<ListedItem, 'contentType' | 'size' | 'm
  */
 export function listedDigest(item: ListedItem): string | null {
   if (item.version === null) return null
-  // a source that says no states, no days and no owner gives the digest it always gave
-  return sha256(JSON.stringify([item.name, item.folders, item.url, item.version, item.contentType, ...(item.stateWords === undefined ? [] : [item.stateWords]), ...(item.validity === undefined ? [] : [{ from: item.validity.from, to: item.validity.to }]), ...(item.owner ? [{ ref: item.owner.ref, name: item.owner.name }] : [])]))
+  // a source that says no states, no days, no owner and no label gives the digest it always gave
+  return sha256(JSON.stringify([item.name, item.folders, item.url, item.version, item.contentType, ...(item.stateWords === undefined ? [] : [item.stateWords]), ...(item.validity === undefined ? [] : [{ from: item.validity.from, to: item.validity.to }]), ...(item.owner ? [{ ref: item.owner.ref, name: item.owner.name }] : []), ...(item.labels?.length ? [{ labels: item.labels.map((l) => l.name) }] : [])]))
 }
 
 /** Why an original is left out before its bytes are read, as far as its listing says. */
@@ -243,7 +245,7 @@ export interface CleanPage {
  * The lines of a page as they are stored: cleaned, and each original or folder once (the last line about it counts). One
  * id may be both, for a file that has others in it, such as a notebook.
  */
-export function cleanPage(items: readonly SourceChange[], limits: { limitOf: FileLimits; filters?: SourceFilters }): CleanPage {
+export function cleanPage(items: readonly SourceChange[], limits: { limitOf: FileLimits; filters?: SourceFilters; labelsOf?: (said: SourceItem['labels']) => SourceLabel[] | undefined }): CleanPage {
   const changes = new Map<string, CleanChange>()
   const folders = new Map<string, CleanFolder>()
   for (const change of items) {
@@ -254,7 +256,8 @@ export function cleanPage(items: readonly SourceChange[], limits: { limitOf: Fil
     } else if ('folder' in change) {
       folders.set(externalId, { externalId, name: cleanName(change.name, KNOWLEDGE_FOLDER_NAME_MAX_CHARS), parent: change.parentId === null ? null : cleanId(change.parentId) })
     } else {
-      const item = cleanItem(change)
+      const labels = limits.labelsOf?.(change.labels)
+      const item = { ...cleanItem(change), ...(labels === undefined ? {} : { labels }) }
       const problem = change.leftOut ?? itemProblem(item, limits.limitOf) ?? filterProblem(item, limits.filters ?? {})
       // Its folders, and with them its digest, are known when everything is listed
       changes.set(externalId, { externalId, action: 'copy', item, listed: item.parent === undefined ? listedDigest(item) : null, problem })
@@ -273,6 +276,7 @@ export function sourceItemOf(externalId: string, item: ListedItem): SourceItem {
     ...(item.stateWords === undefined ? {} : { stateWords: item.stateWords }),
     ...(item.validity === undefined ? {} : { validity: item.validity }),
     ...(item.owner === undefined ? {} : { owner: item.owner }),
+    ...(item.labels === undefined ? {} : { labels: item.labels }),
     url: item.url,
     version: item.version,
     modifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : null,

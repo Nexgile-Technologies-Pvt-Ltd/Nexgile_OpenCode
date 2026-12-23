@@ -1408,6 +1408,14 @@ The base tables:
   convention for emails that people forward to a project. `knowledge_mail_addresses`: the address of a project, at most one, and the
   folder its emails go to. `knowledge_mails`: a row for each email that became a file, with who sent it and a digest of its id, for
   the 50 a day and for an email that arrives twice; it goes after 7 days. Both have the restrictive policy `area_limit`. Expand only.
+- `0333_knowledge_labels.sql` (SRC-15, [../specs/confidentiality-labels.md](../specs/confidentiality-labels.md)) adds `knowledge_labels` and
+  `knowledge_label_settings` on the tenant template, the labels of a file (`label_id`, `source_label_ids`, `inner_label_ids`), the files an
+  answer or a job did and did not get (`kept_files`, `given_files`, `agent_model`), and `oauth_tokens.agent_model`. A transaction that reads for a
+  model says which one in `app.model` (`tx.readForModel`), and the restrictive policy `kept_from_model` on `knowledge_files` and
+  the tables with words of it takes the files away whose labels keep them from this model; `kept_labels()` is the rule. Without
+  `app.model`, a statement pays one look at a setting. It empties the change marker of SharePoint sources once, so that their next listing is a
+  full one and names the labels. Expand only.
+- `0334_knowledge_labels_index.sql` is their index on `knowledge_files`, built concurrently.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
