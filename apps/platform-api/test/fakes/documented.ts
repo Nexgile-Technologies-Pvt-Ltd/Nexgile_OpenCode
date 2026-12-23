@@ -1,9 +1,9 @@
 /**
- * The answers Microsoft, Atlassian, Figma and Google document for the calls the fakes answer (SRC-2.2, #895), with made-up names
+ * The answers Microsoft, Atlassian, Figma, Google and Notion document for the calls the fakes answer (SRC-2.2, #895), with made-up names
  * and ids. `test/fake-documents-shapes.test.ts` compares each fake answer with them: what an example has, the fake's answer
  * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
  *
- * Read on 22 December 2026, Figma's, Google's (SRC-12, #915) and the lists and pages of a site (SRC-14, #917) on
+ * Read on 22 December 2026, Figma's, Google's and Notion's (SRC-12, #915) and the lists and pages of a site (SRC-14, #917) on
  * 23 December. When a page changes, change the example and the fake together.
  */
 export interface Documented {
@@ -384,4 +384,55 @@ export const GOOGLE_ANSWERS = {
     name: 'too many requests', source: DRIVE_ERRORS,
     example: { error: { errors: [{ domain: 'usageLimits', reason: 'rateLimitExceeded', message: 'Rate Limit Exceeded' }], code: 429, message: 'Rate Limit Exceeded' } },
   },
+} satisfies Record<string, Documented>
+
+// ── Notion ───────────────────────────────────────────────────────────────────
+
+const NOTION = 'https://developers.notion.com/reference'
+const notionPerson = { object: 'user', id: 'c2f20311-9e54-4d11-8c79-7398424ae41e' }
+const notionText = { type: 'text', text: { content: 'Bug bash', link: null }, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: 'default' }, plain_text: 'Bug bash', href: null }
+const notionPage = {
+  object: 'page', id: 'be633bf1-dfa0-436d-b259-571129a590e5', created_time: '2022-10-24T22:54:00.000Z', last_edited_time: '2023-03-08T18:25:00.000Z', created_by: notionPerson, last_edited_by: notionPerson, cover: null, icon: null,
+  parent: { type: 'data_source_id', data_source_id: '1a44be12-0953-4631-b498-9e5817518db8', database_id: 'a1d8501e-1ac1-43e9-a6bd-ea9fe6c8822b' },
+  in_trash: true,
+  properties: {
+    'Due date': { id: 'M%3BBw', type: 'date', date: { start: '2023-02-23', end: null, time_zone: null } },
+    Status: { id: 'Z%3ClH', type: 'status', status: { id: '86ddb6ec-0627-47f8-800d-b65afd28be13', name: 'Not started', color: 'default' } },
+    Title: { id: 'title', type: 'title', title: [notionText] },
+  },
+  url: 'https://app.notion.com/p/Bug-bash-be633bf1dfa0436db259571129a590e5', public_url: null,
+}
+const notionPageAlso = { 'results.properties.Order': `${NOTION}/page-property-values`, 'properties.Order': `${NOTION}/page-property-values` }
+const notionDatabaseFields = { created_time: '2026-03-08T18:25:00.000Z', last_edited_time: '2026-03-08T18:25:00.000Z', icon: null, cover: null, url: 'https://app.notion.com/p/a1d8501e1ac143e9a6bdea9fe6c8822b', public_url: null }
+const notionList = { object: 'list', next_cursor: 'be633bf1-dfa0-436d-b259-571129a590e5', has_more: true, type: 'page_or_data_source', page_or_data_source: {}, request_status: { type: 'complete' } }
+
+/** Notion's pages show examples of a page and of its text; the others follow the fields of the OpenAPI file on each page. */
+export const NOTION_ANSWERS = {
+  me: {
+    name: 'the bot of a token', source: `${NOTION}/get-self`,
+    example: { object: 'user', id: '9188c6a5-7381-452f-b3dc-d4865aa89bdf', name: 'Reader', avatar_url: null, type: 'bot', bot: { owner: { type: 'workspace', workspace: true }, workspace_name: 'Ada', workspace_id: '17ab3186-873d-418f-b899-c3f6a43f68de', workspace_limits: { max_file_upload_size_in_bytes: 5242880 } } },
+  },
+  page: { name: 'a page', source: `${NOTION}/page`, also: notionPageAlso, example: notionPage },
+  markdown: { name: 'the text of a page', source: `${NOTION}/retrieve-page-markdown`, example: { object: 'page_markdown', id: 'be633bf1-dfa0-436d-b259-571129a590e5', markdown: '# Large Document', truncated: true, unknown_block_ids: ['be633bf1-dfa0-436d-b259-571129a590e6'] } },
+  search: { name: 'pages by title', source: `${NOTION}/post-search`, also: notionPageAlso, example: { ...notionList, results: [notionPage] } },
+  database: {
+    name: 'a database', source: `${NOTION}/retrieve-database`,
+    example: { object: 'database', id: 'a1d8501e-1ac1-43e9-a6bd-ea9fe6c8822b', title: [notionText], description: [notionText], parent: { type: 'page_id', page_id: '255104cd-477e-808c-b279-d39ab803a7d2' }, is_inline: false, database_type: null, in_trash: false, is_locked: false, show_data_source_title: false, data_sources: [{ id: '1a44be12-0953-4631-b498-9e5817518db8', name: 'My data source' }], ...notionDatabaseFields },
+  },
+  dataSource: {
+    name: 'a data source', source: `${NOTION}/retrieve-a-data-source`, also: { 'properties.Order': `${NOTION}/property-object` },
+    example: {
+      object: 'data_source', id: '1a44be12-0953-4631-b498-9e5817518db8', title: [notionText], description: [notionText], parent: { type: 'database_id', database_id: 'a1d8501e-1ac1-43e9-a6bd-ea9fe6c8822b' }, database_parent: { type: 'page_id', page_id: '255104cd-477e-808c-b279-d39ab803a7d2' },
+      is_inline: false, database_type: null, in_trash: false, created_by: notionPerson, last_edited_by: notionPerson,
+      properties: { 'Due date': { id: 'M%3BBw', name: 'Due date', description: null, type: 'date', date: {} }, Status: { id: 'Z%3ClH', name: 'Status', description: null, type: 'status', status: {} }, Title: { id: 'title', name: 'Title', description: null, type: 'title', title: {} } },
+      ...notionDatabaseFields,
+    },
+  },
+  rows: { name: 'rows of a data source', source: `${NOTION}/query-a-data-source`, also: notionPageAlso, example: { ...notionList, results: [notionPage] } },
+  block: {
+    name: 'a block', source: `${NOTION}/block`,
+    example: { object: 'block', id: 'c02fc1d3-db8b-45c5-a222-27595b15aea7', parent: { type: 'page_id', page_id: '59833787-2cf9-4fdf-8782-e53db20768a5' }, created_time: '2022-03-01T19:05:00.000Z', last_edited_time: '2022-07-06T19:41:00.000Z', created_by: notionPerson, last_edited_by: notionPerson, has_children: false, in_trash: false, type: 'toggle', toggle: { rich_text: [notionText], color: 'default' } },
+  },
+  error: { name: 'an error of a request', source: `${NOTION}/status-codes`, example: { object: 'error', status: 404, code: 'object_not_found', message: 'Could not find page.' } },
+  tooMany: { name: 'too many requests', source: `${NOTION}/request-limits`, example: { object: 'error', status: 429, code: 'rate_limited', message: 'You have been rate limited.' } },
 } satisfies Record<string, Documented>
