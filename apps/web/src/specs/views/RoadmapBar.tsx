@@ -6,6 +6,7 @@
  */
 import type { KeyboardEvent, PointerEvent, ReactElement } from 'react'
 import type { WorkItemListItem } from '@nexgile/platform-client'
+import { setInJira } from '../items/model'
 import { partAt, type BarPart } from './model/roadmap-layout'
 
 export type { BarPart }
@@ -37,7 +38,9 @@ export interface RoadmapBarProps {
 // a bar is one element and its words, made by a plain function (no component of its own): hundreds are drawn and
 // redrawn while the chart scrolls, inside tiles that are components. Its edges are found from where the pointer is.
 export function roadmapBar(props: RoadmapBarProps): ReactElement {
-  const { item, editable } = props
+  const { item } = props
+  // JSY-2: a move changes both dates, and Jira sets one of them; the start can be typed in
+  const editable = props.editable && !setInJira(item, 'dueDate')
   const partOf = (e: PointerEvent<HTMLButtonElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     return partAt(e.clientX - box.left, box.width)

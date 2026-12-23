@@ -12,8 +12,9 @@ import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPrior
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
-import { ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS } from '../items/model'
+import { ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS, setInJira } from '../items/model'
 import { statusChange, statusChoices, statusLabel, statusValue } from '../items/statuses'
+import { InJira } from '../items/ticket'
 import { specPath, workItemPath } from '../paths'
 import type { CellEdit, TableColumnId } from './model/columns'
 
@@ -106,11 +107,19 @@ function CommitInput({ value, label, type, onCommit, busy, ...data }: { value: s
   )
 }
 
+/** A cell; one of a field that the item's ticket in Jira sets (JSY-2) shows its value and says so. */
 export function Cell({ column, item }: { column: TableColumnId; item: WorkItemListItem }) {
+  const { editable } = useContext(CellActionsContext)
+  const field = column === 'due' ? 'dueDate' : column
+  const cell = <Value column={column} item={item} />
+  return editable.has(field as CellEdit) && setInJira(item, field) ? <InJira item={item}>{cell}</InJira> : cell
+}
+
+function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem }) {
   const { t, i18n } = useTranslation()
   const a = useContext(CellActionsContext)
   const busy = a.saving.has(item.id)
-  const can = (edit: CellEdit) => a.editable.has(edit)
+  const can = (edit: CellEdit) => a.editable.has(edit) && !setInJira(item, edit)
   const named = (field: string) => t('specs.views.cell.label', { field, key: item.key })
   switch (column) {
     case 'key':

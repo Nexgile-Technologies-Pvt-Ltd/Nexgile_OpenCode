@@ -1,0 +1,72 @@
+# promtool unit tests of ../specs-trackers.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts
+# when Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../specs-trackers.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Webhooks that are there, one made again, one that a person turned off, one without the right: nothing fires.
+  - interval: 10m
+    input_series:
+      - series: 'tracker_webhook_checks_total{job="nexgile-platform-api",instance="a",result="there"}'
+        values: '0+3x48'
+      - series: 'tracker_webhook_checks_total{job="nexgile-platform-api",instance="a",result="made_again"}'
+        values: '0x10 1x38'
+      - series: 'tracker_webhook_checks_total{job="nexgile-platform-api",instance="a",result="turned_off"}'
+        values: '0x10 1x38'
+      - series: 'tracker_webhook_checks_total{job="nexgile-platform-api",instance="a",result="not_allowed"}'
+        values: '0x10 1x38'
+    alert_rule_test:
+      - { eval_time: 3h, alertname: SpecsTrackerWebhooksNotRenewed, exp_alerts: [] }
+      - { eval_time: 6h, alertname: SpecsTrackerWebhooksNotRenewed, exp_alerts: [] }
+
+  # One failed look, then the next one an hour later is good: no ticket.
+  - interval: 10m
+    input_series:
+      - series: 'tracker_webhook_checks_total{job="nexgile-platform-api",instance="a",result="failed"}'
+        values: '0x6 1x42'
+    alert_rule_test:
+      - { eval_time: 150m, alertname: SpecsTrackerWebhooksNotRenewed, exp_alerts: [] }
+      - { eval_time: 6h, alertname: SpecsTrackerWebhooksNotRenewed, exp_alerts: [] }
+
+  # Every hourly look fails, on two instances in turn: a ticket after two hours.
+  - interval: 60m
+    input_series:
+      - series: 'tracker_webhook_checks_total{job="nexgile-platform-api",instance="a",result="failed"}'
+        values: '0 1 1 2 2 3 3 4 4'
+      - series: 'tracker_webhook_checks_total{job="nexgile-platform-api",instance="b",result="failed"}'
+        values: '0 0 1 1 2 2 3 3 4'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: SpecsTrackerWebhooksNotRenewed
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: JSY-2, service: nexgile-platform-api }
+            exp_annotations:
+              title: A Jira webhook cannot be looked at or made again
+              summary: 'For two hours, every hourly look at a Jira webhook that Nexgile made failed.'
+              description: 'Its changes still arrive with the question every five minutes. The trackers.webhook_looked_at lines name the project and the reason.'
+              runbook_url: docs/runbooks/specs-trackers.md#webhooks
+
+  # Dead jobs of another kind are not ours; one dead apply is a ticket.
+  - interval: 1m
+    input_series:
+      - series: 'jobs_dead_total{job="nexgile-platform-api",kind="knowledge.ingest"}'
+        values: '0x10 1x100'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: SpecsTrackerJobsDead, exp_alerts: [] }
+  - interval: 1m
+    input_series:
+      - series: 'jobs_dead_total{job="nexgile-platform-api",kind="trackers.apply"}'
+        values: '0x10 1x100'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SpecsTrackerJobsDead
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: JSY-2, service: nexgile-platform-api }
+            exp_annotations:
+              title: Jobs of Jira projects dead
+              summary: 'A trackers.read, trackers.due, trackers.apply, trackers.hear, trackers.webhooks or trackers.remove job failed its last attempt in the last hour.'
+              description: 'A dead read or hear is caught up by the next question, a dead apply by the next change of its project; until then work items are behind their tickets. The job_dead lines of the worker name the job and the error.'
+              runbook_url: docs/runbooks/specs-trackers.md#dead-jobs
+      - { eval_time: 90m, alertname: SpecsTrackerJobsDead, exp_alerts: [] }
