@@ -436,8 +436,12 @@ address):
   the page about uses does, `code-uses/graph-question.ts`). `ConfigTablePage.tsx` at `/:KEY/config-tables/:tableId` shows the rows and the
   imports. `ImportTableDialog.tsx` imports and imports again: it sends the file to be looked through, shows what is left out, and sends
   it once more with what was chosen. A cell as a source is `sources/ConfigCellView.tsx`. While `specs.config_tables` is off the pages say so
-  and the Design page has no link to them.
-  Tests: `config-tables/__tests__/`, `sources/__tests__/config-cell.test.tsx`, `e2e/specs/specs-config-tables.e2e.ts`.
+  and the Design page has no link to them. The kind of a table chooses what its page shows (`IMPORT_WORDS` in `model.ts` has the words of an
+  import): `FlagList.tsx` and `FlagReads.tsx` for feature flags (DBR-5), `JobPlan.tsx` for a plan of batch jobs (DBR-6), which holds the jobs in
+  their order (`JobList.tsx`), the map and the measurements (`JobMap.tsx`) and the plan beside the code (`JobsCode.tsx`). `usePages.ts` reads
+  views page by page for both. While `specs.job_plans` is off a plan shows its plain rows.
+  Tests: `config-tables/__tests__/`, `sources/__tests__/config-cell.test.tsx`, `e2e/specs/specs-config-tables.e2e.ts`, `specs-feature-flags.e2e.ts` and
+  `specs-batch-jobs.e2e.ts`.
 - **Inbox links:** `src/specs/notification-links.ts` registers the `specs.` prefix with WEB-15's links: a comment opens
   its document with `?thread=`, a work item its page, anything else naming a spec its document, a bad or missing value
   the next shorter address (project home, then the Specs home). It is imported by `routes.tsx` and by

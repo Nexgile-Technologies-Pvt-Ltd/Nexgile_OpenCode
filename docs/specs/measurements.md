@@ -132,6 +132,11 @@ curl --fail-with-body -X POST -H "Authorization: Bearer $NEXGILE_TOKEN" -H 'Cont
 `check=true` only looks and keeps nothing. A refused file answers 400 `validation_failed` with `details.reason`, the `column` and
 the `row`, never a value of the file.
 
+### From the plan of a night batch
+
+When the project has the [plan of its batch jobs](batch-jobs.md), its page hands the usual durations and the latest ends over with one
+button, as `PAYCALC: usual duration` and `PAYCALC: latest end`. No file is needed.
+
 ## Targets with a margin
 
 **Suggest targets** lists the values that can have one. For each you choose:
@@ -181,4 +186,5 @@ deleted or suggested, and no requirement is shown as one to check
 
 For developers: `packages/spec-model/src/{measurement-values,measurements,measured-targets}.ts` calculate and write the sentences,
 `apps/platform-api/src/specs/measurements/` keeps and compares ([README](../../apps/platform-api/README.md#measurements)).
-Another reader of a scheduler can bring its values through the same service, `importMeasurements`.
+A plan of batch jobs hands its usual durations and latest ends over through the same service, `importMeasurements`
+([batch-jobs.md](batch-jobs.md#the-times-as-measurements)).

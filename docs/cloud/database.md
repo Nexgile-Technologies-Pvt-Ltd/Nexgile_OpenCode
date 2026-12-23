@@ -1373,6 +1373,11 @@ The base tables:
   feature flags, which are configuration tables. `config_tables.kind`: `settings` or `flags`; `config_tables.live_environments`: the
   environments that customers use, at most 50; `config_table_rows.same_since`: the day of the first export in a row with the
   state of now, null of any other table. Expand only.
+- `0341_job_plans.sql` and `0342_job_plans_document_index.sql` (DBR-6, [../specs/batch-jobs.md](../specs/batch-jobs.md)) let a configuration
+  table be the plan of a night batch: `config_tables.kind` may be `jobs`, and the new column `config_tables.document_id` is the map that
+  was written of it, null again when that document is deleted. A value that a source rests on may have 10,000 characters
+  (`requirement_source_config_rows`; it was 2,000), because a job may wait for hundreds of others. The index is made while the table is in use.
+  Expand only.
 - `0326_rule_tests.sql` (RUL-8, [../specs/tests.md](../specs/tests.md#test-the-system-that-runs-today)) adds `system` (`new`, `old`,
   `other`, or null for a run that does not say) and `system_name` to `test_runs`, and to `test_case_rules` the words the rule had
   when the case was linked to it (`rule_key`) and the limit and side of the case. The new table `rule_sightings` is on the tenant

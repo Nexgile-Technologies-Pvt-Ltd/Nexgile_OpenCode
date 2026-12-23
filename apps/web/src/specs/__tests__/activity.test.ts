@@ -133,6 +133,7 @@ describe('activityWords', () => {
   test('configuration tables (DBR-2): the table is not named', () => {
     expect(say(entry({ verb: 'specs.config_table.imported', objectType: 'config_table', data: { version: 2, rows: 3 } }))).toBe('Alice imported a configuration table')
     expect(say(entry({ verb: 'specs.config_table.removed', objectType: 'config_table' }))).toBe('Alice removed a configuration table')
+    expect(say(entry({ verb: 'specs.config_table.map_written', objectType: 'config_table', data: { created: true, suggestions: 0 } }))).toBe('Alice wrote the map of a plan of batch jobs')
   })
 
   test('test cases of another tool (DBR-7): neither a case nor the tool is named', () => {

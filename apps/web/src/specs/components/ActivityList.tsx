@@ -115,6 +115,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // DBR-2: a configuration table (the entry names no table)
   'specs.config_table.imported': 'specs.project.activity.configTableImported',
   'specs.config_table.removed': 'specs.project.activity.configTableRemoved',
+  'specs.config_table.map_written': 'specs.project.activity.jobMapWritten',
   // DBR-7: test cases of another tool (the entry holds counts, never a case or the name of a tool that somebody wrote)
   'specs.test_cases.imported': 'specs.project.activity.testCasesImported',
   'specs.test_case.rule_linked': 'specs.project.activity.testCaseRuleLinked',

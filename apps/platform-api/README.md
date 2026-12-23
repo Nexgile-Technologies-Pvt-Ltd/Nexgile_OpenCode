@@ -5845,9 +5845,18 @@ a database can be the source of a requirement. Nexgile never opens a database. F
   (`@nexgile/spec-model/feature-flags`, which also has the words for each path, so that the page, the agent and the rubric say
   the same). `flag-reads.ts` asks the runner's `codeGraph:flagReads`; `flags-agent.ts` is what `read_config_tables` answers. Routes:
   `specs.configTables.{flags,flagReads}`, 409 `not_flags` for another table.
-- **Tests**: `__tests__/config-tables.test.ts` (files, keys, comparison, privacy), `flags-file.test.ts`, `config-tables.integration.ts` (routes, roles, sources),
+- **Plans of batch jobs** (DBR-6, #1017, [docs/specs/batch-jobs.md](../../docs/specs/batch-jobs.md), migrations `0341_job_plans.sql` and
+  `0342_job_plans_document_index.sql`) are tables with `kind = 'jobs'` and the columns of `@nexgile/spec-model/job-plan`. `jobs-file.ts` (pure) reads
+  tables and JSON, `jobs-scheduler.ts` Control-M and Windows, `jobs-cron.ts` a crontab; of a command only its program's name is kept. The order,
+  the chains, the circles and the estimates come from `planOf` of `@nexgile/spec-model/job-plan`, and are never stored (`jobs.ts`).
+  `jobs-code.ts` asks the runner's `codeGraph:jobs` and compares (`@nexgile/spec-model/job-plan-code`). `jobs-document.ts` writes the map
+  (`@nexgile/spec-model/job-map`) as a system design document once, and after that as suggestions; `jobs-measured.ts` gives the times to the
+  measurements. `jobs-agent.ts` is what `read_config_tables` answers. Routes: `specs.configTables.{jobs,jobsCode,jobsDocument,jobsMeasurements}`,
+  409 `not_jobs` for another table. Kill switch `specs.job_plans`; audit `specs.config_table.map_written`.
+- **Tests**: `__tests__/config-tables.test.ts` (files, keys, comparison, privacy), `flags-file.test.ts`, `jobs-file.test.ts`, `batch-jobs.integration.ts`, `config-tables.integration.ts` (routes, roles, sources),
   `candidates.integration.ts`, `config-tables-agent.integration.ts`, `config-flags.integration.ts`, `flag-reads.integration.ts`, `test/skill-harness` (a rule from
-  code and row; a shop with five flags), and in the browser `apps/web/e2e/specs/specs-config-tables.e2e.ts` and `specs-feature-flags.e2e.ts`.
+  code and row; a shop with five flags; one chain of a night of 60 jobs), and in the browser `apps/web/e2e/specs/specs-config-tables.e2e.ts`,
+  `specs-feature-flags.e2e.ts` and `specs-batch-jobs.e2e.ts`.
 
 ## Search
 

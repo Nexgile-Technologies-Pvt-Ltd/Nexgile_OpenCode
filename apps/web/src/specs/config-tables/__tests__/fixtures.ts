@@ -1,5 +1,5 @@
-/** DBR-2 test data: the made-up shop's table of limits, as the platform answers. DBR-5: its list of feature flags. */
-import { CheckedConfigTable, ConfigTable, ConfigTableCandidate, ConfigTableCandidates, ConfigTableDetail, ConfigTableImport, FeatureFlag, FeatureFlagReads, type CheckedFlags, type FeatureFlagState } from '@nexgile/platform-client'
+/** DBR-2 test data: the made-up shop's table of limits, as the platform answers. DBR-5: its list of feature flags. DBR-6: its night batch. */
+import { BatchJobs, BatchJobsCode, CheckedConfigTable, ConfigTable, ConfigTableCandidate, ConfigTableCandidates, ConfigTableDetail, ConfigTableImport, FeatureFlag, FeatureFlagReads, type BatchJobChain, type CheckedFlags, type CheckedJobs, type FeatureFlagState, type PlannedBatchJob } from '@nexgile/platform-client'
 
 export const TABLE = '00000000-0000-4000-8000-00000000c001'
 const OLIVIA = { id: '00000000-0000-4000-8000-0000000000b1', name: 'Olivia Owner' }
@@ -20,6 +20,7 @@ export const checked = (over: Partial<CheckedConfigTable> = {}): CheckedConfigTa
     key: ['CUSTOMER_TYPE', 'COUNTRY'],
     hidden: 0,
     flags: null,
+    jobs: null,
     ...over,
   })
 
@@ -91,3 +92,33 @@ export const flagPlace = (line: number, over: Partial<Answered['flags'][number][
 export const flagRead = (over: Partial<Answered['flags'][number]> = {}): Answered['flags'][number] => ({ name: 'new-pricing', livePath: 'on', reads: 1, at: [flagPlace(4)], tests: 0, elsewhere: null, perhaps: 0, ...over })
 export const flagReads = (over: Partial<Answered> = {}): Answered =>
   FeatureFlagReads.parse({ state: 'answered', commit: 'c0ffee1234567890c0ffee1234567890c0ffee12', flags: [flagRead()], unknown: [], unknownTotal: 0, unresolved: [], unresolvedTotal: 0, readers: ['isEnabled'], cut: false, ...over }) as Answered
+
+// ── batch jobs ───────────────────────────────────────────────────────────────
+
+export const checkedJobs = (facts: Partial<CheckedJobs> = {}, over: Partial<CheckedConfigTable> = {}): CheckedConfigTable =>
+  checked({
+    rows: 60,
+    columns: ['job', 'after', 'usual_minutes', 'owner'].map((name) => ({ name, filled: 60, found: null, leave: false, mayKeep: true, sample: [] })),
+    key: ['job'],
+    jobs: { format: 'control_m_xml', jobs: 60, waits: 71, chains: 3, withDuration: 58, withLatestEnd: 4, circles: [], circlesTotal: 0, unknownWaits: 0, fills: false, kept: [], unknownJobs: 0, unread: [], unreadTotal: 0, ...facts },
+    ...over,
+  })
+
+export const jobTable = (over: Partial<ConfigTable> = {}): ConfigTable => table({ kind: 'jobs', name: 'Night batch', system: null, columns: ['job', 'after', 'usual_minutes'], key: ['job'], leftOut: [], rows: 60, ...over })
+
+export const job = (name: string, over: Partial<PlannedBatchJob> = {}): PlannedBatchJob => ({
+  place: 1, name, starts: [], waitsForJobs: [], waitsForFiles: [], calendar: 'daily', minutes: 35, latestEnd: null, owner: '', runs: '', group: '', remarks: '', chain: 1, inCircle: false, ends: '22:35', lateBy: null, ...over,
+})
+export const jobChain = (over: Partial<BatchJobChain> = {}): BatchJobChain => ({ number: 1, jobs: 25, first: 'BILLOAD', last: 'BILDONE', begins: '22:00', longest: { jobs: ['BILLOAD', 'BILRATE', 'BILDONE'], jobsTotal: 3, minutes: 145, unknown: 0 }, ...over })
+export const batchJobs = (over: Partial<BatchJobs> = {}): BatchJobs =>
+  BatchJobs.parse({
+    version: 1, items: [job('BILLOAD', { starts: ['22:00'] }), job('BILRATE', { place: 2, waitsForJobs: [{ name: 'BILLOAD', known: true }] })], total: 60, counts: { all: 60, look: 2 },
+    chains: [jobChain()], chainsTotal: 1, circles: [], circlesTotal: 0, document: null, measurable: 0, mayWrite: true, ...over,
+  })
+
+type AnsweredJobs = Extract<BatchJobsCode, { state: 'answered' }>
+export const jobsCode = (over: Partial<AnsweredJobs> = {}): AnsweredJobs =>
+  BatchJobsCode.parse({
+    state: 'answered', commit: 'c0ffee1234567890c0ffee1234567890c0ffee12', found: 60, withFiles: 58, findings: [], findingsTotal: 0, notInCode: [], notInCodeTotal: 0, noProgram: [], noProgramTotal: 0,
+    notInPlan: [], notInPlanTotal: 0, unknownFiles: [], unknownFilesTotal: 0, cut: false, ...over,
+  }) as AnsweredJobs
