@@ -12306,6 +12306,8 @@
   "specs.handover.kinds.bug_other": "{{count}} bugs",
   "specs.handover.kinds.connection_one": "{{count}} connection",
   "specs.handover.kinds.connection_other": "{{count}} connections",
+  "specs.handover.kinds.cutoverStep_one": "{{count}} step of a switch-over",
+  "specs.handover.kinds.cutoverStep_other": "{{count}} steps of a switch-over",
   "specs.handover.kinds.demand_one": "{{count}} demand to answer",
   "specs.handover.kinds.demand_other": "{{count}} demands to answer",
   "specs.handover.kinds.feature_one": "{{count}} feature",

@@ -163,6 +163,19 @@ const parityCheck = columnKind({
   set: versioned,
 })
 
+/** Steps of a switch-over plan that this person does (RPL-5), until its real run is done. */
+const cutoverStep = columnKind({
+  kind: 'cutover_step',
+  covers: 'cutover_steps.owner_id',
+  needs: 'role',
+  table: (tx) => tx.fragment`cutover_steps`,
+  owner: (tx) => tx.fragment`owner_id`,
+  open: (tx) => tx.fragment`not exists (select 1 from cutover_runs r where r.org_id = x.org_id and r.plan_id = x.plan_id and r.kind = 'real' and r.outcome = 'done')`,
+  title: (tx) => tx.fragment`x.name`,
+  // a name that was typed stands in the person's place, and never beside them
+  set: (tx, g) => tx.fragment`owner_name = null, ${versioned(tx, g)}`,
+})
+
 /** Rules of a feature that wait for this person's answer (RUL-3). */
 const ruleCheck: OwnedKind = (() => {
   const column = columnKind({
@@ -231,4 +244,4 @@ const demand: OwnedKind = (() => {
 const projectIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[0]!))
 const demandIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[1]!))
 
-export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, ruleCheck]
+export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, cutoverStep, ruleCheck]
