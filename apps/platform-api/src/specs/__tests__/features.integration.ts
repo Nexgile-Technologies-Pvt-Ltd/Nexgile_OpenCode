@@ -204,6 +204,23 @@ describe('the features of a spec', () => {
     expect((await audits('specs.spec.features_changed')).at(-1)!.details).toEqual({ project_id: projectId, added: 1, removed: 0, features: 1 })
   })
 
+  test('New spec for a feature whose text is being saved at that moment: it waits, and is made', async () => {
+    const projectId = await aProject()
+    const feature = await aFeature(projectId, 'checkout')
+    // as a save does it: the document's row is locked, then a version is added, whose foreign key asks for the project's row
+    const creating = await w.t.db.withOrg(A, async (tx) => {
+      await tx.named('tests.save_lock')`select 1 from spec_documents where org_id = ${tx.orgId} and id = ${feature.id} for update`
+      const answer = w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/specs`, { name: 'Saved cards', type: 'feature', features: [feature.id] })
+      const waits = async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%spec_feature_links%'`) as Array<{ n: number }>)[0]!.n > 0
+      for (let i = 0; i < 200 && !(await waits()); i++) await Bun.sleep(25)
+      expect(await waits()).toBe(true)
+      await tx.named('tests.save_version')`select 1 from spec_projects where org_id = ${tx.orgId} and id = ${projectId} for key share`
+      return { answer }
+    })
+    const res = await creating.answer
+    expect([res.status, res.body.error ?? null]).toEqual([201, null])
+  })
+
   test('New spec with a feature that is not one: nothing is made (another project, a steering document, a deleted feature, a spec document); over 20 is 422', async () => {
     const projectId = await aProject()
     const other = await aProject()

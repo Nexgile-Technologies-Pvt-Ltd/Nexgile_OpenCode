@@ -146,10 +146,10 @@ export const PROJECT_COLUMNS = (tx: OrgTx) => tx.fragment`
   id, org_id as "orgId", key, name, description, visibility, next_item_number as "nextItemNumber", created_by as "createdBy",
   archived_at as "archivedAt", created_at as "createdAt", updated_at as "updatedAt"`
 
-/** A live project of the transaction's organisation; `forUpdate` locks its row (member changes of one project run one at a time). */
+/** A live project of the transaction's organisation; `forUpdate` locks its row (member changes of one project run one at a time), but not against the foreign keys of rows that others add. */
 export async function getProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow | null> {
   const rows = opts.forUpdate
-    ? await tx.named('specs.project.lock')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+    ? await tx.named('specs.project.lock')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for no key update`
     : await tx.named('specs.project.get')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   return rows[0] ?? null
 }
