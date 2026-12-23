@@ -21,6 +21,8 @@ import type { Logger } from '../../observability/logger.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { findingOfWorkItem } from '../finding-access.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
+import { requestsOfItem } from '../project-requests/links.ts'
+import { registerRequestsBriefSection } from '../project-requests/brief.ts'
 import { buildBrief } from './brief.ts'
 import { FEATURE_RULES_FLAG } from '../feature-rules.ts'
 import { registerRulesBriefSection } from '../feature-rules-agent.ts'
@@ -86,7 +88,7 @@ async function located(ctx: RequestContext, tx: OrgTx, key: string): Promise<Ite
 }
 
 /** The item as its page shows it: dependencies both ways, links, children, linked criteria, and the brief when asked. */
-export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { brief?: { viewerId: string; logger: Pick<Logger, 'warn'> } } = {}): Promise<z.input<typeof WorkItemDetail>> {
+export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: number; brief?: { viewerId: string; logger: Pick<Logger, 'warn'> } } = {}): Promise<z.input<typeof WorkItemDetail>> {
   const item = itemJson(row)
   // one query at a time: queries sent together on one transaction's connection could hang it until the pool's idle
   // timeout (Bun 1.3.10's SQL), and the job worker stalled after it
@@ -95,6 +97,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { brief?: { 
   const children = await childrenOf(tx, row.id)
   const spec = row.specId ? await specInfo(tx, row.specId) : null
   const criteria = criteriaText(spec, row.requirementIds)
+  const requests = await requestsOfItem(tx, row.id, opts.now ?? Date.now())
   const out: z.input<typeof WorkItemDetail> = {
     ...item,
     waitsFor: deps.waitsFor,
@@ -102,6 +105,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { brief?: { 
     links: links.slice(0, WORK_ITEM_LIMITS.linksPerItem).map(linkJson),
     children,
     criteria,
+    ...(requests ? { requests } : {}),
   }
   if (opts.brief) out.brief = await buildBrief(tx, { item, spec, criteria, waitsFor: deps.waitsFor }, opts.brief.viewerId, { logger: opts.brief.logger })
   return out
@@ -117,6 +121,8 @@ const write = { action: 'specs.workItem.write', orgFrom: 'params.orgId', resourc
 const view = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource } as const
 
 export function workItemHandlers(deps: AppDeps): Handlers<R> {
+  // SGN-5: the brief says what the item waits for from other projects, and which of their requests it answers
+  registerRequestsBriefSection(deps.now)
   // WI-3: the brief lists the item's Context ("Context")
   registerContextBriefSection()
   // IMP-3: and the rules its spec changes ("Rules this spec changes")
@@ -151,7 +157,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const loc = await located(ctx, tx, params.key)
         const row = await readItem(tx, loc.id)
         if (!row) throw new ApiError('not_found')
-        const item = await detailJson(tx, row, query.include === 'brief' ? { brief: { viewerId: actorOf(ctx).userId, logger: ctx.log } } : {})
+        const item = await detailJson(tx, row, { now: deps.now(), ...(query.include === 'brief' ? { brief: { viewerId: actorOf(ctx).userId, logger: ctx.log } } : {}) })
         // IMP-10: the finding behind the item, for the finding's people in their own session only
         const finding = ctx.principal.kind === 'user' ? await findingOfWorkItem(tx, row.id, ctx.principal.userId) : null
         return finding ? { ...item, securityFinding: finding } : item

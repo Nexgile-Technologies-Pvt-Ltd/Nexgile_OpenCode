@@ -151,6 +151,9 @@ export const ERROR_CODES = {
   // TRC-1: the sources of a requirement.
   /** A source that cannot be attached (`details.problem`, one of `REQUIREMENT_SOURCE_PROBLEMS`): no such place in the document, or words that are not in the file. */
   source_refused: { status: 422, i18nKey: 'specs.sources.errors.refused' },
+  // SCP-1: the demands of a tender.
+  /** A source or a demand that cannot be taken (`details.problem`, one of `DEMAND_SOURCE_PROBLEMS`): a file without text, one with too many demands, words that are not in it. */
+  demands_refused: { status: 422, i18nKey: 'specs.demands.errors.refused' },
   // SCP-4: releases (a project frozen as one version).
   /** Another release of the project has this name (`details.name`). */
   release_name_taken: { status: 409, i18nKey: 'specs.releases.errors.nameTaken' },
@@ -239,6 +242,8 @@ export const ERROR_CODES = {
   secret_in_comment: { status: 422, i18nKey: 'specs.comments.errors.secretInComment' },
   /** DRD-8: the description of a picture holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
   secret_in_description: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
+  /** DRD-5: the corrected text of a scanned page holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
+  secret_in_page: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
   // DSI-6: personal data in what is stored.
   /** The text holds personal data the policy asks about (`details.found`: kinds and counts, never a value). */
   personal_data_found: { status: 422, i18nKey: 'specs.personalData.errors.found' },

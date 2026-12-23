@@ -5,7 +5,8 @@
  *
  * Panels, notes, expand blocks, columns, code blocks and status labels keep their words. A macro whose content is not
  * in the page (tickets, a drawing, another page) reads `[Confluence macro: jira, not included]`, followed by what it
- * names: a ticket's key, another page's title.
+ * names: a ticket's key, a drawing, another page's title. A page is a link where the file knows its address (`data-href`,
+ * `confluence-pages.ts`).
  */
 import { childElement, childrenOf, element, elementsOf, hasClass, hasWords, isElement, isText, remove, replace, type HtmlElement } from './html-dom.ts'
 import { MACRO_ELEMENT } from './html-markdown.ts'
@@ -13,15 +14,15 @@ import { MACRO_ELEMENT } from './html-markdown.ts'
 const VOID = new Set('area base br col embed hr img input link meta source track wbr'.split(' '))
 const escapeText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-/** CDATA as the text it is. */
-function readableCdata(html: string): string {
+/** The page with what is outside of CDATA and what is in it each changed in its own way. */
+export function mapCdata(html: string, outside: (part: string) => string, inside: (part: string) => string): string {
   const parts: string[] = []
   let at = 0
   for (;;) {
     const start = html.indexOf('<![CDATA[', at)
     const end = start < 0 ? -1 : html.indexOf(']]>', start)
-    if (end < 0) return parts.join('') + html.slice(at)
-    parts.push(html.slice(at, start), escapeText(html.slice(start + 9, end)))
+    if (end < 0) return parts.join('') + outside(html.slice(at))
+    parts.push(outside(html.slice(at, start)), inside(html.slice(start + 9, end)))
     at = end + 3
   }
 }
@@ -31,8 +32,8 @@ function readableCdata(html: string): string {
  * as `div`, because Confluence puts panels inside paragraphs and HTML ends a paragraph there. Any other page as it is.
  */
 export function readableStorage(html: string): string {
-  if (!/<ac:[a-z]/i.test(html)) return html
-  return readableCdata(html)
+  if (!/<ac:[a-z]|<html [^>]*xmlns:ac=/i.test(html)) return html
+  return mapCdata(html, (part) => part, escapeText)
     .replace(/<([a-z][\w:.-]*)((?:[^<>"']|"[^"<]*"|'[^'<]*')*)\/>/gi, (tag, name: string, attributes: string) => (VOID.has(name.toLowerCase()) ? tag : `<${name}${attributes}></${name}>`))
     .replace(/<(\/?)p(?=[\s>])/gi, '<$1div')
 }
@@ -61,14 +62,31 @@ function resourceName(resource: HtmlElement): string {
   const name = resource.getAttribute('ri:content-title') ?? resource.getAttribute('ri:filename') ?? resource.getAttribute('ri:value') ?? ''
   return name.startsWith('@') ? '' : name
 }
+/** The page a link or a macro points to, as a link when its address is known, or else its title. */
+function linkTo(resource: HtmlElement): HtmlElement | string {
+  const name = resourceName(resource)
+  const href = resource.getAttribute('data-href')
+  if (!href || !name) return name
+  const link = element(resource, 'a', [name])
+  link.setAttribute('href', href)
+  return link
+}
 const resourceIn = (el: HtmlElement): HtmlElement | null => elementsOf(el).find((e) => e.localName.startsWith('ri:')) ?? null
 
-/** What a macro's settings name: the key of a ticket, the titles of pages. */
-function namesIn(macro: HtmlElement): string[] {
+/** The setting that says in words what a macro shows, where it is not a page or a file: a ticket, a search, a drawing. */
+const NAMING: Readonly<Record<string, readonly string[]>> = { jira: ['key', 'jqlQuery'], drawio: ['diagramName'], 'drawio-sketch': ['diagramName'], 'inc-drawio': ['diagramName'] }
+
+/** What a macro's settings name, each once: a ticket's key, a drawing, the titles of pages. */
+function namesIn(macro: HtmlElement): Array<HtmlElement | string> {
   const parameters = parametersOf(macro)
-  const key = macro.getAttribute('ac:name') === 'jira' ? parameters.get('key')?.textContent.trim() : ''
+  const words = (NAMING[macro.getAttribute('ac:name') ?? ''] ?? []).map((setting) => parameters.get(setting)?.textContent.trim() ?? '')
   const resources = [...parameters.values()].map((p) => resourceIn(p)).filter((r) => r !== null)
-  return [...new Set([key ?? '', ...resources.map(resourceName)])].filter((n) => n !== '')
+  const byName = new Map<string, HtmlElement | string>()
+  for (const name of [...words, ...resources.map(linkTo)]) {
+    const text = typeof name === 'string' ? name : name.textContent
+    if (text !== '' && !byName.has(text)) byName.set(text, name)
+  }
+  return [...byName.values()]
 }
 
 /** Macros that only point into their own page: nothing is missing without them. */
@@ -76,7 +94,7 @@ const OF_THE_PAGE = new Set(['anchor', 'toc'])
 
 const macroName = (name: string | null) => (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'unknown'
 
-function storageMacro(macro: HtmlElement, names: string[], leftOut: string[]): void {
+function storageMacro(macro: HtmlElement, names: ReadonlyArray<HtmlElement | string>, leftOut: string[]): void {
   const name = macroName(macro.getAttribute('ac:name'))
   const parameters = parametersOf(macro)
   const setting = (key: string) => parameters.get(key)?.textContent.trim() ?? ''
@@ -90,7 +108,8 @@ function storageMacro(macro: HtmlElement, names: string[], leftOut: string[]): v
   }
   if (OF_THE_PAGE.has(name)) return remove(macro)
   leftOut.push(name)
-  replace(macro, element(macro, 'span', [' ', element(macro, MACRO_ELEMENT, [name]), names.length > 0 ? ` (${names.join(', ')}) ` : ' ']))
+  const named = names.flatMap((n, i) => [i === 0 ? ' (' : ', ', n])
+  replace(macro, element(macro, 'span', [' ', element(macro, MACRO_ELEMENT, [name]), ...named, named.length > 0 ? ') ' : ' ']))
 }
 
 /** Elements of the storage format that say something about the page, or repeat it, and are not its text. */
@@ -104,7 +123,10 @@ function storageElement(el: HtmlElement): void {
   if (name === 'ac:link') {
     const body = childElement(el, 'ac:link-body', 'ac:plain-text-link-body')
     const resource = resourceIn(el)
-    replace(el, element(el, 'span', body && (hasWords(body.textContent) || !resource) ? childrenOf(body) : [resource ? resourceName(resource) : '']))
+    const href = resource?.getAttribute('data-href')
+    const link = element(el, href ? 'a' : 'span', body && (hasWords(body.textContent) || !resource) ? childrenOf(body) : [resource ? resourceName(resource) : ''])
+    if (href) link.setAttribute('href', href)
+    replace(el, link)
   } else if (name === 'ac:image') {
     const caption = childElement(el, 'ac:caption')
     const picture = element(el, 'img')

@@ -23,8 +23,10 @@
  *   page or file ends as failed.
  * - **An expired marker** (`marker_expired`): the run stops, and a full one starts in the same transaction. It copies no
  *   unchanged file, and withdraws only at its end, as every full run.
- * - **The end**: what a full run did not list, or a listing said is gone, becomes `withdrawn` (the copies stay), and the
- *   marker for the next run is stored on the source. Before that, a run that fails changes no marker, so the next one
+ * - **The end**: what a full run did not list, or a listing said is gone, becomes `withdrawn` (the copies stay), the file of
+ *   an original that is attached to another one is linked to that one's file, and the marker for the next run is stored on
+ *   the source. It has none when the source cannot say what changed: then every run is a full one. Before that, a run that
+ *   fails changes no marker, so the next one
  *   lists again from the same place.
  * - **A mass withdrawal** (more than 20 % of the source's files, and at least 50) looks like a lost right on a folder. The
  *   run stops before it: the files stay as they are, marked `asked`, and the source has a question
@@ -59,7 +61,7 @@ import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { API_SOURCE, ensureFolderPath, filePushed, followOriginal, freeName, getSource, recordSource, refusedStill, type PushedRow } from './sources.ts'
 import { orAborted, receive, storeRest, type SyncObjects } from './sync-bytes.ts'
 import { SYNC_FAILED_RUNS_TOLD, tellFailing, tellWithdrawal } from './sync-health.ts'
-import { askAgainIn, asksBeforeWithdrawal, cleanPage, cleanVersion, growingWaitMs, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type ListedItem } from './sync-rules.ts'
+import { askAgainIn, asksBeforeWithdrawal, cleanPage, cleanVersion, growingWaitMs, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type FileLimits, type ListedItem } from './sync-rules.ts'
 import { withdrawGone } from './sync-withdrawal.ts'
 
 /** Step 3: originals of one source read at a time, and of all sources in one instance. */
@@ -119,6 +121,8 @@ export interface SyncDeps {
   enabled(orgId: string): boolean
   /** DRD-11: whether files of this type are refused for the organisation now (`olderFilesOff`). */
   refuses?(orgId: string, contentType: string): Promise<boolean>
+  /** DRD-12: the most bytes of a file of this type for the organisation (`fileLimit`); absent: `fileMaxBytes`. */
+  limitOf?(orgId: string, contentType: string): number
   audit: AuditSink
   onActivityJob?: (subscriber: string) => void
   /** Tells people that a source keeps failing, or waits for an answer. */
@@ -145,6 +149,8 @@ export interface SyncOptions {
   /** Where the copies of all sources wait for a place in this instance. */
   places?: ConversionPlaces
 }
+
+const limitsOf = (d: SyncDeps, orgId: string): FileLimits => (contentType) => d.limitOf?.(orgId, contentType) ?? d.config.fileMaxBytes
 
 /** What a job of a run came to: its step is done, the run ended, another worker has it, or it waits. */
 export type StepOutcome = 'went_on' | 'waiting' | 'lost' | 'skipped' | EndState
@@ -587,17 +593,17 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     const marker = step.marker
       ? await ctx.db.withOrg(orgId, async (tx) => new TextDecoder().decode(await d.keys.decryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, unpackEncrypted(new Uint8Array(step.marker!)))), { name: 'knowledge.sync.marker' })
       : null
-    const page = await fromSource((signal) => reader.changes(marker, { signal }), ctx.signal, SYNC_PAGE_TIMEOUT_MS)
+    const page = await fromSource((signal) => reader.changes(marker, { signal, runId: step.runId }), ctx.signal, SYNC_PAGE_TIMEOUT_MS)
     // A page that leads to itself would be listed for ever
-    if (page.more && page.marker === marker) throw new SyncError('listing_stuck')
-    const changes = cleanPage(page.items, d.config.fileMaxBytes)
+    if (page.more && (page.marker === marker || page.marker === null)) throw new SyncError('listing_stuck')
+    const changes = cleanPage(page.items, limitsOf(d, orgId))
     for (const change of changes) if (change.action === 'copy' && !change.problem && (await d.refuses?.(orgId, change.item.contentType))) change.problem = 'unsupported_type'
     const counts = await ctx.db.withOrg(
       orgId,
       async (tx) => {
         const found = changes.length > 0 ? await storePage(tx, step, changes) : {}
         await hold(tx, step, found)
-        const next = packEncrypted(await d.keys.encryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, page.marker))
+        const next = page.marker === null ? null : packEncrypted(await d.keys.encryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, page.marker))
         await tx.named('knowledge.sync.page_marker')`update knowledge_sync_runs set page_marker = ${next} where id = ${step.runId} and org_id = ${orgId}`
         await answered(tx, step)
         await goOn(tx, step, page.more ? 'listing' : 'copying', ctx.now(), { progress: true })
@@ -769,7 +775,8 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       return { state }
     }
     // One that was left out before and is tried again: what its listing says may still be reason enough
-    const known = itemProblem(item, d.config.fileMaxBytes)
+    const limits = limitsOf(d, orgId)
+    const known = itemProblem(item, limits)
     if (known) return settleNow('left_out', known)
 
     const before = await ctx.db.withOrg(
@@ -812,12 +819,12 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
         version: file.version === undefined ? item.version : cleanVersion(file.version),
         modifiedAt: file.modifiedAt === undefined ? item.modifiedAt : (file.modifiedAt?.toISOString() ?? null),
       }
-      const problem = itemProblem({ contentType: now.contentType, size: null }, d.config.fileMaxBytes) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
+      const problem = itemProblem({ contentType: now.contentType, size: null }, limits) ?? ((await d.refuses?.(orgId, now.contentType)) ? 'unsupported_type' : null)
       if (problem) {
         await file.body.cancel().catch(() => undefined)
         throw new ConnectorError(problem)
       }
-      const got = await receive(d.objects, file.body, { orgId, contentType: now.contentType, maxBytes: maxBytesOf(now.contentType, d.config.fileMaxBytes), signal }).catch((err: unknown) => {
+      const got = await receive(d.objects, file.body, { orgId, contentType: now.contentType, maxBytes: maxBytesOf(now.contentType, limits), signal }).catch((err: unknown) => {
         if (ctx.signal.aborted) throw new StepLost()
         throw err instanceof ConnectorError || err instanceof ApiError ? err : new ConnectorError('unavailable')
       })
@@ -1040,6 +1047,11 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
     async (tx) => {
       await lockKnowledge(tx)
       await hold(tx, step)
+      await tx.named('knowledge.sync.attach')`
+        update knowledge_files f set attached_to = p.id
+        from knowledge_sync_items i left join knowledge_files p on p.org_id = i.org_id and p.source_id = i.source_id and p.external_id = i.item->>'attachedTo' and p.external_id <> i.external_id and p.status <> 'deleted'
+        where i.org_id = ${orgId} and i.source_id = ${step.source.id} and i.run_id = ${step.runId} and i.action = 'copy' and i.item ? 'attachedTo'
+          and f.org_id = i.org_id and f.source_id = i.source_id and f.external_id = i.external_id and f.status <> 'deleted' and f.attached_to is distinct from p.id`
       const now = ctx.now()
       const { withdrawn, asked } = await withdrawGone(tx, { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id }, now)
       await hold(tx, step, { withdrawn })

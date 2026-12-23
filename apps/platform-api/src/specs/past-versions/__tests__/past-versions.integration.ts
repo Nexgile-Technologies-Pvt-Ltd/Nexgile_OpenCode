@@ -424,7 +424,7 @@ describe('versions of a connected source', () => {
     }
     const made = await newProject()
     const fileId = await fromSharePoint(made, 'Refunds.md', { drive: library.id, item: library.idOf('Rules/Refunds.docx') })
-    expect((await list(made.documentId)).manage).toMatchObject({ enabled: true, sourceKinds: ['sharepoint'] })
+    expect((await list(made.documentId)).manage).toMatchObject({ enabled: true, sourceKinds: ['confluence_cloud', 'sharepoint'] })
     const res = await w.call(P.admin, 'POST', past(made.documentId, '/from-source'), { fileId })
     expect([res.status, res.body]).toEqual([200, { proposed: 10, already: 0, tooNew: 0, tooMany: 0 }])
     const { proposed, items } = await list(made.documentId)

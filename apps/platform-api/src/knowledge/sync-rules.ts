@@ -102,6 +102,8 @@ export interface ListedItem {
   modifiedAt: string | null
   contentType: string
   size: number | null
+  /** The `external_id` of the original it is attached to; null: to none (any more). */
+  attachedTo?: string | null
 }
 
 export type CleanChange =
@@ -118,15 +120,18 @@ export function listedDigest(item: ListedItem): string | null {
 }
 
 /** Why an original is left out before its bytes are read, as far as its listing says. */
-export function itemProblem(item: Pick<ListedItem, 'contentType' | 'size'>, fileMaxBytes: number): ConnectorErrorCode | null {
+export function itemProblem(item: Pick<ListedItem, 'contentType' | 'size'>, limitOf: FileLimits): ConnectorErrorCode | null {
   if (!isKnowledgeContentType(item.contentType)) return 'unsupported_type'
   if (item.size === null) return null
   if (item.size === 0) return 'empty_file'
-  return item.size > maxBytesOf(item.contentType, fileMaxBytes) ? 'too_large' : null
+  return item.size > maxBytesOf(item.contentType, limitOf) ? 'too_large' : null
 }
 
 /** The largest file of the type: an image has a limit of its own (KB-1). */
-export const maxBytesOf = (contentType: string, fileMaxBytes: number) => (isKnowledgeImageType(contentType) ? Math.min(IMAGE_MAX_BYTES, fileMaxBytes) : fileMaxBytes)
+export const maxBytesOf = (contentType: string, limitOf: FileLimits) => (isKnowledgeImageType(contentType) ? Math.min(IMAGE_MAX_BYTES, limitOf(contentType)) : limitOf(contentType))
+
+/** The most bytes of a file by its type, for one organisation. */
+export type FileLimits = (contentType: string) => number
 
 /** A version of the original as the sync keeps it: one the API's rule refuses (too long, control characters) as its digest. */
 export function cleanVersion(value: string | null | undefined): string | null {
@@ -147,11 +152,12 @@ export function cleanItem(item: SourceItem): ListedItem {
     modifiedAt: at,
     contentType: item.contentType.split(';')[0]!.trim().toLowerCase().slice(0, 255),
     size: item.sizeBytes !== null && Number.isFinite(item.sizeBytes) && item.sizeBytes >= 0 ? Math.trunc(item.sizeBytes) : null,
+    ...(item.attachedTo === undefined ? {} : { attachedTo: item.attachedTo && cleanId(item.attachedTo) }),
   }
 }
 
 /** The lines of a page as they are stored: cleaned, and each original once (the last line about it counts). */
-export function cleanPage(items: readonly SourceChange[], fileMaxBytes: number): CleanChange[] {
+export function cleanPage(items: readonly SourceChange[], limitOf: FileLimits): CleanChange[] {
   const out = new Map<string, CleanChange>()
   for (const change of items) {
     const externalId = cleanId(change.externalId)
@@ -160,7 +166,7 @@ export function cleanPage(items: readonly SourceChange[], fileMaxBytes: number):
       continue
     }
     const item = cleanItem(change)
-    out.set(externalId, { externalId, action: 'copy', item, listed: listedDigest(item), problem: itemProblem(item, fileMaxBytes) })
+    out.set(externalId, { externalId, action: 'copy', item, listed: listedDigest(item), problem: itemProblem(item, limitOf) })
   }
   return [...out.values()]
 }

@@ -15,6 +15,8 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** How often the page reads the list again while a file is uploading or being converted. */
 export const KNOWLEDGE_POLL_MS = 3_000
+/** How often it does while only scanned pages are being read, a few seconds for each. */
+export const KNOWLEDGE_SCANS_POLL_MS = 10_000
 /** Files on one page of the list. */
 export const KNOWLEDGE_PAGE = 50
 
@@ -82,6 +84,12 @@ export function statusWords(status: KnowledgeFile['status']): { key: string; ton
   }
 }
 
+/** DRD-12: how far a long file has been read, while it is being read (an API from before does not say). */
+export function readingWords(file: Pick<KnowledgeFile, 'contentType'> & Partial<Pick<KnowledgeFile, 'reading'>>): { key: string; values: { part: number; total: number } } | null {
+  if (!file.reading) return null
+  return { key: file.contentType === 'application/pdf' ? 'specs.knowledge.status.readingPage' : 'specs.knowledge.status.readingPart', values: file.reading }
+}
+
 /** Why a file was refused or failed (null for any other status, and for personal data: PersonalDataLine says it). The rule and line, never the matched value. */
 export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
@@ -117,6 +125,11 @@ export function isLocked(file: Pick<KnowledgeFile, 'status' | 'failedReason'>): 
 /** A file still on its way: the list is read again until none is. */
 export function stillWorking(files: ReadonlyArray<Pick<KnowledgeFile, 'status'>>): boolean {
   return files.some((f) => f.status === 'uploading' || f.status === 'processing')
+}
+
+/** A file whose scanned pages are still being read (DRD-5): its notes are read again until none waits. */
+export function stillReading(file: Pick<KnowledgeFile, 'readingReport'>): boolean {
+  return (file.readingReport ?? []).some((note) => note.code === 'waiting_pages')
 }
 
 /** A size as people read it: bytes, KB, MB or GB (1,024 each), one decimal under 10. */
@@ -161,6 +174,8 @@ const CONFLICT_REASONS: Readonly<Record<string, string>> = {
   // DRD-13: somebody else replaced the file, or entered the password
   newer_version: 'specs.knowledge.errors.newerVersion',
   no_password_needed: 'specs.knowledge.errors.noPasswordNeeded',
+  // DRD-5: a scanned page of a version that is not the current one any more
+  file_changed: 'specs.knowledge.scans.fileChanged',
 }
 
 /** The sentence of a failed knowledge call: SAG-02's own codes first, then the Specs pages' words. */
@@ -175,8 +190,8 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
     return { key: limit === 'knowledge_org_bytes' ? 'specs.knowledge.errors.orgBytesReached' : 'specs.knowledge.errors.limitReached' }
   }
   if (code === 'payload_too_large') return { key: detailNumber(error, 'maxBytes') === KNOWLEDGE_IMAGE_MAX_BYTES ? 'specs.knowledge.errors.imageTooLarge' : 'specs.knowledge.errors.tooLarge' }
-  // DRD-8: the words about a picture
-  if (code === 'secret_in_description') return { key: 'specs.knowledge.pictures.errors.secret' }
+  // DRD-8, DRD-5: the words about a picture, and the text of a scanned page
+  if (code === 'secret_in_description' || code === 'secret_in_page') return { key: 'specs.knowledge.pictures.errors.secret' }
   // DRD-11: a type Knowledge takes, but not on this server
   if (code === 'unsupported_media_type') return { key: detailString(error, 'reason') === 'cannot_read_here' ? 'specs.knowledge.errors.cannotReadHere' : 'specs.knowledge.errors.unsupportedType' }
   // DRD-13: one file's password, whoever enters it

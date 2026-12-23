@@ -56,9 +56,10 @@ export interface RecommendedAutomationEntry {
   /**
    * SYNC-1.2: a run **Add** starts at once when the person confirms its estimated cost: the entry's action with "first
    * run" as what started it. `scope` says what it checks and what the estimate counts; `usdPerDocument` is the
-   * estimate for one document (at most 10).
+   * estimate for one document (at most 10). RPO-13: `typicalMonth` is what the estimate of a month counts once it is on:
+   * so many runs that reach the agent, each reading so many documents.
    */
-  readonly firstRun?: Readonly<{ scope: RecommendedFirstRunScope; usdPerDocument: number }>;
+  readonly firstRun?: Readonly<{ scope: RecommendedFirstRunScope; usdPerDocument: number; typicalMonth: Readonly<{ runs: number; documentsPerRun: number }> }>;
   /**
    * SYNC-1.2: platform-api's kill switch of the entry (`flags/registry.ts`): while it is off the entry is not listed nor
    * added, and the runs of automations added from it are skipped `feature_disabled`.
@@ -108,6 +109,9 @@ export function catalogueProblems(entries: readonly RecommendedAutomationEntry[]
     if (e.trigger.type === 'code_push' && 'repositoryId' in e.trigger) problems.push(`${e.id}: a code push names no repository (the person picks one when they add it)`);
     if (e.firstRun && (!(RECOMMENDED_FIRST_RUN_SCOPES as readonly string[]).includes(e.firstRun.scope) || !(e.firstRun.usdPerDocument > 0 && e.firstRun.usdPerDocument <= 10))) {
       problems.push(`${e.id}: the first run's scope is not known, or its cost per document is not above 0 and at most 10`);
+    }
+    if (e.firstRun && !(e.firstRun.typicalMonth.runs >= 1 && e.firstRun.typicalMonth.runs <= 1000 && e.firstRun.typicalMonth.documentsPerRun >= 1 && e.firstRun.typicalMonth.documentsPerRun <= 30)) {
+      problems.push(`${e.id}: a typical month is 1 to 1,000 runs of 1 to 30 documents`);
     }
     if (e.flag !== undefined && !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(e.flag)) problems.push(`${e.id}: the flag is not a flag key`);
     if (e.knowledgeFile !== undefined && e.knowledgeFile !== 'required') problems.push(`${e.id}: knowledgeFile is not 'required'`);

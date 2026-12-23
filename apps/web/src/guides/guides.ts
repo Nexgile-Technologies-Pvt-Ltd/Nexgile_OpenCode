@@ -1,6 +1,6 @@
 /**
- * The guides for a customer's administrators (SRC-2, #896): `docs/specs/connect-sharepoint.md` and
- * `connect-confluence.md`, which the app shows at `/guides/<name>` without signing in, so that a person can send the
+ * The guides for a customer's administrators (SRC-2, #896): `docs/specs/connect-sharepoint.md`,
+ * `connect-confluence.md` and `connect-jira.md` (JSY-1.1), which the app shows at `/guides/<name>` without signing in, so that a person can send the
  * address to their IT. One text for the documentation and the app: the build reads the files (build/guides.ts).
  *
  * A guide starts with its title (`# …`) and is written in the Markdown of `../legal/markdown.ts`, with code blocks.
@@ -12,6 +12,7 @@ import { markdownProblems, parseMarkdown, type Block } from '../legal/markdown'
 export const GUIDE_FILES = {
   'connect-sharepoint': 'docs/specs/connect-sharepoint.md',
   'connect-confluence': 'docs/specs/connect-confluence.md',
+  'connect-jira': 'docs/specs/connect-jira.md',
 } as const
 export type GuideId = keyof typeof GUIDE_FILES
 export const GUIDES = Object.keys(GUIDE_FILES) as GuideId[]
@@ -21,6 +22,8 @@ export const CONNECTION_GUIDES: Readonly<Record<KnowledgeConnectionKind, GuideId
   sharepoint: 'connect-sharepoint',
   confluence_cloud: 'connect-confluence',
   confluence_datacenter: 'connect-confluence',
+  jira_cloud: 'connect-jira',
+  jira_datacenter: 'connect-jira',
 }
 
 export interface Guide {

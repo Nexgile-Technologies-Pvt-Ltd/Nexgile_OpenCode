@@ -1336,11 +1336,12 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   await open(viewer, boardPath(team, 'EX'), card(viewer, 'EX-1'))
   await expect(viewer.locator('[data-export-csv]')).toHaveCount(0)
 
-  // 320 px: the button is reachable by keyboard
+  // 320 px: the button is reachable by keyboard, after the links to the project's requests and urgent fixes
   await page.setViewportSize({ width: 320, height: 720 })
   await open(page, itemsPath(team, 'EX'), rows(page).first())
+  const csv = page.locator('[data-export-csv]')
   await page.locator('[data-check-against-code]').focus()
-  await page.keyboard.press('Tab')
-  await expect(page.locator('[data-export-csv]')).toBeFocused()
+  for (let tabs = 0; tabs < 5 && !(await csv.evaluate((el) => el === document.activeElement)); tabs++) await page.keyboard.press('Tab')
+  await expect(csv).toBeFocused()
   await expect(page.locator('[data-export-csv]')).toBeInViewport()
 })

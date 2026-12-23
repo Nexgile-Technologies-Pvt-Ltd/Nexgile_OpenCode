@@ -9,12 +9,13 @@ import { contentCharacters, KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, 
 const PDF = 'application/pdf'
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-const codes = (input: Parameters<typeof readingReport>[0]) => readingReport(input).map((n) => n.code)
+const reportOf = ({ markdown, contentType, pages }: { markdown: string; contentType: string; pages?: number }) => readingReport({ characters: contentCharacters(markdown, contentType), pages })
+const codes = (input: Parameters<typeof reportOf>[0]) => reportOf(input).map((n) => n.code)
 
 describe('no_text', () => {
   test('a file without a letter or a digit has no text, whatever its type', () => {
     for (const markdown of ['', '\n\n\n', ' .,-|*# \u0000']) expect([markdown, codes({ markdown, contentType: 'text/plain' })]).toEqual([markdown, ['no_text']])
-    expect(readingReport({ markdown: '\n\n', contentType: PDF, pages: 2 })).toEqual([{ code: 'no_text', count: 1, places: [] }])
+    expect(reportOf({ markdown: '\n\n', contentType: PDF, pages: 2 })).toEqual([{ code: 'no_text', count: 1, places: [] }])
   })
 
   test('DRD-8: a file of pictures that nobody read, or a drawing of empty pages, has no text', () => {

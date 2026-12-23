@@ -60,12 +60,15 @@ export function offeredOf(catalogue: RecommendedCatalogue, env: Pick<Automations
 /**
  * SYNC-1.2: an entry's first run in a project (null: the entry has none): the design documents with code links, in all
  * and on each of the project's repositories, each with its estimate (at most 30 documents times the entry's cost per
- * document), and the cost limit of a run, where the run stops.
+ * document), and the cost limit of a run, where the run stops. RPO-13: and what a month typically costs once it is on.
  */
 export async function firstRunOf(tx: OrgTx, e: RecommendedAutomationEntry, projectId: string): Promise<RecommendedFirstRun | null> {
   if (!e.firstRun) return null
   const usd = e.firstRun.usdPerDocument
+  const { runs, documentsPerRun } = e.firstRun.typicalMonth
   const estimate = (documents: number) => Math.round(Math.min(documents, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS) * usd * 100) / 100
+  // a run reads no more documents than there are
+  const month = (documents: number) => Math.round(runs * Math.min(documents, documentsPerRun) * usd * 100) / 100
   const repositories = (await documentsWithCodeLinksByRepository(tx, { projectId, kinds: FIRST_RUN_DOCUMENT_KINDS })).slice(0, 100)
   const documents = repositories.reduce((n, r) => n + r.documents, 0)
   return {
@@ -73,7 +76,9 @@ export async function firstRunOf(tx: OrgTx, e: RecommendedAutomationEntry, proje
     documents,
     estimatedCostUsd: estimate(documents),
     maxCostUsd: AutomationRestrictions.parse(e.restrictions ?? {}).maxCostUsdPerRun,
-    repositories: repositories.map((r) => ({ repositoryId: r.repositoryId, documents: r.documents, estimatedCostUsd: estimate(r.documents) })),
+    monthlyRuns: runs,
+    monthlyCostUsd: month(documents),
+    repositories: repositories.map((r) => ({ repositoryId: r.repositoryId, documents: r.documents, estimatedCostUsd: estimate(r.documents), monthlyCostUsd: month(r.documents) })),
   }
 }
 
@@ -151,7 +156,12 @@ export async function addRecommended(
   const plan = await firstRunOf(tx, entry, projectId)
   const documents = !plan ? 0 : repositoryId ? (plan.repositories.find((r) => r.repositoryId === repositoryId)?.documents ?? 0) : plan.documents
   if (documents === 0) return { row, firstRun: null }
-  const { run } = await startRun(tx, env, row, { summary: { type: 'first_run', ...(repositoryId ? { repositoryId } : {}), documents }, chainDepth: 0, requestedBy: callerId })
+  return { row, firstRun: await startFirstRun(tx, env, callerId, row, { repositoryId, documents }) }
+}
+
+/** Starts an automation's first run as the person (Add with `firstRun`; RPO-13: Turn on, for one added before). */
+export async function startFirstRun(tx: OrgTx, env: AutomationsEnv, callerId: string, row: AutomationRow, of: { repositoryId: string | null; documents: number }): Promise<RunRow> {
+  const { run } = await startRun(tx, env, row, { summary: { type: 'first_run', ...(of.repositoryId ? { repositoryId: of.repositoryId } : {}), documents: of.documents }, chainDepth: 0, requestedBy: callerId })
   await audit(tx, env, 'automations.run_requested', personActor(callerId), { type: 'automation_run', id: run.id }, {
     project_id: row.projectId,
     automation_id: row.id,
@@ -159,7 +169,7 @@ export async function addRecommended(
     skipped_reason: run.skippedReason,
     first_run: true,
   })
-  return { row, firstRun: run }
+  return run
 }
 
 /**

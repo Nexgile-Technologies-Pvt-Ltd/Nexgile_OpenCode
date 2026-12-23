@@ -10,6 +10,7 @@
  * - **Comments** follow the paragraph they are about (`docx-comments.ts`), counted in `comments`.
  * - **Page headers, footers and watermarks** stand once at the top (`docx-pages.ts`).
  * - **Arrows** of drawings follow the drawing (`docx-drawings.ts`, DRD-8).
+ * - **Numbers** that Word works out for headings and lists (`docx-numbers.ts`, SCP-1).
  * - **Formulas, simple fields, the text of shapes** and the like, which mammoth skips (`docx-skipped.ts`).
  *
  * Runs in the converter's child process only. A style map that a file brings along is not used
@@ -22,13 +23,17 @@ import type { KnowledgeReadingNote, KnowledgeReadingNoteCode } from '@nexgile/pl
 import { markChanges } from './docx-changes.ts'
 import { Comments } from './docx-comments.ts'
 import { readArrows } from './docx-drawings.ts'
+import { Numbers } from './docx-numbers.ts'
 import { pageText, shownPages, watermarks } from './docx-pages.ts'
+import { cutBody } from './docx-parts.ts'
 import { renameSkipped, showSkipped } from './docx-skipped.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { markPictures } from './docx-pictures.ts'
 import { commentMark, renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import { openPackage, partText, readPart, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
 import { Pictures, type Converted } from './pictures.ts'
+import type { OpenFile, ReadPart } from '../file-parts.ts'
+import { contentCharacters } from '../reading-report.ts'
 import { allOf, hasWords, isWord, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
 import { attribute, child, children, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
 
@@ -118,11 +123,12 @@ class WordFile {
     this.#related = relationships(parts, this.main)
   }
 
+  text = (path: string): string => withoutMarks(partText(this.parts, path)!)
   related = (path: string): Relationship[] => (path === this.main ? this.#related : relationships(this.parts, path))
   /** The parts of a kind that the document refers to and the file holds. */
   pathsOf = (kind: string): string[] => this.#related.filter((r) => r.kind === kind && !r.external && Object.hasOwn(this.parts, r.target)).map((r) => r.target)
   pathOf = (id: string): string | null => this.#related.find((r) => r.id === id && !r.external && Object.hasOwn(this.parts, r.target))?.target ?? null
-  read = (path: string): XmlDocument => parseXml(withoutMarks(partText(this.parts, path)!))
+  read = (path: string): XmlDocument => parseXml(this.text(path))
   /** The one part of a kind, such as the styles. */
   readKind = (kind: string): XmlDocument | null => {
     const [path] = this.pathsOf(kind)
@@ -130,59 +136,115 @@ class WordFile {
   }
 }
 
+/** The ids of the styles of the document's top headings. */
+function topHeadings(styles: XmlDocument | null): Set<string> {
+  const isTop = (style: XmlElement) => /^(?:heading 1|title)$/i.test(attribute(child(style, 'name'), 'val'))
+  return new Set(children(styles?.documentElement).filter((el) => isWord(el, 'style') && isTop(el)).map((el) => attribute(el, 'styleId')))
+}
+
+/** Of the notes at the foot of the pages or the end, those that `body` refers to: a part of a long file has its own. */
+function onlyReferred(notes: XmlDocument, body: string): void {
+  const ids = new Set([...body.matchAll(/<(?:\w+:)?(?:foot|end)noteReference\b[^>]*?\bid=["']([^"']*)["']/g)].map((m) => m[1]!))
+  for (const note of children(notes.documentElement)) if (!ids.has(attribute(note, 'id'))) remove(note)
+}
+
+/**
+ * The file as one part, or cut at its top headings (`docx-parts.ts`) when its text takes more than twice `size` characters
+ * of XML (DRD-12). Page headers and footers stand at the top of the first part, and a comment that belongs to no place at
+ * the end of the last one.
+ */
+export function openDocx(bytes: Uint8Array, size = Infinity): OpenFile {
+  const file = new WordFile(openPackage(bytes))
+  const document = file.text(file.main)
+  const styles = file.readKind('styles')
+  const strikes = strikingStyles(styles)
+  const tops = topHeadings(styles)
+  const cut = document.length > 2 * size ? cutBody(document, (style) => tops.has(style), size) : null
+  const bodies = cut?.parts ?? [document]
+
+  async function* parts(from: number): AsyncGenerator<ReadPart | null> {
+    /** What stands beside the file's own text: its comments, and what the arrows of its drawings say. */
+    const beside: string[] = []
+    const comments = new Comments(file.readKind('comments'), file.readKind('commentsExtended'), beside)
+    for (const body of bodies.slice(0, from - 1)) comments.pass(body)
+    const numbers = new Numbers(file.readKind('numbering'), styles)
+    for (let i = from - 1; i < bodies.length; i++) {
+      try {
+        yield await convertBody(i, comments, numbers, beside)
+      } catch (err) {
+        if (bodies.length === 1) throw err
+        yield null
+      }
+    }
+  }
+
+  async function convertBody(index: number, comments: Comments, numbers: Numbers, beside: string[]): Promise<ReadPart> {
+    numbers.passTo(index, (at) => {
+      const passed = parseXml(bodies[at]!)
+      showSkipped(passed)
+      markChanges(passed)
+      return passed
+    })
+    const pictures = new Pictures()
+    const commentsBefore = comments.count
+    const found: Record<'struck_text' | 'open_changes' | 'comments', number> = { struck_text: 0, open_changes: 0, comments: 0 }
+    const prepare = (document: XmlDocument): XmlDocument => {
+      const arrows = readArrows(document)
+      showSkipped(document)
+      for (const { paragraph, text } of arrows) {
+        // the words of the boxes follow their paragraph, the arrows follow them
+        const last = allOf(paragraph, 'txbxContent').at(-1)
+        const place = (last && allOf(last, 'p').at(-1)) ?? paragraph
+        place.appendChild(textRun(paragraph, commentMark(beside.push(text) - 1)))
+      }
+      const { changes, gone } = markChanges(document)
+      found.open_changes += changes
+      found.struck_text += markStruck(document, strikes, gone)
+      return document
+    }
+
+    const top = new Set<string>()
+    const pages = new Set<string>()
+    for (const { kind, id } of index === 0 ? shownPages(parseXml(cut?.sections ?? document), file.readKind('settings')) : []) {
+      const path = file.pathOf(id)
+      if (path === null || pages.has(path)) continue
+      pages.add(path)
+      const page = prepare(file.read(path))
+      const text = pageText(page)
+      if (text) top.add(`Page ${kind}: ${text}`)
+      for (const words of watermarks(page)) top.add(`Page watermark: ${words}`)
+    }
+
+    const body = bodies[index]!
+    const prepared: Parts = {}
+    for (const path of [file.main, ...file.pathsOf('footnotes'), ...file.pathsOf('endnotes')]) {
+      const read = path === file.main ? parseXml(body) : file.read(path)
+      if (cut && path !== file.main) onlyReferred(read, body)
+      prepare(read)
+      if (path === file.main) numbers.write(read)
+      markPictures(read, { pictures, related: file.related(path), part: (name, max) => readPart(bytes, name, max), beside: (text) => commentMark(beside.push(text) - 1) })
+      dropDeadLinks(read, file.related(path))
+      renameSkipped(read)
+      fillSkippedColumns(read)
+      comments.mark(read)
+      prepared[path] = strToU8(writeXml(read))
+    }
+    const { value: html } = await mammoth.convertToHtml(
+      { buffer: Buffer.from(zipSync({ ...file.parts, ...prepared }, { level: 0 })) },
+      { includeEmbeddedStyleMap: false, externalFileAccess: false, convertImage: mammoth.images.imgElement(() => Promise.resolve({ src: '' })) },
+    )
+    const rest = index === bodies.length - 1 ? comments.rest() : []
+    const text = [...top, htmlToMarkdown(html), ...rest].filter((part) => part !== '').join('\n\n')
+    found.comments = comments.count - commentsBefore
+    const { markdown, ...placed } = pictures.place(`${index > 0 && text !== '' ? '\n\n' : ''}${renderMarks(text, beside)}`)
+    const notes = Object.entries(found).flatMap(([code, count]): KnowledgeReadingNote[] => (count > 0 ? [{ code: code as KnowledgeReadingNoteCode, count, places: [] }] : []))
+    return { ...placed, markdown, notes: [...notes, ...placed.notes], characters: contentCharacters(markdown, 'text/markdown') }
+  }
+  return { total: bodies.length, parts }
+}
+
 /** The file's text as Markdown, and the notes of what it holds beside plain text. */
 export async function convertDocx(bytes: Uint8Array): Promise<Converted> {
-  const file = new WordFile(openPackage(bytes))
-  const styles = strikingStyles(file.readKind('styles'))
-  /** What stands beside the file's own text: its comments, and what the arrows of its drawings say. */
-  const beside: string[] = []
-  const pictures = new Pictures()
-  const comments = new Comments(file.readKind('comments'), file.readKind('commentsExtended'), beside)
-  const found: Record<'struck_text' | 'open_changes' | 'comments', number> = { struck_text: 0, open_changes: 0, comments: 0 }
-  const prepare = (path: string): XmlDocument => {
-    const document = file.read(path)
-    const arrows = readArrows(document)
-    showSkipped(document)
-    for (const { paragraph, text } of arrows) {
-      // the words of the boxes follow their paragraph, the arrows follow them
-      const last = allOf(paragraph, 'txbxContent').at(-1)
-      const place = (last && allOf(last, 'p').at(-1)) ?? paragraph
-      place.appendChild(textRun(paragraph, commentMark(beside.push(text) - 1)))
-    }
-    const { changes, gone } = markChanges(document)
-    found.open_changes += changes
-    found.struck_text += markStruck(document, styles, gone)
-    return document
-  }
-
-  const top = new Set<string>()
-  const pages = new Set<string>()
-  for (const { kind, id } of shownPages(file.read(file.main), file.readKind('settings'))) {
-    const path = file.pathOf(id)
-    if (path === null || pages.has(path)) continue
-    pages.add(path)
-    const page = prepare(path)
-    const text = pageText(page)
-    if (text) top.add(`Page ${kind}: ${text}`)
-    for (const words of watermarks(page)) top.add(`Page watermark: ${words}`)
-  }
-
-  for (const path of [file.main, ...file.pathsOf('footnotes'), ...file.pathsOf('endnotes')]) {
-    const document = prepare(path)
-    markPictures(document, { pictures, related: file.related(path), part: (name, max) => readPart(bytes, name, max), beside: (text) => commentMark(beside.push(text) - 1) })
-    dropDeadLinks(document, file.related(path))
-    renameSkipped(document)
-    fillSkippedColumns(document)
-    comments.mark(document)
-    file.parts[path] = strToU8(writeXml(document))
-  }
-  const { value: html } = await mammoth.convertToHtml(
-    { buffer: Buffer.from(zipSync(file.parts, { level: 0 })) },
-    { includeEmbeddedStyleMap: false, externalFileAccess: false, convertImage: mammoth.images.imgElement(() => Promise.resolve({ src: '' })) },
-  )
-  const markdown = [...top, htmlToMarkdown(html), ...comments.rest()].filter((part) => part !== '').join('\n\n')
-  found.comments = comments.count
-  const placed = pictures.place(renderMarks(markdown, beside))
-  const notes = Object.entries(found).flatMap(([code, count]): KnowledgeReadingNote[] => (count > 0 ? [{ code: code as KnowledgeReadingNoteCode, count, places: [] }] : []))
-  return { ...placed, notes: [...notes, ...placed.notes] }
+  for await (const read of openDocx(bytes).parts(1)) if (read) return read
+  throw new Error('the file holds no document')
 }

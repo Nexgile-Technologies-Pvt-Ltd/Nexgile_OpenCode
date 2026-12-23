@@ -43,6 +43,7 @@ import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsActor } from '../authz.ts'
+import { lockCircles, refuseCircleOfDependency, requestsFollowItem, requestsLoseItem } from '../project-requests/links.ts'
 import { getProject, touchProject } from '../store.ts'
 import { projectTemplateText } from '../templates.ts'
 import { claimInProgress } from './claims.ts'
@@ -164,6 +165,8 @@ async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: 
     },
     meta: actor.actor?.meta,
   })
+  // SGN-5: a request of another project that this item answers, or was sent for, follows its status and due date
+  if (verb !== 'specs.work_item.created' && verb !== 'specs.work_item.deleted' && (status || fields.includes('dueDate'))) await requestsFollowItem(tx, c, item, status?.from ?? item.status, actor.userId)
 }
 
 // ---- checks shared by create and update ----
@@ -642,6 +645,7 @@ export async function applyStatusFromGitHub(tx: OrgTx, c: WorkItemsContext, item
     sourceRef: sourceRef.slice(0, 200),
     data: { item: keyOf(after), fields: ['status'], statusFrom: row.status, statusTo: to },
   })
+  await requestsFollowItem(tx, c, after, row.status, null)
   await touchProject(tx, row.projectId, at)
   return after
 }
@@ -704,6 +708,7 @@ export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   const links = await tx.named('specs.work_items.link_count')<{ n: number }>`
     select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`
   if ((links[0]?.n ?? 0) > 0) throw new ApiError('work_item_linked', undefined, { details: { links: links[0]?.n ?? 0 } })
+  await requestsLoseItem(tx, c, row.id, actor.userId)
   await tx.named('specs.work_items.delete')`delete from work_items where id = ${row.id} and org_id = ${tx.orgId}`
   await recordItem(tx, c, 'specs.work_item.deleted', row, { source: actor.source, userId: actor.userId, actor }, [])
   await touchProject(tx, row.projectId, new Date(c.now()))
@@ -714,12 +719,15 @@ export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
 /**
  * `itemId` waits for the item `waitsFor` names (same project; 400 otherwise). Adding one that exists changes nothing;
  * 422 `limit_reached` past 50; 409 `dependency_cycle` (with the loop's keys in `details.path`) when the other item
- * already waits, directly or not, for this one.
+ * already waits, directly or not, for this one; the same with the projects' names (`details.projects`) when the loop
+ * goes through a request to another project (SGN-5).
  */
 export async function addDependency(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor | null, itemId: string, waitsFor: string, origin: WorkItemDependencyOrigin = 'record', opts: { source?: WorkItemEventSource } = {}): Promise<void> {
   const row = await readItem(tx, itemId)
   if (!row) throw new ApiError('not_found')
   const otherId = await itemOfProject(tx, row.projectId, waitsFor, 'body.waitsFor')
+  // SGN-5: a loop may go through other projects
+  await lockCircles(tx, row.projectId)
   // one change of a project's graph at a time, so two adds cannot close a loop between them
   await tx.named('specs.work_items.dependency_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_item_dependencies:${row.projectId}`}, 0))`
   const exists = await tx.named('specs.work_items.dependency_exists')<{ origin: string }>`
@@ -737,6 +745,7 @@ export async function addDependency(tx: OrgTx, c: WorkItemsContext, actor: WorkI
     const keys = await keysOf(tx, loop)
     throw new ApiError('dependency_cycle', undefined, { details: { path: [keyOf(row), ...loop.map((id) => keys.get(id) ?? id)] } })
   }
+  await refuseCircleOfDependency(tx, row.id, otherId, row.projectId)
   const at = new Date(c.now())
   await tx.named('specs.work_items.dependency_insert')`
     insert into work_item_dependencies (org_id, project_id, item_id, waits_for_id, origin, created_by, created_at)

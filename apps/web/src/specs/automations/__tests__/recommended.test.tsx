@@ -8,7 +8,7 @@
  *   or every one used, said so); the automations made from it, with Update available; the status after an Add, and a
  *   failed Add under its entry (with a link to the automation the project has already);
  * - SYNC-1.2: Add on an entry with a first check asks first (what it reads in the repository chosen, the estimate,
- *   where a run stops), and the status links the first check's run;
+ *   where a run stops; RPO-13: what a typical month costs once it is on), and the status links the first check's run;
  * - Update available in the project's list;
  * - the automation's page: the entry and version it came from, an entry no longer offered, Update available with
  *   Review the update (only for those who manage automations), what the new version changes and what stays, the
@@ -115,9 +115,11 @@ const DRIFT = (over: Partial<RecommendedAutomation> = {}) =>
       documents: 3,
       estimatedCostUsd: 0.15,
       maxCostUsd: 0.5,
+      monthlyRuns: 20,
+      monthlyCostUsd: 2,
       repositories: [
-        { repositoryId: REPO1, documents: 3, estimatedCostUsd: 0.15 },
-        { repositoryId: REPO2, documents: 0, estimatedCostUsd: 0 },
+        { repositoryId: REPO1, documents: 3, estimatedCostUsd: 0.15, monthlyCostUsd: 2 },
+        { repositoryId: REPO2, documents: 0, estimatedCostUsd: 0, monthlyCostUsd: 0 },
       ],
     },
     ...over,
@@ -186,17 +188,17 @@ describe('a Recommended entry in words', () => {
   test('SYNC-1.2: a push that must change a linked file says so; the first check for the repository chosen: its documents, at most 30 read, the estimate; none with nothing to read or no first run', () => {
     const words = recommendedTriggerWords(DRIFT().trigger, 'en', tr)
     expect(en(words.key, words.values)).toBe(en('specs.automations.trigger.codePushDefaultLinked', { repository: en('specs.automations.recommended.yourRepository') }))
-    expect(firstRunPlan(DRIFT(), REPO1)).toEqual({ documents: 3, checked: 3, estimatedCostUsd: 0.15, maxCostUsd: 0.5 })
+    expect(firstRunPlan(DRIFT(), REPO1)).toEqual({ documents: 3, checked: 3, estimatedCostUsd: 0.15, maxCostUsd: 0.5, monthlyRuns: 20, monthlyCostUsd: 2 })
     expect(firstRunPlan(DRIFT(), REPO2)).toBeNull()
     expect(firstRunPlan(DRIFT(), null)).toBeNull()
     expect(firstRunPlan(DRIFT(), '00000000-0000-4000-8000-00000000e009')).toBeNull()
-    const many = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 45, estimatedCostUsd: 1.5, maxCostUsd: 2, repositories: [{ repositoryId: REPO1, documents: 45, estimatedCostUsd: 1.5 }] } })
-    expect(firstRunPlan(many, REPO1)).toEqual({ documents: 45, checked: 30, estimatedCostUsd: 1.5, maxCostUsd: 2 })
+    const many = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 45, estimatedCostUsd: 1.5, maxCostUsd: 2, monthlyRuns: 20, monthlyCostUsd: 2, repositories: [{ repositoryId: REPO1, documents: 45, estimatedCostUsd: 1.5, monthlyCostUsd: 2 }] } })
+    expect(firstRunPlan(many, REPO1)).toEqual({ documents: 45, checked: 30, estimatedCostUsd: 1.5, maxCostUsd: 2, monthlyRuns: 20, monthlyCostUsd: 2 })
     expect(firstRunPlan(PUSH(), REPO1)).toBeNull()
     expect(firstRunPlan(entry({ firstRun: null }), null)).toBeNull()
     // an entry with a first run and no repository: the project's documents
-    const projectWide = entry({ firstRun: { scope: 'design_documents_with_code_links', documents: 2, estimatedCostUsd: 0.1, maxCostUsd: 0.5, repositories: [] } })
-    expect(firstRunPlan(projectWide, null)).toEqual({ documents: 2, checked: 2, estimatedCostUsd: 0.1, maxCostUsd: 0.5 })
+    const projectWide = entry({ firstRun: { scope: 'design_documents_with_code_links', documents: 2, estimatedCostUsd: 0.1, maxCostUsd: 0.5, monthlyRuns: 20, monthlyCostUsd: 2, repositories: [] } })
+    expect(firstRunPlan(projectWide, null)).toEqual({ documents: 2, checked: 2, estimatedCostUsd: 0.1, maxCostUsd: 0.5, monthlyRuns: 20, monthlyCostUsd: 2 })
   })
 
   test("a failed Add: already added (with the automation), no longer offered, the repository, the rest as an automation's", () => {
@@ -427,6 +429,8 @@ describe('SYNC-1.2: the first check Add may start', () => {
     expect(text).toContain(en('specs.automations.recommended.firstRun.what', { count: 3, repository: 'acme/api' }))
     expect(text).toContain('It reads the 3 design documents whose code links point into acme/api')
     expect(text).toContain('Estimated cost: $0.15. A run stops at $0.50.')
+    // RPO-13: and what it costs once it is on
+    expect(text).toContain('Once it is on, a month with 20 pushes that change a linked file costs about $2.00.')
     expect(html).not.toContain('data-recommended-first-run-limit')
     expect(text).toContain(en('specs.automations.recommended.firstRun.confirm'))
     expect(text).toContain(en('specs.automations.recommended.firstRun.skip'))
@@ -436,11 +440,11 @@ describe('SYNC-1.2: the first check Add may start', () => {
   })
 
   test('one document reads in the singular; past 30 it says the rest are named as not checked; while it is sent every button waits', () => {
-    const one = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 1, estimatedCostUsd: 0.05, maxCostUsd: 0.5, repositories: [{ repositoryId: REPO1, documents: 1, estimatedCostUsd: 0.05 }] } })
+    const one = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 1, estimatedCostUsd: 0.05, maxCostUsd: 0.5, monthlyRuns: 20, monthlyCostUsd: 1, repositories: [{ repositoryId: REPO1, documents: 1, estimatedCostUsd: 0.05, monthlyCostUsd: 1 }] } })
     expect(textOf(section({ state: { status: 'ready', items: [one], canManage: true }, confirming: { entryId: one.id, repositoryId: REPO1 } }))).toContain(
       'It reads the design document whose code links point into acme/api',
     )
-    const many = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 45, estimatedCostUsd: 1.5, maxCostUsd: 2, repositories: [{ repositoryId: REPO1, documents: 45, estimatedCostUsd: 1.5 }] } })
+    const many = DRIFT({ firstRun: { scope: 'design_documents_with_code_links', documents: 45, estimatedCostUsd: 1.5, maxCostUsd: 2, monthlyRuns: 20, monthlyCostUsd: 2, repositories: [{ repositoryId: REPO1, documents: 45, estimatedCostUsd: 1.5, monthlyCostUsd: 2 }] } })
     const html = section({ state: { status: 'ready', items: [many], canManage: true }, confirming: { entryId: many.id, repositoryId: REPO1 } })
     expect(textOf(html)).toContain(en('specs.automations.recommended.firstRun.limit', { checked: 30 }))
     expect(textOf(html)).toContain('Estimated cost: $1.50. A run stops at $2.00.')

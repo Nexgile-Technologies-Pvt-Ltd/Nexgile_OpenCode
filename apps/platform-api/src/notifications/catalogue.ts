@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -128,6 +128,15 @@ export const SpecsUrgentFixPayload = z.strictObject({
   /** The bug made for it; null once it is deleted. */
   itemKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/).nullable(),
   dueOn: z.iso.date(),
+})
+/** SGN-5: a request between projects as the recipient's own project shows it: ids, keys, dates and the other project's name; never what is needed or why it was refused. */
+export const SpecsProjectRequestPayload = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  requestId: Id,
+  requestKey: z.string().regex(PROJECT_REQUEST_KEY_PATTERN),
+  otherProject: z.string().min(1).max(120),
+  neededBy: z.iso.date(),
 })
 /** IMP-10: which finding, by its id; never a word of it (an email leaves the product). */
 export const SpecsSecurityFindingPayload = z.strictObject({
@@ -626,6 +635,38 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'IMP-5',
     payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), overdue: z.number().int().min(1), open: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SGN-5: another project asks the recipient's for something by a date, or changed, withdrew or no longer needs it: to
+  // the person the project names for requests, else to its Owners and Admins.
+  'specs.project_request.received': {
+    category: 'specs',
+    owner: 'SGN-5',
+    payload: SpecsProjectRequestPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.project_request.changed': {
+    category: 'specs',
+    owner: 'SGN-5',
+    payload: SpecsProjectRequestPayload.extend({ kind: z.enum(['edited', 'withdrawn', 'asking_canceled']) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SGN-5: the other project answered a request, or something about its promise changed (`date`: the one promised): to who
+  // sent it and who works on its item.
+  'specs.project_request.answered': {
+    category: 'specs',
+    owner: 'SGN-5',
+    payload: SpecsProjectRequestPayload.extend({ kind: z.enum(['accepted', 'refused', 'done']), date: z.iso.date().nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.project_request.warning': {
+    category: 'specs',
+    owner: 'SGN-5',
+    payload: SpecsProjectRequestPayload.extend({ kind: z.enum(['late', 'moved', 'reopened', 'unanswered', 'item_canceled']), date: z.iso.date().nullable() }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

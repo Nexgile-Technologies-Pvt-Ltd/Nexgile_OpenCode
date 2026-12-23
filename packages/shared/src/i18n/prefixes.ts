@@ -268,8 +268,9 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   newRepository: 'specs',
   // Specs product: RPL epic (does the new system do everything the old one did, RPL-1).
   parity: 'specs',
-  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3).
+  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5).
   docFiles: 'specs',
+  projectRequests: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5).
   security: 'specs',
   urgentFixes: 'specs',
@@ -283,10 +284,14 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   pastVersions: 'specs',
   // Specs product: DSI epic (personal data in what is stored, DSI-6).
   personalData: 'specs',
+  // Specs product: JSY-1 (tickets copied from the organisation's Jira).
+  trackers: 'specs',
   // Specs product: DSI-2 (the company's standards for designs).
   standards: 'specs',
   // Specs product: SCP-5 (the catalogue of quality targets).
   quality: 'specs',
+  // Specs product: SCP-1 (the demands of a tender, a contract or a regulation).
+  demands: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).

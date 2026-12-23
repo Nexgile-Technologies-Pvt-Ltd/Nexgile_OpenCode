@@ -66,6 +66,21 @@ describe('activityWords', () => {
     expect(fix('recorded', { actorUserId: null, source: 'github' })).not.toContain('Alice')
   })
 
+  test('requests between projects (SGN-5), without a name of the other side', () => {
+    const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.project_request.${verb}`, objectType: 'project_request', objectId: 'r', data: { project_id: 'p' }, ...over }))
+    expect(['sent', 'edited', 'withdrawn', 'accepted', 'refused', 'moved', 'done', 'reopened', 'settings_changed'].map(v => about(v))).toEqual([
+      'Alice asked another project for something',
+      'Alice changed a request to another project',
+      'Alice withdrew a request to another project',
+      'Alice accepted a request of another project',
+      'Alice refused a request of another project',
+      'Alice changed the date promised to another project',
+      'Alice finished a request of another project',
+      'Alice opened a finished request of another project again',
+      'Alice changed the settings for requests from other projects',
+    ])
+  })
+
   test('product, steering and feature documents (SPC-08, DOC-1), named by kind', () => {
     const doc = (verb: string, kind: unknown) => say(entry({ verb, objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', kind } }))
     expect(doc('specs.project_document.created', 'steering')).toBe('Alice added a steering document')

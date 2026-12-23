@@ -14,7 +14,8 @@ alone: `specs.knowledge_documents` ([kill-switches.md](kill-switches.md#specskno
 ## What it means
 
 People add knowledge files to a spec project, or to the organisation, so that agents and search can read them:
-uploads (PDF, Word, Markdown, text and the like, up to `KNOWLEDGE_FILE_MAX_BYTES`) and notes written in the web app.
+uploads (PDF, Word, Markdown, text and the like, up to `KNOWLEDGE_FILE_MAX_BYTES`; a PDF and a `.docx` up to
+`KNOWLEDGE_LARGE_FILE_MAX_BYTES`) and notes written in the web app.
 Each version is an object of PLT-17's `knowledge` class. Once the store checked the bytes, the `knowledge.ingest`
 job (PLT-02, 3 attempts) converts the file to Markdown, checks the text for secrets, splits it into chunks by heading
 and marks it `ready`, when search finds it. A stored chunk holds U+001F after each `<` (`breakTags` in `chunker.ts`), so
@@ -169,8 +170,12 @@ seconds and at the end. An image is read in the same way. The version stays the 
   seconds of one processor.
 - **At most 300 scanned pages of a file** are read (`KNOWLEDGE_OCR_MAX_PAGES`); the note names the pages that are missing.
 - **States of a page**: `text` (the file has it), `waiting`, `read`, `failed`, `left_out`. As the organisation: `select
-  state, count(*), round(avg(confidence)) from knowledge_pages where file_id = '<id>' group by 1`. Never copy `text` or
-  `read_text`.
+  state, count(*), round(avg(confidence)) from knowledge_pages where file_id = '<id>' group by 1`. Never copy `text`,
+  `read_text` or `corrected_text`.
+- **Corrections** (DRD-5.3): a person's text of a page stands in `corrected_text`, beside what was read, and `revision` counts
+  its changes. The audit entry `specs.knowledge.page_corrected` names the file, the version and the page, never the words. The job
+  `knowledge.page_texts` `{ fileId, version }` then puts the file's text together again, within seconds. A conversion of the same
+  version keeps the corrections; a new version starts without them and says so (`corrections_dropped`).
 - **Logs**: `knowledge.recognised` (one run: `status`, `read`, `unsure`, `empty`, `failed`, `duration_ms`),
   `knowledge.recognise_refused` (`rule`, `page`), `knowledge.recognise_failed` (the file cannot be opened: `reason`,
   `pages`), `knowledge.recognise_gave_up` (the extract service did not answer three times), `knowledge.recognise_due`
@@ -210,6 +215,28 @@ seconds and at the end. An image is read in the same way. The version stays the 
    last_error, finished_at from jobs where kind like 'knowledge.%' and status = 'dead' order by finished_at desc limit
    20; rollback;` (the `org_id` of the `job_dead` line names the organisation).
 
+## Very long files
+
+DRD-12. A PDF is read page by page, and a long Word file, Markdown file or text in parts of about a million characters
+(`file-parts.ts`, `long-files.ts`). The converter answers each part as soon as it has it, and the time, text and memory limits hold for each
+of them. `knowledge.ingest` keeps the parts in `knowledge_parts` every 5 seconds; after 60 seconds it queues itself again and
+gives its place to others (`knowledge.ingest_continues` in the log, with `parts` and `total`). A run that stopped is followed
+by one that starts after the last part that was kept. The rows go when the file is ready, refused, held or failed.
+
+- **A file stays Processing for long**: is it moving? `select file_id, version, max(part), max(total), max(created_at) from
+  knowledge_parts group by 1, 2`, as the organisation. When the numbers stand still, look for a job of the file: `select status, attempts,
+  last_error, run_at from jobs where kind like 'knowledge.ingest%' and payload->>'fileId' = '<id>' order by created_at desc limit 3`. Never copy
+  `markdown` into a ticket.
+- **Files with the note `pages_left_out`**: a page or part is damaged (it costs no time), stopped the converter twice (`timeout`,
+  `too_large`), or comes after `KNOWLEDGE_LARGE_FILE_MAX_CHARS`. More than 20 that stop the converter fail the file with that reason.
+- **Memory**: an instance reads one file over 50 MB at a time. It holds the file's bytes itself (up to
+  `KNOWLEDGE_LARGE_FILE_MAX_BYTES`), and the converter up to `KNOWLEDGE_EXTRACT_MAX_RSS_MB` beside it: a scan of 194 MB took
+  801 MB there, a PDF of 172 MB with 450 pictures 442 MB. On a small machine lower the large limit first.
+- **A deploy**: platform-api and the extract service can be deployed in either order. An extract service from before DRD-12
+  answers 404 to `/v1/extract-parts`, and gets the whole file as before; one that is older also refuses a file over
+  `KNOWLEDGE_FILE_MAX_BYTES` (413), so deploy it first.
+- **Turn it off**: `specs.knowledge_long_files` ([kill-switches.md](kill-switches.md#specsknowledge_long_files)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),
@@ -236,8 +263,8 @@ the body of `POST /v1/extract-locked`, never in an argument, a header or an envi
   so the person removes it and uploads a new version.
 - **A converter bug for one format**: roll back the deploy that brought it, then Retry the files (they keep their
   bytes). Until then the people affected can upload the text as a note.
-- **Caps too low**: raise `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS` or
-  `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (environment variables of platform-api, and of the extract service in `service`
+- **Caps too low**: raise `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`,
+  `KNOWLEDGE_LARGE_FILE_MAX_CHARS` or `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (environment variables of platform-api, and of the extract service in `service`
   mode; [limits.md](../cloud/limits.md)) and restart; then Retry the files.
 - **Folders misbehave** (KB-2: a folder change is slow, or folders end up in a wrong shape): turn
   `specs.knowledge_folders` off (`bun run admin flags kill specs.knowledge_folders …`,
@@ -349,7 +376,7 @@ for an incident.
 
 ### A connection to a document system does not work
 
-The connection of an organisation to SharePoint or Confluence (SRC-2) says itself what is wrong: its state and
+The connection of an organisation to SharePoint, Confluence or Jira (SRC-2, JSY-1) says itself what is wrong: its state and
 `last_error_code`. As the organisation: `select id, kind, state, last_error_code, last_checked_at, credential_expires_at
 from knowledge_connections; rollback;`. Do not copy its name, `config` or the credential's column into a ticket. The log
 lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowledge.connection_state` have the same words.
@@ -358,10 +385,12 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   credential, and an Owner or Admin enters it. We cannot renew it: it is the customer's.
 - **`app_unknown`, `tenant_unknown`, `rights_missing`, `places_closed`**: a right was taken away, or never given. The
   guides for the administrator say each step: [SharePoint](../specs/connect-sharepoint.md),
-  [Confluence](../specs/connect-confluence.md). The app shows them without an account at `/guides/connect-sharepoint` and
-  `/guides/connect-confluence`. The connection's card names what is missing and which place is closed.
+  [Confluence](../specs/connect-confluence.md), [Jira](../specs/connect-jira.md). The app shows them without an account at
+  `/guides/connect-sharepoint`, `/guides/connect-confluence` and `/guides/connect-jira`. The connection's card names what is missing and which place is closed.
 - **"This connection could do more than read"** on its card: the customer's app or account has a right we never ask for.
   Nothing is broken, and we do not use it. Their administrator takes it away; the next check then ends the warning.
+- **`version_too_old`**: the customer's Confluence Data Center is older than 7.18 and has no list we can read to its end.
+  They upgrade it; nothing on our side helps.
 - **`unreachable`, `too_many_requests`** in one organisation: its document system. In many at once: Microsoft's or
   Atlassian's status page first, then our own way out of the network.
 - **`address_private`** (`knowledge.connection_ssrf_refused`): someone gave an address that leads into a private network.
@@ -370,7 +399,8 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
   ([limits.md](../cloud/limits.md)).
 - **A removed connection leaves files behind** although the person chose to delete them: the job
   `knowledge.source_remove` deletes them, 50 in a transaction. `select id, state from knowledge_sources where state =
-  'removing'` lists the sources that are not done; a dead job is run again as below.
+  'removing'` lists the sources that are not done; a dead job is run again as below. For a Jira it is `trackers.remove` and
+  `select id, state from tracker_projects where state = 'removing'` ([../specs/jira.md](../specs/jira.md#for-operators)).
 
 ### Dead jobs
 

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chunkMarkdown } from '../chunker.ts'
 import { convertPdf } from '../convert/pdf.ts'
-import { scannedPages } from '../convert/pdf-scans.ts'
+import { ScanFinder } from '../convert/pdf-scans.ts'
 import { parseExtractAnswer } from '../extractor.ts'
 import { FILE_PAGES_MAX, ownPages, parseFilePages, readPages, recognisedText, reportOfPages, textOfPages, type KnowledgePage } from '../file-pages.ts'
 import { convertFile } from '../ingest-worker.ts'
@@ -17,21 +17,31 @@ import { pdfFile } from './pdf-file.ts'
 
 const PDF = 'application/pdf'
 const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', name)))
-const page = (n: number, over: Partial<KnowledgePage> = {}): KnowledgePage => ({ page: n, state: 'text', text: '', readText: null, confidence: null, ...over })
+/** The scans among the first pages of a file, which have this many letters and digits each. */
+async function scannedPages(bytes: Uint8Array, characters: readonly number[]): Promise<number[]> {
+  const finder = new ScanFinder(async () => bytes, null)
+  const scans: number[] = []
+  for (const [i, count] of characters.entries()) if (await finder.isScan(i + 1, count)) scans.push(i + 1)
+  await finder.close()
+  return scans
+}
+const page = (n: number, over: Partial<KnowledgePage> = {}): KnowledgePage => ({ page: n, state: 'text', text: '', readText: null, confidence: null, correctedText: null, ...over })
 const read = (n: number, readText: string, confidence = 95): KnowledgePage => page(n, { state: 'read', readText, confidence })
+const corrected = (n: number, correctedText: string, confidence = 95): KnowledgePage => ({ ...read(n, 'Reed', confidence), correctedText })
 
 describe('which pages are scans', () => {
   test('every page of a scan, the scanned one between pages of text, and none of a file that is all text', async () => {
     expect((await convertPdf(fixture('scans/contract-en.pdf'))).filePages?.scanned).toEqual([1, 2, 3, 4, 5])
     expect((await convertPdf(fixture('scan-2-pages.pdf'))).filePages?.scanned).toEqual([1, 2])
     expect((await convertPdf(fixture('scans/mixed-10-pages.pdf'))).filePages?.scanned).toEqual([6])
-    expect((await convertPdf(fixture('handbook-80-pages.pdf'))).filePages).toBeNull()
+    // the pages are told all the same: a later converter may take one for a scan, or one that a person corrected not any more
+    expect((await convertPdf(fixture('handbook-80-pages.pdf'))).filePages).toMatchObject({ scanned: [], starts: { length: 80 } })
     // drawn outlines without one letter, such as signatures and letters turned into curves, are looked at too
     expect((await convertPdf(fixture('one-line-10-pages.pdf'))).filePages?.scanned).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10])
   })
 
   test('an empty page is none; a page with a few words is one only when pictures cover it', async () => {
-    expect((await convertPdf(pdfFile([{ lines: ['Chapter 1'] }, { lines: [] }, { lines: ['The end'] }]))).filePages).toBeNull()
+    expect((await convertPdf(pdfFile([{ lines: ['Chapter 1'] }, { lines: [] }, { lines: ['The end'] }]))).filePages?.scanned).toEqual([])
     const scan = fixture('scans/stamped-en.pdf')
     expect(await scannedPages(scan, [0])).toEqual([1])
     // the stamp of a signing service, as text over the picture
@@ -68,7 +78,8 @@ describe('where each page starts', () => {
     expect(parseExtractAnswer(JSON.parse(JSON.stringify(answer)))?.filePages).toEqual(answer.filePages!)
     const good = { starts: [0, 3, 3, 9], scanned: [3, 2, 3] }
     expect(parseFilePages(good, 'ten chars.')).toEqual({ starts: [0, 3, 3, 9], scanned: [2, 3] })
-    const wrong = [null, [], {}, { ...good, scanned: [] }, { ...good, scanned: [5] }, { ...good, scanned: [0] }, { ...good, scanned: ['1'] }, { ...good, starts: [1, 3] }, { ...good, starts: [0, 9, 3] }, { ...good, starts: [0, 3, 3, 11] }, { ...good, starts: [0, 1.5, 2] }, { starts: Array.from({ length: FILE_PAGES_MAX + 1 }, () => 0), scanned: [1] }]
+    expect(parseFilePages({ ...good, scanned: [] }, 'ten chars.')).toEqual({ starts: [0, 3, 3, 9], scanned: [] })
+    const wrong = [null, [], {}, { ...good, scanned: [5] }, { ...good, scanned: [0] }, { ...good, scanned: ['1'] }, { ...good, starts: [1, 3] }, { ...good, starts: [0, 9, 3] }, { ...good, starts: [0, 3, 3, 11] }, { ...good, starts: [0, 1.5, 2] }, { starts: Array.from({ length: FILE_PAGES_MAX + 1 }, () => 0), scanned: [1] }]
     for (const value of wrong) expect(parseFilePages(value, 'ten chars.')).toBeNull()
   })
 
@@ -120,6 +131,14 @@ describe('the text', () => {
     expect(text).toContain('\n#hash 7')
   })
 
+  test("a person's text stands in place of what was read, and says so; an empty one leaves nothing of it", () => {
+    expect(textOfPages('x', PDF, [corrected(1, 'Fee: 40 euros\n# 7', 40), corrected(2, ''), page(3, { state: 'left_out', correctedText: 'Typed' })])).toBe(
+      '## Page 1 (read from a scan, corrected by a person)\n\nFee: 40 euros\n\\# 7\n\n## Page 3 (read from a scan, corrected by a person)\n\nTyped',
+    )
+    expect(textOfPages('own', PDF, [corrected(1, '')])).toBe('own')
+    expect(textOfPages('Image a.png (PNG)', 'image/png', [corrected(1, 'Card number', 30)])).toBe('Image a.png (PNG)\n\n## Text in this image (read by text recognition, corrected by a person)\n\nCard number')
+  })
+
   test('an image: its line about itself, then the text in it', () => {
     expect(textOfPages('Image a.png (PNG)', 'image/png', [page(1, { state: 'waiting' })])).toBe('Image a.png (PNG)')
     expect(textOfPages('Image a.png (PNG)', 'image/png', [read(1, 'Card number')])).toBe('Image a.png (PNG)\n\n## Text in this image (read by text recognition)\n\nCard number')
@@ -130,10 +149,10 @@ describe('the notes', () => {
   const noText = { code: 'no_text' as const, count: 1, places: [] }
   const pictures = { code: 'pictures' as const, count: 2, places: ['picture 1 on page 3'] }
 
-  test('a scan keeps its warning until the first page was read', () => {
-    expect(reportOfPages([noText], PDF, [page(1, { state: 'waiting' }), page(2, { state: 'waiting' })])).toEqual([noText])
+  test('a scan keeps its warning until the first page was read, and says that its pages are being read', () => {
+    expect(reportOfPages([noText], PDF, [page(1, { state: 'waiting' }), page(2, { state: 'waiting' })])).toEqual([{ code: 'waiting_pages', count: 2, places: ['page 1', 'page 2'] }, noText])
     expect(reportOfPages([noText], PDF, [read(1, 'One'), page(2, { state: 'waiting' })])).toEqual([
-      { code: 'unread_pages', count: 1, places: ['page 2'] },
+      { code: 'waiting_pages', count: 1, places: ['page 2'] },
       { code: 'recognised_pages', count: 1, places: ['page 1'] },
     ])
     expect(reportOfPages([noText], PDF, [read(1, 'One'), read(2, 'Tvv0', 40)])).toEqual([
@@ -150,7 +169,7 @@ describe('the notes', () => {
   test('a scan between pages of text is named before it was read; other notes stay, and a second look changes nothing', () => {
     const pages = [page(1, { text: 'Text' }), page(2, { state: 'waiting' })]
     const first = reportOfPages([pictures], PDF, pages)
-    expect(first).toEqual([{ code: 'unread_pages', count: 1, places: ['page 2'] }, pictures])
+    expect(first).toEqual([{ code: 'waiting_pages', count: 1, places: ['page 2'] }, pictures])
     expect(reportOfPages(first, PDF, pages)).toEqual(first)
     expect(reportOfPages(first, PDF, [pages[0]!, read(2, 'Two')])).toEqual([{ code: 'recognised_pages', count: 1, places: ['page 2'] }, pictures])
   })
@@ -164,12 +183,30 @@ describe('the notes', () => {
   })
 
   test('an image has no page to name, and no note when nothing was found in it', () => {
-    expect(reportOfPages([], 'image/png', [page(1, { state: 'waiting' })])).toEqual([])
-    expect(reportOfPages([], 'image/png', [read(1, '')])).toEqual([])
+    const waiting = reportOfPages([], 'image/png', [page(1, { state: 'waiting' })])
+    expect(waiting).toEqual([{ code: 'waiting_pages', count: 1, places: [] }])
+    expect(reportOfPages(waiting, 'image/png', [read(1, '')])).toEqual([])
+    expect(reportOfPages(waiting, 'image/png', [page(1, { state: 'failed' })])).toEqual([])
     expect(reportOfPages([], 'image/png', [read(1, 'Card number', 50)])).toEqual([{ code: 'unsure_pages', count: 1, places: [] }, { code: 'recognised_pages', count: 1, places: [] }])
   })
 
-  test('what the checks look at is the recognised text alone', () => {
+  test('a corrected page counts as nothing else; corrections of the version before are named until the page has a new one', () => {
+    const pages = [read(1, 'One'), corrected(2, 'Two', 40), page(3, { state: 'failed', correctedText: 'Three' }), page(4, { state: 'left_out', correctedText: '' }), page(5, { state: 'waiting', correctedText: 'Five' })]
+    const report = reportOfPages([noText], PDF, pages, [1, 7])
+    expect(report).toEqual([
+      { code: 'corrections_dropped', count: 2, places: ['page 1', 'page 7'] },
+      { code: 'recognised_pages', count: 1, places: ['page 1'] },
+      { code: 'corrected_pages', count: 4, places: ['page 2', 'page 3', 'page 4', 'page 5'] },
+    ])
+    expect(reportOfPages(report, PDF, pages)).toEqual(report.slice(1))
+    expect(reportOfPages([], 'image/png', [corrected(1, 'Card number', 50)])).toEqual([{ code: 'corrected_pages', count: 1, places: [] }])
+    // a person took everything out of a scan: it has no text
+    expect(reportOfPages([], PDF, [corrected(1, '')])).toEqual([noText, { code: 'corrected_pages', count: 1, places: ['page 1'] }])
+    expect(readingNoteTexts(report).join(' ')).toContain('without the corrections')
+  })
+
+  test('what the checks look at is the recognised text alone, as it was corrected', () => {
+    expect(recognisedText([read(1, 'one'), corrected(2, 'two'), corrected(3, '')])).toBe('one\n\ntwo')
     const pages = [page(1, { text: 'own' }), read(2, 'two'), read(3, ''), read(4, 'four')]
     expect(readPages(pages).map((p) => p.page)).toEqual([2, 4])
     expect(recognisedText(pages)).toBe('two\n\nfour')

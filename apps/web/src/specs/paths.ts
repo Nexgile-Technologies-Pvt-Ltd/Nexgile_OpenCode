@@ -22,7 +22,7 @@
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), approvals (SGN-1), design-categories (DOC-3),
  *                                        test-accounts (#793), security-contacts (IMP-10), standards (DSI-2),
- *                                        urgent-fixes (IMP-5)
+ *                                        urgent-fixes (IMP-5), requests (SGN-5)
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
  *   '<KEY>/s/<specSlug>/contract/<id>'   an API contract of a spec (DSI-1), by its document's id
  *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
@@ -66,6 +66,8 @@
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
+ *   '<KEY>/requests'                     what the project needs from others, and others from it (SGN-5), `?side=…&show=…`
+ *   '<KEY>/requests/<id>'                a request between two projects, as this one sees it (SGN-5)
  *
  * A key, slug, document kind or item key that cannot exist is the not-found page at once, without a request. Every
  * part of a built path is percent-encoded.
@@ -76,7 +78,7 @@ import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTE
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes'] as const
+export const SETTINGS_TABS = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -163,6 +165,9 @@ export type SpecsRoute =
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
+  /** SGN-5: the project's requests to and from others, and one by its id. */
+  | { page: 'projectRequests'; key: string }
+  | { page: 'projectRequest'; key: string; requestId: string }
   | { page: 'notFound' }
 
 export function isProjectKey(value: string): boolean {
@@ -315,6 +320,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth === 'compare') return { page: 'releaseCompare', key, releaseId }
     return UUID.test(fourth) ? { page: 'release', key, releaseId, documentId: fourth.toLowerCase() } : NOT_FOUND
   }
+  if (second === 'requests') {
+    if (third === undefined) return { page: 'projectRequests', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'projectRequest', key, requestId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'urgent-fixes') {
     if (third === undefined) return { page: 'urgentFixes', key }
     return fourth === undefined && UUID.test(third) ? { page: 'urgentFix', key, fixId: third.toLowerCase() } : NOT_FOUND
@@ -401,6 +410,11 @@ export function newProjectPath(orgSlug: string): string {
 
 export function projectPath(orgSlug: string, key: string): string {
   return `${specsHomePath(orgSlug)}/${enc(key)}`
+}
+
+/** The organisation's connections to SharePoint, Confluence and Jira (SRC-2), a page of its settings. */
+export function connectionsPath(orgSlug: string): string {
+  return `/o/${enc(orgSlug)}/settings/connections`
 }
 
 export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsTab): string {
@@ -568,6 +582,21 @@ export function releaseComparePath(orgSlug: string, key: string, releaseId: stri
 
 /** Whether `value` can be a security finding's id (a UUID). */
 export function isSecurityFindingId(value: string): boolean {
+  return UUID.test(value)
+}
+
+/** SGN-5: what the project needs from others and others from it, with the list's view when given (`?side=received`, `requests/model.ts`). */
+export function projectRequestsPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/requests${search}`
+}
+
+/** SGN-5: a request between two projects as the project `key` sees it, by its id: the address the emails use too. */
+export function projectRequestPath(orgSlug: string, key: string, requestId: string): string {
+  return `${projectRequestsPath(orgSlug, key)}/${enc(requestId)}`
+}
+
+/** Whether `value` can be a request's id (a UUID). */
+export function isProjectRequestId(value: string): boolean {
   return UUID.test(value)
 }
 

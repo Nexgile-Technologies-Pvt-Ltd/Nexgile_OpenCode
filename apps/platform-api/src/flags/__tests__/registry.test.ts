@@ -89,6 +89,17 @@ describe('the registry', () => {
       'specs.urgentFixes.draft': 'specs.urgent_fixes',
       'specs.urgentFixes.close': 'specs.urgent_fixes',
       'specs.urgentFixes.reopen': 'specs.urgent_fixes',
+      // SGN-5: requests between projects, reading them too
+      'specs.projectRequests.list': 'specs.project_requests',
+      'specs.projectRequests.create': 'specs.project_requests',
+      'specs.projectRequests.targets': 'specs.project_requests',
+      'specs.projectRequests.settings': 'specs.project_requests',
+      'specs.projectRequests.get': 'specs.project_requests',
+      'specs.projectRequests.update': 'specs.project_requests',
+      'specs.projectRequests.withdraw': 'specs.project_requests',
+      'specs.projectRequests.accept': 'specs.project_requests',
+      'specs.projectRequests.refuse': 'specs.project_requests',
+      'specs.projectRequests.move': 'specs.project_requests',
       // SRC-1: making, renaming and checking a source of knowledge files (a push is checked in the handler)
       'specs.knowledge.org.sources.create': 'specs.knowledge_sources',
       'specs.knowledge.project.sources.create': 'specs.knowledge_sources',
@@ -103,6 +114,11 @@ describe('the registry', () => {
       'specs.knowledgeConnections.check': 'specs.knowledge_connections',
       'specs.knowledgeConnections.setCredential': 'specs.knowledge_connections',
       'specs.knowledgeConnections.resume': 'specs.knowledge_connections',
+      // JSY-1.1: what calls Jira or starts a reading (the list and removing are not behind it; the jobs check the flag themselves)
+      'specs.trackers.choices': 'specs.trackers',
+      'specs.trackers.add': 'specs.trackers',
+      'specs.trackers.update': 'specs.trackers',
+      'specs.trackers.read': 'specs.trackers',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
@@ -226,6 +242,14 @@ describe('the registry', () => {
       'specs.quality.create': 'specs.quality_targets',
       'specs.quality.put': 'specs.quality_targets',
       'specs.quality.reset': 'specs.quality_targets',
+      'specs.demandLists.create': 'specs.demands',
+      'specs.demandLists.update': 'specs.demands',
+      'specs.demandLists.delete': 'specs.demands',
+      'specs.demandLists.newEdition': 'specs.demands',
+      'specs.demandSections.read': 'specs.demands',
+      'specs.demands.create': 'specs.demands',
+      'specs.demands.update': 'specs.demands',
+      'specs.demands.decide': 'specs.demands',
       // SCP-8: writing and deciding a theme's business case (reading them is not behind it)
       'specs.themeCases.save': 'specs.theme_cases',
       'specs.themeCases.remove': 'specs.theme_cases',
@@ -247,6 +271,8 @@ describe('the registry', () => {
       'specs.knowledge.pictures.describe': 'specs.knowledge_drawings',
       'specs.knowledge.pictures.confirm': 'specs.knowledge_drawings',
       'specs.knowledge.pictures.forget': 'specs.knowledge_drawings',
+      // DRD-5: correcting the text of a scanned page (reading it is not behind it)
+      'specs.knowledge.pages.correct': 'specs.knowledge_scans',
     }
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id) as string[] | undefined).toEqual(own[id] ? ['specs.enabled', ...[own[id]].flat()] : ['specs.enabled'])
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])

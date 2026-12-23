@@ -466,6 +466,10 @@ export interface HttpMetrics {
   knowledgeSyncWaits: Counter
   knowledgeSyncRuns: Counter
   knowledgeSyncLate: Gauge
+  /** JSY-1.1: what the readings of tickets did with each, how often they had to wait and why, and how they ended. */
+  trackerTickets: Counter
+  trackerWaits: Counter
+  trackerRuns: Counter
   /** SAG-03: Skills Library publishes, by result (`approved`, `pending`, `bundle_invalid`, `scan_blocked`). */
   skillsLibraryPublish: Counter
   /** SAG-03: bytes of each stored Skills Library bundle (its canonical tar). */
@@ -707,6 +711,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     knowledgeSyncWaits: registry.counter('knowledge_sync_waits_total', 'Times a document source asked a sync to wait, by whether it named the time itself (asked) or the wait grew by our own rule (growing; SRC-5).', ['time']),
     knowledgeSyncRuns: registry.counter('knowledge_sync_runs_total', 'Syncs of connected document sources that ended, by state (done, failed, stopped; SRC-5).', ['state']),
     knowledgeSyncLate: registry.gauge('knowledge_sync_late_seconds', 'How late the worst connected document source is: seconds since its next good sync was due, 0 when none is late, sampled every minute by the worker (SRC-5).'),
+    trackerTickets: registry.counter('tracker_tickets_total', 'Tickets read from connected trackers, by what the copy did with them (added, changed, unchanged, gone, and refused: its text was left out; JSY-1.1).', ['result']),
+    trackerWaits: registry.counter('tracker_waits_total', 'Times a reading of tickets had to wait, by why (too_many_requests, unreachable, connection_waits, turned_off; JSY-1.1).', ['reason']),
+    trackerRuns: registry.counter('tracker_runs_total', 'Readings of tickets that ended, by state (done, failed, stopped; JSY-1.1).', ['state']),
     knowledgeExtractRequests: registry.counter('knowledge_extract_requests_total', 'Files sent to the knowledge extract service, by result: ok, refused (422) or error (5xx or no answer) (SAG-02).', ['result']),
     skillsLibraryPublish: registry.counter('skills_library_publish_total', 'Skills Library publishes, by result: approved, pending, bundle_invalid or scan_blocked (SAG-03).', ['result']),
     skillsLibraryBundleBytes: registry.histogram('skills_library_bundle_bytes', 'Bytes of each stored Skills Library bundle, its canonical tar (SAG-03).', [], SKILL_BUNDLE_BYTES_BUCKETS),

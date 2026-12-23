@@ -16,6 +16,8 @@ export interface Original {
   contentType?: string
   /** What the listing says of the size; absent: the truth. */
   size?: number | null
+  /** The original it is attached to. */
+  attachedTo?: string | null
 }
 
 interface Kept extends Original {
@@ -24,8 +26,12 @@ interface Kept extends Original {
 
 export class MemoryConnector implements KnowledgeConnector {
   pageSize = 100
+  /** False: it cannot say what changed, so its last page has no marker and every run lists everything. */
+  feed = true
   /** Every page and every read, in order. */
   readonly calls: string[] = []
+  /** The run each page was listed for, in order. */
+  readonly runs: string[] = []
   opened = 0
   onPage: ((marker: string | null, signal: AbortSignal) => Promise<void> | void) | null = null
   onRead: ((item: SourceItem, signal: AbortSignal) => Promise<Partial<SourceFile> | void> | Partial<SourceFile> | void) | null = null
@@ -77,8 +83,9 @@ export class MemoryConnector implements KnowledgeConnector {
   async open(): Promise<SourceReader> {
     this.opened++
     return {
-      changes: async (marker, { signal }) => {
+      changes: async (marker, { signal, runId }) => {
         this.calls.push(`page ${marker ?? ''}`)
+        this.runs.push(runId)
         await this.onPage?.(marker, signal)
         return this.page(marker)
       },
@@ -108,6 +115,7 @@ export class MemoryConnector implements KnowledgeConnector {
       modifiedAt: new Date(Date.UTC(2026, 0, 1) + o.rev * 1000),
       contentType: o.contentType ?? 'text/markdown',
       sizeBytes: o.size === undefined ? (typeof o.text === 'string' ? Buffer.byteLength(o.text) : o.text.byteLength) : o.size,
+      ...(o.attachedTo === undefined ? {} : { attachedTo: o.attachedTo }),
     }
   }
 
@@ -119,7 +127,7 @@ export class MemoryConnector implements KnowledgeConnector {
       const from = Number(a)
       const items = all.slice(from, from + this.pageSize).map((o) => this.item(o))
       const more = from + this.pageSize < all.length
-      return { items, more, marker: more ? `all:${from + this.pageSize}:${b}` : `since:${b}:0:` }
+      return { items, more, marker: more ? `all:${from + this.pageSize}:${b}` : this.feed ? `since:${b}:0:` : null }
     }
     const to = c ? Number(c) : this.rev
     const changed = [...this.log.entries()].filter(([, l]) => l.rev > Number(a) && l.rev <= to).sort((x, y) => x[1].rev - y[1].rev)

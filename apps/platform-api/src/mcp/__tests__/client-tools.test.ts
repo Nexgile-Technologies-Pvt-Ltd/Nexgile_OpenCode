@@ -16,13 +16,13 @@ import { writeToolsCalled } from '../route.ts'
 const READ_WRITE = ['specs:read', 'specs:write']
 const READ = ['specs:read']
 const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedback'] as const
-/** AGT-2.2's proposal tools, TST-2's, DSI-1's, DSI-4's and SCP-5's, the chat's alone. */
-const PROPOSE = ['propose_contract', 'propose_delete', 'propose_document', 'propose_move', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'suggest_quality_targets'] as const
+/** AGT-2.2's proposal tools, TST-2's, DSI-1's, DSI-4's, SCP-5's and SCP-1's, the chat's alone. */
+const PROPOSE = ['propose_contract', 'propose_delete', 'propose_demands', 'propose_document', 'propose_move', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'suggest_quality_targets'] as const
 /** FB-3's feedback writes: a proposal in a chat, a change an automation's run makes once a person approved it. */
 const FEEDBACK_WRITES = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', ...PROPOSE, 'set_workflow_state', 'file_bug', ...FEEDBACK_WRITES]
-/** The chat's own tools: the proposals, GRN-2's Questions card and AGT-8's web tools. */
-const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_web_page'].sort()
+/** The chat's own tools: the proposals, GRN-2's Questions card, AGT-8's web tools and SCP-1's reading. */
+const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_web_page', 'read_demand_section'].sort()
 /**
  * AGT-4.2's file tool, AGT-3.1's skill tools, GRN-1.1's workflow progress, TST-5's `file_bug`, TST-4's
  * `record_test_result` and FB-3's feedback writes: the chat's own client's alone (`record_test_result` for a test agent

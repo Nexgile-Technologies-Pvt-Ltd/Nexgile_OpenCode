@@ -848,7 +848,37 @@ The base tables:
   (and for each new one that nothing old is paired with), with its last words, the decision, what it was made on, and the
   proof. `parity_targets`: what stands for an item in the new system. `parity_events`: the history. A purged document,
   rule or test sets its id to null and leaves the names; a person whose account is gone too. Expand only.
-- `0198_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
+- `0198_knowledge_page_corrections.sql` (DRD-5.3, [../specs/knowledge.md](../specs/knowledge.md#check-and-correct-what-was-read))
+  adds `corrected_text`, `corrected_by`, `corrected_at` and `revision` to `knowledge_pages`: the text a person put in the place
+  of what was read, which stays beside it. `revision` counts the changes, so that the second of two people is told. A
+  conversion of the same version keeps them, a new version starts without. Expand only.
+- `0199_knowledge_source_nodes.sql` (SRC-4, [../specs/connect-confluence.md](../specs/connect-confluence.md)) adds
+  `knowledge_source_nodes` on the tenant convention: the pages, folders and attached files of a connected space with the
+  one each is below, which the next listing of the source writes again and which go with the source or its connection.
+  `knowledge_sources.settings` says what of a connection a source reads. Expand only.
+- `0201_demands.sql` (SCP-1, [../specs/demands.md](../specs/demands.md)) adds four tables on the tenant convention.
+  `demand_lists`: one list for each tender, contract or regulation of a project, with the version of its source that is read
+  now. `demand_sections`: what a version is read in; the text stays in the knowledge file, and its hash finds it there again.
+  `demands`: one row for each demand in the words of the source, with where it stands, whether a person accepted it and what
+  waits for a decision. `demand_answers`: a project's answer to each. Everything goes with the list or the project; a deleted
+  file and a deleted person are set to null. Expand only.
+- `0202_project_requests.sql` (SGN-5, [../specs/project-requests.md](../specs/project-requests.md)) adds `project_requests`
+  on the tenant convention: one row for each thing a project asks another project of its organisation for, with the work
+  item or the spec it is for, the date it is needed by, the answer (a promised date and the work item that answers, or a
+  reason) and who sent and answered it. Rows go with the project that asked; when the other project, an item, a spec or
+  a person is deleted, the row stays without it and keeps the other project's name. Whether a project takes requests, and
+  who hears of them, is `spec_projects.settings.requests`. Expand only.
+- `0203_knowledge_parts.sql` (DRD-12, [../specs/knowledge.md](../specs/knowledge.md#very-long-files)) adds `knowledge_parts` on
+  the tenant convention: the pages of a long PDF, or the parts of a long Word file or text, while the file is being read,
+  so that a run that stops is followed by one that goes on. The rows go when the file is ready, refused, held or failed,
+  and with their version. Expand only.
+- `0204_trackers.sql` (JSY-1, [../specs/jira.md](../specs/jira.md)) adds three tables on the tenant convention:
+  `tracker_projects` (a project of the organisation's Jira that is copied into a spec project, through a connection of
+  `knowledge_connections`), `tracker_runs` (one reading of it with its bookmark; one open run for each project, and `holder`
+  names the job that may write for it) and `tracker_items` (a ticket as it was last read, known by the Jira's own id, with a
+  digest that keeps an unchanged one from being written again). Rows go with the project and the organisation; the
+  connection and the people are set to null. 40,000 tickets take about 40 MB. Expand only.
+- `0205_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
   keeps itself: the definitions of a database, uploaded as one file. `git_installations.provider` and
   `repositories.provider` accept `import`, and an import is a row of `repositories` like every other, under one
   `git_installations` row of its organisation. Five tables on the tenant convention: `code_imports` (a project's import),

@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFileStatus } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { QuotePassage } from '@nexgile/spec-model'
+import type { DemandSourcePiece } from '@nexgile/spec-model/demands'
 import { CHUNK_OVERLAP_CHARS, joinPieces, unbreakTags } from './chunker.ts'
 import { originsOf, type KnowledgeOrigin } from './origins.ts'
 import { readingNoteTexts } from './reading-report.ts'
@@ -88,6 +89,26 @@ export async function knowledgeFilePassages(tx: OrgTx, fileId: string): Promise<
   if (!chunks[0]) return null
   const text = chunks.map((c) => ({ ...c, text: unbreakTags(c.text) }))
   return { version: chunks[0].version, passages: chunksToPassages(text).map((p) => ({ headingPath: p.headingPath, text: redactSecretsInText(p.text) })) }
+}
+
+/** SCP-1: the sections of a text, each with the headings that are new before it (secrets redacted). */
+export const piecesOf = (chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>): DemandSourcePiece[] =>
+  chunkSections(chunks, CHUNK_OVERLAP_CHARS).map((s) => ({ headingPath: s.path, headings: s.headings, text: redactSecretsInText(s.text) }))
+
+export interface KnowledgeFileSections {
+  /** The version the sections are of: the last one converted. */
+  version: number
+  sections: DemandSourcePiece[]
+}
+
+/** SCP-1: the sections of a live file's last converted version ({@link piecesOf}); null without any text. */
+export async function knowledgeFileSections(tx: OrgTx, fileId: string): Promise<KnowledgeFileSections | null> {
+  const chunks = await tx.named('knowledge.text.sections')<ChunkRow>`
+    select c.version, c.heading_path as "headingPath", c.text from knowledge_chunks c
+    join knowledge_files f on f.id = c.file_id and f.org_id = c.org_id and f.status <> 'deleted'
+    where c.file_id = ${fileId} and c.org_id = ${tx.orgId} order by c.ordinal`
+  if (!chunks[0]) return null
+  return { version: chunks[0].version, sections: piecesOf(chunks.map((c) => ({ ...c, text: unbreakTags(c.text) }))) }
 }
 
 /** The file's text (of `section` only, when given), or null when the organisation has no such live file. */

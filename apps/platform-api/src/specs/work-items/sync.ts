@@ -22,6 +22,7 @@ import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import type { SpecsSource } from '../authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../collab/materialize.ts'
 import { generateWorkItems } from './generate.ts'
+import { lockCircles } from '../project-requests/links.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
 import { RECONCILE_JOB } from './queue.ts'
 import { applyFromTasks, setTaskRef } from './service.ts'
@@ -56,6 +57,7 @@ export async function reconcileSpec(env: WorkItemsEnv, orgId: string, specId: st
     // what the document changed, on the records
     if (plan.changes.size || plan.refs.size || pending.size || plan.dependencies.size) {
       await env.db.withOrg(orgId, async (tx) => {
+        if (plan.dependencies.size) await lockCircles(tx, spec.projectId)
         for (const [id, change] of plan.changes) await applyFromTasks(tx, env.work, id, change)
         for (const [id, ref] of plan.refs) await setTaskRef(tx, id, ref, { clearPending: pending.has(id) })
         for (const id of pending) {
@@ -83,7 +85,7 @@ export async function reconcileSpec(env: WorkItemsEnv, orgId: string, specId: st
         }
       }
     })
-    return { changed: plan.changes.size, written: result.inserted.size + result.marked.size + plan.docOps.filter((o) => o.kind === 'remove').length }
+    return { changed: plan.changes.size, written: result.inserted.size + result.marked.size + plan.docOps.filter((o) => o.kind === 'remove' || o.kind === 'request').length }
   })
   env.metrics?.syncSeconds?.observe({}, (performance.now() - started) / 1000)
   return out

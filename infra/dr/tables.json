@@ -77,6 +77,18 @@
   "data_exports": {
     "optional": true
   },
+  "demand_answers": {
+    "optional": true
+  },
+  "demand_lists": {
+    "optional": true
+  },
+  "demand_sections": {
+    "optional": true
+  },
+  "demands": {
+    "optional": true
+  },
   "deletion_requests": {
     "optional": true
   },  "design_standard_checks": {
@@ -203,7 +215,14 @@
   "knowledge_pages": {
     "optional": true
   },
+  "knowledge_parts": {
+    "optional": true,
+    "counts": false
+  },
   "knowledge_picture_descriptions": {
+    "optional": true
+  },
+  "knowledge_source_nodes": {
     "optional": true
   },
   "knowledge_sources": {
@@ -302,6 +321,9 @@
     "optional": false
   },
   "platform_settings": {
+    "optional": true
+  },
+  "project_requests": {
     "optional": true
   },
   "quality_entries": {
@@ -615,6 +637,15 @@
     "optional": true
   },
   "theme_proposals": {
+    "optional": true
+  },
+  "tracker_items": {
+    "optional": true
+  },
+  "tracker_projects": {
+    "optional": true
+  },
+  "tracker_runs": {
     "optional": true
   },
   "urgent_fixes": {

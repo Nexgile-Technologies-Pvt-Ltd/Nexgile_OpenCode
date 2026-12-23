@@ -5,7 +5,8 @@
  * reads the push and the documents that link the changed files, and comments on each passage the code now contradicts
  * (technical words on design documents, product words on feature documents). It may comment; it never suggests a
  * change (fixing the design is SYNC-4's) nor comments on work items. When it is added, a first run (after the person
- * confirmed its estimated cost) checks every design document with code links against the code as it is.
+ * confirmed its estimated cost) checks every design document with code links against the code as it is. RPO-13: a month's
+ * typical cost counts 20 pushes that change a linked file (about one a working day), each read with two documents.
  */
 import type { RecommendedAutomationEntry } from '../recommended.ts';
 
@@ -25,6 +26,6 @@ export const DETECT_CODE_DRIFT_ENTRY: RecommendedAutomationEntry = {
     'End with the summary the skill describes, saying how many documents you checked.',
   ].join('\n'),
   tools: { comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' },
-  firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 0.05 },
+  firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 0.05, typicalMonth: { runs: 20, documentsPerRun: 2 } },
   flag: 'specs.code_drift',
 };

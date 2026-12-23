@@ -68,6 +68,9 @@ export type SpecsLimitName =
   | 'repository_templates_per_org'
   | 'repository_creations_per_project'
   | 'parity_plans_per_project'
+  // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
+  | 'demand_lists_per_project'
+  | 'demands_per_list'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
   // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)

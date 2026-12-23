@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { createFakeConfluence, type ConfluencePerson, type ConfluenceSpace, type FakeConfluence } from './fakes/fake-confluence.ts'
 import { serveSources, type SourceServer } from './fakes/source-server.ts'
 
-const SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'content-details', 'group', 'user'].map((s) => `read:${s}:confluence`)
+const SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map((s) => `read:${s}:confluence`)
 
 let clock = Date.parse('2026-01-09T08:00:00Z')
 let wiki: FakeConfluence
@@ -264,6 +264,20 @@ describe('Cloud', () => {
     })
   })
 
+  test('folders: named by the pages in them, read one by one with a scope of their own, and in no list of pages', async () => {
+    const outer = space.addFolder('Rules')
+    const inner = space.addFolder('Tax', { parent: outer })
+    const id = space.addPage({ title: 'VAT', parent: inner })
+    const board = space.addFolder('Ideas', { kind: 'whiteboard' })
+    const below = space.addPage({ title: 'On the board', parent: board })
+    const { items } = await all(`/api/v2/spaces/${space.id}/pages`)
+    expect(items.map((p) => [p.id, p.parentId, p.parentType])).toEqual([[id, inner, 'folder'], [below, board, 'whiteboard']])
+    expect((await get(`/api/v2/folders/${inner}`)).body).toMatchObject({ id: inner, title: 'Tax', type: 'folder', parentId: outer, parentType: 'folder' })
+    for (const other of [id, board, '99999']) expect([other, (await get(`/api/v2/folders/${other}`)).status]).toEqual([other, 404])
+    wiki.token('no-folders', { account: reader, scopes: SCOPES.filter((s) => !s.includes('folder')) })
+    expect((await get(`/api/v2/folders/${inner}`, 'no-folders')).status).toBe(401)
+  })
+
   test('search', async () => {
     const old = space.addPage({ title: 'Old rule', labels: ['approved'] })
     clock += 86_400_000
@@ -330,6 +344,32 @@ describe('Data Center', () => {
     // the fourth is not told: a reader has to begin again, or read with a page in common
     expect([...ids(first), ...ids(second)]).toEqual([made[0], made[1], made[2], made[4], made[5]])
     expect(second.body._links.next).toBeUndefined()
+  })
+
+  test('a scan goes on by a cursor: an entry that goes away meanwhile moves no other; before version 7.18 there is none', async () => {
+    const made = space.fill({ pages: 7, levels: 1 })
+    space.addPage({ title: 'Draft', status: 'draft' })
+    const first = await get('/rest/api/content/scan?type=page&spaceKey=RULES&limit=3')
+    expect(first.body).toMatchObject({ limit: 3, size: 3 })
+    wiki.remove(made[0]!)
+    const second = await get(first.body._links.next)
+    const third = await get(second.body._links.next)
+    expect([...ids(first), ...ids(second), ...ids(third)]).toEqual(made)
+    expect(third.body._links.next).toBeUndefined()
+    wiki.hasScan = false
+    expect((await get('/rest/api/content/scan?type=page&spaceKey=RULES&limit=3')).status).toBe(404)
+  })
+
+  test('a page names 25 of its attached files at most, and where the others are; each is content of its own', async () => {
+    const id = space.addPage({ title: 'Many files' })
+    const files = Array.from({ length: 30 }, (_, i) => wiki.attach(id, `file-${i}.txt`, `${i}`))
+    const inline = (await get(`/rest/api/content/${id}?expand=children.attachment`)).body.children.attachment
+    expect(inline.results).toHaveLength(25)
+    const rest = (await get(inline._links.next)).body
+    expect([...inline.results, ...rest.results].map((a: any) => a.id).sort()).toEqual([...files].sort())
+    expect((await get(`/rest/api/content/${files[3]}?expand=version`)).body).toMatchObject({ id: files[3], type: 'attachment', title: 'file-3.txt' })
+    wiki.restrict(id, [{ person: wiki.person('Someone', 'someone@fabrikam.test') }])
+    expect((await get(`/rest/api/content/${files[3]}`)).status).toBe(404)
   })
 
   test('what `expand` names, labels, attachments and restrictions', async () => {

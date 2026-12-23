@@ -20,6 +20,9 @@
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key               specs.knowledge.pictures.view        knowledge.read (the picture itself)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key               specs.knowledge.pictures.confirm     knowledge.manage (confirms, corrects or writes its description)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key               specs.knowledge.pictures.forget      knowledge.manage (takes a proposal or a description away; 204)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pages                       specs.knowledge.pages.list           knowledge.read (the scanned pages of the current version; DRD-5)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page                 specs.knowledge.pages.get            knowledge.read (the text that was read on one, or a person's)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/pages/:page                 specs.knowledge.pages.correct        knowledge.manage (corrects it, or takes the correction back)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -312,6 +315,8 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * DRD-1: what reading a file can find that its text alone does not say, so that nobody trusts text that is not there:
  * - `no_text`: no letter and no digit was found (a scan, or an empty file);
  * - `little_text`: a PDF with fewer than `KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE` letters and digits a page on average;
+ * - `pages_left_out`: pages of a PDF, or parts of a long Word file or text, that are not here: they could not be read, or the
+ *   file has more text than is kept of one (DRD-12); the places name them, `page 57` or `pages 801 to 900`;
  * - `struck_text`: passages of a Word file, a presentation, a web page or a Confluence page that are struck through; they read `~~text~~ (removed)`;
  * - `open_changes`: tracked changes of a Word file that nobody accepted or rejected yet; both texts are there, marked;
  * - `comments`: comments of a Word file, each written after its paragraph, notes and comments on the cells of a workbook, or comments on the slides of a presentation;
@@ -324,14 +329,17 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * - `formulas_left_out`: a workbook has more formulas, named ranges or rules for what may be entered than can be read; the places are the sheets where some are missing;
  * - `attachments_left_out`: files attached to a saved email that did not become files of their own; the places are their names;
  * - `pictures`: pictures stand in the file whose content is not in its text, each marked there as `[Picture 2: not read]`; the places say where they are, `picture 2 on slide 5`;
- * - `recognised_pages`: scanned pages whose text was read by text recognition (DRD-5), headed `Page 12 (read from a scan)`; an image file with text in it has the note without a place;
+ * - `waiting_pages`: scanned pages, or an image file, whose text is still to be read in the background (DRD-5);
+ * - `recognised_pages`: scanned pages whose text was read by text recognition, headed `Page 12 (read from a scan)`; an image file with text in it has the note without a place;
  * - `unsure_pages`: the ones of them that were hard to read, marked so in the text;
- * - `unread_pages`: scanned pages without their text: still being read, not readable, or past the number of pages that is read;
+ * - `unread_pages`: scanned pages without their text: not readable, or past the number of pages that is read;
+ * - `corrected_pages`: scanned pages, or an image file, whose text a person corrected;
+ * - `corrections_dropped`: pages whose text was corrected in the version before; this one was read anew, without that;
  * - `reconvert_failed`: the improved converter could not read the file again, so its earlier text stays;
  * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'recognised_pages', 'unsure_pages', 'unread_pages', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
@@ -541,6 +549,11 @@ export const KnowledgeFile = z.strictObject({
   /** A `refused` file: the secret check's rule and the line it matched (never the value). */
   refused: z.strictObject({ rule: z.string().max(100), line: z.number().int().min(0), page: z.number().int().min(1).optional() }).nullable(),
   failedReason: z.enum(KNOWLEDGE_FAILED_REASONS).nullable(),
+  /**
+   * DRD-12: how far a long file has been read while it is `processing`: the pages of a PDF, the parts of another file. Null
+   * for a file that is read in a few seconds, and for every other status.
+   */
+  reading: z.strictObject({ part: z.number().int().min(1), total: z.number().int().min(1) }).nullable(),
   /**
    * DRD-1: what was found while the current version was read (no text, little text), empty for a file without notes and
    * for one that is not `ready`. Show a code that is not known as a general sentence: a newer API may have more.
@@ -1026,7 +1039,49 @@ export type KnowledgePictures = z.infer<typeof KnowledgePictures>
 /** The words of a description: what the agent proposed, as it is or corrected, or a person's own. */
 export const KnowledgePictureBody = z.strictObject({ text: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS) })
 
+/** DRD-5: the characters a corrected page may have. */
+export const KNOWLEDGE_PAGE_TEXT_MAX_CHARS = 100_000
+/** What is known of a scanned page: still to be read, read, not readable, or past the number of pages that is read. */
+export const KNOWLEDGE_SCAN_STATES = ['waiting', 'read', 'failed', 'left_out'] as const
+
+/** A scanned page of a file's current version, or an image file, which is one page. */
+export const KnowledgeScan = z.strictObject({
+  page: z.number().int().min(1),
+  state: z.enum(KNOWLEDGE_SCAN_STATES),
+  /** Its words are the engine's, which was unsure of them. */
+  hardToRead: z.boolean(),
+  corrected: z.boolean(),
+})
+export type KnowledgeScan = z.infer<typeof KnowledgeScan>
+
+export const KnowledgeScans = z.strictObject({ version: z.number().int().min(1), pages: z.array(KnowledgeScan) })
+export type KnowledgeScans = z.infer<typeof KnowledgeScans>
+
+export const KnowledgeScanText = z.strictObject({
+  version: z.number().int().min(1),
+  page: KnowledgeScan,
+  /** What the file says there: a person's text, or what was read; null while there is neither. */
+  text: z.string().nullable(),
+  /** What was read, which a correction leaves as it is; null when the page was not read. */
+  readText: z.string().nullable(),
+  /** Counts the corrections of the page; a correction names the one it is based on. */
+  revision: z.number().int().min(0),
+  /** Who corrected it last (null: that person's account is gone) and when; both null for a page nobody corrected. */
+  correctedBy: Id.nullable(),
+  correctedAt: Timestamp.nullable(),
+})
+export type KnowledgeScanText = z.infer<typeof KnowledgeScanText>
+
+export const KnowledgeScanBody = z.strictObject({
+  version: z.number().int().min(1),
+  revision: z.number().int().min(0),
+  /** The page's text; null takes the correction back, so that what was read counts again. */
+  text: z.string().max(KNOWLEDGE_PAGE_TEXT_MAX_CHARS).nullable(),
+})
+export type KnowledgeScanBody = z.infer<typeof KnowledgeScanBody>
+
 const FileParams = z.strictObject({ orgId: Id, fileId: Id })
+const ScanParams = z.strictObject({ orgId: Id, fileId: Id, page: z.coerce.number().int().min(1).max(1_000_000) })
 const PictureParams = z.strictObject({ orgId: Id, fileId: Id, key: KnowledgePictureKey })
 const ItemLinkParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const DocumentLinkParams = z.strictObject({ orgId: Id, documentId: Id })
@@ -1241,6 +1296,41 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     params: PictureParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** DRD-5: the scanned pages of the current version, or the one page of an image file; empty for every other file. */
+  'specs.knowledge.pages.list': defineRoute({
+    id: 'specs.knowledge.pages.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pages',
+    params: FileParams,
+    response: KnowledgeScans,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.pages.get': defineRoute({
+    id: 'specs.knowledge.pages.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pages/:page',
+    params: ScanParams,
+    response: KnowledgeScanText,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * DRD-5: a person corrects the text that was read on a scanned page, or takes that back. Search finds the words a few
+   * seconds later. 409 `conflict` with `details.reason`: `page_corrected` when somebody else corrected the page since
+   * `revision`, `file_changed` when `version` is not the current one any more. 422 `secret_in_page` or
+   * `personal_data_refused` for words that may not be stored.
+   */
+  'specs.knowledge.pages.correct': defineRoute({
+    id: 'specs.knowledge.pages.correct',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/pages/:page',
+    params: ScanParams,
+    body: KnowledgeScanBody,
+    response: KnowledgeScanText,
     auth: 'session',
     scope: 'org',
   }),

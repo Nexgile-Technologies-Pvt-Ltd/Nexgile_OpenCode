@@ -7,14 +7,14 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionKind, type TrackerConnectionKind } from '@nexgile/platform-client'
 import { createFakeConfluence, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
 import { createFakeGraph, type FakeGraph } from '../../../test/fakes/fake-graph.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
 import { checkConnection, sitePath } from './check.ts'
 import { developmentRules, FAKE_DOCUMENT_HOSTS } from './development.ts'
-import { confluenceAddressOf, ConnectionProblem, mayCall, placesOf, siteOf, spaceKeyOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
+import { baseAddressOf, BusyProblem, ConnectionProblem, mayCall, placesOf, siteOf, spaceKeyOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
 import { openSession, readCertificate, userAgentOf } from './session.ts'
 
 const PUBLIC = ['93.184.215.14']
@@ -66,10 +66,10 @@ describe('what a person gives', () => {
   })
 
   test("Confluence's address is cut to where its programs begin", () => {
-    expect(confluenceAddressOf('confluence_cloud', 'fabrikam.atlassian.net')).toBe('https://fabrikam.atlassian.net/wiki')
-    expect(confluenceAddressOf('confluence_cloud', 'https://Fabrikam.atlassian.net/wiki/spaces/SHOP/overview?x=1')).toBe('https://fabrikam.atlassian.net/wiki')
-    expect(confluenceAddressOf('confluence_datacenter', 'https://intranet.fabrikam.test/confluence/display/SHOP')).toBe('https://intranet.fabrikam.test/confluence')
-    expect(confluenceAddressOf('confluence_datacenter', 'https://wiki.fabrikam.test:8443/')).toBe('https://wiki.fabrikam.test:8443')
+    expect(baseAddressOf('confluence_cloud', 'fabrikam.atlassian.net')).toBe('https://fabrikam.atlassian.net/wiki')
+    expect(baseAddressOf('confluence_cloud', 'https://Fabrikam.atlassian.net/wiki/spaces/SHOP/overview?x=1')).toBe('https://fabrikam.atlassian.net/wiki')
+    expect(baseAddressOf('confluence_datacenter', 'https://intranet.fabrikam.test/confluence/display/SHOP')).toBe('https://intranet.fabrikam.test/confluence')
+    expect(baseAddressOf('confluence_datacenter', 'https://wiki.fabrikam.test:8443/')).toBe('https://wiki.fabrikam.test:8443')
   })
 
   test('a wrong address of Confluence is refused with a reason', async () => {
@@ -83,7 +83,7 @@ describe('what a person gives', () => {
       ['confluence_datacenter', 'https://'],
       ['confluence_datacenter', 'ftp://wiki.fabrikam.test'],
     ]
-    for (const [kind, address] of given) expect([address, await problem(() => confluenceAddressOf(kind as 'confluence_cloud', address))]).toEqual([address, 'address_invalid'])
+    for (const [kind, address] of given) expect([address, await problem(() => baseAddressOf(kind as 'confluence_cloud', address))]).toEqual([address, 'address_invalid'])
   })
 
   test('the same place twice is one place, and a wrong one is named by its number', () => {
@@ -160,7 +160,8 @@ beforeEach(() => {
   net.calls.length = 0
 })
 
-const configs: Record<KnowledgeConnectionKind, (places?: string[]) => ConnectionConfig> = {
+/** Jira's are in connections-jira.test.ts. */
+const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind>, (places?: string[]) => ConnectionConfig> = {
   sharepoint: (places = ['https://fabrikam.sharepoint.com/sites/handbook']) => ({ tenant: 'fabrikam.onmicrosoft.test', clientId: CLIENT, credential: 'secret', places: placesOf('sharepoint', places) }),
   confluence_cloud: (places = ['SHOP']) => ({ address: 'https://fabrikam.atlassian.net/wiki', credential: 'token', places: placesOf('confluence_cloud', places) }),
   confluence_datacenter: (places = ['SHOP']) => ({ address: 'https://confluence.fabrikam.test', credential: 'token', places: placesOf('confluence_datacenter', places) }),
@@ -226,6 +227,23 @@ describe('SharePoint', () => {
     expect(await after({ host: 'graph.microsoft.com' }, { kind: 'slow', ms: 4000 })).toBe('unreachable')
     // refused with a fresh token too: the app may not sign in to Graph any more
     expect(await after({ host: 'graph.microsoft.com' }, { kind: 'status', status: 401 })).toBe('credential_refused')
+  })
+
+  test('what asks for time says how long, in the words it used: 429 and 503, at the sign-in and at a call', async () => {
+    const waits = async (kind: keyof typeof configs, host: string, status: number, retryAfter?: number | string) => {
+      const undo = server.fail({ host, times: 1 }, { kind: 'status', status, ...(retryAfter === undefined ? {} : { retryAfter }) })
+      const found = await session(kind, configs[kind](), kind === 'sharepoint' ? SECRET : TOKEN)
+        .request(kind === 'sharepoint' ? '/sites/root' : '/rest/api/user/current')
+        .then(() => null, (err: unknown) => err)
+      undo()
+      return found instanceof BusyProblem ? [found.code, found.retryAfter] : found instanceof ConnectionProblem ? found.code : found
+    }
+    expect(await waits('sharepoint', 'login.microsoftonline.com', 429, 60)).toEqual(['too_many_requests', '60'])
+    expect(await waits('sharepoint', 'login.microsoftonline.com', 503, 7)).toEqual(['unreachable', '7'])
+    expect(await waits('sharepoint', 'graph.microsoft.com', 503, 'Wed, 23 Dec 2026 07:28:00 GMT')).toEqual(['unreachable', 'Wed, 23 Dec 2026 07:28:00 GMT'])
+    expect(await waits('confluence_cloud', 'fabrikam.atlassian.net', 429, 30)).toEqual(['too_many_requests', '30'])
+    expect(await waits('confluence_datacenter', 'confluence.fabrikam.test', 429, 'x'.repeat(5000))).toEqual(['too_many_requests', 'x'.repeat(40)])
+    expect(await waits('confluence_datacenter', 'confluence.fabrikam.test', 500)).toBe('unreachable')
   })
 
   test('an answer cannot send the credential to another host', async () => {
@@ -390,6 +408,16 @@ describe('Confluence', () => {
   test('Data Center: a personal access token at the base address', async () => {
     expect(await checked('confluence_datacenter', configs.confluence_datacenter(['SHOP', 'TEAM']), TOKEN)).toEqual({ problem: null, places: [['SHOP', 'Shop handbook', 'read'], ['TEAM', null, 'none']] })
     expect(new Set(server.seen.map((r) => r.host))).toEqual(new Set(['confluence.fabrikam.test']))
+  })
+
+  test('Data Center: a version without the list we read is told by its number, also where another program answers 400', async () => {
+    own.hasScan = false
+    expect(await problem(() => checked('confluence_datacenter', configs.confluence_datacenter(), TOKEN))).toBe('version_too_old')
+    own.hasScan = true
+    const undo = server.fail({ host: 'confluence.fabrikam.test', path: /\/content\/scan/ }, { kind: 'status', status: 400 })
+    expect(await problem(() => checked('confluence_datacenter', configs.confluence_datacenter(), TOKEN))).toBe('version_too_old')
+    undo()
+    expect((await checked('confluence_datacenter', configs.confluence_datacenter(), TOKEN)).problem).toBeNull()
   })
 
   test('without a place the token is tried all the same', async () => {

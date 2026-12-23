@@ -35,6 +35,8 @@ import type { SpecsRequestMeta } from '../specs/activity.ts'
 import { effectiveRole, findLiveProject } from '../specs/authz.ts'
 import { runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { claimCheckNames, registerClaimCheck } from '../specs/work-items/claims.ts'
+import { openRequestsOf } from '../specs/project-requests/links.ts'
+import { keyOfRequest } from '../specs/project-requests/store.ts'
 import { dependenciesOf, keyOf, readItem, requireItem } from '../specs/work-items/records.ts'
 import { textArray } from '../specs/work-items/rules.ts'
 import { addComment, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
@@ -308,10 +310,11 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: item.projectId })
   if (!repository) throw invalid('body.repositoryId', "must be one of the workspace's repositories that is connected to the item's project")
   const { waitsFor } = await dependenciesOf(tx, item.id)
-  const open = waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled')
+  // SGN-5: what it waits for from other projects counts like an item of its own
+  const open = [...waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled').map((d) => d.key), ...(await openRequestsOf(tx, item.id)).map(keyOfRequest)]
   if (open.length > 0 && !input.force) {
-    throw new ApiError('waits_for_open', `${keyOf(item)} waits for items that are not done: ${open.slice(0, 10).map((d) => d.key).join(', ')}.`, {
-      details: { keys: open.slice(0, 100).map((d) => d.key) },
+    throw new ApiError('waits_for_open', `${keyOf(item)} waits for items that are not done: ${open.slice(0, 10).join(', ')}.`, {
+      details: { keys: open.slice(0, 100) },
     })
   }
 
@@ -334,7 +337,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
 
   const id = Bun.randomUUIDv7()
   const at = new Date(nowMs)
-  const forced = input.force ? open.map((d) => d.key).slice(0, 1000) : []
+  const forced = input.force ? open.slice(0, 1000) : []
   try {
     await tx.named('handoff.runs.insert')`
       insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, base_branch, requested_by, source, automation_run_id,

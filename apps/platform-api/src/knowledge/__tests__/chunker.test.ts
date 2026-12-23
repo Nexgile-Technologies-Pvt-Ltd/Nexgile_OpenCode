@@ -26,13 +26,24 @@ describe('heading paths', () => {
     expect(chunks.map((c) => c.ordinal)).toEqual([0, 1, 2, 3, 4, 5])
   })
 
-  test('setext headings count, closing hashes are dropped, a heading without text gives no chunk', () => {
+  test('setext headings count, closing hashes are dropped, a heading with nothing under it is a line of the text above', () => {
     const md = ['Title', '=====', '', 'Body one.', '', 'Part', '----', '', 'Body two.', '', '## Empty ##', '## Last ##', 'End.'].join('\n')
     expect(chunkMarkdown(md).map((c) => [c.headingText, c.text])).toEqual([
       ['Title', 'Body one.'],
       ['Title > Part', 'Body two.'],
+      ['Title', '## Empty'],
       ['Title > Last', 'End.'],
     ])
+  })
+
+  test('demands that are headings of their own are kept in order; a document of headings alone stays empty', () => {
+    const md = ['# 3 Demands', '', '## 3.1 Sign-in', '', '### 3.1.1 The supplier shall offer single sign-on.', '', '### 3.1.2 The supplier shall lock an account.', '', '## 3.2 Reports', '', 'As printed today.', '', '### 3.2.1 The system shall print.'].join('\n')
+    const chunks = chunkMarkdown(md)
+    expect(chunks.map((c) => [c.headingText, c.text])).toEqual([
+      ['3 Demands > 3.1 Sign-in', '### 3.1.1 The supplier shall offer single sign-on.\n\n### 3.1.2 The supplier shall lock an account.'],
+      ['3 Demands > 3.2 Reports', 'As printed today.\n\n### 3.2.1 The system shall print.'],
+    ])
+    expect(chunkMarkdown('# Title\n\n## Part')).toEqual([])
   })
 
   test('a # line inside fenced code is text, not a heading; a table separator is not a setext underline', () => {

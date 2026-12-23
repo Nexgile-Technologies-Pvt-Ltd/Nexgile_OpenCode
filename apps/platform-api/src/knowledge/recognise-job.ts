@@ -26,22 +26,19 @@ import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { findPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
-import { chunkMarkdown } from './chunker.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { ExtractError } from './extractor.ts'
-import { recognisedText, reportOfPages, textOfPages } from './file-pages.ts'
-import { checkImage, imageText, readAll, replaceChunks, type CheckedImage, type IngestDeps } from './ingest.ts'
+import { recognisedText } from './file-pages.ts'
+import { checkImage, readAll, type CheckedImage, type IngestDeps } from './ingest.ts'
+import { isReadInParts, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { failWaiting, pagesOf, savePageRead } from './page-store.ts'
+import { fileNow, pagesNow, storePages, type FileNow } from './page-text.ts'
 import { countsOf, judgePersonalData, lookedFor, parseDecision, personalDataOn, personalDataPolicy, type PersonalDataVerdict } from './personal-data/policy.ts'
 import { listFound, refuseVersion, setPersonalData } from './personal-data/store.ts'
-import { confirmedDescriptions, parseStoredPictures } from './pictures/store.ts'
-import { describePages } from './pictures/text.ts'
 import { enqueueRecognise, INGEST_MAX_ATTEMPTS, RECOGNISE_JOB } from './queue.ts'
-import { parseReadingReport } from './reading-report.ts'
 import { HARD_TO_READ_BELOW, PAGES_PER_REQUEST, type PageResult, type RecognisedPage } from './recognise/pages.ts'
 import { refuseForSecret } from './refuse.ts'
-import { replaceReadingReport } from './report-store.ts'
 
 /** A run starts no further page after this long; the next run goes on. */
 export const RECOGNISE_RUN_MS = 60_000
@@ -56,7 +53,7 @@ export const DUE_BATCH = 200
 /** An image has text when it could be read well, or when at least this many words were made out in it: a photo has specks that look like letters. */
 const IMAGE_WORDS = 5
 
-export interface RecogniseDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'auditSink'> {
+export interface RecogniseDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'long' | 'auditSink'> {
   objects: Pick<IngestDeps['objects'], 'read' | 'delete' | 'purge'>
   config: Pick<KnowledgeConfig, 'fileMaxBytes' | 'extractMaxChars'>
   metrics?: {
@@ -69,32 +66,6 @@ export interface RecogniseDeps extends Pick<IngestDeps, 'extractor' | 'enabled' 
 
 /** `read`: every page was; `continues`: the next run goes on; `waiting`: for the kill switch or the extract service. */
 export type RecogniseOutcome = 'read' | 'continues' | 'waiting' | 'held' | 'refused' | 'skipped'
-
-interface FileNow {
-  projectId: string | null
-  name: string
-  description: string | null
-  objectId: string
-  contentType: string
-  uploadedAt: Date
-  /** The version's pictures (DRD-8). */
-  pictures: unknown
-  report: unknown
-  personalData: string | null
-  personalDataDecision: unknown
-  personalDataAsk: boolean
-}
-
-/** The file while the version is its text: `ready`, the current one, and no note of the editor. `lock`: until the transaction ends. */
-async function fileNow(tx: OrgTx, at: { fileId: string; version: number }, opts: { lock: boolean }): Promise<FileNow | null> {
-  if (opts.lock) await tx.named('knowledge.recognise.lock')`select 1 from knowledge_files where id = ${at.fileId} and org_id = ${tx.orgId} for update`
-  const [row] = await tx.named('knowledge.recognise.file')<FileNow>`
-    select f.project_id as "projectId", f.name, f.description, v.object_id as "objectId", v.content_type as "contentType", v.uploaded_at as "uploadedAt", v.pictures,
-      v.reading_report as report, v.personal_data as "personalData", v.personal_data_decision as "personalDataDecision", v.personal_data_ask as "personalDataAsk"
-    from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
-    where f.id = ${at.fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' and f.current_version = ${at.version} and f.document_id is null and v.object_id is not null`
-  return row ?? null
-}
 
 /** What the policy says of personal data in recognised text; null while nothing is looked for. */
 async function verdictOf(tx: OrgTx, file: FileNow, found: readonly PersonalDataFinding[]): Promise<PersonalDataVerdict | null> {
@@ -153,7 +124,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
 
     let outcome: RecogniseOutcome
     try {
-      const bytes = await readAll(await d.objects.read(orgId, file.objectId), d.config.fileMaxBytes)
+      const bytes = await readAll(await d.objects.read(orgId, file.objectId), storedLimit(d))
       const image = isKnowledgeImageType(file.contentType) ? checkImage(bytes, file.contentType) : null
       outcome = (await readWaiting(bytes, image)) ?? (await index(image, true))
     } catch (err) {
@@ -219,7 +190,7 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
               asks = true
             }
           }
-          await savePageRead(tx, at, result.page, page, d.config.extractMaxChars)
+          await savePageRead(tx, at, result.page, page, isReadInParts(d.long, orgId, file.contentType) ? d.long.maxChars : d.config.extractMaxChars)
           return null
         },
         { name: 'knowledge.recognise.page' },
@@ -254,21 +225,14 @@ export function createRecogniseHandler(deps: RecogniseDeps | (() => RecogniseDep
         async (tx): Promise<RecogniseOutcome> => {
           const now = await fileNow(tx, at, { lock: true })
           if (!now) return 'skipped'
-          const pages = await pagesOf(tx, at)
-          const isImage = isKnowledgeImageType(now.contentType)
-          const shown = isImage ? pages : describePages(pages, parseStoredPictures(now.pictures), await confirmedDescriptions(tx, at.fileId))
-          const own = isImage ? (image ? imageText(image, now.name, now.description) : null) : shown.map((p) => p.text).join('')
-          const text = own === null ? null : textOfPages(own, now.contentType, shown)
-          const left = pages.some((p) => p.state === 'waiting')
+          const made = await pagesNow(tx, at, now, image)
+          const left = made.pages.some((p) => p.state === 'waiting')
           if (!left) {
-            const settled = await settle(tx, now, recognisedText(pages), isImage ? '' : (text ?? ''))
+            const settled = await settle(tx, now, recognisedText(made.pages), isKnowledgeImageType(now.contentType) ? '' : made.text!)
             if (settled.do === 'refuse') purge = await refuseFor(tx, settled.found)
             if (settled.do !== 'store') return settled.do === 'refuse' ? 'refused' : 'held'
           }
-          if (!left || !asks) {
-            if (text !== null) await replaceChunks(tx, { ...at, projectId: now.projectId, chunks: chunkMarkdown(text) })
-            await replaceReadingReport(tx, { ...at, report: reportOfPages(parseReadingReport(now.report), now.contentType, shown) })
-          }
+          if (!left || !asks) await storePages(tx, at, now, made)
           if (left && endOfRun) await enqueueRecognise(tx, at)
           return left ? 'continues' : 'read'
         },

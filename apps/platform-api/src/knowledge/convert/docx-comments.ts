@@ -66,6 +66,14 @@ export class Comments {
     }
   }
 
+  /** Counts the comments of a part of the text that is not converted now (`xml`), so that the numbers after it are the same. */
+  pass(xml: string): void {
+    for (const [, id] of xml.matchAll(/<(?:\w+:)?commentReference\b[^>]*?\bid=["']([^"']*)["']/g)) {
+      const comment = this.#byId.get(id!)
+      if (comment) this.#place(rootOf(comment), () => undefined)
+    }
+  }
+
   /** The comments that no place in the text refers to, for the end of the text. */
   rest(): string[] {
     const marks: string[] = []

@@ -78,6 +78,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
   // SRC-5: a source's notices without its name (minimal email detail)
   for (const type of ['specs.knowledge_source.failing', 'specs.knowledge_source.withdrawal'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
+  // SGN-5: each change, answer and warning of a request between projects
+  for (const kind of ['edited', 'withdrawn', 'asking_canceled'] as const) one('specs.project_request.changed', { ...SAMPLE_PAYLOADS['specs.project_request.changed'], kind }, ctx)
+  for (const kind of ['accepted', 'refused', 'done'] as const) one('specs.project_request.answered', { ...SAMPLE_PAYLOADS['specs.project_request.answered'], kind }, ctx)
+  for (const kind of ['late', 'moved', 'reopened', 'unanswered', 'item_canceled'] as const) one('specs.project_request.warning', { ...SAMPLE_PAYLOADS['specs.project_request.warning'], kind }, ctx)
   // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
   // and each pause reason
   for (const reason of ['new_person', 'wider_restrictions'] as const) {

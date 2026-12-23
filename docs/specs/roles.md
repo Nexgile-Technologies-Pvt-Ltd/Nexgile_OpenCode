@@ -102,6 +102,12 @@ The organisation's questions about quality targets (SCP-5, [quality-targets.md](
 member of the organisation reads them; Owners and Admins add, change, hide and delete them. Choosing targets in a
 document needs the right to edit it.
 
+## Demands
+
+Lists of demands of a tender, a contract or a regulation (SCP-1, [demands.md](demands.md#who-may-do-what)): every role of the
+project reads them, Editors and above make them, read their source, accept, decline and answer, and Admins and Owners delete
+them. The text of the source needs the right to open its file.
+
 ## Standards
 
 The company's standards for designs (DSI-2, [standards.md](standards.md)): every member of the organisation reads the

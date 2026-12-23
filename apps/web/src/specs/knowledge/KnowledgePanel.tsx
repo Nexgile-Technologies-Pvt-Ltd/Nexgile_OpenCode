@@ -30,6 +30,8 @@
  *
  * - DRD-13: a PDF or an Office file that needs a password says so, and people who may change files enter it
  *   (FilePassword.tsx);
+ * - DRD-5: while text recognition reads a file's scanned pages its notes are read again (KnowledgePreview.tsx shows the
+ *   pages beside their text);
  * - DRD-8: a file with pictures that its text does not hold has a button that opens them (FilePictures.tsx).
  * - DSI-6: a file with personal data says what was found and what became of it (PersonalDataLine.tsx); people who may
  *   change files decide in a dialog (PersonalDataDialog.tsx), see how many files wait for a decision and list only those,
@@ -69,7 +71,7 @@ import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { FilePicturesDialog } from './FilePictures'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, knowledgeDownloadPath, knowledgeProblem, reasonWords, sizeWords, statusWords, stillWorking, TONES, type KnowledgeScope } from './model'
+import { addedByWords, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
@@ -83,12 +85,13 @@ export const PICK_KEYS: Record<KnowledgePickReason, string> = {
   imageSize: 'specs.knowledge.pick.imageSize',
 }
 
-export function StatusBadge({ status }: { status: KnowledgeFile['status'] }) {
+export function StatusBadge({ file }: { file: Pick<KnowledgeFile, 'status' | 'contentType'> & Partial<Pick<KnowledgeFile, 'reading'>> }) {
   const { t } = useTranslation()
-  const words = statusWords(status)
+  const words = statusWords(file.status)
+  const reading = readingWords(file)
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs ${TONES[words.tone]}`} data-knowledge-status={status}>
-      {t(words.key)}
+    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs tabular-nums ${TONES[words.tone]}`} data-knowledge-status={file.status}>
+      {reading ? t(reading.key, reading.values) : t(words.key)}
     </span>
   )
 }
@@ -146,6 +149,9 @@ export interface FileRowProps {
   /** DRD-11: the files attached to it, and the way to one of them or to the email it was attached to. */
   loadAttached?(): Promise<KnowledgeFileRef[]>
   onShowFile?(file: KnowledgeFileRef): void
+  /** DRD-5.3: the name of who corrected a scanned page, and that a correction is in the file's text now. */
+  person?(userId: string | null): string
+  onCorrected?(): void
   /** DSI-6: takes away an earlier version whose personal data nobody decided about. */
   onDiscardVersion?(version: number): void
 }
@@ -239,7 +245,7 @@ export function FileRow(p: FileRowProps) {
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 break-all font-medium" data-knowledge-name="">{p.file.name}</span>
-        <StatusBadge status={p.file.status} />
+        <StatusBadge file={p.file} />
         {p.file.kind === 'note' && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.note')}</span>}
       </div>
       {p.folderPath && p.folderPath.length > 0 && (
@@ -363,6 +369,9 @@ export function FileRow(p: FileRowProps) {
             file={p.file}
             downloadHref={knowledgeDownloadPath(p.orgId, p.file.id, p.file.currentVersion)}
             locale={p.locale}
+            canManage={p.canManage}
+            {...(p.person ? { person: p.person } : {})}
+            {...(p.onCorrected ? { onCorrected: p.onCorrected } : {})}
           />
         </div>
       )}
@@ -646,22 +655,31 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
     if (row instanceof HTMLElement) row.focus({ preventScroll: true })
   }, [shown, shownIsHere])
 
-  // Files on their way: each is read again until it is Ready, Refused or Failed, and the change is read out.
-  useEffect(() => {
-    if (!working) return
-    const timer = setInterval(() => {
-      const pending = filesRef.current.filter((f) => f.status === 'uploading' || f.status === 'processing').slice(0, KNOWLEDGE_FILES_PER_REQUEST)
-      void Promise.all(
-        pending.map((f) =>
+  /** The files as they are now, in the list too; one that cannot be read is left out. */
+  const rereadFiles = useCallback(
+    async (wanted: readonly KnowledgeFile[]): Promise<KnowledgeFile[]> => {
+      const answers = await Promise.all(
+        wanted.map((f) =>
           client.call('specs.knowledge.get', { params: { orgId, fileId: f.id } }).then(
             (detail) => detail.file,
             () => null,
           ),
         ),
-      ).then((answers) => {
-        const changed = answers.filter((f): f is KnowledgeFile => f !== null)
+      )
+      const changed = answers.filter((f): f is KnowledgeFile => f !== null)
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, changed) } : l))
+      return changed
+    },
+    [client, orgId],
+  )
+
+  // Files on their way: each is read again until it is Ready, Refused or Failed, and the change is read out.
+  useEffect(() => {
+    if (!working) return
+    const timer = setInterval(() => {
+      const pending = filesRef.current.filter((f) => f.status === 'uploading' || f.status === 'processing').slice(0, KNOWLEDGE_FILES_PER_REQUEST)
+      void rereadFiles(pending).then((changed) => {
         const done = changed.filter((f) => f.status !== 'uploading' && f.status !== 'processing')
-        setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, changed) } : l))
         // DRD-1: with what reading it left out, which the row shows
         const readOut = (f: KnowledgeFile) =>
           [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(isLocked(f) ? [t(reasonWords(f)!.key)] : []), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said, { total: n.count }))].join(' ')
@@ -670,7 +688,21 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
       })
     }, KNOWLEDGE_POLL_MS)
     return () => clearInterval(timer)
-  }, [working, client, orgId, t, loadUndecided])
+  }, [working, rereadFiles, t, loadUndecided])
+
+  // Files whose scanned pages are being read: their notes follow, and the last one is read out
+  const reading = files.some(stillReading)
+  useEffect(() => {
+    if (!reading) return
+    const timer = setInterval(() => {
+      void rereadFiles(filesRef.current.filter(stillReading).slice(0, KNOWLEDGE_FILES_PER_REQUEST)).then((changed) => {
+        const done = changed.filter((f) => !stillReading(f))
+        if (done.length > 0) setAnnouncement(done.map((f) => t('specs.knowledge.announce.scansRead', { name: f.name })).join(' '))
+        if (done.some((f) => f.personalData)) void loadUndecided()
+      })
+    }, KNOWLEDGE_SCANS_POLL_MS)
+    return () => clearInterval(timer)
+  }, [reading, rereadFiles, t, loadUndecided])
 
   async function loadMore() {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
@@ -1068,6 +1100,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
   }
 
   const addedBy = useMemo(() => (file: KnowledgeFile) => addedByWords(file, names, t), [names, t])
+  const person = useCallback((userId: string | null) => (userId === null ? t('specs.knowledge.deletedUser') : names.get(userId) || t('specs.knowledge.someone')), [names, t])
   const field = 'h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
   // KB-2: the folder shown, and whether the folders show at all (a reader sees them once there are some)
   const shownFolder = folderId === null ? null : (folders?.find((f) => f.id === folderId) ?? null)
@@ -1311,6 +1344,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug }
                     canManage={canManage}
                     locale={locale}
                     addedBy={addedBy(file)}
+                    person={person}
+                    onCorrected={() => void rereadFiles([file])}
                     expanded={expanded?.fileId === file.id}
                     versions={expanded?.fileId === file.id ? expanded.versions : null}
                     confirmingDelete={confirming === file.id}

@@ -462,12 +462,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_scans',
     description:
-      "Text recognition in scanned pages and images of the knowledge base (DRD-5): while off, no page is read, a scan keeps the warning that it has no text, and what was read before stays. Pages that came meanwhile are read once it is on again.",
+      "Text recognition in scanned pages and images of the knowledge base (DRD-5): while off, no page is read, a scan keeps the warning that it has no text, correcting the text of a page answers 403 feature_disabled, and what was read or corrected before stays. Pages that came meanwhile are read once it is on again.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    enforcedIn: 'knowledge/ingest.ts (withPages: the ingest job queues no reading) and knowledge/recognise-job.ts (a queued run ends, and knowledge.recognise_due queues none), per organisation',
+    gates: { routes: ['specs.knowledge.pages.correct'] },
+    enforcedIn: 'the route gate of the correction, knowledge/ingest.ts (withPages: the ingest job queues no reading) and knowledge/recognise-job.ts (a queued run ends, and knowledge.recognise_due queues none), per organisation',
   },
   {
     key: 'specs.knowledge_images',
@@ -498,6 +499,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-22',
     gates: { routes: ['specs.knowledge.unlock'] },
+  },
+  {
+    key: 'specs.knowledge_long_files',
+    description:
+      'Very long knowledge files (DRD-12): while off, a PDF, a Word file and a text are read as a whole within one time limit, as before (a long one fails with timeout or too_large), and a file over KNOWLEDGE_FILE_MAX_BYTES is refused (413 payload_too_large) whatever its type. The files that are here stay, are searched and can be opened.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'knowledge/long-files.ts (each conversion, and through the object class knowledge each upload and each file of a sync), per organisation',
   },
   {
     key: 'specs.knowledge_previews',
@@ -568,13 +579,24 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_connections',
     description:
-      "Connections to SharePoint and Confluence (SRC-2): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
+      "Connections to SharePoint, Confluence and Jira (SRC-2, JSY-1): while off, nothing calls a customer's document system: making, checking and resuming a connection, changing its credential and choosing its places answer 403 feature_disabled, and a source of a connection cannot be opened by its sync. The list keeps showing, and a connection can still be paused and removed, with or without the copies, so an Admin can always take a credential away. The files that were copied keep working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
     gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume'] },
     enforcedIn: 'the route gate of the five routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+  },
+  {
+    key: 'specs.trackers',
+    description:
+      "Reading tickets from the organisation's Jira (JSY-1): while off, no Jira project can be chosen, changed or read (403 feature_disabled), no reading starts on its schedule, and one that is open waits and asks again every 10 minutes. The copied tickets and the last readings keep showing, and a project can still be removed, with or without its copy. Importing tickets from a file is not affected.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.trackers.choices', 'specs.trackers.add', 'specs.trackers.update', 'specs.trackers.read'] },
+    enforcedIn: 'the four route gates above, and trackers/read.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.done_work_items',
@@ -684,6 +706,30 @@ export const FLAGS = [
     enforcedIn: 'also specs/urgent-fixes/ (the webhook, the draft and the reminders), specs/project-home.ts and drift/pull-request-job.ts, per organisation',
   },
   {
+    key: 'specs.project_requests',
+    description:
+      'Requests between projects (SGN-5): what a project needs from another one, by a date. While off, every route of requests answers 403 feature_disabled and nobody is told that a request has no answer. The requests stay, work items wait for the open ones as before, and a request still follows the status and the due date of the work item that answers it.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.projectRequests.list',
+        'specs.projectRequests.create',
+        'specs.projectRequests.targets',
+        'specs.projectRequests.settings',
+        'specs.projectRequests.get',
+        'specs.projectRequests.update',
+        'specs.projectRequests.withdraw',
+        'specs.projectRequests.accept',
+        'specs.projectRequests.refuse',
+        'specs.projectRequests.move',
+      ],
+    },
+    enforcedIn: 'also specs/project-requests/reminders.ts, per organisation',
+  },
+  {
     key: 'specs.agent_job_guesses',
     description:
       'Guess comments of Draft and Refine (GRN-6.2): while on, the prompt asks the agent to report where it had to guess, and each guess becomes a comment thread on its passage, by the agent for the person who asked. While off, the prompt asks for none and an answer\'s guesses are dropped (a job that ends while it is off writes no comment). Suggestions are not affected.',
@@ -712,6 +758,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: "automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)",
+  },
+  {
+    key: 'specs.code_drift_offer',
+    description:
+      'The offer to keep a project\'s documents in step with its code (RPO-13): the card under the last answer of a Reverse engineering run and the line on the Design page that turn on Detect code drift. While off, neither shows. The check itself (specs.code_drift) and the Automations page are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'automations/code-drift-offer.ts (codeDriftOffer: the answer holds no offer)',
   },
   {
     key: 'specs.design_in_step',
@@ -879,6 +935,28 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.pastVersions.add', 'specs.pastVersions.read', 'specs.pastVersions.fromSource', 'specs.pastVersions.confirm', 'specs.pastVersions.table'] },
     enforcedIn: 'the route gate of the five changes, and specs/past-versions/read-kind.ts (a job when it is asked for and when it starts)',
+  },
+  {
+    key: 'specs.demands',
+    description:
+      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined or answered (403 feature_disabled); the agent is not offered read_demand_section and propose_demands. The lists that are there can still be read (their list answers enabled: false), with every answer.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.demandLists.create',
+        'specs.demandLists.update',
+        'specs.demandLists.delete',
+        'specs.demandLists.newEdition',
+        'specs.demandSections.read',
+        'specs.demands.create',
+        'specs.demands.update',
+        'specs.demands.decide',
+      ],
+    },
+    enforcedIn: 'specs/demands/handlers.ts (`demandsOn`, which the agent tools read)',
   },
   {
     key: 'specs.integration_sheets',

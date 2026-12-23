@@ -77,6 +77,16 @@ describe('what a source says', () => {
     expect(sourceItemOf(cleanId(long), cleanItem(item({ externalId: long }))).externalId).toBe(long)
   })
 
+  test('what an original is attached to is kept by the same id as that original; nothing said is not the same as nothing', () => {
+    const long = 'x'.repeat(5000)
+    expect(cleanItem(item({ attachedTo: 'page-1' })).attachedTo).toBe('page-1')
+    expect(cleanItem(item({ attachedTo: long })).attachedTo).toBe(cleanId(long))
+    expect(cleanItem(item({ attachedTo: null })).attachedTo).toBeNull()
+    expect('attachedTo' in cleanItem(item())).toBe(false)
+    // a file that is moved to another page is not read again for it
+    expect(listedDigest(cleanItem(item({ attachedTo: 'page-1' })))).toBe(listedDigest(cleanItem(item())))
+  })
+
   test('an address that is not https, holds a sign-in or is too long is dropped', () => {
     const url = (u: string | null) => cleanItem(item({ url: u })).url
     expect(url('https://docs.example.test/a?b=c')).toBe('https://docs.example.test/a?b=c')
@@ -92,7 +102,7 @@ describe('what a source says', () => {
   })
 
   test('what cannot be copied is left out with its reason before a byte is read', () => {
-    const problem = (over: Partial<SourceItem>) => itemProblem(cleanItem(item(over)), 50 * MB)
+    const problem = (over: Partial<SourceItem>) => itemProblem(cleanItem(item(over)), () => 50 * MB)
     expect(problem({})).toBeNull()
     expect(problem({ contentType: 'Text/Markdown; charset=utf-8' })).toBeNull()
     expect(problem({ contentType: 'video/mp4' })).toBe('unsupported_type')
@@ -104,7 +114,7 @@ describe('what a source says', () => {
   })
 
   test('a page names each original once: the last line about it counts', () => {
-    const page = cleanPage([item({ externalId: 'a', version: '1' }), item({ externalId: 'b' }), item({ externalId: 'a', version: '2' }), { externalId: 'b', gone: true }], MB)
+    const page = cleanPage([item({ externalId: 'a', version: '1' }), item({ externalId: 'b' }), item({ externalId: 'a', version: '2' }), { externalId: 'b', gone: true }], () => MB)
     expect(page.map((c) => [c.externalId, c.action, c.action === 'copy' ? c.item.version : null])).toEqual([
       ['a', 'copy', '2'],
       ['b', 'withdraw', null],

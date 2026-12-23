@@ -33,7 +33,7 @@ bun run local:dev stop
 | Mail | Files in `infra/.data/local-mail/` by default. With staging's database, you can opt into SMTP | Mailpit |
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
 | Workspaces, the fake model, the fake GitHub | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503 | Yes |
-| The fake Microsoft and Confluence ([Fake document systems](#fake-document-systems)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
+| The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
 | Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems). Also 4102, only where port 5432 is closed | |
 
 With staging's database, what you change locally you change on staging, for everyone. So the local
@@ -155,7 +155,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4112 | fake GitHub HTTPS listener for the `gh` CLI | `NEXGILE_DEV_GITHUB_TLS_PORT` |
 | 4120 | fake AI model | `NEXGILE_DEV_LLM_PORT` |
 | 4130 | fake OAuth MCP server (WEB-16) | `NEXGILE_DEV_OAUTH_MCP_PORT` |
-| 4140 | fake Microsoft and Confluence (SRC-2) | `NEXGILE_DEV_DOCUMENTS_PORT` |
+| 4140 | fake Microsoft, Confluence and Jira (SRC-2, JSY-1) | `NEXGILE_DEV_DOCUMENTS_PORT` |
 | 5180 | web app | `NEXGILE_DEV_WEB_PORT` |
 | 5181 | frames origin (WEB-13) | `NEXGILE_DEV_FRAMES_PORT` |
 | 5442 | PostgreSQL | `NEXGILE_DEV_PG_PORT` |
@@ -272,6 +272,7 @@ host service and to `docker compose`. Rules:
 | `PLATFORM_HOSTED_MODEL_API_KEY`, `PLATFORM_HOSTED_MODEL_FAKE_URL`, `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` | generated, the fake model (`http://127.0.0.1:4120/v1`, or `host.docker.internal` in provider mode; set by cloud:dev), `5`: Nexgile's own model for the Specs agent, offered to no organisation until `bun run admin flags set specs.hosted_model --allow-org <slug>` ([organisation-ai.md](organisation-ai.md#nexgiles-model)) | ACC-5 |
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1600`: room for a project of 500 specs with their three documents each, beside the 36 built-in skills every new project gets, which count as documents too (SPC-01's default is 1000) | SPC-16 |
 | `KNOWLEDGE_FILE_MAX_BYTES`, `KNOWLEDGE_PROJECT_MAX_FILES`, `KNOWLEDGE_ORG_MAX_BYTES`, `KNOWLEDGE_VERSIONS_KEPT` | `52428800` (50 MiB a file), `1000` files a project, `5368709120` (5 GiB an organisation), `20` versions a file | SAG-02 |
+| `KNOWLEDGE_LARGE_FILE_MAX_BYTES`, `KNOWLEDGE_LARGE_FILE_MAX_CHARS` | `209715200` (200 MiB for a PDF or a `.docx` file), `10000000`: the text kept of one file that is read part by part | DRD-12 |
 | `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's and Atlassian's hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
 | `KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES` | `50000` files and `21474836480` (20 GiB) copied from one connected source; they do not count in the limits above | SRC-5 |
 | `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |
@@ -303,7 +304,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
-| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft and two made-up Confluences ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
+| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, two made-up Confluences and two made-up Jiras ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
@@ -710,14 +711,15 @@ The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`
 
 ## Fake document systems
 
-`infra/dev/fake-documents.ts` (port 4140) answers as three systems that hold made-up documents, for the connections of
-story SRC-2: a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`, `graph.microsoft.com`,
-`fabrikam.sharepoint.com`), a Confluence Cloud (`fabrikam.atlassian.net`, `api.atlassian.com`) and a Confluence Data
-Center (`confluence.fabrikam.test`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
+`infra/dev/fake-documents.ts` (port 4140) answers as five systems that hold made-up documents and tickets, for the
+connections of the stories SRC-2 and JSY-1: a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
+`graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
+(`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`) and a Jira Data
+Center (`jira.fabrikam.test`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
 header `x-fake-host`, so the addresses in an answer are the ones the real system gives.
 
-The fakes themselves are `fake-graph.ts` and `fake-confluence.ts` in `apps/platform-api/test/fakes/`, with one server
-for both (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
+The fakes themselves are `fake-graph.ts`, `fake-confluence.ts` and `fake-jira.ts` in `apps/platform-api/test/fakes/`,
+with one server for all (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
 shows. `documented.ts` beside them has an example of each answer with the page of Microsoft or Atlassian it follows, and
 `test/fake-documents-shapes.test.ts` compares every kind of answer with it. When a real system answers something else,
 change the example, its link and the fake together.
@@ -730,6 +732,9 @@ curl http://127.0.0.1:4140/_dev                                    # what is the
 # a library of 4,000 files, and a tree of pages six levels deep
 curl -d '{"site":"/sites/handbook","library":"Big","files":4000}' http://127.0.0.1:4140/_dev/library
 curl -d '{"product":"cloud","space":"SHOP","pages":300,"levels":6}' http://127.0.0.1:4140/_dev/space
+# a Jira project of 5,000 tickets, and a change of one
+curl -d '{"product":"cloud","project":"BIG","tickets":5000}' http://127.0.0.1:4140/_dev/jira
+curl -d '{"product":"cloud","key":"SHOP-3","status":"To Do"}' http://127.0.0.1:4140/_dev/ticket
 # the next request for a file waits, is refused with 429, or is cut off
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"slow","ms":5000}}' http://127.0.0.1:4140/_dev/fail
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"status","status":429,"retryAfter":120}}' http://127.0.0.1:4140/_dev/fail

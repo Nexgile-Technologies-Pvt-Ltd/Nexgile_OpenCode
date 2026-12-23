@@ -37,7 +37,9 @@ import { converterOutput, EXTRACT_FAILURES, type ConverterEnd, type ConverterLim
 import { isOldOfficeType, OFFICE_COMMAND } from './convert/file-types.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { parseFilePages, type FilePages } from './file-pages.ts'
+import { parsePartLine, withoutNulls } from './file-parts.ts'
 import { IMAGE_MAX_BYTES } from './limits.ts'
+import { partsInProcess, type FileReading } from './parts-run.ts'
 import { withPassword } from './password-frame.ts'
 import { parseFindings } from './personal-data/policy.ts'
 import { parseConverterVersion, parsePictures, parseReadingReport } from './reading-report.ts'
@@ -60,7 +62,11 @@ export class ExtractError extends Error {
 
 /** The converter could not be reached or answered wrongly: the ingest job's attempt fails and PLT-02 retries it. */
 export class ExtractUnavailable extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** What the extract service answered, when it did. */
+    readonly status: number | null = null,
+  ) {
     super(message)
     this.name = 'ExtractUnavailable'
   }
@@ -75,7 +81,7 @@ export interface ExtractResult {
   personalData?: PersonalDataFinding[]
   /** The pictures whose content is not in the text (DRD-8); absent when there are none. */
   pictures?: FilePicture[]
-  /** The pages of a PDF with scanned pages (DRD-5); absent for every other file. */
+  /** The pages of a PDF, and which of them are scans (DRD-5); absent for every other file. */
   filePages?: FilePages
 }
 
@@ -96,6 +102,11 @@ export class CannotHide extends Error {
 export interface KnowledgeExtractor {
   readonly mode: 'process' | 'service'
   extract(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal; password?: string }): Promise<ExtractResult>
+  /**
+   * The file part by part (DRD-12), each with the limits of a whole one: how many parts it has, then each from number `from`
+   * on. `ExtractError` for a file of which nothing can be read; `long-files.ts` puts the parts together.
+   */
+  parts(bytes: Uint8Array, contentType: string, opts: { from: number; signal?: AbortSignal; password?: string }): AsyncIterable<FileReading>
   /** The file with the chosen values hidden; `CannotHide` for one whose values cannot be. */
   hide(bytes: Uint8Array, contentType: string, request: HideRequest, opts?: { signal?: AbortSignal }): Promise<Uint8Array>
   /** The picture of a file with this key (`FilePicture.key`), or null when it has none, or a larger one than `IMAGE_MAX_BYTES`. */
@@ -124,30 +135,14 @@ export function parseExamples(value: unknown): PersonalDataExamples {
   return out
 }
 
-/** The text without the character U+0000, which PostgreSQL does not store; the pictures' marks and the pages' starts move with it. */
-function withoutNulls(markdown: string, pictures: FilePicture[], filePages: FilePages | null): { markdown: string; pictures: FilePicture[]; filePages: FilePages | null } {
-  if (!markdown.includes('\u0000')) return { markdown, pictures, filePages }
-  /** For places in ascending order. */
-  const moved = (places: readonly number[]): number[] => {
-    let [nulls, from] = [0, 0]
-    return places.map((at) => {
-      for (let next = markdown.indexOf('\u0000', from); next !== -1 && next < at; next = markdown.indexOf('\u0000', from)) {
-        nulls += 1
-        from = next + 1
-      }
-      return at - nulls
-    })
-  }
-  const at = moved(pictures.map((p) => p.at))
-  return { markdown: markdown.replaceAll('\u0000', ''), pictures: pictures.map((p, i) => ({ ...p, at: at[i]! })), filePages: filePages && { ...filePages, starts: moved(filePages.starts) } }
-}
-
 /** The JSON object the converter prints and the service answers, checked; null when it holds no text. Half characters become U+FFFD (PostgreSQL stores none). */
 export function parseExtractAnswer(value: unknown): ExtractResult | null {
   const body = (value ?? {}) as { markdown?: unknown; report?: unknown; converterVersion?: unknown; personalData?: unknown; pictures?: unknown; filePages?: unknown }
   if (typeof body.markdown !== 'string') return null
   const written = body.markdown.toWellFormed()
-  const { markdown, pictures, filePages } = withoutNulls(written, parsePictures(body.pictures, written), parseFilePages(body.filePages, written))
+  const { markdown, places: pictures } = withoutNulls(written, parsePictures(body.pictures, written))
+  const pages = parseFilePages(body.filePages, written)
+  const filePages = pages && { ...pages, starts: withoutNulls(written, pages.starts.map((at) => ({ at }))).places.map((p) => p.at) }
   return {
     markdown,
     report: parseReadingReport(body.report),
@@ -233,6 +228,21 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
       if (answer.markdown.length > maxChars) throw new ExtractError('too_large', answer.personalData ?? found)
       return answer
     },
+    parts: (bytes, contentType, { signal, ...opts }) =>
+      partsInProcess(
+        {
+          ...limits,
+          command,
+          timeoutMs,
+          maxChars,
+          capBytes: answerCap(maxChars),
+          unreadable: ({ failure, code }, found) => new ExtractError(failure ?? failureOf(code), found),
+          stopped: () => new ExtractUnavailable('the conversion was stopped'),
+        },
+        bytes,
+        contentType,
+        { ...opts, ...(signal ? { signal } : {}) },
+      ),
     async hide(bytes, contentType, request, opts = {}) {
       const { out, failure, code } = await run([contentType, 'hide', JSON.stringify(request)], bytes, partCap(bytes.byteLength), opts.signal)
       if (failure) throw new ExtractError(failure)
@@ -280,6 +290,8 @@ const READS_TIMEOUT_MS = 3_000
 
 /** What to hide, as JSON (`HideRequest`: codes of kinds and numbers of columns). */
 export const HIDE_HEADER = 'x-nexgile-hide'
+/** The number of the part that is read first. */
+export const PART_HEADER = 'x-nexgile-part'
 /** The scanned pages to read, as `3,4,9` (`parsePageNumbers`). */
 export const PAGES_HEADER = 'x-nexgile-pages'
 /** The key of the picture that is asked for. */
@@ -358,6 +370,24 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
         if (answer.markdown.length > options.maxChars) throw new ExtractError('too_large', answer.personalData ?? null)
         return answer
       }),
+    async *parts(bytes, contentType, { from, signal, password }) {
+      const headers = { [PART_HEADER]: String(from) }
+      // a part that stops the converter is tried twice before there is an answer
+      const waitMs = 2 * options.timeoutMs + 15_000
+      const lines = password === undefined ? patientLines('/v1/extract-parts', bytes, contentType, signal, headers, waitMs) : patientLines('/v1/extract-parts-locked', withPassword(password, bytes), contentType, signal, headers, waitMs)
+      let [next, total] = [from, 0]
+      for await (const line of lines) {
+        const said = parsePartLine(line)
+        if (said && 'total' in said && total === 0) {
+          total = said.total
+          yield said
+        } else if (said && 'part' in said && said.part === next && total > 0) {
+          next += 1
+          yield said
+        } else break
+      }
+      if (total === 0 || next <= total) throw new ExtractUnavailable('the extract service answered without every part')
+    },
     hide: (bytes, contentType, request, opts = {}) =>
       counted(async () => {
         const res = await call('/v1/personal-data/hide', bytes, contentType, opts.signal, { [HIDE_HEADER]: JSON.stringify(request) })
@@ -385,23 +415,33 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
 
   /** One request for scanned pages: the service answers a line as soon as it has read a page. */
   async function* recognisePages(bytes: Uint8Array, contentType: string, pages: readonly number[], signal: AbortSignal | undefined): AsyncGenerator<PageResult> {
+    const left = [...pages]
     // No page may take longer than the service's limit for one, and the first waits for the transfer and the start too
+    const waitMs = (options.pageTimeoutMs ?? DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs) + options.timeoutMs
+    for await (const line of patientLines('/v1/recognise', bytes, contentType, signal, { [PAGES_HEADER]: pages.join(',') }, waitMs)) {
+      const result = parsePageResult(line)
+      if (!result || result.page !== left[0]) break
+      left.shift()
+      yield result
+    }
+    if (left.length > 0) throw new ExtractUnavailable('the extract service answered without every page')
+  }
+
+  /** The lines of an answer that comes piece by piece. The next one is waited for `waitMs` after the one before was used. */
+  async function* patientLines(path: string, bytes: Uint8Array, contentType: string, signal: AbortSignal | undefined, headers: Record<string, string>, waitMs: number): AsyncGenerator<string> {
     const patience = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const wait = () => {
       clearTimeout(timer)
-      timer = setTimeout(() => patience.abort(), (options.pageTimeoutMs ?? DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs) + options.timeoutMs)
+      timer = setTimeout(() => patience.abort(), waitMs)
     }
     wait()
-    const left = [...pages]
     try {
       const stop = signal ? AbortSignal.any([patience.signal, signal]) : patience.signal
-      const answer = await counted(() => call('/v1/recognise', bytes, contentType, stop, { [PAGES_HEADER]: pages.join(',') }, null))
+      const answer = await counted(() => call(path, bytes, contentType, stop, headers, null))
       for await (const line of linesOf(answer.body ?? new Blob().stream())) {
-        const result = parsePageResult(line)
-        if (!result || result.page !== left[0]) break
-        left.shift()
-        yield result
+        clearTimeout(timer)
+        yield line
         wait()
       }
     } catch (err) {
@@ -411,7 +451,6 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
       clearTimeout(timer)
       patience.abort()
     }
-    if (left.length > 0) throw new ExtractUnavailable('the extract service answered without every page')
   }
 
   async function call(path: string, bytes: Uint8Array, contentType: string, signal: AbortSignal | undefined, headers: Record<string, string> = {}, timeoutMs: number | null = options.timeoutMs + 15_000): Promise<Response> {
@@ -436,7 +475,7 @@ export function serviceExtractor(options: ServiceExtractorOptions): KnowledgeExt
     }
     if (res.status !== 200 && res.status !== 204) {
       await res.body?.cancel().catch(() => undefined)
-      throw new ExtractUnavailable(`the extract service answered ${res.status}`)
+      throw new ExtractUnavailable(`the extract service answered ${res.status}`, res.status)
     }
     return res
   }

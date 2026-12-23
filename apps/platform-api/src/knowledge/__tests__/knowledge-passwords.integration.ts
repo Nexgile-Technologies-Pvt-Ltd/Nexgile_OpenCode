@@ -245,16 +245,27 @@ describe('what asks for the password again', () => {
     }
   })
 
-  /** An instance whose converter works until it is told to stop. */
-  function instance(extract: KnowledgeExtractor['extract']) {
+  /** An instance whose converter first waits for `before`, for a whole file and for one it reads page by page (DRD-12). */
+  function instance(before: (signal?: AbortSignal) => Promise<void>) {
     const lifecycle = new Lifecycle()
-    return { app: w.app({ deps: { lifecycle, objects: w.deps.objects, knowledgeExtractor: { ...extractor, extract } } }), stop: () => lifecycle.runHooks(5_000, w.deps.logger) }
+    const slow: KnowledgeExtractor = {
+      ...extractor,
+      extract: async (bytes, type, o) => {
+        await before(o?.signal)
+        return extractor.extract(bytes, type, o)
+      },
+      async *parts(bytes, type, o) {
+        await before(o.signal)
+        yield* extractor.parts(bytes, type, o)
+      },
+    }
+    return { app: w.app({ deps: { lifecycle, objects: w.deps.objects, knowledgeExtractor: slow } }), stop: () => lifecycle.runHooks(5_000, w.deps.logger) }
   }
   let begun = 0
-  const never: KnowledgeExtractor['extract'] = (_bytes, _type, o) =>
-    new Promise((_, reject) => {
+  const never = (signal?: AbortSignal) =>
+    new Promise<void>((_, reject) => {
       begun++
-      o?.signal?.addEventListener('abort', () => reject(new Error('stopped')), { once: true })
+      signal?.addEventListener('abort', () => reject(new Error('stopped')), { once: true })
     })
   /** Resolves when the converter has the file. */
   const reached = async (count: number) => {
@@ -291,9 +302,8 @@ describe('what asks for the password again', () => {
   test('a converter that does not answer is asked again, with the password', async () => {
     const id = await upload('Down.pdf', locked('rate-limits.pdf'), PDF)
     let asked = 0
-    const flaky = instance(async (bytes, type, o) => {
+    const flaky = instance(async () => {
       if (++asked === 1) throw new ExtractUnavailable('the converter does not answer')
-      return extractor.extract(bytes, type, o)
     })
     expect((await enter(id, RIGHT, { app: flaky.app })).status).toBe(202)
     expect(await result(id)).toBe('ready')

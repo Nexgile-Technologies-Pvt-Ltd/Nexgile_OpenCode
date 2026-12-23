@@ -105,6 +105,16 @@ describe('an answer that ended', () => {
     expect(textOf(failed)).toContain(en('specs.agent.chat.errors.costLimit'))
   })
 
+  test('RPO-13: a card stands under the answer it names, once that answer ended, and under no other', () => {
+    const card = createElement('p', { 'data-the-card': '' }, 'The card')
+    const later = answer({ id: '01a2273d-97a2-7000-9e62-0000000000b4', seq: 4, text: 'A later answer.' })
+    const html = view({ messages: [question, answer(), later] }, { answerCard: { messageId: answer().id, card } })
+    expect(html.match(/data-the-card/g)).toHaveLength(1)
+    expect(html.indexOf('data-the-card')).toBeLessThan(html.indexOf('A later answer.'))
+    expect(view({ messages: [question, answer({ status: 'streaming', finishedAt: null })] }, { answerCard: { messageId: answer().id, card } })).not.toContain('data-the-card')
+    expect(view({ messages: [question, later] }, { answerCard: { messageId: answer().id, card } })).not.toContain('data-the-card')
+  })
+
   test('a proposal has its button; an applied one says what happened instead', () => {
     const suggestion: AgentChatProposal = { id: 'p1', kind: 'suggestion', documentId: DOC, documentTitle: 'Requirements', summary: 'Say two steps', changes: [{ find: 'one', replace: 'two' }], applied: null }
     const items: AgentChatProposal = { id: 'p2', kind: 'work_items', summary: 'Track the lockout', specId: null, items: [{ title: 'Lock after five tries' }], applied: null }

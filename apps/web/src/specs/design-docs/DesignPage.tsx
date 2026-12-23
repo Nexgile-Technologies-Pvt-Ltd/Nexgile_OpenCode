@@ -8,10 +8,11 @@
  * others in **Integrations**, each with who uses it and the questions its sheet leaves open. People who can create specs
  * get **New design document**; everyone gets EDT-6's **Download as one file** (every system design document in this
  * order, with a table of contents). RPO-1: links that are missing here and may be in another repository get a note
- * (MissingHereNote.tsx). DBR-1.2: under them, how an imported database differs from the project's repositories
+ * (MissingHereNote.tsx). RPO-13: while no automation compares those documents with the code, one line offers to turn it on
+ * (DriftOfferLine). DBR-1.2: under them, how an imported database differs from the project's repositories
  * (DatabaseComparison.tsx). Read again on the project's events.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesignComponentEntry, DesignDocumentSummary, DocumentLinkList, MissingHere, SpecProjectDetail } from '@nexgile/platform-client'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
@@ -31,6 +32,8 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { designComponentPath, designDocPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
+import { useDriftOffer } from '../automations/drift-offer'
+import { DriftOfferLine } from '../automations/DriftOffer'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem } from '../specs-errors'
 import { CodeCoveragePanel } from './CodeCoveragePanel'
@@ -285,10 +288,14 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   useEffect(() => {
     void load(false)
   }, [load])
+  const driftSource = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
+  const drift = useDriftOffer(driftSource)
+  useEffect(() => () => drift.store?.leave('page'), [drift.store])
   useProjectEventsOf(org.orgId, project.id, () => true, () => void load(true))
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.designDocs.page.title')}>
+      {hasDocuments && drift.store && <DriftOfferLine state={drift.state} store={drift.store} orgSlug={org.slug} projectKey={project.key} />}
       <section aria-labelledby="design-documents-title" className={`${SPECS_PANEL} min-w-0`}>
         <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:items-center sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-start gap-3">

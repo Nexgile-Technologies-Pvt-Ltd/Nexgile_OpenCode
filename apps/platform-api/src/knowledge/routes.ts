@@ -20,6 +20,7 @@
  * (`knowledge.manage`: whoever may delete the file); a held file's bytes and text answer 409 to everyone.
  *
  * DRD-8: `specs.knowledge.pictures.*`, the pictures in a file and what is known of them (pictures/routes.ts).
+ * DRD-5: `specs.knowledge.pages.*`, the scanned pages of a file and the correction of their text (page-routes.ts).
  *
  * KB-2: folders (folders.ts): listing them is `knowledge.read` where they are; making, renaming, moving and deleting
  * one, and filing a file (an upload's, a note's or the PATCH's `folderId`), `knowledge.manage` there. The kill switch
@@ -62,11 +63,13 @@ import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
 import { recognisedText } from './file-pages.ts'
 import { conversionPlaces, readAll } from './ingest.ts'
+import { longFilesOf, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { pagesOf } from './page-store.ts'
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
 import { beginUnlock, createUnlocker } from './passwords.ts'
+import { pageHandlers } from './page-routes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
 import { askSync, setSyncEvery } from './sync.ts'
@@ -170,6 +173,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   let converter: KnowledgeExtractor | null = null
   const extractor = () => (converter ??= deps.knowledgeExtractor ?? extractorFor(deps.config.knowledge))
   const places = conversionPlaces(() => deps.config.knowledge.ingestConcurrency)
+  const long = longFilesOf(deps)
 
   // DRD-13: a locked file is converted here, by the instance that got its password
   const unlocker = createUnlocker({
@@ -183,6 +187,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       config: deps.config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
       scans: { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: deps.config.knowledge.ocrMaxPages },
+      long,
       auditSink: deps.auditSink,
       metrics: { ingest: deps.metrics.knowledgeIngest, seconds: deps.metrics.knowledgeIngestSeconds, notes: deps.metrics.knowledgeReadingNotes },
     }),
@@ -340,7 +345,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         if (isKnowledgeImageType(source.contentType)) return { examples: exampleList(recognised) }
         const release = await places.take()
         try {
-          const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), deps.config.knowledge.fileMaxBytes)
+          const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), storedLimit({ config: deps.config.knowledge, long }))
           const own = await extractor().examples(bytes, source.contentType)
           return { examples: exampleList(Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, [...new Set([...(own[kind] ?? []), ...(recognised[kind] ?? [])])].slice(0, 5)]))) }
         } catch (err) {
@@ -387,6 +392,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       },
     },
     ...pictureHandlers(deps),
+    ...pageHandlers(deps),
 
     'specs.knowledge.update': {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },

@@ -9,10 +9,14 @@
  *   `{ markdown, report, converterVersion, pictures }` (the reading report and the converter's version, DRD-1; the
  *   pictures nobody read, DRD-8), 422 `{ reason }` (`timeout`, `too_large`,
  *   `convert_error`, and `needs_password`, `wrong_password`, `rights_protected` for a locked file, DRD-13), 401 without the right token (nothing converted), 413 above
- *   KNOWLEDGE_FILE_MAX_BYTES, 415 for another type.
+ *   KNOWLEDGE_FILE_MAX_BYTES and KNOWLEDGE_LARGE_FILE_MAX_BYTES (whichever is more; platform-api keeps to the one of the
+ *   file's type), 415 for another type.
  *   Both answers carry `personalData`, the kinds and counts that were found (DSI-6), when the file could be looked at.
  * - `POST /v1/extract-locked`: the same for a file with a password, which comes before the bytes in the body
  *   (`password-frame.ts`). It is written nowhere.
+ * - `POST /v1/extract-parts` with the number of the first part in `x-nexgile-part` (DRD-12), and `/v1/extract-parts-locked` for
+ *   a file with a password before its bytes: 200 with one JSON object a line, `{ total, converterVersion, personalData }` and
+ *   then each part as soon as it is read (`FilePart`, file-parts.ts). 422 `{ reason }` when nothing of the file can be read.
  * - `POST /v1/personal-data/hide` with what to hide in `x-nexgile-hide`: 200 with the file without those values, 422
  *   `{ reason }` (`cannot_hide` for a type whose values cannot be hidden); `POST /v1/personal-data/examples`: 200 with
  *   a few values of each kind, partly covered. The other answers are those of `/v1/extract`.
@@ -43,10 +47,11 @@ import { isMessageType } from './convert/file-types.ts'
 import { PICTURE_KEY } from './convert/pictures.ts'
 import { processEmbedder, type KnowledgeEmbedder } from './embed/embedder.ts'
 import { answerEmbed, EMBED_MAX_BODY_BYTES } from './embed/service.ts'
-import { CannotHide, ExtractError, HIDE_HEADER, PAGES_HEADER, PICTURE_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
+import { CannotHide, ExtractError, HIDE_HEADER, PAGES_HEADER, PART_HEADER, PICTURE_HEADER, processExtractor, type ExtractAnswer, type HideRequest, type KnowledgeExtractor } from './extractor.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { PASSWORD_FRAME_BYTES, splitPassword } from './password-frame.ts'
-import { parsePageNumbers, type PageResult } from './recognise/pages.ts'
+import type { FileReading } from './parts-run.ts'
+import { isPageNumber, parsePageNumbers, type PageResult } from './recognise/pages.ts'
 
 export const DEFAULT_EXTRACT_PORT = 4190
 
@@ -81,7 +86,7 @@ export function hasToken(header: string | null, token: string): boolean {
   return timingSafeEqual(digest(m[1]!), digest(token))
 }
 
-const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/extract-locked', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/picture', '/v1/attachments', '/v1/recognise', '/v1/embed'])
+const PATHS: ReadonlySet<string> = new Set(['/v1/extract', '/v1/extract-locked', '/v1/extract-parts', '/v1/extract-parts-locked', '/v1/personal-data/hide', '/v1/personal-data/examples', '/v1/picture', '/v1/attachments', '/v1/recognise', '/v1/embed'])
 
 /** The request to hide as its header has it, or null. */
 function hideRequestOf(header: string | null): HideRequest | null {
@@ -96,8 +101,8 @@ function hideRequestOf(header: string | null): HideRequest | null {
   return null
 }
 
-/** The pages as lines, written as they come. The first one is waited for, so that a file that cannot be opened is answered 422. */
-async function pageLines(results: AsyncIterable<PageResult>): Promise<Response> {
+/** The results as lines, written as they come. The first one is waited for, so that a file that cannot be opened is answered 422. */
+async function resultLines(results: AsyncIterable<PageResult | FileReading>): Promise<Response> {
   const pages = results[Symbol.asyncIterator]()
   const first = await pages.next()
   const encoder = new TextEncoder()
@@ -144,7 +149,7 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
       await req.body?.cancel().catch(() => undefined)
       return json(415, { error: 'unsupported_media_type' })
     }
-    const isLocked = url.pathname === '/v1/extract-locked'
+    const isLocked = url.pathname.endsWith('-locked')
     const declared = Number(req.headers.get('content-length') ?? '0')
     if (declared > options.maxBytes + (isLocked ? PASSWORD_FRAME_BYTES : 0)) {
       await req.body?.cancel().catch(() => undefined)
@@ -162,6 +167,11 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
         if (!request) return json(400, { error: 'validation_failed' })
         return file(await options.extractor.hide(bytes, contentType, request))
       }
+      if (url.pathname.startsWith('/v1/extract-parts')) {
+        const from = Number(req.headers.get(PART_HEADER) ?? '1')
+        if (!isPageNumber(from)) return json(400, { error: 'validation_failed' })
+        return await resultLines(options.extractor.parts(bytes, contentType, { from, signal: req.signal, ...(locked ? { password: locked.password } : {}) }))
+      }
       if (url.pathname === '/v1/picture') {
         const key = req.headers.get(PICTURE_HEADER) ?? ''
         if (!PICTURE_KEY.test(key)) return json(400, { error: 'validation_failed' })
@@ -176,7 +186,7 @@ export function createExtractService(options: ExtractServiceOptions): (req: Requ
         const pages = parsePageNumbers(req.headers.get(PAGES_HEADER))
         if (!pages) return json(400, { error: 'validation_failed' })
         if (contentType !== 'application/pdf' && !isKnowledgeImageType(contentType)) return json(415, { error: 'unsupported_media_type' })
-        return await pageLines(options.extractor.recognise(bytes, contentType, pages, { signal: req.signal }))
+        return await resultLines(options.extractor.recognise(bytes, contentType, pages, { signal: req.signal }))
       }
       const answer: ExtractAnswer = await options.extractor.extract(bytes, contentType, locked ? { password: locked.password } : {})
       return json(200, answer)
@@ -197,6 +207,7 @@ const ServiceEnv = z.object({
     .pipe(z.number().int().min(1).max(65_535))
     .default(DEFAULT_EXTRACT_PORT),
   KNOWLEDGE_FILE_MAX_BYTES: KNOWLEDGE_ENV.KNOWLEDGE_FILE_MAX_BYTES,
+  KNOWLEDGE_LARGE_FILE_MAX_BYTES: KNOWLEDGE_ENV.KNOWLEDGE_LARGE_FILE_MAX_BYTES,
   KNOWLEDGE_EXTRACT_TIMEOUT_MS: KNOWLEDGE_ENV.KNOWLEDGE_EXTRACT_TIMEOUT_MS,
   KNOWLEDGE_EXTRACT_MAX_CHARS: KNOWLEDGE_ENV.KNOWLEDGE_EXTRACT_MAX_CHARS,
   KNOWLEDGE_EXTRACT_MAX_RSS_MB: KNOWLEDGE_ENV.KNOWLEDGE_EXTRACT_MAX_RSS_MB,
@@ -229,15 +240,16 @@ async function main(): Promise<void> {
     process.stderr.write(`extract service: ${problems.join('; ')}\n`)
     process.exit(78)
   }
+  const maxBytes = Math.max(e.KNOWLEDGE_FILE_MAX_BYTES, e.KNOWLEDGE_LARGE_FILE_MAX_BYTES)
   const modelDir = e.KNOWLEDGE_EMBED_MODEL_DIR?.trim()
   const embedder = modelDir ? processEmbedder({ modelDir, threads: e.KNOWLEDGE_EMBED_THREADS, maxRssMb: e.KNOWLEDGE_EMBED_MAX_RSS_MB }) : null
   const handler = createExtractService({
     embedder,
     token: e.KNOWLEDGE_EXTRACT_TOKEN,
-    maxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
+    maxBytes,
     extractor: processExtractor({ timeoutMs: e.KNOWLEDGE_EXTRACT_TIMEOUT_MS, maxChars: e.KNOWLEDGE_EXTRACT_MAX_CHARS, maxRssMb: e.KNOWLEDGE_EXTRACT_MAX_RSS_MB, recognise: { languages: e.KNOWLEDGE_OCR_LANGUAGES, languageDir, pageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS } }),
   })
-  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(e.KNOWLEDGE_FILE_MAX_BYTES + PASSWORD_FRAME_BYTES, EMBED_MAX_BODY_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
+  const server = Bun.serve({ port: e.KNOWLEDGE_EXTRACT_PORT, maxRequestBodySize: Math.max(maxBytes + PASSWORD_FRAME_BYTES, EMBED_MAX_BODY_BYTES) + 1024, idleTimeout: IDLE_SECONDS, fetch: handler })
   process.stdout.write(`${JSON.stringify({ level: 'info', event: 'knowledge.extract_service_started', port: server.port })}\n`)
   const stop = () => {
     void server.stop()

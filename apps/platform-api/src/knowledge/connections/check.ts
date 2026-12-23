@@ -12,9 +12,10 @@
  * - **A write that must fail** shows an app or account that could do more than read, also through a role on one place:
  *   SharePoint is asked for an upload to a file, which it refuses with 403 when the app only reads; one it allows is
  *   cancelled at once, before a byte is sent. Confluence is asked for a page without a title, which it never makes: it
- *   refuses the scope or the account first (401, 403), and the missing title only of one that may write (400).
+ *   refuses the scope or the account first (401, 403), and the missing title only of one that may write (400). Jira Cloud
+ *   is asked for a ticket without a project in the same way; Jira Data Center tells what the account may do.
  */
-import { KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
+import { isTrackerKind, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { ConnectionProblem, type StoredPlace } from './kinds.ts'
 import type { ConnectionSession, SessionRequest } from './session.ts'
@@ -115,12 +116,12 @@ function spacesOf(res: SafeResponse): Array<Record<string, unknown>> {
 
 /**
  * One small call for each scope of the token; a right that is added without one does not compile. The gateway looks at the
- * scope before anything else, so it does not matter whether the page is there.
+ * scope before anything else, so it does not matter whether the folder is there.
  */
 const CLOUD_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud)[number], string>> = {
   'read:space:confluence': '/api/v2/spaces?limit=1',
   'read:page:confluence': '/api/v2/pages?limit=1',
-  'read:hierarchical-content:confluence': '/api/v2/pages/1/direct-children?limit=1',
+  'read:folder:confluence': '/api/v2/folders/1',
   'read:label:confluence': '/api/v2/labels?limit=1',
   'read:attachment:confluence': '/api/v2/attachments?limit=1',
 }
@@ -161,6 +162,8 @@ async function checkConfluence(session: ConnectionSession): Promise<Found> {
     const who = me.status === 200 ? objectOf(me) : null
     if (!who || typeof who.type !== 'string') throw new ConnectionProblem(me.status === 403 ? 'credential_refused' : 'not_confluence', me.status === 403 ? 'Confluence refused the token.' : 'What answers at this address is not Confluence.')
     if (who.type === 'anonymous') throw new ConnectionProblem('credential_refused', 'Confluence refused the token.')
+    // the list our copies are made from came with version 7.18; before that, `scan` was read as the id of a page
+    if ([400, 404].includes((await session.request('/rest/api/content/scan?type=page&limit=1')).status)) throw new ConnectionProblem('version_too_old', 'This Confluence is older than version 7.18.')
   }
   // people write a key in small letters; the document system may not read `shop` as `SHOP`, so both are asked for
   const found = new Map<string, { id: string; name: string | null; key: string }>()
@@ -189,11 +192,52 @@ async function checkConfluence(session: ConnectionSession): Promise<Found> {
   return { places: read, ...rights }
 }
 
+// ── Jira ─────────────────────────────────────────────────────────────────────
+
+const JIRA_SCOPE_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.jira_cloud)[number], string>> = {
+  'read:jira-work': '/rest/api/3/project/search?maxResults=1',
+  'read:jira-user': '/rest/api/3/myself',
+}
+/** The permissions of a project with which an account changes something in it. */
+const JIRA_WRITES = ['CREATE_ISSUES', 'EDIT_ISSUES', 'TRANSITION_ISSUES', 'ADD_COMMENTS', 'DELETE_ISSUES', 'ADMINISTER_PROJECTS'] as const
+
+async function checkJira(session: ConnectionSession): Promise<Found> {
+  const { places } = session.config
+  const cloud = session.kind === 'jira_cloud'
+  const base = `/rest/api/${cloud ? 3 : 2}`
+  let rights: Pick<Found, 'missingRights' | 'excessRights'> = { missingRights: [], excessRights: [] }
+  if (cloud) {
+    await session.signIn()
+    const missing = await eachOf(Object.entries(JIRA_SCOPE_CALLS), async ([right, path]) => ((await inScope(session, path)) ? [] : [right]))
+    rights = { missingRights: missing.flat(), excessRights: (await inScope(session, `${base}/issue`, asJson({ fields: {} }))) ? ['write:jira-work'] : [] }
+    if (rights.missingRights.includes('read:jira-work')) return { places, ...rights }
+  }
+  // a Data Center that lets anybody in answers a listing without an account too: ask who we are
+  const me = rights.missingRights.length === 0 ? await session.request(`${base}/myself`) : null
+  if (me && typeof (me.status === 200 ? objectOf(me) : null)?.displayName !== 'string') throw new ConnectionProblem(me.status === 403 ? 'credential_refused' : 'not_jira', me.status === 403 ? 'Jira refused the token.' : 'What answers at this address is not Jira.')
+  if (places.length === 0) {
+    const all = await session.request(cloud ? `${base}/project/search?maxResults=1` : `${base}/project`)
+    const some = all.status === 200 && listOf(cloud ? objectOf(all)?.values : all.json()).length > 0
+    if (!some && rights.missingRights.length === 0) throw new ConnectionProblem('places_closed', 'The account sees no project of this Jira.')
+  }
+  const read = await eachOf(places, async (place) => {
+    const res = await session.request(`${base}/project/${encodeURIComponent(place.ref)}`)
+    const project = res.status === 200 ? objectOf(res) : null
+    const id = text(project?.id, 100)
+    const key = text(project?.key, 255)
+    if (!id || !key) return closed(place)
+    const may = cloud ? null : await session.request(`${base}/mypermissions?projectKey=${encodeURIComponent(key)}`)
+    const permissions = (may?.status === 200 ? objectOf(may)?.permissions : null) as Record<string, { havePermission?: unknown }> | null
+    return { ...place, ref: key, id, name: text(project?.name, 255), access: 'read' as const, writable: JIRA_WRITES.some((p) => permissions?.[p]?.havePermission === true) }
+  })
+  return { places: read, ...rights }
+}
+
 /** Signs in and reads the chosen places; throws the `ConnectionProblem` when the connection itself does not work. */
 export async function checkConnection(session: ConnectionSession): Promise<CheckResult> {
-  const found = session.kind === 'sharepoint' ? await checkSharePoint(session) : await checkConfluence(session)
+  const found = session.kind === 'sharepoint' ? await checkSharePoint(session) : isTrackerKind(session.kind) ? await checkJira(session) : await checkConfluence(session)
   const nothingRead = found.places.length > 0 && found.places.every((p) => p.access !== 'read')
-  // an app that reads its sites with a stronger permission than ours works; a token of Confluence without a scope does not copy everything
+  // an app that reads its sites with a stronger permission than ours works; a token of Atlassian without a scope does not copy everything
   if (found.missingRights.length > 0 && (nothingRead || found.places.length === 0 || session.kind !== 'sharepoint')) return { ...found, problem: 'rights_missing' }
   return { ...found, problem: nothingRead ? 'places_closed' : null }
 }

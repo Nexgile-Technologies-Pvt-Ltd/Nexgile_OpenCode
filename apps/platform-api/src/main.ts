@@ -123,6 +123,7 @@ import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/s
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
+import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
 import { closeSpecsContracts } from './specs/contracts/runner.ts'
@@ -145,9 +146,14 @@ import { extractUnisolated } from './knowledge/config.ts'
 import { registerEmbedJob } from './knowledge/embed/fill.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { fileLimit, longFilesOf } from './knowledge/long-files.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
 import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
+import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
+import { registerTrackerRemovalJob } from './trackers/removal.ts'
+import { registerTrackerResolver } from './trackers/routes.ts'
 import { registerAttachmentsJob } from './knowledge/attachments.ts'
+import { registerPageTextsJob } from './knowledge/page-corrections.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
 import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
@@ -358,6 +364,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerFindingResolver()
   // IMP-5: an urgent fix resolves to its project (idempotent)
   registerUrgentFixResolver()
+  // JSY-1.1: a Jira project that is copied resolves to its Specs project (idempotent)
+  registerTrackerResolver()
   // SCP-4: a project's releases and a release resolve to releases.read, releases.write and releases.delete
   registerReleasesResolvers()
   // SPC-13: an export resolves to its project (idempotent)
@@ -646,6 +654,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeatureUpdateJobs(registry)
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs
     registerUrgentFixJobs(registry, () => urgentFixesEnv(deps))
+    registerRequestReminders(registry, () => requestRemindersEnv(deps))
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
@@ -675,11 +684,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       config: config.knowledge,
       enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }),
       scans: { enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: config.knowledge.ocrMaxPages },
+      long: longFilesOf(deps),
       auditSink: deps.auditSink,
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
     registerRecogniseJobs(registry, { ...knowledgeDeps, metrics: { pages: metrics.knowledgeRecognisedPages, seconds: metrics.knowledgeRecogniseSeconds } })
+    // DRD-5: a file's text with what a person corrected on its scanned pages
+    registerPageTextsJob(registry, knowledgeDeps)
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
     registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
     // SRC-5: connected sources are listed and copied page by page, by the connectors registered in `deps.knowledgeConnectors` (SRC-3 and later)
@@ -690,6 +702,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
       refuses: knowledgeRefuses,
+      limitOf: (orgId, contentType) => fileLimit(knowledgeDeps, orgId, contentType),
       audit: deps.auditSink,
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
       notifier: deps.notifier,
@@ -703,6 +716,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPicturesJob(registry, knowledgeDeps, knowledgePlaces)
     // SRC-2: the copies of a removed connection, when the person asked for them to go too
     registerSourceRemovalJob(registry)
+    // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
+    registerTrackerJobs(registry, {
+      connections: deps.knowledgeConnections,
+      enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }),
+      metrics: { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns },
+    })
+    registerTrackerRemovalJob(registry)
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service

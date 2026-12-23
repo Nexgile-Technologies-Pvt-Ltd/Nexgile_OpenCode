@@ -3154,6 +3154,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_versions_keep_hourly_days: config.specsVersions.keepHourlyDays,
     specs_max_versions_per_document: config.specsVersions.maxPerDocument,
     knowledge_file_max_bytes: config.knowledge.fileMaxBytes,
+    knowledge_large_file_max_bytes: config.knowledge.largeFileMaxBytes,
+    knowledge_large_file_max_chars: config.knowledge.largeFileMaxChars,
     knowledge_project_max_files: config.knowledge.projectMaxFiles,
     knowledge_org_max_bytes: config.knowledge.orgMaxBytes,
     knowledge_versions_kept: config.knowledge.versionsKept,
