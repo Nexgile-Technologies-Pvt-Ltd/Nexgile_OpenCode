@@ -80,6 +80,9 @@
   "code_imports": {
     "optional": true
   },
+  "contract_scope_marks": {
+    "optional": true
+  },
   "cutover_entries": {
     "optional": true
   },
@@ -99,6 +102,9 @@
     "optional": true
   },
   "demand_answers": {
+    "optional": true
+  },
+  "demand_list_members": {
     "optional": true
   },
   "demand_lists": {
@@ -193,6 +199,15 @@
   "feedback_themes": {
     "optional": true
   },
+  "figma_files": {
+    "optional": true
+  },
+  "figma_frame_versions": {
+    "optional": true
+  },
+  "figma_frames": {
+    "optional": true
+  },
   "file_transfers": {
     "optional": true
   },
@@ -271,6 +286,12 @@
     "optional": true
   },
   "knowledge_passages": {
+    "optional": true
+  },
+  "knowledge_chapters": {
+    "optional": true
+  },
+  "knowledge_reads": {
     "optional": true
   },
   "knowledge_source_folders": {
@@ -469,6 +490,9 @@
     "optional": true
   },
   "requirement_source_files": {
+    "optional": true
+  },
+  "requirement_source_frames": {
     "optional": true
   },
   "requirement_sources": {

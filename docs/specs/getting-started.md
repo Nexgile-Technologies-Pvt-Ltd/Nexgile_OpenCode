@@ -157,6 +157,7 @@ activity it shows these things.
   | --- | --- |
   | Approvals asked of you | Phases that someone asked you to review ([approvals](approvals.md)). You must still be able to approve them, the phase must still be the spec's current one, and you have not approved yet. An entry leaves when you approve, or when the phase is approved or reopened. |
   | Suggestions to decide | Documents with suggestions by other people that you may accept or reject ([suggestions](suggestions.md)). This shows for editors and above. |
+  | Clauses of a contract to deliver | Clauses you answer for that are due within 14 days or overdue, and whose work is not done ([contracts](demands.md#contracts)). |
   | New comments | Documents with open comment threads that you started, wrote in or were mentioned in, where someone else wrote after you last opened or wrote in the thread ([comments](comments.md)). The link opens the newest such thread. |
   | Status proposals to review | Open proposals of **Check against code** ([agent jobs](agent-jobs.md)). The link opens the work items, where you accept or reject them. This shows for editors and above. |
   | Your blocked work items | Work items assigned to you with the status Blocked, with the reason given. |

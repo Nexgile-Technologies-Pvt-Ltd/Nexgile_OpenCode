@@ -14,7 +14,7 @@
  * - `{ kind: 'cut' }`: the connection ends before the product gets the request, or after `afterBytes` bytes of the answer's
  *   body; `afterBytes: 0`: the product did what was asked, and nothing of its answer arrives.
  *
- * `seen` never holds a credential: how a request signed in is `bearer`, `basic` or `none`.
+ * `seen` never holds a credential: how a request signed in is `bearer`, `basic`, `token` (Figma's own header) or `none`.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -57,7 +57,7 @@ export interface SeenRequest {
   host: string
   /** Path and query. */
   path: string
-  signIn: 'bearer' | 'basic' | 'none'
+  signIn: 'bearer' | 'basic' | 'token' | 'none'
   userAgent: string
   /** 0: the connection was cut. */
   status: number
@@ -92,7 +92,7 @@ export interface SourceServer {
 
 const SEEN_KEPT = 20_000
 
-const signInOf = (header: string | undefined): SeenRequest['signIn'] => (/^bearer /i.test(header ?? '') ? 'bearer' : /^basic /i.test(header ?? '') ? 'basic' : 'none')
+const signInOf = ({ authorization = '', 'x-figma-token': token }: Record<string, string>): SeenRequest['signIn'] => (/^bearer /i.test(authorization) ? 'bearer' : /^basic /i.test(authorization) ? 'basic' : token ? 'token' : 'none')
 
 function matches(match: FaultMatch, request: SourceRequest): boolean {
   if (match.method && match.method.toUpperCase() !== request.method) return false
@@ -134,7 +134,7 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
     for (const [name, value] of Object.entries(incoming.headers)) headers[name] = Array.isArray(value) ? value.join(', ') : (value ?? '')
     const host = (headers['x-fake-host'] ?? headers.host ?? '').toLowerCase()
     const request: SourceRequest = { method: incoming.method ?? 'GET', host, url: new URL(incoming.url ?? '/', `https://${host || 'localhost'}`), headers, body: await bodyOf(incoming) }
-    const entry: SeenRequest = { at: now(), method: request.method, host, path: request.url.pathname + request.url.search, signIn: signInOf(headers.authorization), userAgent: headers['user-agent'] ?? '', status: 0 }
+    const entry: SeenRequest = { at: now(), method: request.method, host, path: request.url.pathname + request.url.search, signIn: signInOf(headers), userAgent: headers['user-agent'] ?? '', status: 0 }
     requests++
     seen.push(entry)
     if (seen.length > SEEN_KEPT) seen.splice(0, seen.length - SEEN_KEPT)

@@ -1091,9 +1091,33 @@ The base tables:
   `knowledge_chunks.page`, the page a passage of a PDF starts on (null for files read before), and `knowledge_passages` on the tenant
   convention: the sentences of a file that answers of the agent cite, found again by their words in every version. They go with the
   file. Expand only.
-- `0256_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
+- `0256_figma_frames.sql` (DSI-5, [../specs/figma-frames.md](../specs/figma-frames.md)) adds four tables on the tenant convention for
+  frames in Figma that requirements rest on. `figma_files`: the files a project reads frames of, when each is asked for next
+  and until when Figma lets us wait, and the webhook of the file with its passcode, encrypted. `figma_frames`: a frame that a
+  source names. `figma_frame_versions`: what it showed (texts, parts, states) and its picture; only the newest and those that
+  a source rests on are kept. `requirement_source_frames`: the version each source rests on and what is different since.
+  `spec_projects.figma_ready_only` is the project's setting, and `requirement_sources.kind` may be `frame`; the check is
+  added `not valid` and then validated. Expand only.
+- `0257_contract_scope.sql` (SCP-2, [../specs/demands.md](../specs/demands.md#contracts)) adds what a clause of a contract
+  names besides its words to `demands` (`deliverable`, `acceptance`, `has_penalty`, `due_on`), the customer's acceptance to
+  `demand_answers`, and two tables on the tenant convention. `contract_scope_marks`: why a spec, a feature or a work item
+  that no clause asks for is done; it goes with what it is about. `demand_list_members`: who may open a list that is
+  `is_limited`. The files of such a list (`demand_lists.file_ids`) are read by the same people alone, and row-level
+  security keeps to both: the restrictive policy `limited_people` on `demand_lists` and `knowledge_files` takes away what
+  `hidden_demand_lists()` and `hidden_knowledge_files()` name for the person of the transaction (`app.user_id`). A
+  transaction without a person is a job of the platform and sees all of it; a service token (`app.service_token`) and a
+  guest are nobody by name and see none. What reads another table of a list or of a file for a person joins one of the two.
+  `demand_list_heads` gives the names of all lists of a project, for who may only know that there is one. The two searches
+  of knowledge files are replaced by ones that ask the same function. Expand only.
+- `0258_knowledge_outline.sql` (TRC-8, [../specs/knowledge.md](../specs/knowledge.md#the-map-of-a-long-file)) adds two tables on the
+  tenant convention. `knowledge_chapters`: one sentence that an agent wrote of each chapter of a long file. `knowledge_reads`: the
+  parts of a file that the agent read for an answer or a job, while it works. A run of parts is of one `reading`, the id of the
+  file's first part, because the parts change each time a file is read. `spec_agent_chat_messages.knowledge_read` keeps which chapters
+  an answer read, `oauth_tokens.agent_job_org_id` and `agent_job_id` name the job of an agent job's token, and the function
+  `knowledge_file_matches` says where a search by words matches in some files, without any text. Expand only.
+- `0261_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
   `requirement_sources.kind` be `change`: what somebody wrote about a change of a rule's code. Its `ref_id` is the connection of
-  the repository. The answers to **Why?** are in `agent_jobs.result`; `0257_rule_why_index.sql` builds the index
+  the repository. The answers to **Why?** are in `agent_jobs.result`; `0262_rule_why_index.sql` builds the index
   that finds them by the rule, concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:

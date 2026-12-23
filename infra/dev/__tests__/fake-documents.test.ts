@@ -1,11 +1,12 @@
 /**
  * The document systems of the local stack (SRC-2.2, #895): what they start with, the commands that change it over HTTP,
  * and that the server runs alone, on 127.0.0.1, without the network. The fakes have their own tests
- * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`, `fake-jira.test.ts`).
+ * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`, `fake-jira.test.ts`); the made-up Figma is
+ * tested with what reads it (`apps/platform-api/src/specs/frames/__tests__/`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { join } from 'node:path'
-import { DEV_CONFLUENCE, DEV_JIRA, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_CONFLUENCE, DEV_FIGMA, DEV_JIRA, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -33,13 +34,17 @@ async function jira(product: 'cloud' | 'datacenter', path: string, body?: object
   const answer = await docs.server.ask(`${root}${path}`, { headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
   return { status: answer.status, body: await answer.json() }
 }
+async function figma(path: string, token: string = DEV_FIGMA.token): Promise<{ status: number; body: any }> {
+  const answer = await docs.server.ask(`https://api.figma.com/v1${path}`, { headers: { 'x-figma-token': token } })
+  return { status: answer.status, body: await answer.json() }
+}
 const handbook = () => `/sites/${docs.graph.host}:/sites/handbook`
 
 describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`)).status).toBe(403)
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`, DEV_SHAREPOINT.wide)).status).toBe(200)
@@ -49,6 +54,46 @@ describe('what it starts with', () => {
     // reading only
     const write = await docs.server.ask(`https://api.atlassian.com/ex/confluence/${docs.cloud.cloudId}/wiki/api/v2/pages`, { method: 'POST', headers: { authorization: `Bearer ${DEV_CONFLUENCE.cloudToken}` }, body: '{}' })
     expect(write.status).toBe(401)
+  })
+})
+
+describe('Figma', () => {
+  const idOf = (link: string) => new URL(link).searchParams.get('node-id')!.replace('-', ':')
+
+  it('starts with the screens of a shop, each with the link to paste, and with a picture', async () => {
+    const { body } = await own('/_dev')
+    expect(body.figma).toMatchObject({ token: DEV_FIGMA.token, file: 'https://www.figma.com/design/madeUpShop' })
+    expect(Object.keys(body.figma.frames)).toEqual(['Pay', 'Pay, card refused', 'Pay later'])
+    const id = idOf(body.figma.frames['Pay, card refused'])
+    const { body: read } = await figma(`/files/${DEV_FIGMA.file}/nodes?ids=${id}`)
+    expect(read.nodes[id].document).toMatchObject({ name: 'Pay, card refused', type: 'FRAME' })
+    const { body: pictures } = await figma(`/images/${DEV_FIGMA.file}?ids=${id}&format=png&scale=1`)
+    const picture = await docs.server.ask(pictures.images[id])
+    expect(Buffer.from(await picture.arrayBuffer()).subarray(1, 4).toString()).toBe('PNG')
+    expect((await figma(`/files/${DEV_FIGMA.file}/meta`, 'not a token')).status).toBe(403)
+  })
+
+  it('a file and an account of its own: a frame added, changed, moved, made ready and removed; the limit; a token that is taken back', async () => {
+    await own('/_dev/token', { of: 'figma', token: 'mine', person: 'e2e@fabrikam.test' })
+    expect((await own('/_dev/figma', { file: 'mine', name: 'Mine', readers: ['e2e@fabrikam.test'] })).body.address).toBe('https://www.figma.com/design/mine')
+    expect((await figma('/files/mine/meta')).status).toBe(404)
+    const { body: { id, link } } = await own('/_dev/frame', { file: 'mine', name: 'Basket', at: [10, 20] })
+    expect(idOf(link)).toBe(id)
+    const read = async () => (await figma(`/files/mine/nodes?ids=${id}`, 'mine')).body.nodes[id]?.document
+    expect(await read()).toMatchObject({ name: 'Basket', absoluteBoundingBox: { x: 10, y: 20 } })
+    await own('/_dev/frame', { file: 'mine', id, words: { 'Pay now': 'Order and pay' }, moveBy: [100, 0], ready: true })
+    const now = await read()
+    expect(now).toMatchObject({ absoluteBoundingBox: { x: 110, y: 20 }, devStatus: { type: 'READY_FOR_DEV' } })
+    expect(JSON.stringify(now)).toContain('Order and pay')
+    await own('/_dev/figma', { person: 'e2e@fabrikam.test', calls: 0, retryAfter: 60 })
+    expect((await figma(`/files/mine/nodes?ids=${id}`, 'mine')).status).toBe(429)
+    expect((await figma(`/files/${DEV_FIGMA.file}/nodes?ids=${id}`)).status).toBe(200)
+    await own('/_dev/figma', { person: 'e2e@fabrikam.test', calls: null })
+    await own('/_dev/frame', { file: 'mine', id, remove: true })
+    expect(await read()).toBeUndefined()
+    await own('/_dev/token', { of: 'figma', token: 'mine', revoke: true })
+    expect((await figma('/files/mine/meta', 'mine')).status).toBe(403)
+    expect((await own('/_dev/frame', { file: 'nowhere', name: 'x' })).body.error).toContain('there is no file nowhere')
   })
 })
 

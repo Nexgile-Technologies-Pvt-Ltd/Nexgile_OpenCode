@@ -1,6 +1,7 @@
 /**
  * The dialogs of one open point (REG-1): **Decide** (a side, or a third answer, always with the reason), **Dismiss**,
- * **Open again**, the title with its note, and for an assumption (REG-4) **Confirm** and **It was wrong**. Each sends the version its reader saw: when someone was faster, the
+ * **Open again**, the title with its note, and for an assumption (REG-4) **Confirm** and **It was wrong**; those of a rule
+ * that looks wrong (RUL-4) are in rule-dialogs.tsx. Each sends the version its reader saw: when someone was faster, the
  * dialog says so, keeps what was typed, and the page behind it shows the point as it is now.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -19,7 +20,7 @@ const L = OPEN_POINT_LIMITS
 export type Outcome = DecideOpenPointBody extends infer B ? (B extends { updatedAt: string } ? Omit<B, 'updatedAt'> : never) : never
 export type TextChange = Pick<UpdateOpenPointBody, 'title' | 'note' | 'assumed' | 'howToCheck' | 'ifWrong'>
 
-interface DialogProps<B> {
+export interface DialogProps<B> {
   point: OpenPoint
   onClose(): void
   /** Sends it with the version of the point as the page has it now; the same key for the same words sent again. */
@@ -28,7 +29,7 @@ interface DialogProps<B> {
 }
 
 /** One request at a time; a refusal is said in the dialog, which keeps its text. */
-function useSend<B>({ onSend, onDone }: Pick<DialogProps<B>, 'onSend' | 'onDone'>) {
+export function useSend<B>({ onSend, onDone }: Pick<DialogProps<B>, 'onSend' | 'onDone'>) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PointProblem | null>(null)
   const running = useRef(false)
@@ -64,7 +65,7 @@ function useSend<B>({ onSend, onDone }: Pick<DialogProps<B>, 'onSend' | 'onDone'
   return { busy, problem, send }
 }
 
-const tooLong = (text: string, max: number) => Array.from(text.trim()).length > max
+export const tooLong = (text: string, max: number) => Array.from(text.trim()).length > max
 
 /** A text of one or more lines, with what is wrong with it under it. */
 export function TextArea({ label, hint, value, fault, busy, name, rows = 3, autoFocus = false, onChange }: { label: string; hint?: string; value: string; fault: string | null; busy: boolean; name: string; rows?: number; autoFocus?: boolean; onChange(next: string): void }) {
@@ -81,7 +82,7 @@ export function TextArea({ label, hint, value, fault, busy, name, rows = 3, auto
   )
 }
 
-function Shell({ name, title, intro, submit, busy, problem, onClose, onSubmit, children }: { name: string; title: string; intro: string; submit: string; busy: boolean; problem: PointProblem | null; onClose(): void; onSubmit(): void; children: ReactNode }) {
+export function Shell({ name, title, intro, submit, busy, problem, onClose, onSubmit, children }: { name: string; title: string; intro: string; submit: string; busy: boolean; problem: PointProblem | null; onClose(): void; onSubmit(): void; children: ReactNode }) {
   const { t } = useTranslation()
   const area = useRef<HTMLDivElement>(null)
   return (

@@ -370,7 +370,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
           }
           return fn({ orgId: target.orgId, role: decision.role, tx, ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
         },
-        { userId, name: opts?.name ?? `authz.${action}` },
+        { userId, name: opts?.name ?? `authz.${action}`, isServiceToken: principal.kind === 'api_token' && principal.tokenKind === 'service' },
       )
       if (!refusal) return { allowed: true, value: value as Awaited<ReturnType<typeof fn>> }
       const guests = opts?.guests

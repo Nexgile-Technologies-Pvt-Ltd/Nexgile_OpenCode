@@ -2339,6 +2339,48 @@ describe('the Specs read tools (KB-1.2)', () => {
     expect(read).toContain('- FeeRate = `Rates!$B$2`, now 0.02')
   })
 
+  test('TRC-8: a draft that read some chapters of a long file says so once, with its first suggestion; one that read it whole says nothing', async () => {
+    const run = async (work: (call: (name: string, args: Record<string, unknown>) => Promise<ToolAnswer>) => Promise<void>) => {
+      const spec = await newSpec()
+      let turnError: unknown = null
+      script = async (req) => {
+        const client = await mcpOf(req.mcp!)
+        try {
+          await work((name, args) => callTool(client, name, args))
+        } catch (err) {
+          turnError = err
+        } finally {
+          await client.close()
+        }
+        return { reply: replyWith(CITED) }
+      }
+      const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: INSTRUCTION })).id
+      await dispatchAll()
+      expect(turnError).toBeNull()
+      kept(requestOf(id)!.mcp!.token)
+      const notes = ((await w.t.admin`select note from spec_suggestions where document_id = ${spec.docs.requirements!}`) as Array<{ note: string | null }>).map((r) => r.note ?? '')
+      expect(notes.length).toBeGreaterThan(1)
+      const [{ n: left }] = (await w.t.admin`select count(*)::int as n from knowledge_reads where job_id = ${id}`) as [{ n: number }]
+      expect(left).toBe(0)
+      return { prompt: requestOf(id)!.prompt, notes: notes.filter((note) => note.includes('chapters of')) }
+    }
+    const some = await run(async (call) => {
+      const { entries } = (await call('read_knowledge_outline', { fileId: handbook })).structuredContent as { entries: Array<{ section: string; title: string; page: number }> }
+      // the handbook has no headings: pieces of about 5,000 characters, each with its page. Those of the two rules
+      const pieceOf = (page: number) => entries.findLast((e) => e.page <= page)!
+      const chapters = [pieceOf(72), pieceOf(80)]
+      expect(new Set(chapters).size).toBe(2)
+      for (const { section } of chapters) expect((await call('read_knowledge_file', { fileId: handbook, section })).isError).toBeUndefined()
+    })
+    expect(some.prompt).toContain('A long knowledge file: look at read_knowledge_outline first.')
+    expect(some.notes).toHaveLength(1)
+    expect(some.notes[0]).toMatch(new RegExp(`Read 2 of \\d+ chapters of ${HANDBOOK_NAME}\\. Not read: "Section 1: [^"]+", .+ and \\d+ more\\.`))
+    const whole = await run(async (call) => {
+      for (let cursor: string | null = '0'; cursor !== null; ) cursor = ((await call('read_knowledge_file', { fileId: handbook, cursor })).structuredContent as { next: string | null }).next
+    })
+    expect(whole.notes).toEqual([])
+  })
+
   test("a draft asked to use the 80-page handbook reads it whole through read_knowledge_file pages, as the person who asked, and cites sections beyond the prompt's passages", async () => {
     const spec = await newSpec()
     const before = await liveTokens(P.editor.userId)

@@ -309,6 +309,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   personalData: 'specs',
   // Specs product: JSY-1 (tickets copied from the organisation's Jira).
   trackers: 'specs',
+  // Specs product: DSI-5 (frames in Figma as sources of requirements).
+  figma: 'specs',
   // Specs product: DSI-2 (the company's standards for designs).
   standards: 'specs',
   // Specs product: SCP-5 (the catalogue of quality targets).

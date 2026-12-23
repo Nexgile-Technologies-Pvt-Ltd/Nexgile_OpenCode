@@ -96,7 +96,7 @@ afterAll(async () => {
 beforeEach(async () => {
   w.clock.now += 3_601_000
   useSourceChangesSwitch(() => true)
-  useShownSourcesSwitch(() => ({ sources: true, code: true }))
+  useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true }))
   // each test has the page to itself
   await w.t.admin`update requirement_sources set removed_at = now() where org_id = ${A} and removed_at is null`
 })
@@ -271,7 +271,7 @@ describe('the list', () => {
     } finally {
       flags.stop()
     }
-    useShownSourcesSwitch(() => ({ sources: true, code: true }))
+    useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true }))
     useSourceChangesSwitch(() => true)
     expect((await toCheck(P.viewer)).counts.all).toBe(1)
   })

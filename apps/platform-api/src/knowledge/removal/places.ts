@@ -156,8 +156,8 @@ export const SCANS: readonly Scan[] = [
     tables: ['demands', 'demand_answers', 'demand_requirements'],
     rows: 500,
     read: (tx, after, limit) => tx.named('knowledge.places.demands')<ScanRow>`
-      select d.id::text as id, d.list_id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(d.body,
-        (select jsonb_agg(jsonb_build_array(a.answer, a.reason, a.note, a.note_detail)) from demand_answers a where a.org_id = d.org_id and a.demand_id = d.id),
+      select d.id::text as id, d.list_id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(d.body, d.deliverable, d.acceptance,
+        (select jsonb_agg(jsonb_build_array(a.answer, a.reason, a.note, a.note_detail, a.accepted_proof)) from demand_answers a where a.org_id = d.org_id and a.demand_id = d.id),
         (select jsonb_agg(jsonb_build_array(r.anchor_text, r.reason)) from demand_requirements r where r.org_id = d.org_id and r.demand_id = d.id)) as text, to_jsonb(d.previous_body) as old
       from demands d join demand_lists l on l.id = d.list_id and l.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,

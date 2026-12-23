@@ -8,6 +8,7 @@
  */
 import { z } from 'zod'
 import { Id } from './common.ts'
+import { KNOWLEDGE_CHAPTER_ABOUT_CHARS } from './knowledge-outline.ts'
 
 /** Parts of a text in one answer (each at most 1,500 characters), and before the passage that is asked for. */
 export const KNOWLEDGE_TEXT_PARTS = 40
@@ -68,7 +69,18 @@ export const KnowledgeText = z.strictObject({
   /** Parts of the whole text; 0 for a file without any. */
   total: z.number().int().min(0),
   parts: z.array(KnowledgeTextPart).max(KNOWLEDGE_TEXT_PARTS),
-  contents: z.array(z.strictObject({ part: z.number().int().min(0), depth: z.number().int().min(1), text: z.string(), page: z.number().int().min(1).nullable() })).max(KNOWLEDGE_CONTENTS_MAX),
+  contents: z
+    .array(
+      z.strictObject({
+        part: z.number().int().min(0),
+        depth: z.number().int().min(1),
+        text: z.string(),
+        page: z.number().int().min(1).nullable(),
+        /** TRC-8: what an agent wrote of the chapter; absent for most. */
+        about: z.string().max(KNOWLEDGE_CHAPTER_ABOUT_CHARS).optional(),
+      }),
+    )
+    .max(KNOWLEDGE_CONTENTS_MAX),
   /** Headings that the table of contents leaves out. */
   contentsLeftOut: z.number().int().min(0),
   /** Null when none was asked for. */

@@ -68,6 +68,8 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { RULE_CHANGES_PROMPT_RULES } from '@nexgile/spec-model/feature-rules'
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../../http/errors.ts'
+import { readNote, readsOf } from '../../knowledge/outline/reads.ts'
+import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import { stateNote, withStateNote } from '../../knowledge/states/note.ts'
 import { authorizeSpecs, findLiveProject } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
@@ -589,6 +591,11 @@ async function draftsAtHand(env: AgentJobsEnv, job: AgentJobRow): Promise<string
   )
 }
 
+/** TRC-8: which chapters of the long files the agent read for this job, and which not; null when there is nothing to say. */
+async function chaptersNote(env: AgentJobsEnv, job: AgentJobRow): Promise<string | null> {
+  return env.db.withOrg(job.orgId, async (tx) => (outlinesOn(tx.orgId) ? readNote(await readsOf(tx, { jobId: job.id })) : null), { name: 'specs.agent_jobs.chapters_read' })
+}
+
 /**
  * SAG-01 step 6: the planned whole-block suggestions written into the live document as the agent's (actor: the person
  * who asked, source `agent`, `agent-job:<jobId>`; for a job an automation started, source `automation`,
@@ -634,18 +641,21 @@ export async function writeBlockSuggestions(
         }
       : { userId: job.requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...model } })
   const drafts = plan.suggestions.some((p) => p.sources) ? null : await draftsAtHand(env, job)
+  // said once, with the first suggestion
+  const chapters = await chaptersNote(env, job)
   const own = new Set<string>()
   let made = 0
   let skipped = plan.skipped
   for (let i = 0; i < plan.suggestions.length; i++) {
     const planned = plan.suggestions[i]!
+    const more = [...(drafts ? [drafts] : []), ...(chapters && made === 0 ? [chapters] : [])].join('\n') || null
     try {
       const out = await createBlockSuggestion(env.suggestions, actor, job.orgId, documentId, {
         place: (doc) => {
           const at = placeHunk(doc, plan.baseKeys, planned.hunk, own)
           return at ? { ...at, markdown: planned.markdown } : null
         },
-        ...(planned.note || drafts ? { note: withStateNote(planned.note ?? null, drafts, SUGGESTION_LIMITS.noteChars)! } : {}),
+        ...(planned.note || more ? { note: withStateNote(planned.note ?? null, more, SUGGESTION_LIMITS.noteChars)! } : {}),
         ...(planned.sources ? { sources: planned.sources } : {}),
       })
       if ('row' in out) {

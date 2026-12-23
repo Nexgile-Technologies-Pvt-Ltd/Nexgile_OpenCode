@@ -123,6 +123,11 @@ export function mayCreateProjects(orgRole: OrgRole): boolean {
   return roleAllows(orgRole, 'specs.project.create')
 }
 
+/** DSI-5: whether a person of the organisation may choose what is read through its connections (`knowledge.connect`). */
+export function mayChooseFromConnections(orgRole: OrgRole): boolean {
+  return roleAllows(orgRole, 'knowledge.connect')
+}
+
 export function isSpecsRole(value: unknown): value is SpecsRole {
   return typeof value === 'string' && (SPECS_ROLES as readonly string[]).includes(value)
 }

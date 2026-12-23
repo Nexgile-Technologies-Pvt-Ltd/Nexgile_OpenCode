@@ -200,6 +200,9 @@ function Answers({ counts, n }: { counts: RuleCheckProgress['counts']; n(value: 
   return <span className="wrap-anywhere">{n(answeredOf(counts))}{parts.length > 0 && <span className="text-foreground/70"> ({parts.join(', ')})</span>}</span>
 }
 
+/** RUL-4: somebody said that the software does it wrong too, so the point asks for that. */
+const codeDoubted = (item: CheckedRule): boolean => item.checks.some((c) => c.state === 'corrected' && c.suggestionId === null && c.answers[0]?.codeWrong === true)
+
 /** A rule with everybody's answers. */
 export function CheckedRuleRow({ item, place }: { item: CheckedRule; place: ProgressPlace }) {
   const { t, i18n } = useTranslation()
@@ -210,7 +213,7 @@ export function CheckedRuleRow({ item, place }: { item: CheckedRule; place: Prog
       <p className="flex min-w-0 flex-wrap gap-x-3 text-foreground/70">
         <span className={item.confirmed ? 'font-medium text-foreground' : ''}>{t(item.confirmed ? 'specs.ruleChecks.rules.confirmed' : item.needed > 1 ? 'specs.ruleChecks.rules.needsTwo' : 'specs.ruleChecks.rules.notConfirmed')}</span>
         <ShellLink href={featurePath(place.orgSlug, place.projectKey, item.feature.name)} className="min-w-0 underline underline-offset-2 wrap-anywhere"><span dir="auto">{item.feature.title}</span></ShellLink>
-        {item.openPoint !== null && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, item.openPoint)} className="underline underline-offset-2" data-checked-rule-point={item.openPoint}>{t('specs.ruleChecks.rules.disagree')}</ShellLink>}
+        {item.openPoint !== null && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, item.openPoint)} className="underline underline-offset-2" data-checked-rule-point={item.openPoint}>{t(codeDoubted(item) ? 'specs.ruleChecks.rules.codePoint' : 'specs.ruleChecks.rules.disagree')}</ShellLink>}
       </p>
       <ul role="list" className="flex min-w-0 flex-col gap-1.5">
         {item.checks.map((check) => {

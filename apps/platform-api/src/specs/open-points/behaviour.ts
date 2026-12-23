@@ -1,0 +1,223 @@
+/**
+ * RUL-4: a rule that looks wrong, and what becomes of it (docs/specs/open-points.md, A rule that looks wrong).
+ *
+ * An open point of the kind `behaviour` has a rule of a feature document with its lines of code, which is what the product
+ * does today, and one to five sides that say otherwise. A person who may edit the project's documents decides it:
+ *
+ * - **Keep**: this is how it stays. The rule's words are the decision, its reason stands beside the rule, and the point is
+ *   the source of the rule from then on, as every decision is.
+ * - **Fix**: the code is wrong. `right` is what the rule is to say. A bug is filed through the bugs' own service with the
+ *   rule, its lines of code, what is right and a link back; one that is still open from an earlier decision is told in a
+ *   comment instead. Without the right to write bugs, or while they are switched off, the decision stands and the bug can
+ *   be filed later (`fileBug`). The document keeps saying what the product does today, and so do its sources: what is
+ *   right never becomes the source of today's rule (service.ts, `isStatement`).
+ * - **Unknown**: nobody can say yet. The point stays open, with an owner and a date.
+ *
+ * **Not twice** (`ruleThere`): a rule has one point that waits. One that was decided or dismissed is answered as long as
+ * the rule's lines of code are as they were (behaviour-rows.ts, `isUnchanged`).
+ *
+ * Kill switch `specs.rule_decisions`, and `specs.open_points` with it.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { FEATURE_RULE_LIMITS, OPEN_POINT_LIMITS, openPointKey, TEST_BUG_LIMITS, type DecideOpenPointBody, type OpenPointBug, type OpenPointState, type RequirementSourceCode } from '@nexgile/platform-client'
+import { rightWords } from '../rule-checks/correction.ts'
+import { ApiError } from '../../http/errors.ts'
+import { enforceText } from '../../knowledge/personal-data/texts.ts'
+import { addTestBugComment, createTestBug } from '../../testing/bugs.ts'
+import { mayOnTests } from '../../testing/authz.ts'
+import type { TestsEnv } from '../../testing/service.ts'
+import { syncFeatureRules } from '../feature-rules.ts'
+import { checkableRules, rulesOfNow, wordingKey, type RuleOfNow } from '../rule-certainty.ts'
+import type { SpecsChangeActor } from '../store.ts'
+import { bugsOf, evidenceKeys, evidenceOf, pointOfRule } from './behaviour-rows.ts'
+import { insertEvent, pointDocuments, type NewEvent, type OpenPointRow } from './store.ts'
+
+export const RULE_DECISIONS_FLAG = 'specs.rule_decisions'
+const L = OPEN_POINT_LIMITS
+
+/** What the decisions of rules need besides an open point's own (`OpenPointsEnv`). */
+export interface RuleDecisionsEnv {
+  now: () => number
+  ruleDecisionsEnabled?: (who: { orgId: string; userId?: string }) => boolean
+  /** Bugs (TST-5): without them no bug is filed. */
+  bugs?: { env: () => TestsEnv; enabled: (who: { orgId: string; userId?: string }) => boolean }
+}
+
+export const ruleDecisionsOn = (env: Pick<RuleDecisionsEnv, 'ruleDecisionsEnabled'>, orgId: string, userId?: string): boolean => env.ruleDecisionsEnabled?.({ orgId, ...(userId ? { userId } : {}) }) ?? true
+
+export function requireRuleDecisions(env: Pick<RuleDecisionsEnv, 'ruleDecisionsEnabled'>, orgId: string, userId?: string): void {
+  if (!ruleDecisionsOn(env, orgId, userId)) throw new ApiError('feature_disabled', undefined, { details: { flag: RULE_DECISIONS_FLAG } })
+}
+
+const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+export const ruleConflict = (reason: 'not_in_text' | 'reworded'): ApiError =>
+  new ApiError('conflict', reason === 'reworded' ? 'This rule has other words by now. Read them, then decide.' : 'This rule is no longer in the text of its document.', { details: { reason } })
+const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
+const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v}"`).join(',')}}`
+
+// ── the rule ────────────────────────────────────────────────────────────────
+
+/** A rule in the text of a feature, with the lines of code it rests on now. */
+export interface RuleWithCode extends RuleOfNow {
+  evidence: RequirementSourceCode[]
+  keys: string[]
+}
+
+/** The rule as its document has it now. Null when it is not a rule in the text of a live feature of the project. */
+export async function ruleWithCode(tx: OrgTx, projectId: string, ruleId: string, at: Date): Promise<RuleWithCode | null> {
+  const [of] = await tx.named('specs.open_points.rule_document')<{ documentId: string }>`
+    select document_id as "documentId" from feature_rules where org_id = ${tx.orgId} and id = ${ruleId} and project_id = ${projectId}`
+  if (!of || !(await syncFeatureRules(tx, of.documentId, at))) return null
+  const rule = (await rulesOfNow(tx, [ruleId])).get(ruleId)
+  if (!rule || rule.gone) return null
+  const evidence = (await evidenceOf(tx, [rule])).get(rule.id) ?? []
+  return { ...rule, evidence, keys: evidenceKeys(evidence) }
+}
+
+export type RuleNotFound = 'not_a_feature' | 'not_found' | 'repeated'
+
+/** The rule an agent names: by its id (`REQ-BIL-014`), or by its words when it has none. */
+export async function namedRule(tx: OrgTx, projectId: string, documentId: string, named: string, at: Date): Promise<{ id: string } | { problem: RuleNotFound }> {
+  if (!(await syncFeatureRules(tx, documentId, at))) return { problem: 'not_a_feature' }
+  return pickRule(await checkableRules(tx, projectId, [documentId]), named)
+}
+
+/** The one rule of a document that an agent's name means. */
+export function pickRule<R extends { id: string; ref: string | null; textKey: string }>(rules: readonly R[], named: string): { id: string } | { problem: 'not_found' | 'repeated' } {
+  const id = named.trim().replace(/[:.]$/, '').toUpperCase()
+  const byId = rules.filter((r) => r.ref?.toUpperCase() === id)
+  // the whole line, as the document has it, names the rule too
+  const words = new Set([wordingKey(named), ...rules.flatMap((r) => (r.ref && wordingKey(rightWords(named, r.ref)) === r.textKey ? [r.textKey] : []))])
+  const found = byId.length > 0 ? byId : rules.filter((r) => words.has(r.textKey))
+  if (found.length === 0) return { problem: 'not_found' }
+  return found.length > 1 ? { problem: 'repeated' } : { id: found[0]!.id }
+}
+
+/** The point there is about the rule, unless its code (or without any, its words) changed since it was settled. */
+export async function ruleThere(tx: OrgTx, rule: RuleWithCode): Promise<{ number: number; state: OpenPointState } | null> {
+  const point = await pointOfRule(tx, rule, rule.keys)
+  if (!point) return null
+  const waits = point.state === 'open' || point.state === 'proposed'
+  return waits || point.asBefore ? { number: point.number, state: point.state } : null
+}
+
+/** What `open_points` keeps of the rule. */
+export const ruleColumns = (rule: RuleWithCode) => ({ ruleId: rule.id, ref: rule.ref, text: cut(rule.text, FEATURE_RULE_LIMITS.ruleChars), key: rule.textKey, keys: textArray(rule.keys) })
+
+// ── the decision ────────────────────────────────────────────────────────────
+
+export type RuleDecisionBody = Extract<DecideOpenPointBody, { outcome: 'keep' | 'fix' }>
+
+/** Keeps the rule, or says what it is to be. The caller has the point's row locked and checked who may, and writes the history's lines. */
+export async function decideRule(tx: OrgTx, env: RuleDecisionsEnv, actor: SpecsChangeActor, point: OpenPointRow, body: RuleDecisionBody, reason: string, now: Date): Promise<NewEvent[]> {
+  const rule = point.ruleId ? await ruleWithCode(tx, point.projectId, point.ruleId, now) : null
+  if (!rule) throw ruleConflict('not_in_text')
+  if (wordingKey(body.rule) !== rule.textKey) throw ruleConflict('reworded')
+  const lines: NewEvent[] = []
+  let decision = cut(rule.text, L.decisionChars)
+  let bugId = point.bugId
+  if (body.outcome === 'fix') {
+    decision = rightWords(await enforceText(tx, body.right, L.decisionChars), rule.ref)
+    if (!/[\p{L}\p{N}]/u.test(decision)) throw invalid('body.right', 'must say what is right')
+    if (wordingKey(decision) === rule.textKey) throw invalid('body.right', 'says what the rule says already')
+    lines.push({ event: 'fix', body: decision, reason })
+    const bug = await bugOfFix(tx, env, actor, { ...point, decision, reason }, rule)
+    bugId = bug?.id ?? null
+    if (bug?.made) lines.push({ event: 'bug', body: bug.key })
+  } else lines.push({ event: 'keep', body: decision, reason })
+  const c = ruleColumns(rule)
+  await tx.named('specs.open_points.decide_rule')`
+    update open_points set state = 'decided', verdict = ${body.outcome}, decision = ${decision}, reason = ${reason}, decided_by = ${actor.userId}, decided_at = ${now},
+      rule_ref = ${c.ref}, rule_text = ${c.text}, rule_key = ${c.key}, evidence_keys = ${c.keys}::text[], bug_id = ${bugId}::uuid, wording_suggestion_id = null
+    where org_id = ${tx.orgId} and id = ${point.id}`
+  return lines
+}
+
+/** The rule and its code as they are when the point is dismissed: until they change, it is not asked again. */
+export async function keepRuleOfNow(tx: OrgTx, point: Pick<OpenPointRow, 'id' | 'projectId' | 'ruleId'>, now: Date): Promise<void> {
+  const rule = point.ruleId ? await ruleWithCode(tx, point.projectId, point.ruleId, now) : null
+  if (!rule) return
+  const c = ruleColumns(rule)
+  await tx.named('specs.open_points.rule_of_now')`
+    update open_points set rule_ref = ${c.ref}, rule_text = ${c.text}, rule_key = ${c.key}, evidence_keys = ${c.keys}::text[] where org_id = ${tx.orgId} and id = ${point.id}`
+}
+
+// ── the bug ─────────────────────────────────────────────────────────────────
+
+/** One line of Markdown that shows these words as they are. */
+const plain = (text: string) => text.replace(/\s+/g, ' ').trim().replace(/([\\`*_[\]<>#|~])/g, '\\$1')
+const asCode = (text: string) => `\`${text.replace(/`/g, "'")}\``
+
+/** Where a piece of code is, for a person who opens the file: never the lines themselves, for a bug can go to a tracker outside. */
+function whereOf(c: RequirementSourceCode): string {
+  const at = c.now ?? { path: c.path, lineFrom: c.lineFrom, lineTo: c.lineTo, commit: c.commit, url: c.url }
+  const lines = at.lineTo > at.lineFrom ? `lines ${at.lineFrom} to ${at.lineTo}` : `line ${at.lineFrom}`
+  const place = `${asCode(at.path)}, ${lines}`
+  return `- ${c.repository ? `${plain(c.repository)}: ` : ''}${at.url && !/[()\s<>]/.test(at.url) ? `[${place}](${at.url})` : place}${at.commit ? ` (commit ${asCode(at.commit.slice(0, 12))})` : ''}${c.state === 'gone' ? ', which a later change took away' : ''}`
+}
+
+type DecidedFix = Pick<OpenPointRow, 'number' | 'projectId' | 'bugId' | 'decision' | 'reason'>
+
+async function bugText(tx: OrgTx, point: DecidedFix, rule: RuleWithCode): Promise<{ title: string; description: string }> {
+  const [at] = await tx.named('specs.open_points.bug_address')<{ slug: string; key: string }>`
+    select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${point.projectId}`
+  const base = `/o/${encodeURIComponent(at?.slug ?? '')}/specs/${encodeURIComponent(at?.key ?? '')}`
+  const document = (await pointDocuments(tx, [rule.documentId])).get(rule.documentId)
+  const key = openPointKey(point.number)
+  const feature = document?.name ? `[${plain(document.title)}](${base}/features/${encodeURIComponent(document.name)})` : plain(document?.title ?? '')
+  const parts = [
+    `Decided in [${key}](${base}/open-points/${key}): a rule of the feature ${feature} is not as it should be.`,
+    '',
+    '## What the product does today',
+    '',
+    `${rule.ref ? `${rule.ref}: ` : ''}${plain(rule.text)}`,
+    '',
+    ...(rule.evidence.length > 0 ? ['In the code:', '', ...rule.evidence.slice(0, L.ruleEvidence).map(whereOf), ''] : ['No lines of code are named for this rule.', '']),
+    '## What is right',
+    '',
+    plain(point.decision ?? ''),
+    '',
+    '## Why',
+    '',
+    plain(point.reason ?? ''),
+  ]
+  return { title: cut(`${rule.ref ?? 'A rule'} should be: ${point.decision ?? ''}`.replace(/\s+/g, ' '), TEST_BUG_LIMITS.titleChars).trim(), description: cut(parts.join('\n'), TEST_BUG_LIMITS.descriptionChars) }
+}
+
+/** Whether the person may have a bug filed now. */
+export async function mayFileBugs(tx: OrgTx, env: RuleDecisionsEnv, userId: string, projectId: string): Promise<boolean> {
+  return env.bugs !== undefined && env.bugs.enabled({ orgId: tx.orgId, userId }) && (await mayOnTests(tx, userId, projectId, 'tests.write'))
+}
+
+/** The bug of a rule that is to be fixed: the one that is open already, told of the decision in a comment, or a new one. Null when there can be none now. */
+async function bugOfFix(tx: OrgTx, env: RuleDecisionsEnv, actor: SpecsChangeActor, point: DecidedFix, rule: RuleWithCode): Promise<{ id: string; key: string; made: boolean } | null> {
+  const there: OpenPointBug | null = point.bugId ? ((await bugsOf(tx, [point.bugId])).get(point.bugId) ?? null) : null
+  const open = there !== null && (there.status === 'unresolved' || there.status === 'planned')
+  if (!(await mayFileBugs(tx, env, actor.userId, point.projectId))) return open ? { id: there.id, key: there.key, made: false } : null
+  const tests = env.bugs!.env()
+  if (open) {
+    const body = [`${openPointKey(point.number)} was decided again.`, '', `**What is right:** ${plain(point.decision ?? '')}`, '', `**Why:** ${plain(point.reason ?? '')}`].join('\n')
+    // a bug that takes no more comments, or a text that no comment may have, is the bug of the decision all the same
+    await addTestBugComment(tx, tests, actor, there.id, { body }).catch((err: unknown) => {
+      if (!(err instanceof ApiError)) throw err
+    })
+    return { id: there.id, key: there.key, made: false }
+  }
+  return fileNewBug(tx, tests, actor, point, rule).catch((err: unknown) => {
+    // the project has as many bugs as it may: found before anything of the bug was written
+    if (err instanceof ApiError && err.code === 'limit_reached') return null
+    throw err
+  })
+}
+
+/** Files the bug of a decision, whatever the point had before. */
+export async function fileNewBug(tx: OrgTx, tests: TestsEnv, actor: SpecsChangeActor, point: DecidedFix, rule: RuleWithCode): Promise<{ id: string; key: string; made: true }> {
+  const made = await createTestBug(tx, tests, actor, point.projectId, await bugText(tx, point, rule), { sourceRef: `open-point:${openPointKey(point.number)}` })
+  return { id: made.id, key: `BUG-${made.number}`, made: true }
+}
+
+/** Writes the line of a bug that was filed after the decision. */
+export async function noteBug(tx: OrgTx, point: Pick<OpenPointRow, 'id' | 'projectId'>, actor: SpecsChangeActor, bug: { id: string; key: string }, now: Date): Promise<void> {
+  await tx.named('specs.open_points.bug')`update open_points set bug_id = ${bug.id}::uuid where org_id = ${tx.orgId} and id = ${point.id}`
+  await insertEvent(tx, point, { userId: actor.userId, source: actor.source }, { event: 'bug', body: bug.key }, now)
+}

@@ -52,6 +52,8 @@ import {
   KNOWLEDGE_FOLDERS_PER_PLACE,
   KNOWLEDGE_CONTENTS_MAX,
   KNOWLEDGE_QUOTES_MAX,
+  KNOWLEDGE_READ_FILES_MAX,
+  KNOWLEDGE_READ_NAMED_MAX,
   KNOWLEDGE_TEXT_PARTS,
   KNOWLEDGE_PICTURES_MAX,
   KNOWLEDGE_SEEN_MAX_IDS,
@@ -117,6 +119,7 @@ import {
   OVERLAP_LIMITS,
   PROJECT_REQUEST_LIMITS,
   TRACKER_LIMITS,
+  FIGMA_LIMITS,
   TRACKER_SENDING_LIMITS,
   TRACKER_SYNC_LIMITS,
   URGENT_FIX_LIMITS,
@@ -124,8 +127,10 @@ import {
   CODE_IMPORT_LIMITS,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
+import { DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_TEXT_CHARS } from '../../packages/shared/src/specs/describe-chapters.ts'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
+import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
 import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
@@ -149,6 +154,8 @@ import { LARGE_FILE_MAX_BYTES } from '@nexgile/shared/large-files'
 import { AGENT_CHAT_PROMPT_REPOSITORIES, AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile/shared/threads/work-items'
+import { PARTS_MAX } from '../../apps/platform-api/src/specs/frames/content.ts'
+import { ASK_EVERY_MS } from '../../apps/platform-api/src/specs/frames/store.ts'
 import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
@@ -260,6 +267,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['git.*', 'PLT-05'],
   ['git.settings.*', 'BRN-4'],
   ['webhooks.jira', 'JSY-2'],
+  ['webhooks.figma', 'DSI-5'],
   ['webhooks.*', 'PLT-05'],
   ['repositories.*', 'PLT-05'],
   ['workspaces.*', 'PLT-07'],
@@ -394,6 +402,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.trackers.*', 'JSY-1'],
   ['specs.trackerSync.*', 'JSY-2'],
   ['specs.trackerSending.*', 'JSY-2'],
+  ['specs.figma.*', 'DSI-5'],
   ['specs.orgTerms.*', 'DSI-4'],
   ['specs.quality.*', 'SCP-5'],
   ['specs.parity.*', 'RPL-1'],
@@ -508,7 +517,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   runner: 'runner instance',
   global: 'all callers together',
   workspace: 'workspace',
-  installation: 'GitHub installation, GitLab connection or Jira webhook',
+  installation: 'GitHub installation, GitLab connection, or webhook of Jira or Figma',
   domain: 'domain',
   client: 'OAuth client',
   repository: 'repository',
@@ -1367,11 +1376,20 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Folders left out of one source', key: 'source', limit: num(KNOWLEDGE_PLACE_LIMITS.leaveOut), window: '—', over: '400 `validation_failed`', owner: 'SRC-3.2' },
     { what: 'Parts of the text of a knowledge file in one answer (each at most 1,500 characters)', key: 'request', limit: num(KNOWLEDGE_TEXT_PARTS), window: '—', over: 'the page reads the next ones on request', owner: 'TRC-6' },
     { what: 'Headings in the contents of a knowledge file', key: 'file', limit: num(KNOWLEDGE_CONTENTS_MAX), window: '—', over: 'the upper levels only, with how many are left out', owner: 'TRC-6' },
+    { what: 'Headings, or pieces of about 5,000 characters, in one answer about the outline of a knowledge file', key: 'request', limit: num(SPECS_MCP_LIMITS.outlineEntries), window: '—', over: 'the deepest levels are left out and counted, and `next` goes on', owner: 'TRC-8' },
+    { what: 'Sections named of the passages of a file that a search did not show', key: 'file of an answer', limit: num(SPECS_MCP_LIMITS.knowledgeMoreSections), window: '—', over: 'the others are counted', owner: 'TRC-8' },
+    { what: 'Chapters of a long knowledge file that an agent describes in one sentence', key: 'agent job', limit: `${num(DESCRIBE_CHAPTERS_MAX)}, of a file above ${num(DESCRIBED_FROM_CHARS)} characters, from at most ${num(DESCRIBE_CHAPTERS_TEXT_CHARS)} characters of it`, window: '1 reading of the file', over: 'the others stand in the outline with their headings alone', owner: 'TRC-8' },
+    { what: 'Long files an answer names as read in part, and chapters it names of each', key: 'answer', limit: `${num(KNOWLEDGE_READ_FILES_MAX)}, ${num(KNOWLEDGE_READ_NAMED_MAX)}`, window: '—', over: 'the other chapters are counted', owner: 'TRC-8' },
     { what: 'Passages ranked for one search of Knowledge, for each language it is read in', key: 'search', limit: num(SEARCH_RANKED_PASSAGES), window: '—', over: 'only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files', owner: 'SRC-3.2' },
     { what: 'Changes that wait for a Jira, and what it refused, that the page lists', key: 'Jira project', limit: `${num(TRACKER_SENDING_LIMITS.shown)} each`, window: '—', over: 'the page says that there are more; all are sent', owner: 'JSY-2' },
     { what: 'How often one field of a ticket is put right that something in Jira changes back', key: 'field of a ticket', limit: num(TRACKER_SENDING_LIMITS.putRight), window: duration(3600), over: 'the value from Jira stays, and the work item says so', owner: 'JSY-2' },
     { what: 'Labels of the rule by which new tickets become work items', key: 'Jira project', limit: num(TRACKER_SYNC_LIMITS.newLabels), window: '—', over: '400 `validation_failed`', owner: 'JSY-2' },
     { what: 'Tickets that are being made of work items', key: 'Jira project', limit: num(MAKING_AT_ONCE), window: duration(24 * 3600), over: '409 `conflict` with `reason: too_many`; made ones do not count', owner: 'JSY-2' },
+    { what: 'Files in Figma that a project reads frames of', key: 'project', limit: num(FIGMA_LIMITS.filesPerProject), window: '—', over: reachedAt('figma_files_per_project'), owner: 'DSI-5' },
+    { what: 'Frames of one file in Figma that sources name', key: 'file in Figma', limit: num(FIGMA_LIMITS.framesPerFile), window: '—', over: reachedAt('figma_frames_per_file'), owner: 'DSI-5' },
+    { what: 'How often a file in Figma is asked for that no webhook tells of', key: 'file in Figma', limit: '1', window: duration(ASK_EVERY_MS / 1000), over: 'the next is due a day later; **Ask now** does not wait', owner: 'DSI-5' },
+    { what: 'Parts of one frame that are kept and compared', key: 'frame', limit: num(PARTS_MAX), window: '—', over: 'those after them are left out', owner: 'DSI-5' },
+    { what: "Differences of a frame that a source names", key: 'source', limit: num(FIGMA_LIMITS.differences), window: '—', over: 'the page says how many more there are', owner: 'DSI-5' },
     { what: "Ids of one source's full run (`seen`)", key: 'request', limit: num(KNOWLEDGE_SEEN_MAX_IDS), window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
     { what: "A source's name, an original's id, its address and its version", key: 'source or file', limit: `${num(KNOWLEDGE_SOURCE_NAME_MAX_CHARS)}, ${num(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS)}, ${num(KNOWLEDGE_SOURCE_URL_MAX_CHARS)} and ${num(KNOWLEDGE_SOURCE_VERSION_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SRC-1' },
   ]

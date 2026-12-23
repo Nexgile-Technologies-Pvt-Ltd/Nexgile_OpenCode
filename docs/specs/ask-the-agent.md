@@ -277,6 +277,9 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+- **What it did not read** (TRC-8). Below an answer that read a long knowledge file in part stands "the answer read 6 of 31 chapters",
+  with the names of the others. The server counts what was opened, whatever the answer says
+  ([knowledge.md](knowledge.md#the-map-of-a-long-file)).
 - **Nested lists** nest: an item indented two or more spaces further than the one above it goes under it, such as a
   feature tree Organise features proposes (GRN-5.1), up to 8 levels deep.
 - **A Mermaid diagram** (a code block marked ```` ```mermaid ````) is drawn once the answer is complete, by the same

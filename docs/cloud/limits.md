@@ -343,6 +343,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.comments.reopen` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.reply` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.resolve` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/resolve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
+| `specs.contractScope.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.contractScope.mark` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope/marks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.compare` (GET /api/v1/orgs/:orgId/contracts/:documentId/compare) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.create` (POST /api/v1/orgs/:orgId/specs/:specId/contracts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.delete` (DELETE /api/v1/orgs/:orgId/contracts/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -373,6 +375,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.demandLists.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.newEdition` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/editions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.demandLists.setPeople` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLists.workbook` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/workbook) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandRequirements.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
@@ -449,6 +452,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.feedback.updateForm` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedbackLinks.create` (POST /api/v1/orgs/:orgId/feedback-links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedbackLinks.delete` (DELETE /api/v1/orgs/:orgId/feedback-links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.figma.addFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/figma/files) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-5 |
+| `specs.figma.askFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/figma/files/:fileId/ask) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DSI-5 |
+| `specs.figma.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/figma) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-5 |
+| `specs.figma.picture` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/figma/frames/:frameId/versions/:version/picture) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-5 |
+| `specs.figma.removeFile` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/figma/files/:fileId) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-5 |
+| `specs.figma.update` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/figma/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-5 |
 | `specs.findings.addPerson` (PUT /api/v1/orgs/:orgId/security-findings/:findingId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.get` (GET /api/v1/orgs/:orgId/security-findings/:findingId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-findings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -566,6 +575,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.openPoints.comment` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.openPoints.fileBug` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/bug) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.followUp` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/follow-ups) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.keepQuestions` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/from-questions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
@@ -573,6 +583,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.openPoints.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.log` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/decision-log) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.restsOnIt` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/rests-on-it) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.openPoints.suggestWording` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/wording) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.unlink` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.orgTemplates.get` (GET /api/v1/orgs/:orgId/spec-templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
@@ -990,6 +1001,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `usage.summary` (GET /api/v1/orgs/:orgId/usage/summary) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `waitlist.join` (POST /api/v1/waitlist) | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `waitlist.join` (POST /api/v1/waitlist) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
+| `webhooks.figma` (POST /api/v1/webhooks/figma/:hookId) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | DSI-5 |
 | `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
@@ -1046,10 +1058,11 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `git.connections.create`: GitLab and generic connections created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.rotate`: connection token rotations, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.webhook`: GitLab webhook setups (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation, GitLab connection or Jira webhook | 20 | 1 s | 202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good | PLT-05 |
+| `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation, GitLab connection, or webhook of Jira or Figma | 20 | 1 s | 202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good | PLT-05 |
 | `git.connections.repositories.add`: clone URLs added to generic connections (each request probes up to 50) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.github`: deliveries of one GitHub App installation | GitHub installation, GitLab connection or Jira webhook | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
-| `webhooks.jira`: messages of one Jira project's webhook | GitHub installation, GitLab connection or Jira webhook | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-2 |
+| `webhooks.github`: deliveries of one GitHub App installation | GitHub installation, GitLab connection, or webhook of Jira or Figma | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
+| `webhooks.jira`: messages of one Jira project's webhook | GitHub installation, GitLab connection, or webhook of Jira or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-2 |
+| `webhooks.figma`: messages of the webhook of one file in Figma | GitHub installation, GitLab connection, or webhook of Jira or Figma | 10 | 1 s | 200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good | DSI-5 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1151,6 +1164,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
+| A request body of `webhooks.figma` | request | 256 KiB | — | 413 `payload_too_large` | DSI-5 |
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.jira` | request | 5 MiB | — | 413 `payload_too_large` | JSY-2 |
@@ -1246,6 +1260,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `spec_document_file` | object | 500 MiB, kept 7 days | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `word_template` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `code_import_upload` | object | 128 MiB, kept 1 day | — | 413 `payload_too_large` | DBR-1.2 |
+| One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 
 ## Notifications and email
 
@@ -1524,11 +1539,20 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Folders left out of one source | source | 100 | — | 400 `validation_failed` | SRC-3.2 |
 | Parts of the text of a knowledge file in one answer (each at most 1,500 characters) | request | 40 | — | the page reads the next ones on request | TRC-6 |
 | Headings in the contents of a knowledge file | file | 1,000 | — | the upper levels only, with how many are left out | TRC-6 |
+| Headings, or pieces of about 5,000 characters, in one answer about the outline of a knowledge file | request | 300 | — | the deepest levels are left out and counted, and `next` goes on | TRC-8 |
+| Sections named of the passages of a file that a search did not show | file of an answer | 20 | — | the others are counted | TRC-8 |
+| Chapters of a long knowledge file that an agent describes in one sentence | agent job | 200, of a file above 100,000 characters, from at most 90,000 characters of it | 1 reading of the file | the others stand in the outline with their headings alone | TRC-8 |
+| Long files an answer names as read in part, and chapters it names of each | answer | 10, 12 | — | the other chapters are counted | TRC-8 |
 | Passages ranked for one search of Knowledge, for each language it is read in | search | 10,000 | — | only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files | SRC-3.2 |
 | Changes that wait for a Jira, and what it refused, that the page lists | Jira project | 100 each | — | the page says that there are more; all are sent | JSY-2 |
 | How often one field of a ticket is put right that something in Jira changes back | field of a ticket | 5 | 1 hour | the value from Jira stays, and the work item says so | JSY-2 |
 | Labels of the rule by which new tickets become work items | Jira project | 20 | — | 400 `validation_failed` | JSY-2 |
 | Tickets that are being made of work items | Jira project | 200 | 1 day | 409 `conflict` with `reason: too_many`; made ones do not count | JSY-2 |
+| Files in Figma that a project reads frames of | project | 20 | — | 422 `limit_reached` (`details.limit`: `figma_files_per_project`) | DSI-5 |
+| Frames of one file in Figma that sources name | file in Figma | 200 | — | 422 `limit_reached` (`details.limit`: `figma_frames_per_file`) | DSI-5 |
+| How often a file in Figma is asked for that no webhook tells of | file in Figma | 1 | 1 day | the next is due a day later; **Ask now** does not wait | DSI-5 |
+| Parts of one frame that are kept and compared | frame | 4,000 | — | those after them are left out | DSI-5 |
+| Differences of a frame that a source names | source | 50 | — | the page says how many more there are | DSI-5 |
 | Ids of one source's full run (`seen`) | request | 10,000 | — | 400 `validation_failed` | SRC-1 |
 | A source's name, an original's id, its address and its version | source or file | 100, 500, 2,048 and 200 characters | — | 400 `validation_failed` | SRC-1 |
 | A feedback item's title and text | item | 200 and 10,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |

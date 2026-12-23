@@ -63,21 +63,33 @@ export async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel
 /**
  * The chat's streaming answer ends as the server ends a turn whose agent wrote `text`: its markers of citations are looked
  * up in the project with the rights of the chat's owner (`resolveCitations`). For a stack without a runner; the kill switches
- * are on in it.
+ * are on in it. TRC-8: `read` names the chapters of a knowledge file that the agent opened meanwhile, by their headings.
  */
-export async function finishCiting(orgId: string, chatId: string, text: string): Promise<void> {
+export async function finishCiting(orgId: string, chatId: string, text: string, read?: { fileId: string; chapters: readonly string[] }): Promise<void> {
   const out = await platformScript(['-e', [
     "import { AGENT_CHAT_LIMITS, removeAgentChatMarkers, parseAgentChatCitations } from '@nexgile/shared/specs/agent-chat-prompt'",
     "import { loadConfig } from './src/config.ts'",
     "import { connectDatabase } from './src/database.ts'",
     "import { resolveCitations } from './src/specs/agent-chat/citations.ts'",
+    "import { fileOutline, titlesOf } from './src/knowledge/outline/outline.ts'",
+    "import { forgetReader, noteRead, readsOf } from './src/knowledge/outline/reads.ts'",
     'const db = await connectDatabase(loadConfig(process.env))',
-    `const { orgId, chatId, text } = ${JSON.stringify({ orgId, chatId, text })}`,
+    `const { orgId, chatId, text, read } = ${JSON.stringify({ orgId, chatId, text, read })}`,
     'const ended = await db.withOrg(orgId, async (tx) => {',
     '  const [m] = await tx.named(\'e2e.answer\')`select m.id, c.user_id as "userId", c.project_id as "projectId" from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id where m.chat_id = ${chatId} and m.role = \'agent\' and m.status in (\'streaming\', \'failed\')`',
     '  if (!m) return 0',
     '  const { citations, dropped } = await resolveCitations(tx, { userId: m.userId, projectId: m.projectId, chatId, messageId: m.id }, parseAgentChatCitations(text))',
-    '  const [done] = await tx.named(\'e2e.finish\')`update spec_agent_chat_messages set status = \'done\', error_code = null, text = ${removeAgentChatMarkers(text, dropped)}, citations = ${JSON.stringify(citations)}::text::jsonb, seq = seq + 1, finished_at = now() where id = ${m.id} returning seq`',
+    '  const reader = { messageId: m.id }',
+    '  if (read) {',
+    '    const outline = await fileOutline(tx, read.fileId)',
+    '    const titles = await titlesOf(tx, read.fileId, outline.chapters)',
+    '    const opened = outline.chapters.filter((_, i) => read.chapters.includes(titles[i]))',
+    '    if (opened.length !== read.chapters.length) throw new Error("a chapter is not in the file")',
+    '    await noteRead(tx, reader, read.fileId, outline.reading, opened.flatMap((e) => Array.from({ length: e.to - e.from }, (_, i) => e.from + i)))',
+    '  }',
+    '  const chapters = await readsOf(tx, reader)',
+    '  await forgetReader(tx, reader)',
+    '  const [done] = await tx.named(\'e2e.finish\')`update spec_agent_chat_messages set status = \'done\', error_code = null, text = ${removeAgentChatMarkers(text, dropped)}, citations = ${JSON.stringify(citations)}::text::jsonb, knowledge_read = ${chapters.length > 0 ? JSON.stringify(chapters) : null}::text::jsonb, seq = seq + 1, finished_at = now() where id = ${m.id} returning seq`',
     "  await tx.named('e2e.notify')`select pg_notify('agent_chat', ${`${chatId}:${m.id}:${done.seq}`})`",
     '  return citations.length',
     '})',

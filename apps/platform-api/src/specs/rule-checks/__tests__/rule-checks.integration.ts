@@ -495,8 +495,8 @@ describe('what is right instead', () => {
     const project = await aProject()
     const doc = await aFeature(project)
     await sent(project, { areas: [to(doc, P.anna)] })
-    const out = await sayOf(project, P.anna, 'REQ-BIL-002', { answer: 'wrong', right: `  The ${SECRET} pays at  most **50** euros. `, codeWrong: true })
-    expect(out).toMatchObject({ confirmed: false, notSuggested: null, check: { answer: { state: 'corrected', right: `The ${SECRET} pays at most 50 euros.`, codeWrong: true, wording: words(RULES[1]) }, suggestion: { status: 'pending' } } })
+    const out = await sayOf(project, P.anna, 'REQ-BIL-002', { answer: 'wrong', right: `  The ${SECRET} pays at  most **50** euros. `, codeWrong: false })
+    expect(out).toMatchObject({ confirmed: false, notSuggested: null, check: { answer: { state: 'corrected', right: `The ${SECRET} pays at most 50 euros.`, codeWrong: false, wording: words(RULES[1]) }, suggestion: { status: 'pending' } } })
     const id = out.check.suggestion!.id
     expect(await suggestion(id)).toEqual({ author: P.anna.userId, before: '40', after: '50', status: 'pending', kind: 'replace', source: 'person' })
     // the text is as it was until an editor accepts

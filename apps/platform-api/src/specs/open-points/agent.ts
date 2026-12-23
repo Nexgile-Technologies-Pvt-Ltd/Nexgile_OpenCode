@@ -6,7 +6,9 @@
  * and nothing here assigns, decides or dismisses one. Every side is words of a knowledge file, of a file attached to the
  * chat or of a document of the project, looked for in it with that person's rights (`checkSides`); one that is not there
  * refuses the point (`SidesRefused`, which side and why). An assumption (REG-4) has no sides: it says what the agent goes
- * on with, and is there already when one of the project asks the same question. A point about the same passages is answered in its place,
+ * on with, and is there already when one of the project asks the same question. RUL-4: a rule of a feature that looks
+ * wrong is named by its id or its words (`rule`), with one to five sides that say otherwise; it is there already while its
+ * code is as it was, whatever a person decided. A point about the same passages is answered in its place,
  * whatever became of it: also one that a person dismissed is not proposed again, until one of its passages is changed.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -14,6 +16,7 @@ import { OPEN_POINT_LIMITS, type OpenPointKind, type OpenPointSideBody, type Ope
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { SpecsProjectRef } from '../authz.ts'
 import { PROBLEM_TEXT, QuotedFiles, type SourceReader } from '../requirement-sources.ts'
+import { namedRule, type RuleNotFound } from './behaviour.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { createPoint, OpenPointExists, SidesRefused, type OpenPointsEnv, type PlacedLink } from './service.ts'
 
@@ -37,7 +40,9 @@ export interface ProposedPoint {
   kind?: OpenPointKind | undefined
   title: string
   note?: string | undefined
-  /** Of a contradiction. */
+  /** RUL-4: the rule of a feature that looks wrong: the feature, and the rule's id or its words. */
+  rule?: { documentId: string; rule: string } | undefined
+  /** Of a contradiction, and what speaks against a rule that looks wrong. */
   sides?: readonly NamedSide[] | undefined
   /** Of an assumption. */
   assumed?: string | undefined
@@ -45,6 +50,13 @@ export interface ProposedPoint {
   ifWrong?: string | undefined
   links: readonly PlacedLink[]
   sourceRef?: SuggestionSourceRef | undefined
+}
+
+/** The rule an agent named is not a rule in the text of a feature of the project. */
+export class RuleRefused extends Error {
+  constructor(readonly problem: RuleNotFound) {
+    super(problem)
+  }
 }
 
 /** A new proposal, or the point there is about the same passages. */
@@ -80,12 +92,19 @@ async function sideBodies(tx: OrgTx, reader: SourceReader, projectId: string, si
 export async function proposePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, project: SpecsProjectRef, point: ProposedPoint): Promise<ProposedPointResult> {
   const long = (text: string | undefined) => (text ? cut(redactSecretsInText(text), OPEN_POINT_LIMITS.assumptionChars) : null)
   const kind = point.kind ?? 'contradiction'
+  let ruleId: string | undefined
+  if (kind === 'behaviour') {
+    const found = await namedRule(tx, project.id, point.rule?.documentId ?? '', point.rule?.rule ?? '', new Date(env.now()))
+    if ('problem' in found) throw new RuleRefused(found.problem)
+    ruleId = found.id
+  }
   try {
     const row = await createPoint(tx, env, reader, actor, project, {
       body: {
         kind,
         title: cut(redactSecretsInText(point.title), OPEN_POINT_LIMITS.titleChars),
         ...(point.note ? { note: cut(redactSecretsInText(point.note), OPEN_POINT_LIMITS.noteChars) } : {}),
+        ...(ruleId ? { ruleId } : {}),
         sides: kind === 'assumption' ? [] : await sideBodies(tx, reader, project.id, point.sides ?? []),
         ...(kind === 'assumption' ? { assumed: long(point.assumed), howToCheck: long(point.howToCheck), ifWrong: long(point.ifWrong) } : {}),
       },

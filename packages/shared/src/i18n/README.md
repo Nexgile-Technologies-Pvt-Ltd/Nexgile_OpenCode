@@ -31,13 +31,14 @@ The Specs product uses these groups:
 | REG epic (#854) | `specs.openPoints.*` |
 | RPL epic (#861) | `specs.migration.*` |
 | DSI-4 (#1098) | `specs.terms.*` |
+| DSI-5 (#1099) | `specs.figma.*` (the files in Figma of a project) |
 | JSY-5 (#1094) | `specs.pastVersions.*` (the history a document had before Nexgile) |
 | JSY epic (#855) | `specs.trackers.*` (tickets copied from the organisation's Jira, JSY-1) |
 | SCP epic (#862) | `specs.cases.*` (the business case of a feedback theme, SCP-8), `specs.newRepository.*` (a new repository from a template, SCP-9) |
 | RPL epic (#861) | `specs.parity.*` (what an old system did and whether the new one does it, RPL-1), `specs.transition.*` (the steps in which both run side by side, RPL-3), `specs.cutover.*` (the plan for the switch-over, its rehearsals and its run, RPL-5), `specs.places.*` (where each feature is live, RPL-7) |
 | SSK epic | `specs.skills.*` (project skills of the Specs agent; the coding agents' library is `specs.skillsLibrary.*`) |
 | SGN epic (#863) | `specs.docFiles.*` (Word files and PDFs made from documents, SGN-3) |
-| Enterprise gaps plan (#850) | `specs.rules.*` (the states of a feature's rules, IMP-3), `specs.ruleChecks.*` (rules sent to the people who know them, RUL-3), `specs.urgentFixes.*` (urgent fixes and the specs they owe, IMP-5), `specs.overlaps.*` (open specs that change the same, IMP-6), `specs.projectRequests.*` (requests between projects, SGN-5), `specs.guests.*` (guests on single documents, SGN-2), `specs.newCode.*` (new code that no document links, RPO-8), `specs.handover.*` (passing on what somebody looks after, SGN-9), `specs.deputies.*` (who stands in for whom, SGN-8) |
+| Enterprise gaps plan (#850) | `specs.rules.*` (the states of a feature's rules, IMP-3, and what was decided about one that looks wrong, RUL-4), `specs.ruleChecks.*` (rules sent to the people who know them, RUL-3), `specs.urgentFixes.*` (urgent fixes and the specs they owe, IMP-5), `specs.overlaps.*` (open specs that change the same, IMP-6), `specs.projectRequests.*` (requests between projects, SGN-5), `specs.guests.*` (guests on single documents, SGN-2), `specs.newCode.*` (new code that no document links, RPO-8), `specs.handover.*` (passing on what somebody looks after, SGN-9), `specs.deputies.*` (who stands in for whom, SGN-8) |
 
 - **`specs.items.*` is rejected**: work items use `specs.workItems.*`.
 - **`specs.review` is both a value and a group.** The key `specs.review` ("Review", the desktop spec page's button) stays desktop-owned (`DESKTOP_LEAF_KEYS`); the keys below it (`specs.review.requested`, …) belong to the Specs product. With flat keys, i18next returns each its own value.

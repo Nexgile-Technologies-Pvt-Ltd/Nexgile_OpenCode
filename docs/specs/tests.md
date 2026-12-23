@@ -303,6 +303,9 @@ refused). Every change carries the bug's `version` (409 `version_conflict` with 
   execution, the bug keeps its run, its case and its evidence; from a run, the run only.
 - **On its own**: `POST …/test-bugs` with neither.
 - **By the agent**: the MCP tool `file_bug` of Ask the agent ([Search and MCP](#search-and-mcp)).
+- **From a rule that looks wrong** (RUL-4): **Fix the code** on its open point files a bug titled "REQ-BIL-014 should be: …",
+  with the rule, its files and lines, what is right, why, and the way back to the point
+  ([open-points.md](open-points.md#a-rule-that-looks-wrong)). Once it is resolved and the code changed, the rule gets its new words.
 
 A new assignee other than the person acting is told through their notifications (`specs.test_bug.assigned`).
 

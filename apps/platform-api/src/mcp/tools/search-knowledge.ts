@@ -13,8 +13,11 @@
  * REG-3: a hit in a file that is a draft or replaced, or looks like one, says so (`documentState`, in the text too).
  * TRC-3: withdrawn files are left out and counted the same way (`withdrawnLeftOut`); with `includeWithdrawn` they come after
  * the files that count, each with since when and why (`withdrawn`, in the text too).
+ * TRC-8: at most two passages of a file are hits. Its first one says how many more match and in which sections (`moreHits`), which
+ * the text lists after the hits, so that a rule that is spread over a manual is read everywhere.
  */
 import type { KnowledgeHit } from '@nexgile/platform-client'
+import type { MoreHits } from '../../knowledge/outline/more-hits.ts'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine, knowledgeStateLine } from '@nexgile/spec-model'
 import { originOfHit } from '../../knowledge/origins.ts'
@@ -37,6 +40,18 @@ function retrieverOf(deps: McpToolDeps): KnowledgeRetriever {
 /** One line of text for the summary. */
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+/** "10 more passages of Manual.pdf match, in 10 more sections: …", with the id of each section to read it by. */
+function moreText(name: string, { count, sections, sectionsLeftOut = 0 }: MoreHits): string {
+  const all = sections.length + sectionsLeftOut
+  const begin = `${count} more ${count === 1 ? 'passage' : 'passages'} of ${flat(name)} ${count === 1 ? 'matches' : 'match'}`
+  if (all === 0) return `${begin}, in the sections above.`
+  return [
+    `${begin}, in ${all} more ${all === 1 ? 'section' : 'sections'} (read each with read_knowledge_file):`,
+    ...sections.map((s) => `- section ${s.section}: ${flat(s.heading) || '(no heading)'}`),
+    ...(sectionsLeftOut > 0 ? [`- and ${sectionsLeftOut} more: use more exact words, or read_knowledge_outline.`] : []),
+  ].join('\n')
+}
+
 export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
   let orgs = await organisationsOf(deps, ctx, input.organisation)
@@ -51,12 +66,12 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
   }
   const limit = input.limit ?? SPECS_MCP_LIMITS.knowledgeHitsDefault
   const retriever = retrieverOf(deps)
-  const hits: Array<Omit<KnowledgeHit, 'readingReport'> & { organisation: string; readingNotes?: string[] }> = []
+  const hits: Array<Omit<KnowledgeHit, 'readingReport'> & { organisation: string; readingNotes?: string[]; moreHits?: MoreHits }> = []
   const include = [...(input.includeReplaced ? (['replaced'] as const) : []), ...(input.includeWithdrawn ? (['withdrawn'] as const) : [])]
   const leftOut = { replaced: 0, withdrawn: 0 }
   for (const org of orgs) {
     if (!deps.app.flags.isEnabled('specs.knowledge', { orgId: org.id, userId: ctx.principal.userId })) continue
-    const found = await inOrg(deps, ctx, org, 'search_knowledge', (tx) => retriever.searchCounting(tx, { ...(projectId ? { projectId } : {}), viewerId: ctx.principal.userId, query: input.query, limit, include }))
+    const found = await inOrg(deps, ctx, org, 'search_knowledge', (tx) => retriever.searchCounting(tx, { ...(projectId ? { projectId } : {}), viewerId: ctx.principal.userId, query: input.query, limit, include, more: true }))
     leftOut.replaced += found.leftOut.replaced
     leftOut.withdrawn += found.leftOut.withdrawn
     for (const { readingReport, ...h } of found.hits) hits.push({ ...h, organisation: org.slug, ...(readingReport ? { readingNotes: readingNoteTexts(readingReport) } : {}) })
@@ -72,6 +87,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
   const { replaced, withdrawn } = leftOut
   const notes = [
+    ...kept.flatMap((h) => (h.moreHits ? [moreText(h.name, h.moreHits)] : [])),
     ...(replaced === 0 ? [] : [replaced === 1 ? '1 replaced copy left out: a person said that another file counts instead of it.' : `${replaced} replaced copies left out: a person said that other files count instead of them.`]),
     ...(withdrawn === 0 ? [] : [`${withdrawn === 1 ? '1 withdrawn file left out: it does not say what holds now.' : `${withdrawn} withdrawn files left out: they do not say what holds now.`} Asked for what held before, search again with includeWithdrawn, and say that it was withdrawn and when.`]),
   ]

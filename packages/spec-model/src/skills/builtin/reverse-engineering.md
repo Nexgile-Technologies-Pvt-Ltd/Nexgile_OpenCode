@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative or autonomous, agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, a sheet for each outside system the code calls and an overview of the links between several repositories, and ends with a report note."
 category: general
-version: 16
+version: 17
 ---
 
 # Reverse engineering
@@ -77,7 +77,7 @@ Write the tree in your answer as a nested list, each feature with its title, its
 - **Cooperative:** save `{ step: 'feature_tree', mode, scope (confirmed), features, featureTreeConfirmed: false }` (the platform refuses a tree saved without the mode and the confirmed scope), each feature with its `name`, its `parent` and `paths` when it has them, and `step: 'feature_document'` (a saved feature has no title: the title is in your answer and in its documents), then end with one `ask_questions` card: "Is this the feature tree to write?", options **Yes, write the documents** (recommended) and **Change it**, with `other: true`. The card is the `ask_questions` call: an answer that says "confirm the card" without calling it shows the person nothing to confirm. Write nothing else. A change is shown and asked again.
 - **Autonomous:** save the tree with `featureTreeConfirmed: true` and go on to step 6 in the same answer.
 
-Before both the scope and the tree are confirmed, call no tool that writes: no `suggest_spec_change`, `comment_on_document` or `propose_document`. The platform refuses the writing steps until both are saved as confirmed.
+Before both the scope and the tree are confirmed, call no tool that writes: no `suggest_spec_change`, `comment_on_document`, `propose_open_point` or `propose_document`. The platform refuses the writing steps until both are saved as confirmed.
 
 ## 6. The product and steering documents
 
@@ -135,21 +135,27 @@ An answer holds at most 30 proposals: after about five features, or when the ans
 
 ## 8. Questions and old specs
 
-- **A question** (something the code does not say, or a rule that looks wrong): in cooperative mode, list it at the end of your answer, by document, and ask it in that answer's card when the answer ends with one. In autonomous mode, show no card: make it a comment with `comment_on_document` on the document it concerns (the product, tech or structure document, or a feature document once it exists), quoting the passage it is about when there is one.
-- **An old spec:** search the knowledge files for each feature, one `search_knowledge` a feature with one or two of its words, such as `checkout` (every word of a query must match, so one query of many words finds nothing), and read what looks like an earlier spec or requirements. Where it says the opposite of the code, comment on the feature document with `comment_on_document`, citing both: the knowledge file's name and section, and the code's file and lines, and say which one the feature document follows (the code: it is what the product does today).
+- **A question** (something the code does not say, or a rule that looks wrong to you while no source says otherwise): in cooperative mode, list it at the end of your answer, by document, and ask it in that answer's card when the answer ends with one. In autonomous mode, show no card: make it a comment with `comment_on_document` on the document it concerns (the product, tech or structure document, or a feature document once it exists), quoting the passage it is about when there is one.
+- **An old spec:** search the knowledge files for each feature, one `search_knowledge` a feature with one or two of its words, such as `checkout` (every word of a query must match, so one query of many words finds nothing), and read what looks like an earlier spec or requirements. Where it says the opposite of a rule you wrote from the code, make no comment: propose a point for that rule with `propose_open_point`, one call for each rule:
+  - `kind`: `behaviour`, and `title`: the question both answer, such as "Can guests check out without an account?";
+  - `rule`: `documentId`, the id of the feature document, and `rule`, the rule's id in it (`REQ-CHK-001`). Its lines of code go with it by themselves;
+  - `sides`: what speaks against the rule, one entry for each passage: `fileId` of the knowledge file, `section`, and `quote`, its words copied exactly from one paragraph;
+  - `note`: in one or two sentences what depends on it. Do not say which one is right.
 
-A comment goes on a document that exists. A feature document you proposed exists once the person has pressed **Create**: until then, keep the question or the difference in the saved note, and comment in a later answer, when the document is in the project: find it by its title among the project's documents your instructions list with their ids (or with `search_specs`, whose results name each document's id), read it, and quote a passage it holds now. Never change a document to settle a question yourself.
+  The feature document goes on saying what the code does, for that is what the product does today: never write the old spec's rule into it. Under **Open points** a person decides whether the rule stays, whether the code is wrong (the bug is filed from there), or that nobody knows yet. When the answer says that a point is there already, nothing was added: leave it as it is, also when a person decided it. Comment with `comment_on_document` instead, citing both (the knowledge file's name and section, and the code's file and lines) and saying that the document follows the code, only where the old spec contradicts something that is no rule of a feature document, or when you have no `propose_open_point` or it answers that these points are turned off.
+
+A comment goes on a document that exists, and a point names a rule of one. A feature document you proposed exists once the person has pressed **Create**: until then, keep the question or the difference in the saved note, and comment or propose the point in a later answer, when the document is in the project: find it by its title among the project's documents your instructions list with their ids (or with `search_specs`, whose results name each document's id), read it, and quote a passage, or name a rule, that it holds now. Never change a document to settle a question yourself.
 
 ## 9. The report
 
 At the step `report`, once the person says "continue":
 
 1. When `get_workflow_state` says that documents of the run are proposed and not created yet, name them, ask the person to press **Create** on them and to say "continue", and stop. Propose the missing ones again first (step 1).
-2. Comment the questions and differences the note keeps on the documents that now exist (step 8).
+2. Comment the questions, and propose the points for the differences, that the note keeps on the documents that now exist (step 8).
 3. Call `get_code_coverage` with the project: its counts now hold the code links of this run's design documents. When it counts none of them although they are created and their sections accepted, say so in the report: their links are missing or not read as links.
 4. `propose_document` with type `note`, the title "Reverse engineering report <today's date as YYYY-MM-DD>, <the run's areas>" (when the project has a note of that name, add " (2)"), and these sections:
    - `## Documents`: each document the run created or suggested in, by its title, as a link when a tool gave you its address (`search_specs` gives each document's). After the overview of the links between the repositories, write how many links it has, and for how many the other end was not found.
-   - `## Conflicts and questions`: each comment the run left, the document it is on and what it asks, as a link to its thread (the address `comment_on_document` gave); "None" when there are none.
+   - `## Conflicts and questions`: each point the run proposed, by its key (`OP-4`), its question and the rule it is about, as a link to the address `propose_open_point` gave; then each comment the run left, the document it is on and what it asks, as a link to its thread (the address `comment_on_document` gave); "None" when there are none.
    - `## Coverage`: for each repository, the counts `get_code_coverage` gave (files covered of the files counted, by how many documents), as it gave them, and the address of the Code coverage page it gave (never one you make up). Then the unknown types it does not count, each with its number of files, and which of them you read one by one: a high share says little when much of the repository is not counted.
    - `## Rules`: when the answer of `get_code_coverage` has `rules`, its numbers as it gave them: how many rules of the project's features were read in the code, concluded, confirmed by a person, and are without evidence. Then the feature documents of this run with rules you concluded, by title, and that a person confirms such a rule in the **Rules** tab of its document. Leave the section out when the answer has no `rules`.
    - `## Not covered`: the folders `get_code_coverage` names as not covered, by name, and the areas left for a later run, by name.
@@ -160,4 +166,4 @@ Summarise the report in the answer: its counts, how many rules were only conclud
 
 ## 10. Say what you did
 
-End every answer with what you saved and wrote: the step the run is at, the documents you suggested in, the proposals by feature, the sheets of outside systems with the questions they leave open, the overview with its links, the rules you concluded, the comments, and what the person does next: answer the card (only when this answer called `ask_questions`), press **Create** on the proposals (parents first, so each feature lands under its parent), review the suggestions in each document, and say "continue" when there is more. Never accept a suggestion, approve a document or press anything for the person.
+End every answer with what you saved and wrote: the step the run is at, the documents you suggested in, the proposals by feature, the sheets of outside systems with the questions they leave open, the overview with its links, the rules you concluded, the points and the comments, and what the person does next: answer the card (only when this answer called `ask_questions`), press **Create** on the proposals (parents first, so each feature lands under its parent), review the suggestions in each document, and say "continue" when there is more. Never accept a suggestion, approve a document or press anything for the person.

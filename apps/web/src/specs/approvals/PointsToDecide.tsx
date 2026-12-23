@@ -3,10 +3,10 @@
  * nobody approve before they are decided, and a link to each. A point opens in a new tab, so the dialog and the note
  * written in it stay; the page reads the approvals again when a point changes, and the list follows without a reload.
  *
- * The same for the assumptions nobody confirmed that the spec rests on (REG-4), which block only where the policy says so.
+ * A rule of a feature that looks wrong (RUL-4) is one of them. The same for the assumptions nobody confirmed that the spec rests on (REG-4), which block only where the policy says so.
  */
 import { useTranslation } from 'react-i18next'
-import { openPointKey, type OpenPointKind, type SpecApprovals } from '@nexgile/platform-client'
+import { openPointKey, type SpecApprovals } from '@nexgile/platform-client'
 import { NO_FILTERS, pointFiltersSearch } from '../open-points/model'
 import { openPointPath, openPointsPath } from '../paths'
 
@@ -18,12 +18,13 @@ export interface PointsPlace {
   specId: string
 }
 
+/** `kind`: of the list behind **Show all**. Both kinds that somebody decides are counted together, so it has no filter for them. */
 const WORDS = {
-  contradiction: { count: 'specs.approvals.approve.openPoints', all: 'specs.approvals.approve.allPoints' },
-  assumption: { count: 'specs.approvals.approve.assumptions', all: 'specs.approvals.approve.allAssumptions' },
+  contradiction: { count: 'specs.approvals.approve.openPoints', all: 'specs.approvals.approve.allPoints', kind: null },
+  assumption: { count: 'specs.approvals.approve.assumptions', all: 'specs.approvals.approve.allAssumptions', kind: 'assumption' },
 } as const
 
-export function PointsToDecide({ kind = 'contradiction', points, at, blocks }: { kind?: OpenPointKind; points: NonNullable<SpecApprovals['openPoints']>; at: PointsPlace; blocks: boolean }) {
+export function PointsToDecide({ kind = 'contradiction', points, at, blocks }: { kind?: keyof typeof WORDS; points: NonNullable<SpecApprovals['openPoints']>; at: PointsPlace; blocks: boolean }) {
   const { t } = useTranslation()
   const words = t(WORDS[kind].count, { count: points.count })
   return (
@@ -45,7 +46,7 @@ export function PointsToDecide({ kind = 'contradiction', points, at, blocks }: {
         </ul>
       )}
       {points.count > points.items.length && (
-        <a href={openPointsPath(at.orgSlug, at.projectKey, pointFiltersSearch({ ...NO_FILTERS, spec: at.specId, kind }))} target="_blank" rel="noopener" className={`${LINK} self-start`} data-approve-points-all="">
+        <a href={openPointsPath(at.orgSlug, at.projectKey, pointFiltersSearch({ ...NO_FILTERS, spec: at.specId, kind: WORDS[kind].kind }))} target="_blank" rel="noopener" className={`${LINK} self-start`} data-approve-points-all="">
           {t(WORDS[kind].all, { count: points.count })}
           <span className="sr-only"> {t('specs.sources.newTab')}</span>
         </a>

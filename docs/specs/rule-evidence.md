@@ -245,6 +245,14 @@ enough. Where the organisation lets agents read only what a person can open at t
 ([Agents read only repositories the person can open](../cloud/github-app.md#a-persons-github-account)), a person who cannot open the repository
 gets neither the answer nor the words of a source that was kept from it.
 
+## When a rule looks wrong
+
+A rule that was read in the code can still be a mistake of the code. **It looks wrong** in the Rules tab, for everyone who
+may comment, asks about it: somebody who may edit the project's documents then keeps the rule, has the code fixed or says that
+nobody knows yet ([open-points.md](open-points.md#a-rule-that-looks-wrong)). A mark after the rule says where that is:
+"In question: OP-4", "Stays so: customers rely on it", "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
+its state stay what they are: the document says what the product does today.
+
 ## API
 
 | Route | |

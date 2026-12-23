@@ -489,6 +489,11 @@ describe('buildAgentChatInstructions', () => {
     // SPC-14: the search over documents, comments and items is always there
     expect(plain).toContain('search_specs');
     const all = buildAgentChatInstructions(input({ knowledgeAvailable: true, repositories: ['acme/app'] }));
+    // TRC-8: the map of a long file, only where the tool is there
+    const mapped = buildAgentChatInstructions(input({ knowledgeAvailable: true, outlineAvailable: true }));
+    expect(mapped).toContain('A long knowledge file: look at read_knowledge_outline first.');
+    expect(mapped).toContain('In your answer, name the chapters of such a file that you did not read.');
+    for (const without of [all, buildAgentChatInstructions(input({ outlineAvailable: true }))]) expect(without).not.toContain('read_knowledge_outline');
     expect(all).toContain('[kb:<file id>#<section> :: <words>]');
     expect(all).toContain('search_knowledge');
     // LNG-1: what was found by its meaning alone is read before it is quoted

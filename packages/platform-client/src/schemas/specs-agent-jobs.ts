@@ -279,12 +279,15 @@ export const DeterministicFinding = z.object({
 })
 export type DeterministicFinding = z.infer<typeof DeterministicFinding>
 
+/** DSI-5: the agent also says where the document and the frames beside it differ. */
+export const AGENT_FINDING_CATEGORIES = [...ANALYZE_FINDING_CATEGORIES, 'frames'] as const
+
 /** Why an agent finding's rewrite was not proposed (it is listed as "No fix proposed"). */
 export const ANALYZE_REWRITE_DROPPED = ['not_ears', 'unknown_criterion', 'no_criterion', 'too_long', 'not_placed'] as const
 
 /** A finding of the agent pass, with the suggestion its rewrite became. */
 export const AgentFinding = z.object({
-  category: z.enum(ANALYZE_FINDING_CATEGORIES),
+  category: z.enum(AGENT_FINDING_CATEGORIES),
   severity: z.enum(ANALYZE_FINDING_SEVERITIES),
   requirementId: ReportId.optional(),
   criterionId: ReportId.optional(),
@@ -445,6 +448,14 @@ export const ReadPastVersionsReport = z.object({
   counts: z.record(z.string(), z.number().int().min(0)),
 })
 
+/** TRC-8's `describe_chapters` report (what each chapter of a long file is about): the file, which reading of it, and counts. The sentences are in the file's outline. */
+export const DescribeChaptersReport = z.object({
+  kind: z.literal('describe_chapters'),
+  fileId: Id,
+  reading: z.string(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+
 /** REG-4's `point_changes` report (an assumption that was wrong): counts only here. What it changed is on the point's page (`specs.openPoints.restsOnIt`). */
 export const PointChangesJobReport = z.object({
   kind: z.literal('point_changes'),
@@ -461,7 +472,7 @@ export const ExplainRuleJobReport = z.object({
 })
 export type ExplainRuleJobReport = z.infer<typeof ExplainRuleJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, PointChangesJobReport, ExplainRuleJobReport, ClearedReport])
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

@@ -25,6 +25,9 @@ import { SKILL_FILE, SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { ApiError } from '../../http/errors.ts'
 import { attachmentIdOfAssetPath } from '../attachment-names.ts'
 
+/** The file of a spec's sources (TRC-1), and of the features' (RUL-1). Here, since the layout and the sources both name it. */
+export const SOURCES_FILE = 'sources.json'
+
 export interface ExportRoots {
   specsRoot: string
   steeringRoot: string

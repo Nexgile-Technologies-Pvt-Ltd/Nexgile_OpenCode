@@ -436,9 +436,14 @@ automation, the MCP client and version, the token's id and name) come from the a
   switch `specs.open_points`. **Assumptions** (REG-4, migration `0238_open_points_assumptions.sql`): `questions.ts` keeps a
   chat's unanswered questions, `rests.ts` finds what rests on a point (its places, the designs that name them, the work
   items that build them) and which assumptions an item rests on, `changes.ts` the agent job `point_changes` that suggests
-  what a wrong one changes and proposes follow-ups, `brief.ts` the brief's section. Tests:
+  what a wrong one changes and proposes follow-ups, `brief.ts` the brief's section. **Rules that look wrong** (RUL-4,
+  migrations `0259_rule_decisions.sql`, `0260_rule_decisions_indexes.sql`): `behaviour.ts` decides one (`decideRule`: kept, or
+  a bug through `src/testing/bugs.ts`) and says whether a rule has a point already (`ruleThere`: by the rule and the hashes of
+  its lines of code), `behaviour-rows.ts` reads them and works out how far a fix is (`RuleFixStage`), `wording.ts` files a
+  bug later and suggests the new words. `GET …/documents/:id/rules` has each rule's decision; what is right is never the source of
+  today's rule (`isStatement`). Kill switch `specs.rule_decisions`. Tests:
   `src/specs/__tests__/open-points.integration.ts`, `open-points-assumptions.integration.ts`,
-  `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
+  `open-points-behaviour.integration.ts`, `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -960,7 +965,7 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs/__tests__/rule-confirmations.test.ts`, `specs/__tests__/feature-rules.integration.ts` and
   `repo-sync/__tests__/sources-file.integration.ts`.
 
-**"Why?" beside a rule (DBR-3.2, `src/specs/rule-why/`, migrations `0256_rule_why.sql`, `0257_rule_why_index.sql`).** What
+**"Why?" beside a rule (DBR-3.2, `src/specs/rule-why/`, migrations `0261_rule_why.sql`, `0262_rule_why_index.sql`).** What
 people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md#why-a-rule-is-as-it-is).
 
 | Method and path | Route id | Action |
@@ -3253,7 +3258,8 @@ push is `ignored` and nothing is looked at. Logs `git.pushes.sweep`, `git.pushes
 
 ### Demands
 
-`src/specs/demands/` (SCP-1, #1047 and #1048; migrations `0201_demands.sql` and `0216_demand_requirements.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
+`src/specs/demands/` (SCP-1, #1047 and #1048; SCP-2, #1049; migrations `0201_demands.sql`, `0216_demand_requirements.sql` and
+`0257_contract_scope.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
 what a tender, a contract or a regulation asks for, quoted from its knowledge files, with the project's answers.
 `source.ts` cuts the files into sections (`@nexgile/spec-model/demands`, pure) and reads a stored section again by the hash of
 its text, for somebody who may open the file. `finds.ts` looks what the agent or a person names up in the section, stores it as
@@ -3261,7 +3267,8 @@ its text, for somebody who may open the file. `finds.ts` looks what the agent or
 versions, `answers.ts` what people decide and answer, `store.ts` the reads. `links.ts` has the requirements that answer a
 demand and what follows a document's new text, in the transaction that stores it (`link-rows.ts`). `export.ts` writes the CSV;
 `workbook.ts` finds the columns of the customer's Excel file, and `fill-sheet.ts` replaces single cells in its XML and copies
-every other byte.
+every other byte. `delivery.ts` works out how far the clauses of a contract are from the work items and tasks that name their
+requirements; `scope.ts` has what no clause asks for, with its marks (`contract_scope_marks`); `people.ts` who a list is for.
 
 | Route | Who | |
 | --- | --- | --- |
@@ -3273,13 +3280,22 @@ every other byte.
 | `POST …/:listId/changes` | `specs.document.edit` | Up to 200 answers in one transaction; `changed` in its answer, sent back with `isUndo`, takes it back |
 | `POST …/demands/:demandId/requirements`, `DELETE …/requirements/:linkId`, `POST …/requirements/decisions` | `specs.document.edit` | Link a requirement, take it away, decide proposed ones |
 | `GET …/:listId/export.csv`, `GET`, `POST …/:listId/workbook` | `specs.document.read` | The exports; 10 a minute a person |
+| `PUT …/:listId/people` | `specs.document.edit` | Named people or everybody; who has `specs.project.manage` also for a list they cannot open |
+| `GET …/contract-scope`, `PUT …/contract-scope/marks` | `specs.document.read`, `specs.document.edit` | What stands outside the contract; up to 200 marks in one transaction |
 | `GET …/demand-requirements`, `GET …/documents/:documentId/demands` | `specs.document.read` | Requirements to link; the demands a document answers |
 | `DELETE …/:listId` | `specs.project.manage` | With its answers |
 
 Nobody's words count unless they stand in the section: a quote that is not there is refused (422 `demands_refused`, and
 `refused` in the tool `propose_demands`), and the section stays unread. The same section read twice gives no doubles
 (`demands_section_key_idx`). At most 50 lists a project (`demand_lists_per_project`) and 2,000 demands a version
-(`demands_per_list`); a source with more places is refused before anything is read. Kill switch `specs.demands`.
+(`demands_per_list`); a source with more places is refused before anything is read. Kill switches `specs.demands` and
+`specs.contract_scope`.
+
+**A list for named people** and its files are kept to them by the database (policy `limited_people` on `demand_lists` and
+`knowledge_files`), for the person of the transaction (`app.user_id`). So a query of `demands`, `demand_sections`,
+`knowledge_chunks` or another table below them that answers a person has to join one of the two. A job without a person sees every
+row: what it tells somebody is checked with `hidden_knowledge_files_of` or `hidden_demand_lists_of`. Names and kinds of all lists
+of a project come from `demand_list_heads`. Tests: `contract-scope.integration.ts` goes through every way in.
 
 ### Change requests
 
@@ -3905,6 +3921,16 @@ anyone else gets 404, signed out 401.
   headings it was named with. `cite.ts` turns what an answer of a chat cites (`[kb:<file>#<section> :: <words>]`) into a row of
   `knowledge_passages`, with the whole sentence as the file has it. `chunk-pages.ts` gives each passage of a PDF the page it starts on. Hiding
   values masks these rows and refusing or deleting the file removes them. Kill switch: `specs.knowledge_passages`.
+- **The map of a long file** (TRC-8, `outline/`, migration `0258_knowledge_outline.sql`; people: [knowledge.md](../../docs/specs/knowledge.md#the-map-of-a-long-file)).
+  `outline.ts` reads the headings, lengths and pages of a file from `knowledge_chunks`, and `@nexgile/spec-model`'s `outlineOf` makes the
+  outline of them; nothing of it is stored. The id of a section (`sections.ts`) names the reading (the id of the file's first chunk) and the
+  chunks it goes over, so an id from before the file was read anew is known as such. `read_knowledge_outline`
+  (`mcp/tools/knowledge-outline.ts`) answers it, `more-hits.ts` counts what a search did not show (`knowledge_file_matches`), and
+  `describe-kind.ts` is the job `describe_chapters`, whose sentences `knowledge_chapters` keeps for one reading (the prompt is
+  `@nexgile/shared`'s `specs/describe-chapters.ts`; the job starts when a chat's or a job's own token looks at the outline). `reads.ts` notes the
+  parts a chat turn or a job opened (`knowledge_reads`, by the message or job the token is bound to), from which `finishTurnIn` writes
+  `knowledge_read` of the answer and `chaptersNote` the line on a draft's first suggestion; the rows go with that. Switches:
+  `specs.knowledge_outline`, `specs.knowledge_chapters`.
 - **Sources to check** (TRC-2, `../specs/source-changes/to-check.ts`, `rows.ts`, `tell.ts` and `note.ts`, migration `0232_sources_to_check.sql`).
   `rows.ts` is the one place that says which sources wait for a person: a passage that changed or is gone, and lines of code that a
   push changed. The list of a project (`specs.sources.toCheck`) reads it with the reader's rights on each file and each document, the
@@ -4549,6 +4575,51 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   `mapping.test.ts`, `__tests__/mapping.integration.ts` (routes, roles, sets) and `__tests__/import.integration.ts` (the tool,
   the groups, no second item), `test/skill-harness/import-jira-connected.test.ts` (the skill on 300 tickets), and in the browser
   `apps/web/e2e/specs/specs-jira-tickets.e2e.ts` and `specs-jira-mapping.e2e.ts`.
+
+## Frames from Figma
+
+DSI-5 (#1099): `src/specs/frames`, migration `0256_figma_frames.sql`. A frame of a design file can be the source of a
+requirement. Nexgile only reads in Figma, but for the webhook that it makes there. For people:
+[docs/specs/figma-frames.md](../../docs/specs/figma-frames.md).
+
+- **The connection** is one of [Connections to document systems](#knowledge-files) (kind `figma`): the same store, encryption,
+  check, address rules and page. It copies nothing by itself: a project chooses files (`figma_files`, at most 20).
+- **What a frame shows** (`content.ts`, without a database or a call): the visible parts with their words, component, states,
+  a digest of their look and their place in the part around them. `frameDifferences` says what a person would see
+  differently between two versions. The frame's place on its page, hidden parts and the layers' order are not in it, so a
+  change of them is none; up to 4 pixels count as the same place.
+- **Versions** (`store.ts`: `figma_frames`, `figma_frame_versions`, `requirement_source_frames`): a new one only when the frame
+  shows something else than its newest one. A source is compared with the version it rests on, so a change that was taken
+  back is none. A frame that is `gone` keeps its last version and picture. Kept are the newest version and those that a source rests on.
+- **Reading** (`read.ts`, job `specs.figma.read`, every 15 seconds for the files that are due): the file's version is asked first, on
+  Figma's widest limit; only when it moved are its frames read, all of a file in as few calls as they fit in. `lease_until`
+  holds a file for one instance. A file that several projects show is read once. Pictures follow the content and are
+  objects of the class `figma_picture`.
+- **Waiting**: a 429 stops every question through that connection until Figma's `Retry-After` is over (`wait_until`), which the
+  project's page and each source show. Other failures are tried again after a growing time; a file that the account does not
+  see, the next day.
+- **The webhook** (`webhook.ts`, `POST /api/v1/webhooks/figma/:hookId`) is made for `FILE_UPDATE` where the account may edit the
+  file and the public address is https. The message carries the passcode, compared in constant time; it only makes the file
+  due. Without a webhook a file is asked for once a day, or on **Ask now**.
+- **Rights**: a file is added by who may use the connection (`mayChooseFromConnections` in `authz.ts`), since from then on
+  everyone with a role on the project sees its frames, whoever they are in Figma. The picture (`specs.figma.picture`)
+  checks the role on the project for each request; a person with only a shared document gets the source without it.
+- **Texts and personal data** follow the organisation's policy as with files (`allowedContent`): when it refuses personal data
+  and a text of the frame holds some, neither the text nor a picture is kept.
+- **For agents**: `read_frames` (`src/mcp/tools/read-frames.ts`) and the job **Analyze requirements** (`agent.ts`) give the texts, parts
+  and states inside `<untrusted_…>` tags. A finding of the category `frames` names the place and the frame.
+- **Routes** (`routes.ts`, `service.ts`): `specs.figma.{get,update,addFile,askFile,removeFile,picture}`; a source of the kind `frame`
+  goes through `specs.sources.{add,confirm,remove}`. 409 `conflict` with `details.reason` `already_there`, `wait` (with `until`) or
+  `no_frame`; 422 `source_refused` with `details.problem`; 422 `limit_reached` at 20 files.
+- **Removing**: a file taken off keeps the frames that sources show. `of-connection.ts` lets the files go or deletes them with
+  the connection. `specs.figma.sweep` (daily) deletes frames that no source names and pictures without a version.
+- **Kill switch** `specs.figma_frames` (default on): nothing is read and nothing new can be named; what was read is shown. Audit:
+  `specs.figma.{file_added,file_removed,settings_changed}`. Metrics: `figma_reads_total{result}`, `figma_frames_total{result}`,
+  `figma_webhooks_total{result}`. No name, text or address of a file is in a log line, an audit row or a label.
+- **Tests**: `frames/__tests__/content.test.ts` (the comparison), `frames.integration.ts` (routes, roles, the limit answer, the
+  webhook), `frames-agent.integration.ts`, `test/skill-harness/frames.test.ts` (a missing state, a field nobody names), and in the
+  browser `apps/web/e2e/specs/specs-figma-frames.e2e.ts`. `test/fakes/fake-figma.ts` answers in Figma's published shapes
+  (`test/fake-documents-shapes.test.ts`).
 
 ## Search
 

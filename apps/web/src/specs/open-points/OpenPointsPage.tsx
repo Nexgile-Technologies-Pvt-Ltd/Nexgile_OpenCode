@@ -1,6 +1,7 @@
 /**
  * A project's open points, `/o/:orgSlug/specs/:projectKey/open-points` (REG-1): what is not settled, the next due date
- * first, with both sides of a contradiction beside each other, and what the team goes on with of an assumption (REG-4).
+ * first, with both sides of a contradiction beside each other, what the team goes on with of an assumption (REG-4), and
+ * the rules of features that look wrong (RUL-4), where the answer can be asked for too: what stays as it is, and why.
  * The state is chosen above the list (with how many each has); the kind, the owner and the spec beside it. All of it lives in the address, so a link, a reload and Back show the same list.
  *
  * Every role reads the list. Commenters and above add a point; everything else happens on the point's own page. The list
@@ -8,7 +9,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { OPEN_POINT_KINDS, type OpenPoint, type OpenPointKind, type OpenPointList, type SpecProjectDetail } from '@nexgile/platform-client'
+import { OPEN_POINT_KINDS, RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
 import { CircleHelp } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -27,7 +28,8 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { openPointPath } from '../paths'
 import { AddPointDialog } from './AddPointDialog'
 import { askAboutPoints, FIND_CONTRADICTIONS, usePointsAgent } from './agent'
-import { countOf, hasPointFilters, isOverdue, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, statesOf, type PointFilters } from './model'
+import { countOf, hasPointFilters, isOverdue, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters } from './model'
+import { BugLink, RuleWords } from './RuleOfPoint'
 import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 
 export type PointsList = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready'; loadingMore: boolean; moreError: unknown } & OpenPointList)
@@ -46,8 +48,21 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
         <PointKindBadge kind={point.kind} />
         <PointStateBadge state={point.state} />
       </div>
+      {point.rule && (
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-label-sm font-medium">{t('specs.openPoints.rule.today')}</span>
+          <RuleWords rule={{ ref: point.rule.ref, text: point.rule.now ?? point.rule.text }} short />
+        </div>
+      )}
       {point.kind === 'assumption' ? <AssumptionTexts point={point} short /> : <SideCards point={point} at={at} short />}
-      {point.decision?.decision && <p className="line-clamp-3 min-w-0 text-label-sm wrap-anywhere" dir="auto" data-point-decision="">{t(point.state === 'decided' ? 'specs.openPoints.list.decision' : 'specs.openPoints.list.holds', { text: point.decision.decision })}</p>}
+      {point.verdict && point.state !== 'dismissed' && (
+        <p className="min-w-0 text-label-sm wrap-anywhere" data-point-verdict={point.verdict}>
+          <span className="font-medium">{t(VERDICT_KEYS[point.verdict])}</span>
+          {point.fix?.bug && <> <BugLink bug={point.fix.bug} at={at} /></>}
+          {point.verdict === 'keep' && point.decision?.reason && <span className="line-clamp-3" dir="auto">{t('specs.openPoints.because', { reason: point.decision.reason })}</span>}
+        </p>
+      )}
+      {point.decision?.decision && point.verdict !== 'keep' && <p className="line-clamp-3 min-w-0 text-label-sm wrap-anywhere" dir="auto" data-point-decision="">{t(point.verdict === 'fix' ? 'specs.openPoints.list.right' : point.state === 'decided' ? 'specs.openPoints.list.decision' : 'specs.openPoints.list.holds', { text: point.decision.decision })}</p>}
       <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm text-foreground/70">
         <span data-point-owner="">{point.ownerId ? t('specs.openPoints.list.owner', { name: point.ownerName ?? t('specs.members.unnamed') }) : t('specs.openPoints.list.noOwner')}</span>
         <DueText point={point} now={now} />
@@ -90,12 +105,18 @@ export function PointFiltersBar({ filters, counts, members, specs, me, onFilters
         {OPEN_POINT_KINDS.length > 1 && (
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-kind`} className="text-label-sm font-medium">{t('specs.openPoints.filter.kind')}</label>
-            <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => {
-              const kind = (e.target.value || null) as OpenPointKind | null
-              onFilters({ ...filters, kind, state: statesOf(kind).includes(filters.state) ? filters.state : 'open' })
-            }} className={FIELD} data-point-filter-kind="">
+            <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => onFilters(withKind(filters, (e.target.value || null) as OpenPointKind | null))} className={FIELD} data-point-filter-kind="">
               <option value="">{t('specs.openPoints.filter.anyKind')}</option>
               {OPEN_POINT_KINDS.map((k) => <option key={k} value={k}>{t(POINT_KIND_KEYS[k])}</option>)}
+            </select>
+          </div>
+        )}
+        {filters.kind === 'behaviour' && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={`${id}-verdict`} className="text-label-sm font-medium">{t('specs.openPoints.filter.verdict')}</label>
+            <select id={`${id}-verdict`} value={filters.verdict ?? ''} onChange={(e) => onFilters(withVerdict(filters, (e.target.value || null) as RuleVerdict | null))} className={FIELD} data-point-filter-verdict="">
+              <option value="">{t('specs.openPoints.filter.anyVerdict')}</option>
+              {RULE_VERDICTS.map((v) => <option key={v} value={v}>{t(VERDICT_KEYS[v])}</option>)}
             </select>
           </div>
         )}

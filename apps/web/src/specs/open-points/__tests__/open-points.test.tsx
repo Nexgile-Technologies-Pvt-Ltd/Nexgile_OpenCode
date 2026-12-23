@@ -33,7 +33,7 @@ const second = side({ id: id(22), says: 'Refunds are paid within 30 days.', name
 const point = (over: Partial<OpenPoint> = {}): OpenPoint =>
   OpenPoint.parse({
     id: id(30), projectId: PROJECT, number: 12, key: 'OP-12', kind: 'contradiction', state: 'open', title: 'Is the refund limit 14 or 30 days?', note: null, assumed: null, howToCheck: null, ifWrong: null, ownerId: null, ownerName: null, dueOn: null, decision: null,
-    sides: [side(), second], links: [], source: 'person', createdBy: ME, createdByName: 'Mia Member', createdAt: T0, updatedAt: T0, ...over,
+    sides: [side(), second], rule: null, verdict: null, fix: null, links: [], source: 'person', createdBy: ME, createdByName: 'Mia Member', createdAt: T0, updatedAt: T0, ...over,
   })
 const decision = { sideId: id(22), decision: '30 days hold for every order.', reason: 'The law asks for it.', by: EDDIE, byName: 'Eddie Editor', at: T0 }
 const event = (over: Partial<OpenPointEvent> = {}): OpenPointEvent => ({ id: id(40), event: 'created', by: ME, byName: 'Mia Member', source: 'person', at: T0, body: null, reason: null, sideId: null, personId: null, personName: null, dueOn: null, ...over })
@@ -55,7 +55,7 @@ describe('words and filters', () => {
 
   test('the filters live in the address; what is not one is left out', () => {
     expect(pointFiltersOf('')).toEqual(NO_FILTERS)
-    const all: PointFilters = { state: 'decided', kind: 'contradiction', owner: 'me', spec: SPEC }
+    const all: PointFilters = { state: 'decided', kind: 'contradiction', owner: 'me', spec: SPEC, verdict: null }
     expect(pointFiltersOf(pointFiltersSearch(all))).toEqual(all)
     expect(pointFiltersOf('?state=gone&kind=x&owner=somebody&spec=1')).toEqual(NO_FILTERS)
     expect(pointFiltersSearch(NO_FILTERS)).toBe('')

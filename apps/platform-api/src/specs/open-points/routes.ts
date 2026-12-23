@@ -17,11 +17,15 @@ import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { AGENT_JOB_CREATES } from '../agent-jobs/handlers.ts'
 import { readerOf } from '../requirement-sources.ts'
 import { deputiesNow, standsInFor } from '../deputies/store.ts'
+import { suggestionsEnv } from '../suggestions.ts'
+import { syncFeatureRules } from '../feature-rules.ts'
 import { workItemsContext } from '../work-items/routes.ts'
 import { createFollowUp, registerPointChangesKind, restsOnPoint, startChanges } from './changes.ts'
 import { keepQuestions } from './questions.ts'
+import { RULE_DECISIONS_FLAG } from './behaviour.ts'
+import { fileBugOfPoint, suggestWording } from './wording.ts'
 import { addPoint, commentPoint, decidePoint, linkPoint, logDecision, OPEN_POINTS_FLAG, pointDetail, requireOpenPoints, unlinkPoint, updatePoint, type OpenPointsEnv } from './service.ts'
-import { listPointRows, pointsFor, readPoint } from './store.ts'
+import { documentsOfRules, listPointRows, pointsFor, readPoint } from './store.ts'
 
 export function openPointsEnv(deps: AppDeps): OpenPointsEnv {
   return {
@@ -31,6 +35,18 @@ export function openPointsEnv(deps: AppDeps): OpenPointsEnv {
     notifier: createSpecsNotifier(deps.notifier),
     flagEnabled: (who) => deps.flags.isEnabled(OPEN_POINTS_FLAG, who),
     deputies: (orgId) => deputiesNow(deps, orgId),
+    ruleDecisionsEnabled: (who) => deps.flags.isEnabled(RULE_DECISIONS_FLAG, who),
+    bugs: {
+      enabled: (who) => deps.flags.isEnabled('specs.tests', who),
+      env: () => ({
+        audit: deps.auditSink,
+        now: deps.now,
+        notifier: createSpecsNotifier(deps.notifier),
+        rateLimits: deps.rateLimitStore,
+        logger: deps.logger,
+        onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      }),
+    },
   }
 }
 
@@ -72,6 +88,8 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const row = await readPoint(tx, params.projectId, params.number)
         if (!row) throw new ApiError('not_found')
+        // the rule as the document has it now, also seconds after somebody changed it
+        for (const documentId of await documentsOfRules(tx, [row])) await syncFeatureRules(tx, documentId, new Date(deps.now()))
         return pointDetail(tx, reader, row)
       },
     },
@@ -166,6 +184,23 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: projectResource },
       async handle(ctx, { params, body }) {
         return createFollowUp(orgScope(ctx).tx, env(), workItemsContext(deps, ctx), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body.itemId)
+      },
+    },
+
+    // RUL-4: a rule that is to be fixed
+    'specs.openPoints.fileBug': {
+      ...write,
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      async handle(ctx, { params, body }) {
+        return fileBugOfPoint(orgScope(ctx).tx, env(), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body.updatedAt)
+      },
+    },
+
+    'specs.openPoints.suggestWording': {
+      ...write,
+      authz: { action: 'specs.document.suggest', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
+      async handle(ctx, { params }) {
+        return suggestWording(env(), suggestionsEnv(deps), ctx.principal, readerIn(ctx, params), actorOf(ctx), params.orgId, params.projectId, params.number)
       },
     },
   }

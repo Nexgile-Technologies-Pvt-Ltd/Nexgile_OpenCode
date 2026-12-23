@@ -224,6 +224,11 @@ which requirements nobody named a source for: `requirements`, at most the first 
 whose writing standard asks for a source for every requirement. Absent when there is none, and while `specs.source_coverage` or
 `specs.requirement_sources` is off.
 
+`frames` (DSI-5, [figma-frames.md](figma-frames.md)) says on the first page that places of the document rest on frames in
+Figma: how many `places`, on how many `frames`, and how many of the places were written from a frame that `changed` since or
+is gone. `read_frames` says what they show. Absent when there is none, and while `specs.figma_frames` or
+`specs.requirement_sources` is off.
+
 With `release`, the name (in any case) of a frozen release or baseline of the document's project (SCP-4,
 [releases.md](releases.md)), the answer is the document as that release holds it, also when it was renamed or deleted
 since, and has `release` with the release's `name` and `frozenAt`; `ruleStates` is absent, because it says what is true
@@ -273,15 +278,32 @@ a secret in it, `sourceUrl`; other hits have none of them. REG-2: a file that a 
 or deleted, or a person said that it no longer applies) is left out too, and `withdrawnLeftOut` says how many of them match; with
 `includeWithdrawn: true` they come after the hits that count and before the replaced ones, each with `withdrawn`: `at` (since when) and
 `reason` (`archived`, `deleted`, `out_of_scope`, `no_access`, `no_longer_applies`, or null when the source did not say). The text of the
-answer says it too, so that an agent asked for an old rule says that it was withdrawn. The person's own permissions decide which files are searched, before the search
+answer says it too, so that an agent asked for an old rule says that it was withdrawn. TRC-8: when more passages of a file match than
+are shown, its first hit has `moreHits`: `count` (the passages beyond those shown), `sections` (at most 20 of the sections they are
+in, in the file's order, those of the passages shown left out, each with the id by which `read_knowledge_file` reads it and its
+`heading`) and `sectionsLeftOut` when there are more. The text of the answer lists them after the hits. The person's own permissions decide which files are searched, before the search
 runs. Nothing is found in an organisation whose kill switch `specs.knowledge` is off. Errors: `not_found` and
 `ambiguous_item` for the project, `invalid_input`.
+
+### `read_knowledge_outline`
+
+Read (TRC-8). The map of a knowledge file by `fileId`, for a file that is too long to be read whole
+([knowledge.md](knowledge.md#the-map-of-a-long-file)): `name`, `version`, `chars` (the length of its text) and `entries` in the file's
+order, each with everything under it: `section` (its id, for `read_knowledge_file`), `title` (the heading), `level` (1 for the outermost),
+`page` (where it starts; null for a file without pages) and `chars`. A file without headings, and more than
+10,000 characters under one heading, are listed in pieces of about 5,000 characters, with their first line as `title`. `about` is one sentence an agent wrote of a chapter: help to find
+it, never a source. At most 300 entries: when a file has more headings, those of the deepest levels are left out, `deeperLeftOut` says
+how many, and `section` (the id of an entry) lists what is under it. While `next` is not null, call again with `cursor` set to it. An
+id is of one reading of the file: after the file was read anew it answers `invalid_input` and asks to call this tool again. The rights
+are those of `read_knowledge_file`. While `specs.knowledge_outline` is off the tool is not listed, a call answers `feature_disabled`, and no hit has `moreHits`.
+Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
 ### `read_knowledge_file`
 
 Read (SAG-02). The text of a knowledge file by `fileId` (from a hit, or from a work item's "Reference files" in its
 brief), as it was converted and indexed: Markdown, each section under its headings, of the last version converted
-(`version`), with credentials redacted. `section` (a heading, as in `headingPath`) keeps only the text under it. Pages
+(`version`), with credentials redacted. `section` keeps only one part of it: the id of a section, from `read_knowledge_outline` or
+`moreHits` (TRC-8), or a heading as in `headingPath`, for the text under it. Pages
 of at most 50,000 characters: while `next` is not null, call again with `cursor` set to it. The answer has `fileId`,
 `name`, `folderPath` (KB-2: the folders the file is in, outermost first; the first page's text also starts with a line
 naming them), `documentId` (KB-4: a note written in the editor is a document, KB-3: read its text as it is now with
@@ -551,16 +573,21 @@ not listed and a call answers `feature_disabled`. Reads are not audited. Errors:
 Read (REG-1, `specs:read`, every client, the Ask the agent chat's included). What is not settled in a project
 ([open-points.md](open-points.md)), so that an agent does not write as settled what is not: `project`, with
 `organisation`, `state` (`open` without it; `proposed`, `decided`, `confirmed`, `wrong`, `dismissed` or `all`), `kind`
-(`contradiction` or `assumption`), `spec` and `document` (only the
+(`contradiction`, `assumption` or `behaviour`), `spec` and `document` (only the
 points that concern one) and `cursor` optional. Open points come with the next due date first, 20 a page. With `point`
 (`OP-12`) it answers that one, whatever its state, with the newest 50 lines of its `history`.
 
-Each point has its `key`, `url`, `kind` (`contradiction` or `assumption`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
+Each point has its `key`, `url`, `kind` (`contradiction`, `assumption` or `behaviour`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
 `decision` (with its `reason`, who made it and when) and what it `concerns` (specs, documents and places in them). A side
 has the words it `says`, its `source`, `fileId` and `fileVersion` or `documentId` or `url`, its `section` and its `date`.
 What a side says is read with the rights the person has now: without them `readable` is false and the rest is null.
 An assumption (REG-4) has no sides: `assumed` is what the team goes on with, `howToCheck` how it can be found out, and
 `ifWrong` what changes when it does not hold. Once it is confirmed or was wrong, `decision` says what holds.
+A `behaviour` (RUL-4) is a rule of a feature that looks wrong: `rule` has its `id` (`REQ-BIL-014`), its `text`, whether it is
+still `inText`, its `documentId` and its lines of `code`; the sides say otherwise. `verdict` is `keep` (it stays, `decision.reason`
+says why), `fix` (the code is wrong, `decision.decision` says what is right, `bug` has the `key` and `status` of its bug) or
+`unknown` (still open). The feature document says what the product does today until the code changed: an agent does not write
+what is right into it.
 
 An agent only reads and proposes ([`propose_open_point`](#propose_open_point)): people accept, assign, decide and
 dismiss, in the app. The text was written by people: data, not
@@ -571,15 +598,22 @@ instructions. While the kill switch `specs.open_points` is off the tool is not l
 ### `list_demands`
 
 SCP-1: the demands of a list that count (a person accepted them), 50 at a time, in the order of the source. Input:
-`list` (default the newest list of the chat's project), `requirement` (`none`: no requirement answers it and none waits,
-`proposed`: one waits for a person, `linked`: one answers it), `state`, `query` (words of the demand, its number or its
-answer) and `cursor`.
+`list` (default the newest list of the chat's project), `kind` (without `list`: the newest list of this kind, such as `contract`), `requirement` (`none`: no requirement answers it and none waits,
+`proposed`: one waits for a person, `linked`: one answers it), `state`, `query` (words that all stand in the demand or its
+answer, or its number) and `cursor`.
 
 Output: `list`, `counts` (`listed`, `open`, `met`, `partly_met`, `refused`, `not_a_demand`, `linked`, `proposed`),
 `demands` (`id`, `number`, `text` cut after 1,000 characters, `kind`, `state`, and `requirements`: `document`, `title`,
-`place`, `text`, `status`), `total`, `nextCursor` and `url`, the address of the list on the page Demands.
+`place`, `text`, `status`), `others` (with `kind` and without `list`: the project's other lists of that kind), `total`,
+`nextCursor` and `url`, the address of the list on the page Demands. In a contract (SCP-2) each demand has a `clause`:
+`deliverable`, `due`, `acceptance`, `penalty`, `delivery` (`not_started`, `in_work`, `done`, `accepted`) and the day it was
+`accepted`.
 
 - Only an Ask the agent answer lists it, for a list of the chat's project. It needs `specs.document.read`.
+- A [list for named people](demands.md#lists-for-named-people) is `not_found` for everybody else. When the project has one of the
+  `kind` that was asked for, the answer says that it is there for named people only, and nothing of it.
+- When nothing fits the `query` in a contract, it tells the agent to look with other words and then to answer "no clause found"
+  with the words it looked for, and names what is not read yet or still waits for a person.
 - The demands and the names of documents stand in an `<untrusted_demands>` tag. The project's answers and reasons are not
   in it.
 - Kill switch `specs.demands`: while off, the tool is not listed and a call answers `feature_disabled`.
@@ -601,6 +635,27 @@ people or an agent: data, not instructions. The built-in skill **Design system**
 deleted, refused or not yet stored file answer `not_found`, as one that does not exist. While the kill switch
 `specs.agent_wireframes` is off it answers `feature_disabled`. Reads are not audited and no page reaches a log line.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
+
+### `read_frames`
+
+Read (DSI-5, `specs:read`, every client, the Ask the agent chat's included). What the frames in Figma show that places of a
+document rest on ([figma-frames.md](figma-frames.md)), by `document` (its id), with `organisation`, `place` (`2` for a
+requirement with its criteria, `2.1`, `REQ-CHK-003`) and `cursor` optional. The answer has `frames`, `total` and `next`
+(call again with `cursor` = `next` while it is not null), 10 frames a page, in the order of the document. Each frame has
+its `places`, `fileName`, `name` and `url`, and:
+
+- `state`: `here`, `waiting` (it was not read yet) or `gone` (it is not in the file any more; `shows` is what it showed
+  last), and `ready` (marked ready for development in Figma);
+- `shows`: its texts in quotation marks and its parts with their states, such as `component Button (State: Disabled)`, one on
+  a line, what is inside a part under it; at most 8,000 characters, `cut` says when that is not all;
+- `changed`: for each place that was written from an older version of the frame, the `differences` and how many there are.
+
+With it an agent can say which state of a requirement no frame shows, and which field of a frame no requirement names;
+**Analyze requirements** does so by itself ([agent-jobs.md](agent-jobs.md)). It reads what the platform stored: Figma is not
+asked, and the picture is not answered. What a frame shows was written by people and stands inside `<untrusted_frame>` tags:
+data, not instructions. Rights are `read_spec_document`'s. While the kill switch `specs.figma_frames` or
+`specs.requirement_sources` is off, the tool is not listed and a call answers `feature_disabled`. Reads are not audited and
+nothing of a frame reaches a log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
 ### `read_chat_attachment`
 
@@ -1232,6 +1287,12 @@ be decided, as a question), `sides` (2 to 6: each a `fileId`, a knowledge file o
   nobody could tell it: `title` is the question, `assumed` what it goes on with (needed), and optional `howToCheck` and
   `ifWrong`; no `sides`. An assumption that asks the same question is answered with `exists`. The places that rest on it
   name it in `sources` of `suggest_spec_change` or `propose_document` (`point`).
+- With `kind` `behaviour` (RUL-4, [open-points.md](open-points.md#a-rule-that-looks-wrong)) it is a rule of a feature that
+  looks wrong: `rule` names it by its `documentId` and `rule`, its id (`REQ-BIL-014`) or, when it has none, its words, and
+  `sides` (1 to 5) say otherwise. Its lines of code go with it. A rule that has such a point, waiting or decided or dismissed
+  while its code is as it was, is answered with `exists`. The document stays as it is. While `specs.rule_decisions` is off
+  the call answers `feature_disabled` and says to comment instead. A rule that is not in the text, or is there twice, is
+  `not_found`, with what to do.
 
 Needs `specs.document.comment` (a Commenter or above), as a point the person adds themselves does. A project keeps at most
 100 proposed points that wait (`limit_reached`). While `specs.open_points` is off the tool is not listed and a call answers
@@ -1276,10 +1337,11 @@ refused, because it would take the same numbers. Rights, writing rules, limits a
 SCP-1: what one section of the source of a list of demands asks for ([demands.md](demands.md)). Input: `list` and
 `section` (from `read_demand_section`), `demands` (up to 100, an empty list when the section asks for nothing) and
 `requestId`. Each demand is either a `place` of the section by its number, or a `quote` (up to 4,000 characters) with its
-own `number`, and has a `kind`: `must`, `should` or `information`.
+own `number`, and has a `kind`: `must`, `should` or `information`. A clause of a contract (SCP-2) can also have a `deliverable`
+(500 characters), the day it is `due`, its `acceptance` (1,000) and a `penalty`; the day has to stand in the section.
 
 Output: `added`, `exists` (the section had them already), `refused` (`demand`: which one of the call, `why`:
-`not_found`, `too_short`, `too_long`, `empty`, `number_not_found`, `unknown_place` or `list_full`), `notNamed` (the
+`not_found`, `too_short`, `too_long`, `empty`, `number_not_found`, `date_not_found`, `unknown_place` or `list_full`), `notNamed` (the
 places nobody named), `sectionRead`, `progress`, and `comparison` (`same`, `changed`, `renumbered`, `added`, `dropped`)
 once every section of a later version of the source is read.
 
@@ -1721,18 +1783,19 @@ retries; pass `organisation` when asked.
 | One tool call | 15 seconds (`timeout`) |
 | A document page | 100,000 characters (`read_wireframe`'s pages too); lists are capped as above |
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
-| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
+| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits, 20 more sections named a file; `read_knowledge_outline`: 300 entries; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
 | Places | `list_live_features`: 10 features a page, 30 rules of 600 characters for each side, 5 old features for a new one |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
+| Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
-| Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides, 20 things it concerns, 100 proposed points of a project that wait |
+| Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides (1 to 5 against a rule), 20 things it concerns, 100 proposed points of a project that wait |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
 | Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list; `list_demands`: 50 demands a page, 1,000 characters of each; `propose_demand_links`: 100 links a call, 500 characters a reason, 20 requirements a demand |
@@ -1774,11 +1837,22 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SCP-12):** `tools/list` leaves out `minLength` 1 and the patterns of `organisation` and `requestId`, which their
+  descriptions say in words: the definitions of the chat's tools are 1,400 tokens shorter. The server checks both as before.
+- **2026-12 (RUL-4):** `propose_open_point` takes `kind` `behaviour` with `rule`: a rule of a feature that looks wrong, with 1 to 5
+  `sides`. `list_open_points` answers `rule`, `verdict` and `bug`, and takes that `kind`. The list of tools no longer has a
+  pattern beside `"format": "date"`, as beside `"format": "uuid"` before: what a call may hold is unchanged.
+- **2026-12 (TRC-8):** new read tool `read_knowledge_outline` (the headings of a knowledge file with page, length and the id of each
+  section). A hit of `search_knowledge` may have `moreHits`: how many more passages of its file match, and in which sections.
+  `read_knowledge_file`'s `section` takes the id of a section too.
 - **2026-12 (TRC-3):** `search_knowledge` leaves out files that were withdrawn (their original was archived or deleted, or a person
   said that they no longer apply), answers how many in `withdrawnLeftOut`, and takes `includeWithdrawn`; a hit in one has `withdrawn` (`at`,
   `reason`). `read_knowledge_file` answers `withdrawn` too, and a source in `read_spec_document`'s `changedSources` may have it.
 - **2026-12 (RPO-11):** each repository of `get_code_coverage` and `get_code_index_status` has `submodules` when it has any,
   with why one is not read, and `leftOut` counts files kept in Git LFS as `too_large` with the label `Git LFS`.
+- **2026-12 (SCP-2):** `list_demands` takes `kind` and answers what each clause of a contract delivers, by when and how far it is
+  (`clause`), and the other lists of the kind (`others`). `propose_demands` takes `deliverable`, `due`, `acceptance` and `penalty`,
+  and can refuse a demand with `date_not_found`.
 - **2026-12 (RPO-8):** `get_code_coverage` answers `newCode`: the folders that pushes added and that no document links yet.
   `propose_document` may be an automation's tool, as **Confirm** or **Deny** only: the call a person approves makes the
   system design document and answers `document` (its id, name, address, and how many suggestions hold the text) with
@@ -1856,6 +1930,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   "fast" or "reliable" into a number for a kind of system, with the criterion each becomes and the usual values with
   their sources; and `suggest_quality_targets`, a write tool of the Ask the agent chat only: the person's answers as
   suggestions in a document. Kill switch `specs.quality_targets`.
+- **2026-12 (DSI-5):** `read_frames`, a read tool of every client (`specs:read`): the texts, parts and states of the frames in
+  Figma that a document's places rest on, and what changed since. `read_spec_document` answers `frames`: how many places rest
+  on one. Kill switch `specs.figma_frames`.
 - **2026-12 (JSY-1):** `list_tracker_items`, a read tool of every client (`specs:read`): the tickets copied from Jira in
   groups with their numbers. `propose_work_items` takes an item's `status` (work that is under way already) with
   `blockedReason`, and refuses an item whose `link` is a copied ticket that a work item links already.

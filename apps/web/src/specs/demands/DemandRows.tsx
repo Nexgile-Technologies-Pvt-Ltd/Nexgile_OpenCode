@@ -9,6 +9,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useVersionTimes } from '../versions/parts'
+import { ClauseLine } from './clause'
 import type { Person } from './DemandDialog'
 import { CHANGE_FILTERS, CHANGE_KEYS, COUNTED_STATES, hasFilters, KIND_KEYS, NO_FILTERS, NOTE_KEYS, REQUIREMENT_FILTERS, SEARCH_CHARS, STATE_KEYS, type BulkChange, type DemandFilters, type DemandKind } from './model'
 import { demandName, FIELD, KindBadge, Labelled, RequirementName, SELECT, StateBadge } from './parts'
@@ -165,6 +166,7 @@ export function DemandRow({ demand: d, orgSlug, projectKey, href, ticked, onTick
           {d.number !== null && <span className="mr-2 font-mono font-semibold" dir="auto">{d.number}</span>}
           <span className="line-clamp-3 whitespace-pre-line wrap-anywhere" dir="auto">{d.text}</span>
         </ShellLink>
+        <ClauseLine demand={d} />
         {d.requirements.length > 0 && (
           <ul className="flex min-w-0 flex-col gap-0.5 text-label-sm text-foreground/70" aria-label={t('specs.demands.requirement.title')}>
             {d.requirements.slice(0, ROW_REQUIREMENTS).map((r) => (

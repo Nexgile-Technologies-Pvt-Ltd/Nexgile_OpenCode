@@ -1,6 +1,7 @@
 /**
  * What a sentence rests on, as a form asks for it (TRC-1.3): the kind, and for a file: the file, then the sentence in its
- * text, so the words are always the file's own; for a page its address, and its words as the person copied them; a work
+ * text, so the words are always the file's own; for a page its address, and its words as the person copied them; for a
+ * frame in Figma its link, also when somebody pastes that link as the address of a page (DSI-5); a work
  * item, a comment of this document, what somebody said, or a document of the project with the sentence in it (the side
  * of an open point, REG-1). **Add source** and the form of an open point have these fields in common.
  *
@@ -13,7 +14,7 @@ import type { SpecCommentThread } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
-import type { AddFaults, AddField, AddValues, TargetKind } from './add-source'
+import { frameLinkOf, type AddFaults, type AddField, type AddValues, type TargetKind } from './add-source'
 import { commentChoices, documentChoices, documentQuoteChoices, fileChoices, quoteChoices, workItemChoices, type Choice, type Choices } from './choices'
 import { sourceProblem, TARGET_KIND_KEYS } from './model'
 import type { SourcesClient } from './store'
@@ -167,15 +168,17 @@ export interface TargetFieldsProps {
   lists: ReactNode
   /** A page needs its words here: they are what the side of an open point says. */
   webQuoteNeeded?: boolean
+  /** The link of a frame in Figma stands in the field of a page's address; null where a frame cannot be named. */
+  onFrameLink?: ((link: string) => void) | null
   change(next: Partial<AddValues>): void
 }
 
 /** The kind and its own fields; the lists of files, sentences, items and comments are handed in. */
-export function TargetFields({ values, kinds, faults, lists, webQuoteNeeded = false, change }: TargetFieldsProps) {
+export function TargetFields({ values, kinds, faults, lists, webQuoteNeeded = false, onFrameLink = null, change }: TargetFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const fault = (field: AddField): string | null => (faults[field] ? t(faults[field].key, faults[field].values) : null)
-  const field = (name: 'url' | 'title' | 'webQuote' | 'statement', label: string, hint: string | null, control: (props: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string; 'data-add-field': string }) => ReactNode) => {
+  const field = (name: 'url' | 'title' | 'webQuote' | 'link' | 'statement', label: string, hint: string | null, control: (props: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string; 'data-add-field': string }) => ReactNode) => {
     const error = fault(name)
     const said = [error ? `${id}-${name}-error` : '', hint ? `${id}-${name}-hint` : ''].filter(Boolean).join(' ')
     return (
@@ -212,7 +215,7 @@ export function TargetFields({ values, kinds, faults, lists, webQuoteNeeded = fa
       {values.kind === 'web' && (
         <>
           {field('url', t('specs.sources.add.url'), null, (props) => (
-            <input {...props} type="url" inputMode="url" autoComplete="off" spellCheck={false} value={values.url} onChange={(event) => change({ url: event.target.value })} className={FIELD} />
+            <input {...props} type="url" inputMode="url" autoComplete="off" spellCheck={false} value={values.url} onChange={(event) => (onFrameLink && frameLinkOf(event.target.value) ? onFrameLink(event.target.value) : change({ url: event.target.value }))} className={FIELD} />
           ))}
           {field('title', t('specs.sources.add.title'), t('specs.sources.add.optional'), (props) => (
             <input {...props} dir="auto" autoComplete="off" value={values.title} onChange={(event) => change({ title: event.target.value })} className={FIELD} />
@@ -222,6 +225,10 @@ export function TargetFields({ values, kinds, faults, lists, webQuoteNeeded = fa
           ))}
         </>
       )}
+      {values.kind === 'frame' &&
+        field('link', t('specs.sources.add.link'), t('specs.sources.add.linkHint'), (props) => (
+          <input {...props} type="url" inputMode="url" autoComplete="off" spellCheck={false} value={values.link} onChange={(event) => change({ link: event.target.value })} className={FIELD} />
+        ))}
       {values.kind === 'statement' &&
         field('statement', t('specs.sources.add.statement'), t('specs.sources.add.statementHint'), (props) => (
           <textarea {...props} rows={3} dir="auto" value={values.statement} onChange={(event) => change({ statement: event.target.value })} className={`${FIELD} py-1.5`} />
@@ -411,5 +418,9 @@ export function SourceTarget({ client, orgId, projectId, comments = NO_COMMENTS,
       />
     ) : null
 
-  return <TargetFields {...fields} lists={lists} />
+  const toFrame = (link: string) => {
+    change({ kind: 'frame', link, url: '' })
+    focusField('link')
+  }
+  return <TargetFields {...fields} lists={lists} onFrameLink={fields.kinds.includes('frame') ? toFrame : null} />
 }

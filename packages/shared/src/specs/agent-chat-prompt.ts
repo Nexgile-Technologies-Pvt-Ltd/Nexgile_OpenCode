@@ -37,7 +37,7 @@
  */
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
-import { escapeUntrustedData, knowledgeOriginLine, knowledgeStateLine, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
+import { escapeUntrustedData, knowledgeOriginLine, knowledgeStateLine, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -674,6 +674,8 @@ export interface AgentChatPromptInput {
   namedSourcesAvailable?: boolean;
   /** SAG-02's `search_knowledge` and `read_knowledge_file`, and KB-1's `view_knowledge_image`, are there. */
   knowledgeAvailable: boolean;
+  /** TRC-8: `read_knowledge_outline` is there, and the search names the sections of further hits. */
+  outlineAvailable?: boolean;
   /**
    * AGT-2: the turn's token may write (`specs.agent_writes`): the agent suggests changes, comments and proposes with its
    * tools, always for a person to accept. Only with `toolsAvailable`.
@@ -927,7 +929,7 @@ export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
 
 /** SCP-1: the lines of the instructions on lists of demands, while `specs.demands` is on: reading a source, what it asks for, and what answers it. */
 export const AGENT_CHAT_DEMANDS_READ_LINE =
-  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.\n- list_demands: the demands of a list that count, with the requirements that answer each. Use it when the person asks what a tender still lacks, or which requirements answer it.";
+  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.\n- list_demands: the demands of a list that count, with the requirements that answer each. Use it when the person asks what a tender still lacks, or which requirements answer it. Asked whether something is in the contract, by when or how it is accepted, call it with kind: contract and the words, and other words for the same thing when it finds none. Answer with the clause's own words and its number, or say \"no clause found\" and which words you looked for. That is all you can say: whether the contract covers it or what a clause means in law is for a person.";
 export const AGENT_CHAT_DEMANDS_TOOL_LINE =
   '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.\n- propose_demand_links: for demands of list_demands, the requirement of the project that answers each, with its document, its place and your reason. Name only what you read in that document. Each link waits on the page Demands, and says nothing about whether the demand is met: a person answers it.';
 
@@ -1181,6 +1183,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       // passed the id was told it is in no such organisation (list_work_items, list_spec_documents: not_found).
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
+    if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);

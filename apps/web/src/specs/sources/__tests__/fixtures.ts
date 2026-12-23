@@ -32,6 +32,30 @@ export const CHANGED: Partial<typeof CODE> = {
   now: { path: 'src/billing/refund.ts', lineFrom: 44, lineTo: 46, commit: 'beef001234567890beef001234567890beef0012', text: 'const LIMIT = 30\nif (days > LIMIT) return false', url: 'https://github.com/octo-org/shop/blob/beef001234567890beef001234567890beef0012/src/billing/refund.ts#L44-L46' },
 }
 
+/** A frame in Figma as the service returns it (DSI-5). */
+export const FRAME: NonNullable<RequirementSource['frame']> = {
+  frameId: '00000000-0000-4000-8000-00000000ff01',
+  fileName: 'Checkout',
+  fileState: 'followed',
+  state: 'same',
+  ready: null,
+  seen: { version: 1, readAt: '2026-12-02T10:00:00.000Z', width: 360, height: 640, picture: 'here' },
+  now: null,
+  changedAt: null,
+  differences: [],
+  differenceCount: 0,
+  waitUntil: null,
+}
+
+/** The same after somebody changed the label of its button. */
+export const FRAME_CHANGED: Partial<typeof FRAME> = {
+  state: 'changed',
+  changedAt: '2026-12-20T10:00:00.000Z',
+  now: { version: 2, readAt: '2026-12-20T10:00:00.000Z', width: 360, height: 700, picture: 'here' },
+  differences: [{ what: 'text', part: 'Pay by card', before: 'Pay now', after: 'Pay by card' }],
+  differenceCount: 1,
+}
+
 export const ORG = '00000000-0000-4000-8000-0000000000a1'
 export const PROJECT = '00000000-0000-4000-8000-000000000501'
 export const DOCUMENT = '00000000-0000-4000-8000-000000000d01'
@@ -73,6 +97,7 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
     passageRemovedAt: null,
     documentState: null,
     code: null,
+    frame: null,
     change: null,
     withdrawn: null,
     confirmed: null,
@@ -92,9 +117,13 @@ export const code = (over: Partial<typeof CODE> = {}) => {
   return source({ kind: 'code', name: `${lines.path}:${lines.lineFrom}-${lines.lineTo}`, url: lines.url, code: lines, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: [], quote: null, fileState: null, documentState: null })
 }
 
+/** A source of the kind `frame`. */
+export const frame = (over: Partial<typeof FRAME> = {}, source_: Partial<RequirementSource> = {}) =>
+  source({ kind: 'frame', name: 'Checkout / Pay', url: 'https://www.figma.com/design/Made0Up?node-id=1-2', frame: { ...FRAME, ...over }, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: null, quote: null, fileState: null, documentState: null, ...source_ })
+
 /** A source whose file the reader may not open, as the service sends it. */
 export const hidden = (over: Partial<RequirementSource> = {}) =>
-  source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, documentState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, code: null, ...over })
+  source({ readable: false, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, fileState: null, documentState: null, origin: null, changedAfterNamed: null, source: null, sourceRef: null, createdBy: null, createdByName: null, code: null, frame: null, ...over })
 
 const schema = specSchema('requirements')
 

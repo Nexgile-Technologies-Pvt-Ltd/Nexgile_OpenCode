@@ -731,6 +731,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
   within the hour. Docs: [open-points.md](../specs/open-points.md).
 
+### specs.rule_decisions
+
+- **When**: decisions about rules that look wrong (RUL-4) misbehave: bugs are filed twice or for the wrong rule, marks in
+  feature documents say something else than was decided, new words are suggested too early, or a decided rule is asked about again.
+- **What people see**: **It looks wrong**, **Keep the rule**, **Fix the code**, **Not known yet**, **File the bug** and
+  **Suggest the new wording** are gone, their routes answer `feature_disabled`, the marks and decisions beside the rules do not
+  show, and the agent is told to comment instead of proposing such a point. An answer "The code does it wrong too" in the
+  rule checks suggests the new words, as it did before. **Keeps working**: the points that are there are read, commented on and dismissed,
+  their bugs go on, and every other open point. `specs.open_points` turns this off too; without `specs.tests` a decision files no bug.
+- **Command and back on**: `kill specs.rule_decisions` (or `set specs.rule_decisions --deny-org <slug>` for one organisation),
+  then `set specs.rule_decisions --enabled true`; every decision is as it was. Docs:
+  [open-points.md](../specs/open-points.md#a-rule-that-looks-wrong).
+
 ### specs.approval_steps
 
 - **When**: approval steps (SGN-1) misbehave: people are told that it is their turn when it is not, or reminders go to
@@ -1156,6 +1169,25 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_passages`, then `set specs.knowledge_passages --enabled true`. Chips of answers from
   meanwhile lead to the file only. Runbook: [specs-knowledge.md](specs-knowledge.md#the-text-of-a-file-and-its-passages).
 
+### specs.knowledge_outline
+
+- **When**: the map of long knowledge files (TRC-8) misbehaves: agents get wrong sections, a search takes long because it counts the
+  passages it does not show, or an answer names chapters as not read that it read.
+- **What people see**: agents have no `read_knowledge_outline` (not listed, a call answers `feature_disabled`) and their prompts say nothing
+  of it, `search_knowledge` answers no `moreHits`, and new answers and suggestions do not say which chapters were not read. **Keeps
+  working**: searching and reading, also by a section that was named already, and what older answers say.
+- **Command and back on**: `kill specs.knowledge_outline`, then `set specs.knowledge_outline --enabled true`. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#the-map-of-a-long-file).
+
+### specs.knowledge_chapters
+
+- **When**: the sentences an agent writes of the chapters of long files (TRC-8, jobs of kind `describe_chapters`) misbehave: they say
+  what is not in the chapter, or cost too much of the organisations' daily limit.
+- **What people see**: no new sentences are written, a job that waits ends `feature_disabled`, and the sentences there are are not shown in the
+  outline or in a file's **Contents**. **Keeps working**: the outline with its headings, and everything of `specs.knowledge_outline`.
+- **Command and back on**: `kill specs.knowledge_chapters`, then `set specs.knowledge_chapters --enabled true`: the sentences there are are
+  shown again. Runbook: [specs-knowledge.md](specs-knowledge.md#the-map-of-a-long-file).
+
 ### specs.source_changes
 
 - **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a
@@ -1523,6 +1555,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/demands.md](../specs/demands.md).
 
+### specs.contract_scope
+
+- **When**: what a contract says and what is delivered (SCP-2) misbehaves: how far a clause is, or what stands outside the contract,
+  is wrong or loads the database, or a project's home is slow. When somebody reads a list or a file that is for named people
+  only, no switch helps: tell the security contact at once.
+- **What stops**: nobody says who can open a list of demands, makes one for named people, says what a clause delivers, by when, how
+  it is accepted or that the customer accepted it, and nobody marks what stands outside the contract (403 `feature_disabled`). No
+  clause stands under **Needs attention** on its owner's home.
+- **What stays**: **a list for named people and its files stay closed to everybody else**; the database keeps to it, whatever a switch
+  says. Clauses, how far they are, what stands outside the contract and its marks can be read. Lists of demands work as before.
+- **Command and back on**: `kill specs.contract_scope`, then `set specs.contract_scope --enabled true`; a page shows the change when it
+  is loaded again. Guide: [../specs/demands.md](../specs/demands.md#contracts).
+
 ### specs.change_requests
 
 - **When**: change requests (SCP-3) misbehave: people cannot reopen a phase they must reopen, the effect of a request loads the
@@ -1622,6 +1667,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
   calls to Jira too, and those to SharePoint and Confluence.
 - **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
   within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
+
+### specs.figma_frames
+
+- **When**: reading frames from customers' Figma (DSI-5) misbehaves: it uses up what Figma answers to an account, marks
+  requirements that show nothing new, or loads the database.
+- **What stops**: Figma is not asked, no picture is fetched, and its messages change nothing. No file is added to a project or
+  asked for by hand, and no frame becomes a source (403 `feature_disabled`). The tool `read_frames` is not listed.
+- **What people see**: the frames that were read, with their pictures. None is shown as changed or gone, and none stands among the
+  sources to check. **Project settings > Figma** says that reading is turned off. **Add source** has no frame.
+- **What stays**: the files, frames and pictures, and every other kind of source. A file can still be taken off a project, and
+  a connection to Figma can still be paused and removed.
+- **Command and back on**: `kill specs.figma_frames`, then `set specs.figma_frames --enabled true`. Files that were due meanwhile are
+  asked for within a minute, and what changed is shown then. Guide: [../specs/figma-frames.md](../specs/figma-frames.md).
 
 ### specs.tracker_sync
 

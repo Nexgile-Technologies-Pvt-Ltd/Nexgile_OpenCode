@@ -575,6 +575,28 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_outline',
+    description:
+      'The map of a long knowledge file for agents (TRC-8): while off, the tool read_knowledge_outline is not offered (403 feature_disabled), a search says nothing of further passages of a file, and neither an answer of the agent nor a suggestion says which chapters were not read. Searching and reading go on as before, also by a section that was named already.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'mcp/tools/knowledge-outline.ts (knowledgeOutlineOn: the tool, its listing, and what is noted as read) and knowledge/outline/switch.ts (outlinesOn: the search, answers and suggestions), per organisation',
+  },
+  {
+    key: 'specs.knowledge_chapters',
+    description:
+      "What an agent writes of the chapters of a long knowledge file (TRC-8), one sentence each, once for a version: while off, no such agent job is made, and the outline shows the headings alone. Sentences that were written stay, and show again once it is on. The job also needs specs.agent_drafting and the organisation's AI connection.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'knowledge/outline/describe-kind.ts (startDescribingChapters and authorize) and knowledge/outline/chapters.ts (chapterWords), per organisation',
+  },
+  {
     key: 'specs.knowledge_passages',
     description:
       'The exact passage of a citation (TRC-6): while off, the text of a knowledge file cannot be opened (403 feature_disabled), what an answer of the agent cites is not kept with its words, and the citations, sources and search hits lead to the list of files as before. Passages that were kept stay, and lead to their place again once it is on',
@@ -739,6 +761,17 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-tracker-items.ts (each call, per organisation and person)',
   },
   {
+    key: 'specs.figma_frames',
+    description:
+      'Frames in Figma as sources of requirements (DSI-5): while off, Figma is not asked, no file is chosen for a project and no frame becomes a source (403 feature_disabled), and no source is shown as changed because its frame did. What was read of the frames, with their pictures, stays and is shown, and a file can still be taken off a project.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.figma.addFile', 'specs.figma.askFile'] },
+    enforcedIn: "the two route gates above, specs/frames/routes.ts (both, and Figma's messages), specs/requirement-sources.ts (a new source of the kind frame), specs/frames/read.ts (the reading, per organisation) and specs/source-changes/switch.ts (what is shown as changed)",
+  },
+  {
     key: 'specs.done_work_items',
     description:
       "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",
@@ -876,6 +909,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.ruleChecks.progress', 'specs.ruleChecks.send', 'specs.ruleChecks.areas', 'specs.ruleChecks.rules', 'specs.ruleChecks.passOn', 'specs.ruleChecks.mine', 'specs.ruleChecks.answer'] },
     enforcedIn: 'the route gates above, specs/rule-checks/service.ts (requireRuleChecks, startRuleChecks) and specs/rule-checks/reminders.ts (the hourly job, by organisation)',
+  },
+  {
+    key: 'specs.rule_decisions',
+    description:
+      'Decisions on rules that look wrong (RUL-4): a person says of a rule of a feature that it stays, that the code is wrong (a bug is filed) or that nobody knows yet. While off, no such open point can be added, proposed by an agent or decided, no bug and no new wording comes of one, the rules carry no marks of them, and an expert who says that the code is wrong corrects the document as before. The points there are stay in the list of open points and can be dismissed. Also off while specs.open_points is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.openPoints.fileBug', 'specs.openPoints.suggestWording'] },
+    enforcedIn: 'the route gates above, specs/open-points/behaviour.ts (requireRuleDecisions), specs/feature-rules.ts (the marks), specs/rule-checks/service.ts and the Specs MCP tools, per organisation',
   },
   {
     key: 'specs.new_code',
@@ -1261,6 +1305,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.pastVersions.add', 'specs.pastVersions.read', 'specs.pastVersions.fromSource', 'specs.pastVersions.confirm', 'specs.pastVersions.table'] },
     enforcedIn: 'the route gate of the five changes, and specs/past-versions/read-kind.ts (a job when it is asked for and when it starts)',
+  },
+  {
+    key: 'specs.contract_scope',
+    description:
+      "What a contract says and what is delivered (SCP-2): while off, nobody says who a list of demands is for, what a clause delivers, how it is accepted or that the customer accepted it, nor why something is done that no clause asks for (403 feature_disabled), and no clause is on its owner's home. A list that is for named people alone stays closed to everybody else, and all of it can still be read: how far each clause is, and what stands outside the contract.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.demandLists.setPeople', 'specs.contractScope.mark'] },
+    enforcedIn: 'the route gates above, specs/demands/handlers.ts (requireScopeOn: making a list for named people, the fields of a clause) and specs/project-home.ts',
   },
   {
     key: 'specs.demands',

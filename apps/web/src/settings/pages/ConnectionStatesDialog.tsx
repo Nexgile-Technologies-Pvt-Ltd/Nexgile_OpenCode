@@ -47,8 +47,8 @@ export const mapOf = (words: readonly StateWord[]) => ({ words: words.filter((w)
 export const helpKey = (kind: KnowledgeConnection['kind']): string =>
   kind === 'sharepoint' ? 'web.settings.connections.states.helpSharepoint' : kind === 'confluence_cloud' ? 'web.settings.connections.states.helpCloud' : 'web.settings.connections.states.helpDatacenter'
 
-/** Systems whose documents have a state of their own: a tracker's tickets have none. */
-export const hasStates = (kind: KnowledgeConnection['kind']): boolean => familyOf(kind) !== 'jira'
+/** Systems whose documents have a state of their own: a tracker's tickets and the frames in Figma have none. */
+export const hasStates = (kind: KnowledgeConnection['kind']): boolean => familyOf(kind) === 'sharepoint' || familyOf(kind) === 'confluence'
 
 export function ConnectionStatesDialog({ connection, onSaved, onClose }: { connection: KnowledgeConnection; onSaved(): void; onClose(): void }) {
   const { t } = useTranslation()

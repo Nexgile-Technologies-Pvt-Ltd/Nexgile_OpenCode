@@ -69,6 +69,13 @@ describe('what a request touches', () => {
     expect(markup.match(/data-effect-item="/g)).toHaveLength(SHOWN)
     expect(textOf(markup)).toContain(en('specs.changes.effect.showAll', { count: SHOWN + 5 }))
   })
+  test('SCP-2: clauses that only named people can open are counted and not shown', () => {
+    const show = (demands: typeof FULL.demands, total: number) => render(<EffectView effect={{ ...FULL, demands, totals: { ...FULL.totals, demands: total } }} at={PLACE} />)
+    expect(textOf(show(FULL.demands, 3))).toContain(en('specs.changes.effect.more_other', { count: 2 }))
+    expect(textOf(show([], 1))).toContain(en('specs.changes.effect.limited_one', { count: 1 }))
+    expect(show([], 1)).not.toContain('<ul class="flex min-w-0 flex-col gap-1.5 text-label-sm"></ul>')
+    expect(show(FULL.demands, FULL.totals.demands)).not.toContain('data-effect-rest')
+  })
 })
 
 describe('a sent request', () => {

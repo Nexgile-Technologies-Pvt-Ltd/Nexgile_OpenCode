@@ -696,10 +696,26 @@
  * minified and 181 gzip (715,973 and 166,926 on Linux before them, with RPL-7; 716,471 and 167,107 with them), within the
  * 702 KB minified and 164 KB gzip.
  *
+ * DSI-5 (2026-12-23): frames in Figma as sources of requirements (the six `specs.figma` routes and the webhook's with
+ * their answers, what a source says of its frame and what differs in it, and the reader of a frame's link) add 4,922
+ * bytes minified and 1,585 gzip (718,183 and 167,465 on Linux before them, with RPO-11; 723,105 and 169,050 with them),
+ * past 702 KB by 4,257 bytes and past 164 KB gzip by 1,114. The budget is now 707 KB minified and 166 KB gzip.
+ *
+ * SCP-2 (2026-12-23): what a contract says (the fields and the delivery of a clause, who a list is for, what stands outside the
+ * contract with its marks, the clauses on a project's home, three routes and the kill switch's key), which the pages Demands and
+ * the project's home read, add 3,716 bytes minified and 845 gzip (723,105 and 169,050 on Linux before them, with DSI-5; 726,821 and
+ * 169,895 with them). The budget is now 711 KB minified and 167 KB gzip (707 and 166 before).
+ *
+ * RUL-4 (2026-12-23): rules that look wrong (the kind `behaviour` of an open point with its rule, the three answers, the bug
+ * and how far its fix is, two routes, the decision beside each rule of a feature, the fields of two agent tools), which the
+ * page of a point, the Rules tab and the rule checks read, add 2,402 bytes minified and 517 gzip (727,573 and 170,018 on
+ * Linux before them, with TRC-8; 729,975 and 170,535 with them), past 711 KB by 1,911 bytes. The budget is now 714 KB
+ * minified; 167 KB gzip holds.
+ *
  * DBR-3.2 (2026-12-23): "Why?" beside a rule (schemas/specs-rule-why.ts: its three routes, the answer with its source,
  * change and tickets, the states), the source of the kind `change`, the report of the job and the switch, which the Rules
- * tab reads, add 2,357 bytes minified and 550 gzip (718,183 and 167,465 on Linux before them, with TRC-6; 720,540 and
- * 168,015 with them). The budget is now 704 KB minified and 165 KB gzip (702 and 164 before).
+ * tab reads, add 2,349 bytes minified and 540 gzip (729,975 and 170,535 on Linux before them, with RUL-4; 732,324 and
+ * 171,075 with them). The budget is now 717 KB minified and 168 KB gzip (714 and 167 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -715,7 +731,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 704 * 1024, gzipBytes: 165 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 717 * 1024, gzipBytes: 168 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

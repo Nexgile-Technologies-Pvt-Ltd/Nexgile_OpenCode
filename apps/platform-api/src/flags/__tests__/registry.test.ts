@@ -173,6 +173,9 @@ describe('the registry', () => {
       'specs.trackers.add': 'specs.trackers',
       'specs.trackers.update': 'specs.trackers',
       'specs.trackers.read': 'specs.trackers',
+      // DSI-5: what asks Figma (the list, the pictures, the setting and taking a file away are not behind it; the job checks the flag itself)
+      'specs.figma.addFile': 'specs.figma_frames',
+      'specs.figma.askFile': 'specs.figma_frames',
       // SRC-3, SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
       'specs.knowledgeConnections.places': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.findPlace': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
@@ -340,6 +343,8 @@ describe('the registry', () => {
       'specs.demandLists.update': 'specs.demands',
       'specs.demandLists.delete': 'specs.demands',
       'specs.demandLists.newEdition': 'specs.demands',
+      'specs.demandLists.setPeople': 'specs.contract_scope',
+      'specs.contractScope.mark': 'specs.contract_scope',
       'specs.demandSections.read': 'specs.demands',
       'specs.demands.create': 'specs.demands',
       'specs.demands.update': 'specs.demands',
@@ -359,6 +364,8 @@ describe('the registry', () => {
       'specs.ruleChecks.passOn': 'specs.rule_checks',
       'specs.ruleChecks.mine': 'specs.rule_checks',
       'specs.ruleChecks.answer': 'specs.rule_checks',
+      'specs.openPoints.fileBug': 'specs.rule_decisions',
+      'specs.openPoints.suggestWording': 'specs.rule_decisions',
       'specs.openPoints.list': 'specs.open_points',
       'specs.openPoints.create': 'specs.open_points',
       'specs.openPoints.get': 'specs.open_points',

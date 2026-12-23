@@ -358,6 +358,24 @@ and the words, by which a passage is looked for again in every version.
   its row: the chip then says that the passage is not kept.
 - **Turn it off**: `specs.knowledge_passages` ([kill-switches.md](kill-switches.md#specsknowledge_passages)).
 
+## The map of a long file
+
+TRC-8 ([what people see](../specs/knowledge.md#the-map-of-a-long-file)). The outline is made from `knowledge_chunks` each time it is asked for, and stored nowhere.
+The id of a section is `<reading>:<first part>-<last part>`: the parts are `knowledge_chunks.ordinal`, and the reading is the id of the
+file's first part, which is another one each time the file is read. `knowledge_chapters` holds the sentence of each chapter, for one reading.
+`knowledge_reads` holds the parts that an answer or a job has opened so far; its rows go when the answer or the job ends, and what an
+answer read then stands in `spec_agent_chat_messages.knowledge_read`.
+
+- **No sentences**: `select status, error_code, error_detail, created_at from agent_jobs where kind = 'describe_chapters' and org_id = '<org>' order by created_at desc`.
+  No row: no agent looked at the outline of the file yet, its text has at most 100,000 characters or one chapter,
+  `specs.knowledge_chapters` is off, or the job was refused (no AI connection, the daily limit): `knowledge_chapters_not_described` in the
+  log says why, and the next look tries again. After a job that failed it is tried again a day later at the earliest.
+- **A sentence is wrong**: delete the file's rows in `knowledge_chapters`. They are written again at the next look at the outline.
+- **"The file was read anew since that section was named"**: that is right after a new version, **Read again** or hidden values. The agent asks for the
+  outline again.
+- **An answer names a chapter as not read that it quotes**: it knew the passage from the search or from its prompt, and did not open the chapter.
+- **Turn it off**: `specs.knowledge_outline`, or only the sentences: `specs.knowledge_chapters` ([kill-switches.md](kill-switches.md#specsknowledge_outline)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),

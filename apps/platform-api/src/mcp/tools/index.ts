@@ -30,6 +30,7 @@
  * while `specs.feedback_agent` is off; feedback-writes.ts).
  * GRN-7: in a Plan first turn (its token reads only), a write tool the chat's client would have with `specs:write`
  * answers `insufficient_scope` with why, rather than `forbidden`.
+ * DSI-5 added the read tool `read_frames` (what the frames in Figma beside a document's places show), for every client;
  * UX-3 added the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), for every client;
  * a call answers `feature_disabled` while `specs.agent_wireframes` is off.
  * DSI-1 added the turn's `propose_contract` (chat-only, and not listed while `specs.contracts` is off).
@@ -91,6 +92,7 @@ import { CUTOVER_OFF, cutoverToolOn, proposeCutoverTool } from './propose-cutove
 import { PARITY_OFF, parityToolsOn, proposeParityTool, readParityFolderTool } from './propose-parity.ts'
 import { listRepositoryTemplatesTool, REPOSITORY_TEMPLATES_OFF, repositoryTemplatesOn } from './list-repository-templates.ts'
 import { getSpecImpactTool, IMPACT_OFF, impactToolOn } from './get-spec-impact.ts'
+import { knowledgeOutlineOn, knowledgeOutlineTool, OUTLINE_OFF } from './knowledge-outline.ts'
 import { listOpenPointsTool, OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
 import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
 import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-tracker-items.ts'
@@ -109,6 +111,7 @@ import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
 import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
 import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
+import { FRAMES_OFF, framesToolOn, readFramesTool } from './read-frames.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSharedChatsTool } from './read-shared-chats.ts'
 import { readSkillTool } from './read-skill.ts'
@@ -149,10 +152,12 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readSpecDocumentTool,
   searchSpecsTool,
   searchKnowledgeTool,
+  knowledgeOutlineTool,
   readKnowledgeFileTool,
   listKnowledgeFoldersTool,
   viewKnowledgeImageTool,
   readWireframeTool,
+  readFramesTool,
   readChatAttachmentTool,
   listSkillsTool,
   listTermsTool,
@@ -271,17 +276,21 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const templatesOff = (name: string) => name === 'list_repository_templates' && !repositoryTemplatesOn(deps, ctx, ctx.agentTurn?.orgId)
   // JSY-1: the tickets copied from Jira only while their kill switch is on
   const trackerItemsOff = (name: string) => name === 'list_tracker_items' && !trackerItemsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // DSI-5: the frames in Figma only while their kill switch is on
+  const framesOff = (name: string) => name === 'read_frames' && !framesToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-1: the demands of a tender only while their kill switch is on
   const demandsOff = (name: string) => isDemandTool(name) && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // IMP-1: what a spec touches only while its kill switch is on
   const impactOff = (name: string) => name === 'get_spec_impact' && !impactToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // REG-1: the project's open points only while their kill switch is on
+  // TRC-8: the outline of knowledge files only while its kill switch is on
+  const outlineOff = (name: string) => name === 'read_knowledge_outline' && !knowledgeOutlineOn(deps, ctx, ctx.agentTurn?.orgId ?? ctx.agentJob?.orgId)
   const pointsOff = (name: string) => (name === 'list_open_points' || name === 'propose_open_point') && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // RPL-1: what the agent proposes for a parity plan only while its kill switch is on (list_parity goes on reading)
   const parityOff = (name: string) => (name === 'read_parity_folder' || name === 'propose_parity') && !parityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // RPL-5: what the agent proposes for a switch-over only while its kill switch is on
   const cutoverOff = (name: string) => name === 'propose_cutover' && !cutoverToolOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !impactOff(name) && !pointsOff(name) && !trackerItemsOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !framesOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -318,8 +327,12 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? IMPACT_OFF
                               : pointsOff(name)
                                 ? OPEN_POINTS_OFF
+                                : outlineOff(name)
+                                ? OUTLINE_OFF
                                 : trackerItemsOff(name)
                                 ? TRACKER_ITEMS_OFF
+                                : framesOff(name)
+                                ? FRAMES_OFF
                                 : parityOff(name)
                                 ? PARITY_OFF
                                 : cutoverOff(name)

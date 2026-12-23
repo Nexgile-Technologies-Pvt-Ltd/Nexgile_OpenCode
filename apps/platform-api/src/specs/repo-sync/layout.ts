@@ -27,8 +27,7 @@ import { featureFilePath, FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
 import { skillExportText, skillFilePath } from '@nexgile/spec-model/skills'
 import { GLOSSARY_DOC_NAME } from '@nexgile/spec-model/terms'
-import { assertExportPath, type ExportRoots } from './paths.ts'
-import { SOURCES_FILE } from './sources-file.ts'
+import { assertExportPath, SOURCES_FILE, type ExportRoots } from './paths.ts'
 
 export type SpecType = 'feature' | 'bugfix'
 export type SpecDocumentKind = z.infer<typeof SpecDocumentKindSchema>

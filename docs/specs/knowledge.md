@@ -291,7 +291,7 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
   the project's knowledge files ([ask-the-agent.md](ask-the-agent.md), [mcp.md](mcp.md#list_knowledge_folders)).
 - **Old specs.** Keep earlier specs, requirements documents and PRDs in a folder named **Old specs** (or Legacy specs):
   the built-in skill Compare old specs (BRN-7) reads the files there beside today's feature documents, requirements and
-  designs, and comments wherever one disagrees with them, citing the old file and section
+  designs, and raises every place where one disagrees with them, as an open point or a comment, citing the old file and section
   ([skills.md](skills.md#compare-old-specs)). **Compare with old specs** in a feature document's toolbar starts it.
 - **Turned off.** An operator can turn folders off for an organisation (`specs.knowledge_folders`). The folders and the
   files in them still show, and a file can still be taken out of its folder, but no folder is made, renamed, moved or
@@ -369,7 +369,8 @@ Whoever may not see the file gets the page for an address that does not exist. A
   [by its meaning](#search-by-meaning) says so to the agent, which is told to use it only when it really speaks of the
   same thing.
 - **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec
-  drafts** have three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only
+  drafts** have four read tools: `search_knowledge`, `read_knowledge_outline` ([the map of a long
+  file](#the-map-of-a-long-file)), `read_knowledge_file` and `view_knowledge_image`. They read only
   what the person who connected them (or who asks) may read; a file they cannot read is not found. A work item's agent
   brief has a "Reference files" section naming the files linked to the item, with their ids. A file is linked to an
   item from the item's **Context** section too (WI-3, [work-items.md](work-items.md#context)): there it counts toward
@@ -399,10 +400,22 @@ Whoever may not see the file gets the page for an address that does not exist. A
   Words that the file does not have are never shown as if it had them.
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
-  listed, found, quoted or linked for them.
+  listed, found, quoted or linked for them. The same holds for a [file for named people](#files-for-named-people) and
+  everybody who is not one of them.
 
 A file of the organisation with numbered rules can be marked as **Standards** ([standards.md](standards.md)): the agent
 then checks the designs of every project against its rules.
+
+## Files for named people
+
+A [list of demands for named people](demands.md#lists-for-named-people) (SCP-2), such as one of a contract, keeps the files it was
+read from to the same people, with every version of them and the files taken out of them. For everybody else, whatever their role,
+such a file is not there: not in the list or its folder, not in the search, not by its address, not for the agent or a coding
+agent, and a document that quotes it does not name it. The
+[sources file](sources.md) in a repository leaves it out for everybody, since more people read the repository.
+
+What was indexed, quoted or copied into a document before stays where it is. The files are open again when the list is opened
+to everybody or deleted.
 
 ## Notes the agent writes
 
@@ -702,6 +715,33 @@ or plain text in parts, which begin at its headings.
 - Of one file 10 million characters are kept, about 5,000 pages of text. The pages after that are left out, and named.
 - A [file with a password](#files-with-a-password) is read in the same way, but starts again from its first page when it is
   interrupted, since nothing of it is stored before it is done.
+
+## The map of a long file
+
+The answer to a question can be spread over ten chapters of one manual. So agents get a map of a file, and people see which
+chapters an answer rests on (TRC-8).
+
+- **The outline.** `read_knowledge_outline` gives an agent the headings of a file, each with its level, its page, its length and
+  the id of its section, by which `read_knowledge_file` reads just that section. A file without headings is listed in pieces of
+  about 5,000 characters, each with its first line. An outline holds at most 300 entries: of a file with more headings the
+  deepest levels are left out, and `section` shows what is under an entry.
+- **What the search did not show.** `search_knowledge` shows at most two passages of a file. With the first it says how many more
+  match, and names up to 20 of their sections.
+- **What a chapter is about.** For a file above 100,000 characters (about 50 pages) the agent writes one sentence for each
+  chapter, at most 200 of them. The sentences help to find a chapter. They are never a source, and no search finds them. They
+  stand in the outline, and under the headings in the **Contents** of [the file's page](#the-text-of-a-file-and-the-address-of-a-passage),
+  marked as written by the agent.
+  - They are written when an agent looks at the outline of such a file for the first time, with the organisation's own AI
+    connection and within its daily limit ([agent-jobs.md](agent-jobs.md)). Without a connection the headings stand alone.
+  - They are written once each time the file is read: a new version, or one whose text was read anew, gets new ones. A try that
+    failed is made again after a day at the earliest.
+- **What was not read.** Under an answer of the agent stands, for each long file it read in part: "the answer read 6 of 31
+  chapters", with the names of the others. The first suggestion of a draft says the same in its note. The server counts what the
+  agent really opened, so this does not depend on what the agent says. A passage that only a search showed is not counted as
+  read. A file that was read whole, or that has one chapter only, is not named.
+
+A chapter is an outermost heading. When the whole file is under one heading (the title), its chapters are the headings below it.
+An operator can turn the map off (`specs.knowledge_outline`), or only the sentences (`specs.knowledge_chapters`).
 
 ## Lines that look like a secret
 

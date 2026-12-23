@@ -83,6 +83,7 @@ import {
   SPEC_EXPORT_STEPS,
   SPEC_LANGUAGES,
   DEMAND_DECISIONS,
+  CONTRACT_SCOPE_MARKS,
   DEMAND_LIST_KINDS,
   DEMAND_STATES,
   SPEC_TERM_LANGUAGES,
@@ -183,7 +184,7 @@ const QualityEntryFieldName = z.enum(['hidden', 'topic', 'name', 'systems', 'que
 /** SCP-1: a list of demands and a project's answers. */
 const DemandListKindName = z.enum(DEMAND_LIST_KINDS)
 const DemandStateName = z.enum(DEMAND_STATES)
-const DemandFieldName = z.enum(['kind', 'state', 'answer', 'reason', 'owner', 'due_on'])
+const DemandFieldName = z.enum(['kind', 'state', 'answer', 'reason', 'owner', 'due_on', 'deliverable', 'acceptance', 'has_penalty', 'accepted'])
 const TermFieldName = z.enum(['term', 'meaning', 'allowed', 'avoid', 'exceptions', 'code_name', 'language', 'state', 'owner'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
@@ -1940,14 +1941,14 @@ export const AUDIT_ACTIONS = {
   },
   'specs.open_point.updated': {
     targetType: 'open_point',
-    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'assumed', 'how_to_check', 'if_wrong', 'owner', 'due'])).min(1).max(7) }),
-    description: 'The title, the note, the owner or the date of an open point, or what an assumption says, was changed (the field names only).',
+    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'assumed', 'how_to_check', 'if_wrong', 'owner', 'due', 'bug', 'wording'])).min(1).max(9) }),
+    description: 'The title, the note, the owner or the date of an open point, or what an assumption says, was changed; RUL-4: the bug of a rule that is to be fixed was filed later, or its new words were suggested (the field names only).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', fields: ['owner', 'due'] },
   },
   'specs.open_point.decided': {
     targetType: 'open_point',
-    details: OpenPointDetails.extend({ outcome: z.enum(['accepted', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened']), follows_side: z.boolean() }),
-    description: 'A person accepted a proposed open point, decided or dismissed one, said that an assumption holds or was wrong, or opened one again; `follows_side`: whether the decision is what one of its sides says.',
+    details: OpenPointDetails.extend({ outcome: z.enum(['accepted', 'decided', 'confirmed', 'wrong', 'keep', 'fix', 'unknown', 'dismissed', 'reopened']), follows_side: z.boolean() }),
+    description: 'A person accepted a proposed open point, decided or dismissed one, said that an assumption holds or was wrong, that a rule that looks wrong stays, is to be fixed or is unknown for now (RUL-4), or opened one again; `follows_side`: whether the decision is what one of its sides says.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', outcome: 'decided', follows_side: true },
   },
   'specs.open_point.commented': {
@@ -2288,9 +2289,21 @@ export const AUDIT_ACTIONS = {
   // SCP-1: the demands of a tender, a contract or a regulation (ids, counts and states; never the source's words or an answer).
   'specs.demand_list.created': {
     targetType: 'demand_list',
-    details: z.strictObject({ project_id: Uuid, kind: DemandListKindName, sections: Count }),
-    description: 'A list of demands was made from knowledge files (its kind, and in how many sections its source is read).',
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'tender', sections: 42 },
+    details: z.strictObject({ project_id: Uuid, kind: DemandListKindName, sections: Count, is_limited: z.boolean().optional() }),
+    description: 'A list of demands was made from knowledge files (its kind, in how many sections its source is read, and with `is_limited` whether it is for named people alone).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'tender', sections: 42, is_limited: false },
+  },
+  'specs.demand_list.people_changed': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, is_limited: z.boolean(), people: Count, added: Count, removed: Count }),
+    description: 'A list of demands is for named people alone now, for other ones, or for everybody again (`is_limited: false`): how many people, and how many of them are new or were taken off. Its files are read by the same people. Whoever manages the project can do it without being one of them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', is_limited: true, people: 4, added: 1, removed: 0 },
+  },
+  'specs.contract_scope.marked': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, mark: z.enum([...CONTRACT_SCOPE_MARKS, 'none']), features: Count, specs: Count, work_items: Count }),
+    description: 'A person said why features, specs or work items are done that no clause of a contract asks for (how many of each), or took that back (`none`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', mark: 'goodwill', features: 0, specs: 2, work_items: 1 },
   },
   'specs.demand_list.updated': {
     targetType: 'demand_list',
@@ -2330,7 +2343,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.demand.updated': {
     targetType: 'demand',
-    details: z.strictObject({ project_id: Uuid, list_id: Uuid, state: DemandStateName, fields: z.array(DemandFieldName).min(1).max(6) }),
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid, state: DemandStateName, fields: z.array(DemandFieldName).min(1).max(10) }),
     description: "A project's answer to a demand changed (its state and the field names; never the answer).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', state: 'met', fields: ['state', 'answer'] },
   },
@@ -3528,6 +3541,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid']) }),
     description: "JSY-2: a message of a project's Jira webhook was refused with 401, because its signature is missing or not made with the webhook's secret (at most one row per webhook a minute).",
     sample: { reason: 'invalid' },
+  },
+  // DSI-5: files in Figma whose frames requirements show (ids and counts; never a name or an address).
+  'specs.figma.file_added': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, connection_id: Uuid, file_id: Uuid, again: z.boolean() }),
+    description: 'DSI-5: a file in Figma was chosen for a project, through `connection_id`: its frames can become sources of requirements. `again`: it was there before, with frames that sources name.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91', file_id: '01a2273d-97a2-7000-9e62-918f72541c92', again: false },
+  },
+  'specs.figma.file_removed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, file_id: Uuid, frames: Count }),
+    description: 'DSI-5: a file in Figma was taken off a project: it is not read any more. The `frames` that sources name stay as they were read last.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', file_id: '01a2273d-97a2-7000-9e62-918f72541c92', frames: 3 },
+  },
+  'specs.figma.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, ready_only: z.boolean() }),
+    description: 'DSI-5: whether only frames that are marked ready for development in Figma can become sources in a project.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', ready_only: true },
   },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {

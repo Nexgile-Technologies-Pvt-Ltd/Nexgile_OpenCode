@@ -1,7 +1,7 @@
 /**
  * The project home (ACC-3 step 1 and 2): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/home`
  * (`specs.projects.home`, `specs.project.view`, session only). One answer with
- * - `needsAttention`: eight lists, each one query on the existing tables with the person's rights on the project
+ * - `needsAttention`: nine lists, each one query on the existing tables with the person's rights on the project
  *   applied (their effective role and organisation role, as `allowedSpecsActions` gives them), each its count and its
  *   first `PROJECT_HOME_LIMITS.items` entries, newest first:
  *   - `approvals`: open review requests (SPC-07) that name the person, one per spec and phase, while the phase is the
@@ -19,7 +19,9 @@
  *   - `urgentFixes` (IMP-5, people with `workItem.write`, while `specs.urgent_fixes` is on): open urgent fixes whose
  *     spec was owed before today (UTC), the longest overdue first;
  *   - `ruleChecks` (RUL-3, people with `document.suggest`, while `specs.rule_checks` is on): one entry for the rules
- *     that wait for the person's word, with how many.
+ *     that wait for the person's word, with how many;
+ *   - `contractClauses` (SCP-2, while `specs.contract_scope` is on): clauses of the project's contracts that the person
+ *     answers for, due within `DEMAND_LIMITS.dueSoonDays` days or overdue, whose work is not done; the earliest first.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
  *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
@@ -50,7 +52,7 @@
  * opened last is kept by their browser (step 3).
  */
 import type { OrgTx } from '@nexgile/db'
-import { PROJECT_HOME_LIMITS, type ApprovalPolicy, type ProjectHome, type ProjectHomeApproval, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, PROJECT_HOME_LIMITS, type ApprovalPolicy, type ProjectHome, type ProjectHomeApproval, type ProjectHomeContractClause, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
@@ -70,6 +72,8 @@ import { deputyMayApprovePhase, roleMayApprovePhase } from './approvals.ts'
 import { allowedSpecsActions, effectiveRole, findLiveProject, type SpecsAction, type SpecsProjectRef, type SpecsRole } from './authz.ts'
 import { deputiesNow, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { specTraceability } from './checks/handlers.ts'
+import { deliveriesOf, NOT_STARTED } from './demands/delivery.ts'
+import { contractScopeOn } from './demands/handlers.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
@@ -297,6 +301,24 @@ export async function automationCallsFor(tx: OrgTx, projectId: string, userId: s
   return { count: list.count, items: list.items.map((r) => ({ ...r, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt) })) }
 }
 
+/** SCP-2: clauses of a contract that `userId` answers for, due soon (or before `today`) and with work still to do. */
+export async function contractClausesFor(tx: OrgTx, projectId: string, userId: string, today: string): Promise<ProjectHome['needsAttention']['contractClauses']> {
+  const rows = await tx.named('specs.home.contract_clauses')<Omit<ProjectHomeContractClause, 'delivery'>>`
+    select d.id as "demandId", l.id as "listId", l.name as "listName", d.number, coalesce(d.deliverable, left(d.body, 300)) as text, a.due_on::text as "dueOn"
+    from demand_answers a
+    join demands d on d.org_id = a.org_id and d.id = a.demand_id and d.status = 'listed'
+    join demand_lists l on l.org_id = d.org_id and l.id = d.list_id and l.kind = 'contract'
+    where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and a.owner_user_id = ${userId}::uuid and a.accepted_on is null and a.state not in ('refused', 'not_a_demand')
+      and a.due_on <= ${today}::date + ${DEMAND_LIMITS.dueSoonDays}::int
+    order by a.due_on, l.id, d.position, d.id`
+  const work = await deliveriesOf(tx, projectId, rows.map((r) => r.demandId))
+  const open = rows.flatMap((r) => {
+    const { state } = work.get(r.demandId) ?? NOT_STARTED
+    return state === 'done' ? [] : [{ ...r, delivery: state }]
+  })
+  return { count: open.length, items: open.slice(0, ITEMS) }
+}
+
 // ---- prompts ----
 
 /** Whether none of the project's product and steering documents holds text of its own (none at all counts). */
@@ -501,6 +523,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             automationCalls: await automationCallsFor(tx, project.id, actor.userId, role, new Date(deps.now())),
             urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await urgentFixesFor(tx, project.id, dayOf(deps.now())) : EMPTY,
             ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await ruleChecksFor(tx, project.id, actor.userId) : EMPTY,
+            contractClauses: contractScopeOn(deps.flags, tx.orgId, actor.userId) ? await contractClausesFor(tx, project.id, actor.userId, dayOf(deps.now())) : EMPTY,
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],

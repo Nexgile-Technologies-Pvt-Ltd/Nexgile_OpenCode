@@ -95,6 +95,11 @@ describe('activityWords', () => {
     expect(fix('recorded', { actorUserId: null, source: 'github' })).not.toContain('Alice')
   })
 
+  test('SCP-2: who can open a list, and marks of what stands outside the contract; no name and no title', () => {
+    expect(say(entry({ verb: 'specs.demand_list.people_changed', objectType: 'demand_list', data: { is_limited: true, people: 2, added: 2, removed: 0 } }))).toBe('Alice changed who can open a list of demands')
+    expect(say(entry({ verb: 'specs.contract_scope.marked', data: { mark: 'goodwill', features: 0, specs: 2, work_items: 1 } }))).toBe('Alice marked what stands outside the contract')
+  })
+
   test('change requests (SCP-3), by their key and never by a title', () => {
     const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.change_request.${verb}`, objectType: 'change_request', objectId: 'r', data: { project_id: 'p', request: 'CR-4' }, ...over }))
     expect(['created', 'updated', 'deleted', 'sent', 'taken_back', 'approval_given', 'decided', 'done'].map(v => about(v))).toEqual([

@@ -381,6 +381,8 @@ export async function issueAccessOnly(
     agentChat?: { orgId: string; chatId: string; messageId: string }
     /** TST-4: a test agent turn's agent run and execution. */
     testAgent?: { orgId: string; agentRunId: string; executionId: string }
+    /** TRC-8: the agent job it is for. */
+    agentJob?: { orgId: string; jobId: string }
   },
 ): Promise<string> {
   const accessToken = newCredential('access')
@@ -396,8 +398,9 @@ export async function issueAccessOnly(
   }
   if (!turn) {
     await tx.named('oauth.token.issue_access')`
-      insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at)
-      values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt})`
+      insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, agent_job_org_id, agent_job_id)
+      values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt},
+              ${i.agentJob?.orgId ?? null}::uuid, ${i.agentJob?.jobId ?? null}::uuid)`
     return accessToken
   }
   await tx.named('oauth.token.issue_access_turn')`
@@ -433,6 +436,20 @@ export async function testAgentTurnOfToken(db: Db, hash: Buffer): Promise<{ orgI
   )
   const r = rows[0]
   return r?.orgId && r.agentRunId && r.executionId ? { orgId: r.orgId, agentRunId: r.agentRunId, executionId: r.executionId } : null
+}
+
+/** The agent job an internal agent token was issued for (TRC-8), or null for any other token. */
+export async function agentJobOfToken(db: Db, hash: Buffer): Promise<{ orgId: string; jobId: string } | null> {
+  const rows = await db.system(
+    'oauth.verify',
+    (tx) => tx.named('oauth.token.agent_job')<{ orgId: string | null; jobId: string | null }>`
+      select t.agent_job_org_id as "orgId", t.agent_job_id as "jobId"
+      from oauth_tokens t join oauth_grants g on g.id = t.grant_id
+      where t.token_hash = ${hash} and t.kind = 'access' and g.client_id = ${INTERNAL_AGENT_CLIENT_ID}`,
+    { name: 'oauth.token.agent_job' },
+  )
+  const r = rows[0]
+  return r?.orgId && r.jobId ? { orgId: r.orgId, jobId: r.jobId } : null
 }
 
 /** The token endpoint's refusals (RFC 6749 §5.2, RFC 8707 `invalid_target`). */

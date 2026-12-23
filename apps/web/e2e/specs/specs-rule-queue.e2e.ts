@@ -244,19 +244,33 @@ test('RUL-3: sent by feature; the code on request; a correction is a suggestion 
   await expect(place).toContainText('line 2')
   await expectNoSeriousViolations(expert, { include: '[data-rule-checks]' })
 
-  // what is right, as a change of the words
+  // what is right, and the software does it wrong too: the document says what it does today, so nothing is suggested
   await press(expert, LIMIT, '2')
   await expert.keyboard.press('Enter')
   await expect(expert.locator('[data-answer-problem="same"]')).toBeVisible()
   await expert.locator('[data-answer-right]').fill(HIGHER)
   await expert.locator('[data-answer-today="rule"]').check()
   await expert.locator('[data-answer-send]').click()
-  await expect(last(expert, 'corrected')).toContainText(en('specs.ruleChecks.last.suggested'))
+  await expect(last(expert, 'corrected')).toContainText(en('specs.ruleChecks.last.codeWrong'))
+  await expect(last(expert, 'corrected').getByRole('link', { name: en('specs.ruleChecks.last.codePoint') })).toHaveAttribute('href', at(team, '/open-points/OP-1'))
   // the sender's page counts it, without a reload
   await expect(editor.locator('[data-check-progress-waiting="4"]')).toBeVisible({ timeout: 15_000 })
   await expect(editor.locator(`[data-progress-person="${expertId}"] [data-progress-answered="1"]`)).toBeVisible()
   await expect(editor.locator('[data-checked-rule="REQ-REF-001"]')).toContainText(HIGHER)
   await expect(editor.locator('[data-checked-rule="REQ-REF-001"] [data-checked-code-wrong]')).toBeVisible()
+  await expect(editor.locator('[data-checked-rule="REQ-REF-001"] [data-checked-rule-point="1"]')).toHaveText(en('specs.ruleChecks.rules.codePoint'))
+  expect((await clientOf(team).call('specs.suggestions.list', { params: { orgId, documentId: refunds }, query: { status: 'pending' } })).items).toEqual([])
+
+  // on second thoughts only the text is wrong: a change of the words
+  await expert.locator('[data-rule-checks-change]').click()
+  await expect(expert.locator('[data-rule-check-earlier="corrected"]')).toBeVisible()
+  await press(expert, LIMIT, '2')
+  await expert.locator('[data-answer-right]').fill(HIGHER)
+  await expert.locator('[data-answer-today="right"]').check()
+  await expert.locator('[data-answer-send]').click()
+  await expect(last(expert, 'corrected')).toContainText(en('specs.ruleChecks.last.suggested'))
+  await expect(last(expert, 'corrected').getByRole('link')).toHaveCount(0)
+  await expect(editor.locator('[data-checked-rule="REQ-REF-001"] [data-checked-code-wrong]')).toHaveCount(0, { timeout: 15_000 })
 
   // the suggestion is the expert's, on the rule's own line; accepted, the new wording is confirmed
   const owner = clientOf(team)

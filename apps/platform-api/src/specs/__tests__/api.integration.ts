@@ -641,6 +641,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.openPoints.keepQuestions': { action: 'document.comment', ok: 404, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/open-points/from-questions`, { chatId: crypto.randomUUID() }) },
   'specs.openPoints.changes': { action: 'document.edit', ok: 422, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/changes`) },
   'specs.openPoints.followUp': { action: 'workItem.write', ok: 404, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/follow-ups`, { itemId: crypto.randomUUID() }) },
+  // the point is not a rule that is to be fixed (open-points-behaviour.integration.ts files bugs and suggests words)
+  'specs.openPoints.fileBug': { action: 'document.edit', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/bug`, { updatedAt: s.openPoint!.updatedAt }) },
+  'specs.openPoints.suggestWording': { action: 'document.suggest', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/wording`) },
   'specs.openPoints.comment': { action: 'document.comment', ok: 201, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/comments`, { body: 'I asked them' }) },
   'specs.openPoints.link': { action: 'document.comment', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/links`, { documentId: s.requirementsId }) },
   'specs.openPoints.unlink': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'DELETE', `${pointPath(s)}/links/${s.openPoint!.linkId}`) },
@@ -1451,6 +1454,8 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.trackerSync.') &&
             // JSY-2.2: sending to Jira, and tickets for work items (src/trackers/send/__tests__/making.integration.ts)
             !id.startsWith('specs.trackerSending.') &&
+            // DSI-5: files in Figma are chosen by the organisation's Owners and Admins, with its own (src/specs/frames/__tests__/frames.integration.ts)
+            !id.startsWith('specs.figma.') &&
             !['specs.workItems.makeTicket', 'specs.workItems.retryTicket', 'specs.workItems.ticketTargets'].includes(id) &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
@@ -1461,7 +1466,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_TERM_ROUTES) &&
             // SCP-5: the organisation's entries of the quality targets, with their own (src/specs/__tests__/quality.integration.ts)
             !(id in SPECS_QUALITY_ROUTES) &&
-            // SCP-1: the lists of demands, with their own (src/specs/demands/__tests__/demands.integration.ts)
+            // SCP-1: the lists of demands, with their own (src/specs/demands/__tests__/demands.integration.ts);
+            // SCP-2: who a list is for, and what stands outside a contract (contract-scope.integration.ts beside it)
             !(id in SPECS_DEMAND_ROUTES) &&
             // DSI-2: the company's standards, whose rules belong to people of the organisation (src/standards/__tests__/standards.integration.ts)
             !(id in SPECS_STANDARDS_ROUTES) &&

@@ -9,6 +9,8 @@
  *   normal service (`createWrittenSuggestion`, its limits and events), made before the answer is kept, so an answer that
  *   is kept never misses it; a changed answer takes the suggestion back that still waits. An answer that is given twice is
  *   the same answer.
+ * - **The code is wrong too** (RUL-4, code-wrong.ts): the document says what the product does today, so it gets no
+ *   suggestion; a point about the rule has what is right, for the sender to decide.
  * - **Passing on**: "Not my area" with who knows, or the sender for somebody who left (`passOn`).
  * - **A correction that is the document's text** (`followCorrections`, after each new revision): it confirms the new
  *   words in the expert's name, once. Where two people have to confirm, who had said right of the old words is asked again.
@@ -36,6 +38,7 @@ import { createWrittenSuggestion, getSuggestion, suggestionsEnv, withdrawSuggest
 import { correctRule, rightWords } from './correction.ts'
 import { notifySent } from './notify.ts'
 import { queueCounts, viewChecks } from './read.ts'
+import { raiseCodeWrong, raisesPoints, takeCodeWrongBack } from './code-wrong.ts'
 import { openDisagreement, settleRule } from './settle.ts'
 import { ask, checksById, checksOfRules, handOn, lockChecks, lockRule, lockSending, mayAnswer, release, setNeeded, waitingCounts, writeAnswer, type Asked, type CheckRow, type NewAnswer } from './store.ts'
 
@@ -258,12 +261,14 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
     suggestionId: null,
   }
   const same = isSame(check, rule, answer)
-  let notSuggested: AnsweredRuleCheck['notSuggested'] = null
+  // RUL-4: what is right is not what the product does today, so the document stays as it is
+  const raises = right !== null && answer.codeWrong === true && raisesPoints(env.openPoints, orgId, actor.userId)
+  let notSuggested: AnsweredRuleCheck['notSuggested'] = raises ? 'code_wrong' : null
   // the correction's suggestion comes first: an answer that is kept has it
-  const keeps = check.state === 'corrected' && check.rightKey === rightKey && check.wordingKey === rule.textKey ? check.suggestionId : null
+  const keeps = !raises && check.state === 'corrected' && check.rightKey === rightKey && check.wordingKey === rule.textKey ? check.suggestionId : null
   if (check.suggestionId && check.suggestionId !== keeps && check.suggestionStatus === 'pending') await takeBack(env, actor, orgId, check.suggestionId)
   let madeNow: string | null = null
-  if (right && rightKey) {
+  if (right && rightKey && !raises) {
     if (keeps) answer.suggestionId = keeps
     else {
       const made = await suggest(env, actor, orgId, read, right, rightKey)
@@ -321,6 +326,8 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
     if (madeNow) await takeBack(env, actor, orgId, madeNow)
     throw err
   }
+  if (!same) await takeCodeWrongBack(env.openPoints, actor, orgId, projectId, raises ? { ...check, codeWrong: null } : check, answer.state)
+  if (raises && (!same || check.openPointId === null)) await raiseCodeWrong(env.openPoints, actor, orgId, check.id, { projectId, documentId: check.documentId, ruleId: check.ruleId, ref: rule.ref, text: rule.text, right: right!, sentBy: check.sentBy })
   if (answer.state !== 'unknown' && answer.state !== 'not_mine') await openDisagreement(env.openPoints, actor, orgId, check.documentId, check.ruleId)
 
   return env.db.withOrg(

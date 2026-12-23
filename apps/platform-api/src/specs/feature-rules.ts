@@ -35,11 +35,14 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import type { FlagKey } from '../flags/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { criteriaTextOf } from '../testing/store.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
+import { effectiveRole, findLiveProject } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
+import { ruleDecisions } from './open-points/behaviour-rows.ts'
 import { criterionWords } from './rule-change-rows.ts'
 import { certaintyOf, concludedRules, countsOf, keyOldEvidence, projectRuleCounts, RULE_CERTAINTY_FLAG, rulesOfFeature, wordingKey } from './rule-certainty.ts'
 import { noteRuleIds } from './rule-ids.ts'
@@ -392,12 +395,14 @@ export async function featureWithRules(tx: OrgTx, documentId: string, at: Date):
   throw new ApiError('conflict', 'Only a feature document has rules.', { details: { reason: 'not_feature' } })
 }
 
-/** The rules of a feature with where each stands, and how far it can be relied on (`certainty`: while `specs.rule_certainty` is on). */
-export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts: { certainty: boolean }): Promise<{ projectId: string; list: FeatureRuleList }> {
+/** The rules of a feature with where each stands, and how far it can be relied on (`certainty`: while `specs.rule_certainty` is on). RUL-4: with what was decided about those that looked wrong (`decisionsFor`: the reader, while `specs.rule_decisions` is on), for people of the project, who may read its open points. */
+export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts: { certainty: boolean; decisionsFor?: string | null }): Promise<{ projectId: string; list: FeatureRuleList }> {
   const doc = await featureWithRules(tx, documentId, at)
   const rows = await ruleRows(tx, documentId)
   const relied = opts.certainty ? await rulesOfFeature(tx, documentId) : null
   const certainty = new Map(relied?.map((r) => [r.id, certaintyOf(r)]))
+  const project = opts.decisionsFor ? await findLiveProject(tx, doc.projectId) : null
+  const decisions = project && (await effectiveRole(tx, { userId: opts.decisionsFor! }, project)) ? await ruleDecisions(tx, documentId) : null
   const open = (await linksOfDocument(tx, documentId)).filter(isOpenChange)
   const wording = await wordingsOf(tx, open)
   const specs = await ruleSpecs(tx, rows.flatMap((r) => [r.liveSpecId, r.retiredSpecId]).filter((id): id is string => id !== null))
@@ -426,6 +431,7 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
       state: changes.length > 0 && !retired ? 'changing' : retired ? 'retired' : 'live',
       inText: r.goneAt === null,
       certainty: certainty.get(r.id) ?? null,
+      decision: decisions?.get(r.id) ?? null,
       liveSince: opened(r.liveSpecId) ? null : (r.liveSince?.toISOString() ?? null),
       liveSpec: r.liveSpecId && !opened(r.liveSpecId) ? (specs.get(r.liveSpecId) ?? null) : null,
       changes: retired ? [] : changes,
@@ -747,7 +753,9 @@ export function featureRuleHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const { projectId, list } = await featureRules(orgScope(ctx).tx, params.documentId, at(), { certainty: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: params.orgId, userId: actorOf(ctx).userId }) })
+        const { userId } = actorOf(ctx)
+        const on = (flag: FlagKey) => deps.flags.isEnabled(flag, { orgId: params.orgId, userId })
+        const { projectId, list } = await featureRules(orgScope(ctx).tx, params.documentId, at(), { certainty: on(RULE_CERTAINTY_FLAG), decisionsFor: on('specs.open_points') && on('specs.rule_decisions') ? userId : null })
         traceProject(ctx, projectId)
         return list
       },

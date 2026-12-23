@@ -4,7 +4,8 @@
  * may not open is "A source you cannot open" and nothing more: the server sends no more either. Lines of code (RUL-1)
  * come with their file, lines and commit, and open on the repository's host (`CodeLines.tsx`). A passage that a new
  * version of its file changed is shown as it was and as it is (TRC-2, `PassageChange.tsx`), and one in a file that was
- * withdrawn asks whether it still holds (TRC-3, `SourceWithdrawn.tsx`).
+ * withdrawn asks whether it still holds (TRC-3, `SourceWithdrawn.tsx`), a frame in Figma with its
+ * pictures (DSI-5, `FrameView.tsx`).
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,6 +18,7 @@ import { knowledgeFileHref, openPointPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CodeLines } from './CodeLines'
+import { FrameView } from './FrameView'
 import { ASSUMPTION_KEYS, assumptionOf, groupName, SOURCE_KIND_KEYS, toCheck, type SourceGroup } from './model'
 import { PassageChange, StillRight } from './PassageChange'
 import { SourceWithdrawn } from './SourceWithdrawn'
@@ -44,6 +46,8 @@ export function passageHref(source: Pick<RequirementSource, 'id' | 'kind' | 'fil
 
 export interface SourceItemProps {
   orgId: string
+  /** The project of the document, whose people see the pictures of frames; null on a document that is only shared. */
+  projectId?: string | null
   source: RequirementSource
   /** The page's path, for the link to a work item. */
   pathname: string
@@ -51,12 +55,14 @@ export interface SourceItemProps {
   onRemove: ((source: RequirementSource) => void) | null
   /** The thread of a comment in this document opens; null when it is not known here. */
   onOpenComment?: ((commentId: string) => void) | null
-  /** RUL-1.2, TRC-2: what changed is still what the place rests on; null when this person may not say so. */
+  /** RUL-1.2, TRC-2, DSI-5: what changed is still what the place rests on; null when this person may not say so. */
   onStillRight?: ((source: RequirementSource) => void) | null
   /** TRC-3: another source is chosen for the place of one that was withdrawn; null when this person may not. */
   onReplace?: ((source: RequirementSource) => void) | null
   /** `specs.rule_evidence`: off, nothing is said of lines of code. */
   codeOn?: boolean
+  /** `specs.figma_frames`: off, nothing is said of frames. */
+  framesOn?: boolean
   /** The source whose "still right" is on its way. */
   confirming?: string | null
   /** Why the last "still right" was refused, and of which source. */
@@ -67,7 +73,7 @@ export interface SourceItemProps {
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, codeOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
+export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, codeOn = true, framesOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -137,6 +143,14 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
       )}
       {source.code && <CodeLines code={source.code} onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {source.code && usesOf?.(source.code)}
+      {source.frame && <FrameView orgId={orgId} projectId={projectId} source={source} name={name} frame={source.frame} onStillRight={onStillRight && framesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {/* what was read of the frame is no longer kept: its address is */}
+      {source.kind === 'frame' && !source.frame && source.url && (
+        <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} w-fit`} data-frame-open="">
+          {t('specs.sources.frame.open')}
+          <span className="sr-only"> {name} {t('specs.sources.newTab')}</span>
+        </a>
+      )}
       {confirmProblem?.sourceId === source.id && (
         <div data-source-confirm-problem={confirmProblem.problem.key}>
           <SpecsProblemNotice problem={confirmProblem.problem} />

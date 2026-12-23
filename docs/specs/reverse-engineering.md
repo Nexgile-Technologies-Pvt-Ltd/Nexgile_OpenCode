@@ -207,13 +207,15 @@ document or approves anything.
   not export are in no file: the run says so and asks for them.
 - **An overview of the links between the repositories** (RPO-5.2, skill version 15), for a run that reads several: see
   [Many repositories](#many-repositories).
-- **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
+- **Questions from old specs** (RUL-4, skill version 17). For each feature the agent searches the knowledge files for an earlier spec. Where one
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
-  in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,
-  and says the feature document follows the code. A comment needs the document to exist: until you press **Create**,
-  the agent keeps the difference in the run's note and comments in a later answer, after "continue". It finds the
-  document you created by its title (`search_specs` names each document's id, [mcp.md](mcp.md#search_specs)), and
-  quotes a passage only when the document holds it: accept its sections first for a comment on a passage.
+  in), it proposes an open point about that rule, with the rule and its lines of code beside the old spec's words
+  ([a rule that looks wrong](open-points.md#a-rule-that-looks-wrong)): you keep the rule, have the code fixed, or say that
+  nobody knows yet. The feature document goes on saying what the code does. A later run does not ask about a rule again
+  while its code is as it was. A point needs the rule to be in the text: until you press **Create** and accept the
+  section, the agent keeps the difference in the run's note and proposes the point in a later answer, after "continue". It
+  finds the document you created by its title (`search_specs` names each document's id, [mcp.md](mcp.md#search_specs)).
+  What an old spec says against anything else stays a comment, and so does all of it while these points are turned off.
 
 An answer holds at most 30 proposals, so after about five features the agent saves its progress and asks you to say
 "continue". Each answer ends with what it saved and wrote, and what you do next.
@@ -342,7 +344,7 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
   accepted, the workflow caps on the run's turns and not on a plain question, a Viewer refused, guided workflows
   turned off and on again for the organisation; the autonomous run on
   the shop with no card, a question as a comment, a turn stopped at its cost limit keeping the saved step, and
-  "continue" commenting on the checkout feature with the old spec and the code. One area at a time (BRN-2.2), on the
+  "continue" proposing an open point about the checkout feature's rule with the old spec's words. One area at a time (BRN-2.2), on the
   shop: the first run on the catalogue leaves the two other areas for a later run, and its report names them and
   their folders as not covered, with the numbers the Code coverage panel shows; a second run in a new chat shows the
   catalogue as covered and proposes nothing for it; stopped by the person during its features, "continue reverse

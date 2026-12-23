@@ -57,6 +57,8 @@ export function QueueProgress({ counts, sending }: { counts: MyRuleChecks['count
   )
 }
 
+const NOT_SUGGESTED = { full: 'specs.ruleChecks.last.full', overlap: 'specs.ruleChecks.last.overlap', code_wrong: 'specs.ruleChecks.last.codeWrong' } as const
+
 /** What became of the last thing that happened, and the way back to it. */
 export function LastAnswer({ note, place, onChange }: { note: QueueNote; place: CheckPlace; onChange: ((check: RuleCheck) => void) | null }) {
   const { t } = useTranslation()
@@ -72,7 +74,7 @@ export function LastAnswer({ note, place, onChange }: { note: QueueNote; place: 
   const more = note.passedTo
     ? t('specs.ruleChecks.last.passedTo', { name: note.passedTo.name ?? t('specs.ruleChecks.somebody') })
     : note.notSuggested
-      ? t(note.notSuggested === 'full' ? 'specs.ruleChecks.last.full' : 'specs.ruleChecks.last.overlap')
+      ? t(NOT_SUGGESTED[note.notSuggested])
       : answer.state === 'corrected'
         ? t('specs.ruleChecks.last.suggested')
         : answer.state === 'confirmed' && !note.confirmed && check.openPoint === null
@@ -85,18 +87,23 @@ export function LastAnswer({ note, place, onChange }: { note: QueueNote; place: 
       </p>
       {answer.right && <p className="min-w-0 wrap-anywhere" dir="auto" data-rule-checks-right="">{answer.right}</p>}
       {more && <p className="min-w-0 text-foreground/70 wrap-anywhere" data-rule-checks-note="">{more}</p>}
-      {check.openPoint !== null && <Disagree place={place} number={check.openPoint} />}
+      {check.openPoint !== null && <Disagree place={place} check={check} />}
       {onChange && <SecondaryButton className="mt-1 w-fit" onClick={() => onChange(check)} data-rule-checks-change="">{t('specs.ruleChecks.last.change')}</SecondaryButton>}
     </div>
   )
 }
 
-function Disagree({ place, number }: { place: CheckPlace; number: number }) {
+/** RUL-4: the person said that the software does it wrong too: the point is about that, and not about two answers. */
+const aboutCode = (check: RuleCheck): boolean => check.answer?.codeWrong === true && check.suggestion === null
+
+function Disagree({ place, check }: { place: CheckPlace; check: RuleCheck }) {
   const { t } = useTranslation()
+  const number = check.openPoint!
+  const code = aboutCode(check)
   return (
     <p className="min-w-0 text-foreground/70 wrap-anywhere" data-rule-checks-disagree={number}>
-      {t('specs.ruleChecks.last.disagree')}{' '}
-      <ShellLink href={openPointPath(place.orgSlug, place.projectKey, number)} className="underline underline-offset-2">{t('specs.ruleChecks.last.point')}</ShellLink>
+      {!code && <>{t('specs.ruleChecks.last.disagree')} </>}
+      <ShellLink href={openPointPath(place.orgSlug, place.projectKey, number)} className="underline underline-offset-2">{t(code ? 'specs.ruleChecks.last.codePoint' : 'specs.ruleChecks.last.point')}</ShellLink>
     </p>
   )
 }
@@ -136,7 +143,7 @@ export function AnswerRow({ check, place, onChange }: { check: RuleCheck; place:
         {answer.right && <p className="min-w-0 border-s-2 border-border ps-2 wrap-anywhere" dir="auto">{answer.right}</p>}
         {suggested && <p className="min-w-0 text-foreground/70 wrap-anywhere" data-rule-answer-suggestion={check.suggestion!.status}>{t(suggested)}</p>}
         {check.changed?.from != null && <p className="min-w-0 text-foreground/70 wrap-anywhere" data-rule-answer-changed="">{t('specs.ruleChecks.mine.changed')} <span dir="auto">{check.rule.text}</span></p>}
-        {check.openPoint !== null && <Disagree place={place} number={check.openPoint} />}
+        {check.openPoint !== null && <Disagree place={place} check={check} />}
         <p className="min-w-0 text-foreground/70 wrap-anywhere" dir="auto">{check.feature.title}</p>
       </div>
       {onChange && <SecondaryButton className="w-fit shrink-0" onClick={() => onChange(check)} aria-label={t('specs.ruleChecks.mine.changeOf', { rule: answer.wording })} data-rule-answer-change="">{t('specs.ruleChecks.last.change')}</SecondaryButton>}

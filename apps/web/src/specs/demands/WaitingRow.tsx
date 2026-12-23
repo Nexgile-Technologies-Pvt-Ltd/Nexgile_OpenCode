@@ -2,6 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Demand, DemandDecision, DemandList } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { ClauseFacts } from './clause'
 import { DemandSourceLine } from './DemandDialog'
 import { PENDING_KEYS } from './model'
 import { demandName, KindBadge, Quote } from './parts'
@@ -41,6 +42,7 @@ export function WaitingRow({ demand: d, files, ticked, busy, onTick, onDecide }:
         ) : (
           <Quote>{d.text}</Quote>
         )}
+        <ClauseFacts demand={d} isWaiting />
         <DemandSourceLine demand={d} files={files} />
         {onDecide && (
           <div className="flex flex-wrap gap-2">

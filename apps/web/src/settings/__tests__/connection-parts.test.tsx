@@ -126,6 +126,14 @@ describe('a connection', () => {
     expect(textOf(card({ ...jira, state: 'failing', lastErrorCode: 'not_jira' }))).toContain('What answers at this address is not Jira.')
   })
 
+  test('DSI-5: Figma: no address and no place, its frames, and where the files are chosen', () => {
+    const html = card({ kind: 'figma', name: 'Designs', tenant: null, clientId: null, credential: 'token', places: [], fileCount: 3 }, { states: false })
+    const text = textOf(html)
+    for (const part of ['Designs', 'Figma', 'Token, ends on', '3 frames', 'Which files are read is chosen in a Specs project, under Settings, Figma.']) expect(text).toContain(part)
+    expect(html).not.toContain('data-connection-address')
+    expect(html).not.toContain('·')
+  })
+
   test('names that try to be markup are text', () => {
     const html = card({ name: '<img src=x onerror=alert(1)>', places: [{ ref: 'https://fabrikam.sharepoint.com/sites/a', name: '<script>alert(1)</script>', access: 'none', writable: false }] })
     expect(html).not.toMatch(/<img|<script/)
@@ -159,6 +167,9 @@ describe('the form', () => {
     expect(fields(all(props({})))).toEqual(['name', 'tenant', 'clientId', 'secret', 'ends', 'places'])
     expect(fields(all(props({ proof: 'certificate' })))).toEqual(['name', 'tenant', 'clientId', 'certificate', 'privateKey', 'places'])
     for (const kind of ['confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const) expect(fields(all(props({ kind })))).toEqual(['name', 'address', 'token', 'ends', 'places'])
+    // DSI-5: Figma has one address, and each project chooses its files
+    expect(fields(all(props({ kind: 'figma' })))).toEqual(['name', 'token', 'ends'])
+    expect(textOf(all(props({ kind: 'figma' })))).toContain('A token of Figma ends after 90 days at the latest.')
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
     expect(picked(render(<KindChoice kind="confluence_cloud" busy={false} onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
