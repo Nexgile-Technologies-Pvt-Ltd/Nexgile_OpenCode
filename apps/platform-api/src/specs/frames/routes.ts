@@ -18,7 +18,7 @@ import { storageOrigins } from '../attachments.ts'
 import { SpecsForbidden, specsCheckOf } from '../authz.ts'
 import { actorOf, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { FIGMA_FRAMES_FLAG } from './read.ts'
-import { addFile, askNow, figmaOfProject, removeFile, setReadyOnly, type FrameDeps } from './service.ts'
+import { addFile, askNow, figmaOfProject, frameDeps, removeFile, setReadyOnly } from './service.ts'
 import { pictureOf } from './store.ts'
 import { FIGMA_WEBHOOKS_PER_SECOND, receiveFigmaMessage } from './webhook.ts'
 
@@ -28,10 +28,6 @@ const ASKS: RateLimitRule = { key: 'user', limit: FIGMA_LIMITS.asksPerHour, wind
 /** A page of sources shows two pictures of each. */
 const PICTURES: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 const OWN_ROWS = 'specs/frames/service.ts writes its own audit rows (specs.figma.*) in the transaction of each change'
-
-export function frameDeps(deps: Pick<AppDeps, 'db' | 'knowledgeConnections' | 'auditSink' | 'now'>): FrameDeps {
-  return { db: deps.db, connections: deps.knowledgeConnections, auditSink: deps.auditSink, now: deps.now }
-}
 
 export function figmaHandlers(deps: AppDeps): Handlers<typeof SPECS_FIGMA_ROUTES> {
   const frames = frameDeps(deps)

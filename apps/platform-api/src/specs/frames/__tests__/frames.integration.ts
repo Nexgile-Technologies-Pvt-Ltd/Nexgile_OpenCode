@@ -14,7 +14,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FIGMA_LIMITS } from '@nexgile/platform-client'
-import { moveBy } from '../../../../test/fakes/fake-figma.ts'
+import { moveBy, type FigmaNode } from '../../../../test/fakes/fake-figma.ts'
 import { useShownSourcesSwitch } from '../../source-changes/switch.ts'
 import * as world from './frames-world.ts'
 import { A, audits, call, calls, choose, clear, closeWorld, connect, draw, errorOf, jobs, name, newDoc, newFile, nextDay, ofProject, openWorld, orgPath, P, payFrame, picture, rest, run, sources, stillRight, sweep, toCheck, TOKEN, view, wordsIn } from './frames-world.ts'
@@ -121,7 +121,7 @@ describe('a frame is named', () => {
     const node = pay.id.replace(':', '-')
     const doc = await newDoc()
     await rest(doc, `https://www.figma.com/proto/${file.key}/Checkout?node-id=${node}&scaling=min-zoom`, '1.1')
-    await rest(doc, `https://figma.com/design/original/Checkout/branch/${file.key}/Other?node-id=${encodeURIComponent(pay.id)}&m=dev`, '1.2')
+    await rest(doc, `https://figma.com/design/original/branch/${file.key}/Checkout?node-id=${encodeURIComponent(pay.id)}&m=dev`, '1.2')
     expect(new Set((await sources(doc)).map((s) => s.frame!.frameId)).size).toBe(1)
   })
 })
@@ -140,14 +140,14 @@ describe('a frame changes', () => {
     expect(item.allowed.sort()).toEqual(['confirm', 'remove', 'suggest'])
     for (const version of [1, 2]) expect((await picture(P.viewer, first.frame!.frameId, version)).status).toBe(302)
     expect((await toCheck(P.viewer)).items[0]!.allowed).toEqual([])
-    // the owner looks after the document
+    // the owner looks after the document, and an Admin of the organisation may approve it
     const notices = (await world.w.t.admin`select payload, user_id from notifications where type = 'specs.source.changed'`) as Array<{ payload: { count: number }; user_id: string }>
-    expect(notices.map((x) => [x.user_id, x.payload.count])).toEqual([[P.owner.userId, 2]])
+    expect(Object.fromEntries(notices.map((x) => [x.user_id, x.payload.count]))).toEqual({ [P.owner.userId]: 2, [P.admin.userId]: 2 })
     const activity = await world.w.t.admin`select data from spec_activity where org_id = ${A} and verb = 'specs.source.changed' and document_id = ${doc.id}`
     expect(activity.map((a: { data: { count: number } }) => a.data.count)).toEqual([2])
     // told once
     await nextDay()
-    expect((await world.w.t.admin`select 1 from notifications where type = 'specs.source.changed'`).length).toBe(1)
+    expect((await world.w.t.admin`select 1 from notifications where type = 'specs.source.changed'`).length).toBe(2)
   })
 
   test('moved on the page, or another frame changed: nothing', async () => {
@@ -185,7 +185,7 @@ describe('a frame changes', () => {
     file.remove(pay.id)
     await nextDay()
     const [gone] = await sources(doc)
-    expect(gone!.frame).toMatchObject({ state: 'gone', seen: { version: 1, picture: 'here' }, now: null, changedAt: expect.any(String) })
+    expect((await sources(doc))[0]!.frame).toMatchObject({ state: 'gone', seen: { version: 1, picture: 'here' }, now: null, changedAt: expect.any(String) })
     expect((await picture(P.viewer, first.frame!.frameId, 1)).status).toBe(302)
     const page = await toCheck(P.editor)
     expect(page.items.map((i) => [i.source.frame!.state, i.allowed.includes('confirm')])).toEqual([['gone', false], ['gone', false]])
@@ -243,16 +243,17 @@ describe('who sees it', () => {
     const { first, file } = await shown()
     // nobody but the organisation's own account sees the file in Figma; then not even that one
     file.share([])
-    const at = (who: world.Doc | null, over: Parameters<typeof picture>[3] = world.project, orgId = A) => picture(who as never, first.frame!.frameId, 1, over, orgId)
-    expect((await at(P.viewer as never)).status).toBe(302)
-    expect((await at(P.editor as never)).status).toBe(302)
-    // an admin of the organisation who is not in the private project
-    expect((await at(P.admin as never)).status).toBe(404)
-    expect((await at(P.outsider as never)).status).toBe(404)
-    expect((await at(P.outsider as never, world.project, world.c.orgB.id)).status).toBe(404)
+    const at = (who: Parameters<typeof picture>[0], over = world.project, orgId = A) => picture(who, first.frame!.frameId, 1, over, orgId)
+    expect((await at(P.viewer)).status).toBe(302)
+    expect((await at(P.editor)).status).toBe(302)
+    // a member of the organisation who is not in the private project; an Admin of it acts as an Admin of each project
+    expect((await at(P.stranger)).status).toBe(404)
+    expect((await at(P.admin)).status).toBe(302)
+    expect((await at(P.outsider)).status).toBe(404)
+    expect((await at(P.outsider, world.project, world.c.orgB.id)).status).toBe(404)
     expect((await at(null)).status).toBe(401)
     // through another project of the same organisation
-    expect((await at(P.owner as never, world.other)).status).toBe(404)
+    expect((await at(P.owner, world.other)).status).toBe(404)
     expect((await picture(P.viewer, first.frame!.frameId, 99)).status).toBe(404)
     // the routes of stored objects do not give it either
     const [object] = (await world.w.t.admin`select id from objects where class = 'figma_picture' and org_id = ${A} limit 1`) as Array<{ id: string }>
@@ -268,11 +269,12 @@ describe('who sees it', () => {
       for (const [who, p] of Object.entries(P)) out[who] = (await call(p, method, path, body)).status
       return out
     }
-    expect(await each('GET', ofProject())).toEqual({ owner: 200, admin: 404, editor: 200, viewer: 200, outsider: 404 })
-    expect(await each('PUT', ofProject('/settings'), { readyOnly: false })).toEqual({ owner: 200, admin: 404, editor: 403, viewer: 403, outsider: 404 })
-    expect(await each('POST', ofProject(`/files/${chosen.id}/ask`))).toEqual({ owner: 200, admin: 404, editor: 403, viewer: 403, outsider: 404 })
-    expect(await each('POST', ofProject('/files'), add)).toEqual({ owner: 201, admin: 404, editor: 403, viewer: 403, outsider: 404 })
-    expect(await each('DELETE', ofProject(`/files/${crypto.randomUUID()}`))).toEqual({ owner: 404, admin: 404, editor: 403, viewer: 403, outsider: 404 })
+    expect(await each('GET', ofProject())).toEqual({ owner: 200, admin: 200, editor: 200, viewer: 200, stranger: 404, outsider: 404 })
+    expect(await each('PUT', ofProject('/settings'), { readyOnly: false })).toEqual({ owner: 200, admin: 200, editor: 403, viewer: 403, stranger: 404, outsider: 404 })
+    expect(await each('POST', ofProject(`/files/${chosen.id}/ask`))).toEqual({ owner: 200, admin: 200, editor: 403, viewer: 403, stranger: 404, outsider: 404 })
+    // a right of the organisation, looked at before the project
+    expect(await each('POST', ofProject('/files'), add)).toEqual({ owner: 201, admin: 409, editor: 403, viewer: 403, stranger: 403, outsider: 404 })
+    expect(await each('DELETE', ofProject(`/files/${crypto.randomUUID()}`))).toEqual({ owner: 404, admin: 404, editor: 403, viewer: 403, stranger: 403, outsider: 404 })
     expect((await view(P.owner)).allowed).toEqual(['choose', 'manage'])
     const seen = await view(P.viewer)
     expect([seen.allowed, seen.connections, seen.files.length]).toEqual([[], [], 2])
@@ -427,7 +429,7 @@ describe('what can go wrong', () => {
       return run()
     }
     world.server.fail({ path: '/meta' }, { kind: 'status', status: 502 })
-    expect(await again()).toEqual({ waiting: 1 })
+    expect(await again()).toEqual({ failed: 1 })
     world.server.fail({ path: '/nodes' }, { kind: 'cut', afterBytes: 10 })
     expect(await again()).toEqual({ failed: 1 })
     world.server.fail({ path: '/nodes' }, { kind: 'status', status: 200, body: { nodes: 3 } })
@@ -440,12 +442,12 @@ describe('what can go wrong', () => {
 
   test('a picture that Figma cannot make, that is none, or is not there: the frame is compared all the same', async () => {
     const { file, doc, second } = await shown()
-    const answers: Array<[Parameters<typeof world.server.fail>[1], string]> = [
+    const answers: Array<[Parameters<typeof world.server.fail>[1], 'none' | 'here']> = [
       [{ kind: 'status', status: 200, body: '<html>not a picture</html>' }, 'none'],
       [{ kind: 'status', status: 403 }, 'none'],
     ]
     for (const [fault, picture] of answers) {
-      file.change(wordsIn(world.figma ? (await nodeOf(file, second)) : (null as never), 'Pay now'), (node) => Object.assign(node, { name: 'x', style: { ...node.style, fontSize: node.style.fontSize + 1 } }))
+      file.change(wordsIn(nodeOf(file, second), 'Pay now'), (node) => Object.assign(node, { name: 'x', style: { ...node.style, fontSize: node.style.fontSize + 1 } }))
       world.server.fail({ host: 'figma-alpha-api.s3.us-west-2.amazonaws.com' }, fault)
       expect(await nextDay()).toEqual({ read: 1 })
       const [, now] = await sources(doc)
@@ -466,12 +468,10 @@ describe('what can go wrong', () => {
   })
 })
 /** The made-up node of a source's frame. */
-async function nodeOf(file: world.FakeFile, source: { url: string | null }) {
-  let found: import('../../../../test/fakes/fake-figma.ts').FigmaNode | null = null
-  file.change(new URL(source.url!).searchParams.get('node-id')!.replace('-', ':'), (node) => {
-    found = node
-  })
-  return found!
+function nodeOf(file: world.FakeFile, source: { url: string | null }): FigmaNode {
+  const found: FigmaNode[] = []
+  file.change(new URL(source.url!).searchParams.get('node-id')!.replace('-', ':'), (node) => found.push(node))
+  return found[0]!
 }
 
 describe('the webhook', () => {
@@ -582,8 +582,8 @@ describe('files and connections', () => {
       world.w.clock.now += 5000
     }
     const both = await Promise.all([newFile(), newFile()].map((f) => call(P.owner, 'POST', ofProject('/files'), { connectionId, link: f.link('1:1') })))
-    expect(both.map((a) => a.status).sort()).toEqual([201, 409])
-    expect(errorOf(both.find((a) => a.status !== 201)!)).toEqual([409, 'limit_reached', 'figma_files_per_project'])
+    expect(both.map((a) => a.status).sort()).toEqual([201, 422])
+    expect(errorOf(both.find((a) => a.status !== 201)!)).toEqual([422, 'limit_reached', 'figma_files_per_project'])
   })
 
   test('paused: nothing is asked and a frame can wait; resumed: at once', async () => {

@@ -110,6 +110,14 @@ export async function readyOnlyOf(tx: OrgTx, projectId: string): Promise<boolean
   return row?.readyOnly ?? false
 }
 
+/** Whether this frame is the only one of its file that was read: then the file is as read as the frame, which saves one of Figma's few calls. */
+export async function isFirstReading(tx: OrgTx, fileId: string, frameId: string, facts: { name: string; version: string }, askedAt: Date): Promise<boolean> {
+  const rows = await tx.named('specs.figma.first_reading')`
+    update figma_files m set name = ${facts.name}, file_version = ${facts.version}, asked_at = ${askedAt}, updated_at = ${askedAt}
+    where m.org_id = ${tx.orgId} and m.id = ${fileId} and not exists (select 1 from figma_frames f where f.org_id = m.org_id and f.file_id = m.id and f.id <> ${frameId} and f.version > 0) returning m.id`
+  return rows.length > 0
+}
+
 /** Has the file asked for at the next run, when a source names a frame of it. */
 export async function askSoon(tx: OrgTx, fileIds: readonly string[], now: Date): Promise<void> {
   if (fileIds.length === 0) return

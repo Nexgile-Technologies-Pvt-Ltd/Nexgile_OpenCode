@@ -14,13 +14,14 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { FIGMA_LIMITS, figmaPlaceOf, figmaUrlOf, type FigmaFile, type FigmaFileAddBody, type FigmaFileReason, type FigmaOfProject, type RequirementSourceProblem } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
+import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { BusyProblem } from '../../knowledge/connections/kinds.ts'
 import { openConnection, type ConnectionCaller, type ConnectionDeps } from '../../knowledge/connections/service.ts'
 import { findConnection, listConnections } from '../../knowledge/connections/store.ts'
 import { askFile, FigmaError, readFrames, type FigmaFileFacts } from './figma.ts'
 import { connectionProblem, noteWait, policyOf, storeAnswer } from './read.ts'
-import { adoptSources, askSoon, fileJson, filesOfProject, fileStateOf, findFile, findFrame, frameLabel, frameToName, readyOnlyOf, type FileRow, type FrameRow } from './store.ts'
+import { adoptSources, askSoon, fileJson, filesOfProject, fileStateOf, findFile, findFrame, frameLabel, frameToName, isFirstReading, readyOnlyOf, type FileRow, type FrameRow } from './store.ts'
 import { takeWebhookAway } from './webhook.ts'
 
 /** A person waits for these calls. */
@@ -32,6 +33,8 @@ export interface FrameDeps {
   auditSink: AuditSink
   now(): number
 }
+
+export const frameDeps = (deps: Pick<AppDeps, 'db' | 'knowledgeConnections' | 'auditSink' | 'now'>): FrameDeps => ({ db: deps.db, connections: deps.knowledgeConnections, auditSink: deps.auditSink, now: deps.now })
 
 type Verb = 'specs.figma.file_added' | 'specs.figma.file_removed' | 'specs.figma.settings_changed'
 
@@ -232,8 +235,8 @@ export async function checkFrame(deps: FrameDeps, orgId: string, projectId: stri
       async (tx) => {
         const row = await rowOf(tx, file, node, askedAt)
         await storeAnswer(tx, row.id, answer, known.policy, askedAt)
-        // the other frames of the file may have changed too
-        if (now.version !== file.fileVersion) await askSoon(tx, [file.id], askedAt)
+        // the other frames of the file may have changed too; without any, this reading is that of the file
+        if (now.version !== file.fileVersion && !(await isFirstReading(tx, file.id, row.id, now, askedAt))) await askSoon(tx, [file.id], askedAt)
         return named((await findFrame(tx, file.id, node))!, now.name)
       },
       { name: 'specs.figma.frame_read' },

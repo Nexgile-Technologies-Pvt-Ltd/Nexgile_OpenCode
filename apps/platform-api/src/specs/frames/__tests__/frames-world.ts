@@ -8,7 +8,7 @@ import { FigmaFileResult, FigmaOfProject, RequirementSource, SourcesToCheck, typ
 import { createFakeFigma, draw, FIGMA_HOSTS, type FakeFigma, type FakeFigmaFile, type FigmaNode } from '../../../../test/fakes/fake-figma.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../../test/fakes/source-server.ts'
-import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import type { ConnectionDeps } from '../../../knowledge/connections/service.ts'
 import { createSpecsNotifier } from '../../../notifications/producers.ts'
@@ -30,11 +30,11 @@ export let server: SourceServer
 export let net: FakeNetwork
 let service: CollabService
 let sctx: SpecsContext
-/** A private project: the owner, an editor, a commenter and a viewer are in it; the admin of the organisation is not. */
+/** A private project: the owner, an editor and a viewer are in it, and `stranger`, a member of the organisation, is not. */
 export let project = ''
 /** Another private one, with the owner only. */
 export let other = ''
-export const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'outsider', Person>
+export const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'stranger' | 'outsider', Person>
 export const capture = createCapturingLogger({ level: 'debug' })
 export const TOKEN = `figd_made-up-${crypto.randomUUID()}`
 const READER = 'Nexgile'
@@ -51,7 +51,8 @@ export async function openWorld(name: string): Promise<void> {
   w = await orgsWorld()
   c = await twoOrgs(w, name)
   A = c.orgA.id
-  Object.assign(P, { owner: c.members.A.owner, admin: c.members.A.admin, editor: c.members.A.editor, viewer: c.members.A.viewer, outsider: c.members.B.owner })
+  Object.assign(P, { owner: c.members.A.owner, admin: c.members.A.admin, editor: c.members.A.editor, viewer: c.members.A.viewer, stranger: await w.signIn(`stranger-${name}@a.test`), outsider: c.members.B.owner })
+  await addMember(w, A, P.stranger, 'editor')
   sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
   const owner = { userId: P.owner.userId, source: 'person' as const }
   ;[project, other] = await w.t.db.withOrg(
@@ -101,6 +102,9 @@ export async function clear(): Promise<void> {
   server.clearFaults()
   server.forget()
   Object.assign(jobs, { on: true, publicUrl: 'http://127.0.0.1:4100' })
+  // the sessions outlive the clock's jumps of days
+  const late = new Date(w.clock.now + 400 * 24 * 3_600_000)
+  await w.t.admin`update user_sessions set idle_expires_at = ${late}, absolute_expires_at = ${late}`
   useSourceChangesSwitch(() => true)
   useShownSourcesSwitch(() => ({ sources: true, code: true, frames: true }))
 }

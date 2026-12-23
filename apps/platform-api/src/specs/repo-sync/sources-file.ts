@@ -38,8 +38,6 @@ import { exportConfirmations, type SealedConfirmation } from '../rule-confirmati
 import type { CheckedCode } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor } from '../store.ts'
 
-export const SOURCES_FILE = 'sources.json'
-
 /** Bytes of a `sources.json` an import reads: a spec's three documents can hold 6,000 sources with long quotes. */
 export const SOURCES_FILE_MAX_BYTES = 8 * 1024 * 1024
 
