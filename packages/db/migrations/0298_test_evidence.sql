@@ -1,4 +1,4 @@
--- 0291_test_evidence: DBR-7, lines of a test as evidence for a rule, and as what speaks against one.
+-- 0298_test_evidence: DBR-7, lines of a test as evidence for a rule, and as what speaks against one.
 --
 -- A rule that no routine checks is sometimes checked by a test. Its lines are evidence of the kind `code` like any
 -- other; what is known besides is whether the test runs. `on`: the lines stand in a test. `off`: the test is skipped or

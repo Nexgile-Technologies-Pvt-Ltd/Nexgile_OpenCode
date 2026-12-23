@@ -1245,7 +1245,7 @@ The base tables:
   `feature_comparison_features`: features that are the same capability. `feature_comparison_rows` with
   `feature_comparison_cells`: the table that the agent made of their rules; a cell names the rule, never its words. Everything
   goes with its project, document or rule. Expand only.
-- `0291_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
+- `0298_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects
   something else than a rule. Expand only.
