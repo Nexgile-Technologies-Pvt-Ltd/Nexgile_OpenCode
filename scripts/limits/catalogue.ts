@@ -317,6 +317,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['webhooks.jira', 'JSY-2'],
   ['webhooks.azure_boards', 'JSY-4'],
   ['webhooks.figma', 'DSI-5'],
+  ['webhooks.mail', 'SRC-13'],
+  ['specs.knowledgeMail.*', 'SRC-13'],
   ['webhooks.*', 'PLT-05'],
   ['repositories.*', 'PLT-05'],
   ['workspaces.*', 'PLT-07'],

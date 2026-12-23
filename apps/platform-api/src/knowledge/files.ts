@@ -383,8 +383,8 @@ export async function insertVersion(tx: OrgTx, by: SourceActor, v: { fileId: str
 }
 
 /** `specs.knowledge.file_added`: SPC-01's activity event (and audit row) for a project file, PLT-10's audit for an organisation file. */
-export async function recordAdded(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, f: { fileId: string; projectId: string | null; version: number; kind: 'file' | 'note'; sizeBytes: number; contentType: KnowledgeContentType; /** DRD-11: the email it was attached to. */ attachedTo?: string }): Promise<void> {
-  const data = { project_id: f.projectId, version: f.version, kind: f.kind, size_bytes: f.sizeBytes, content_type: f.contentType, ...(f.attachedTo ? { attached_to: f.attachedTo } : {}) }
+export async function recordAdded(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, f: { fileId: string; projectId: string | null; version: number; kind: 'file' | 'note'; sizeBytes: number; contentType: KnowledgeContentType; /** DRD-11: the email it was attached to. */ attachedTo?: string; /** SRC-13: the person sent it to the project's address. */ via?: 'email' }): Promise<void> {
+  const data = { project_id: f.projectId, version: f.version, kind: f.kind, size_bytes: f.sizeBytes, content_type: f.contentType, ...(f.attachedTo ? { attached_to: f.attachedTo } : {}), ...(f.via ? { via: f.via } : {}) }
   if (f.projectId) {
     await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
       projectId: f.projectId,

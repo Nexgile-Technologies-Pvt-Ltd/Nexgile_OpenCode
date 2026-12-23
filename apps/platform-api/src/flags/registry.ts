@@ -629,6 +629,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/trust/switch.ts (trustOn: the lists, the search, the prompts and the change of a source ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_mail',
+    description:
+      'Emails that people forward to a project (SRC-13): while on for an organisation, a project can have an address, and an email that an Editor or above sends there from their confirmed address becomes a knowledge file. Off by default until the mail service of the deployment was tried with real mail servers (#1104); nothing works without PLATFORM_INBOUND_MAIL_DOMAIN either. Off again: every email is refused at once, no address is made or shown, and the files that came stay.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    gates: { routes: ['specs.knowledgeMail.make'] },
+  },
+  {
     key: 'specs.knowledge_left_out',
     description:
       'Taking out of a knowledge file what speaks to an AI and what nobody who opens the file sees (SRC-16): while off, a file that is read keeps these words in the text the agent gets, without a note. What was taken out before stays out until the file is read again.',

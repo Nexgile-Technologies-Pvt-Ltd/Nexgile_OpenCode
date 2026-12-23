@@ -476,6 +476,7 @@ export interface HttpMetrics {
   trackerChanges: Counter
   trackerSends: Counter
   trackerWebhooks: Counter
+  knowledgeMails: Counter
   trackerWebhookChecks: Counter
   /** DSI-5 (specs/frames/read.ts, webhook.ts). */
   figmaReads: Counter
@@ -731,6 +732,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     trackerRuns: registry.counter('tracker_runs_total', 'Readings of tickets that ended, by state (done, failed, stopped; JSY-1.1).', ['state']),
     trackerChanges: registry.counter('tracker_changes_total', 'Tickets applied to their work items, by what that did (changed, unchanged, gone, made, failed; JSY-2.1).', ['result']),
     trackerSends: registry.counter('tracker_sends_total', 'Tickets that were told what changed in their work items, by what became of it (sent, refused, failed; JSY-2.2).', ['result']),
+    knowledgeMails: registry.counter('knowledge_mails_total', 'Emails sent to the addresses of projects, by what became of them (stored, known, or why it was refused; SRC-13).', ['result']),
     trackerWebhooks: registry.counter('tracker_webhooks_total', 'Messages of Jira webhooks, by what became of them (heard, ignored, dropped, refused, not_json; JSY-2.1).', ['result']),
     trackerWebhookChecks: registry.counter('tracker_webhook_checks_total', 'Looks at the Jira webhooks that Nexgile made, by result (there, made_again, turned_off, not_allowed, failed; JSY-2.1).', ['result']),
     figmaReads: registry.counter('figma_reads_total', 'Times a file in Figma was asked for, by what came of it (read, unchanged, waiting: Figma asked for time, closed: the account does not see it, failed; DSI-5).', ['result']),

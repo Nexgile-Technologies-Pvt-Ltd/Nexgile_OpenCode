@@ -4423,8 +4423,8 @@ export const AUDIT_ACTIONS = {
   // file name, a note's text or a chunk's text, which can hold personal data).
   'specs.knowledge.file_added': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_CONTENT_TYPES), attached_to: Uuid.optional() }),
-    description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type. `attached_to` is the saved email it was attached to.',
+    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_CONTENT_TYPES), attached_to: Uuid.optional(), via: z.literal('email').optional() }),
+    description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type. `attached_to` is the saved email it was attached to. `via: email`: the person sent it to the address of the project (SRC-13).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 1, kind: 'file', size_bytes: 3_145_728, content_type: 'application/pdf' },
   },
   'specs.knowledge.file_changed': {
@@ -4476,6 +4476,19 @@ export const AUDIT_ACTIONS = {
     description:
       'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
+  },
+  // SRC-13: the address of a project for forwarded emails (never the address).
+  'specs.knowledge.mail_address_made': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, replaced: z.boolean() }),
+    description: 'SRC-13: a project got an address for forwarded emails; `replaced`: it had one before, which takes no emails any more.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', replaced: false },
+  },
+  'specs.knowledge.mail_address_removed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'SRC-13: the address of a project for forwarded emails was taken away. The files that came by it stay.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
   'specs.knowledge.trust_set': {
     targetType: 'knowledge_file',

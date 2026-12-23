@@ -291,6 +291,8 @@ export interface PlatformConfig {
   gateway: GatewayConfig
   /** Email (PLT-12, docs/cloud/notifications.md): the provider, the sender and the sending limit. */
   email: EmailConfig
+  /** Null: no email service hands anything in, and no project has an address. */
+  inboundMail: InboundMailConfig | null
   /** Unsubscribe links and the live stream (PLT-12). */
   notifications: NotificationsConfig
   /** Usage and quotas (PLT-11, docs/cloud/usage-and-quotas.md). */
@@ -464,6 +466,17 @@ export interface EmailConfig {
   dir: string
   /** PLATFORM_EMAIL_MAX_PER_MINUTE: emails this deployment sends a minute at most (default 600). */
   maxPerMinute: number
+}
+
+/** Emails that people forward to a project (SRC-13, docs/adr/0029-incoming-mail.md). */
+export interface InboundMailConfig {
+  /** PLATFORM_INBOUND_MAIL_DOMAIN: what stands behind the @ of a project's address, in small letters. */
+  domain: string
+  /**
+   * PLATFORM_INBOUND_MAIL_SECRET and PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS (or `_FILE`): what the mail service sends in
+   * `X-Nexgile-Mail-Secret` with each email. Never logged.
+   */
+  secrets: readonly string[]
 }
 
 /** The sender of development and test. */
@@ -1128,6 +1141,8 @@ export const SECRET_VARIABLES = [
   'PLATFORM_OPERATOR_TOKEN',
   'PLATFORM_EDGE_SECRET',
   'PLATFORM_EDGE_SECRET_PREVIOUS',
+  'PLATFORM_INBOUND_MAIL_SECRET',
+  'PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS',
   'DATABASE_URL',
   'DATABASE_SYSTEM_URL',
   'PLATFORM_OIDC_CLIENT_SECRET',
@@ -1165,6 +1180,9 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_TRUST_PROXY_HOPS',
   'PLATFORM_EDGE_SECRET',
   'PLATFORM_EDGE_SECRET_PREVIOUS',
+  'PLATFORM_INBOUND_MAIL_DOMAIN',
+  'PLATFORM_INBOUND_MAIL_SECRET',
+  'PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS',
   'PLATFORM_MAX_BODY_BYTES',
   'PLATFORM_LOG_LEVEL',
   'PLATFORM_LOG_FORMAT',
@@ -1292,6 +1310,9 @@ const EnvSchema = z.object({
   PLATFORM_TRUST_PROXY_HOPS: int(0, 10).default(0),
   PLATFORM_EDGE_SECRET: z.string().max(4096).optional(),
   PLATFORM_EDGE_SECRET_PREVIOUS: z.string().max(4096).optional(),
+  PLATFORM_INBOUND_MAIL_DOMAIN: z.string().max(253).optional(),
+  PLATFORM_INBOUND_MAIL_SECRET: z.string().max(4096).optional(),
+  PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS: z.string().max(4096).optional(),
   PLATFORM_MAX_BODY_BYTES: int(1, 1024 * 1024 * 1024).default(1048576),
   PLATFORM_LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   PLATFORM_LOG_FORMAT: z.enum(['json', 'pretty']).default('json'),
@@ -2192,6 +2213,26 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
 }
 
+const MAIL_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
+
+/** PLATFORM_INBOUND_MAIL_* (SRC-13): the domain and the secret come together. */
+function parseInboundMail(e: z.infer<typeof EnvSchema>, problems: string[]): InboundMailConfig | null {
+  const domain = e.PLATFORM_INBOUND_MAIL_DOMAIN?.trim().toLowerCase() || null
+  const secret = e.PLATFORM_INBOUND_MAIL_SECRET || null
+  const previous = e.PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS || null
+  if (domain === null && secret === null && previous === null) return null
+  if (domain === null) problems.push('PLATFORM_INBOUND_MAIL_DOMAIN: required with PLATFORM_INBOUND_MAIL_SECRET (the host part of the projects\' addresses)')
+  else if (!MAIL_DOMAIN.test(domain)) problems.push('PLATFORM_INBOUND_MAIL_DOMAIN: must be a host name such as in.example.com')
+  if (secret === null) problems.push('PLATFORM_INBOUND_MAIL_SECRET: required with PLATFORM_INBOUND_MAIL_DOMAIN (without it anyone could hand in an email)')
+  if (previous !== null && previous === secret) problems.push('PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS: is the same as PLATFORM_INBOUND_MAIL_SECRET')
+  for (const [name, value] of [['PLATFORM_INBOUND_MAIL_SECRET', secret], ['PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS', previous]] as const) {
+    if (value === null) continue
+    if (!/^[\x21-\x7e]+$/.test(value)) problems.push(`${name}: must be visible ASCII characters without spaces (it is sent as a header value)`)
+    else if (value.length < MIN_EDGE_SECRET_LENGTH) problems.push(`${name}: must be at least ${MIN_EDGE_SECRET_LENGTH} characters`)
+  }
+  return domain === null || secret === null ? null : { domain, secrets: Object.freeze([secret, ...(previous === null ? [] : [previous])]) }
+}
+
 /** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3) and BITBUCKET_FAKE_URL (RPO-4). */
 function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
   const out: string[] = []
@@ -2930,6 +2971,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const abuse = parseAbuse(e, strict, problems, runners.provider)
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())
+  const inboundMail = parseInboundMail(e, problems)
   const billing = parseBilling(e, problems, publicOrigin)
   const hostedModel = parseHostedModel(e, problems)
   const gitHosts = parseGitHosts(e, problems)
@@ -3057,6 +3099,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       maxOutboundQueueBytes: e.GATEWAY_MAX_OUTBOUND_QUEUE_BYTES,
     },
     email,
+    inboundMail,
     notifications,
     usage: { quotaStops: e.PLATFORM_QUOTA_STOPS === 'on' },
     specsCollab,
@@ -3088,6 +3131,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     trust_proxy_hops: config.trustProxyHops,
     edge_secret_required: config.edgeSecrets.length > 0,
     edge_secret_rotation: config.edgeSecrets.length > 1,
+    inbound_mail_domain: config.inboundMail?.domain ?? null,
     max_body_bytes: config.maxBodyBytes,
     log_level: config.logLevel,
     log_format: config.logFormat,

@@ -1060,6 +1060,8 @@ export const KnowledgeOriginFields = {
   sourceState: z.enum(['current', 'withdrawn']).optional(),
   /** SRC-9: since when the source lets us in no more, so nobody can see whether the file or its readers changed there. Absent while it does. */
   notCheckedSince: Timestamp.optional(),
+  /** SRC-13: when the last of it was said, for a file that counts as a conversation (an email, a thread). */
+  saidAt: Timestamp.optional(),
 } as const
 
 /** LNG-1.3: what found a passage: the words of the question, what it means, or both. */
