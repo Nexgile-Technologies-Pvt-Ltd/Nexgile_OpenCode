@@ -196,7 +196,7 @@ describe('which columns an answer can go in', () => {
 describe('the CSV of a list', () => {
   const demand = (over: Partial<Demand>): Demand => ({
     id: 'd', listId: 'l', sectionId: null, number: '1.1', text: 'The system must work', kind: 'must', headingPath: ['1 Orders', 'Lists'], fileId: 'f', fileVersion: 1, row: 4, status: 'listed', pending: null, replaces: null, change: null,
-    changeEdition: null, previousNumber: null, previousText: null, source: 'agent', state: 'open', answer: '', reason: '', ownerUserId: null, ownerName: null, dueOn: null, note: null, noteDetail: null, requirements: [], revision: 0, updatedAt: '2026-12-23T00:00:00.000Z', ...over,
+    changeEdition: null, previousNumber: null, previousText: null, source: 'agent', state: 'open', answer: '', reason: '', ownerUserId: null, ownerName: null, dueOn: null, clause: null, note: null, noteDetail: null, requirements: [], revision: 0, updatedAt: '2026-12-23T00:00:00.000Z', ...over,
   })
   const files = new Map([['f', { name: 'Tender, part "A".xlsx' }]])
   const linked = (over: Partial<Demand['requirements'][number]>) => ({ id: 'r', documentId: 'd', documentKind: 'requirements' as const, title: 'Checkout', specSlug: 'checkout', documentName: null, anchor: '1.2', text: 'x', status: 'accepted' as const, reason: '', source: 'person' as const, isGone: false, ...over })

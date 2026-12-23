@@ -82,6 +82,7 @@ import {
   SPEC_EXPORT_STEPS,
   SPEC_LANGUAGES,
   DEMAND_DECISIONS,
+  CONTRACT_SCOPE_MARKS,
   DEMAND_LIST_KINDS,
   DEMAND_STATES,
   SPEC_TERM_LANGUAGES,
@@ -180,7 +181,7 @@ const QualityEntryFieldName = z.enum(['hidden', 'topic', 'name', 'systems', 'que
 /** SCP-1: a list of demands and a project's answers. */
 const DemandListKindName = z.enum(DEMAND_LIST_KINDS)
 const DemandStateName = z.enum(DEMAND_STATES)
-const DemandFieldName = z.enum(['kind', 'state', 'answer', 'reason', 'owner', 'due_on'])
+const DemandFieldName = z.enum(['kind', 'state', 'answer', 'reason', 'owner', 'due_on', 'deliverable', 'acceptance', 'has_penalty', 'accepted'])
 const TermFieldName = z.enum(['term', 'meaning', 'allowed', 'avoid', 'exceptions', 'code_name', 'language', 'state', 'owner'])
 /** The front matter fields `specs.steering.front_matter_changed` names (`other`: any key the panel does not know). */
 export const FRONT_MATTER_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'name', 'other'] as const
@@ -2235,9 +2236,21 @@ export const AUDIT_ACTIONS = {
   // SCP-1: the demands of a tender, a contract or a regulation (ids, counts and states; never the source's words or an answer).
   'specs.demand_list.created': {
     targetType: 'demand_list',
-    details: z.strictObject({ project_id: Uuid, kind: DemandListKindName, sections: Count }),
-    description: 'A list of demands was made from knowledge files (its kind, and in how many sections its source is read).',
-    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'tender', sections: 42 },
+    details: z.strictObject({ project_id: Uuid, kind: DemandListKindName, sections: Count, is_limited: z.boolean().optional() }),
+    description: 'A list of demands was made from knowledge files (its kind, in how many sections its source is read, and with `is_limited` whether it is for named people alone).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'tender', sections: 42, is_limited: false },
+  },
+  'specs.demand_list.people_changed': {
+    targetType: 'demand_list',
+    details: z.strictObject({ project_id: Uuid, is_limited: z.boolean(), people: Count, added: Count, removed: Count }),
+    description: 'A list of demands is for named people alone now, for other ones, or for everybody again (`is_limited: false`): how many people, and how many of them are new or were taken off. Its files are read by the same people. Whoever manages the project can do it without being one of them.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', is_limited: true, people: 4, added: 1, removed: 0 },
+  },
+  'specs.contract_scope.marked': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, mark: z.enum([...CONTRACT_SCOPE_MARKS, 'none']), features: Count, specs: Count, work_items: Count }),
+    description: 'A person said why features, specs or work items are done that no clause of a contract asks for (how many of each), or took that back (`none`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', mark: 'goodwill', features: 0, specs: 2, work_items: 1 },
   },
   'specs.demand_list.updated': {
     targetType: 'demand_list',
@@ -2277,7 +2290,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.demand.updated': {
     targetType: 'demand',
-    details: z.strictObject({ project_id: Uuid, list_id: Uuid, state: DemandStateName, fields: z.array(DemandFieldName).min(1).max(6) }),
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid, state: DemandStateName, fields: z.array(DemandFieldName).min(1).max(10) }),
     description: "A project's answer to a demand changed (its state and the field names; never the answer).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', state: 'met', fields: ['state', 'answer'] },
   },

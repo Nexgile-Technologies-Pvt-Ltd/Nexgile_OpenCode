@@ -8,8 +8,8 @@
  * - **Continue where you left off**: the last five documents and work items the person opened in this project in this
  *   browser (`recent.ts`).
  * - **Needs attention**: the person's approvals to give, documents with suggestions to decide or comments they have not
- *   seen, status proposals of **Check against code**, and their blocked work items; each list shows ten at most and
- *   says how many there are.
+ *   seen, status proposals of **Check against code**, clauses of a contract that are due (SCP-2), and their blocked work
+ *   items; each list shows ten at most and says how many there are.
  * - **Rules of the features** (RUL-2): how many were read in the code, concluded, and confirmed by a person.
  *
  * The views take their data as props (unit tests render them with `react-dom/server`); `useProjectHome` reads the
@@ -35,6 +35,7 @@ import {
   automationCallHref,
   blockedHref,
   commentsHref,
+  contractClauseHref,
   homeDocumentLabel,
   knownPrompts,
   PHASE_DOCUMENT_KEYS,
@@ -45,6 +46,7 @@ import {
   type HomePlace,
   urgentFixHref,
 } from './home-model'
+import { DELIVERY_KEYS, todayOf } from '../demands/model'
 import { dayWords } from '../urgent/model'
 import { RECENT_SHOWN, type RecentEntry } from './recent'
 
@@ -366,6 +368,17 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             href={ruleChecksPath(place.orgSlug, place.projectKey)}
             label={t('specs.project.attention.rulesWaiting', { count: q.waiting })}
             detail={q.sentByName ? t('specs.project.attention.askedBy', { name: q.sentByName, when: when(q.sentAt) }) : t('specs.project.attention.asked', { when: when(q.sentAt) })}
+          />
+        ))}
+      </AttentionList>
+      <AttentionList kind="contractClauses" title={t('specs.project.attention.contractClauses')} count={n.contractClauses.count} shown={n.contractClauses.items.length}>
+        {n.contractClauses.items.map(c => (
+          <Entry
+            key={c.demandId}
+            kind="contractClause"
+            href={contractClauseHref(c, place)}
+            label={c.number ? `${c.number} ${c.text}` : c.text}
+            detail={[t(c.dueOn < todayOf(now) ? 'specs.project.attention.clauseOverdue' : 'specs.project.attention.clauseDue', { date: dayWords(c.dueOn, locale) }), t(DELIVERY_KEYS[c.delivery]), c.listName].join(' · ')}
           />
         ))}
       </AttentionList>

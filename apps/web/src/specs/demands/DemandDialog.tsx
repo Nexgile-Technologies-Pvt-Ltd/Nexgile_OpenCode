@@ -1,6 +1,7 @@
 /**
  * One demand (SCP-1): its words as the source has them and where they stand, the requirements that answer it or were
- * proposed for it, and the project's answer. **Save and next** goes on through the list.
+ * proposed for it, and the project's answer. A clause of a contract also says what is delivered, how far it is, and that the
+ * customer accepted it (SCP-2). **Save and next** goes on through the list.
  *
  * Requirements are linked and taken away at once; the answer is stored by **Save**, from the revision that was shown. When
  * somebody else changed the demand meanwhile, the dialog shows what they stored and lets the person decide.
@@ -10,11 +11,13 @@ import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, DEMAND_LIMITS, DEMAND_STATES, type Demand, type DemandList, type DemandState, type UpdateDemandBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useFlag } from '../../shell/flags'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
 import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import type { Choices } from '../sources/choices'
 import { useVersionTimes } from '../versions/parts'
+import { CLAUSE_FIELDS, ClauseFacts, clauseFormOf, ClauseFields, clauseSays, DeliveryState, firstFault, type ClauseForm } from './clause'
 import { CHANGE_KEYS, characters, demandsProblem, KIND_KEYS, needsReason, NOTE_KEYS, REASON_KEYS, STATE_KEYS, type DemandKind } from './model'
 import { describedBy, FIELD, KindBadge, Labelled, Quote, RequirementName, SELECT, StateBadge, type DemandsClient } from './parts'
 
@@ -23,7 +26,7 @@ export interface Person {
   name: string
 }
 
-interface Form {
+interface Form extends ClauseForm {
   state: DemandState
   kind: DemandKind
   reason: string
@@ -31,13 +34,13 @@ interface Form {
   ownerUserId: string
   dueOn: string
 }
-const formOf = (d: Demand): Form => ({ state: d.state, kind: d.kind, reason: d.reason, answer: d.answer, ownerUserId: d.ownerUserId ?? '', dueOn: d.dueOn ?? '' })
-const FIELDS = ['state', 'kind', 'reason', 'answer', 'ownerUserId', 'dueOn'] as const satisfies ReadonlyArray<keyof Form>
+const formOf = (d: Demand): Form => ({ state: d.state, kind: d.kind, reason: d.reason, answer: d.answer, ownerUserId: d.ownerUserId ?? '', dueOn: d.dueOn ?? '', ...clauseFormOf(d.clause) })
+const FIELDS = ['state', 'kind', 'reason', 'answer', 'ownerUserId', 'dueOn', ...CLAUSE_FIELDS] as const satisfies ReadonlyArray<keyof Form>
 
 /** What the person changed, as the API takes it. */
 export function answerBody(d: Demand, form: Form): UpdateDemandBody | null {
   const before = formOf(d)
-  const now = { ...form, reason: form.reason.trim(), answer: form.answer.trim() }
+  const now = { ...form, reason: form.reason.trim(), answer: form.answer.trim(), deliverable: form.deliverable.trim(), acceptance: form.acceptance.trim(), proof: form.proof.trim() }
   if (FIELDS.every((f) => now[f] === before[f])) return null
   return {
     revision: d.revision,
@@ -47,6 +50,10 @@ export function answerBody(d: Demand, form: Form): UpdateDemandBody | null {
     ...(now.answer !== before.answer ? { answer: now.answer } : {}),
     ...(now.ownerUserId !== before.ownerUserId ? { ownerUserId: now.ownerUserId || null } : {}),
     ...(now.dueOn !== before.dueOn ? { dueOn: now.dueOn || null } : {}),
+    ...(now.deliverable !== before.deliverable ? { deliverable: now.deliverable || null } : {}),
+    ...(now.acceptance !== before.acceptance ? { acceptance: now.acceptance || null } : {}),
+    ...(now.penalty !== before.penalty ? { hasPenalty: now.penalty === '' ? null : now.penalty === 'yes' } : {}),
+    ...(now.acceptedOn !== before.acceptedOn || now.proof !== before.proof ? { accepted: now.acceptedOn ? { on: now.acceptedOn, proof: now.proof } : null } : {}),
   }
 }
 
@@ -99,6 +106,7 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
   const [theirs, setTheirs] = useState<Demand | null>(null)
   const [said, setSaid] = useState('')
   const { busy, problem, setProblem, run } = useOneAction(demandsProblem)
+  const clauseOn = useFlag('specs.contract_scope', orgId)
 
   const read = useCallback(async (): Promise<Demand | null> => (await client.call('specs.demands.list', { params, query: { view: 'listed', demandId, limit: 1 } })).items[0] ?? null, [client, params, demandId])
   const [round, setRound] = useState(0)
@@ -131,6 +139,7 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
   }
 
   const body = answerBody(demand, form)
+  const isClause = demand.clause !== null && clauseOn && mayEdit
   const accepted = demand.requirements.filter((r) => r.status === 'accepted')
   const proposed = demand.requirements.filter((r) => r.status === 'proposed')
   const isMissing = needsReason(form.state, form.reason, accepted.some((r) => !r.isGone))
@@ -156,6 +165,8 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
     setTried(true)
     if (isMissing || tooLong) return document.getElementById(`${id}-reason`)?.focus()
     if (answerFault) return document.getElementById(`${id}-answer`)?.focus()
+    const wrong = isClause ? firstFault(form) : null
+    if (wrong) return document.getElementById(`${id}-${wrong}`)?.focus()
     const go = then === 'next' && onNext ? onNext : onClose
     if (body === null) return go()
     void run(async () => {
@@ -301,6 +312,8 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
           <div role="alert" className="flex min-w-0 flex-col items-start gap-2 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-demand-stale="">
             <p>{t('specs.demands.answer.stale')}</p>
             <p className="flex min-w-0 flex-wrap items-center gap-2"><StateBadge state={theirs.state} /><span className="min-w-0 whitespace-pre-wrap wrap-anywhere" dir="auto">{[theirs.reason, theirs.answer].filter(Boolean).join('\n')}</span></p>
+            {clauseSays(theirs) && <ClauseFacts demand={theirs} />}
+            {theirs.clause?.accepted && <DeliveryState clause={theirs.clause} />}
             <div className="flex flex-wrap gap-2">
               <SecondaryButton
                 data-demand-theirs=""
@@ -330,8 +343,16 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
         ) : (
           <AnswerText demand={demand} />
         )}
-        {!(problem?.needsReason && reasonFault) && <SpecsProblemNotice problem={problem} />}
+        {!(problem?.needsReason && reasonFault) && !isClause && <SpecsProblemNotice problem={problem} />}
       </section>
+      {demand.clause !== null && (
+        <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-clause-title`} data-demand-clause={demand.clause.delivery}>
+          <h3 id={`${id}-clause-title`} className="text-label-sm font-semibold">{t('specs.demands.clause.title')}</h3>
+          <DeliveryState clause={demand.clause} />
+          {isClause ? <ClauseFields id={id} form={form} busy={busy || theirs !== null} tried={tried} onChange={change} /> : <ClauseFacts demand={demand} />}
+          {isClause && !(problem?.needsReason && reasonFault) && <SpecsProblemNotice problem={problem} />}
+        </section>
+      )}
     </SettingsDialog>
   )
 }

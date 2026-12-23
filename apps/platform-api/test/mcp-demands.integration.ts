@@ -5,13 +5,15 @@
  * unread; a section proposed twice gives no doubles; what the agent found waits for a person. A sentence in the tender
  * that gives orders is only text. `list_demands` and `propose_demand_links`: the requirement that answers a demand, which
  * waits for a person and changes no answer. A Commenter's and a Viewer's agent, one of another project or organisation, and one
- * without a chat change nothing; with the kill switch `specs.demands` off no tool is listed. Run by
+ * without a chat change nothing; with the kill switch `specs.demands` off no tool is listed. SCP-2: the made-up contract of 40
+ * clauses with what each hands over and its day; "Is it in the contract?"; and a contract for named people, of which the agent
+ * of somebody else says only that there is one, whichever tool it takes. Run by
  * `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { DEMAND_LIMITS } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, type DemandListKind } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { chunkMarkdown } from '../src/knowledge/chunker.ts'
@@ -22,10 +24,12 @@ import { ensureInternalAgentClient, issueInternalAgentToken } from '../src/modul
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
 import { decideDemands } from '../src/specs/demands/answers.ts'
 import { decideRequirements } from '../src/specs/demands/links.ts'
-import { createList, newEdition } from '../src/specs/demands/lists.ts'
-import { demandPage, listJson } from '../src/specs/demands/store.ts'
+import { createList, deleteList, newEdition } from '../src/specs/demands/lists.ts'
+import { demandPage, listJson, newestLists } from '../src/specs/demands/store.ts'
+import { contractClauses, contractMarkdown, contractWord } from '../src/specs/demands/__tests__/contract-file.ts'
 import { HOSTILE, tenderDemands, tenderExcel, tenderWord } from '../src/specs/demands/__tests__/tender-file.ts'
-import { createProject, createSpec } from '../src/specs/store.ts'
+import { createProject, createSpec, putMember } from '../src/specs/store.ts'
+import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(60_000)
@@ -66,13 +70,14 @@ afterAll(async () => {
 })
 
 /** A chat of `who` in the fixture's project with an answer streaming, called through a client with its token. */
-async function withTurn<T>(who: { userId: string }, fn: (c: Client) => Promise<T>, opts: { scopes?: string[]; turn?: boolean } = {}): Promise<T> {
+async function withTurn<T>(who: { userId: string }, fn: (c: Client) => Promise<T>, opts: { scopes?: string[]; turn?: boolean; projectId?: string } = {}): Promise<T> {
+  const projectId = opts.projectId ?? f.project.id
   const chatId = Bun.randomUUIDv7()
   const messageId = Bun.randomUUIDv7()
-  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${f.project.id}, ${who.userId})`
+  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${who.userId})`
   await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
   const issued = await issueInternalAgentToken(w.t.db, {
-    userId: who.userId, orgId: A, projectId: f.project.id, scopes: opts.scopes ?? ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now),
+    userId: who.userId, orgId: A, projectId, scopes: opts.scopes ?? ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now),
     ...(opts.turn === false ? {} : { turn: { chatId, messageId } }),
   })
   tokens.push(issued.accessToken)
@@ -101,7 +106,8 @@ async function aFile(markdown: string, projectId: string | null = f.project.id, 
   await f.inA((tx) => replaceChunks(tx, { fileId: of.id, version: of.version, projectId, chunks: chunkMarkdown(markdown) }), owner().userId)
   return of.id
 }
-const aList = (fileId: string, projectId = f.project.id) => f.inA((tx) => createList(tx, f.ctx, owner(), projectId, { name: 'The tender', kind: 'tender', fileIds: [fileId] }), owner().userId)
+const aList = (fileId: string, projectId = f.project.id, more: { name?: string; kind?: DemandListKind; people?: string[] | null } = {}, by = owner()) =>
+  f.inA((tx) => createList(tx, f.ctx, by, projectId, { name: 'The tender', kind: 'tender', fileIds: [fileId], people: null, ...more }), by.userId)
 const listOf = async (listId: string) => (await f.inA((tx) => listJson(tx, owner().userId, f.project.id, listId), owner().userId))[0]!
 const waiting = async (listId: string) => {
   const out = []
@@ -357,6 +363,142 @@ describe('requirements that answer the demands', () => {
       expect(codeOf(await call(c, 'propose_demand_links', { ...link, list: theirs }))).toBe('not_found')
     })
     expect((await listed(listId)).flatMap((d) => d.requirements)).toEqual([])
+  })
+})
+
+describe('a contract', () => {
+  let projectId = ''
+  const inProject = <T>(who: { userId: string }, fn: (c: Client) => Promise<T>, opts: { turn?: boolean } = {}) => withTurn(who, fn, { ...opts, projectId })
+  const markdown = async () => (await convertDocx(contractWord())).markdown
+  beforeAll(async () => {
+    projectId = await aProject('Contract', 'CNTR')
+  })
+  const aProject = (name: string, key: string) =>
+    f.inA(async (tx) => {
+      const { id } = await createProject(tx, f.ctx, owner(), { name, key, description: '', visibility: 'private' })
+      for (const role of ['editor', 'viewer'] as const) await putMember(tx, f.ctx, owner(), id, f.people[role].userId, role)
+      return id
+    }, owner().userId)
+  /** The agent of `who` reads every section and names what each clause hands over. */
+  async function read(listId: string, who: { userId: string } = f.people.editor) {
+    await inProject(who, async (c) => {
+      for (;;) {
+        const { section } = (await call(c, 'read_demand_section', { list: listId })).structuredContent
+        if (section === null) return
+        const own = contractClauses().filter((d) => section.text.includes(d.text))
+        const demands = own.map((d) => ({
+          place: section.places.find((p: { number: string }) => p.number === d.number)?.place,
+          ...(section.places.some((p: { number: string }) => p.number === d.number) ? {} : { place: undefined, quote: d.text, number: d.number }),
+          kind: 'must',
+          ...(d.deliverable ? { deliverable: d.deliverable, due: d.due, penalty: d.penalty, ...(d.acceptance ? { acceptance: d.acceptance } : {}) } : {}),
+        }))
+        const said = await call(c, 'propose_demands', { list: listId, section: section.id, demands })
+        expect([codeOf(said), said.structuredContent.refused]).toEqual([null, []])
+      }
+    })
+  }
+  const waitingAs = async (who: { userId: string }, listId: string) => (await f.inA((tx) => demandPage(tx, listId, { view: 'waiting', limit: DEMAND_LIMITS.page }), who.userId)).items
+  async function accepted(listId: string, who: typeof f.people.editor = f.people.owner) {
+    const found = await waitingAs(who, listId)
+    await f.inA((tx) => decideDemands(tx, f.ctx, who, projectId, listId, 'accept', found.map((d) => d.id)), who.userId)
+  }
+
+  test('before there is one, the agent says that it has none to look in', async () => {
+    await inProject(f.people.viewer, async (c) => {
+      const res = await call(c, 'list_demands', { kind: 'contract', query: 'single sign-on' })
+      expect([codeOf(res), textOf(res).includes('no list of the kind "contract"'), textOf(res).includes('search_knowledge')]).toEqual(['not_found', true, true])
+    })
+  })
+
+  test('a Word file of 40 clauses: every clause waits, and all 25 that hand something over have it with its day', async () => {
+    const listId = await aList(await aFile(await markdown(), projectId), projectId, { name: 'The contract', kind: 'contract' })
+    await read(listId)
+    const found = await waitingAs(owner(), listId)
+    expect(found.map((d) => d.number)).toEqual(contractClauses().map((d) => d.number))
+    expect(found.map((d) => [d.number, d.clause!.deliverable, d.dueOn, d.clause!.acceptance, d.clause!.hasPenalty])).toEqual(contractClauses().map((d) => [d.number, d.deliverable, d.due, d.acceptance, d.deliverable ? d.penalty : null]))
+    expect(found.filter((d) => d.clause!.deliverable && d.dueOn)).toHaveLength(25)
+  })
+
+  test('a day the section does not name is refused, and the section is not read until it is right or left out', async () => {
+    const listId = await aList(await aFile('# 1 Handover\n\n1.1 The supplier shall hand over the handbook by 27 August 2027.', projectId), projectId, { name: 'Wrong day', kind: 'contract' })
+    await inProject(f.people.editor, async (c) => {
+      const { section } = (await call(c, 'read_demand_section', { list: listId })).structuredContent
+      const said = (due?: string) => call(c, 'propose_demands', { list: listId, section: section.id, demands: [{ quote: 'The supplier shall hand over the handbook by 27 August 2027.', kind: 'must', deliverable: 'Handbook', ...(due ? { due } : {}) }] })
+      const wrong = await said('2027-08-28')
+      expect(wrong.structuredContent).toMatchObject({ added: 0, refused: [{ demand: 1, why: 'date_not_found' }], sectionRead: false })
+      expect(textOf(wrong)).toContain('names no such day')
+      expect((await call(c, 'propose_demands', { list: listId, section: section.id, demands: [{ place: 1, kind: 'must', due: '27 August 2027' }] })).isError).toBe(true)
+      expect((await said('2027-08-27')).structuredContent).toMatchObject({ added: 1, refused: [], sectionRead: true })
+    })
+    expect((await waitingAs(owner(), listId))[0]).toMatchObject({ dueOn: '2027-08-27', clause: { deliverable: 'Handbook' } })
+    await f.inA((tx) => deleteList(tx, f.ctx, owner(), projectId, listId), owner().userId)
+  })
+
+  test('"Is single sign-on in the contract?" is answered with the clause and its number, "Is a mobile app?" with none', async () => {
+    const [contract] = await f.inA((tx) => newestLists(tx, projectId, 'contract'), owner().userId)
+    await inProject(f.people.viewer, async (c) => {
+      // nothing is accepted yet: the answer says what it cannot see
+      const early = await call(c, 'list_demands', { kind: 'contract', query: 'single sign-on' })
+      expect([early.structuredContent.total, textOf(early).includes('40 found demands wait for a person')]).toEqual([0, true])
+    })
+    await accepted(contract!.id)
+    // a tender that is newer than the contract is not taken for it
+    await aList(await aFile(SMALL, projectId), projectId)
+    await inProject(f.people.viewer, async (c) => {
+      const yes = await call(c, 'list_demands', { kind: 'contract', query: 'sign-on single' })
+      expect(yes.structuredContent).toMatchObject({ list: { id: contract!.id, kind: 'contract' }, total: 1, demands: [{ number: '3.2', clause: { deliverable: null, due: null, delivery: 'not_started', accepted: null } }], others: [] })
+      expect(textOf(yes)).toContain('[3.2] (must, open) People must sign in with single sign-on through the directory of the customer (SAML 2.0).')
+      expect(textOf(yes)).not.toContain('Say beside your answer')
+      const no = await call(c, 'list_demands', { kind: 'contract', query: 'mobile app' })
+      expect([no.structuredContent.total, textOf(no).includes('answer "no clause found" and name the words you looked for')]).toEqual([0, true])
+      const plan = await call(c, 'list_demands', { kind: 'contract', query: 'Trial run of four weeks' })
+      expect(textOf(plan)).toContain('delivers: Trial run of four weeks; due 2027-10-08; with')
+      // the number alone finds the clause, and a sign that means something to the database means nothing
+      expect((await call(c, 'list_demands', { kind: 'contract', query: '2.10' })).structuredContent.demands.map((d: { number: string }) => d.number)).toEqual(['2.10'])
+      expect((await call(c, 'list_demands', { kind: 'contract', query: '%' })).structuredContent.total).toBe(0)
+    })
+    // a second contract is named beside the newest
+    const annex = await aList(await aFile('# 1 Service\n\n1.1 The supplier must answer within an hour.', projectId), projectId, { name: 'The service contract', kind: 'contract' })
+    await inProject(f.people.viewer, async (c) => {
+      const both = await call(c, 'list_demands', { kind: 'contract', query: 'single sign-on' })
+      expect(both.structuredContent).toMatchObject({ list: { id: annex }, total: 0, others: [{ id: contract!.id, name: 'The contract' }] })
+      expect(textOf(both)).toContain('Look in them too')
+    })
+  })
+
+  test('one for named people: the agent of somebody else says that there is one and no word of it, whichever tool it takes', async () => {
+    const at = await aProject('Secret', 'SCRT')
+    // with its version, as an upload stores it: the search shows no other
+    const fileId = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: at, name: 'price-contract.docx', createdBy: owner().userId, chunks: [] })
+    await f.inA((tx) => replaceChunks(tx, { fileId, version: 1, projectId: at, chunks: chunkMarkdown(contractMarkdown()) }), owner().userId)
+    const { editor, viewer } = f.people
+    projectId = at
+    const listId = await aList(fileId, at, { name: 'The price contract', kind: 'contract', people: [editor.userId] }, editor)
+    await read(listId, editor)
+    await accepted(listId, editor)
+    await inProject(editor, async (c) => {
+      expect((await call(c, 'list_demands', { kind: 'contract', query: 'liability' })).structuredContent.demands).toMatchObject([{ number: '4.2' }])
+      expect(textOf(await call(c, 'search_knowledge', { project: 'SCRT', query: 'liability yearly fee' }))).toContain('intent and gross negligence')
+    })
+    for (const who of [owner(), viewer]) {
+      await inProject(who, async (c) => {
+        const said = [
+          await call(c, 'list_demands', { kind: 'contract', query: 'liability' }),
+          await call(c, 'list_demands', { list: listId }),
+          await call(c, 'list_demands'),
+          await call(c, 'read_demand_section', { list: listId }),
+          await call(c, 'read_demand_section'),
+          await call(c, 'propose_demand_links', { list: listId, links: [{ demand: Bun.randomUUIDv7(), document: Bun.randomUUIDv7(), place: '1', reason: 'x' }] }),
+          await call(c, 'search_knowledge', { project: 'SCRT', query: 'liability yearly fee' }),
+          await call(c, 'read_knowledge_file', { file: fileId }),
+          await call(c, 'list_knowledge_folders'),
+        ]
+        expect(textOf(said[0]!)).toContain('that only named people may open')
+        expect(said.slice(0, 6).map(codeOf)).toEqual(['not_found', 'not_found', 'not_found', 'not_found', 'not_found', who === owner() ? 'not_found' : 'forbidden'])
+        const words = said.map((r) => `${textOf(r)}${JSON.stringify(r.structuredContent)}`).join('\n')
+        for (const secret of ['The price contract', 'gross negligence', 'Exampleville', 'price-contract.docx']) expect([secret, words.includes(secret)]).toEqual([secret, false])
+      })
+    }
   })
 })
 
