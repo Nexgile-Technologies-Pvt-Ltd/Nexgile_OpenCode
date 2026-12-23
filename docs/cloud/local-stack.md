@@ -30,7 +30,7 @@ bun run local:dev stop
 |---|---|---|
 | Needs | Bun | Bun, Docker, and WSL 2 on Windows |
 | Database | Staging's own, on Fly.io, over TLS (`infra/dev/staging-db.env`). With `--local-db`: a PostgreSQL 16 or later of the machine | PostgreSQL in Docker, with scratch data |
-| Mail | Files in `infra/.data/local-mail/` by default. With staging's database, you can opt into SMTP | Mailpit |
+| Mail | Files in `infra/.data/local-mail/` by default. Both database modes support SMTP for sign-in codes | Mailpit |
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
 | Workspaces, the fake model, the fake GitHub | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503 | Yes |
 | The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)) and the fake Bitbucket ([Fake Bitbucket](#fake-bitbucket)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
@@ -44,13 +44,17 @@ warns when the checkout has one that staging does not have. Work on a migration 
 the same people. What the public address of staging's database exposes, and how to end it, is in
 [fly.md](fly.md#the-databases-public-address).
 
-To deliver localhost sign-in codes to an inbox while using the shared staging database:
+To deliver localhost sign-in codes to an inbox, choose the setting for the database you use.
 
 1. Save the approved SMTP connection URL as a single line in a private file outside the repository.
    The [environment template](../../infra/.env.example) includes the Microsoft 365 URL format for
    `notifications@nxgyle.ai`, using `smtp.office365.com` on port 587 with STARTTLS required.
-2. Set `NEXGILE_DEV_SMTP_URL_FILE` in `infra/.env.local` or your shell to the absolute path of that file.
-3. Restart `bun run local:dev` and request a fresh sign-in code from localhost.
+2. Set the absolute path of that file in `infra/.env.local` or your shell.
+   - For `--local-db`, use `NEXGILE_DEV_LOCAL_SIGNIN_SMTP_URL_FILE`. Only sign-in codes use SMTP.
+     Background jobs still write email to `infra/.data/local-mail/`.
+   - For the shared staging database, use `NEXGILE_DEV_SMTP_URL_FILE`.
+3. Run `bun run local:dev stop`, restart with the same database option, and request a fresh code
+   in the browser where you want to sign in. To restore file delivery, unset the path and restart.
 
 Where port 5432 is closed, as in a Claude Code web session, whose container sends HTTPS out through a
 proxy and nothing else, `local:dev` reaches the same database through its relay on port 443

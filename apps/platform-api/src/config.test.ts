@@ -1459,6 +1459,16 @@ describe('email settings (PLT-12)', () => {
   delete noEmail.PLATFORM_SMTP_URL
   delete noEmail.PLATFORM_EMAIL_FROM
 
+  test('development sign-in SMTP requires TLS and leaves queued email on the log provider', () => {
+    const enabled = { PLATFORM_EMAIL_SIGNIN_SMTP: 'true' }
+    const config = loadConfig({ ...enabled, PLATFORM_SMTP_URL: 'smtp://smtp.example.com:587?requireTLS=true' })
+    expect(config.email).toMatchObject({ provider: 'log', signInSmtp: true, requireTls: true })
+    expect(redactedConfig(config)).toMatchObject({ email_provider: 'log', email_signin_provider: 'smtp' })
+    expect(problems(enabled, noEmail).join(' ')).toContain('PLATFORM_SMTP_URL')
+    expect(problems({ ...enabled, PLATFORM_SMTP_URL: 'smtp://smtp.example.com:587' }).join(' ')).toContain('TLS is required')
+    expect(problems({ ...enabled, ...prod }).join(' ')).toContain('PLATFORM_EMAIL_SIGNIN_SMTP')
+  })
+
   test('defaults: log in development (files in .data/emails of the service folder), memory in test, smtp in staging and production; 600 a minute', () => {
     const dev = load({ ...noEmail }).email
     expect(dev).toEqual({ provider: 'log', smtpUrl: null, requireTls: false, from: 'Nexgile <no-reply@nexgile.localhost>', replyTo: null, dir: resolve(process.cwd(), '.data/emails'), maxPerMinute: 600 })
