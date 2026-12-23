@@ -26,6 +26,8 @@
  *   or without a usable id, the project's urgent fixes that are overdue;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
  *   organisation's settings for a source of the organisation's own files;
+ * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
+ *   or without a usable id the project's requests;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -38,7 +40,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, orgKnowledgePath, projectPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, orgKnowledgePath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -94,6 +96,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // DSI-2: the rule's owner decides on the organisation's page
   if (item.type === 'specs.standards.exception_requested') return standardsPath(org.slug)
   if (item.type.startsWith('specs.standards.')) return projectSettingsPath(org.slug, key, 'standards')
+  // SGN-5: the request, as the recipient's own project sees it
+  if (item.type.startsWith('specs.project_request.')) {
+    const requestId = payloadString(item, 'requestId')
+    return requestId && isProjectRequestId(requestId) ? projectRequestPath(org.slug, key, requestId.toLowerCase()) : projectRequestsPath(org.slug, key)
+  }
   // IMP-5: the fix whose spec is owed; the weekly notice counts them
   if (item.type.startsWith('specs.urgent_fix.')) {
     const fixId = payloadString(item, 'fixId')

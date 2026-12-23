@@ -133,6 +133,24 @@ export async function documentsWithCodeLinksByRepository(tx: OrgTx, o: { project
     order by r.created_at, r.id`
 }
 
+/** RPO-13: how many live documents of `kinds` have a code link into one of the repositories (`repositories.id`), each document once. */
+export async function documentsLinkingInto(tx: OrgTx, o: { projectId: string; kinds: readonly string[]; repositoryIds: readonly string[] }): Promise<number> {
+  const rows = await tx.named('specs.design_docs.documents_linking_into')<{ documents: number }>`
+    with linked as (
+      select distinct d.id, ${linkRepositorySql(tx)} as connection_id
+      from spec_documents d
+      join spec_document_links l on l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
+      left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+      where d.org_id = ${tx.orgId} and d.project_id = ${o.projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+        and d.kind in (select jsonb_array_elements_text((${{ kinds: [...o.kinds] }}::jsonb) -> 'kinds'))
+    )
+    select count(distinct linked.id)::int as documents
+    from linked
+    join spec_project_repositories r on r.org_id = ${tx.orgId} and r.project_id = ${o.projectId} and r.id = linked.connection_id
+    where r.git_repository_id in (select e::uuid from jsonb_array_elements_text((${{ ids: [...o.repositoryIds] }}::jsonb) -> 'ids') as e)`
+  return rows[0]?.documents ?? 0
+}
+
 /** Whether any live document of the project links one of `paths` (the short cut of `linkedFilesOnly`). */
 export async function anyDocumentLinks(tx: OrgTx, o: { projectId: string; repositoryId: string | null; paths: readonly string[] }): Promise<boolean> {
   return (await linksCovering(tx, o)).length > 0

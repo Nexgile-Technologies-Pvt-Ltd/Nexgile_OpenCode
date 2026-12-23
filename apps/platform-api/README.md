@@ -910,6 +910,49 @@ finish, reopening, cancelling, two specs on one rule, a renumbered spec, the cod
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
 `e2e/specs/specs-feature-rules.e2e.ts`.
 
+**Requests between projects (SGN-5, `src/specs/project-requests/`, migration `0202_project_requests.sql`).** A project asks
+another project of its organisation for something it needs by a date. People read about it in
+[docs/specs/project-requests.md](../../docs/specs/project-requests.md). All paths are under
+`/spec-projects/:projectId/requests`; the project in the path is the side the caller stands on, and a request that has
+nothing to do with it answers 404.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` `?side=asked\|received&show=&specId=&cursor=&limit=` | `specs.projectRequests.list` | `specs.project.view` |
+| `POST …` `{ toProjectId, title, need, neededBy, item or specId }` | `specs.projectRequests.create` (201) | `specs.workItem.write` |
+| `GET …/targets` `?q=` | `specs.projectRequests.targets` | `specs.workItem.write` |
+| `PUT …/settings` `{ allowed, personId }` | `specs.projectRequests.settings` | `specs.project.manage` |
+| `GET …/:requestId` | `specs.projectRequests.get` | `specs.project.view` |
+| `PATCH …/:requestId` `{ version, title?, need?, neededBy? }` | `specs.projectRequests.update` | `specs.workItem.write`, the asking project |
+| `POST …/:requestId/withdraw` `{ version }` | `specs.projectRequests.withdraw` | `specs.workItem.write`, the asking project |
+| `POST …/:requestId/accept` `{ version, date, item? }` | `specs.projectRequests.accept` | `specs.workItem.write` and `mayAnswer` |
+| `POST …/:requestId/refuse` `{ version, reason }` | `specs.projectRequests.refuse` | `specs.workItem.write` and `mayAnswer` |
+| `POST …/:requestId/date` `{ version, date }` | `specs.projectRequests.move` | `specs.workItem.write` and `mayAnswer` |
+
+- **Who answers** (`mayAnswer`, `store.ts`): the receiving project's Owners and Admins, and the person its settings name
+  while they may edit work items there. Anyone else with a role there gets 403.
+- **What a side sees of the other** is decided in one place, `summaryJson`: the project's name (its key only for someone
+  with a role there) and the key of its work item. The other side's people, titles and ids are never in an answer.
+- **The date** of a promise is the due date of the item that answers. `work-items/service.ts` calls `requestsFollowItem`
+  in the transaction of each status or date change, also one from a pull request, so the two never differ.
+- **Waiting.** While a request is `sent` or `accepted`, its item is `blocked=true` in the lists, `openRequests` counts them
+  beside `waitsFor`, a run in the cloud answers 409 `waits_for_open`, and the brief has a section "Other projects".
+- **Circles** over several projects answer 409 `dependency_cycle` with `details.projects`. `lockCircles` lets one change of
+  what waits for what be checked at a time; it is taken before any work item is locked, so nothing deadlocks.
+- **`tasks.md`.** The line of the item has `_Request: NEX-R4_` with the keys that stand (sent, accepted or done), written
+  by the same write-back as its box; other words on that line stay.
+- **Limits, audit, switch.** 20 open requests an item and 500 a project (422 `limit_reached`);
+  `specs.project_request.sent|edited|withdrawn|accepted|refused|moved|done|reopened|settings_changed` in both projects,
+  the person in their own only (ids, keys, dates and field names, never the words); `specs.project_requests.remind`, hourly
+  from 06:00 UTC, tells the asking side once when nobody answered for five working days; kill switch
+  `specs.project_requests`.
+
+Tests: `src/specs/__tests__/project-requests.integration.ts` (its own table of roles on both sides, circles closed at the
+same moment, one side archived or deleted, a moved clock), `src/specs/work-items/__tests__/sync.test.ts`,
+`src/specs/repo-sync/__tests__/apply.integration.ts` (the line through an export and an import),
+`test/handoff.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/requests/__tests__/` and
+`e2e/specs/specs-project-requests.e2e.ts`.
+
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
 [docs/specs/urgent-fixes.md](../../docs/specs/urgent-fixes.md).
@@ -1681,7 +1724,7 @@ the same as a chat that is not there, to project members, admins and other organ
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
-  `skill_source` `builtin/get-started` or `builtin/reverse-engineering`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `skill_source` `builtin/get-started`, `builtin/reverse-engineering` or `builtin/demand-list`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
@@ -2779,6 +2822,29 @@ the `Idempotency-Key`, a 401 in the middle, and a 600 KB blob refused unread. Th
 `apps/web/src/specs/repo/__tests__/repo-views.test.tsx` and the browser suite is
 `apps/web/e2e/specs/specs-repo-sync.e2e.ts`.
 
+### Demands
+
+`src/specs/demands/` (SCP-1, #1047; migration `0201_demands.sql`; guide [docs/specs/demands.md](../../docs/specs/demands.md)):
+what a tender, a contract or a regulation asks for, quoted from its knowledge files, with the project's answers.
+`source.ts` cuts the files into sections (`@nexgile/spec-model/demands`, pure) and reads a stored section again by the hash of
+its text, for somebody who may open the file. `finds.ts` looks what the agent or a person names up in the section, stores it as
+`found`, and compares a later version of the source with the list once all of it is read. `lists.ts` has the lists and their
+versions, `answers.ts` what people decide and answer, `store.ts` the reads.
+
+| Route | Who | |
+| --- | --- | --- |
+| `GET …/spec-projects/:projectId/demand-lists`, `GET …/:listId`, `…/demands` | `specs.document.read` | Lists with their numbers; demands by state, kind, section, owner and words |
+| `GET …/:listId/sections`, `…/sections/:sectionId` | `specs.document.read` | The text only for who may open the file; 120 a minute a person |
+| `POST …/demand-lists`, `PATCH …/:listId`, `POST …/:listId/editions` | `specs.document.edit` | Make, rename, read a newer version of the source |
+| `POST …/sections/read`, `POST …/decisions` | `specs.document.edit` | Take the marked places of a section; accept or decline |
+| `POST …/demands`, `PATCH …/demands/:demandId` | `specs.document.edit` | Add one; answer one (`revision`: 409 `stale_revision`) |
+| `DELETE …/:listId` | `specs.project.manage` | With its answers |
+
+Nobody's words count unless they stand in the section: a quote that is not there is refused (422 `demands_refused`, and
+`refused` in the tool `propose_demands`), and the section stays unread. The same section read twice gives no doubles
+(`demands_section_key_idx`). At most 50 lists a project (`demand_lists_per_project`) and 2,000 demands a version
+(`demands_per_list`); a source with more places is refused before anything is read. Kill switch `specs.demands`.
+
 ### Parity plans
 
 `src/specs/parity/` (RPL-1, #1036; migration `0197_parity_plans.sql`; guide
@@ -3233,6 +3299,18 @@ anyone else gets 404, signed out 401.
   between rows and each piece begins with its heading row, which `read_knowledge_file` shows once) and stored in
   one transaction that sets `ready`. While the kill switch `specs.knowledge` is off the job leaves the file
   `processing` and looks again in 10 minutes.
+- **Very long files** (DRD-12, `long-files.ts`). A PDF, a `.docx` file, Markdown and plain text are read in parts
+  (`file-parts.ts`): a page of a PDF, or about a million characters of a long text or of Word's XML, cut at top headings
+  (`convert/docx-parts.ts`, `convert/text-parts.ts`). `KnowledgeExtractor.parts` answers them one by one, from a number on:
+  the converter prints a line for each (`ingest-worker.ts … parts <number>`), and the extract service has
+  `POST /v1/extract-parts`. The limits of time, text and memory hold for each part, so exactly the one that stops a converter is known;
+  a new converter tries it once more unless it was the first, then it is left out (`parts-run.ts`) and named in the note
+  `pages_left_out`. `knowledge.ingest` keeps the parts in `knowledge_parts` (migration `0203_knowledge_parts.sql`,
+  `part-store.ts`) every 5 seconds and queues its next run after 60; a file says how far it is as `reading: { part, total }`. The checks for secrets
+  and personal data, the chunks and the change to `ready` come once, for the whole text, so the version before is searched
+  until then. A PDF and a `.docx` file may have `KNOWLEDGE_LARGE_FILE_MAX_BYTES` (the object class's `limitOf`), and one file
+  above 50 MiB is read at a time per instance. The jobs that read a stored file again (`reconvert.ts`, `pictures/apply.ts`,
+  `personal-data/jobs.ts`) read a long one at once, for at most 4 minutes (`readAgain`). Kill switch: `specs.knowledge_long_files`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page
@@ -3641,7 +3719,7 @@ anyone else gets 404, signed out 401.
     `scripts/knowledge-bench.ts --meaning` measures the time over 200,000 passages.
 - **Delete** queues `knowledge.purge` (`purge.ts`), which deletes the rows and purges each version's object at once.
 - **Environment** (read once at start-up, `config.ts`; defaults in `infra/.env.example`):
-  `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
+  `KNOWLEDGE_FILE_MAX_BYTES` (50 MiB), `KNOWLEDGE_LARGE_FILE_MAX_BYTES` (200 MiB), `KNOWLEDGE_LARGE_FILE_MAX_CHARS` (10000000), `KNOWLEDGE_PROJECT_MAX_FILES` (1000), `KNOWLEDGE_ORG_MAX_BYTES` (5 GiB),
   `KNOWLEDGE_SOURCE_MAX_FILES` (50000), `KNOWLEDGE_SOURCE_MAX_BYTES` (20 GiB),
   `KNOWLEDGE_VERSIONS_KEPT` (20), `KNOWLEDGE_EXTRACT_TIMEOUT_MS` (60000), `KNOWLEDGE_EXTRACT_MAX_CHARS` (2000000),
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
@@ -3678,7 +3756,7 @@ secret check, the kill switches); the MCP tools in `test/mcp.integration.ts`, th
 
 ## Tickets from Jira
 
-JSY-1.1 (#1087): `src/trackers`, migration `0200_trackers.sql`. A project of the organisation's Jira is copied into a spec
+JSY-1.1 (#1087): `src/trackers`, migration `0204_trackers.sql`. A project of the organisation's Jira is copied into a spec
 project and kept up to date. Nothing is written to Jira. For people: [docs/specs/jira.md](../../docs/specs/jira.md).
 
 - **One interface, two clients** (`client.ts`, `jira/client.ts`): `TrackerClient` answers projects, a project's shape (types,
@@ -4002,12 +4080,15 @@ agreed to. The tables are `automations`, `automation_runs` and `automation_debou
 | `GET /spec-projects/:projectId/recommended-automations` | `specs.automations.recommended` (with `canManage`) | `automations.read` |
 | `POST /spec-projects/:projectId/recommended-automations/:entryId/add` `{ repositoryId?, firstRun? }` | `specs.automations.addRecommended` (201, `Idempotency-Key`; with `firstRun`, the run it started) | `automations.manage` |
 | `POST /automations/:automationId/recommended-update` `{ version }` | `specs.automations.updateRecommended` | `automations.manage` |
+| `GET /spec-projects/:projectId/code-drift-offer` | `specs.automations.codeDriftOffer` (RPO-13: the offer with its costs, or whom to ask, or neither) | `automations.read` |
+| `POST /spec-projects/:projectId/code-drift-offer/turn-on` | `specs.automations.turnOnCodeDrift` (`Idempotency-Key`; what is on now, with each first check; an empty list when nothing was left to turn on) | `automations.manage` |
+| `POST /spec-projects/:projectId/code-drift-offer/not-now` | `specs.automations.hideCodeDriftOffer` (answers the offer as it is then) | `automations.manage` |
 | `GET /automations-pause` | `specs.automations.pauseState` | every member (`org.read`) |
 | `POST /automations/pause`, `/resume` | `specs.automations.pauseAll`, `.resumeAll` | `automations.pause` (organisation Owners and Admins) |
 
 Anyone without a role on the project, and anyone of another organisation, gets 404; signed out, 401. Rate limits per
 person: create, edit, delete, on and off, Take over, approve and reject 60 an hour; Run now and Test 30 an hour; Pause all and
-Resume 10 a minute; reads (the Test records too) 120 a minute; Add and the update count as edits. OPS-16's `specs.automations` off is 403
+Resume 10 a minute; reads (the Test records too) 120 a minute; Add, the update, Turn on and Not now of the offer count as edits. OPS-16's `specs.automations` off is 403
 `feature_disabled` on create, Add, turn on, Run now and Test.
 
 **Recommended automations** (AUTO-2.1, `recommended.ts`, `recommended-catalogue.ts`, migration `0114`): the catalogue
@@ -4047,6 +4128,19 @@ entry's built-in skill when it has no live skill of that name (`addSkillCopy`, a
 made before the skill shipped); refused for room or a name, the automation is added all the same. With the entry's
 flag off for the organisation (`offeredOf`), it is not listed, Add is 404, the update `not_offered`, and `startRun`
 skips the runs of automations added from it `feature_disabled` (`AutomationsEnv.flagEnabled`).
+
+**The offer to turn it on** (RPO-13, `code-drift-offer.ts`): what is offered, per repository of the project: on GitHub and
+connected, linked from a design document (`firstRunOf`'s counts), and read by no check (`checksCodeDrift`: on, not
+paused, on pushes to it, added from the entry or following its skill). The answer has `offer` for who may add automations,
+`ask` (names) for the others, and `runAnswer`: the answer that ended the project's Reverse engineering run
+(`spec_workflow_runs.ended_message_id`, written by `saveWorkflowRun` with the step `done` and emptied by any other), when
+it is in a live chat of the caller's. No offer while `specs.code_drift`, `specs.code_drift_offer`, `specs.automations` or
+`specs.agent_chat` is off, while the organisation's automations are paused, or for 60 days after **Not now**
+(`spec_projects.code_drift_offer_hidden_at`, recorded as `specs.code_drift_offer.hidden`). Turn on locks the project's row,
+then for each repository adds the entry with its first run and turns it on (`addRecommended`, `setEnabled`), or turns on
+the one that is there (`startFirstRun` when it never made its first check), all in one transaction: 403
+`feature_disabled`, 409 `org_paused` and 422 `limit_reached` leave nothing behind. `codeDriftState` gives a run's report the
+same facts (`codeDrift` of the workflow tools).
 
 **Requirements and design in step** (SYNC-2.2: `recommended/requirements-and-design-in-step.ts`, skill
 `requirements-and-design-in-step` of SYNC-2.1): `document_edited` on `requirements`, `bugfix`, `design` and `feature`

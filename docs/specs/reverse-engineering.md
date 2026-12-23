@@ -32,6 +32,9 @@ own copy, which Editors and above can change ([skills.md](skills.md#reverse-engi
    agent write the run's report, a knowledge note "Reverse engineering report <date>, <area>", for you to **Create**
    ([One area at a time](#one-area-at-a-time)). The run is done when the answer says so. The next run takes the next
    area.
+7. **Keep them in step.** Under the answer that ended the run, "Keep these documents in step with the code?" offers to
+   turn on **Detect code drift** for the run's repositories, with its cost (RPO-13,
+   [drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)); not while it is on already.
 
 Who may run it: Commenters and above, the people who may suggest in the project. A Viewer may choose the skill, but
 the platform refuses the run's tools, and the agent says so and saves nothing.
@@ -202,10 +205,11 @@ six "continue"s.
 - **The report.** When every feature of the run is written, the run waits at the step `report` for you to press
   **Create** on its proposals and accept the design documents' sections (their code links count from then on). Then
   "continue" has it read the coverage again and propose a knowledge note, **Reverse engineering report <date>,
-  <area>**, with four sections: **Documents** (what it created or suggested in), **Conflicts and questions** (each
+  <area>**, with five sections: **Documents** (what it created or suggested in), **Conflicts and questions** (each
   comment it left, linked to its thread), **Coverage** (per repository, the files covered of the files counted and by
-  how many documents, as the tool gave them, the same as the Code coverage panel, and the panel's address) and **Not
-  covered** (the folders by name, and the areas left for a later run). Press **Create** on it to add it to the
+  how many documents, as the tool gave them, the same as the Code coverage panel, and the panel's address), **Not
+  covered** (the folders by name, and the areas left for a later run) and **Kept in step with the code** (skill version 10:
+  for which repositories Detect code drift is on, and for which nothing compares the documents with the code yet). Press **Create** on it to add it to the
   project's knowledge, where the team sees it. The run is then `done`, with the note's name saved.
 - **Carrying on.** "Continue reverse engineering", in the same chat or a new one, carries a run on from the step it
   stopped at. `get_workflow_state` says where each document the run names is now: **created**, **proposed, not created

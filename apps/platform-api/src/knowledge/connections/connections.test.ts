@@ -230,7 +230,7 @@ describe('SharePoint', () => {
   })
 
   test('what asks for time says how long, in the words it used: 429 and 503, at the sign-in and at a call', async () => {
-    const waits = async (kind: KnowledgeConnectionKind, host: string, status: number, retryAfter?: number | string) => {
+    const waits = async (kind: keyof typeof configs, host: string, status: number, retryAfter?: number | string) => {
       const undo = server.fail({ host, times: 1 }, { kind: 'status', status, ...(retryAfter === undefined ? {} : { retryAfter }) })
       const found = await session(kind, configs[kind](), kind === 'sharepoint' ? SECRET : TOKEN)
         .request(kind === 'sharepoint' ? '/sites/root' : '/rest/api/user/current')

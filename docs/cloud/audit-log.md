@@ -395,6 +395,15 @@ audit rows until retention or OPS-07 removes them.
 | `specs.urgent_fix.reopened` | `urgent_fix` | `project_id`, `from` |  | A closed urgent fix was opened again (IMP-5): it owes its spec as before. |
 | `specs.urgent_fix.exported` | `spec_project` | `quarter`, `rows` |  | The urgent fixes of a quarter were exported as CSV (IMP-5): the quarter and the number of rows, never their content. |
 | `specs.urgent_fix.settings_changed` | `spec_project` | `project_id`, `fields`, `working_days`, `block_at` |  | A project's settings for urgent fixes were changed (IMP-5): which, the working days until the spec is owed, and the number of open ones that stops new ones. Never the label. |
+| `specs.project_request.sent` | `project_request` | `project_id`, `request`, `side`, `needed_by` |  | A project asked another one of the organisation for something it needs by a date (SGN-5). Like every `specs.project_request` action it is written in both projects (`side`): with the person in their own, without a person in the other. Never what is needed. |
+| `specs.project_request.edited` | `project_request` | `project_id`, `request`, `side`, `fields` |  | The asking project changed an open request (SGN-5): the fields, never their values. |
+| `specs.project_request.withdrawn` | `project_request` | `project_id`, `request`, `side` |  | The asking project took a request back (SGN-5). |
+| `specs.project_request.accepted` | `project_request` | `project_id`, `request`, `side`, `accepted_for`, `late`, `item` |  | The receiving project accepted a request for a date (SGN-5): whether that is after the one it is needed by, and whether a work item was made for it or one that existed answers it. |
+| `specs.project_request.refused` | `project_request` | `project_id`, `request`, `side` |  | The receiving project refused a request (SGN-5). Never the reason. |
+| `specs.project_request.moved` | `project_request` | `project_id`, `request`, `side`, `accepted_for`, `late` |  | The date promised for a request changed with the due date of the work item that answers it (SGN-5), in the asking project; the change of that work item is recorded in its own. |
+| `specs.project_request.done` | `project_request` | `project_id`, `request`, `side` |  | The work item that answers a request was finished, so the request is done (SGN-5), in the asking project. |
+| `specs.project_request.reopened` | `project_request` | `project_id`, `request`, `side` |  | The finished work item that answers a request was opened again or canceled, so the request waits again (SGN-5), in the asking project. |
+| `specs.project_request.settings_changed` | `spec_project` | `project_id`, `fields`, `allowed` |  | A project's settings for requests from other projects were changed (SGN-5): which, and whether it takes them. Never who hears of them. |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
@@ -424,6 +433,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.project_document.renamed` | `spec_document` | `project_id`, `kind`, `fields` |  | A product or steering document's, a project skill's or a feature document's name (its file or folder name in a repository) or title changed. |
 | `specs.area_step.dismissed` | `spec_project` | `answer` |  | The next step of an area of the product was dismissed on the project's home: what happens with the area (never its name). |
 | `specs.area_step.restored` | `spec_project` | `answer` |  | A dismissed next step of an area of the product shows on the project's home again. |
+| `specs.code_drift_offer.hidden` | `spec_project` | `days` |  | A person pressed Not now on the offer to check pushes against the project's documents (Detect code drift): it stays away for so many days, for everybody in the project. |
 | `specs.project_document.moved` | `spec_document` | `project_id`, `kind`, `level`, `top`, `spread` |  | A feature document was moved in the feature tree: the level it is at now, whether it is at the top, and whether its siblings got new order keys. |
 | `specs.project_document.deleted` | `spec_document` | `project_id`, `kind` |  | A product or steering document, a project skill or a feature document was deleted; it is purged after 30 days and its name stays taken until then. |
 | `specs.steering.front_matter_changed` | `spec_document` | `project_id`, `kind`, `revision`, `fields` |  | A product or steering document's front matter changed: which fields (inclusion, file patterns, description, name, other keys), never their values. |
@@ -446,6 +456,14 @@ audit rows until retention or OPS-07 removes them.
 | `specs.quality_entry.created` | `quality_entry` | `hidden` |  | An entry of the organisation's own was added to its quality targets. |
 | `specs.quality_entry.updated` | `quality_entry` | `of`, `hidden`, `fields` |  | An entry of the organisation's quality targets was changed, hidden or shown (the field names only; `words`: back to the product's words). |
 | `specs.quality_entry.reset` | `quality_entry` | `of` |  | The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted. |
+| `specs.demand_list.created` | `demand_list` | `project_id`, `kind`, `sections` |  | A list of demands was made from knowledge files (its kind, and in how many sections its source is read). |
+| `specs.demand_list.updated` | `demand_list` | `project_id`, `fields` |  | A list of demands got another name or kind (the field names only). |
+| `specs.demand_list.deleted` | `demand_list` | `project_id`, `kind`, `demands` |  | A list of demands was deleted with its answers (how many demands counted in it). |
+| `specs.demand_list.edition_started` | `demand_list` | `project_id`, `edition`, `sections`, `same_sections` |  | A newer version of the source of a list of demands is read (`same_sections`: the ones with the same text as before, which are not read again). |
+| `specs.demands.found` | `demand_list` | `project_id`, `sections`, `found` |  | The agent or a person read sections of the source of a list of demands (how many demands wait for a decision because of it). |
+| `specs.demands.decided` | `demand_list` | `project_id`, `decision`, `added`, `changed`, `dropped` |  | A person accepted or declined found demands, or changes between two versions of the source. |
+| `specs.demand.created` | `demand` | `project_id`, `list_id` |  | A person added a demand to a list by hand. |
+| `specs.demand.updated` | `demand` | `project_id`, `list_id`, `state`, `fields` |  | A project's answer to a demand changed (its state and the field names; never the answer). |
 | `specs.design_category.created` | `spec_design_category` | `project_id`, `starting_text_chars` |  | A project admin added a design category (the length of its starting text). |
 | `specs.design_category.updated` | `spec_design_category` | `project_id`, `fields` |  | A design category's name or starting text changed (the field names only); its documents keep their text. |
 | `specs.design_category.deleted` | `spec_design_category` | `project_id`, `documents` |  | A design category was deleted; its documents (how many) stay, without a category. |

@@ -701,6 +701,11 @@ export interface AgentChatPromptInput {
    */
   repositoryTemplatesAvailable?: boolean;
   /**
+   * SCP-1: lists of demands are on (`specs.demands`): the agent reads the source of a list section by section
+   * (`read_demand_section`), and with `writesAvailable` proposes what it asks for (`propose_demands`).
+   */
+  demandsAvailable?: boolean;
+  /**
    * FB-3: the turn may propose changes to the project's feedback (`specs.feedback_agent`, with the writes): triage an
    * item, update a theme, merge themes.
    */
@@ -861,6 +866,12 @@ export const AGENT_CHAT_QUALITY_TOOL_LINE =
 /** SCP-9: the line of the instructions on `list_repository_templates`, where the organisation has templates. */
 export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
   "- list_repository_templates: what the organisation starts new repositories from, and the rule for their names. When a product needs a new repository, propose one template and a name that follows the rule, say why, and give the address of the form the tool answers with your proposal filled in. You never create a repository: a person does it on the Git host.";
+
+/** SCP-1: the lines of the instructions on lists of demands, while `specs.demands` is on: reading a source, and what it asks for. */
+export const AGENT_CHAT_DEMANDS_READ_LINE =
+  "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.";
+export const AGENT_CHAT_DEMANDS_TOOL_LINE =
+  '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.';
 
 /**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
@@ -1093,6 +1104,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
     if (input.qualityAvailable === true) lines.push(AGENT_CHAT_QUALITY_READ_LINE);
     if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
+    if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {
     lines.push('- The Specs tools are not reachable for this answer. Answer only from the documents below, and end your answer with this sentence: "' + AGENT_CHAT_TOOLS_UNREACHABLE_NOTE + '"');
@@ -1136,6 +1148,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
       ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
+      ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
       `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,

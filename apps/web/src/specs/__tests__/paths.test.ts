@@ -22,6 +22,12 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/templates', { page: 'settings', key: 'NEX', tab: 'templates' }],
     ['NEX/settings/terms', { page: 'settings', key: 'NEX', tab: 'terms' }],
     ['NEX/settings/urgent-fixes', { page: 'settings', key: 'NEX', tab: 'urgent-fixes' }],
+    // SGN-5: the project's requests to and from others, and one by its id
+    ['NEX/settings/requests', { page: 'settings', key: 'NEX', tab: 'requests' }],
+    ['NEX/requests', { page: 'projectRequests', key: 'NEX' }],
+    ['NEX/requests/00000000-0000-4000-8000-00000000ABCD', { page: 'projectRequest', key: 'NEX', requestId: '00000000-0000-4000-8000-00000000abcd' }],
+    ['NEX/requests/NEX-R1', { page: 'notFound' }],
+    ['NEX/requests/00000000-0000-4000-8000-00000000abcd/more', { page: 'notFound' }],
     // IMP-5: the project's urgent fixes, and one by its id
     ['NEX/urgent-fixes', { page: 'urgentFixes', key: 'NEX' }],
     ['NEX/urgent-fixes/00000000-0000-4000-8000-00000000ABCD', { page: 'urgentFix', key: 'NEX', fixId: '00000000-0000-4000-8000-00000000abcd' }],

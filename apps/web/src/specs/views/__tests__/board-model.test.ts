@@ -154,6 +154,8 @@ describe('the card', () => {
     ]
     expect(waitingOn(item(1, { waitsFor: waits }))).toBe(2)
     expect(waitingOn(item(1))).toBe(0)
+    // SGN-5: open requests to other projects count too
+    expect(waitingOn(item(1, { waitsFor: waits, openRequests: 3 }))).toBe(5)
     const pr = (number: number, state: 'open' | 'draft' | 'merged' | 'closed' | null) => ({ repo: 'acme/app', number, url: `https://github.com/acme/app/pull/${number}`, title: null, state, checks: null, review: null })
     expect(prStateOf(item(1, { pullRequests: [pr(1, 'merged'), pr(2, 'open')] }))).toBe('open')
     expect(prStateOf(item(1, { pullRequests: [pr(1, 'closed'), pr(2, 'merged')] }))).toBe('merged')

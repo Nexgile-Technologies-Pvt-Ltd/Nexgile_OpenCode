@@ -83,6 +83,7 @@ export interface FileRow {
   description: string | null
   refusedReason: string | null
   failedReason: KnowledgeFile['failedReason']
+  reading: KnowledgeFile['reading']
   /** DRD-1: the current version's reading report, as it is stored. */
   readingReport: unknown
   pictures: number
@@ -159,6 +160,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     description: r.description,
     refused: r.status === 'refused' ? refusedOf(r.refusedReason) : null,
     failedReason: r.status === 'failed' ? r.failedReason : null,
+    reading: r.reading,
     readingReport: r.status === 'ready' ? parseReadingReport(r.readingReport) : [],
     pictures: r.status === 'ready' && r.documentId === null ? Number(r.pictures) : 0,
     languages: r.status === 'ready' ? r.languages.filter(isTextLanguage) : [],
@@ -187,6 +189,9 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
+      case when f.status = 'processing' then (
+        select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
+        where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
       f.languages, f.language,
@@ -533,6 +538,9 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
+      case when f.status = 'processing' then (
+        select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
+        where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
       f.languages, f.language,

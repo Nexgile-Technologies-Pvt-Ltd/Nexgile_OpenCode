@@ -35,6 +35,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // RPL-4: the next step of an area of a product partly built, partly new (the entry holds no area's name)
   'specs.area_step.dismissed': 'specs.project.activity.areaStepDismissed',
   'specs.area_step.restored': 'specs.project.activity.areaStepRestored',
+  // RPO-13: Not now on the offer to turn Detect code drift on
+  'specs.code_drift_offer.hidden': 'specs.project.activity.codeDriftOfferHidden',
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',
@@ -89,6 +91,15 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.term.created': 'specs.project.activity.termCreated',
   'specs.term.updated': 'specs.project.activity.termUpdated',
   'specs.term.deleted': 'specs.project.activity.termDeleted',
+  // SCP-1: lists of demands (the entry holds counts and states, never a demand or an answer)
+  'specs.demand_list.created': 'specs.project.activity.demandListCreated',
+  'specs.demand_list.updated': 'specs.project.activity.demandListUpdated',
+  'specs.demand_list.deleted': 'specs.project.activity.demandListDeleted',
+  'specs.demand_list.edition_started': 'specs.project.activity.demandListEdition',
+  'specs.demands.found': 'specs.project.activity.demandsFound',
+  'specs.demands.decided': 'specs.project.activity.demandsDecided',
+  'specs.demand.created': 'specs.project.activity.demandCreated',
+  'specs.demand.updated': 'specs.project.activity.demandUpdated',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',
@@ -111,6 +122,16 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.contract.created': 'specs.project.activity.contractCreated',
   'specs.contract.updated': 'specs.project.activity.contractUpdated',
   'specs.contract.deleted': 'specs.project.activity.contractDeleted',
+  // SGN-5: requests between projects, by key; what the other project did has no person
+  'specs.project_request.sent': 'specs.project.activity.requestSent',
+  'specs.project_request.edited': 'specs.project.activity.requestEdited',
+  'specs.project_request.withdrawn': 'specs.project.activity.requestWithdrawn',
+  'specs.project_request.accepted': 'specs.project.activity.requestAccepted',
+  'specs.project_request.refused': 'specs.project.activity.requestRefused',
+  'specs.project_request.moved': 'specs.project.activity.requestMoved',
+  'specs.project_request.done': 'specs.project.activity.requestDone',
+  'specs.project_request.reopened': 'specs.project.activity.requestReopened',
+  'specs.project_request.settings_changed': 'specs.project.activity.requestSettingsChanged',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',

@@ -315,6 +315,8 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * DRD-1: what reading a file can find that its text alone does not say, so that nobody trusts text that is not there:
  * - `no_text`: no letter and no digit was found (a scan, or an empty file);
  * - `little_text`: a PDF with fewer than `KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE` letters and digits a page on average;
+ * - `pages_left_out`: pages of a PDF, or parts of a long Word file or text, that are not here: they could not be read, or the
+ *   file has more text than is kept of one (DRD-12); the places name them, `page 57` or `pages 801 to 900`;
  * - `struck_text`: passages of a Word file, a presentation, a web page or a Confluence page that are struck through; they read `~~text~~ (removed)`;
  * - `open_changes`: tracked changes of a Word file that nobody accepted or rejected yet; both texts are there, marked;
  * - `comments`: comments of a Word file, each written after its paragraph, notes and comments on the cells of a workbook, or comments on the slides of a presentation;
@@ -337,7 +339,7 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * - `personal_data`, `personal_data_hidden`: a file of a chat only (DSI-6): how many values there are, `places` naming
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept.
  */
-export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
+export const KNOWLEDGE_READING_NOTES = ['no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
@@ -547,6 +549,11 @@ export const KnowledgeFile = z.strictObject({
   /** A `refused` file: the secret check's rule and the line it matched (never the value). */
   refused: z.strictObject({ rule: z.string().max(100), line: z.number().int().min(0), page: z.number().int().min(1).optional() }).nullable(),
   failedReason: z.enum(KNOWLEDGE_FAILED_REASONS).nullable(),
+  /**
+   * DRD-12: how far a long file has been read while it is `processing`: the pages of a PDF, the parts of another file. Null
+   * for a file that is read in a few seconds, and for every other status.
+   */
+  reading: z.strictObject({ part: z.number().int().min(1), total: z.number().int().min(1) }).nullable(),
   /**
    * DRD-1: what was found while the current version was read (no text, little text), empty for a file without notes and
    * for one that is not `ready`. Show a code that is not known as a general sentence: a newer API may have more.

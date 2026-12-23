@@ -34,6 +34,15 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
   })
 
+  test('a request between projects opens on the side of the project it names; without a usable id, the list (SGN-5)', () => {
+    const requestId = '00000000-0000-4000-8000-00000000ABCD'
+    for (const type of ['received', 'changed', 'answered', 'warning'].map(k => `specs.project_request.${k}`)) {
+      expect(link(type, { projectKey: 'NEX', requestId })).toBe(`/o/acme-dev/specs/NEX/requests/${requestId.toLowerCase()}`)
+      expect(link(type, { projectKey: 'NEX', requestId: '../x' })).toBe('/o/acme-dev/specs/NEX/requests')
+    }
+    expect(link('specs.project_request.received', { projectKey: '../NEX', requestId })).toBe('/o/acme-dev/specs')
+  })
+
   test('an urgent fix opens its page; the weekly notice, or a fix without a usable id, the overdue ones (IMP-5)', () => {
     const fixId = '00000000-0000-4000-8000-00000000ABCD'
     for (const type of ['specs.urgent_fix.assigned', 'specs.urgent_fix.draft_ready', 'specs.urgent_fix.due', 'specs.urgent_fix.overdue']) {

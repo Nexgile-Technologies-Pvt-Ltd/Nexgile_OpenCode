@@ -4,10 +4,12 @@
  * server change, and the `tasks` dependencies a document's `_Depends:_` lines name.
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import { projectRequestKey } from '@nexgile/platform-client'
 import { readSpecTasks, type SpecTaskNode } from '@nexgile/spec-editor'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { createSpecsNotifier } from '../../notifications/producers.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError } from '../collab/index.ts'
 import { uuidArray } from './rules.ts'
@@ -42,6 +44,7 @@ export function workItemsEnv(deps: AppDeps): WorkItemsEnv {
       onActivityJob: (subscriber) => m.specsActivityJobsEnqueued.inc({ subscriber }),
       rateLimits: deps.rateLimitStore,
       logger: deps.logger,
+      notifier: createSpecsNotifier(deps.notifier),
     },
     logger: deps.logger,
     metrics: { syncSeconds: m.specsWorkItemsSyncSeconds, syncConflicts: m.specsWorkItemsSyncConflicts, syncFailures: m.specsWorkItemsSyncFailures, generated: m.specsWorkItemsGenerated },
@@ -96,14 +99,16 @@ export async function planItemsOf(tx: OrgTx, spec: SpecTasks): Promise<PlanItem[
     taskRef: StoredTaskRef | null
     pendingLink: boolean
     detached: boolean
+    requests: string[] | null
   }>`
     select id, number, status, title, parent_id as "parentId", requirement_ids::text[] as "requirementIds", task_ref as "taskRef",
-           pending_link as "pendingLink", detached_at is not null as detached
+           pending_link as "pendingLink", detached_at is not null as detached,
+           (select array_agg(r.number::text order by r.number) from project_requests r where r.org_id = ${tx.orgId} and r.item_id = work_items.id and r.state in ('sent', 'accepted', 'done')) as requests
     from work_items
     where org_id = ${tx.orgId} and spec_id = ${spec.specId}
       and ((task_ref->>'documentId') = ${spec.documentId} or (task_ref is null and status <> 'canceled'))
     order by number`
-  return rows.map((r) => ({ ...r, key: `${spec.projectKey}-${r.number}`, requirementIds: r.requirementIds ?? [] }))
+  return rows.map((r) => ({ ...r, key: `${spec.projectKey}-${r.number}`, requirementIds: r.requirementIds ?? [], requests: (r.requests ?? []).map((n) => projectRequestKey(spec.projectKey, Number(n))) }))
 }
 
 /** The task lines of the live document (null when it is gone). */

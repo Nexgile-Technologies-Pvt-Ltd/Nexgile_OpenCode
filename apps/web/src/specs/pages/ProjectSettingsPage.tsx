@@ -28,6 +28,8 @@
  *   standards, DSI-2's `standards/ProjectStandardsSettings.tsx`.
  * - Urgent fixes (everyone who can see the project; editing with `project.manage`; while `specs.urgent_fixes` is on):
  *   IMP-5's `urgent/UrgentFixSettings.tsx`.
+ * - Requests (everyone who can see the project; editing with `project.manage`; while `specs.project_requests` is on):
+ *   SGN-5's `requests/RequestSettings.tsx`.
  * - Jira tickets (everyone who can see the project; changing them for the organisation's Owners and Admins; while
  *   `specs.trackers` is on): JSY-1.1's `trackers/TrackersSettings.tsx`.
  *
@@ -37,7 +39,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { BadgeCheck, BookA, FileText, FlaskConical, FolderGit2, GitPullRequest, ListChecks, MessageSquareText, Palette, Scale, ScanLine, Settings2, ShieldAlert, Siren, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { BadgeCheck, BookA, FileText, FlaskConical, FolderGit2, Forward, GitPullRequest, ListChecks, MessageSquareText, Palette, Scale, ScanLine, Settings2, ShieldAlert, Siren, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
@@ -62,6 +64,7 @@ import { TermsSettings } from '../terms/TermsSettings'
 import { TestAccountsSettings } from '../tests/TestAccountsSettings'
 import { SecurityContactsSettings } from '../security/SecurityContactsSettings'
 import { ProjectStandardsSettings } from '../standards/ProjectStandardsSettings'
+import { RequestSettings } from '../requests/RequestSettings'
 import { TrackersSettings } from '../trackers/TrackersSettings'
 import { UrgentFixSettings } from '../urgent/UrgentFixSettings'
 import { useFlag } from '../../shell/flags'
@@ -94,6 +97,7 @@ export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
   'security-contacts': 'specs.project.settings.securityContacts',
   standards: 'specs.standards.title',
   'urgent-fixes': 'specs.project.settings.urgentFixes',
+  requests: 'specs.project.settings.requests',
   tickets: 'specs.project.settings.tickets',
 }
 
@@ -113,6 +117,7 @@ const SETTINGS_TAB_ICONS: Record<SettingsTab, LucideIcon> = {
   'security-contacts': ShieldAlert,
   standards: Scale,
   'urgent-fixes': Siren,
+  requests: Forward,
   tickets: Ticket,
 }
 
@@ -132,8 +137,9 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
   // #793: the test accounts are part of Tests, so their tab goes with the `specs.tests` switch
   const testsOn = useFlag('specs.tests', org.orgId)
   const urgentOn = useFlag('specs.urgent_fixes', org.orgId)
+  const requestsOn = useFlag('specs.project_requests', org.orgId)
   const ticketsOn = useFlag('specs.trackers', org.orgId)
-  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'tickets' || ticketsOn))
+  const tabs = visibleSettingsTabs(project).filter(item => (item !== 'test-accounts' || testsOn) && (item !== 'urgent-fixes' || urgentOn) && (item !== 'requests' || requestsOn) && (item !== 'tickets' || ticketsOn))
   const first = tabs[0] ?? null
 
   // `/settings` alone: the first tab the person may see, without a history entry
@@ -150,7 +156,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     const left = Math.min(0, link.left - viewport.left) + Math.max(0, link.right - viewport.right)
     const top = Math.min(0, link.top - viewport.top) + Math.max(0, link.bottom - viewport.bottom)
     list.scrollBy({ left, top })
-  }, [tab, testsOn, urgentOn, ticketsOn])
+  }, [tab, testsOn, urgentOn, requestsOn, ticketsOn])
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
   if (!tabs.includes(tab)) return <NotFoundPage />
@@ -199,6 +205,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           {tab === 'test-accounts' && <TestAccountsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'standards' && <ProjectStandardsSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'security-contacts' && <SecurityContactsSettings org={org} project={project} client={client} onChanged={() => void controls.reload()} />}
+          {tab === 'requests' && <RequestSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'tickets' && <TrackersSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
           {tab === 'urgent-fixes' && <UrgentFixSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}
         </div>

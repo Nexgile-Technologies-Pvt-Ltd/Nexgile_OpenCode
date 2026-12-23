@@ -146,7 +146,9 @@ describe('suggestions per page', () => {
     // SCP-5: Quality targets has its button in the document's toolbar
     const quality: ChatSkill = { ...skill(41, 'quality-targets', 'Quality targets', 'requirements'), source: 'builtin/quality-targets' }
     const review: ChatSkill = { ...skill(42, 'review-requirements', 'Review requirements', 'requirements'), source: 'builtin/review-requirements' }
-    expect(suggestedSkills([quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
+    // SCP-1: Demand list works on a list of demands, not on a document
+    const demands: ChatSkill = { ...skill(43, 'demand-list', 'Demand list', 'requirements'), source: 'builtin/demand-list' }
+    expect(suggestedSkills([demands, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
     expect(flatSkills(filterSkills([quality, review], 'quality')).map((s) => s.name)).toEqual(['quality-targets'])
   })
 

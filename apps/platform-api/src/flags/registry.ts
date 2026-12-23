@@ -501,6 +501,16 @@ export const FLAGS = [
     gates: { routes: ['specs.knowledge.unlock'] },
   },
   {
+    key: 'specs.knowledge_long_files',
+    description:
+      'Very long knowledge files (DRD-12): while off, a PDF, a Word file and a text are read as a whole within one time limit, as before (a long one fails with timeout or too_large), and a file over KNOWLEDGE_FILE_MAX_BYTES is refused (413 payload_too_large) whatever its type. The files that are here stay, are searched and can be opened.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'knowledge/long-files.ts (each conversion, and through the object class knowledge each upload and each file of a sync), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
@@ -696,6 +706,30 @@ export const FLAGS = [
     enforcedIn: 'also specs/urgent-fixes/ (the webhook, the draft and the reminders), specs/project-home.ts and drift/pull-request-job.ts, per organisation',
   },
   {
+    key: 'specs.project_requests',
+    description:
+      'Requests between projects (SGN-5): what a project needs from another one, by a date. While off, every route of requests answers 403 feature_disabled and nobody is told that a request has no answer. The requests stay, work items wait for the open ones as before, and a request still follows the status and the due date of the work item that answers it.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.projectRequests.list',
+        'specs.projectRequests.create',
+        'specs.projectRequests.targets',
+        'specs.projectRequests.settings',
+        'specs.projectRequests.get',
+        'specs.projectRequests.update',
+        'specs.projectRequests.withdraw',
+        'specs.projectRequests.accept',
+        'specs.projectRequests.refuse',
+        'specs.projectRequests.move',
+      ],
+    },
+    enforcedIn: 'also specs/project-requests/reminders.ts, per organisation',
+  },
+  {
     key: 'specs.agent_job_guesses',
     description:
       'Guess comments of Draft and Refine (GRN-6.2): while on, the prompt asks the agent to report where it had to guess, and each guess becomes a comment thread on its passage, by the agent for the person who asked. While off, the prompt asks for none and an answer\'s guesses are dropped (a job that ends while it is off writes no comment). Suggestions are not affected.',
@@ -724,6 +758,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: "automations/recommended.ts (the list, Add and the update) and automations/service.ts (startRun: a run of an automation added from the entry)",
+  },
+  {
+    key: 'specs.code_drift_offer',
+    description:
+      'The offer to keep a project\'s documents in step with its code (RPO-13): the card under the last answer of a Reverse engineering run and the line on the Design page that turn on Detect code drift. While off, neither shows. The check itself (specs.code_drift) and the Automations page are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'automations/code-drift-offer.ts (codeDriftOffer: the answer holds no offer)',
   },
   {
     key: 'specs.design_in_step',
@@ -880,6 +924,28 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.pastVersions.add', 'specs.pastVersions.read', 'specs.pastVersions.fromSource', 'specs.pastVersions.confirm', 'specs.pastVersions.table'] },
     enforcedIn: 'the route gate of the five changes, and specs/past-versions/read-kind.ts (a job when it is asked for and when it starts)',
+  },
+  {
+    key: 'specs.demands',
+    description:
+      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined or answered (403 feature_disabled); the agent is not offered read_demand_section and propose_demands. The lists that are there can still be read (their list answers enabled: false), with every answer.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: {
+      routes: [
+        'specs.demandLists.create',
+        'specs.demandLists.update',
+        'specs.demandLists.delete',
+        'specs.demandLists.newEdition',
+        'specs.demandSections.read',
+        'specs.demands.create',
+        'specs.demands.update',
+        'specs.demands.decide',
+      ],
+    },
+    enforcedIn: 'specs/demands/handlers.ts (`demandsOn`, which the agent tools read)',
   },
   {
     key: 'specs.integration_sheets',

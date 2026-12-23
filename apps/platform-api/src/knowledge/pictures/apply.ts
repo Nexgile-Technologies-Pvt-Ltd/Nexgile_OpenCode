@@ -9,11 +9,12 @@
  */
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { ExtractError } from '../extractor.ts'
-import { readAll, storeConversion, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { LARGE_FILE_BYTES, readAll, storeConversion, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { readAgain, storedLimit } from '../long-files.ts'
 import { INGEST_MAX_ATTEMPTS, PICTURES_JOB } from '../queue.ts'
 import { pictureFile } from './store.ts'
 
-export interface PicturesDeps extends Pick<IngestDeps, 'extractor' | 'scans'> {
+export interface PicturesDeps extends Pick<IngestDeps, 'extractor' | 'scans' | 'long'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
 }
@@ -33,17 +34,17 @@ export function createPicturesHandler(deps: PicturesDeps | (() => PicturesDeps),
       async (tx) => {
         const now = await pictureFile(tx, fileId)
         if (now?.status !== 'ready' || now.pictures.length === 0) return null
-        const rows = await tx.named('knowledge.pictures.object')<{ objectId: string | null }>`
-          select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and version = ${now.version}`
-        return rows[0]?.objectId ? { ...now, objectId: rows[0].objectId } : null
+        const rows = await tx.named('knowledge.pictures.object')<{ objectId: string | null; sizeBytes: number }>`
+          select object_id as "objectId", size_bytes::float8 as "sizeBytes" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and version = ${now.version}`
+        return rows[0]?.objectId ? { ...now, objectId: rows[0].objectId, sizeBytes: rows[0].sizeBytes } : null
       },
       { name: 'knowledge.pictures.load' },
     )
     if (!file) return 'skipped'
-    const release = await places.take()
+    const release = await places.take({ large: file.sizeBytes > LARGE_FILE_BYTES })
     try {
-      const bytes = await readAll(await d.objects.read(orgId, file.objectId), d.config.fileMaxBytes)
-      const read = await d.extractor.extract(bytes, file.contentType, { signal: ctx.signal })
+      const bytes = await readAll(await d.objects.read(orgId, file.objectId), storedLimit(d), file.sizeBytes)
+      const read = await readAgain(d, orgId, bytes, file.contentType, ctx.signal)
       const stored = await ctx.db.withOrg(
         orgId,
         async (tx) => {

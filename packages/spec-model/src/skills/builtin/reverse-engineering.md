@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative or autonomous, agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, and a sheet for each outside system the code calls, and ends with a report note."
 category: general
-version: 9
+version: 10
 ---
 
 # Reverse engineering
@@ -118,9 +118,10 @@ At the step `report`, once the person says "continue":
    - `## Conflicts and questions`: each comment the run left, the document it is on and what it asks, as a link to its thread (the address `comment_on_document` gave); "None" when there are none.
    - `## Coverage`: for each repository, the counts `get_code_coverage` gave (files covered of the files counted, by how many documents), as it gave them, and the address of the Code coverage page it gave (never one you make up). Then the unknown types it does not count, each with its number of files, and which of them you read one by one: a high share says little when much of the repository is not counted.
    - `## Not covered`: the folders `get_code_coverage` names as not covered, by name, and the areas left for a later run, by name.
+   - `## Kept in step with the code`: whether the automation Detect code drift is on, as the answer of `get_workflow_state` at this step says it for each repository. On: a later push that contradicts one of these documents gets a comment on it. Off: nobody checks later pushes against these documents until a person turns it on, under Automations or where the app offers it. When the answer says nothing of it, the check is switched off for the organisation: write that. Never say that you turned it on: you cannot.
 5. Save `{ step: 'done', report: <the note's title> }` with the rest of the state.
 
-Summarise the report in the answer: its counts, what is not covered yet, and that the person presses **Create** on it to add it to the project's knowledge, where the team sees it. A later run on the next area starts with "continue reverse engineering" or by naming the area.
+Summarise the report in the answer: its counts, what is not covered yet, whether later pushes are checked against the documents, and that the person presses **Create** on it to add it to the project's knowledge, where the team sees it. A later run on the next area starts with "continue reverse engineering" or by naming the area.
 
 ## 10. Say what you did
 

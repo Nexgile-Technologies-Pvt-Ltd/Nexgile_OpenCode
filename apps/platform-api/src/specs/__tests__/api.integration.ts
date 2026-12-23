@@ -1265,7 +1265,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PARITY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1303,10 +1303,14 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_TERM_ROUTES) &&
             // SCP-5: the organisation's entries of the quality targets, with their own (src/specs/__tests__/quality.integration.ts)
             !(id in SPECS_QUALITY_ROUTES) &&
+            // SCP-1: the lists of demands, with their own (src/specs/demands/__tests__/demands.integration.ts)
+            !(id in SPECS_DEMAND_ROUTES) &&
             // DSI-2: the company's standards, whose rules belong to people of the organisation (src/standards/__tests__/standards.integration.ts)
             !(id in SPECS_STANDARDS_ROUTES) &&
             // JSY-5: the history from before Nexgile, with its own (src/specs/past-versions/__tests__/past-versions.integration.ts)
             !(id in SPECS_PAST_VERSION_ROUTES) &&
+            // SGN-5: who answers a request depends on the side and the person a project names (src/specs/__tests__/project-requests.integration.ts)
+            !(id in SPECS_PROJECT_REQUEST_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
             // SCP-9: the organisation's repository templates and the repositories started from them, with their own (src/specs/__tests__/repository-templates.integration.ts)

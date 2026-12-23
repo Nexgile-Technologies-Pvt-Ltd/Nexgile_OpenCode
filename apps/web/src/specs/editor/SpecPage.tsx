@@ -5,7 +5,8 @@
  * for approval (else the first). A `?thread=` link (an inbox comment item, or a thread's **Copy link**) opens that
  * thread in SPC-05's Comments tab and scrolls to its text (`attachComments`).
  *
- * DOC-1: the header names the features the spec changes (`SpecFeaturesField`), with Edit for Editors and above.
+ * DOC-1: the header names the features the spec changes (`SpecFeaturesField`), with Edit for Editors and above. SGN-5:
+ * and what it needs from other projects (`SpecRequestsField`).
  *
  * SPC-07's workflow bar sits above the documents (`SpecApprovalsBar`): one step per phase with what the person may do on
  * it, and the locked banner names who approved the document. SPC-13's repository line (`RepoSyncStatus`) is above it:
@@ -46,6 +47,7 @@ import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { RehearsalsSection } from '../migration/RehearsalsSection'
 import { projectAllows } from '../permissions'
 import { RepoSyncStatus } from '../repo/RepoSyncStatus'
+import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
 import { isDocumentKind, specContractPath, specPath } from '../paths'
 import { flowWords, phaseOf, phaseWords, TYPE_KEYS, workflowState } from '../phase'
@@ -262,6 +264,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, client, on
               </div>
               {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
               <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
+              {/* SGN-5: what it needs from other projects */}
+              <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />
             </dl>
             <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={afterApproval} />
             {session && (

@@ -48,6 +48,8 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
   const [now, setNow] = useState(() => Date.now())
   const told = useRef<HTMLDivElement>(null)
   const [removals, setRemovals] = useState(0)
+  /** The project whose action ended last. */
+  const [acted, setActed] = useState<{ id: string } | null>(null)
   const seen = useRef<readonly Tracker[]>([])
   /** An answer that was asked for before a change, or by a page that is gone, is not shown. */
   const turn = useRef(0)
@@ -115,6 +117,11 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
     if (removals > 0) told.current?.focus()
   }, [removals])
 
+  // Pause and Resume take each other's place: when the pressed button went, its project's name takes the focus
+  useEffect(() => {
+    if (acted && document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-tracker="${acted.id}"] [data-tracker-name]`)?.focus()
+  }, [acted])
+
   /** The answer of a change is what is true now. */
   function keep(detail: TrackerDetail) {
     turn.current += 1
@@ -142,10 +149,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
       void refresh()
     } finally {
       setCard(tracker.id, { running: null })
-      // Pause and Resume take each other's place
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-tracker="${tracker.id}"] [data-tracker-name]`)?.focus()
-      })
+      setActed({ id: tracker.id })
     }
   }
 

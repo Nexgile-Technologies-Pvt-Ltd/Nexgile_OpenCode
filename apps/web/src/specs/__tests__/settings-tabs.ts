@@ -6,13 +6,13 @@
 import type { SpecsRole } from '@nexgile/platform-client'
 import type { SettingsTab } from '../paths'
 
-const ADMIN: SettingsTab[] = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'tickets']
-const READER: SettingsTab[] = ['members', 'drift-checks', 'templates', 'terms', 'approvals', 'statuses', 'security-contacts', 'standards', 'urgent-fixes', 'tickets']
+const ADMIN: SettingsTab[] = ['general', 'members', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets']
+const READER: SettingsTab[] = ['members', 'drift-checks', 'templates', 'terms', 'approvals', 'statuses', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets']
 
 export const SETTINGS_TABS_BY_ROLE: Record<SpecsRole, SettingsTab[]> = {
   owner: ADMIN,
   admin: ADMIN,
-  editor: ['members', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'security-contacts', 'standards', 'urgent-fixes', 'tickets'],
+  editor: ['members', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'tickets'],
   commenter: READER,
   viewer: READER,
 }

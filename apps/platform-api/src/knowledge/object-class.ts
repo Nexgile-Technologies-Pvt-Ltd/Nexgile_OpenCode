@@ -11,7 +11,7 @@
  *   An older version that becomes ready late changes nothing (it stays downloadable).
  * - `onRejected`: the current version's upload was refused (size, type or checksum): the file is `failed` with
  *   `upload_rejected`.
- * The class's size limit is KNOWLEDGE_FILE_MAX_BYTES (`withKnowledgeLimits`, used where the service builds its
+ * The class's size limit is KNOWLEDGE_FILE_MAX_BYTES, and KNOWLEDGE_LARGE_FILE_MAX_BYTES for a PDF or a Word file (`withKnowledgeLimits`, used where the service builds its
  * objects service), so a larger upload is PLT-17's 413 `payload_too_large`. DRD-11: old Office files and saved emails are
  * refused (415) while nobody can read them (`olderFilesOff`), as knowledge and as files of a chat.
  */
@@ -108,12 +108,12 @@ export function olderFilesOff(deps: { enabled(orgId: string): boolean; extractor
   }
 }
 
-/** `classes` with the `knowledge` class's size limit set to KNOWLEDGE_FILE_MAX_BYTES, and the types refused that nobody can read now, there and for a chat's files. */
-export function withKnowledgeLimits<T extends Readonly<Record<string, ObjectClassSpec>>>(classes: T, fileMaxBytes: number, refuses?: ObjectClassSpec['refuses']): T {
+/** `classes` with the `knowledge` class's size limits (`limitOf`: those of some types), and the types refused that nobody can read now, there and for a chat's files. */
+export function withKnowledgeLimits<T extends Readonly<Record<string, ObjectClassSpec>>>(classes: T, fileMaxBytes: number, refuses?: ObjectClassSpec['refuses'], limitOf?: ObjectClassSpec['limitOf']): T {
   const { knowledge, agent_chat_attachment: chat } = classes
   return {
     ...classes,
-    ...(knowledge ? { knowledge: { ...knowledge, maxBytes: fileMaxBytes, ...(refuses ? { refuses } : {}) } } : {}),
+    ...(knowledge ? { knowledge: { ...knowledge, maxBytes: fileMaxBytes, ...(refuses ? { refuses } : {}), ...(limitOf ? { limitOf } : {}) } } : {}),
     ...(chat && refuses ? { agent_chat_attachment: { ...chat, refuses } } : {}),
   }
 }

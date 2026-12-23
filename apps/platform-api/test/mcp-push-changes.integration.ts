@@ -24,6 +24,10 @@
  *   answer); none without it, or when the repository has nothing to check; two adds at once and the same
  *   Idempotency-Key start one; the organisation paused skips it `org_paused`; each role; the kill switch
  *   `specs.code_drift` hides the entry, refuses Add and the update, and skips Run now and a push `feature_disabled`.
+ * - RPO-13, the offer to turn Detect code drift on: what it counts and costs (the list's own figures), who sees it and who
+ *   learns whom to ask; Turn on in one press for every repository nobody checks (added, on, first check started, runs on
+ *   the next push), again, at the same time, for one that is off or paused, and refused; each switch and Pause all; Not
+ *   now for the project and its 60 days; repositories of another host; the answer a recovery run ended in.
  * - The short cut: a push that changes no linked file is skipped `no_linked_documents` with no action job and no cost;
  *   one that changes a linked file, a file in a linked folder or renames a linked file runs; a file only a deleted
  *   document or another repository's document links is skipped; a forced push, a new branch, 20 commits or a payload
@@ -38,7 +42,7 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { AutomationRestrictions, AutomationRun, RecommendedAutomationList, type OAuthScope } from '@nexgile/platform-client'
+import { AutomationRestrictions, AutomationRun, CodeDriftOfferAnswer, RecommendedAutomationList, TurnOnCodeDriftAnswer, type OAuthScope } from '@nexgile/platform-client'
 import { DETECT_CODE_DRIFT_ENTRY } from '@nexgile/spec-model/automations/recommended/detect-code-drift'
 import { signAppJwt } from '../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
@@ -812,12 +816,15 @@ describe('SYNC-1.2: Detect code drift, its first run and its kill switch', () =>
       documents: 2,
       estimatedCostUsd: 0.1,
       maxCostUsd: MAX_COST,
+      // RPO-13: a month of 20 pushes that change a linked file, each read with two documents (one where there is one)
+      monthlyRuns: 20,
+      monthlyCostUsd: 2,
       repositories: [
-        { repositoryId: git.alpha, documents: 1, estimatedCostUsd: 0.05 },
-        { repositoryId: git.beta, documents: 1, estimatedCostUsd: 0.05 },
+        { repositoryId: git.alpha, documents: 1, estimatedCostUsd: 0.05, monthlyCostUsd: 1 },
+        { repositoryId: git.beta, documents: 1, estimatedCostUsd: 0.05, monthlyCostUsd: 1 },
       ],
     })
-    expect((await entryIn(empty.id))!.firstRun).toEqual({ scope: 'design_documents_with_code_links', documents: 0, estimatedCostUsd: 0, maxCostUsd: MAX_COST, repositories: [] })
+    expect((await entryIn(empty.id))!.firstRun).toEqual({ scope: 'design_documents_with_code_links', documents: 0, estimatedCostUsd: 0, maxCostUsd: MAX_COST, monthlyRuns: 20, monthlyCostUsd: 0, repositories: [] })
     const none = await callAs(P.viewer, 'list_linked_documents', { project: empty.key, repository: REPO })
     expect(textOf(none)).toBe(`No document of ${empty.key} has code links into ${REPO}.`)
     // the answer is what the web app's schema reads
@@ -850,7 +857,7 @@ describe('SYNC-1.2: Detect code drift, its first run and its kill switch', () =>
     const designDoc = (res.body.documents as Array<{ id: string; kind: string }>).find((d) => d.kind === 'design')
     expect(designDoc).toBeDefined()
     await write(designDoc!.id, '# Design: Greeting\n\nThe limit is in [todo](../../../src/todo.ts).\n')
-    expect((await entryIn(empty.id))!.firstRun).toMatchObject({ documents: 1, estimatedCostUsd: 0.05, repositories: [{ repositoryId: git.alpha, documents: 1, estimatedCostUsd: 0.05 }] })
+    expect((await entryIn(empty.id))!.firstRun).toMatchObject({ documents: 1, estimatedCostUsd: 0.05, repositories: [{ repositoryId: git.alpha, documents: 1, estimatedCostUsd: 0.05, monthlyCostUsd: 1 }] })
     await removeAll(empty.id)
   })
 
@@ -960,5 +967,277 @@ describe('SYNC-1.2: Detect code drift, its first run and its kill switch', () =>
     expect(runs[0]!.summary).toMatchObject({ type: 'code_push', repositoryId: git.alpha, before, commit })
     expect(await entryIn(project.id)).toBeDefined()
     await removeAll(project.id)
+  })
+})
+
+// ---- RPO-13: the offer to turn Detect code drift on ----
+
+describe('RPO-13: the offer to keep the documents in step with the code', () => {
+  const ENTRY = 'detect-code-drift'
+  const MAX_COST = AutomationRestrictions.parse(DETECT_CODE_DRIFT_ENTRY.restrictions ?? {}).maxCostUsdPerRun
+  const path = (projectId: string, button = '') => `${org()}/spec-projects/${projectId}/code-drift-offer${button}`
+  const read = (who: Person | null, projectId = project.id) => app.call(who, 'GET', path(projectId))
+  const offerOf = async (who: Person, projectId = project.id) => {
+    const a = await read(who, projectId)
+    expect(a.status).toBe(200)
+    return CodeDriftOfferAnswer.parse(a.body)
+  }
+  const turnOn = (who: Person | null, projectId = project.id, headers?: Record<string, string>) => app.call(who, 'POST', path(projectId, '/turn-on'), undefined, headers)
+  const notNow = (who: Person | null, projectId = project.id) => app.call(who, 'POST', path(projectId, '/not-now'))
+  const errorOf = (a: { status: number; body: any }) => [a.status, a.body?.error?.code, a.body?.error?.details?.reason ?? a.body?.error?.details?.flag]
+  const autos = async (projectId = project.id) =>
+    (await w.t.admin`
+      select id, enabled, paused_reason as "paused", run_as_user_id::text as "runAs", triggers->0->>'repositoryId' as repository from automations
+      where project_id = ${projectId} and recommended_id = ${ENTRY} order by created_at, id`) as Array<{ id: string; enabled: boolean; paused: string | null; runAs: string | null; repository: string }>
+  const removeAll = async (projectId = project.id) => {
+    for (const a of await autos(projectId)) expect((await app.call(P.owner, 'DELETE', `${org()}/automations/${a.id}`)).status).toBe(200)
+  }
+  const show = (projectId = project.id) => w.t.admin`update spec_projects set code_drift_offer_hidden_at = null where id = ${projectId}`
+  const NOTHING = { offer: null, ask: null, runAnswer: null }
+
+  test("an Editor sees what Turn on does and costs, with the list's own figures; a document that links two repositories is one document; a Viewer learns whom to ask, without a price; others see nothing", async () => {
+    const listed = ((await app.call(P.editor, 'GET', `${org()}/spec-projects/${project.id}/recommended-automations`)).body.items as Array<Record<string, any>>).find((e) => e.id === ENTRY)!.firstRun
+    for (const who of [P.editor, P.admin, P.owner]) {
+      const { offer, ask, runAnswer } = await offerOf(who)
+      expect(offer).toEqual({
+        documents: 2,
+        repositories: [
+          { repositoryId: git.alpha, fullName: REPO, documents: 1, firstCheck: true },
+          { repositoryId: git.beta, fullName: BETA, documents: 1, firstCheck: true },
+        ],
+        checked: 2,
+        estimatedCostUsd: listed.estimatedCostUsd,
+        maxCostUsd: MAX_COST,
+        monthlyRuns: listed.monthlyRuns,
+        monthlyCostUsd: listed.monthlyCostUsd,
+      })
+      expect([ask, runAnswer]).toEqual([null, null])
+    }
+    const both = await design('both', 'Both services', `# Both\n\nIt links [todo](../../src/todo.ts) and #[[file:${BETA}//src/beta-only.ts]].\n`)
+    try {
+      const { offer } = await offerOf(P.editor)
+      expect([offer!.documents, offer!.repositories.map((r) => r.documents), offer!.checked, offer!.estimatedCostUsd, offer!.monthlyCostUsd]).toEqual([3, [2, 2], 4, 0.2, 4])
+      const viewer = await offerOf(P.viewer)
+      expect(viewer.offer).toBeNull()
+      // the project's Owner first, then its Editor (the Viewer is none; Adam has his role from the organisation)
+      const names = (await w.t.admin`select id::text as id, display_name as name from users where id in (${P.owner.userId}, ${P.editor.userId})`) as Array<{ id: string; name: string }>
+      expect(viewer.ask).toEqual({ documents: 3, people: [P.owner, P.editor].map((x) => names.find((n) => n.id === x.userId)!.name) })
+    } finally {
+      expect((await app.call(P.owner, 'DELETE', `${org()}/documents/${both}`)).status).toBe(204)
+    }
+    expect((await read(P.outsider)).status).toBe(404)
+    expect((await read(P.member)).status).toBe(404)
+    expect((await read(null)).status).toBe(401)
+    expect((await read(P.editor, Bun.randomUUIDv7())).status).toBe(404)
+  })
+
+  test('one press adds the automation for each repository, on, as the person, and starts the first checks; the next push that changes a linked file runs; the offer is gone, and a second press does nothing', async () => {
+    const a = await turnOn(P.editor)
+    expect(a.status).toBe(200)
+    const { turnedOn } = TurnOnCodeDriftAnswer.parse(a.body)
+    expect(turnedOn.map((x) => [x.repositoryId, x.fullName, x.firstCheck?.skippedReason])).toEqual([
+      [git.alpha, REPO, null],
+      [git.beta, BETA, null],
+    ])
+    expect((await autos()).map((x) => [x.id, x.enabled, x.paused, x.runAs, x.repository])).toEqual([
+      [turnedOn[0]!.automationId, true, null, P.editor.userId, git.alpha],
+      [turnedOn[1]!.automationId, true, null, P.editor.userId, git.beta],
+    ])
+    const first = await runsOf(turnedOn[0]!.automationId)
+    expect(first.map((r) => [r.id, r.status, r.summary])).toEqual([[turnedOn[0]!.firstCheck!.runId, 'queued', { type: 'first_run', repositoryId: git.alpha, documents: 1 }]])
+    expect(await actionJobsOf([first[0]!.id])).toHaveLength(1)
+    for (const [action, target] of [['automations.created', turnedOn[0]!.automationId], ['automations.enabled', turnedOn[0]!.automationId], ['automations.run_requested', first[0]!.id]] as const) {
+      expect((await auditRows(w.t.admin, A, action)).filter((r) => r.target_id === target).map((r) => r.actor_id)).toEqual([P.editor.userId])
+    }
+    // it works: the next push that changes a linked file runs, one that changes none is skipped
+    const { commit } = await pushAndDeliver({ 'src/todo.ts': `${fixture('src/todo.ts')}\n// after Turn on\n` })
+    await pushAndDeliver({ [unlinked()]: 'x\n' })
+    const later = (await runsOf(turnedOn[0]!.automationId)).slice(1)
+    expect(later.map((r) => [r.status, r.skippedReason])).toEqual([['queued', null], ['skipped', 'no_linked_documents']])
+    expect(later[0]!.summary).toMatchObject({ type: 'code_push', repositoryId: git.alpha, commit })
+    // nobody is asked again, and a card that is still open somewhere does no harm
+    expect(await offerOf(P.owner)).toEqual(NOTHING)
+    expect(await offerOf(P.viewer)).toEqual(NOTHING)
+    expect((await turnOn(P.owner)).body).toEqual({ turnedOn: [] })
+    expect(await autos()).toHaveLength(2)
+  })
+
+  test('off again on one repository: only that one is offered, without a first check it made already; Turn on turns the same automation on, for the person it runs as; a failed first check is made again', async () => {
+    const [alpha, beta] = await autos()
+    expect((await app.call(P.owner, 'POST', `${org()}/automations/${beta!.id}/disable`)).status).toBe(200)
+    const { offer } = await offerOf(P.owner)
+    expect(offer).toMatchObject({ documents: 1, repositories: [{ repositoryId: git.beta, documents: 1, firstCheck: false }], checked: 0, estimatedCostUsd: 0, monthlyCostUsd: 1 })
+    const again = await turnOn(P.owner)
+    expect(again.body).toEqual({ turnedOn: [{ repositoryId: git.beta, fullName: BETA, automationId: beta!.id, firstCheck: null }] })
+    expect((await autos()).map((x) => [x.id, x.enabled, x.runAs])).toEqual([[alpha!.id, true, P.editor.userId], [beta!.id, true, P.editor.userId]])
+    expect(await runsOf(beta!.id)).toHaveLength(1)
+
+    await w.t.admin`update automation_runs set status = 'failed', error_code = 'lost', finished_at = now() where automation_id = ${beta!.id}`
+    await w.t.admin`update automations set enabled = false where id = ${beta!.id}`
+    expect((await offerOf(P.editor)).offer).toMatchObject({ repositories: [{ firstCheck: true }], checked: 1, estimatedCostUsd: 0.05 })
+    const retried = (await turnOn(P.admin)).body.turnedOn[0]
+    expect(retried.firstCheck.skippedReason).toBeNull()
+    expect((await runsOf(beta!.id)).map((r) => r.status)).toEqual(['failed', 'queued'])
+  })
+
+  test('a paused automation checks nothing: it is offered; Turn on resumes one that failed, and takes over one whose person has no access', async () => {
+    const [alpha, beta] = await autos()
+    await w.t.admin`update automations set paused_reason = 'failing', failure_streak = 5 where id = ${alpha!.id}`
+    await w.t.admin`update automations set paused_reason = 'run_as_no_access', run_as_user_id = ${P.member.userId} where id = ${beta!.id}`
+    expect((await offerOf(P.owner)).offer!.repositories.map((r) => r.repositoryId)).toEqual([git.alpha, git.beta])
+    expect((await turnOn(P.owner)).status).toBe(200)
+    expect((await autos()).map((x) => [x.id, x.enabled, x.paused, x.runAs])).toEqual([[alpha!.id, true, null, P.editor.userId], [beta!.id, true, null, P.owner.userId]])
+    expect(await offerOf(P.owner)).toEqual(NOTHING)
+    await removeAll()
+  })
+
+  test('an automation a person made that follows the same skill on pushes is such a check; one on another trigger, or off, is not', async () => {
+    const own = async (trigger: Record<string, unknown>, skill = ENTRY) => {
+      const res = await app.call(P.editor, 'POST', `${org()}/spec-projects/${project.id}/automations`, { name: 'Our own check', enabled: true, trigger, action: { type: 'agent_prompt', instructions: 'Check the push.', skill, tools: {} } })
+      expect(res.status).toBe(201)
+      return res.body.automation.id as string
+    }
+    const offered = async () => (await offerOf(P.editor)).offer!.repositories.map((r) => r.repositoryId)
+    const ids = [await own({ type: 'document_edited' }), await own({ type: 'code_push', repositoryId: git.alpha }, 'design-writing-rules')]
+    expect(await offered()).toEqual([git.alpha, git.beta])
+    const check = await own({ type: 'code_push', repositoryId: git.alpha })
+    expect(await offered()).toEqual([git.beta])
+    expect((await app.call(P.editor, 'POST', `${org()}/automations/${check}/disable`)).status).toBe(200)
+    expect(await offered()).toEqual([git.alpha, git.beta])
+    for (const id of [...ids, check]) expect((await app.call(P.owner, 'DELETE', `${org()}/automations/${id}`)).status).toBe(200)
+  })
+
+  test('two presses at once make one automation and one first check for each repository; the same Idempotency-Key answers the same', async () => {
+    const both = await Promise.all([turnOn(P.editor), turnOn(P.owner)])
+    expect(both.map((a) => a.status)).toEqual([200, 200])
+    expect(both.map((a) => a.body.turnedOn.length).sort()).toEqual([0, 2])
+    const made = await autos()
+    expect(made.map((x) => x.repository)).toEqual([git.alpha, git.beta])
+    for (const x of made) expect(await runsOf(x.id)).toHaveLength(1)
+    await removeAll()
+    const headers = { 'idempotency-key': `drift-offer-${Date.now()}` }
+    const first = await turnOn(P.editor, project.id, headers)
+    const again = await turnOn(P.editor, project.id, headers)
+    expect(first.body.turnedOn).toHaveLength(2)
+    expect(again.body).toEqual(first.body)
+    await removeAll()
+  })
+
+  test('a Viewer may press neither button (403); another organisation and a member without a role do not find the project (404); signed out is 401; nothing changes', async () => {
+    for (const press of [turnOn, notNow]) {
+      expect((await press(P.viewer)).status).toBe(403)
+      expect((await press(P.outsider)).status).toBe(404)
+      expect((await press(P.member)).status).toBe(404)
+      expect((await press(null)).status).toBe(401)
+    }
+    expect(await autos()).toEqual([])
+    expect((await offerOf(P.editor)).offer).not.toBeNull()
+  })
+
+  test('nothing is offered while a run could not start: each switch, and Pause all; Turn on then says why and makes nothing', async () => {
+    const off = { enabled: true, denyOrgs: [A] }
+    for (const flag of ['specs.code_drift', 'specs.automations', 'specs.agent_chat']) {
+      await setFlag(flag, off)
+      try {
+        expect([flag, await offerOf(P.editor), await offerOf(P.viewer)]).toEqual([flag, NOTHING, NOTHING])
+        expect(errorOf(await turnOn(P.editor))).toEqual([403, 'feature_disabled', 'specs.code_drift'])
+      } finally {
+        await setFlag(flag, null)
+      }
+    }
+    // the offer's own switch hides it, and leaves the check alone
+    await setFlag('specs.code_drift_offer', off)
+    try {
+      expect(await offerOf(P.editor)).toEqual(NOTHING)
+      expect(((await app.call(P.editor, 'GET', `${org()}/spec-projects/${project.id}/recommended-automations`)).body.items as Array<{ id: string }>).some((e) => e.id === ENTRY)).toBe(true)
+    } finally {
+      await setFlag('specs.code_drift_offer', null)
+    }
+    expect((await app.call(P.owner, 'POST', `${org()}/automations/pause`)).status).toBe(200)
+    try {
+      expect(await offerOf(P.editor)).toEqual(NOTHING)
+      expect(errorOf(await turnOn(P.editor))).toEqual([409, 'conflict', 'org_paused'])
+    } finally {
+      expect((await app.call(P.owner, 'POST', `${org()}/automations/resume`)).status).toBe(200)
+    }
+    expect(await autos()).toEqual([])
+  })
+
+  test('the project has as many automations as it may: Turn on is refused whole, no repository gets one', async () => {
+    const res = await automation({ type: 'code_push', repositoryId: git.alpha })
+    const [{ n }] = (await w.t.admin`select count(*)::int as n from automations where project_id = ${project.id}`) as [{ n: number }]
+    const cap = w.deps.config.automations.projectMax
+    // room for one of the two
+    await w.t.admin`
+      insert into automations (id, org_id, project_id, name, enabled, run_as_user_id, run_as_accepted_at, trigger, triggers, action, restrictions, accepted_restrictions, created_by, updated_by)
+      select gen_random_uuid(), org_id, project_id, 'Filler ' || g, false, run_as_user_id, run_as_accepted_at, trigger, triggers, action, restrictions, accepted_restrictions, created_by, updated_by
+      from automations, generate_series(1, ${cap - n - 1}) g where id = ${res.id}`
+    expect((await turnOn(P.editor)).body.error).toMatchObject({ code: 'limit_reached', details: { limit: 'automations_per_project' } })
+    expect(await autos()).toEqual([])
+    await w.t.admin`delete from automations where project_id = ${project.id} and name like 'Filler %'`
+    expect((await app.call(P.owner, 'DELETE', `${org()}/automations/${res.id}`)).status).toBe(200)
+  })
+
+  test("Not now hides it for everybody in the project for 60 days, once in the activity; another project keeps its offer; Turn on still works for a card that is open", async () => {
+    const events = async () => ((await w.t.admin`select actor_user_id::text as who, data from spec_activity where project_id = ${project.id} and verb = 'specs.code_drift_offer.hidden'`) as Array<{ who: string; data: unknown }>)
+    const hidden = await notNow(P.editor)
+    expect([hidden.status, hidden.body]).toEqual([200, NOTHING])
+    for (const who of [P.editor, P.owner, P.viewer]) expect(await offerOf(who)).toEqual(NOTHING)
+    expect((await notNow(P.owner)).body).toEqual(NOTHING)
+    expect(await events()).toEqual([{ who: P.editor.userId, data: { days: 60 } }])
+    expect((await auditRows(w.t.admin, A, 'specs.code_drift_offer.hidden')).filter((r) => r.target_id === project.id).map((r) => r.actor_id)).toEqual([P.editor.userId])
+    // a day before the 60 days are over, and then
+    const since = (days: number) => w.t.admin`update spec_projects set code_drift_offer_hidden_at = ${new Date(w.clock.now - days * 86_400_000)} where id = ${project.id}`
+    await since(59)
+    expect(await offerOf(P.owner)).toEqual(NOTHING)
+    await since(60)
+    expect((await offerOf(P.owner)).offer).not.toBeNull()
+    // and it can be put off again
+    expect((await notNow(P.owner)).body).toEqual(NOTHING)
+    expect((await events()).map((e) => e.who)).toEqual([P.editor.userId, P.owner.userId])
+    // the design of another project keeps its own offer
+    const other = ((await w.t.admin`select id::text as id from spec_projects where key = 'EMP' and org_id = ${A}`) as Array<{ id: string }>)[0]!.id
+    expect((await offerOf(P.editor, other)).offer).toMatchObject({ documents: 1, repositories: [{ repositoryId: git.alpha }] })
+    expect((await turnOn(P.editor)).body.turnedOn).toHaveLength(2)
+    await removeAll()
+    await show()
+  })
+
+  test("only repositories whose pushes start an automation: none on another host, none removed; a project without a design that links code has no offer", async () => {
+    await w.t.admin`update repositories set provider = 'gitlab' where id = ${git.beta}`
+    try {
+      expect((await offerOf(P.editor)).offer).toMatchObject({ documents: 1, repositories: [{ repositoryId: git.alpha }], estimatedCostUsd: 0.05 })
+      await w.t.admin`update repositories set removed_at = now() where id = ${git.alpha}`
+      expect(await offerOf(P.editor)).toEqual(NOTHING)
+      expect((await turnOn(P.editor)).body).toEqual({ turnedOn: [] })
+    } finally {
+      await w.t.admin`update repositories set provider = 'github', removed_at = null where id in (${git.alpha}, ${git.beta})`
+    }
+    const bare = await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const by = { userId: P.owner.userId, source: 'person' as const }
+        const made = await createProject(tx, sctx, by, { name: 'Bare', key: 'BAR', description: 'RPO-13', visibility: 'private' })
+        await connectRepository(tx, sctx, by, made.id, { gitRepositoryId: git.alpha })
+        return made.id
+      },
+      { userId: P.owner.userId },
+    )
+    expect(await offerOf(P.owner, bare)).toEqual(NOTHING)
+  })
+
+  test("the answer the recovery run ended in, for the person whose chat it is, while the run is done and the chat is there", async () => {
+    const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${project.id}, ${P.editor.userId})`
+    await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status) values (${messageId}, ${A}, ${chatId}, 'agent', 'done')`
+    await w.t.admin`insert into spec_workflow_runs (org_id, project_id, workflow, state, ended_message_id) values (${A}, ${project.id}, 'reverse_engineering', ${{ step: 'done', mode: 'autonomous' }}::jsonb, ${messageId})`
+    expect((await offerOf(P.editor)).runAnswer).toEqual({ chatId, messageId })
+    // the chat is Eddie's own: Olivia has the offer, on the Design page only
+    expect(await offerOf(P.owner)).toMatchObject({ offer: { documents: 2 }, runAnswer: null })
+    await w.t.admin`update spec_agent_chats set deleted_at = now() where id = ${chatId}`
+    expect((await offerOf(P.editor)).runAnswer).toBeNull()
+    await w.t.admin`update spec_agent_chats set deleted_at = null where id = ${chatId}`
+    await w.t.admin`update spec_workflow_runs set state = ${{ step: 'scope', mode: 'autonomous' }}::jsonb where project_id = ${project.id}`
+    expect((await offerOf(P.editor)).runAnswer).toBeNull()
   })
 })

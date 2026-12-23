@@ -398,7 +398,8 @@ describe('resuming', () => {
     shop.fill({ tickets: 60 })
     const t = await add(await connect(), shop.id)
     const job = (await nextJob(t.id))!
-    server.fail({ path: '/search/jql', skip: 1 }, { kind: 'slow', ms: 400 })
+    // the first one's second page comes while the second one still waits for its own
+    server.fail({ path: '/search/jql', skip: 1, times: 9 }, { kind: 'slow', ms: 400 })
     const first = runJob(job, { pageSize: 20 })
     await Bun.sleep(250)
     const second = runJob(job, { pageSize: 20, attempt: 2 })

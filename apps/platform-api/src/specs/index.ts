@@ -20,6 +20,7 @@ import type {
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
+  SPECS_PROJECT_REQUEST_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
@@ -40,6 +41,7 @@ import type {
   SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
   SPECS_QUALITY_ROUTES,
+  SPECS_DEMAND_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
   SPECS_PAST_VERSION_ROUTES,
@@ -65,6 +67,7 @@ import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
+import { projectRequestHandlers } from './project-requests/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
 import { standardsHandlers } from '../standards/routes.ts'
@@ -89,6 +92,7 @@ import { parityHandlers } from './parity/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
 import { qualityHandlers } from './quality.ts'
+import { demandHandlers } from './demands/handlers.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
@@ -132,11 +136,13 @@ export function specsHandlers(
     typeof SPECS_PARITY_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
+    typeof SPECS_DEMAND_ROUTES &
     typeof SPECS_SHARE_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
-    typeof SPECS_URGENT_FIX_ROUTES
+    typeof SPECS_URGENT_FIX_ROUTES &
+    typeof SPECS_PROJECT_REQUEST_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -179,11 +185,13 @@ export function specsHandlers(
     ...parityHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),
+    ...demandHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),
     ...standardsHandlers(deps),
     ...urgentFixHandlers(deps),
+    ...projectRequestHandlers(deps),
   })
 }
 

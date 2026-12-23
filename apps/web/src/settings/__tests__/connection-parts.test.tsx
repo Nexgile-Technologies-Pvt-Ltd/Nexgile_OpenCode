@@ -115,7 +115,7 @@ describe('a connection', () => {
   test('a Jira: its projects and tickets, and where the projects to copy are chosen', () => {
     const jira = { kind: 'jira_cloud' as const, tenant: null, clientId: null, address: 'https://fabrikam.atlassian.net', credential: 'token' as const }
     const named = card({ ...jira, fileCount: 38_412, places: [{ ref: 'SHOP', name: 'Shop', access: 'read', writable: true }, { ref: 'HR', name: null, access: 'none', writable: false }] })
-    for (const part of ['Jira Cloud', 'Projects', '38,412 tickets', 'No access to project HR', 'The account can also change tickets in: Shop.', 'Nothing is copied until somebody chooses it']) expect(textOf(named)).toContain(part)
+    for (const part of ['Jira Cloud', 'Projects', '38,412 tickets', 'No access to project HR', 'The account can also change tickets in: Shop.', 'Which tickets are copied is chosen in a Specs project, under Settings, Jira tickets.']) expect(textOf(named)).toContain(part)
     // without named projects each one the account sees can be chosen, and there is no empty list
     const every = card({ ...jira, kind: 'jira_datacenter', places: [], fileCount: 1 })
     for (const part of ['Jira Data Center', 'You can choose from every project that the account sees.', '1 ticket']) expect(textOf(every)).toContain(part)

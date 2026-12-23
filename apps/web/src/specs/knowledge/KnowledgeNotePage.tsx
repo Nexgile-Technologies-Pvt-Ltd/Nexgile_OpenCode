@@ -139,7 +139,7 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
             <div className="flex items-center gap-1.5">
               <dt className="text-foreground/70">{t('specs.knowledge.notePage.search')}</dt>
               <dd>
-                <StatusBadge status={ready.file.status} />
+                <StatusBadge file={ready.file} />
               </dd>
             </div>
           </dl>

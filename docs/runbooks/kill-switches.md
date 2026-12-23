@@ -559,6 +559,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_drift` (or `set specs.code_drift --deny-org <slug>` for one organisation),
   then `set specs.code_drift --enabled true`; the next push runs again. Docs: [drift-checks.md](../specs/drift-checks.md#drift-on-push).
 
+### specs.code_drift_offer
+
+- **When**: the offer to turn Detect code drift on (RPO-13) misbehaves: it shows where a check is on already, its figures are
+  wrong, or its **Turn on** makes automations it should not.
+- **What people see**: no card under the answer that ends a Reverse engineering run and no line on the Design page, for
+  everybody; a page that is open keeps it until it reads again. Turn on from such a page still works. **Keeps
+  working**: Detect code drift itself (add it on the Automations page), the automations the offer turned on, and the
+  report's section on it. To stop the check too, use `specs.code_drift`, which also hides the offer.
+- **Command and back on**: `kill specs.code_drift_offer` (or `set specs.code_drift_offer --deny-org <slug>` for one
+  organisation), then `set specs.code_drift_offer --enabled true`. Docs:
+  [drift-checks.md](../specs/drift-checks.md#the-offer-to-turn-it-on).
+
 ### specs.design_in_step
 
 - **When**: the **Requirements and design in step** automations (SYNC-2.2) misbehave: they comment wrongly or too
@@ -756,6 +768,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_passwords`, then `set specs.knowledge_passwords --enabled true`; the next
   password is taken again. Runbook: [specs-knowledge.md](specs-knowledge.md#files-with-a-password).
 
+### specs.knowledge_long_files
+
+- **When**: very long knowledge files (DRD-12) misbehave: large files take the memory or the time of the service, or a long
+  file's text comes out wrong while short ones are fine.
+- **What people see**: a file over 50 MB (`KNOWLEDGE_FILE_MAX_BYTES`) is refused with the limit it has then (413
+  `payload_too_large`), a PDF and a Word file too. A long file that is being read, or is uploaded, is read as a whole
+  within one time limit; one that is too long for it says "This file could not be read." with **Try again**. **Keeps
+  working**: the files that are here, which stay in search and can be opened, and every file of a usual size.
+- **Command and back on**: `kill specs.knowledge_long_files`, then `set specs.knowledge_long_files --enabled true`; people
+  press **Try again** on the files that failed meanwhile. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#very-long-files).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a
@@ -827,6 +851,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   came meanwhile go out at the next hour. A pull request that was labelled while it was off is recorded at its next
   webhook (another label, a push, the merge). Per organisation with a rule. Guide:
   [../specs/urgent-fixes.md](../specs/urgent-fixes.md).
+
+### specs.project_requests
+
+- **When**: requests between projects (SGN-5) misbehave: notices go to the wrong people or too often, or a project is
+  flooded with requests.
+- **What people see**: **Requests**, **Ask another project** and the settings for requests are gone, and their routes
+  (`.../requests`) answer 403 `feature_disabled`. Nobody hears that a request has no answer after five working days.
+  **Keeps working**: a work item still waits for its open requests (its page, the board and a cloud run say so, and
+  `tasks.md` keeps their keys), and a request still follows the status and the due date of the work item that answers it,
+  with a notice.
+- **Command and back on**: `kill specs.project_requests`, then `set specs.project_requests --enabled true`. Notices of
+  requests without an answer go out at the next hour. To let a single work item go on meanwhile, start its run with
+  **Start anyway**. Per organisation with a rule. Guide: [../specs/project-requests.md](../specs/project-requests.md).
 
 ### specs.knowledge_previews
 
@@ -1122,6 +1159,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   remove them, and a file that proves one still cannot be deleted. Nothing is deleted.
 - **Command and back on**: `kill specs.past_versions`, then `set specs.past_versions --enabled true`. What waited to be
   checked is there again. Guide: [../specs/past-versions.md](../specs/past-versions.md).
+
+### specs.demands
+
+- **When**: lists of demands (SCP-1) misbehave: reading a source loads the database, a new version of a source drops or
+  changes the wrong demands, or somebody sees the text of a file they may not open (then also tell the security contact).
+- **What stops**: nobody makes, renames or deletes a list, starts a new version of its source, reads a section, accepts,
+  declines, adds or answers a demand (403 `feature_disabled`). The agent has neither `read_demand_section` nor
+  `propose_demands` and is not told of them.
+- **What stays**: every list, demand and answer can be read. Nothing that was found or decided is lost, and a source that was
+  read halfway goes on at the next section once the switch is back.
+- **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
+  loaded again. Guide: [../specs/demands.md](../specs/demands.md).
 
 ### specs.parity
 

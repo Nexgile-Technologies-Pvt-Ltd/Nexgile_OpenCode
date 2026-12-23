@@ -1,0 +1,201 @@
+/**
+ * JSY-1.2 (#1088): the tickets of a copied project in groups, with the numbers of each: what an import goes through.
+ *
+ * - **A group** is an epic with everything in it, sub-tasks of its tickets too, or a component with its tickets (a ticket
+ *   with several counts for its first one; a sub-task without one for its parent's). What is in none is the last group.
+ * - **The numbers** of the groups add up to the tickets of the copy: each ticket is in one group, and in one number of it
+ *   (`outcomeOf`). The database counts tickets that are alike, and the mapping then says what they are, so 40,000 tickets are
+ *   counted without being carried here.
+ * - **Imported** is a ticket that a work item of the project links and that is not canceled: by the ticket's address, with
+ *   the key it has now or one it had before it was moved.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { workItemKey, type TrackerGrouping, type TrackerNumbers } from '@nexgile/platform-client'
+import { ticketAddress } from './client.ts'
+import type { LeftOut } from './items.ts'
+import { count, noNumbers, outcomeOf, typeOf, type MappedTicket, type Outcome, type ResolvedMapping } from './mapping.ts'
+
+/** The group of the tickets that are in no epic, or have no component. No key and no usual name looks like it. */
+export const UNGROUPED = '(none)'
+
+/** Tickets that are alike, as the database counts them. */
+export interface TicketCount extends MappedTicket {
+  /** Null: in none. */
+  group: string | null
+  tickets: number
+}
+export interface TicketGroup {
+  /** The epic's key, the component's name, or `UNGROUPED`. */
+  id: string
+  numbers: TrackerNumbers
+}
+
+/** Every group with its numbers, and the numbers of all: the groups in the order of their keys or names, the rest last. */
+export function groupsOf(rows: readonly TicketCount[], mapping: ResolvedMapping): { groups: TicketGroup[]; numbers: TrackerNumbers } {
+  const outcome = outcomeOf(mapping)
+  const all = noNumbers()
+  const byId = new Map<string, TrackerNumbers>()
+  for (const row of rows) {
+    const id = row.group ?? UNGROUPED
+    const numbers = byId.get(id) ?? noNumbers()
+    byId.set(id, numbers)
+    const is = outcome(row)
+    count(numbers, is, row.tickets)
+    count(all, is, row.tickets)
+  }
+  return { groups: [...byId].map(([id, numbers]) => ({ id, numbers })).sort((a, b) => compareGroups(a.id, b.id)), numbers: all }
+}
+
+const KEY = /^(.*)-(\d{1,15})$/
+/** `SHOP-9` before `SHOP-10`, names by their characters, and the tickets that are in none last. The same on every machine. */
+function compareGroups(a: string, b: string): number {
+  if (a === UNGROUPED || b === UNGROUPED) return a === b ? 0 : a === UNGROUPED ? 1 : -1
+  const [x, y] = [KEY.exec(a), KEY.exec(b)]
+  if (x && y && x[1] === y[1]) return Number(x[2]) - Number(y[2])
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+/** The keys of the project's tickets that work items link, each with the first such item's key. */
+export async function linkedTickets(tx: OrgTx, projectId: string, address: string): Promise<Map<string, string>> {
+  const start = ticketAddress(address, '')
+  const rows = await tx.named('trackers.linked')<{ url: string; number: number; projectKey: string }>`
+    select l.ref->>'url' as url, w.number, p.key as "projectKey"
+    from work_item_links l
+    join work_items w on w.id = l.item_id and w.org_id = l.org_id
+    join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
+    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'external' and l.unlinked_at is null and starts_with(l.ref->>'url', ${start}) and w.status <> 'canceled'
+    order by w.number`
+  const out = new Map<string, string>()
+  for (const row of rows) {
+    const key = ticketKeyOf(address, row.url)
+    if (key && !out.has(key)) out.set(key, workItemKey(row.projectKey, row.number))
+  }
+  return out
+}
+
+/** The ticket a web address leads to, of the Jira at `address`; null for any other page. */
+export function ticketKeyOf(address: string, url: string): string | null {
+  const start = ticketAddress(address, '')
+  if (!url.startsWith(start)) return null
+  const path = url.slice(start.length).split(/[?#]/, 1)[0]!.replace(/\/$/, '')
+  if (!path || path.includes('/')) return null
+  try {
+    return decodeURIComponent(path).toUpperCase()
+  } catch {
+    return null
+  }
+}
+
+export interface GroupQuery {
+  trackerId: string
+  /** What `linkedTickets` found. */
+  linked: ReadonlyMap<string, string>
+  mapping: ResolvedMapping
+}
+
+/** The ids of the types whose tickets hold others. */
+const featureTypes = (m: ResolvedMapping) => {
+  const type = typeOf(m)
+  return m.types.filter((t) => type({ typeId: t.id, type: t.name }) === 'feature').map((t) => t.id)
+}
+
+/** Every ticket of the copy with its group (`grp`) and what decides about it; the parts of a query that reads `g`. */
+function grouped(tx: OrgTx, { trackerId, linked, mapping }: GroupQuery, by: TrackerGrouping) {
+  const [keys, features] = [JSON.stringify([...linked.keys()]), JSON.stringify(featureTypes(mapping))]
+  return tx.fragment`
+    linked as materialized (select value as key from jsonb_array_elements_text(${keys}::text::jsonb)),
+    features as materialized (select value as id from jsonb_array_elements_text(${features}::text::jsonb)),
+    t as materialized (
+      select i.id, i.external_id, i.key, i.parent_key, i.type_id, i.type, i.status_id, i.status, i.category, i.facts->>'resolution' as resolution, i.facts->'components'->>0 as component,
+        f.id is not null as feature, coalesce(i.changed_on < ${mapping.notChangedSince}::date::timestamp at time zone 'UTC', false) as old,
+        case when l.key is not null then l.key when i.history @> '[{"what":"key"}]'::jsonb then (
+          select min(before.key) from jsonb_array_elements(i.history) h join linked before on before.key = upper(h->>'from') where h->>'what' = 'key') end as linked_as
+      from tracker_items i left join linked l on l.key = upper(i.key) left join features f on f.id = i.type_id
+      where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.state = 'here'
+    ),
+    -- up to two steps: a sub-task, its ticket, the epic. An epic of another Jira project is known by its key only
+    g as (
+      select t.*, t.linked_as is not null as imported, case when ${by === 'component'} then coalesce(t.component, p.component)
+        when t.feature then t.key when p.feature then p.key when p.key is null then t.parent_key when up.feature then up.key when up.key is null then p.parent_key end as grp
+      from t left join t p on p.key = t.parent_key left join t up on up.key = p.parent_key
+    )`
+}
+
+/** The tickets of the copy, counted by what decides about them and by their group. */
+export async function ticketCounts(tx: OrgTx, query: GroupQuery, by: TrackerGrouping): Promise<TicketCount[]> {
+  return tx.named('trackers.grouped')<TicketCount>`
+    with ${grouped(tx, query, by)}
+    select grp as "group", type_id as "typeId", type, status_id as "statusId", status, category, resolution, old, imported, count(*)::int as tickets
+    from g group by grp, type_id, type, status_id, status, category, resolution, old, imported`
+}
+
+/** The titles of the epics that are tickets of the copy. */
+export async function groupTitles(tx: OrgTx, trackerId: string, ids: readonly string[]): Promise<Map<string, string>> {
+  const rows = await tx.named('trackers.group_titles')<{ key: string; title: string }>`
+    select key, title from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'here'
+      and key in (select value from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))`
+  return new Map(rows.map((r) => [r.key, r.title]))
+}
+
+/** A ticket as an import reads it. */
+export interface GroupTicket {
+  key: string
+  title: string
+  type: string
+  status: string
+  resolution: string | null
+  parentKey: string | null
+  body: string
+  /** Why its text is not here. */
+  leftOut: LeftOut | null
+  labels: string[]
+  components: string[]
+  /** The copied own fields, by their id. */
+  fields: Record<string, string | number>
+  changedOn: Date
+  outcome: Outcome
+  /** The work item that links it. */
+  workItem: string | null
+}
+export interface TicketPage {
+  tickets: GroupTicket[]
+  /** How many tickets there are for this `show`. */
+  total: number
+  next: string | null
+}
+/** `open`: the ones to propose. */
+export type Show = 'all' | 'open' | 'done'
+
+const shows = (show: Show, outcome: Outcome): boolean => show === 'all' || (show === 'open' ? outcome.is === 'propose' : outcome.is === 'done')
+
+/** One page of a group (or the one ticket with this key), in the order in which the tickets were made; `after` is the `next` of the page before. */
+export async function groupTickets(tx: OrgTx, query: GroupQuery, by: TrackerGrouping, of: { group: string } | { key: string }, opts: { show: Show; after: string | null; limit: number }): Promise<TicketPage> {
+  const key = 'key' in of ? of.key : null
+  const group = 'group' in of && of.group !== UNGROUPED ? of.group : null
+  const light = await tx.named('trackers.group_tickets')<MappedTicket & { id: string; workItemOf: string | null }>`
+    with ${grouped(tx, query, by)}
+    select external_id::text as id, type_id as "typeId", type, status_id as "statusId", status, category, resolution, old, imported, linked_as as "workItemOf"
+    from g where case when ${key}::text is null then grp is not distinct from ${group}::text else upper(key) = upper(${key}::text) end order by external_id`
+  const outcome = outcomeOf(query.mapping)
+  const all = light.map((t) => ({ ...t, outcome: outcome(t) })).filter((t) => shows(opts.show, t.outcome))
+  const { after } = opts
+  const rest = after === null ? all : all.filter((t) => BigInt(t.id) > BigInt(after))
+  const page = rest.slice(0, opts.limit)
+  const texts = new Map((await ticketTexts(tx, query.trackerId, page.map((t) => t.id))).map(({ id, ...t }) => [id, t]))
+  return {
+    tickets: page.flatMap((t) => {
+      const text = texts.get(t.id)
+      return text ? [{ ...text, resolution: t.resolution, outcome: t.outcome, workItem: t.workItemOf === null ? null : (query.linked.get(t.workItemOf) ?? null) }] : []
+    }),
+    total: all.length,
+    next: rest.length > page.length ? page.at(-1)!.id : null,
+  }
+}
+
+async function ticketTexts(tx: OrgTx, trackerId: string, ids: readonly string[]): Promise<Array<Omit<GroupTicket, 'outcome' | 'workItem' | 'resolution'> & { id: string }>> {
+  if (ids.length === 0) return []
+  return tx.named('trackers.ticket_texts')`
+    select external_id::text as id, key, title, type, status, parent_key as "parentKey", body, left_out as "leftOut",
+      coalesce(facts->'labels', '[]'::jsonb) as labels, coalesce(facts->'components', '[]'::jsonb) as components, fields, changed_on as "changedOn"
+    from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and external_id = any(${`{${ids.join(',')}}`}::bigint[])`
+}

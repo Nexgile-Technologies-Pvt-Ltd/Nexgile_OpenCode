@@ -63,6 +63,7 @@ import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
 import { recognisedText } from './file-pages.ts'
 import { conversionPlaces, readAll } from './ingest.ts'
+import { longFilesOf, storedLimit } from './long-files.ts'
 import { isKnowledgeImageType } from './limits.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
 import { pagesOf } from './page-store.ts'
@@ -172,6 +173,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   let converter: KnowledgeExtractor | null = null
   const extractor = () => (converter ??= deps.knowledgeExtractor ?? extractorFor(deps.config.knowledge))
   const places = conversionPlaces(() => deps.config.knowledge.ingestConcurrency)
+  const long = longFilesOf(deps)
 
   // DRD-13: a locked file is converted here, by the instance that got its password
   const unlocker = createUnlocker({
@@ -185,6 +187,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       config: deps.config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
       scans: { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: deps.config.knowledge.ocrMaxPages },
+      long,
       auditSink: deps.auditSink,
       metrics: { ingest: deps.metrics.knowledgeIngest, seconds: deps.metrics.knowledgeIngestSeconds, notes: deps.metrics.knowledgeReadingNotes },
     }),
@@ -342,7 +345,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         if (isKnowledgeImageType(source.contentType)) return { examples: exampleList(recognised) }
         const release = await places.take()
         try {
-          const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), deps.config.knowledge.fileMaxBytes)
+          const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), storedLimit({ config: deps.config.knowledge, long }))
           const own = await extractor().examples(bytes, source.contentType)
           return { examples: exampleList(Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, [...new Set([...(own[kind] ?? []), ...(recognised[kind] ?? [])])].slice(0, 5)]))) }
         } catch (err) {

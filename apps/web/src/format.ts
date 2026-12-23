@@ -176,9 +176,9 @@ export function formatBytes(bytes: number, options: Pick<FormatOptions, 'locale'
   return numberFormat(options.locale ?? activeLanguage(), { style: 'unit', unit: BYTE_UNITS[i], unitDisplay: 'short', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(bytes / 1024 ** i)
 }
 
-/** Names joined as the person's language joins a list: "Acme, Globex and Initech". */
-export function formatList(items: readonly string[], options: Pick<FormatOptions, 'locale'> & { style?: Intl.ListFormatStyle } = {}): string {
-  return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: 'conjunction' }).format(items)
+/** Names joined as the person's language joins a list: "Acme, Globex and Initech" (`disjunction`: "… or Initech"). */
+export function formatList(items: readonly string[], options: Pick<FormatOptions, 'locale'> & { style?: Intl.ListFormatStyle; type?: 'conjunction' | 'disjunction' } = {}): string {
+  return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: options.type ?? 'conjunction' }).format(items)
 }
 
 /** The name of the language `code` in the person's language ("German" for `de`); the code where `Intl` has no name. */

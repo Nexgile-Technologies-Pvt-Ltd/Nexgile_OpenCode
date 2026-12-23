@@ -71,7 +71,7 @@ import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { FilePicturesDialog } from './FilePictures'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
@@ -85,12 +85,13 @@ export const PICK_KEYS: Record<KnowledgePickReason, string> = {
   imageSize: 'specs.knowledge.pick.imageSize',
 }
 
-export function StatusBadge({ status }: { status: KnowledgeFile['status'] }) {
+export function StatusBadge({ file }: { file: Pick<KnowledgeFile, 'status' | 'contentType'> & Partial<Pick<KnowledgeFile, 'reading'>> }) {
   const { t } = useTranslation()
-  const words = statusWords(status)
+  const words = statusWords(file.status)
+  const reading = readingWords(file)
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs ${TONES[words.tone]}`} data-knowledge-status={status}>
-      {t(words.key)}
+    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs tabular-nums ${TONES[words.tone]}`} data-knowledge-status={file.status}>
+      {reading ? t(reading.key, reading.values) : t(words.key)}
     </span>
   )
 }
@@ -244,7 +245,7 @@ export function FileRow(p: FileRowProps) {
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 break-all font-medium" data-knowledge-name="">{p.file.name}</span>
-        <StatusBadge status={p.file.status} />
+        <StatusBadge file={p.file} />
         {p.file.kind === 'note' && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.note')}</span>}
       </div>
       {p.folderPath && p.folderPath.length > 0 && (

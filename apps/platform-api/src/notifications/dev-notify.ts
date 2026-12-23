@@ -29,6 +29,8 @@ const day = 86_400_000
 /** The payload a type gets when `--data` does not say otherwise. */
 export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id: string; name: string } | null; userId: string; now: Date }): Record<string, unknown> {
   const at = (ms: number) => new Date(ctx.now.getTime() + ms).toISOString()
+  // a spec project the person may view is needed for them to get these: pass its id with --data '{"projectId":"…"}'
+  const requestOf = () => ({ projectId: crypto.randomUUID(), projectKey: 'NEX', requestId: crypto.randomUUID(), requestKey: 'NEX-R1', otherProject: 'Customers', neededBy: at(5 * day).slice(0, 10) })
   const workspaceId = ctx.workspace?.id
   switch (type) {
     case 'thread.needs_you':
@@ -128,6 +130,14 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixId: crypto.randomUUID(), itemKey: 'NEX-1', dueOn: at(0).slice(0, 10) }
     case 'specs.urgent_fix.weekly':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', overdue: 2, open: 4 }
+    case 'specs.project_request.received':
+      return requestOf()
+    case 'specs.project_request.changed':
+      return { ...requestOf(), kind: 'edited' }
+    case 'specs.project_request.answered':
+      return { ...requestOf(), kind: 'accepted', date: at(2 * day).slice(0, 10) }
+    case 'specs.project_request.warning':
+      return { ...requestOf(), kind: 'late', date: at(9 * day).slice(0, 10) }
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
     case 'automations.paused':

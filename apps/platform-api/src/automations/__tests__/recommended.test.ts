@@ -76,7 +76,7 @@ describe('every entry, shipped or fixture, is one an Editor can add', () => {
       const trigger = entryNeedsRepository(e)
         ? { type: 'code_push', branches: (e.trigger.branches as string[] | undefined) ?? [], ...(e.trigger.linkedFilesOnly === true ? { linkedFilesOnly: true } : {}) }
         : e.trigger
-      const firstRun = e.firstRun ? { scope: e.firstRun.scope, documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument, maxCostUsd: AUTOMATION_LIMITS.defaultMaxCostUsdPerRun, repositories: [{ repositoryId: Bun.randomUUIDv7(), documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument }] } : null
+      const firstRun = e.firstRun ? { scope: e.firstRun.scope, documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument, maxCostUsd: AUTOMATION_LIMITS.defaultMaxCostUsdPerRun, monthlyRuns: e.firstRun.typicalMonth.runs, monthlyCostUsd: 2, repositories: [{ repositoryId: Bun.randomUUIDv7(), documents: 3, estimatedCostUsd: 3 * e.firstRun.usdPerDocument, monthlyCostUsd: 2 }] } : null
       const item = { id: e.id, version: e.version, name: e.name, description: e.description, skill: e.skill, trigger, action: entryAction(e), restrictions: e.restrictions ?? {}, added: [], firstRun, knowledgeFileRequired: entryNeedsKnowledgeFile(e) }
       expect(RecommendedAutomation.safeParse(item).success).toBe(true)
     })
@@ -245,22 +245,24 @@ describe('SYNC-1.2: Detect code drift, the first entry the app ships', () => {
     expect(effectiveAgentTools(entryAction(entry), 'editor')).toMatchObject({ comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny', get_push_changes: 'allow', list_linked_documents: 'allow' })
     expect(entryCreateBody(entry, REPO).trigger).toEqual({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true })
     expect(entry.instructions.length).toBeLessThanOrEqual(AUTOMATION_LIMITS.agentInstructionsChars)
-    expect(entry.firstRun).toEqual({ scope: RECOMMENDED_FIRST_RUN_SCOPES[0], usdPerDocument: 0.05 })
+    expect(entry.firstRun).toEqual({ scope: RECOMMENDED_FIRST_RUN_SCOPES[0], usdPerDocument: 0.05, typicalMonth: { runs: 20, documentsPerRun: 2 } })
     expect([...SPEC_MODEL_FIRST_RUN_SCOPES]).toEqual([...RECOMMENDED_FIRST_RUN_SCOPES])
   })
 
   test("a first run's scope and cost, and an entry's flag, are checked", () => {
     expect(
       catalogueProblems([
-        { ...REVIEW_DESIGN, id: 'bad-scope', firstRun: { scope: 'everything' as never, usdPerDocument: 0.05 } },
-        { ...REVIEW_DESIGN, id: 'free', firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 0 } },
-        { ...REVIEW_DESIGN, id: 'dear', firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 10.01 } },
+        { ...REVIEW_DESIGN, id: 'bad-scope', firstRun: { scope: 'everything' as never, usdPerDocument: 0.05, typicalMonth: { runs: 20, documentsPerRun: 2 } } },
+        { ...REVIEW_DESIGN, id: 'free', firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 0, typicalMonth: { runs: 20, documentsPerRun: 2 } } },
+        { ...REVIEW_DESIGN, id: 'dear', firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 10.01, typicalMonth: { runs: 20, documentsPerRun: 2 } } },
+        { ...REVIEW_DESIGN, id: 'idle', firstRun: { scope: 'design_documents_with_code_links', usdPerDocument: 0.05, typicalMonth: { runs: 0, documentsPerRun: 2 } } },
         { ...REVIEW_DESIGN, id: 'bad-flag', flag: 'Not a flag' },
       ]),
     ).toEqual([
       "bad-scope: the first run's scope is not known, or its cost per document is not above 0 and at most 10",
       "free: the first run's scope is not known, or its cost per document is not above 0 and at most 10",
       "dear: the first run's scope is not known, or its cost per document is not above 0 and at most 10",
+      'idle: a typical month is 1 to 1,000 runs of 1 to 30 documents',
       'bad-flag: the flag is not a flag key',
     ])
   })

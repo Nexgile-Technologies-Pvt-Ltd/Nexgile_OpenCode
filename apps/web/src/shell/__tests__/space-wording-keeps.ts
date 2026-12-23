@@ -216,6 +216,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // DSI-4: a personal space has one person, who is its owner and may change every list
   'specs.terms.errors.owner': 'team',
   'specs.terms.readOnlyOrganisation': 'team',
+  // SGN-5: a personal space has one person, who owns every project of it
+  'specs.projectRequests.list.closed': 'team',
+  'specs.projectRequests.settings.owners': 'team',
+  'specs.projectRequests.settings.personHint': 'team',
+  'specs.projectRequests.settings.readOnly': 'team',
   // IMP-5: a personal space has one person, who may change the date and the settings
   'specs.urgentFixes.edit.dateFixed': 'team',
   'specs.urgentFixes.settings.readOnly': 'team',

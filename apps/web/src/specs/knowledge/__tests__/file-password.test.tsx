@@ -14,7 +14,7 @@ const none = () => undefined
 const file = (overrides: Partial<KnowledgeFile> = {}): KnowledgeFile => ({
   id: '00000000-0000-4000-8000-000000000f01', projectId: null, name: 'Offer <b>.pdf', kind: 'file', status: 'failed', currentVersion: 1, contentType: 'application/pdf', sizeBytes: 2048,
   description: null, refused: null, failedReason: 'needs_password', createdBy: null, createdAt: '2026-12-03T10:00:00.000Z', updatedAt: '2026-12-03T11:00:00.000Z', documentId: null, folderId: null,
-  source: null, readingReport: [], pictures: 0, languages: [], language: null, personalData: null, attachedTo: null, attachedFiles: 0, ...overrides,
+  source: null, readingReport: [], pictures: 0, languages: [], language: null, personalData: null, reading: null, attachedTo: null, attachedFiles: 0, ...overrides,
 })
 const row = (f: KnowledgeFile, canManage = true) =>
   render(

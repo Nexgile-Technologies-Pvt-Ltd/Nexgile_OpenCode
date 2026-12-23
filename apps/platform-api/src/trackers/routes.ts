@@ -3,6 +3,9 @@
  * and how the last reading went (`specs.project.view`); choosing, pausing, reading and removing need `knowledge.connect`
  * (Owners and Admins of the organisation) on a project that is there: an archived one answers 404. The rules are in
  * service.ts.
+ *
+ * JSY-1.2: a mapping (mappings.ts) is seen with the project and kept by who manages it (`specs.project.manage`). It calls
+ * nothing outside, so it goes on while the kill switch is off, for a copy that is there.
  */
 import type { SPECS_TRACKER_ROUTES } from '@nexgile/platform-client'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
@@ -13,10 +16,11 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../knowledge/connections/service.ts'
-import { registerSpecsResolver, specsCheckOf } from '../specs/authz.ts'
+import { registerSpecsResolver, SpecsForbidden, specsCheckOf } from '../specs/authz.ts'
 import { actorOf, projectResource, READS, traceProject } from '../specs/http.ts'
 import { TRACKERS_FLAG } from './read.ts'
 import { addTracker, getTracker, getTrackers, readTracker, removeTracker, trackerChoices, updateTracker, type TrackerDeps } from './service.ts'
+import { mappingView, removeMappingSet, saveMapping } from './mappings.ts'
 import { findTracker, projectOfTracker } from './store.ts'
 
 const CHANGES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
@@ -49,6 +53,26 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
     await requireSight(ctx, row.projectId)
   }
   const authz = { action: 'knowledge.connect', orgFrom: 'params.orgId' } as const
+  const onLimitOf = (ctx: RequestContext) => (limit: string) => {
+    deps.metrics.specsLimitReached.inc({ limit })
+    ctx.log.info('Tracker limit reached', { event: 'specs.limit_reached', limit })
+  }
+  const mappingDeps = (ctx: RequestContext) => ({ auditSink: deps.auditSink, now: deps.now, onLimit: onLimitOf(ctx) })
+  const isAdmin = (ctx: RequestContext) => roleAllows(orgScope(ctx).role, 'knowledge.connect')
+  const mapping = async (ctx: RequestContext, orgId: string, trackerId: string, setId?: string) => {
+    const { tx } = orgScope(ctx)
+    const row = await findTracker(tx, trackerId)
+    if (!row) throw new ApiError('not_found')
+    const actor = actorOf(ctx)
+    const canManage = await check(tx, actor, 'project.manage', { projectId: row.projectId }).then(
+      () => true,
+      (err: unknown) => {
+        if (err instanceof SpecsForbidden) return false
+        throw err
+      },
+    )
+    return { mapping: await mappingView(tx, trackerId, { userId: actor.userId, canManage, admin: isAdmin(ctx) }, setId) }
+  }
 
   return {
     'specs.trackers.choices': {
@@ -80,10 +104,7 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
         return {
           tracker: await addTracker(trackers, callerOf(ctx, params.orgId), params.projectId, body, {
             sees: (tx) => check(tx, actorOf(ctx), 'project.view', { projectId: params.projectId }),
-            onLimit: (limit) => {
-              deps.metrics.specsLimitReached.inc({ limit })
-              ctx.log.info('Tracker limit reached', { event: 'specs.limit_reached', limit })
-            },
+            onLimit: onLimitOf(ctx),
           }),
         }
       },
@@ -125,6 +146,36 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
       async handle(ctx, { params, query }) {
         await requireTracker(ctx, params.trackerId)
         await removeTracker(orgScope(ctx).tx, trackers, callerOf(ctx, params.orgId), params.trackerId, query.copy)
+        return undefined
+      },
+    },
+
+    'specs.trackers.mapping': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: trackerResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        return mapping(ctx, params.orgId, params.trackerId, query.set)
+      },
+    },
+
+    'specs.trackers.saveMapping': {
+      authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: trackerResource },
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        await requireTracker(ctx, params.trackerId)
+        await saveMapping(orgScope(ctx).tx, mappingDeps(ctx), callerOf(ctx, params.orgId), params.trackerId, body, { admin: isAdmin(ctx) })
+        return mapping(ctx, params.orgId, params.trackerId)
+      },
+    },
+
+    'specs.trackers.removeMappingSet': {
+      authz: { action: 'specs.project.create', orgFrom: 'params.orgId' },
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params }) {
+        await removeMappingSet(orgScope(ctx).tx, mappingDeps(ctx), callerOf(ctx, params.orgId), params.setId, { admin: isAdmin(ctx) })
         return undefined
       },
     },

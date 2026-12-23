@@ -17,6 +17,7 @@
  * items that the job's retry, or the next click, links instead of making new ones, so no item is made twice.
  */
 import { ApiError } from '../../http/errors.ts'
+import { lockCircles } from '../project-requests/links.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
 import { keyOf } from './records.ts'
 import { applyFromTasks, createWorkItem, setTaskRef, type WorkItemActor } from './service.ts'
@@ -92,6 +93,7 @@ export async function generateWorkItems(env: WorkItemsEnv, orgId: string, specId
     await env.db.withOrg(
       orgId,
       async (tx) => {
+        await lockCircles(tx, spec.projectId)
         for (const { task, item } of plan.relink) {
           if (written.has(item.key)) await setTaskRef(tx, item.id, { specId, documentId: spec.documentId, taskId: task.id, mark: task.state }, { clearPending: true })
         }

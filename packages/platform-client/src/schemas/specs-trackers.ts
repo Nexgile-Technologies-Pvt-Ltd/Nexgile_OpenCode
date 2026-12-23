@@ -11,6 +11,12 @@
  * POST   /api/v1/orgs/:orgId/trackers/:trackerId/read                               specs.trackers.read     knowledge.connect
  * DELETE /api/v1/orgs/:orgId/trackers/:trackerId?copy=keep|delete                   specs.trackers.remove   knowledge.connect
  *
+ * JSY-1.2 (#1088): what the tickets become when the agent imports them.
+ *
+ * GET    /api/v1/orgs/:orgId/trackers/:trackerId/mapping?set=                       specs.trackers.mapping          specs.project.view
+ * PUT    /api/v1/orgs/:orgId/trackers/:trackerId/mapping                            specs.trackers.saveMapping      specs.project.manage
+ * DELETE /api/v1/orgs/:orgId/tracker-mapping-sets/:setId                            specs.trackers.removeMappingSet specs.project.create (who made it, or an Owner or Admin)
+ *
  * `knowledge.connect` is held by Owners and Admins of the organisation. Everything a ticket says is text from outside: it
  * is shown as text and reaches a model only as data.
  */
@@ -18,6 +24,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { KNOWLEDGE_CONNECTION_LIMITS, TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
+import { WORK_ITEM_STATUSES, WorkItemDate, type WorkItemStatus } from './specs-work-items.ts'
 
 export const TRACKER_LIMITS = {
   /** Jira projects of one Specs project. */
@@ -36,6 +43,9 @@ export const TRACKER_LIMITS = {
   askMinutes: 5,
   /** Projects of one page of the choice. */
   choices: 50,
+  /** Mappings an organisation keeps by a name. */
+  mappingSets: 50,
+  mappingSetNameChars: 100,
 } as const
 
 /** `epic`: other tickets are in it; `part`: a sub-task. */
@@ -201,6 +211,95 @@ export type TrackerUpdateBody = z.infer<typeof TrackerUpdateBody>
 export const TrackerRemoveQuery = z.strictObject({ copy: z.enum(['keep', 'delete']) })
 export type TrackerRemoveQuery = z.infer<typeof TrackerRemoveQuery>
 
+// ── what the tickets become (JSY-1.2) ────────────────────────────────────────
+
+/**
+ * What a ticket of a type becomes. `feature`: other tickets are in it, and a feature document describes it; `story`, `task`
+ * and `bug`: a work item (a feature, a chore, a bug); `left_out`: nothing.
+ */
+export const TRACKER_TYPE_TARGETS = ['feature', 'story', 'task', 'bug', 'left_out'] as const
+export type TrackerTypeTarget = (typeof TRACKER_TYPE_TARGETS)[number]
+/**
+ * The state a ticket's work item starts in. A ticket whose status is `done` is built already: it is read for what the
+ * product does and gets no work item; one that is `canceled` is left out.
+ */
+export const TRACKER_STATUS_TARGETS = WORK_ITEM_STATUSES
+export type TrackerStatusTarget = WorkItemStatus
+export const TRACKER_GROUPINGS = ['epic', 'component'] as const
+export type TrackerGrouping = (typeof TRACKER_GROUPINGS)[number]
+
+const FieldName = z.strictObject({ id: FieldId, name: Name }).nullable()
+/** Kept with the names, so that a set fits a project of another Jira too, whose ids differ. */
+export const TrackerMapping = z.strictObject({
+  types: z.array(z.strictObject({ id: ExternalId, name: Name, to: z.enum(TRACKER_TYPE_TARGETS) })).max(500),
+  statuses: z.array(z.strictObject({ id: ExternalId, name: Name, to: z.enum(TRACKER_STATUS_TARGETS) })).max(1000),
+  /** `dropped`: a ticket closed this way was not built, and is left out. */
+  resolutions: z.array(z.strictObject({ name: Name, dropped: z.boolean() })).max(200),
+  /** The copied own fields that hold these. */
+  fields: z.strictObject({ acceptance: FieldName, estimate: FieldName, requirement: FieldName }),
+  /** Tickets that nobody changed since this day are left out; null: the age does not matter. */
+  notChangedSince: WorkItemDate.nullable(),
+  /** How the import goes through them. */
+  groupBy: z.enum(TRACKER_GROUPINGS),
+})
+export type TrackerMapping = z.infer<typeof TrackerMapping>
+
+/** Why a ticket is left out: its type, its age, or because it was closed without being built. */
+export const TRACKER_LEFT_OUT = ['type', 'old', 'dropped'] as const
+export type TrackerLeftOut = (typeof TRACKER_LEFT_OUT)[number]
+
+/** Each ticket is in exactly one of these: `read` = `propose` + `imported` + `done` + `features` + the three of `leftOut`. */
+export const TrackerNumbers = z.strictObject({
+  read: Count,
+  /** Open: they become work items. */
+  propose: Count,
+  /** A work item of the project links the ticket already. */
+  imported: Count,
+  done: Count,
+  features: Count,
+  leftOut: z.strictObject({ type: Count, old: Count, dropped: Count }),
+})
+export type TrackerNumbers = z.infer<typeof TrackerNumbers>
+
+export const TrackerMappingSet = z.strictObject({
+  id: Id,
+  name: Name,
+  savedAt: Timestamp,
+  /** Whether the person may replace and remove it: who made it, and Owners and Admins of the organisation. */
+  canChange: z.boolean(),
+})
+export type TrackerMappingSet = z.infer<typeof TrackerMappingSet>
+
+/** `decided`: a person said so; false: Nexgile proposes it, also for what Jira got after the mapping was kept. */
+const decided = z.boolean()
+export const TrackerMappingView = z.strictObject({
+  tracker: z.strictObject({ id: Id, projectId: Id, key: Name, name: Name, state: z.enum(TRACKER_STATES), tickets: Count }),
+  /** When a person kept a mapping; null: all of it is the first proposal. */
+  savedAt: Timestamp.nullable(),
+  types: z.array(z.strictObject({ id: ExternalId, name: Name, level: z.enum(TRACKER_LEVELS), tickets: Count, to: z.enum(TRACKER_TYPE_TARGETS), decided })).max(1000),
+  statuses: z.array(z.strictObject({ id: ExternalId, name: Name, category: Category, tickets: Count, to: z.enum(TRACKER_STATUS_TARGETS), decided })).max(2000),
+  resolutions: z.array(z.strictObject({ name: Name, tickets: Count, dropped: z.boolean(), decided })).max(1000),
+  fields: TrackerMapping.shape.fields,
+  notChangedSince: WorkItemDate.nullable(),
+  groupBy: z.enum(TRACKER_GROUPINGS),
+  /** The own fields to choose from: those that are copied. */
+  copiedFields: z.array(TrackerFieldRef).max(TRACKER_LIMITS.fields),
+  /** What the mapping that is kept makes of the tickets, also while `set` shows another one. */
+  numbers: TrackerNumbers,
+  sets: z.array(TrackerMappingSet).max(TRACKER_LIMITS.mappingSets),
+  canManage: z.boolean(),
+})
+export type TrackerMappingView = z.infer<typeof TrackerMappingView>
+export const TrackerMappingResult = z.strictObject({ mapping: TrackerMappingView })
+export type TrackerMappingResult = z.infer<typeof TrackerMappingResult>
+
+/** `set`: how this set of the organisation would fill the page; nothing is kept. */
+export const TrackerMappingQuery = z.strictObject({ set: Id.optional() })
+const SetName = z.string().trim().min(1).max(TRACKER_LIMITS.mappingSetNameChars).regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
+/** `saveAs`: also as a set with this name, which every project of the organisation can use; one of the same name is replaced. */
+export const TrackerMappingBody = z.strictObject({ mapping: TrackerMapping, saveAs: SetName.optional() })
+export type TrackerMappingBody = z.infer<typeof TrackerMappingBody>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const TrackerParams = z.strictObject({ orgId: Id, trackerId: Id })
 const OF_PROJECT = '/api/v1/orgs/:orgId/spec-projects/:projectId/trackers'
@@ -223,4 +322,15 @@ export const SPECS_TRACKER_ROUTES = {
   'specs.trackers.update': defineRoute({ id: 'specs.trackers.update', method: 'PATCH', path: ONE, params: TrackerParams, body: TrackerUpdateBody, response: TrackerResult, ...session }),
   'specs.trackers.read': defineRoute({ id: 'specs.trackers.read', method: 'POST', path: `${ONE}/read`, params: TrackerParams, response: TrackerResult, ...session }),
   'specs.trackers.remove': defineRoute({ id: 'specs.trackers.remove', method: 'DELETE', path: ONE, params: TrackerParams, query: TrackerRemoveQuery, response: z.undefined(), status: 204, ...session }),
+  'specs.trackers.mapping': defineRoute({ id: 'specs.trackers.mapping', method: 'GET', path: `${ONE}/mapping`, params: TrackerParams, query: TrackerMappingQuery, response: TrackerMappingResult, ...session }),
+  'specs.trackers.saveMapping': defineRoute({ id: 'specs.trackers.saveMapping', method: 'PUT', path: `${ONE}/mapping`, params: TrackerParams, body: TrackerMappingBody, response: TrackerMappingResult, ...session }),
+  'specs.trackers.removeMappingSet': defineRoute({
+    id: 'specs.trackers.removeMappingSet',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/tracker-mapping-sets/:setId',
+    params: z.strictObject({ orgId: Id, setId: Id }),
+    response: z.undefined(),
+    status: 204,
+    ...session,
+  }),
 } as const
