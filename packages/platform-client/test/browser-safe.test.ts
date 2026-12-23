@@ -695,6 +695,10 @@
  * RPO-11 (2026-12-23): the submodules of a repository in two answers, the switch and the report of pointers add 498 bytes
  * minified and 181 gzip (715,973 and 166,926 on Linux before them, with RPL-7; 716,471 and 167,107 with them), within the
  * 702 KB minified and 164 KB gzip.
+ *
+ * SRC-14 (2026-12-23): lists and the pages of a site as places of a connection, and whether the files of a source can be
+ * chosen again add 147 bytes minified and 43 gzip (718,183 and 167,465 on Linux before them, with TRC-6; 718,330 and
+ * 167,508 with them), within the 702 KB minified and 164 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

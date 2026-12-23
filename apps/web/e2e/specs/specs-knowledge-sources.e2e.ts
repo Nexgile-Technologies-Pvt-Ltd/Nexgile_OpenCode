@@ -54,6 +54,7 @@ class FakeSources {
     createdBy: null,
     connectionName: null,
     deleteAfterDays: null as number | null,
+    filterable: true,
     createdAt: minutes(-9000),
     updatedAt: minutes(-50),
     sync: {

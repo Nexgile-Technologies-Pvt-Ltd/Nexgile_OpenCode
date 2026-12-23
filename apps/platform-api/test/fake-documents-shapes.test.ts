@@ -79,6 +79,31 @@ describe('Microsoft', () => {
     show('deltaEnd', await get(now['@odata.deltaLink']))
   })
 
+  test('lists, their columns and rows, and what changed in them', async () => {
+    const list = site.list('Colours')
+    for (const [Title, Quantity] of [['Gadget', 503], ['Widget', 2357]] as const) list.addRow({ Title, Quantity }, mia)
+    const at = `/sites/${site.id}/lists`
+    show('lists', await get(at))
+    const columns = await get(`${at}/${list.id}/columns`)
+    show('listColumns', { ...columns, value: columns.value.filter((c: any) => c.name === 'Title') })
+    list.setColumns([{ name: 'Name', text: {} }, { name: 'Color', text: {} }, { name: 'Quantity', number: {} }])
+    list.changeRow(1, { Name: 'Gadget', Color: 'Red' }, mia)
+    list.changeRow(2, { Name: 'Widget', Color: 'Blue' }, mia)
+    show('listItems', await get(`${at}/${list.id}/items?$select=id&$expand=fields($select=Name,Color,Quantity)`))
+    show('listDelta', await get(`${at}/${list.id}/items/delta?$top=1`))
+    const now = await get(`${at}/${list.id}/items/delta?token=latest`)
+    list.removeRow(1)
+    show('listDeltaGone', await get(now['@odata.deltaLink']))
+  })
+
+  test('pages of a site, and what is on one', async () => {
+    const page = site.page('Travel', { by: mia, parts: [{ html: '<h1>Travel</h1>' }] })
+    show('pages', await get(`/sites/${site.id}/pages`))
+    show('pageContent', await get(`/sites/${site.id}/pages/${page.id}/microsoft.graph.sitePage?$expand=canvasLayout`))
+    page.change({ parts: [{ title: 'Weather' }], publish: true })
+    show('webPart', (await get(`/sites/${site.id}/pages/${page.id}/microsoft.graph.sitePage?$expand=canvasLayout`)).canvasLayout.horizontalSections[0].columns[0].webparts[0])
+  })
+
   test('permissions and groups', async () => {
     const inherited = await get(`/drives/${library.id}/items/${library.idOf('Rules/Refunds.docx')}/permissions`)
     expect(inherited.value).toHaveLength(1)

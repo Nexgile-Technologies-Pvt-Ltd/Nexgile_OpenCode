@@ -261,7 +261,7 @@ excluded word and a code alone are searched by words only, and then, or while th
 `match`. Which hits come first: [knowledge.md](knowledge.md#search-by-meaning).
 Each hit has `organisation`, `fileId`, `name`, `version`, `projectId` (null for an organisation file), `folderPath`
 (KB-2: the names of the folders the file is in, outermost first, empty when it is in none), `headingPath`
-(the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted) and
+(the headings above the passage), `snippet` (a short passage, with anything that looks like a credential redacted; of a table its headings and the rows that hold your words) and
 `score`; at most 2 hits per file. DRD-1: a hit in a file whose reading left something out has `readingNotes` too, at most
 one sentence or two for each kind of note, with places (a scan without text, a PDF with very little of it); other hits do not
 have the field. SRC-1: a hit in a file that a source keeps ([knowledge-sources.md](knowledge-sources.md)) has `sourceName`,

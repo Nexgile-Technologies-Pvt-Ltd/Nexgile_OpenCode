@@ -101,6 +101,7 @@ interface SourceRow {
   run: SyncRunRow | null
   /** SRC-19: the rule for files that are gone there. */
   deleteAfterDays: number | null
+  filterable: boolean
 }
 
 /** The run as the query's jsonb has it. */
@@ -141,6 +142,7 @@ const sourceJson = (r: SourceRow): KnowledgeSource => ({
           run: r.run ? { ...r.run, startedAt: iso(new Date(r.run.startedAt)), finishedAt: r.run.finishedAt ? iso(new Date(r.run.finishedAt)) : null } : null,
         },
   deleteAfterDays: r.deleteAfterDays === null ? null : Number(r.deleteAfterDays),
+  filterable: r.filterable,
   createdBy: r.createdBy,
   createdAt: iso(r.createdAt),
   updatedAt: iso(r.updatedAt),
@@ -158,7 +160,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
       s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName",
       s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
-      s.wait_until as "waitUntil", s.failed_runs as "failedRuns", s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", n.asked as "askedCount",
+      s.wait_until as "waitUntil", s.failed_runs as "failedRuns", coalesce(s.kind = 'sharepoint' and s.settings ? 'driveId', false) as filterable, s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", n.asked as "askedCount",
       (select count(*)::int from knowledge_sync_items i where i.org_id = s.org_id and i.source_id = s.id and ${notCopied(tx)}) as "notCopied", last.run
     from knowledge_sources s
       left join knowledge_connections c on c.org_id = s.org_id and c.id = s.connection_id

@@ -229,6 +229,24 @@ because Confluence does not show them to the account.
 
 Then the files are counted, as in step 3 above.
 
+**Lists and pages of a site.** Below its libraries a site shows **Site pages** and each of its lists, with how many pages or
+rows there are. Press **Choose** at one. It is copied as a whole, so there is nothing to leave out.
+
+| What you choose | What it becomes |
+| --- | --- |
+| A list | One file with a table: a heading for each column that people see in SharePoint, a line for each row, and the row's ID. So a search for one country finds its row with the values under their headings. A list of more than 2,000 rows becomes several files, for the IDs 1 to 2,000, 2,001 to 4,000 and so on. |
+| **Site pages** | One file for each published page, with its headings and text. A picture and any other web part is named as not included, with the description its author gave it. |
+
+- Of a person in a list only the initials are copied. A day reads as `2026-03-31`, a moment is in UTC, and several values have
+  a comma between them. At most 60 columns are copied, and at most 12 that take their values from people, terms or other
+  lists; the file names the ones that are missing. All rows and columns are copied, whatever the list's view in SharePoint shows
+  at first: Microsoft does not tell us its views.
+- When rows change, the file has one new version for the sync, however many rows changed.
+- A list of more than 20,000 rows is left out, and the numbers say why. If one that is copied grows over that, its copy stays as it is.
+- A page that nobody published is left out. While someone is editing a page, its copy stays as it was, and the new text comes with the
+  first sync after it was published.
+- Files that are attached to a row, comments, classic pages, and links to news on other sites are not copied.
+
 - **A site you cannot choose** says **No access to site (name)** and what your SharePoint administrator has to do, with the
   [guide for them](connect-sharepoint.md). After they did it, press **Check again**.
 - **Change what is copied** at a source changes what is left out. The files are counted again with the new choice. Until you
@@ -236,7 +254,7 @@ Then the files are counted, as in step 3 above.
   count, and after a day it is dropped by itself; the source is synced at once then. Files that are no longer among the ones to copy are marked **No longer at the
   source**; their copies stay until someone deletes them, or go by the source's
   [rule](removed-files.md#files-that-are-gone-at-their-source), which the count says then. To copy another library or folder, connect it as a source of its own.
-- **What cannot be read** is left out and counted: notebooks of OneNote, shortcuts to other libraries, videos, sound recordings,
+- **What cannot be read** is left out and counted: notebooks of OneNote (Microsoft lets no app read them without a person who is signed in), shortcuts to other libraries, videos, sound recordings,
   and pictures of other types than PNG, JPEG, WebP and GIF. A draft that was never published is left out too, and says so.
 - Editors and Viewers see the source and how it is going, and cannot choose or start anything.
 
