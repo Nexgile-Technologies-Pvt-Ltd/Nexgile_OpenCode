@@ -1005,6 +1005,10 @@
  * its files and what was found in them, its limits, states and refusals), which the page Old specs reads,
  * add 5,357 bytes minified and 1,262 bytes gzip to the client's own code: 952,220 / 223,868 bytes on main before, 957,577 /
  * 225,130 with it. The budget is now 937 KB minified and 221 KB gzip (930 and 219 before).
+ *
+ * SRC-13 (2026-12-23), threads from Slack: the route `webhooks.slack`, the limits of a thread, the kind `slack` with
+ * its rights and the switch add 1327 bytes minified and 381 gzip (957,577 and 225,130 on Linux before them, with
+ * RUL-9; 958,904 and 225,511 with them), within the 937 KB minified and 221 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

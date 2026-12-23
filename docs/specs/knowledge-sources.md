@@ -454,12 +454,12 @@ them** first.
 
 A script says nothing about readers, so everyone who sees the project's files sees what it pushed. A
 [connected source](knowledge.md#who-reads-the-copies) with **The same people as in SharePoint** (or Google Drive, or Confluence) asks there who can open each
-file. This table is what each kind of permission does here (SRC-7). The code has the same table, and a test compares both.
+file, and so does a thread that was saved from Slack. This table is what each kind of permission does here (SRC-7). The code has the same table, and a test compares both.
 
 | What the source says | Where | Who reads the copy here |
 | --- | --- | --- |
-| A person | SharePoint, Google Drive, Confluence | The person who has the same address here and has confirmed it. |
-| A guest | SharePoint, Google Drive, Confluence | The guest, once they have an account here with the same address. |
+| A person | SharePoint, Google Drive, Confluence, Slack | The person who has the same address here and has confirmed it. |
+| A guest | SharePoint, Google Drive, Confluence, Slack | The guest, once they have an account here with the same address. |
 | A group | SharePoint, Google Drive, Confluence | The people in it. They are read once for all files of a source, and again at least every 24 hours. |
 | A group in a group | SharePoint, Google Drive, Confluence Data Center | The people of both, at most 10 levels deep and 50,000 people. Beyond that, and when groups are in each other in a ring, nobody reads the file. |
 | A group that a rule fills (dynamic group) | SharePoint, Google Drive | Who is in it today. It is read again at least every 24 hours. |
@@ -473,10 +473,13 @@ file. This table is what each kind of permission does here (SRC-7). The code has
 | "Everyone except external users" | SharePoint | Every member of the company in Microsoft 365 who has an account here. Guests do not come in. |
 | "Everyone" and "All users" | SharePoint | The same. Guests do not come in by this either. |
 | Access to the name of a folder only (limited access), or to a published page | Google Drive | Nobody by this alone. |
-| An app or a system account | SharePoint, Google Drive | Nobody. |
+| An app or a system account | SharePoint, Google Drive, Slack | Nobody. |
 | Access without an account (anonymous access) | Confluence | Every member of the project. Everyone in the organisation, when the file is one of the organisation. We open the space without signing in to see whether it is so. |
 | "All Confluence users" | Confluence Cloud | Every person with access to the Confluence site who has an account here. |
 | "All Confluence admins" and project admins of Jira | Confluence Cloud | Nobody by this alone. |
+| The members of a channel | Slack | The people in the channel of the thread, guests too. They are read once for all threads of the channel, and again at least every 24 hours. |
+| A public channel | Slack | Also every full member of the workspace who has an account here, because each of them may open the channel. Guests come in only as members of it. |
+| A person of another company in a shared channel | Slack | Nobody by this alone, because their workspace is not the one that is connected. |
 | Anything else | All | Nobody reads the file. An Admin finds it under "Files nobody can read". |
 
 Some things that this table means in practice:

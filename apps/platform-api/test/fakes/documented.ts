@@ -1,10 +1,10 @@
 /**
- * The answers Microsoft, Atlassian, Figma, Google and Notion document for the calls the fakes answer (SRC-2.2, #895), with made-up names
+ * The answers Microsoft, Atlassian, Figma, Google, Notion and Slack document for the calls the fakes answer (SRC-2.2, #895), with made-up names
  * and ids. `test/fake-documents-shapes.test.ts` compares each fake answer with them: what an example has, the fake's answer
  * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
  *
- * Read on 22 December 2026, Figma's, Google's and Notion's (SRC-12, #915) and the lists and pages of a site (SRC-14, #917) on
- * 23 December. When a page changes, change the example and the fake together.
+ * Read on 22 December 2026, Figma's, Google's and Notion's (SRC-12, #915) the lists and pages of a site (SRC-14, #917) and
+ * Slack's (SRC-13, #916) on 23 December. When a page changes, change the example and the fake together.
  */
 export interface Documented {
   name: string
@@ -541,5 +541,87 @@ export const BOARDS_ANSWERS = {
   message: {
     name: 'a message of a service hook', source: EVENTS_PAGE, also: from(EVENTS_PAGE, 'subscriptionId', 'notificationId', 'resource.fields', 'resource._links'),
     example: { id: 'a0a0a0a0-bbbb-cccc-dddd-e1e1e1e1e1e1', eventType: 'workitem.created', publisherId: 'tfs', message: { text: 'Bug #5', html: 'Bug #5', markdown: 'Bug #5' }, detailedMessage: { text: 'Bug #5', html: 'Bug #5', markdown: 'Bug #5' }, resource: { id: 5, rev: 1, fields: {}, url: 'https://…' }, resourceVersion: '1.0', resourceContainers: { collection: { id: 'b1b1b1b1', baseUrl: 'https://…' }, account: { id: 'bbbb1b1b', baseUrl: 'https://…' }, project: { id: '00aa00aa', baseUrl: 'https://…' } }, createdDate: '2026-09-19T13:03:29.23Z' },
+  },
+} satisfies Record<string, Documented>
+
+const SLACK = 'https://docs.slack.dev/reference/methods'
+const SLACK_PERSON = 'https://docs.slack.dev/reference/objects/user-object'
+const SLACK_MESSAGE = 'https://docs.slack.dev/reference/events/message'
+const SLACK_SHORTCUT = 'https://docs.slack.dev/reference/interaction-payloads/shortcuts-interaction-payload'
+/** Its table lists what every message of this kind has. */
+const SLACK_ACTIONS = 'https://docs.slack.dev/reference/interaction-payloads/block_actions-payload'
+const SLACK_SUBMIT = 'https://docs.slack.dev/reference/interaction-payloads/view-interactions-payload'
+const SLACK_MODAL = 'https://docs.slack.dev/reference/views/modal-views'
+const slackPerson = {
+  id: 'W012A3CDE', team_id: 'T012AB3C4', name: 'spengler', deleted: false, color: '9f69e7', real_name: 'Egon Spengler', tz: 'America/Los_Angeles', tz_label: 'Pacific Daylight Time', tz_offset: -25200,
+  profile: {
+    avatar_hash: 'ge3b51ca72de', status_text: 'Print is dead', status_emoji: ':books:', real_name: 'Egon Spengler', display_name: 'spengler', real_name_normalized: 'Egon Spengler', display_name_normalized: 'spengler', email: 'spengler@fabrikam.test',
+    image_24: 'https://…', image_32: 'https://…', image_48: 'https://…', image_72: 'https://…', image_192: 'https://…', image_512: 'https://…', team: 'T012AB3C4',
+  },
+  is_admin: true, is_owner: false, is_primary_owner: false, is_restricted: false, is_ultra_restricted: false, is_bot: false, updated: 1502138686, is_app_user: false, has_2fa: false,
+}
+const slackMore = { response_metadata: { next_cursor: 'e3VzZXJfaWQ6IFcxMjM0NTY3fQ==' } }
+
+/**
+ * Slack (SRC-13, #916), its answers and the two messages it sends to an app. What stays where the first message of a deleted thread was
+ * (`subtype: tombstone`) is on none of its pages: #1104 has the step that looks at it.
+ */
+export const SLACK_ANSWERS = {
+  me: {
+    name: 'the account of an app', source: `${SLACK}/auth.test`,
+    example: { ok: true, url: 'https://fabrikam.slack.com/', team: 'Fabrikam', user: 'bot', team_id: 'T0G9PQBBK', user_id: 'W23456789', bot_id: 'BZYBOTHED' },
+  },
+  replies: {
+    name: 'the first message of a thread', source: `${SLACK}/conversations.replies`, also: from(SLACK_MESSAGE, 'messages.edited'),
+    example: { messages: [{ type: 'message', user: 'U061F7AUR', text: 'island', thread_ts: '1482960137.003543', reply_count: 3, subscribed: true, ts: '1482960137.003543' }], has_more: true, ok: true, response_metadata: { next_cursor: 'bmV4dF90czoxNDg0Njc4MjkwNTE3MDkx' } },
+  },
+  /** The page leaves `response_metadata` out where there is no other page. */
+  answers: {
+    name: 'the answers of a thread', source: `${SLACK}/conversations.replies`,
+    also: { ...from(SLACK_MESSAGE, 'edited'), ...from(`${SLACK_MESSAGE}/file_share`, 'files'), ...from(`${SLACK_MESSAGE}/bot_message`, 'bot_id'), ...from(`${SLACK}/chat.postMessage`, 'app_id') },
+    example: { type: 'message', user: 'U061F7AUR', text: 'one island', thread_ts: '1482960137.003543', parent_user_id: 'U061F7AUR', ts: '1483037603.017503' },
+  },
+  channel: {
+    name: 'a channel', source: `${SLACK}/conversations.info`,
+    example: {
+      ok: true,
+      channel: {
+        id: 'C012AB3CD', name: 'general', is_channel: true, is_group: false, is_im: false, is_mpim: false, is_private: false, created: 1654868334, is_archived: false, is_general: true, unlinked: 0, name_normalized: 'general', is_shared: false, is_frozen: false,
+        is_org_shared: false, is_pending_ext_shared: false, pending_shared: [], context_team_id: 'T123ABC456', updated: 1723130875818, parent_conversation: null, creator: 'U123ABC456', is_ext_shared: false, shared_team_ids: ['T123ABC456'], pending_connected_team_ids: [],
+        topic: { value: 'For public discussion', creator: 'W012A3BCD', last_set: 1449709364 }, purpose: { value: 'For fun', creator: 'W012A3BCD', last_set: 1449709364 }, properties: { tabs: [{ id: 'files', label: '', type: 'files' }] }, previous_names: [],
+      },
+    },
+  },
+  members: { name: 'who is in a channel', source: `${SLACK}/conversations.members`, example: { ok: true, members: ['U023BECGF', 'U061F7AUR'], ...slackMore } },
+  person: { name: 'a person', source: `${SLACK}/users.info`, also: from(SLACK_PERSON, 'user.is_email_confirmed', 'user.is_stranger'), example: { ok: true, user: slackPerson } },
+  people: { name: 'the people of a workspace', source: `${SLACK}/users.list`, also: from(SLACK_PERSON, 'members.is_email_confirmed'), example: { ok: true, members: [slackPerson], cache_ts: 1498777272, ...slackMore } },
+  link: { name: 'the link of a message', source: `${SLACK}/chat.getPermalink`, example: { ok: true, channel: 'C123ABC456', permalink: 'https://fabrikam.slack.com/archives/C1H9RESGL/p135854651700023?thread_ts=1358546515.000008&cid=C1H9RESGL' } },
+  /** What may stand in a dialog is checked by the fake itself (`viewProblem`). */
+  opened: {
+    name: 'a dialog that was opened', source: `${SLACK}/views.open`, also: from(SLACK_MODAL, 'view.close'),
+    example: {
+      ok: true,
+      view: {
+        id: 'VMHU10V25', team_id: 'T8N4K1JN', type: 'modal', title: { type: 'plain_text', text: 'Quite a plain modal' }, submit: { type: 'plain_text', text: 'Create' }, blocks: [], private_metadata: 'Shh it is a secret', callback_id: 'identify_your_modals', external_id: '',
+        state: { values: {} }, hash: '156772938.1827394', clear_on_close: false, notify_on_close: false, root_view_id: 'VMHU10V25', app_id: 'AA4928AQ', bot_id: 'BA13894H',
+      },
+    },
+  },
+  notOpened: { name: 'a dialog that is refused', source: `${SLACK}/views.open`, example: { ok: false, error: 'invalid_arguments', response_metadata: { messages: ['invalid `trigger_id`'] } } },
+  error: { name: 'an error', source: `${SLACK}/conversations.replies`, example: { ok: false, error: 'thread_not_found' } },
+  tooMany: { name: 'too many requests', source: 'https://docs.slack.dev/apis/web-api/rate-limits', example: { ok: false, error: 'ratelimited' } },
+  action: {
+    name: 'an action on a message', source: SLACK_SHORTCUT, also: { ...from(SLACK_SHORTCUT, 'action_ts', 'user.username', 'user.team_id'), ...from(SLACK_ACTIONS, 'api_app_id', 'message_ts'), ...from(SLACK_MESSAGE, 'message.thread_ts', 'message.reply_count', 'message.subscribed', 'message.edited') },
+    example: {
+      token: 'Nj2rfC2hU8mAfgaJLemZgO7H', callback_id: 'chirp_message', type: 'message_action', trigger_id: '13345224609.8534564800.6f8ab1f53e13d0cd15f96106292d5536', response_url: 'https://hooks.slack.com/app-actions/T0MJR11A4/21974584944/yk1S9ndf35Q1flupVG5JbpM6',
+      team: { id: 'T0MJRM1A7', domain: 'pandamonium' }, channel: { id: 'D0LFFBKLZ', name: 'cats' }, user: { id: 'U0D15K92L', name: 'dr_maomao' }, message: { type: 'message', user: 'U0MJRG1AL', ts: '1516229207.000133', text: "World's smallest big cat!" },
+    },
+  },
+  submitted: {
+    name: 'a dialog whose button was pressed', source: SLACK_SUBMIT, also: { ...from(SLACK_SUBMIT, 'api_app_id', 'view.state.values'), ...from(SLACK_ACTIONS, 'token', 'trigger_id', 'user.name', 'user.team_id'), ...from(SLACK_MODAL, 'view.close') },
+    example: {
+      type: 'view_submission', team: { id: 'T1234567', domain: 'example-domain' }, user: { id: 'U1234567', username: 'example-user' },
+      view: { id: 'VNHU13V36', type: 'modal', title: { type: 'plain_text', text: 'Modal Title' }, submit: { type: 'plain_text', text: 'Submit' }, blocks: [], private_metadata: 'shhh-its-secret', callback_id: 'modal-with-inputs', state: { values: {} }, hash: '156663117.cd33ad1f' },
+    },
   },
 } satisfies Record<string, Documented>

@@ -9,7 +9,7 @@ import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECT
 import { CONNECTION_GUIDES } from '../../guides/guides'
 import { render, textOf } from '../../specs/__tests__/fixtures'
 import { emptyForm, type ConnectionForm } from '../pages/connection-model'
-import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
+import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
 import { rightsOf } from '../pages/publish-model'
 
 const NOW = Date.parse('2026-12-22T12:00:00.000Z')
@@ -196,10 +196,21 @@ describe('a connection', () => {
     expect(failing('places_closed')).toContain('In Notion, your IT opens a page and adds the connection there, under “Connections”.')
   })
 
+  test('SRC-13: Slack: its workspace, that nothing is read by itself, its files, and what is wrong in its own words', () => {
+    const slack = { kind: 'slack' as const, tenant: null, clientId: null, account: null, address: 'https://fabrikam.slack.com', credential: 'token' as const, credentialExpiresAt: null, places: [] }
+    const html = card({ ...slack, excessRights: ['chat:write'], missingReaderRights: ['groups:read'], fileCount: 1 }, { states: false, days: false, owner: false })
+    const text = textOf(html)
+    for (const part of ['Slack · https://fabrikam.slack.com', 'Threads', 'Nothing is read by itself.', 'choose “Save to Specs” on a message', '1 file', 'The token has rights Nexgile does not need: chat:write.', 'a right is missing: groups:read.']) expect(text).toContain(part)
+    expect(findings(html)).toEqual(['excess', 'readers'])
+    const failing = (lastErrorCode: string) => textOf(card({ ...slack, state: 'failing', lastErrorCode }))
+    expect(failing('credential_refused')).toContain('Slack refused this token.')
+    expect(failing('policy_blocked')).toContain('Your Slack administrator can allow it.')
+  })
+
   test('SRC-12: before a connection to Notion is made, it is said that its permissions cannot be copied; of the others it is not', () => {
     const said = (kind: KnowledgeConnectionKind) => /data-connection-readers=""[^>]*>([^<]*)</.exec(render(<RightsExplained kind={kind} origin="https://nexgile.test" />))?.[1]
     expect(said('notion')).toBe('Notion does not tell who can open a page there, so its permissions can’t be copied. Whoever chooses what is copied also says who can read the copies.')
-    for (const kind of ['sharepoint', 'google_drive', 'confluence_cloud', 'jira_cloud', 'figma'] as const) expect(said(kind)).toBeUndefined()
+    for (const kind of ['sharepoint', 'google_drive', 'confluence_cloud', 'jira_cloud', 'figma', 'slack'] as const) expect(said(kind)).toBeUndefined()
   })
 
   test('SRC-12: Google Drive: its account, the shared drives it is in, and what its manager has to do', () => {
@@ -271,11 +282,11 @@ describe('what the administrator gives', () => {
     for (const kind of KNOWLEDGE_CONNECTION_KINDS) {
       const html = render(<RightsExplained kind={kind} origin="https://app.example.test" />)
       const rows = [...html.matchAll(/data-right="([^"]+)"><dt[^>]*>([^<]*)<\/dt><dd[^>]*>([^<]*)<\/dd>/g)]
-      expect(rows.map(([, right]) => right!.replace('&gt;', '>'))).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind], ...KNOWLEDGE_READER_RIGHTS[kind], ...(KNOWLEDGE_READER_PLACE_RIGHTS[kind] ? [KNOWLEDGE_READER_PLACE_RIGHTS[kind]] : []), ...KNOWLEDGE_COMPANY_RIGHTS[kind]])
+      expect(rows.map(([, right]) => right!.replace('&gt;', '>').replace('&amp;', '&'))).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind], ...KNOWLEDGE_READER_RIGHTS[kind], ...(KNOWLEDGE_READER_PLACE_RIGHTS[kind] ? [KNOWLEDGE_READER_PLACE_RIGHTS[kind]] : []), ...KNOWLEDGE_COMPANY_RIGHTS[kind]])
       expect(html.includes('data-company-rights')).toBe(kind === 'sharepoint' || kind === 'google_drive' || kind === 'confluence_cloud')
       // SRC-6.3: what only copied permissions need stands apart, and is said to be left out otherwise
-      expect(html.includes('data-reader-rights')).toBe(kind === 'sharepoint' || kind === 'google_drive' || kind.startsWith('confluence'))
-      if (html.includes('data-reader-rights')) expect(html.indexOf('data-reader-rights')).toBeGreaterThan(html.indexOf(`data-right="${KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]}"`))
+      expect(html.includes('data-reader-rights')).toBe(kind === 'sharepoint' || kind === 'google_drive' || kind === 'slack' || kind.startsWith('confluence'))
+      if (html.includes('data-reader-rights')) expect(html.indexOf('data-reader-rights')).toBeGreaterThan(html.indexOf(`data-right="${KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind].replace('&', '&amp;')}"`))
       for (const [, right, name, sentence] of rows) {
         expect(name).toBe(right)
         expect(sentence).toMatch(/^[A-Z].{20,}\.$/)
@@ -320,8 +331,27 @@ describe('the form', () => {
     expect(google).toMatch(/<input[^>]*type="file"[^>]*accept="\.json,application\/json"/)
     expect(textOf(google)).toContain('Choose the file')
     const picked = (html: string) => [...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].filter(([input]) => input.includes('checked=""')).map(([input]) => /data-choice="([^"]+)"/.exec(input)![1])
-    expect(picked(render(<KindChoice kind="confluence_cloud" busy={false} onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
+    expect(picked(render(<KindChoice kind="confluence_cloud" chats busy={false} onPick={nothing} />))).toEqual(['kind:confluence_cloud'])
     expect(picked(all(props({ proof: 'certificate' })))).toEqual(['proof:certificate'])
+  })
+
+  test('SRC-13: Slack asks for the token and the secret of its app, and is offered only while threads can be saved', () => {
+    const slack = all(props({ kind: 'slack' }))
+    expect(fields(slack)).toEqual(['name', 'token', 'signingSecret', 'ends'])
+    for (const part of ['The “Bot User OAuth Token” of the app, which starts with xoxb-.', 'Your IT finds it in the settings of the app in Slack, under “Basic Information”.']) expect(textOf(slack)).toContain(part)
+    // its credential is replaced as a whole
+    expect(fields(render(<CredentialFields {...props({ kind: 'slack' })} keeps="token" />))).toEqual(['token', 'signingSecret', 'ends'])
+    const offered = (chats: boolean) => [...render(<KindChoice kind="sharepoint" chats={chats} busy={false} onPick={nothing} />).matchAll(/data-choice="kind:(\w+)"/g)].map(([, kind]) => kind)
+    expect(offered(true)).toEqual([...KNOWLEDGE_CONNECTION_KINDS])
+    expect(offered(false)).toEqual(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => kind !== 'slack'))
+  })
+
+  test('SRC-13: the text that the app in Slack is made from can be read, reached with the keyboard and copied', () => {
+    const html = render(<SlackAppText origin="https://app.example.test" />)
+    expect(textOf(html)).toContain('"request_url": "https://app.example.test/api/v1/webhooks/slack"')
+    expect(textOf(html)).toContain('Your IT makes the app from this text')
+    expect(html).toMatch(/<pre[^>]*tabindex="0"[^>]*role="region"[^>]*aria-labelledby="/i)
+    expect(textOf(html)).toContain('Copy the text')
   })
 
   test('JSY-4: a new credential of Azure DevOps: an application stays one, by its id or another, and a token a token', () => {
@@ -335,10 +365,10 @@ describe('the form', () => {
   })
 
   test('a secret and a token are typed hidden and offered to no password manager; every field has its label and its hint', () => {
-    for (const p of [props({}), props({ kind: 'confluence_cloud' }), props({ kind: 'google_drive' }), props({ kind: 'notion' })]) {
+    for (const p of [props({}), props({ kind: 'confluence_cloud' }), props({ kind: 'google_drive' }), props({ kind: 'notion' }), props({ kind: 'slack' })]) {
       const html = all(p)
-      const hidden = html.match(/<(?:input|textarea)[^>]*data-connection-field="(?:secret|token|organisationKey|keyFile)"[^>]*>/g)!
-      expect(hidden).toHaveLength(p.form.kind === 'confluence_cloud' ? 2 : 1)
+      const hidden = html.match(/<(?:input|textarea)[^>]*data-connection-field="(?:secret|token|organisationKey|signingSecret|keyFile)"[^>]*>/g)!
+      expect(hidden).toHaveLength(p.form.kind === 'confluence_cloud' || p.form.kind === 'slack' ? 2 : 1)
       for (const input of hidden) {
         if (p.form.kind !== 'google_drive') expect(input).toContain('type="password"')
         expect(input.toLowerCase()).toContain('autocomplete="off"')

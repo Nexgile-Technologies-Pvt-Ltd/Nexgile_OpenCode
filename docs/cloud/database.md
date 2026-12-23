@@ -1427,6 +1427,10 @@ The base tables:
   version, and of which other file it is a near-copy. `old_spec_findings`: a statement of a file with the passage of today's document
   that contradicts it and its open point, or without one, and where the code does it; near-copies share `same_id`. What names
   a file goes with the file, everything with the project. `open_point_events.event` may be `side`. Expand only.
+- `0337_knowledge_threads.sql` (SRC-13, [../specs/connect-slack.md](../specs/connect-slack.md)) adds `knowledge_threads` on the tenant
+  convention, with `area_limit`: a row for each thread of a chat that somebody saved, by its ids there, so that each sync reads it again. It
+  has no word of the thread, and goes with its file or its source. An index on `knowledge_connections` finds the connections to the
+  workspace that a message of Slack names. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

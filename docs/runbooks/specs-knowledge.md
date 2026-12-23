@@ -251,6 +251,30 @@ who sent it, and `knowledge.ingest` reads it. `sum by (result) (increase(knowled
 - **Somebody spams an address**: the refusals cost nothing, and at most 60 emails a minute are looked at for an organisation. A project's Owner or
   Admin gives it another address.
 
+## Threads from Slack
+
+SRC-13 ([connect-slack.md](../specs/connect-slack.md)), off until `specs.knowledge_threads` is on for an organisation. Slack calls
+`POST /api/v1/webhooks/slack` when somebody chooses **Save to Specs**, and once more when they picked a project. The thread itself is
+read by the sync of the project's source of the kind `slack`. `sum by (result) (increase(knowledge_thread_messages_total[1h]))`:
+
+- `asked`, `saved`, `again`: the dialog was opened, the thread was saved, or it was there already and is read again.
+- `refused` (401): nobody's signing secret fits. The log line `knowledge.thread_message` has the `reason`: `invalid`, the secret of the
+  connection is not the one of the app, and an Owner or Admin enters it again under **Replace sign-in**; `unknown`, no connection to that
+  workspace; `too_old`, the message is older than five minutes, or our clock is wrong; `missing`, `malformed`, `not_ours`: somebody else calls
+  the address.
+  A wrong secret is in the audit log of the organisation, once a minute at most (`specs.knowledge.thread_refused`).
+- `failed`: Slack did not answer within its three seconds, or refused the token; the person was told to try again.
+- `dropped`: more than 120 messages a minute for one connection.
+- `not_in_channel`, `not_a_member`, `no_address`, `other_workspace`, `no_project`, `direct_message` and the others: the person read why. Nothing is broken.
+- **A thread is saved and no file comes**: as for any source, `knowledge_sync_runs` of its source says why. `knowledge_threads` has the
+  row with `due` until a run read it.
+- **Files of Slack that nobody can read**: the app has no `channels:read` or `groups:read`. The card of the connection names what is missing.
+- **It goes slowly**: Slack lets the app read some 50 threads a minute. An app that was made elsewhere and only installed in the
+  workspace gets 1 a minute: the customer makes the app in their own workspace.
+- **Somebody took back what they wrote**: the file follows with the next run, and earlier versions are deleted with it. At once: **Sync now**
+  on the source. A quote in a requirement stays; [removed-files.md](../specs/removed-files.md) is the way for legal reasons.
+- **A log line, a metric and the audit log never hold** a word of a thread, a name, an address, or the name of a channel.
+
 ## First 5 minutes
 
 1. Find the files: from a person's report (the file id, as `GET /api/v1/orgs/<org>/knowledge` lists it) or from the
@@ -767,7 +791,7 @@ for an incident.
 
 ### A connection to a document system does not work
 
-The connection of an organisation to SharePoint, Google Drive, Notion, Confluence or Jira (SRC-2, SRC-12, JSY-1) says itself what is wrong: its state and
+The connection of an organisation to SharePoint, Google Drive, Notion, Confluence, Jira or Slack (SRC-2, SRC-12, SRC-13, JSY-1) says itself what is wrong: its state and
 `last_error_code`. As the organisation: `select id, kind, state, last_error_code, last_checked_at, credential_expires_at
 from knowledge_connections; rollback;`. Do not copy its name, `config` or the credential's column into a ticket. The log
 lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowledge.connection_state` have the same words.
@@ -777,13 +801,13 @@ lines `knowledge.connection_checked`, `knowledge.connection_refused` and `knowle
 - **`app_unknown`, `tenant_unknown`, `rights_missing`, `places_closed`**: a right was taken away, or never given. The
   guides for the administrator say each step: [SharePoint](../specs/connect-sharepoint.md),
   [Google Drive](../specs/connect-google-drive.md), [Notion](../specs/connect-notion.md),
-  [Confluence](../specs/connect-confluence.md), [Jira](../specs/connect-jira.md). The app shows them without an account at
-  `/guides/connect-sharepoint`, `/guides/connect-google-drive`, `/guides/connect-notion`, `/guides/connect-confluence` and `/guides/connect-jira`. The connection's card names what is missing and which place is closed.
+  [Confluence](../specs/connect-confluence.md), [Jira](../specs/connect-jira.md), [Slack](../specs/connect-slack.md). The app shows them without an account at
+  `/guides/connect-sharepoint`, `/guides/connect-google-drive`, `/guides/connect-notion`, `/guides/connect-confluence`, `/guides/connect-jira` and `/guides/connect-slack`. The connection's card names what is missing and which place is closed.
 - **`api_disabled`** (Google Drive): the Google Drive API is off in the customer's project of Google Cloud. **`policy_blocked`**: a
   rule of their Google administrator refuses the account. Both are theirs to change; the guide names where.
 - **A shared drive is missing in the list**: the account is not a member of it. The drives are read from Google each time and
   are not entered by anybody; `config` holds only the first 50 for the card.
-- **`places_closed`** (Notion): nothing is shared with the connection. **`personal_token`**: somebody entered a person's own token,
+- **`places_closed`** (Notion): nothing is shared with the connection. **`personal_token`** (Notion, Slack): somebody entered a person's own token,
   which we refuse. A page that is missing in the list is found by opening the page it is in: Notion's search may leave one out.
 - **A first sync of Notion takes hours**: it lets one connection ask 180 or 600 times in a minute, by its plan, and each page is one
   question. The run waits as long as Notion says and goes on by itself; in `knowledge_source_nodes` the rows of the source

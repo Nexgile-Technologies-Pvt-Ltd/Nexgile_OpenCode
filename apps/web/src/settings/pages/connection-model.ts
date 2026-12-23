@@ -40,10 +40,11 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
   azure_devops: 'web.settings.connections.kind.azureDevOps',
   figma: 'web.settings.connections.kind.figma',
+  slack: 'web.settings.connections.kind.slack',
 }
 
 /** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
-export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'jira' | 'azure_devops' | 'figma'
+export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'jira' | 'azure_devops' | 'figma' | 'slack'
 const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   sharepoint: 'sharepoint',
   google_drive: 'google_drive',
@@ -54,13 +55,14 @@ const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   jira_datacenter: 'jira',
   azure_devops: 'azure_devops',
   figma: 'figma',
+  slack: 'slack',
 }
 export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily => FAMILIES[kind]
-/** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, and Microsoft a tenant. */
-type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma'>
-export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
-/** Whether its places are typed in. What Google's account and Notion's connection see is found, and each project chooses its files of Figma. */
-export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
+/** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, Microsoft a tenant, and Slack's token names its workspace. */
+type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma' | 'slack'>
+export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && hasPlaces(kind)
+/** Whether its places are typed in. What Google's account and Notion's connection see is found, each project chooses its files of Figma, and people send in the threads of Slack. */
+export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma' && kind !== 'slack'
 
 interface FamilyWords {
   /** Its places: sites, spaces or projects. */
@@ -161,6 +163,17 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
     removedKept: 'web.settings.connections.figma.removedKept',
     removedDeleted: 'web.settings.connections.figma.removedDeleted',
   },
+  slack: {
+    places: 'web.settings.connections.slack.threads',
+    noPlaces: 'web.settings.connections.slack.sentIn',
+    // nobody types a thread in, and what the token may change is said by the names of its rights
+    placesHint: 'web.settings.connections.slack.sentIn',
+    noAccess: 'web.settings.connections.slack.sentIn',
+    placeInvalid: 'web.settings.connections.slack.sentIn',
+    writes: 'web.settings.connections.slack.sentIn',
+    ...COPIED_FILES,
+    editHelp: 'web.settings.connections.slack.sentIn',
+  },
 }
 
 /** The hint under the address and an example of it. */
@@ -171,10 +184,11 @@ export const ADDRESS_WORDS: Readonly<Record<AddressedKind, { hint: string; examp
   jira_datacenter: { hint: 'web.settings.connections.jira.addressDataCenterHint', example: 'https://jira.contoso.com' },
   azure_devops: { hint: 'web.settings.connections.azureDevOps.addressHint', example: 'https://dev.azure.com/contoso' },
 }
-/** The token of a cloud is a service account's, Notion's a connection's, and the other one a person's own at the server; in Azure DevOps the person chooses its scopes. */
+/** The token of a cloud is a service account's, Notion's a connection's, Slack's an app's, and the other one a person's own at the server; in Azure DevOps the person chooses its scopes. */
 export const tokenHint = (kind: KnowledgeConnectionKind): string => {
   if (kind === 'azure_devops') return 'web.settings.connections.azureDevOps.tokenHint'
   if (kind === 'notion') return 'web.settings.connections.notion.tokenHint'
+  if (kind === 'slack') return 'web.settings.connections.slack.tokenHint'
   return kind === 'confluence_cloud' || kind === 'jira_cloud' ? 'web.settings.connections.form.tokenCloudHint' : 'web.settings.connections.form.tokenDataCenterHint'
 }
 /** A token of Figma always ends, at the latest after 90 days. */
@@ -210,6 +224,11 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'vso.work': 'web.settings.connections.right.azureWork',
   'file_content:read': 'web.settings.connections.right.figmaContent',
   'file_metadata:read': 'web.settings.connections.right.figmaMetadata',
+  commands: 'web.settings.connections.right.slackCommands',
+  'channels:history': 'web.settings.connections.right.slackPublic',
+  'groups:history': 'web.settings.connections.right.slackPrivate',
+  'users:read': 'web.settings.connections.right.slackPeople',
+  'users:read.email': 'web.settings.connections.right.slackEmail',
 }
 /** The same for the right on each chosen site, space, project or file. */
 export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, string>> = {
@@ -222,6 +241,7 @@ export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, st
   'Browse Projects': 'web.settings.connections.right.jiraBrowse',
   Readers: 'web.settings.connections.right.azureReaders',
   'can view': 'web.settings.connections.right.figmaView',
+  'Agents & apps': 'web.settings.connections.right.slackChannel',
 }
 
 /** SRC-6.3: the same for the rights that tell who may open each file. */
@@ -233,6 +253,8 @@ export const READER_RIGHT_KEYS: Readonly<Record<KnowledgeReaderRight, string>> =
   'read:space.permission:confluence': 'web.settings.connections.readers.right.spaces',
   'read:group:confluence': 'web.settings.connections.readers.right.groups',
   'read:user:confluence': 'web.settings.connections.readers.right.people',
+  'channels:read': 'web.settings.connections.readers.right.slackPublic',
+  'groups:read': 'web.settings.connections.readers.right.slackPrivate',
 }
 /** SRC-7: the same for the rights that tell who the whole company is. */
 export const COMPANY_RIGHT_KEYS: Readonly<Record<KnowledgeCompanyRight, string>> = {
@@ -293,6 +315,7 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   api_disabled: 'web.settings.connections.problem.apiDisabled',
   policy_blocked: 'web.settings.connections.problem.policyBlocked',
   personal_token: 'web.settings.connections.problem.personalToken',
+  other_workspace: 'web.settings.connections.slack.otherWorkspace',
   unreachable: 'web.settings.connections.problem.unreachable',
   too_many_requests: 'web.settings.connections.problem.tooManyRequests',
 }
@@ -306,6 +329,11 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
   notion: {
     credential_refused: 'web.settings.connections.notion.tokenRefused',
     places_closed: 'web.settings.connections.notion.nothingShared',
+  },
+  slack: {
+    credential_refused: 'web.settings.connections.slack.tokenRefused',
+    personal_token: 'web.settings.connections.slack.personalToken',
+    policy_blocked: 'web.settings.connections.slack.blocked',
   },
   azure_devops: {
     app_unknown: 'web.settings.git.azure.problem.appUnknown',
@@ -368,6 +396,8 @@ export interface ConnectionForm {
   keyFile: string
   /** Confluence Cloud, optional: a key of the Atlassian organisation. */
   organisationKey: string
+  /** Slack: what it signs with everything it sends us. */
+  signingSecret: string
   /** `yyyy-mm-dd`, or empty. */
   ends: string
   /** One site, space or project a line. */
@@ -389,18 +419,20 @@ export const emptyForm = (kind: KnowledgeConnectionKind = 'sharepoint'): Connect
   token: '',
   keyFile: '',
   organisationKey: '',
+  signingSecret: '',
   ends: '',
   places: '',
 })
 
 /** Without what must not stay in memory once the dialog closed. */
-export const withoutCredential = (form: ConnectionForm): ConnectionForm => ({ ...form, secret: '', certificate: '', privateKey: '', token: '', keyFile: '', organisationKey: '' })
+export const withoutCredential = (form: ConnectionForm): ConnectionForm => ({ ...form, secret: '', certificate: '', privateKey: '', token: '', keyFile: '', organisationKey: '', signingSecret: '' })
 
 export const linesOf = (text: string): string[] => [...new Set(text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
 
 const TENANT = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/i
 const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const PRINTABLE = /^[\x21-\x7e]+$/
+const SIGNING_SECRET = /^[0-9a-f]{32,64}$/i
 
 export const isTenant = (text: string): boolean => TENANT.test(text.trim())
 /** An application's id in Microsoft Entra ID. */
@@ -457,6 +489,8 @@ function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
     if (token) out.token = token
     const key = form.kind === 'confluence_cloud' && form.organisationKey.trim() ? secretProblem(form.organisationKey, '') : null
     if (key) out.organisationKey = key
+    const signed = form.signingSecret.trim()
+    if (form.kind === 'slack' && !SIGNING_SECRET.test(signed)) out.signingSecret = { key: signed ? 'web.settings.connections.slack.signingSecretInvalid' : 'web.settings.connections.slack.signingSecretMissing' }
   } else if (way === 'secret') {
     const secret = secretProblem(form.secret, 'web.settings.connections.form.secretMissing')
     if (secret) out.secret = secret
@@ -517,11 +551,12 @@ export const hasProblems = (problems: FormProblems): boolean => Object.keys(prob
 
 const endOf = (form: ConnectionForm) => (signsInWith(form) === 'certificate' ? null : expiresAtOf(form.ends))
 const tokenOf = (form: ConnectionForm) => ({ token: form.token.trim(), ...(form.kind === 'confluence_cloud' && form.organisationKey.trim() ? { organisationKey: form.organisationKey.trim() } : {}) })
+const slackCredential = (form: ConnectionForm) => ({ token: form.token.trim(), signingSecret: form.signingSecret.trim() })
 const appCredential = (form: ConnectionForm) => (form.proof === 'secret' ? { secret: form.secret.trim() } : { certificate: form.certificate.trim(), privateKey: form.privateKey.trim() })
 const appOf = (form: ConnectionForm) => ({ tenant: form.tenant.trim(), clientId: form.clientId.trim() })
 
 /** The credential of the form. */
-const credentialOf = (form: ConnectionForm) => (form.kind === 'google_drive' ? { serviceAccountKey: form.keyFile.trim() } : isApp(form) ? appCredential(form) : tokenOf(form))
+const credentialOf = (form: ConnectionForm) => (form.kind === 'google_drive' ? { serviceAccountKey: form.keyFile.trim() } : form.kind === 'slack' ? slackCredential(form) : isApp(form) ? appCredential(form) : tokenOf(form))
 const CREDENTIAL_FIELDS = { key: 'keyFile', token: 'token', secret: 'secret', certificate: 'certificate' } as const satisfies Record<ReturnType<typeof signsInWith>, ConnectionField>
 /** The credential's field, or its first: where a refused one is changed. */
 export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): ConnectionField => CREDENTIAL_FIELDS[signsInWith(form)]
@@ -534,6 +569,7 @@ export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeCo
   if (form.kind === 'google_drive') return { kind: form.kind, ...common, credential: { serviceAccountKey: form.keyFile.trim() } }
   if (form.kind === 'sharepoint') return { kind: form.kind, ...common, places, ...appOf(form), credential: appCredential(form) }
   if (form.kind === 'azure_devops') return { kind: form.kind, ...common, places, address, ...(isApp(form) ? { ...appOf(form), credential: appCredential(form) } : { credential: tokenOf(form) }) }
+  if (form.kind === 'slack') return { kind: form.kind, ...common, credential: slackCredential(form) }
   return form.kind === 'figma' || form.kind === 'notion' ? { kind: form.kind, ...common, credential: tokenOf(form) } : { kind: form.kind, ...common, places, address, credential: tokenOf(form) }
 }
 
@@ -573,6 +609,7 @@ function fieldOf(path: string, form: Pick<ConnectionForm, 'kind' | 'proof'>): Co
   if (at === 'credential.certificate') return 'certificate'
   if (at === 'credential.privateKey') return 'privateKey'
   if (at === 'credential.organisationKey') return 'organisationKey'
+  if (at === 'credential.signingSecret') return 'signingSecret'
   // the app that writes in a tracker is given with its credential
   if (at === 'credential.tenant') return 'tenant'
   if (at === 'credential.clientId') return 'clientId'

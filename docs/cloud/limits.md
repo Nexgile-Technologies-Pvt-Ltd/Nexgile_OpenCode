@@ -1306,6 +1306,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `webhooks.slack` (POST /api/v1/webhooks/slack) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `workspaces.access.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.set` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1368,6 +1369,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `webhooks.azure_boards`: messages of the service hooks of one project of Azure DevOps | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the secret is good | JSY-4 |
 | `webhooks.figma`: messages of the webhook of one file in Figma | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 10 | 1 s | 200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good | DSI-5 |
 | `webhooks.mail`: emails to the addresses of one organisation | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 60 | 1 min | 202 and dropped, with `later: true`: the mail service has the sender's server try again | SRC-13 |
+| `webhooks.slack`: messages of the app of one connected Slack workspace | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 120 | 1 min | 200 and dropped (Slack takes no other answer for received): the person sees no dialog and tries again; counted once the signature is good | SRC-13 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1490,6 +1492,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.jira` | request | 5 MiB | — | 413 `payload_too_large` | JSY-2 |
 | A request body of `webhooks.mail` | request | 25 MiB | — | 413 `payload_too_large` | SRC-13 |
+| A request body of `webhooks.slack` | request | 1 MiB | — | 413 `payload_too_large` | SRC-13 |
 | A request body of `workspaces.codeIndex.rebuild` | request | 1 KiB | — | 413 `payload_too_large` | SAG-07 |
 | Time to answer a request | request | 30 s (`PLATFORM_REQUEST_TIMEOUT_MS`) | — | 503 `unavailable` | PLT-01 |
 
@@ -1983,6 +1986,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Copied files whose source is asked before an answer who may read them (when that was longer ago than an hour) | answer | 20 | 2 s | the others are left out and named by their source; they are asked about in the background | SRC-6 |
 | Rows and folders of a SharePoint list with permissions of their own, in one file | file | 100 | — | nobody reads the file until an Admin chooses who does | SRC-6 |
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |
+| Emails that one person sends to projects | person | 50 | 24 hours | the email is refused, and comes back to its sender | SRC-13 |
+| Threads that one person saves from Slack | person | 50 | 24 hours | the dialog in Slack says so, and nothing is saved | SRC-13 |
+| Threads of one chat in a project | project | 500 | — | the dialog in Slack says so, and nothing is saved; a thread that is there can be saved again | SRC-13 |
+| Messages of a thread that are copied | thread | 1,000 | — | the first ones are copied, and the file says that there are more | SRC-13 |
 | Projects that one source of the organisation is shared with | source | 200 | — | 422 `limit_reached` (`details.limit`: `knowledge_source_projects`) | SRC-8 |
 | What a project's Admin asks the organisation for | question | 500 characters | — | 400 `validation_failed` | SRC-8 |
 | Notifications about what a project asks for | project | 1 | 1 day | the question changes, and nobody is told again | SRC-8 |

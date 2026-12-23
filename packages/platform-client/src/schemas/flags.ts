@@ -74,6 +74,7 @@ export const FLAG_KEYS = [
   'specs.knowledge_trust',
   'specs.knowledge_mail',
   'specs.knowledge_labels',
+  'specs.knowledge_threads',
   'specs.knowledge_left_out',
   'specs.knowledge_outline',
   'specs.knowledge_chapters',

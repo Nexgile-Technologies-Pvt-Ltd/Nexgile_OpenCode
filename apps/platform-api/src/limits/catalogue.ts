@@ -7,7 +7,7 @@
  * A handler that counts a new limit itself adds it to HAND_COUNTED_LIMITS from the constant it uses, so the document
  * and the policy test see it.
  */
-import { type HttpMethod, KNOWLEDGE_MAIL_LIMITS, ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, type RouteAuth, type RouteScope, type RouteTable, TRACKER_SYNC_LIMITS } from '@nexgile/platform-client'
+import { type HttpMethod, KNOWLEDGE_MAIL_LIMITS, KNOWLEDGE_THREAD_LIMITS, ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, type RouteAuth, type RouteScope, type RouteTable, TRACKER_SYNC_LIMITS } from '@nexgile/platform-client'
 import { AUDIT_EXPORTS_PER_ORG_HOUR, AUDIT_LIST_PER_ORG_MINUTE } from '../audit/handlers.ts'
 import { testConfig } from '../config.ts'
 import { createHandlers } from '../handlers.ts'
@@ -252,6 +252,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: KNOWLEDGE_MAIL_LIMITS.perOrgMinute,
     windowSeconds: 60,
     over: '202 and dropped, with `later: true`: the mail service has the sender\'s server try again',
+  },
+  {
+    route: 'webhooks.slack',
+    action: 'webhook_deliveries',
+    what: 'messages of the app of one connected Slack workspace',
+    key: 'installation',
+    limit: KNOWLEDGE_THREAD_LIMITS.webhooksPerMinute,
+    windowSeconds: 60,
+    over: '200 and dropped (Slack takes no other answer for received): the person sees no dialog and tries again; counted once the signature is good',
   },
   { route: 'workspaces.create', action: 'workspace_creates', what: 'workspaces created', key: 'org', limit: WORKSPACE_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(['workspaces.start', 'workspaces.stop'] as const).map((route) => ({

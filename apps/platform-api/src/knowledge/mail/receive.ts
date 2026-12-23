@@ -19,7 +19,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService, ServerUploadRef } from '../../modules/storage/objects-service.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
-import { knowledgeActionsAt } from '../authz.ts'
+import { knowledgeActionsAt, memberByAddress } from '../authz.ts'
 import { checkLimits, insertVersion, lockKnowledge, nextVersion, recordAdded, usageOf, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { withoutAddresses } from '../convert/email-addresses.ts'
 import { ownerRefOf } from '../object-ref.ts'
@@ -159,8 +159,7 @@ async function placeOf(db: Db, to: string, domain: string): Promise<Place | null
 
 /** The member with this address who may add files to the project now, or why the email is not taken. */
 async function admit(tx: OrgTx, projectId: string, address: string, digest: Uint8Array, now: number): Promise<{ userId: string } | { refused: MailRefusal | 'known' }> {
-  const [member] = await tx.named('knowledge.mail.member')<{ userId: string }>`
-    select u.id as "userId" from users u join memberships m on m.user_id = u.id and m.org_id = ${tx.orgId} where u.primary_email = ${address} and u.email_verified and u.deleted_at is null and u.disabled_at is null and u.suspended_at is null`
+  const member = await memberByAddress(tx, address)
   if (!member) return { refused: 'not_a_member' }
   if (!(await knowledgeActionsAt(tx, member.userId, projectId))?.has('knowledge.manage')) return { refused: 'may_not_add' }
   const [seen] = await tx.named('knowledge.mail.seen')<{ known: boolean; today: number }>`
@@ -168,7 +167,7 @@ async function admit(tx: OrgTx, projectId: string, address: string, digest: Uint
       (select count(*)::int from knowledge_mails k where k.org_id = ${tx.orgId} and k.user_id = ${member.userId} and k.received_at > ${new Date(now - DAY_MS)}) as today`
   if (seen?.known) return { refused: 'known' }
   if (Number(seen?.today ?? 0) >= KNOWLEDGE_MAIL_LIMITS.perPersonDay) return { refused: 'over_day' }
-  return member
+  return { userId: member.userId }
 }
 
 /** The folder of the project's emails, made anew when somebody deleted it; none where the project has no room for one. */

@@ -60,7 +60,7 @@
  * counts and codes, never a name, an address, an original's id or a marker; an error of a connector is kept as its code.
  */
 import { sqlState, type Db, type OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SYNC_ASK_MINUTES, type KnowledgeSource, type KnowledgeWithdrawalReason } from '@nexgile/platform-client'
+import { isChatKind, KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SYNC_ASK_MINUTES, type KnowledgeSource, type KnowledgeWithdrawalReason } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobPlaces, JobRegistry } from '../jobs/registry.ts'
@@ -97,6 +97,7 @@ import { bytesHere, countFound, overLimits, roomAfter, RUN_COUNTED, SOURCE_PREVI
 import { askAgainIn, cleanOwner, cleanPage, cleanPerson, cleanVersion, FILTER_CODES, growingWaitMs, isFiltered, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type CleanChange, type FileLimits, type ListedItem, type SourceFilters } from './sync-rules.ts'
 import { bytesWanted, hasTree, PLACE_BATCH, placeOriginals, storeFolders, treeOf, type TreeRun } from './sync-tree.ts'
 import { goneOriginals, withdrawGone } from './sync-withdrawal.ts'
+import { anyDue } from './threads/store.ts'
 import { ASKED_FILES, whyGone } from './withdrawals/ask-source.ts'
 
 /** Step 3: originals of one source read at a time, and of all sources in one instance. */
@@ -1427,6 +1428,8 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
       const ended = asked ? ({ state: 'stopped', code: 'mass_withdrawal' } as const) : ({ state: 'done', code: null } as const)
       await endRun(tx, step, ended.state, ended.code, now)
       await gonesDue(tx, step.source.id)
+      // SRC-13: somebody sent a thread while this run was open
+      if (isChatKind(step.source.kind) && (await anyDue(tx, step.source.id))) await startSync(tx, step.source.id, { now })
       if (step.source.originals === AT_SOURCE) await readAfterSync(tx, step.source.id, now)
       const [run] = await tx.named('knowledge.sync.counts')<Record<ItemState | 'listed', number>>`
         select listed, added, changed, updated, unchanged, withdrawn, left_out, failed from knowledge_sync_runs where id = ${step.runId} and org_id = ${orgId}`

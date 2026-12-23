@@ -2,13 +2,13 @@
  * The document systems of the local stack (SRC-2.2, #895): what they start with, the commands that change it over HTTP,
  * and that the server runs alone, on 127.0.0.1, without the network. The fakes have their own tests
  * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`, `fake-jira.test.ts`); the made-up Figma is
- * tested with what reads it (`apps/platform-api/src/specs/frames/__tests__/`), and so are the made-up Google
- * and Notion (`apps/platform-api/src/knowledge/`).
+ * tested with what reads it (`apps/platform-api/src/specs/frames/__tests__/`), and so are the made-up Google,
+ * Notion and Slack (`apps/platform-api/src/knowledge/`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { join } from 'node:path'
-import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_NOTION, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_NOTION, DEV_SHAREPOINT, DEV_SLACK, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -64,7 +64,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -236,6 +236,72 @@ describe('Notion', () => {
     expect([(await notion('/users/me', undefined, token)).status, (await notion('/users/me', undefined, other)).status]).toEqual([401, 200])
     // a person's token says whose it is
     expect((await notion('/users/me', undefined, (await own('/_dev/notion', { person: 'Mia Member' })).body.token)).body.bot.owner.type).toBe('user')
+  })
+})
+
+describe('Slack', () => {
+  const slack = async (method: string, fields: Record<string, string> = {}, token: string = DEV_SLACK.token): Promise<any> =>
+    (await docs.server.ask(`https://slack.com/api/${method}`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: new URLSearchParams(fields) })).json()
+  const wordsIn = async (channel: string, ts: string, token?: string) => (await slack('conversations.replies', { channel, ts }, token)).messages?.map((m: any) => m.text)
+
+  it('starts with a decision of twelve messages, a private channel that the app is in, and one that it is not in', async () => {
+    const { body } = await own('/_dev')
+    expect(body.slack).toEqual({ address: 'https://fabrikam.slack.com', ...DEV_SLACK, people: ['Olivia Owner', 'Adam Admin', 'Eddie Editor', 'Mia Member', 'Victor Viewer'], channels: ['shop', 'pricing', 'board'] })
+    expect(await slack('auth.test')).toMatchObject({ ok: true, team: 'Fabrikam' })
+    const [shop, pricing, board] = ['shop', 'pricing', 'board'].map(name => docs.slackChannels.get(name)!.id) as [string, string, string]
+    expect([(await slack('conversations.info', { channel: shop })).channel.is_private, (await slack('conversations.info', { channel: pricing })).channel.is_private, (await slack('conversations.info', { channel: board })).error]).toEqual([false, true, 'channel_not_found'])
+    expect((await slack('users.list')).members.map((m: any) => m.profile.email).filter(Boolean)).toEqual(['owner', 'admin', 'editor', 'member', 'viewer'].map(n => `${n}@acme.test`))
+  })
+
+  it('an app, a person, a channel and a thread of its own, which is changed and deleted', async () => {
+    const { body: { token, signingSecret } } = await own('/_dev/slack', { app: 'e2e' })
+    expect(signingSecret).toMatch(/^[0-9a-f]{32}$/)
+    await own('/_dev/slack', { person: 'Nora New', email: 'nora@acme.test' })
+    const { body: { id } } = await own('/_dev/slackchannel', { channel: 'mine', private: true, join: ['Nora New', 'e2e'] })
+    const { body: { ts } } = await own('/_dev/slackmessage', { channel: 'mine', by: 'Nora New', text: 'Which colour?', answers: 2 })
+    const { body: { ts: last } } = await own('/_dev/slackmessage', { channel: 'mine', by: 'Nora New', text: 'Blue', thread: ts, files: ['Blue.png'] })
+    expect(await wordsIn(id, ts, token)).toEqual(['Which colour?', 'Answer 1', 'Answer 2', 'Blue'])
+    await own('/_dev/slackmessage', { channel: 'mine', ts, text: 'Which colour do we take?' })
+    await own('/_dev/slackmessage', { channel: 'mine', ts: last, delete: true })
+    expect(await wordsIn(id, ts, token)).toEqual(['Which colour do we take?', 'Answer 1', 'Answer 2'])
+    await own('/_dev/slackchannel', { channel: 'mine', leave: ['e2e'] })
+    expect((await slack('conversations.replies', { channel: id, ts }, token)).error).toBe('channel_not_found')
+    await own('/_dev/slackchannel', { channel: 'mine', private: false })
+    expect((await slack('conversations.info', { channel: id }, token)).channel.is_private).toBe(false)
+    await own('/_dev/slack', { person: 'Nora New', deactivated: true })
+    expect((await slack('users.info', { user: docs.slackPeople.get('Nora New')!.id }, token)).user.deleted).toBe(true)
+    await own('/_dev/slack', { app: 'e2e', revoke: true })
+    expect((await slack('auth.test', {}, token)).error).toBe('invalid_auth')
+    for (const [command, wrong] of [['slackchannel', { channel: 'x', join: ['Nobody'] }], ['slackmessage', { channel: 'nowhere', by: 'Nora New', text: 'x' }], ['slackmessage', { channel: 'mine', by: 'Nora New' }], ['slack', {}], ['slackaction', { by: 'Nora New', dialog: true }], ['slackaction', { by: 'Nora New', channel: 'mine', ts, app: 'none' }]] as const)
+      expect((await own(`/_dev/${command}`, wrong)).status).toBe(400)
+  })
+
+  it('the message that Slack sends when somebody chooses the action, the dialog on their screen, and what they pick', async () => {
+    const payloadOf = (body: { body: string }) => JSON.parse(new URLSearchParams(body.body).get('payload')!)
+    const { body: { ts } } = await own('/_dev/slackmessage', { channel: 'shop', by: 'Mia Member', text: 'We close at six.' })
+    const { body } = await own('/_dev/slackaction', { by: 'Mia Member', channel: 'shop', ts })
+    expect(Object.keys(body.headers).sort()).toEqual(['content-type', 'x-slack-request-timestamp', 'x-slack-signature'])
+    expect(payloadOf(body)).toMatchObject({ type: 'message_action', callback_id: 'save_to_specs', message: { text: 'We close at six.' } })
+    const plain = (text: string) => ({ type: 'plain_text', text })
+    const view = { type: 'modal', title: plain('Save'), submit: plain('Save'), blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'Where to?' } }, { type: 'input', block_id: 'p', label: plain('Project'), element: { type: 'static_select', action_id: 'p', options: [{ text: plain('Shop'), value: '1' }] } }] }
+    const opened = await docs.server.ask('https://slack.com/api/views.open', { method: 'POST', headers: { authorization: `Bearer ${DEV_SLACK.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ trigger_id: payloadOf(body).trigger_id, view }) })
+    expect(await opened.json()).toMatchObject({ ok: true })
+    expect((await own('/_dev/slackaction', { by: 'Mia Member', dialog: true })).body).toEqual({ words: 'Where to?\nProject', projects: ['Shop'] })
+    expect((await own('/_dev/slackaction', { by: 'Adam Admin', dialog: true })).status).toBe(400)
+    // brought to an address of this machine, signed
+    const came = Promise.withResolvers<{ signature: string | null; payload: any }>()
+    const app = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(request) {
+      came.resolve({ signature: request.headers.get('x-slack-signature'), payload: payloadOf({ body: await request.text() }) })
+      return new Response()
+    } })
+    try {
+      await own('/_dev/slackaction', { by: 'Mia Member', project: 'Shop', url: `http://127.0.0.1:${app.port}/api/v1/webhooks/slack` })
+      const { signature, payload } = await came.promise
+      expect(signature).toMatch(/^v0=[0-9a-f]{64}$/)
+      expect(payload).toMatchObject({ type: 'view_submission', view: { state: { values: { p: { p: { selected_option: { value: '1' } } } } } } })
+    } finally {
+      await app.stop(true)
+    }
   })
 })
 

@@ -149,7 +149,8 @@ function filtersFor(kind: string, settings: unknown, given: KnowledgeSourceFilte
   return {}
 }
 
-function freeSourceName(wanted: string, taken: ReadonlySet<string>): string {
+/** `wanted`, or with a number behind it where that is taken. */
+export function freeSourceName(wanted: string, taken: ReadonlySet<string>): string {
   const plain = cutTo(wanted.trim(), KNOWLEDGE_SOURCE_NAME_MAX_CHARS)
   if (!taken.has(plain.toLowerCase())) return plain
   for (let n = 2; ; n++) {

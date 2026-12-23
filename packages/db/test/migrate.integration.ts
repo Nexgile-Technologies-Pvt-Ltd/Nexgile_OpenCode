@@ -183,6 +183,7 @@ describe('bun run db:migrate', () => {
       'knowledge_sources',
       'knowledge_sync_items',
       'knowledge_sync_runs',
+      'knowledge_threads',
       'knowledge_version_texts',
       'knowledge_versions',
       'legal_acceptances',

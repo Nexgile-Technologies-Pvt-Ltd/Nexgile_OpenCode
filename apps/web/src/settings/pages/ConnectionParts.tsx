@@ -7,7 +7,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_COMPANY_RIGHTS, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -16,6 +16,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
 import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
+import { slackManifest } from './slack-manifest'
 
 export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
 
@@ -365,14 +366,44 @@ export function RightsExplained({ kind, origin, rights, section }: { kind: Knowl
   )
 }
 
+/** The text that the app in Slack is made from, to be sent to the person who makes it: it has the address of this Nexgile in it. */
+export function SlackAppText({ origin }: { origin: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [copied, setCopied] = useState<boolean | null>(null)
+  const text = slackManifest(origin)
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-slack-app="">
+      <h3 id={id} className="font-semibold">{t('web.settings.connections.slack.manifest')}</h3>
+      <p className="text-secondary">{t('web.settings.connections.slack.manifestHelp')}</p>
+      {/* it scrolls, so the keyboard has to reach it */}
+      <pre tabIndex={0} role="region" aria-labelledby={id} className="max-h-40 w-full overflow-auto rounded-md border border-border bg-sunken p-3 font-mono text-caption">{text}</pre>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <SecondaryButton
+          className="gap-1.5 !px-3 !text-label-sm"
+          onClick={() => {
+            const written = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'))
+            written.then(() => setCopied(true), () => setCopied(false))
+          }}
+        >
+          <Copy aria-hidden="true" className="size-4 shrink-0" />
+          {t('web.settings.connections.slack.manifestCopy')}
+        </SecondaryButton>
+        <span role="status">{copied === null ? '' : t(copied ? 'web.common.valueCopied' : 'web.common.valueNotCopied')}</span>
+      </div>
+    </section>
+  )
+}
+
 // ── the form ─────────────────────────────────────────────────────────────────
 
 /** The form's state, as `useCheckedForm` gives it. */
 export type FormFieldsProps = FieldsOf<ConnectionForm, ConnectionField>
 
-export function KindChoice({ kind, busy, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
+/** `chats`: threads can be saved from a chat (SRC-13); while that is switched off none is offered. */
+export function KindChoice({ kind, chats, busy, onPick }: { kind: KnowledgeConnectionKind; chats: boolean; busy: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
   const { t } = useTranslation()
-  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
+  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => chats || !isChatKind(value)).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
 }
 
 export function NameField(props: FormFieldsProps) {
@@ -381,7 +412,7 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the system is, and for SharePoint the app in it; nothing for Google Drive, Notion and Figma, which have one address. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
+/** Where the system is, and for SharePoint the app in it; nothing for Google Drive, Notion, Figma and Slack, which have one address. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
@@ -489,6 +520,7 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
       {form.kind === 'azure_devops' && isApp(form) && (keeps === undefined ? <AppFields {...props} /> : <ClientIdField {...props} />)}
       {way === 'key' && <KeyFileField {...props} />}
       {way === 'token' && field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })}
+      {form.kind === 'slack' && field('signingSecret', t('web.settings.connections.slack.signingSecret'), { type: 'password', mono: true, hint: t('web.settings.connections.slack.signingSecretHint') })}
       {way === 'secret' && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
       {/* it finds the people who read a page: an account that only publishes (SRC-17) needs none */}
       {form.kind === 'confluence_cloud' && !props.toPublish && field('organisationKey', t('web.settings.connections.form.organisationKey'), { type: 'password', mono: true, hint: t('web.settings.connections.form.organisationKeyHint') })}
