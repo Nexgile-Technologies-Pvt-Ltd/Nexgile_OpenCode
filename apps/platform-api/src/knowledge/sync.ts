@@ -213,7 +213,7 @@ async function tooManyToCount(tx: OrgTx, step: Step, listed: number, max: number
 const FINAL: ReadonlySet<SyncErrorCode> = new Set(['unauthorized', 'listing_stuck', 'marker_expired', 'place_gone', 'source_max_bytes', 'source_max_files', 'storage_full'])
 
 /** Only what a listing says can change these: trying the original again would come to the same. */
-const LISTED_REASONS: readonly string[] = ['not_published', 'being_edited', 'too_many_rows', ...FILTER_CODES]
+const LISTED_REASONS: readonly string[] = ['not_published', 'being_edited', 'too_many_rows', 'export_too_large', ...FILTER_CODES]
 
 interface Step {
   runId: string

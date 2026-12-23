@@ -40,9 +40,8 @@ import { knowledgeActionsAt } from '../authz.ts'
 import type { KnowledgeConfig } from '../config.ts'
 import { recordOf } from '../connectors/connection-reader.ts'
 import { ConfluenceSettings } from '../connectors/confluence.ts'
-import { pickerOf } from '../connectors/registry.ts'
-import { isLibrary, placeKindOf } from '../connectors/sharepoint.ts'
-import { filtersJson, filtersOf } from '../connectors/sharepoint-picker.ts'
+import { filtersJson, filtersOf } from '../connectors/folder-picker.ts'
+import { pickerOf, placeRulesOf } from '../connectors/registry.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { cutTo } from '../limits.ts'
 import { API_SOURCE, deleteSource, getSource, listSources, nameSource, recordSource, requireApiSource } from '../sources.ts'
@@ -114,34 +113,30 @@ async function requirePlace(tx: OrgTx, caller: KnowledgeActor, projectId: string
 
 /** The same choice reads the same: the ids in the settings, without the names, which can change, and without the filters. */
 function choiceKey(kind: string, settings: unknown, topFolder: string | null): string | null {
-  if (kind === 'sharepoint') {
-    const { siteId, driveId, listId, pages } = recordOf(settings)
-    return JSON.stringify([siteId, driveId, topFolder, listId, pages])
-  }
+  const rules = placeRulesOf(kind)
+  if (rules) return rules.keyOf(settings, topFolder)
   const s = ConfluenceSettings.safeParse(settings)
   return s.success ? JSON.stringify([s.data.space.id, s.data.page?.id ?? null, s.data.label?.name.toLowerCase() ?? null]) : null
 }
 
-/** What a chosen place in SharePoint is. */
-function chosenKindOf(placeId: string): 'library' | 'folder' | 'list' | 'pages' {
-  const kind = placeKindOf(placeId)
-  return kind === null || kind === 'site' ? 'library' : kind
-}
+/** What a place that was browsed to is. */
+const chosenKindOf = (kind: string, placeId: string) => placeRulesOf(kind)?.kindOf(placeId) ?? 'folder'
 
 /** What was chosen, for the person; null for a source whose settings are not of this form. */
-function chosenJson(settings: unknown, place: ChosenPlaceRow | null): KnowledgeChosen | null {
-  if (place) return { place: { ...place, kind: chosenKindOf(place.id) } }
+function chosenJson({ kind, settings, place }: Pick<ReadRow, 'kind' | 'settings' | 'place'>): KnowledgeChosen | null {
+  if (place) return { place: { ...place, kind: chosenKindOf(kind, place.id) } }
   const s = ConfluenceSettings.safeParse(settings)
   if (!s.success) return null
   const { space, page, label } = s.data
   return { space: { key: space.key, name: space.name ?? space.key }, page: page ? { id: page.id, name: page.title ?? page.id } : null, label: label?.name ?? null }
 }
 
-/** Only a library in SharePoint has the types, sizes and folders that a person can leave out. */
+/** Only a library in SharePoint and Google Drive have the types, sizes and folders that a person can leave out. */
 function filtersFor(kind: string, settings: unknown, given: KnowledgeSourceFilters): SourceFilters {
-  const has = kind === 'sharepoint' && isLibrary(settings)
-  if (!has && Object.keys(given).length > 0) throw otherKind('filters')
-  return has ? filtersOf(settings, given) : {}
+  const rules = placeRulesOf(kind)
+  if (rules?.hasFiles(settings)) return filtersOf(rules, settings, given)
+  if (Object.keys(given).length > 0) throw otherKind('filters')
+  return {}
 }
 
 function freeSourceName(wanted: string, taken: ReadonlySet<string>): string {
@@ -188,7 +183,7 @@ export async function countSource(deps: ChooseDeps, ctx: KnowledgeContext, calle
         values (${id}, ${tx.orgId}, ${projectId}::uuid, ${kind}, ${name}, ${SOURCE_PREVIEW}, ${connectionId}, ${JSON.stringify(chosen.settings)}::text::jsonb, ${topFolder},
           ${chosen.place ? JSON.stringify(chosen.place) : null}::text::jsonb, ${JSON.stringify(filters)}::text::jsonb, ${caller.userId}, ${now}, ${now})`
       const { choice } = body
-      await recordCount(tx, ctx, caller, id, { project_id: projectId, kind, of: 'place' in choice ? chosenKindOf(choice.place) : choice.page ? 'page' : choice.label ? 'label' : 'space' })
+      await recordCount(tx, ctx, caller, id, { project_id: projectId, kind, of: 'place' in choice ? chosenKindOf(kind, choice.place) : choice.page ? 'page' : choice.label ? 'label' : 'space' })
       await startSync(tx, id, { now, askedBy: caller.userId, count: { filters } })
       return previewOf(tx, deps, id)
     },
@@ -248,9 +243,9 @@ async function folderNames(tx: OrgTx, sourceId: string, filters: SourceFilters |
 /** What a source reads now, with the filters in force. */
 export async function choiceOf(tx: OrgTx, caller: KnowledgeActor, sourceId: string): Promise<KnowledgeSourceChoice> {
   const row = await readSource(tx, caller, sourceId)
-  const choice = chosenJson(row.settings, row.place)
+  const choice = chosenJson(row)
   if (!choice) throw new ApiError('not_found')
-  return { sourceId, connectionId: row.connectionId, name: row.name, choice, filters: filtersJson(row.filters, row.settings, await folderNames(tx, sourceId, row.filters)) }
+  return { sourceId, connectionId: row.connectionId, name: row.name, choice, filters: filtersJson(placeRulesOf(row.kind), row.filters, row.settings, await folderNames(tx, sourceId, row.filters)) }
 }
 
 /** Ends a count of the source that runs or waits. Its list of originals goes with it. */
@@ -327,7 +322,7 @@ async function overOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'quotas'>, ro
 
 export async function previewOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'quotas'>, sourceId: string): Promise<KnowledgeSourcePreview> {
   const row = await previewRow(tx, sourceId)
-  const choice = row && chosenJson(row.settings, row.place)
+  const choice = row && chosenJson(row)
   if (!row || !choice) throw new ApiError('not_found')
   const state = row.finished ? 'failed' : row.runState === RUN_COUNTED ? 'counted' : 'counting'
   const found = state === 'counted' ? row.found : null
@@ -342,7 +337,7 @@ export async function previewOf(tx: OrgTx, deps: Pick<ChooseDeps, 'config' | 'qu
     connectionId: row.connectionId,
     name: row.name,
     choice,
-    filters: filtersJson(row.filters, row.settings, await folderNames(tx, sourceId, row.filters)),
+    filters: filtersJson(placeRulesOf(row.kind), row.filters, row.settings, await folderNames(tx, sourceId, row.filters)),
     state,
     errorCode: state === 'failed' ? (row.errorCode ?? 'internal') : null,
     found: found ? [...found.files, ...found.leftOut].reduce((n, f) => n + f.files, 0) : Math.max(Number(row.listed), Number(read?.n ?? 0)),
