@@ -364,13 +364,17 @@ export const ChangePlaceList = z.strictObject({
 })
 export type ChangePlaceList = z.infer<typeof ChangePlaceList>
 
+const PhaseChangeRequest = z.strictObject({ number: z.number().int().min(1), key: z.string().max(20), title: z.string().max(L.titleChars * 4) })
+
 /** What reopening a phase of a spec rests on. */
 export const PhaseChangeRequests = z.strictObject({
   /** A reopen needs one of these (the setting is on, and the spec is in a frozen version). */
   required: z.boolean(),
   /** The newest frozen version that holds the spec. */
   release: z.string().max(400).nullable(),
-  requests: z.array(z.strictObject({ number: z.number().int().min(1), key: z.string().max(20), title: z.string().max(L.titleChars * 4) })).max(100),
+  requests: z.array(PhaseChangeRequest).max(100),
+  /** Requests that name the phase and are not decided yet, so that nobody writes a second one for it. The newest first. */
+  waiting: z.array(PhaseChangeRequest).max(10),
   urgentFixes: z.array(z.strictObject({ id: Id, text: z.string().max(1200) })).max(100),
   /** Whether the reader may write a request here. */
   mayCreate: z.boolean(),

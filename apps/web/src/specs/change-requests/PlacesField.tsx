@@ -45,6 +45,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
   const [open, setOpen] = useState<{ document: OpenPointDocument; suggestions: number } | null>(null)
   const [said, setSaid] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
+  const section = useRef<HTMLElement>(null)
   const take = useOneAction(changeProblem)
 
   const load = useMemo(
@@ -81,6 +82,8 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
   const goOn = (place: Pick<FormPlace, 'change' | 'words'>) => {
     add({ documentId: open!.document.id, anchor: null, text: null, ...place }, open!.document)
     close()
+    // Something new needs its words next: the row that was added last has the field for them.
+    if (place.change === 'added') requestAnimationFrame(() => [...(section.current?.querySelectorAll<HTMLElement>('[data-place-words]') ?? [])].at(-1)?.focus())
   }
   const takeWaiting = () =>
     void take.run(async () => {
@@ -103,7 +106,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
   const change = (index: number, next: Partial<FormPlace>) => onChange({ places: places.map((p, i) => (i === index ? { ...p, ...next } : p)) })
 
   return (
-    <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-title`} data-change-places={places.length} data-change-suggestions={suggestions.length}>
+    <section ref={section} className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-title`} data-change-places={places.length} data-change-suggestions={suggestions.length}>
       <div className="flex min-w-0 flex-col gap-1">
         <h3 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-label font-semibold outline-none" data-change-field="places">{t('specs.changes.form.places')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.changes.places.hint')}</p>

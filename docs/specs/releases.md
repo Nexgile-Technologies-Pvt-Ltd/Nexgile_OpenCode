@@ -53,6 +53,9 @@ Before it, `POST …/releases/check` says what a freeze would hold and what is s
 By default these only warn, and the release keeps the numbers. An Owner or Admin can make each of them a **stop** for
 the project; a freeze then answers 409 `release_blocked` and leaves nothing.
 
+What was agreed can still change afterwards: with a [change request](change-requests.md) people see what it touches and costs, and
+decide. A project can ask for one before a phase of a frozen version is reopened.
+
 ## In the web app
 
 **Releases** in the project's tabs lists them: the planned ones first, then the frozen ones, newest first, and what was

@@ -491,6 +491,11 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
     setDialog(null)
   }
   const close = () => setDialog(null)
+  // The button saves first and is off meanwhile, so the dialog cannot know that it was the one that opened it.
+  const closeSend = () => {
+    close()
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-change-action="send"]')?.focus())
+  }
   const describe = (error: unknown): Pick<ChangeProblem, 'key' | 'values'> => {
     const { key, values } = changeProblem(error)
     return { key, ...(values ? { values } : {}) }
@@ -555,7 +560,7 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
       {dialog === 'send' && (
         <SendDialog
           detail={detail}
-          onClose={close}
+          onClose={closeSend}
           onSend={async (outsideUserId) => {
             await change(() => client.call('specs.changeRequests.send', { params, body: { version: r.version, outsideUserId } }), t('specs.changes.said.sent'))
             done()

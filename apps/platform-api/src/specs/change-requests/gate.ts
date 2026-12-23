@@ -58,7 +58,7 @@ export async function gateOf(tx: OrgTx, env: GateEnv, userId: string, spec: Pick
 /** The sentence leads to the form: the web app opens it with the spec and the phase filled in. */
 const required = (release: string | null, message: string, reason: string) => new ApiError('change_request_required', message, { details: { reason, ...(release ? { release } : {}) } })
 
-interface AcceptedRequest {
+interface NamingRequest {
   id: string
   number: number
   title: string
@@ -66,17 +66,25 @@ interface AcceptedRequest {
 }
 
 /** The accepted requests of the project that name the spec and whose change is not made yet, the newest first. */
-async function acceptedFor(tx: OrgTx, spec: Pick<GatedSpec, 'id' | 'projectId'>, only: { number?: number; suggestionIds?: readonly string[] } = {}): Promise<AcceptedRequest[]> {
+async function acceptedFor(tx: OrgTx, spec: Pick<GatedSpec, 'id' | 'projectId'>, only: { number?: number; suggestionIds?: readonly string[] } = {}): Promise<NamingRequest[]> {
   const suggestions = only.suggestionIds ? uuidArray(only.suggestionIds) : null
-  return tx.named('specs.change_requests.accepted_for')<AcceptedRequest>`
+  return tx.named('specs.change_requests.accepted_for')<NamingRequest>`
     select id, number, title, effect -> 'documents' as documents from change_requests
     where org_id = ${tx.orgId} and project_id = ${spec.projectId} and state = 'decided' and decision = 'accepted' and effect -> 'documents' @> ${JSON.stringify([{ specId: spec.id }])}::text::jsonb
       and (${only.number ?? null}::int is null or number = ${only.number ?? null}::int) and (${suggestions}::uuid[] is null or suggestion_ids @> ${suggestions}::uuid[])
     order by number desc limit 100`
 }
 
+/** The requests of the project that name the spec and wait for a decision, the newest first. */
+async function waitingFor(tx: OrgTx, spec: Pick<GatedSpec, 'id' | 'projectId'>): Promise<NamingRequest[]> {
+  return tx.named('specs.change_requests.waiting_for')<NamingRequest>`
+    select id, number, title, effect -> 'documents' as documents from change_requests
+    where org_id = ${tx.orgId} and project_id = ${spec.projectId} and state = 'in_review' and effect -> 'documents' @> ${JSON.stringify([{ specId: spec.id }])}::text::jsonb
+    order by number desc limit 100`
+}
+
 /** Whether the change of a request concerns the phase: its document's own, or a later one. */
-const covers = (r: AcceptedRequest, spec: GatedSpec, phase: SpecPhase): boolean =>
+const covers = (r: NamingRequest, spec: GatedSpec, phase: SpecPhase): boolean =>
   phasesOfChange(spec.workflow, r.documents.filter((d) => d.specId === spec.id).map((d) => d.document.kind)).includes(phase)
 
 /** What a person reopens a phase for (`specs.phases.reopen`). */
@@ -120,12 +128,14 @@ export async function warrantOfSuggestions(tx: OrgTx, env: GateEnv, userId: stri
 
 /** What the reopen dialog offers for a phase. */
 export async function phaseRequests(tx: OrgTx, env: GateEnv, userId: string, spec: GatedSpec, phase: SpecPhase): Promise<Omit<PhaseChangeRequests, 'mayCreate'>> {
-  if (!isOn(env, tx.orgId, userId)) return { required: false, release: null, requests: [], urgentFixes: [] }
+  if (!isOn(env, tx.orgId, userId)) return { required: false, release: null, requests: [], waiting: [], urgentFixes: [] }
   const gate = await gateOf(tx, env, userId, spec)
-  const requests = (await acceptedFor(tx, spec)).filter((r) => covers(r, spec, phase)).map((r) => ({ number: r.number, key: changeRequestKey(r.number), title: r.title }))
+  const ofPhase = (found: readonly NamingRequest[]) => found.filter((r) => covers(r, spec, phase)).map((r) => ({ number: r.number, key: changeRequestKey(r.number), title: r.title }))
+  const requests = ofPhase(await acceptedFor(tx, spec))
+  const waiting = gate.required ? ofPhase(await waitingFor(tx, spec)).slice(0, 10) : []
   // an urgent fix is named where a request would be asked for; elsewhere the reason alone is enough
   const urgentFixes = gate.required ? (await urgentFixesBeside(tx, spec.projectId, 100, true)).map(({ id, text }) => ({ id, text })) : []
-  return { ...gate, requests, urgentFixes }
+  return { ...gate, requests, waiting, urgentFixes }
 }
 
 /**

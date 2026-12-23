@@ -504,7 +504,7 @@ describe('reopening after a frozen version', () => {
     const spec = await aSpec(await aProject())
     await approve(spec)
     const release = await freeze(spec.projectId)
-    expect(await ofPhase(spec)).toEqual({ required: false, release: null, requests: [], urgentFixes: [], mayCreate: true })
+    expect(await ofPhase(spec)).toEqual({ required: false, release: null, requests: [], waiting: [], urgentFixes: [], mayCreate: true })
     expect((await reopen(spec, { reason: 'We forgot something' })).status).toBe(200)
     await approve(spec)
     await requireRequests(spec.projectId)
@@ -521,6 +521,10 @@ describe('reopening after a frozen version', () => {
     const waits = await send((await create(spec.projectId, full(spec))).request)
     const no = await ok(decide(P.owner, await send((await create(spec.projectId, full(spec))).request), 'refused'))
     const other = await accepted(newer)
+    // the dialog names the one that waits, for the phases it touches: nobody writes a second one
+    const waiting = [{ number: waits.number, key: waits.key, title: waits.title }]
+    expect(await ofPhase(spec)).toMatchObject({ requests: [], waiting })
+    expect((await ofPhase(newer)).waiting).toEqual([])
     for (const number of [draft.number, waits.number, no.number, other.number, 999]) {
       const res = await reopen(spec, { changeRequest: number })
       expect([number, ...refusal(res)]).toEqual([number, 409, 'change_request_required', 'not_this_phase'])
@@ -544,7 +548,7 @@ describe('reopening after a frozen version', () => {
     expect([await lockOf(spec), await lockOf(spec, 'design')]).toEqual(['none', 'none'])
     const history = SpecApprovals.parse((await w.call(P.viewer, 'GET', `/api/v1/orgs/${A}/specs/${spec.id}/approvals`)).body).history.reopens
     expect(history).toMatchObject([{ phase: 'requirements', cause: 'person', changeRequest: { number: yes.number, key: yes.key, title: yes.title } }])
-    expect(await row(w.t.admin`select data -> 'changeRequest' as key from spec_activity where spec_id = ${spec.id} and verb = 'specs.phase.reopened'`)).toEqual({ key: yes.key })
+    expect(await row<Record<string, unknown>>(w.t.admin`select data -> 'changeRequest' as key from spec_activity where spec_id = ${spec.id} and verb = 'specs.phase.reopened'`)).toEqual({ key: yes.key })
     expect((await get(yes)).request.reopens).toMatchObject([{ specId: spec.id, phase: 'requirements', approvedAgain: false }])
     await approve(spec)
     // the Design is still open
@@ -714,7 +718,7 @@ describe('the whole list', () => {
     expect(lines[4]).toContain(`"'=HYPERLINK(""http://x.test"")",Postponed`)
     expect(lines[4]).toContain('"Line one\nline ""two"""')
     expect(lines[6]).toStartWith('Urgent fix,2027-Q2,Payments work again,Open,')
-    expect(await row(w.t.admin`select data -> 'rows' as rows from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.exported'`)).toEqual({ rows: 6 })
+    expect(await row<Record<string, unknown>>(w.t.admin`select data -> 'rows' as rows from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.exported'`)).toEqual({ rows: 6 })
   })
 
   test('places: requirements and documents by their words, with the suggestions that wait', async () => {
@@ -742,7 +746,7 @@ describe('the whole list', () => {
     const changes = (await w.t.admin`select data from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.settings_changed'`) as Array<{ data: unknown }>
     expect(changes.map((x) => x.data)).toEqual([{ project_id: projectId, fields: ['required'], required: true, template_id: null }])
     // the other settings of the project are as they were
-    expect(await row(w.t.admin`select settings -> 'changeRequests' as mine from spec_projects where id = ${projectId}`)).toEqual({ mine: { required: true, templateId: null } })
+    expect(await row<Record<string, unknown>>(w.t.admin`select settings -> 'changeRequests' as mine from spec_projects where id = ${projectId}`)).toEqual({ mine: { required: true, templateId: null } })
   })
 })
 
@@ -763,7 +767,7 @@ describe('switched off, deleted, and another organisation', () => {
       for (const res of [await w.call(P.editor, 'POST', all(spec.projectId), { title: 'x' }), await decide(P.owner, sent, 'accepted'), await act(P.editor, sent, 'take-back', { version: sent.version })]) expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
       expect((await get(sent, P.owner)).allowed).toEqual([])
       expect([(await list(spec.projectId, '', P.owner)).mayCreate, (await w.call(P.viewer, 'GET', `${base(spec.projectId)}/change-requests.csv`)).status]).toEqual([false, 200])
-      expect(await ofPhase(spec)).toEqual({ required: false, release: null, requests: [], urgentFixes: [], mayCreate: false })
+      expect(await ofPhase(spec)).toEqual({ required: false, release: null, requests: [], waiting: [], urgentFixes: [], mayCreate: false })
       expect((await reopen(spec, { reason: 'Without a request' })).status).toBe(200)
     } finally {
       await turn(true)

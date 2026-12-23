@@ -104,7 +104,9 @@ export function RequestFields({ client, orgId, projectId, form, documents, relea
 /** Puts the reader into a field of the form that something is wrong with. */
 export function focusField(field: Field): void {
   requestAnimationFrame(() => {
-    const wrong = document.querySelector<HTMLElement>(`[data-change-fields] [data-change-field="${field}"]`)
+    const wrong =
+      (field === 'places' ? document.querySelector<HTMLElement>('[data-change-places] [data-place-words][aria-invalid="true"]') : null) ??
+      document.querySelector<HTMLElement>(`[data-change-fields] [data-change-field="${field}"]`)
     wrong?.focus()
     wrong?.scrollIntoView({ block: 'center' })
   })
