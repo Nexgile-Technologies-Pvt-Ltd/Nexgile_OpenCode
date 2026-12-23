@@ -37,6 +37,7 @@ import {
   type WorkItemField,
   type WorkItemLinkOrigin,
   type WorkItemStatus,
+  type WorkItemTicketField,
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { renderedTemplateBytes, renderTemplate } from '@nexgile/spec-model/template-render'
@@ -667,6 +668,19 @@ export async function applyFromTicket(tx: OrgTx, c: WorkItemsContext, row: WorkI
   await recordItem(tx, c, verb, after, { source: 'tracker', userId: null }, changes.map((ch) => ch.field as WorkItemField), statusChanged ? { from: row.status, to } : undefined)
   await touchProject(tx, row.projectId, at)
   return null
+}
+
+/** JSY-2: the item's ticket is there, or is not any more, or something else of it cannot be applied: the item's page shows it. */
+export async function recordTicketChange(tx: OrgTx, c: WorkItemsContext, item: WorkItemRow, to: { there: boolean; problems: readonly WorkItemTicketField[] }): Promise<void> {
+  await recordSpecsEvent(tx, c, {
+    projectId: item.projectId,
+    verb: 'specs.work_item.ticket_changed',
+    objectType: 'work_item',
+    objectId: item.id,
+    ...(item.specId ? { specId: item.specId } : {}),
+    source: 'system',
+    data: { item: keyOf(item), there: to.there, problems: [...to.problems] },
+  })
 }
 
 // ---- GitHub (SPC-12) ----

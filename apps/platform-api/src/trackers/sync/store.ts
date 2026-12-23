@@ -175,6 +175,8 @@ export interface PairTicket {
   leftOut: string | null
   dueOn: string | null
   facts: { resolution?: string; priority?: string; assignee?: string; assigneeId?: string; labels?: string[]; sprint?: string }
+  /** What the pair said so far. */
+  before: { state: string; problems: WorkItemTicket['problems'] }
 }
 
 /**
@@ -184,7 +186,8 @@ export interface PairTicket {
 export async function takePair(tx: OrgTx, pairId: string): Promise<PairTicket | null> {
   await tx.named('trackers.pairs.lock')`select 1 from tracker_links where org_id = ${tx.orgId} and id = ${pairId} for update`
   const [row] = await tx.named('trackers.pairs.take')<PairTicket>`
-    select i.state, encode(i.digest, 'hex') as digest, i.key, i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts
+    select i.state, encode(i.digest, 'hex') as digest, i.key, i.title, i.status_id as "statusId", i.status, i.category, i.body, i.left_out as "leftOut", i.due_on::text as "dueOn", i.facts,
+      jsonb_build_object('state', l.state, 'problems', l.problems) as before
     from tracker_links l join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
     where l.org_id = ${tx.orgId} and l.id = ${pairId} and case when i.state = 'here' then l.seen is distinct from i.digest or l.state <> 'linked' else l.state <> 'gone' end`
   return row ?? null

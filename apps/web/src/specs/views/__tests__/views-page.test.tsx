@@ -130,6 +130,20 @@ describe('the table', () => {
     expect(textOf(html)).toContain('Sprint 1')
   })
 
+  test('JSY-2: a cell of a field that Jira sets is its value and the sentence; the same column of another item can be changed', () => {
+    const ticket = { key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['status' as const, 'dueDate' as const], problems: [] }
+    const section = withPage(emptySection(), [item(1, { ticket, status: 'in_review', dueDate: '2027-01-31' }), item(2)], null)
+    const shown = (editable: CellActions['editable']) => table(rowsOf([section], false), { actions: actions(editable) })
+    const html = shown(new Set(['status', 'priority', 'dueDate']))
+    const control = (field: string, key: string) => html.includes(`aria-label="${en('specs.views.cell.label', { field: en(`specs.workItems.field.${field}`), key })}"`)
+    expect([control('status', 'NEX-1'), control('dueDate', 'NEX-1'), control('priority', 'NEX-1')]).toEqual([false, false, true])
+    expect([control('status', 'NEX-2'), control('dueDate', 'NEX-2')]).toEqual([true, true])
+    expect(html.split(`title="${en('specs.workItems.ticket.setInJira', { key: 'SHOP-12' })}"`)).toHaveLength(3)
+    expect(textOf(html)).toContain(en('specs.workItems.status.inReview'))
+    // who cannot change anything is not told about Jira in every cell
+    expect(shown(new Set())).not.toContain('data-set-in-jira')
+  })
+
   test('"My work" puts a heading before each project in the list\'s own order, none when sorted by another column', () => {
     const other = '00000000-0000-4000-8000-000000000502'
     const section = withPage(emptySection(), [item(1), item(2), { ...item(3), key: 'OPS-3', projectId: other }], null)
@@ -330,6 +344,8 @@ describe('the board and the roadmap', () => {
     const dated = [
       item(1, { startDate: '2026-12-01', dueDate: '2026-12-05', phaseId: PHASES[0]!.id }),
       item(2, { startDate: '2026-12-03', dueDate: '2026-12-09', phaseId: PHASES[0]!.id, waitsFor: [{ key: 'NEX-1', status: 'in_progress', dueDate: '2026-12-05' }] }),
+      // JSY-2: Jira sets its due date, so its bar does not move
+      item(4, { startDate: '2026-12-03', dueDate: '2026-12-09', phaseId: PHASES[0]!.id, ticket: { key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['dueDate'], problems: [] } }),
     ]
     const main = await boardStore([], dated, { group: null, sort: ['start_date'] }, { readAll: true })
     const side = await boardStore([], [item(3)], { group: null, sort: [] })
@@ -347,6 +363,8 @@ describe('the board and the roadmap', () => {
     expect(html).toContain('data-roadmap-phases=""')
     expect(textOf(html)).toContain(en('specs.views.roadmap.unscheduled'))
     expect(html).toContain('aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+Alt+ArrowLeft Shift+Alt+ArrowRight"')
+    const bar = (key: string) => new RegExp(`<button[^>]*data-roadmap-bar="${key}"[^>]*>`).exec(html)![0]
+    expect([bar('NEX-2').includes('aria-keyshortcuts'), bar('NEX-4').includes('aria-keyshortcuts')]).toEqual([true, false])
     const label = en('specs.views.roadmap.barLabel').replace('{{key}}', 'NEX-1').replace('{{title}}', 'Item 1').replace('{{status}}', en('specs.workItems.status.ready')).replace('{{start}}', '2026-12-01').replace('{{end}}', '2026-12-05')
     expect(html).toContain(`aria-label="${label}"`)
   })

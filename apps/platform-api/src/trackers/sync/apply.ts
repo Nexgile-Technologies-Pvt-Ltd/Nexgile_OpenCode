@@ -18,7 +18,7 @@ import type { JobContext } from '../../jobs/registry.ts'
 import type { Counter } from '../../observability/metrics.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { hasTaskLine, readItem } from '../../specs/work-items/records.ts'
-import { applyFromTicket, type WorkItemsContext } from '../../specs/work-items/service.ts'
+import { applyFromTicket, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import { ticketAddress } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { ticketKeyOf } from '../groups.ts'
@@ -135,8 +135,10 @@ async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log
   // what a person changed or stopped since the turn began counts
   const kept = ticket && (await keptInStep(tx, trackerId))
   if (!item || !ticket || !kept) return null
+  const context: WorkItemsContext = { audit: deps.auditSink, now: () => ctx.now().getTime(), ...(deps.onActivityJob ? { onActivityJob: deps.onActivityJob } : {}), logger: ctx.log }
   if (ticket.state === 'gone') {
     await pairGone(tx, pair.id)
+    await recordTicketChange(tx, context, item, { there: false, problems: [] })
     return 'gone'
   }
   const { tracker, sync } = kept
@@ -173,7 +175,6 @@ async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log
     },
     { priority: meaningOfPriority(sync.priorities), person: () => who, phase: () => phaseId },
   )
-  const context: WorkItemsContext = { audit: deps.auditSink, now: () => ctx.now().getTime(), ...(deps.onActivityJob ? { onActivityJob: deps.onActivityJob } : {}), logger: ctx.log }
   const { problems, known } = settled
   let change: FromTicket = settled.change
   for (;;) {
@@ -188,6 +189,8 @@ async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log
   }
   const changed = Object.keys(change).length > 0
   await settlePair(tx, pair.id, { digest: ticket.digest, key: ticket.key, known, problems, changed }, ctx.now())
+  // an open page of the item learns it, also when the item itself has the ticket's values already
+  if (!changed && (ticket.before.state !== 'linked' || !Bun.deepEquals(ticket.before.problems, problems))) await recordTicketChange(tx, context, item, { there: true, problems: problems.map((p) => p.field) })
   return changed ? 'changed' : 'unchanged'
 }
 

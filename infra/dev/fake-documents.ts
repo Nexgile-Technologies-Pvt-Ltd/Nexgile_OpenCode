@@ -168,7 +168,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
   const wikiOf = (i: Input) => (i.product === 'datacenter' ? docs.dataCenter : docs.cloud)
   const wikiPerson = (i: Input, email: string) => wikiOf(i).person(email.split('@')[0]!, email)
   const jiraOf = (i: Input) => (i.product === 'datacenter' ? docs.jiraDataCenter : docs.jira)
-  const jiraPerson = (i: Input, email: string) => jiraOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true })
+  const jiraPerson = (i: Input, email: string) => jiraOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true })
   const readersOf = (i: Input, readers: unknown[]): Array<Exclude<Reader, { anonymous: true }>> => (readers as string[]).map(email => ({ person: wikiPerson(i, email) }))
   const grantOf = (g: Input): ItemGrant =>
     'person' in g ? { person: personOf(g.person), role: g.role } : 'group' in g ? { group: groupOf(g.group), role: g.role } : 'link' in g && g.people ? { link: g.link, type: g.type, people: (g.people as string[]).map(personOf) } : (g as ItemGrant)
@@ -255,14 +255,24 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     ticket: {
-      takes: '{ product, project, title, type?, status?, text?, parent?, labels?, components? } adds a ticket; { product, key, title?, type?, status?, text?, moveTo?, remove?, silent? } changes one',
+      takes: '{ product, project, title, type?, status?, text?, parent?, labels?, components?, priority?, due?, assignee?: { name, email } | null, sprint? } adds a ticket; { product, key, moveTo?, remove?, silent?, ...the same } changes one. Webhooks of this machine are told',
       run(i) {
         const jira = jiraOf(i)
-        const more = { ...(i.type ? { type: i.type } : {}), ...(i.status ? { status: i.status } : {}), ...(i.text === undefined ? {} : { text: jiraText(...String(i.text).split('\n\n')) }), ...(i.labels ? { labels: i.labels } : {}), ...(i.components ? { components: i.components } : {}) }
+        const more = { ...(i.type ? { type: i.type } : {}), ...(i.status ? { status: i.status } : {}), ...(i.text === undefined ? {} : { text: jiraText(...String(i.text).split('\n\n')) }), ...(i.labels ? { labels: i.labels } : {}), ...(i.components ? { components: i.components } : {}), ...(i.priority ? { priority: i.priority } : {}), ...(i.due === undefined ? {} : { due: i.due }), ...(i.assignee === undefined ? {} : { assignee: i.assignee === null ? null : jira.person(need(i.assignee.name, 'assignee.name'), need(i.assignee.email, 'assignee.email')) }), ...(i.sprint ? { sprints: [{ name: i.sprint }] } : {}) }
         if (!i.key) return { key: jira.project(need(i.project, 'project'), i.project).addTicket({ title: need(i.title, 'title'), ...(i.parent ? { parent: i.parent } : {}), ...more }) }
         if (i.remove) return jira.remove(i.key)
         if (i.title !== undefined || Object.keys(more).length > 0) jira.change(i.key, { ...(i.title === undefined ? {} : { title: i.title }), ...more, silent: i.silent === true })
         return { key: i.moveTo ? jira.move(i.key, i.moveTo) : i.key }
+      },
+    },
+    webhook: {
+      takes: '{ product, url, secret, project? }: a webhook made by hand, as an administrator of Jira does; { product, url, enabled?, remove? } changes the one with this address, also when Nexgile made it',
+      run(i) {
+        const { webhooks, webhook } = jiraOf(i)
+        const at = webhooks.findIndex(hook => hook.url === need(i.url, 'url'))
+        if (at === -1) webhook({ url: i.url, secret: need(i.secret, 'secret'), ...(i.project ? { project: i.project } : {}) })
+        else if (i.remove) webhooks.splice(at, 1)
+        else if (i.enabled !== undefined) webhooks[at]!.enabled = i.enabled === true
       },
     },
     token: {
@@ -286,6 +296,14 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         server.fail((i.match ?? {}) as FaultMatch, fault)
       },
     },
+  }
+}
+
+/** Brings the messages of the webhooks to where they go, on this machine only; what is refused or not there is lost, as with Jira. */
+function deliver(jiras: readonly FakeJira[]): void {
+  for (const message of jiras.flatMap(jira => jira.messages())) {
+    if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(message.url)) continue
+    void fetch(message.url, { method: 'POST', headers: message.headers, body: message.body, signal: AbortSignal.timeout(10_000) }).catch(() => undefined)
   }
 }
 
@@ -316,7 +334,9 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
       if (!command) return json(404, { error: 'not here: GET /_dev lists the commands' })
       if (request.method !== 'POST') return json(405, { error: `POST ${pathname} takes ${command.takes}` })
       try {
-        return json(200, (command.run(JSON.parse(Buffer.from(request.body).toString() || '{}') as Input) as object | undefined) ?? { ok: true })
+        const answer = (command.run(JSON.parse(Buffer.from(request.body).toString() || '{}') as Input) as object | undefined) ?? { ok: true }
+        deliver([jira, jiraDataCenter])
+        return json(200, answer)
       } catch (error) {
         return json(400, { error: (error as Error).message, takes: command.takes })
       }

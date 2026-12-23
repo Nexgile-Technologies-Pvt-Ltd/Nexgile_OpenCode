@@ -6,10 +6,11 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
-import type { WorkItem, WorkItemComment } from '@nexgile/platform-client'
+import { PlatformApiError, WORK_ITEM_TICKET_PROBLEMS, type WorkItem, type WorkItemComment, type WorkItemTicket } from '@nexgile/platform-client'
 import { WorkItemView, type WorkItemViewProps } from '../WorkItemPage'
 import { historyWords, newTaskLineCount, parseAcceptance, parseLabels, reapply, sourceWords, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
+import { ticketProblemWords } from '../ticket'
 import { event, ME, OTHER, workItem } from './fixtures'
 
 const now = Date.parse('2026-12-01T12:00:00.000Z')
@@ -228,6 +229,71 @@ describe('the item page', () => {
     expect(text).toContain('Dana Owner via Codex CLI')
     expect(html.match(/data-item-comment-source="mcp"/g)).toHaveLength(2)
     expect(text).toContain(`Dana Owner ${en('specs.workItems.source.mcp')}`)
+  })
+})
+
+describe('JSY-2: an item that follows a ticket of Jira', () => {
+  const ticket = (over: Partial<WorkItemTicket> = {}): WorkItemTicket => ({ key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['title', 'purpose', 'status', 'assignee', 'priority', 'dueDate', 'labels'], problems: [], ...over })
+  const own = (over: Partial<WorkItemTicket> = {}, item: Parameters<typeof workItem>[0] = {}) => workItem({ taskRef: null, priority: 'urgent', dueDate: '2027-01-31', ...item, ticket: ticket(over) })
+  /** The fields with a control that can be used. */
+  const usable = (html: string) => [...html.matchAll(/<(?:select|input)[^>]*data-item-field="([^"]+)"[^>]*>/g)].filter(([control]) => !control.includes('disabled=""')).map(m => m[1]!)
+  const JIRA = ['assignee', 'dueDate', 'labels', 'priority', 'status', 'title']
+
+  test('what Jira sets cannot be changed and is described by the sentence, a link to the ticket; the rest can', () => {
+    const html = page({ item: own() })
+    const without = page({ item: workItem({ taskRef: null, priority: 'urgent', dueDate: '2027-01-31' }) })
+    const sentence = en('specs.workItems.ticket.setInJira', { key: 'SHOP-12' })
+    expect(sentence).toBe('Jira sets this field. Change it in SHOP-12.')
+    expect(usable(without).filter(field => !usable(html).includes(field)).sort()).toEqual(JIRA)
+    expect(usable(html)).toEqual(expect.arrayContaining(['type', 'startDate', 'parent']))
+    expect([...html.matchAll(/data-set-in-jira="([^"]+)"/g)].map(m => m[1]!).sort()).toEqual([...JIRA, 'purpose'].sort())
+    expect(textOf(html).split(sentence)).toHaveLength(JIRA.length + 2)
+    const described = [...html.matchAll(/aria-describedby="([^"]+-jira)"/g)].map(m => m[1]!)
+    expect(described).toHaveLength(JIRA.length - 1)
+    for (const by of described) expect(html).toContain(`<a id="${by}" href="https://fabrikam.atlassian.net/browse/SHOP-12"`)
+    expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
+    // no way around it: nobody assigns, cancels or restores what Jira decides
+    for (const way of ['data-item-assign-me', 'data-item-cancel', 'data-item-restore']) expect([way, html.includes(way)]).toEqual([way, false])
+    expect(without).toContain('data-item-assign-me')
+    expect(without).toContain('data-item-cancel')
+    expect(page({ item: own({}, { status: 'canceled' }) })).not.toContain('data-item-restore')
+  })
+
+  test('nothing is taken from a person when Jira sets no field', () => {
+    const html = page({ item: own({ sets: [] }) })
+    expect(usable(html)).toEqual(expect.arrayContaining(JIRA))
+    expect(html).not.toContain('data-set-in-jira')
+    expect(html).toContain('data-item-ticket="SHOP-12"')
+  })
+
+  test('the notice links to the ticket, says when Jira does not show it any more, and what could not be applied', () => {
+    const html = page({ item: own({ there: false, problems: [{ field: 'assignee', code: 'person_unknown', value: '<b>Ö. Yıldız</b>' }, { field: 'dueDate', code: 'due_before_start', value: '2027-01-02' }] }) })
+    expect(html).toMatch(/<a [^>]*href="https:\/\/fabrikam\.atlassian\.net\/browse\/SHOP-12" target="_blank" rel="noopener noreferrer nofollow"/)
+    expect(html).toContain('data-item-ticket-there="no"')
+    expect(textOf(html)).toContain(en('specs.workItems.ticket.gone', { key: 'SHOP-12' }))
+    expect(html).not.toContain('<b>Ö')
+    expect(textOf(html)).toContain('Jan 2, 2027')
+    expect([...html.matchAll(/data-item-ticket-problem="([^"]+)"/g)].map(m => m[1])).toEqual(['person_unknown', 'due_before_start'])
+    expect(page({ item: own({ url: 'javascript:alert(1)' }) })).not.toContain('javascript:')
+    expect(page()).not.toContain('data-item-ticket')
+  })
+
+  test('every problem has a sentence of its own', () => {
+    const said = WORK_ITEM_TICKET_PROBLEMS.map(code => {
+      const words = ticketProblemWords({ key: 'SHOP-12' }, { field: 'status', code, value: '2027-01-02' }, 'en', k => en(k))
+      return en(words.key, words.values)
+    })
+    expect(new Set(said).size).toBe(WORK_ITEM_TICKET_PROBLEMS.length)
+    for (const sentence of said) expect(sentence).not.toMatch(/^specs\.|\{\{/)
+  })
+
+  test('a change of the ticket is in the history with its key; a refusal of the server is the same sentence', () => {
+    const html = page({ item: own(), events: [event({ field: 'priority', old: 'low', new: 'urgent', source: 'tracker', actorUserId: null, actorName: null, sourceRef: 'SHOP-12' })] })
+    expect(textOf(html)).toContain(en('specs.workItems.source.ticket', { key: 'SHOP-12' }))
+    expect(sourceWords({ source: 'tracker', sourceRef: null })).toEqual({ key: 'specs.workItems.source.tracker', values: {} })
+    const refused = (details?: object) => workItemProblem(new PlatformApiError({ status: 409, code: 'set_in_tracker', message: 'no', details } as never))
+    expect(refused({ key: 'SHOP-12' })).toEqual({ key: 'specs.workItems.ticket.setInJira', values: { key: 'SHOP-12' } })
+    expect(en(refused().key)).not.toStartWith('specs.')
   })
 })
 

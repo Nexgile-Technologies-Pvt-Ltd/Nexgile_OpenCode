@@ -16,6 +16,7 @@ import {
   fieldChange,
   indexOfPlace,
   lanesOf,
+  mayMoveTo,
   neighboursAt,
   prStateOf,
   shownOf,
@@ -84,6 +85,14 @@ describe('the move', () => {
     expect(dropNeeds('status', 'canceled')).toBe('confirm')
     expect(dropNeeds('status', 'done')).toBeNull()
     expect(dropNeeds('priority', 'urgent')).toBeNull()
+  })
+
+  test('JSY-2: a card whose ticket sets the field stays in its column, but for own statuses of the same category', () => {
+    const statuses = [{ value: 'todo-1', category: 'ready' }, { value: 'todo-2', category: 'ready' }, { value: 'late', category: 'done' }] as never
+    const follows = { status: 'ready', ticket: { key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['status', 'priority'], problems: [] } } as never
+    expect([mayMoveTo(follows, 'status', 'done'), mayMoveTo(follows, 'priority', 'high'), mayMoveTo(follows, 'assignee', 'u-ana'), mayMoveTo(follows, 'phase', null)]).toEqual([false, false, true, true])
+    expect(['todo-1', 'todo-2', 'late', 'gone'].map((value) => mayMoveTo(follows, 'status', value, statuses))).toEqual([true, true, false, false])
+    expect(mayMoveTo({ status: 'ready' } as never, 'status', 'done', statuses)).toBe(true)
   })
 
   test('the card shows the change at once: a person moved to Unassigned loses the name; a new person takes theirs', () => {

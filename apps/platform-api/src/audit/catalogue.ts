@@ -2222,6 +2222,12 @@ export const AUDIT_ACTIONS = {
     description: "A link was removed from a work item's Context.",
     sample: { item: 'NEX-12', fields: ['context'], linkId: '01a2273d-97a2-7000-9e62-918f72541ca1', contextKind: 'theme', targetId: '01a2273d-97a2-7000-9e62-918f72541ca3' },
   },
+  'specs.work_item.ticket_changed': {
+    targetType: 'work_item',
+    details: z.strictObject({ item: WorkItemDetails.shape.item, there: z.boolean(), problems: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length) }),
+    description: 'JSY-2: the ticket that a work item follows was found (`there`), is not in its Jira project any more, or has other values than before that cannot be applied (the fields in `problems`). The item itself did not change.',
+    sample: { item: 'NEX-12', there: false, problems: [] },
+  },
   'specs.work_item.commented': {
     targetType: 'work_item',
     details: z.strictObject({ item: WorkItemDetails.shape.item, commentId: Uuid, source: z.enum(['person', 'agent', 'automation', 'mcp', 'api']), body_chars: Count }),

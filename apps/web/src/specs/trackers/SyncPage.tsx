@@ -23,7 +23,7 @@ import { TONES } from '../knowledge/model'
 import { whenWords } from '../knowledge/sources-model'
 import { projectSettingsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { TRACKERS_REFRESH_MS } from './model'
+import { TRACKERS_REFRESH_MS, TRACKERS_WORKING_MS } from './model'
 import { Section } from './parts'
 import { SyncForm } from './SyncForm'
 import { bodyOf, differs, draftOf, syncProblem, type Member, type SyncDraft } from './sync-model'
@@ -31,6 +31,8 @@ import { SyncWebhook } from './SyncWebhook'
 
 /** What was chosen and not saved, by the Jira project's id. */
 const drafts = new Map<string, SyncDraft>()
+/** So long after a change the page is read more often: work items take over their tickets, and Jira tries the webhook. */
+const FOLLOW_MS = 2 * 60_000
 /** Pages of members that are read: 2,000 people. */
 const MEMBER_PAGES = 20
 
@@ -49,9 +51,12 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
   const [asking, setAsking] = useState(false)
   const [secret, setSecret] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const [followUntil, setFollowUntil] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const told = useRef<HTMLParagraphElement>(null)
   const running = useRef(false)
+  /** Set when what was done takes the focus: once the question is gone, which holds the focus while it is there. */
+  const tell = useRef(false)
   /** An answer that was asked for before a change is not shown. */
   const turn = useRef(0)
 
@@ -82,7 +87,13 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
       turn.current += 1
     }
   }, [read])
-  usePeriodicRefresh(() => void read(), TRACKERS_REFRESH_MS)
+  usePeriodicRefresh(() => void read(), now < followUntil ? TRACKERS_WORKING_MS : TRACKERS_REFRESH_MS)
+
+  useEffect(() => {
+    if (!notice || asking || !tell.current) return
+    tell.current = false
+    told.current?.focus()
+  }, [asking, notice])
 
   const manages = view?.canManage ?? false
   useEffect(() => {
@@ -125,9 +136,11 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
     setProblem(null)
     setNotice(null)
     try {
-      setNotice(await ask())
+      const done = await ask()
+      tell.current = of !== 'webhook'
+      setNotice(done)
+      setFollowUntil(Date.now() + FOLLOW_MS)
       setAsking(false)
-      if (of !== 'webhook') told.current?.focus()
     } catch (error) {
       const words = syncProblem(error)
       setProblem({ of, words })
